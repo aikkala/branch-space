@@ -105,10 +105,25 @@ export function taskHowTo(branch, others = [], models = null) {
     'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
+    discussedHowTo(),
     'This works in every chat, about any branch, even though you cannot change files here.',
     ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
     taskEditHowTo(),
+  ].join(' ');
+}
+
+/**
+ * How Claude adds an optional "Discussed:" line to a task block: one or two plain sentences on what was talked about
+ * that led to the task. It never goes into the task itself; it is kept for the handoff note that starts the chat on
+ * the task's branch when the person opens it from this chat (see handoffMessage).
+ */
+export function discussedHowTo() {
+  return [
+    'You may also add a line "Discussed: <one or two plain sentences on what the person and you talked about that led to',
+    'this task, such as why they want it>" straight after the Title line. It is not part of the task: it is shown to the',
+    'person and to Claude in the chat on the task\'s branch, if the person continues there. Leave it out when the',
+    'description already says it all.',
   ].join(' ');
 }
 
@@ -379,7 +394,7 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
   parts.push(live?.commits ? `What it has saved so far (newest first):\n${live.commits}` : 'It has not saved (committed) anything yet.');
   parts.push(live?.changed ? `Files changed since its last save (git status):\n${clip(live.changed, 4000)}` : 'No files changed since its last save.');
   if (history.length) {
-    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : 'Claude'}: ${m.text}`).join('\n\n');
+    let transcript = history.map((m) => `${m.role === 'user' ? 'Person' : m.role === 'handoff' ? 'Branch Space' : 'Claude'}: ${m.text}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Earlier in this chat about the branch:\n\n${transcript}`);
   }
@@ -406,6 +421,43 @@ export function sideTalkNote(talk) {
     'which could only look at the half-finished work; you did not see this then. It was:\n\n',
     `${transcript}\n\nKeep it in mind, but the work may have changed since.)\n`,
   ].join(' ');
+}
+
+/**
+ * The note that starts the chat on a task's branch when the person opens it from the chat where the task was added
+ * (`from`: that chat's branch, `fromName`: how the person knows it): what the task is and, when Claude summed it up
+ * there (see discussedHowTo), what was talked about. Not the conversation itself. Null without a task title or
+ * description.
+ */
+export function handoffMessage(branch, { from = null, fromName = null, taskId = null, title = '', prompt = '', discussed = '' } = {}) {
+  title = String(title ?? '').trim();
+  prompt = String(prompt ?? '').trim();
+  if (!title && !prompt) return null;
+  discussed = String(discussed ?? '').trim();
+  const where = fromName || (from ? `the chat about ${from}` : 'another chat');
+  return {
+    role: 'handoff',
+    branch,
+    ...(from ? { from } : {}),
+    ...(fromName ? { fromName } : {}),
+    ...(taskId ? { taskId: String(taskId) } : {}),
+    title,
+    prompt,
+    ...(discussed ? { discussed } : {}),
+    text: `Opened from ${where}, where the task "${title || 'Task'}" was added.${discussed ? ` ${discussed}` : ''}`,
+    at: Date.now(),
+  };
+}
+
+/** What Claude in the branch's chat is told about a handoff note (see handoffMessage). */
+export function handoffNote(m) {
+  const lines = [
+    `(The person opened this chat from ${m.fromName ?? (m.from ? `the chat about \`${m.from}\`` : 'another chat')}, where the task this branch was made for`,
+    'was added. Branch Space started this chat with a short note about it, so you know what the work is for without',
+    `the person explaining it again. The task: "${m.title || 'Task'}"\n${clip(String(m.prompt ?? ''), MAX_CONTEXT)}`,
+  ];
+  if (m.discussed) lines.push(`\nWhat was talked about there: ${m.discussed}`);
+  return `${lines.join(' ')})`;
 }
 
 /**
@@ -468,17 +520,21 @@ function chatTaskModel({ model, effort, why }, planModels) {
  * suggestion of how to build it: always taken out of the description, and kept as `model` ({ model, effort,
  * by: 'chat', why? }) only when `planModels` (see cleanPlanModels; null: not at all) allows them right now; a model or
  * level that isn't allowed is dropped quietly. A task for another project never keeps one (its settings may differ).
+ * A "Discussed: …" line (next to the title or last; "discussed" in JSON) is Claude's short summary of the talk that led
+ * to the task, kept as `discussed` for the handoff note (see discussedHowTo) and never part of the description.
  */
 export function taskBlock({ body }, { planModels = null } = {}) {
   let title = '';
   let prompt = '';
   let project = '';
   let wanted = {};
+  let discussed = '';
   const json = body.trim().startsWith('{') ? extractObject(body) : null;
   if (json) {
     title = String(json.title ?? '').trim();
     prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
     project = String(json.project ?? '').trim();
+    discussed = String(json.discussed ?? '').trim();
     wanted = { model: json.model, effort: json.effort ?? json.reasoning, why: json.why ?? json.modelWhy };
   } else {
     const lines = body.split('\n');
@@ -487,16 +543,25 @@ export function taskBlock({ body }, { planModels = null } = {}) {
       title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
       lines.splice(at, 1);
     }
-    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why']);
+    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why', 'discussed']);
     project = head.project ?? '';
     wanted = { model: head.model, effort: head.reasoning ?? head.effort, why: head.why };
+    discussed = head.discussed ?? '';
+    // (Claude may also have put the "Discussed:" line last instead.)
+    const last = lines.findLastIndex((l) => l.trim());
+    if (!discussed && last >= 0 && DISCUSSED_LINE.test(lines[last])) discussed = lines.splice(last, 1)[0].replace(DISCUSSED_LINE, '').replace(/\*\*/g, '').trim();
     prompt = lines.join('\n').replace(/^\s*(description|task)\s*:\s*/i, '').trim();
   }
   if (!prompt) return null; // not a usable task: left in the reply for the person to see
   if (project) return { title, prompt, project };
   const model = chatTaskModel(wanted, planModels);
-  return model ? { title, prompt, model } : { title, prompt };
+  discussed = clip(String(discussed ?? '').replace(/\s+/g, ' ').trim(), MAX_DISCUSSED);
+  return { title, prompt, ...(model ? { model } : {}), ...(discussed ? { discussed } : {}) };
 }
+
+const DISCUSSED_LINE = /^\s*\**discussed\**\s*:\s*/i;
+// (A summary in a sentence or two; anything longer is cut.)
+const MAX_DISCUSSED = 600;
 
 /**
  * Take the tasks Claude asked to add (```task blocks, see taskBlock) out of a reply. Returns { text: the reply
@@ -608,12 +673,14 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  * - `issues`: what Claude is told about the project's GitHub issues and pull requests (PRs) with this message (see GithubOverview.issueNote), or ''.
  * - `sideTalk`: what was said in the side chat while Claude was still building ([{ role, text }]), which the
  *   session continued here never saw (see sideTalkNote).
+ * - `handoff`: the handoff notes the chat was started with (see handoffMessage), for a continued session that never
+ *   saw them (see handoffNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, issues = '', running = '', models = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, issues = '', running = '', models = null }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -636,6 +703,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     if (build.summary) lines.push(`When it finished it reported:\n${clip(build.summary, MAX_CONTEXT)}`);
     parts.push(`${lines.join('\n\n')}\n\n---\n`);
   }
+  for (const h of handoff) parts.push(`${handoffNote(h)}\n`);
   if (sideTalk.length) parts.push(sideTalkNote(sideTalk));
   if (history.length) {
     const said = (m) => {
@@ -648,6 +716,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       }
       if (m.role === 'later') return laterSaid(m);
       if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
+      if (m.role === 'handoff') return handoffNote(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
       if (m.role === 'project-issue') return `(Drafted an issue for ${m.project?.name ? `${m.project.name}'s` : "this project's"} GitHub page, for the person to check and send: "${m.title}")`;
       if (m.role === 'question') {
@@ -658,7 +727,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       return `${m.text}${files}`;
     };
     // (What was said while Claude was still building came from a separate helper that saw the work half-done.)
-    const who = (m) => (m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : m.duringBuild ? 'Helper' : 'You') + (m.duringBuild ? ' (while the work was still going on)' : m.autoReply ? ` (by yourself, after ${m.autoReply.files ? 'work you started' : 'commands'} finished)` : '');
+    const who = (m) => (m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : m.role === 'handoff' ? 'Branch Space' : m.duringBuild ? 'Helper' : 'You') + (m.duringBuild ? ' (while the work was still going on)' : m.autoReply ? ` (by yourself, after ${m.autoReply.files ? 'work you started' : 'commands'} finished)` : '');
     let transcript = history.map((m) => `${who(m)}: ${said(m)}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
@@ -970,7 +1039,7 @@ export class Chats extends EventEmitter {
         startedAt: c.messages[0]?.at ?? null,
         lastAt: lastSaidAt(c),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1417,7 +1486,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -1475,8 +1544,9 @@ export class Chats extends EventEmitter {
     const plan = [];
     if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder });
     // (A question Claude asked is in the chat already; the builder's session knows it, so it may still be continued.)
-    // (Nor does the side chat held while it was still building: that is given to it as background, see sideTalk.)
-    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question' && !m.duringBuild)) {
+    // (Nor does the side chat held while it was still building: that is given to it as background, see sideTalk; nor
+    // the handoff note the chat was started with, which is given to it too, see handoffNote.)
+    else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question' && m.role !== 'handoff' && !m.duringBuild)) {
       plan.push({ resume: build.sessionId, fork: true, folder: build.folder });
     }
     // If that can't be continued, start afresh with the conversation (and what was built) repeated.
@@ -1535,7 +1605,9 @@ export class Chats extends EventEmitter {
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, issues, running, models: this.taskModels() });
+      // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
+      const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, issues, running, models: this.taskModels() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1653,7 +1725,7 @@ export class Chats extends EventEmitter {
     if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
     // A new side session repeats the chat so far (the conversation before this build, and an earlier side session's).
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question' || m.role === 'handoff');
     const issues = await this.issueNote(text);
     let github = null;
     try {
@@ -1687,7 +1759,7 @@ export class Chats extends EventEmitter {
 
     const plan = [];
     if (chat.sideSessionId) plan.push({ resume: chat.sideSessionId });
-    plan.push({ history: earlier.map((m) => (m.role === 'question' ? { role: 'claude', text: `[The builder asked earlier:] ${m.text}` } : m)) });
+    plan.push({ history: earlier.map((m) => (m.role === 'question' ? { role: 'claude', text: `[The builder asked earlier:] ${m.text}` } : m.role === 'handoff' ? { role: 'handoff', text: handoffNote(m) } : m)) });
     const attempt = (i) => {
       const step = plan[i];
       const args = [
@@ -2976,10 +3048,43 @@ export class Chats extends EventEmitter {
   }
 
   /**
+   * The person opened the chat about `branch` from the line under a task in the chat about `from` (the task `taskId`
+   * was built on `branch`). When that chat is still empty, it starts with a short handoff note (see handoffMessage):
+   * the task's title and description as they are on the list now, and what was talked about when Claude summed it up.
+   * A chat that already has messages, or where Claude is replying, is left as it is. Returns whether a note was added.
+   */
+  handoff(branch, { from = null, taskId = null, defaultBranch = null } = {}) {
+    branch = String(branch ?? '');
+    from = from ? String(from) : null;
+    if (!branch || branch === from) return false;
+    if (this.chats.get(branch)?.messages.length || this.isThinking(branch)) return false;
+    const id = taskId != null ? String(taskId) : null;
+    if (!id) return false;
+    const said = (this.chats.get(from)?.messages ?? []).findLast((m) => m.role === 'task' && !m.error && !m.project && String(m.taskId) === id) ?? null;
+    let task = null;
+    try {
+      task = (this.listTasks() ?? []).find((t) => String(t.id) === id) ?? null;
+    } catch {
+      /* go by what the chat said */
+    }
+    // (A task built on another branch isn't this one's: nothing to hand over.)
+    if (task?.branch && task.branch !== branch) return false;
+    if (!task && !said) return false;
+    defaultBranch = defaultBranch ?? this.chats.get(from)?.defaultBranch ?? null;
+    const fromName = from && defaultBranch && from === defaultBranch ? 'the chat on the main line' : from ? `the chat about ${from}` : null;
+    const note = handoffMessage(branch, { from, fromName, taskId: id, title: task?.title ?? said?.title, prompt: task?.prompt ?? said?.prompt, discussed: said?.discussed });
+    if (!note) return false;
+    if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+    this.update(branch, { messages: [note] });
+    this.save();
+    return true;
+  }
+
+  /**
    * Put a task Claude was asked to add on the task list, or on another open project's list when Claude named one
    * (`project`, as the person asked); the chat message that says how it went, and where it went.
    */
-  async taskMessage(branch, { title, prompt, project = '', model = null }) {
+  async taskMessage(branch, { title, prompt, project = '', model = null, discussed = '' }) {
     const wanted = String(project ?? '').trim();
     const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
     let to = null;
@@ -2995,7 +3100,8 @@ export class Chats extends EventEmitter {
       }
       // (Claude's suggested model goes only with a task for this project: another project's settings may differ.)
       const task = this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}) });
-      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
+      // (What was talked about is kept for the note that starts the chat on the task's branch, see handoff.)
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
     } catch (err) {
       const where = to ? ` to ${to.name}'s task list` : '';
       return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };

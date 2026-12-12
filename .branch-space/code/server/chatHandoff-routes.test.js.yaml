@@ -1,0 +1,2 @@
+description: >
+  Checks the page's route for opening a task branch's chat from the line under the task: an empty chat gets the handoff note once, a chat already used gets nothing, and a missing branch is refused.

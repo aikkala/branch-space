@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
-import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from './chatHistory.js';
+import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -117,7 +117,7 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -625,8 +625,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     )}
                   </div>
                 </div>
+              ) : m.role === 'handoff' ? (
+                <HandoffMessage key={m.id ?? i} m={m} />
               ) : m.role === 'task' ? (
-                <div key={i} className={`msg task${m.error ? ' failed' : ''}`}>
+                <Fragment key={i}>
+                <div className={`msg task${m.error ? ' failed' : ''}`}>
                   {m.error ? (
                     m.edited ? (
                     <>Couldn't change the task <b>{m.title || 'Task'}</b>: {m.error}</>
@@ -662,6 +665,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     </>
                   )}
                 </div>
+                <TaskChatLink link={onOpenTaskChat ? taskChatLink(m, tasks, { branches, current }) : null}
+                              onOpen={(to) => onOpenTaskChat(to, { from: current, taskId: m.taskId })} />
+                </Fragment>
               ) : (
                 <div key={i} className={`msg ${m.role}${m.duringBuild ? ' during-build' : ''}`}>
                   {duringBuildStart(messages, i) && (
@@ -771,6 +777,43 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         document.body,
       )}
     </aside>
+  );
+}
+
+/**
+ * The quiet line under a task Claude added, once its branch exists ("Built on its own branch — open its chat"):
+ * this chat can't see that branch's code, but the branch's own chat can. Rarely used, so it stays small.
+ */
+function TaskChatLink({ link, onOpen }) {
+  if (!link) return null;
+  return (
+    <p className="msg-task-handoff">
+      {link.lead}{' '}
+      <button type="button" className="link" onClick={() => onOpen(link.branch)}
+              title="Carry on in the chat about the task's branch, where Claude can see and try out what was built">
+        {link.link}
+      </button>
+    </p>
+  );
+}
+
+/**
+ * The note a branch's chat starts with when the person opened it from the chat where its task was added: what the
+ * task is and what was talked about there (not the conversation itself), which Claude in this chat is told too.
+ */
+function HandoffMessage({ m }) {
+  return (
+    <div className="msg handoff">
+      <span className="msg-handoff-label">{m.fromName ? `From ${m.fromName}` : 'From another chat'}, where this task was added</span>
+      <b>{m.title || 'Task'}</b>
+      {m.discussed && <span className="msg-handoff-discussed">{m.discussed}</span>}
+      {m.prompt && (
+        <details>
+          <summary>What Claude was asked to do</summary>
+          <div className="msg-task-prompt">{m.prompt}</div>
+        </details>
+      )}
+    </div>
   );
 }
 
