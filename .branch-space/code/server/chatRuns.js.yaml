@@ -40,12 +40,21 @@ symbols:
   sameMismatch:
     description: Whether two of those mismatches are the same, to tell when the folder moved after a card was shown.
     fingerprint: 2c58e826
+  busyFolderWords:
+    description: Why the project folder wasn't switched while something runs in it, naming each running command and where it comes from (the Console, the queue, a chat).
+    fingerprint: d492eb80
+  unsavedFolderWords:
+    description: Why the project folder wasn't switched while files in it have unsaved changes.
+    fingerprint: 9ab65323
+  openElsewhereWords:
+    description: Why the project folder wasn't switched to a branch that is open in another folder, saying when that folder is one of Branch Space's own.
+    fingerprint: 85c3860e
   folderNote:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
     fingerprint: 644c2b4c
   runReport:
     description: "What Claude is told, with the person's next message, about the commands it asked to run that never became jobs (skipped, or their folder couldn't be opened), and how those from before jobs ended with their output; obvious secrets are blanked in Claude's copy."
-    fingerprint: 957e18a8
+    fingerprint: e8fb1c6d
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36

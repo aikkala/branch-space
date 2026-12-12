@@ -384,9 +384,14 @@ export class ChatJobs extends EventEmitter {
 
   /** Whether a job runs in `folder` right now. */
   runningIn(folder) {
-    if (!folder) return false;
+    return this.runningJobsIn(folder).length > 0;
+  }
+
+  /** The jobs running in `folder` right now (chat commands, Console tabs, queued ones that have started). */
+  runningJobsIn(folder) {
+    if (!folder) return [];
     const want = path.resolve(folder);
-    return [...this.items.values()].some((j) => j.status === 'running' && j.folder && path.resolve(j.folder) === want);
+    return [...this.items.values()].filter((j) => j.status === 'running' && j.folder && path.resolve(j.folder) === want).map((j) => this.view(j));
   }
 
   /**

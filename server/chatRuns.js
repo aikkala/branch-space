@@ -356,6 +356,53 @@ export function folderMismatch(here, branch, sha = null) {
   return { folderBranch: here.branch ?? null, sha: here.sha };
 }
 
+// ---- "Switch the folder to <branch> and run": why the project folder wasn't switched, in plain words ------------------
+
+/** What is left to do when the folder wasn't switched (the card keeps "Run anyway" and "Cancel"). */
+const STILL = 'You can still run the command anyway, or cancel it.';
+
+/** A command, cut short for a sentence. */
+const shortCommand = (command) => {
+  const one = String(command ?? '').replace(/\s+/g, ' ').trim();
+  return `“${one.length > 60 ? `${one.slice(0, 57)}…` : one}”`;
+};
+
+/**
+ * Why the project folder isn't switched while `jobs` (views of the jobs running in it, see ChatJobs.runningJobsIn) run
+ * there: each one named with where it comes from (the Console, the queue, a chat).
+ */
+export function busyFolderWords(jobs) {
+  const what = (j) => {
+    const cmd = shortCommand(j.command);
+    if (j.tab) return `${cmd} in the Console`;
+    if (j.queuedAt) return `${cmd} from the queue`;
+    if (j.chat?.branch) return `${cmd} from the chat about ${j.chat.branch}`;
+    return cmd;
+  };
+  const shown = jobs.slice(0, 3).map(what);
+  const more = jobs.length > 3 ? ` and ${jobs.length - 3} more` : '';
+  return `Something is running in your project folder right now (${shown.join(', ')}${more}), so it wasn't switched: ` +
+    `switching it underneath could break what runs there. Wait for it to finish or stop it, then try again. ${STILL}`;
+}
+
+/** Why the project folder isn't switched while `count` files in it have changes not saved on the branch it has open. */
+export function unsavedFolderWords(count, folderBranch = null) {
+  const files = count === 1 ? '1 file' : `${count} files`;
+  const on = folderBranch ? ` (on ${folderBranch})` : '';
+  return `Your project folder has unsaved changes in ${files}${on}, so it wasn't switched: switching could mix them into ` +
+    `the other branch. Save them or put them aside first. ${STILL}`;
+}
+
+/**
+ * Why the project folder isn't switched to `branch` while that branch is open in another folder (`where`), which may be
+ * one of Branch Space's own (`ours`: where Claude works or a branch's commands run).
+ */
+export function openElsewhereWords(branch, where, ours = false) {
+  const place = ours ? `one of Branch Space's own working folders (${where})` : `another folder (${where})`;
+  return `${branch} is open in ${place} right now, and a branch can only be open in one folder at a time, so your ` +
+    `project folder wasn't switched. ${ours ? 'Once the work there has finished and its folder is cleared away, try again. ' : ''}${STILL}`;
+}
+
 /** The same mismatch both times (or none both times)? */
 export const sameMismatch = (a, b) => (a?.folderBranch ?? null) === (b?.folderBranch ?? null) && (a?.sha ?? null) === (b?.sha ?? null);
 
@@ -397,7 +444,9 @@ export function runReport(runs) {
       if (output.length > MAX_REPORT) output = output.slice(-MAX_REPORT);
       output = blankSecrets(output);
       const shown = output.trim() ? `\n${cut ? '(only the end of its output)\n' : ''}\`\`\`\n${output.replace(/```/g, "'''")}\n\`\`\`` : ' It printed nothing.';
-      const where = r.mismatch ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)` : '';
+      const where = r.mismatch
+        ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)`
+        : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${r.branch}\` first; it stays there)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
       return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${shown}`;
     })

@@ -3,7 +3,7 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: 32c0b084
+    fingerprint: 00f9e7e3
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's."
     fingerprint: 76cc08ca

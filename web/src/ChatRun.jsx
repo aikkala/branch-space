@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 
@@ -11,7 +11,8 @@ import { JobInput, JobOutput } from './JobCard.jsx';
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run now" (or "Add to queue") or "Always
  * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
  * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
- * (an always allowed command then asks too). Once approved it runs as a job (see server/chatJobs.js): the card then
+ * (an always allowed command then asks too), and, when it runs in the project folder, "Switch the folder to <branch>
+ * and run" (the folder stays switched; when that isn't safe the card says why and the other choices stay). Once approved it runs as a job (see server/chatJobs.js): the card then
  * shows its live output right here, not folded, with how it stands (running, finished OK, failed with its exit code),
  * an answer box when it seems to wait for one (a password too, never shown; see JobInput) and a Stop button above the
  * output. Stop works
@@ -66,6 +67,9 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
   // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
   const warning = m.checking ? '' : folderWarning(m, branch);
   const mismatched = asking && !!m.mismatch;
+  // …or to move the project folder to this chat's branch first, where it then stays (see switchChoice).
+  const switching = asking ? switchChoice(m, branch) : null;
+  const switched = switchedNote(m, branch);
   // Python may load the project folder's code instead of this branch's (see server/ownImports.js): the card says so.
   const codeNote = m.checking ? '' : codeWarning(m, job);
   const stopping = running && (!!m.stopping || !!job?.stopping);
@@ -97,6 +101,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
+      {switched && <span className="muted small">{switched}</span>}
       {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
@@ -121,12 +126,17 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
       {asking && !editing && (
         <div className="msg-task-buttons">
           {/* (Whichever Claude suggested comes first and stands out; the person can always pick the other.) */}
+          {switching && (
+            <button className="msg-build primary" onClick={() => act('switch', { inConsole })} disabled={!!busy} title={switching.title}>
+              {busy === 'switch' ? 'Switching…' : switching.label}
+            </button>
+          )}
           {[
-            <button key="now" className={`msg-build${m.queue ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
+            <button key="now" className={`msg-build${m.queue || switching ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
                     title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}>
               {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
             </button>,
-            <button key="queue" className={`msg-build${m.queue ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
+            <button key="queue" className={`msg-build${m.queue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
                     title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time, so heavy commands don't run side by side">
               {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
             </button>,
@@ -148,6 +158,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
           </label>
         </div>
       )}
+      {asking && !editing && switching && <span className="muted small">{switching.hint}</span>}
       {m.status === 'approved' && (
         <div className="msg-task-buttons">
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>

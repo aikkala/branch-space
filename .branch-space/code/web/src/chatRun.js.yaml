@@ -28,6 +28,12 @@ symbols:
   folderWarning:
     description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
     fingerprint: 09c5b9bb
+  switchChoice:
+    description: "The \"Switch the folder to <branch> and run\" choice on a command card whose project folder has another branch open: its button words and the hint that the folder stays on that branch afterwards. Only for commands that run in the project folder."
+    fingerprint: 5e9fa033
+  switchedNote:
+    description: The note on a command card after the project folder was switched to the chat's branch for it, saying it stays there.
+    fingerprint: e477934e
   autoReplyWords:
     description: "The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished (\"After the command finished\", \"When the files were ready\"), so it is clear why Claude spoke."
     fingerprint: "66740e51"

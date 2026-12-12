@@ -1175,6 +1175,20 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
   }));
 
+  // "Switch the folder to <branch> and run": the project folder (on another branch than the chat) is moved to the
+  // chat's branch, where it stays, and the command then runs; refused in plain words when that isn't safe.
+  router.post('/chat/run/switch', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no folder to switch");
+    try {
+      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+    } finally {
+      // (The "Your project folder" pin in the picture moves along.)
+      broadcast({ type: 'graph' });
+    }
+  }));
+
   // A command waiting in the project's queue (see runQueue.js): "Start now" runs it at once, outside the queue;
   // "Remove from queue" takes it out without running it.
   router.post('/chat/run/start-now', wrap(async (req, res) => {

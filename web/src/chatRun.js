@@ -194,6 +194,29 @@ export function codeWarning(m, job = null) {
 }
 
 /**
+ * The "Switch the folder to <branch> and run" choice on a command card whose project folder has another branch open
+ * (see Chats.switchFolderAndRun): `label` for the button, `hint` saying the folder stays switched, `title` for pointing
+ * at it. Null when there is no such choice: the card isn't asking, there's no mismatch, or the command runs in a
+ * branch's own copy rather than the project folder (only that folder is switched).
+ */
+export function switchChoice(m, branch) {
+  if (!m?.mismatch || m.status !== 'asking' || m.checking || m.role === 'later' || m.where !== 'project' || !branch) return null;
+  return {
+    label: `Switch the folder to ${branch} and run`,
+    hint: `“Switch the folder” leaves your project folder on ${branch} afterwards, until you move it again.`,
+    title: `Open ${branch} in your project folder, then run the command there. The folder stays on ${branch} afterwards.`,
+  };
+}
+
+/** The note on a command card after its project folder was switched to the chat's branch for it, or ''. */
+export function switchedNote(m, branch) {
+  const sw = m?.switched;
+  if (!sw) return '';
+  const from = sw.folderBranch ? `from ${sw.folderBranch} ` : '';
+  return `Your project folder was switched ${from}to ${branch} for this command, and stays on ${branch}.`;
+}
+
+/**
  * The warning on a command card when the folder it runs in is on another branch than the chat (`m.mismatch`, see
  * folderMismatch in server/chatRuns.js), in plain words, or '' when there is none. Before it runs, it asks whether to
  * run it anyway; once it ran, it says where it ran.
