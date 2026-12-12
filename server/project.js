@@ -1222,7 +1222,7 @@ export async function openProject(repoArg, opts = {}) {
   // The person changed the command before running it; it still waits for them.
   router.post('/chat/run/edit', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    res.json({ branch, chat: await chats.editRun(branch, String(req.body.id ?? ''), String(req.body.command ?? '')) });
+    res.json({ branch, chat: await chats.editRun(branch, String(req.body.id ?? ''), String(req.body.command ?? ''), req.body.on ? String(req.body.on) : null) });
   }));
 
   router.post('/chat/run/skip', wrap(async (req, res) => {

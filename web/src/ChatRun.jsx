@@ -4,7 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
-import { movedWords } from './consoleTabs.js';
+import { movedWords, rerunChoices } from './consoleTabs.js';
 import { queueEmpty } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
@@ -24,7 +24,7 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * tab was closed or removed since (`tabState`, see tabState in consoleTabs.js). A command
  * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
  * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
- * A command Claude asked to run on another branch's code (`m.runOn`) says so on its card, before and after it runs;
+ * A command Claude asked to run on another branch's code (`m.runOn`) says so on its card, before and after it runs, and a branch picker beside Edit (`branches`) changes the branch before it runs;
  * its warnings and choices about the project folder are then about that branch.
  * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
  * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first (unless the queue is empty: then "Run now" stands out, as usual).
@@ -35,7 +35,7 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  */
-export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, onRun, onMove, tabState = 'open', onShowTab, onPage }) {
+export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onMove, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -160,6 +160,13 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
             </button>
           )}
           <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it">Edit</button>
+          {branches.length > 1 && (
+            <select className="console-rerun-on" value={on} disabled={!!busy} aria-label="Branch to run it on"
+                    title="Pick the branch whose code this command runs on (for example when Claude picked the wrong one)"
+                    onChange={(e) => e.target.value !== on && act('edit', { command: m.command, on: e.target.value })}>
+              {rerunChoices(branch, branches, defaultBranch, { ownWord: 'this chat' }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+            </select>
+          )}
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">{mismatched ? 'Cancel' : 'Skip'}</button>
           <label className="msg-run-in-console small"
                  title="Run it (or queue it) in a tab of its own in the Console beside the chat, instead of on this card">

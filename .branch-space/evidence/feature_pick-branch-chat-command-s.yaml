@@ -1,0 +1,13 @@
+done:
+  - A waiting command's card in the chat has a branch picker next to Edit
+  - Picking a branch moves the command there (or back to the chat's own) and it still waits for approval
+  - A branch that doesn't exist is refused, and the command then runs on the picked branch's code
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The person can change which branch a waiting chat command runs on, from the card, without asking Claude again
+    done: [1, 2, 3]
+    files: [server/chat.js, server/project.js, web/src/ChatRun.jsx, web/src/ChatPanel.jsx, .branch-space/code]
+    evidence:
+      - { kind: test, what: Picking a branch, refusing a missing one, picking the own branch again, running on the picked branch, test: server/chatOtherBranch.test.js }
+      - { kind: command, what: The tests pass, command: "node --test server/chatOtherBranch.test.js", expect: "fail 0" }
+      - { kind: text, what: Full checks, result: "npm test 1573 pass, lint and vite build clean; the picker itself was not looked at in a browser" }
