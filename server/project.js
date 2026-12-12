@@ -7,7 +7,8 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
-import { consoleFile, isOtherFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
+import { consoleFile, isOtherFile, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
+import { showInFolder } from './openFile.js';
 import { ChatJobs } from './chatJobs.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
@@ -127,7 +128,7 @@ export async function openProject(repoArg, opts = {}) {
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
   // (For the files each job makes: whether Claude is building in the folder the job runs in, see jobFiles.js.)
   const claudeIn = (folder) => [...jobs.jobs.values()].some((j) => j.status === 'running' && j.worktree && overlaps(j.worktree, folder));
-  const chatJobs = new ChatJobs(dataDir, { files: { claudeIn } });
+  const chatJobs = new ChatJobs(dataDir, { files: { claudeIn }, projectFolder: repo.path });
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
   // Files Claude makes for the person by itself (a deck, a report), with no branch; some are Console tabs too.
   const made = new Deliverables(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
@@ -1286,6 +1287,19 @@ export async function openProject(repoArg, opts = {}) {
     }
     res.sendFile(full, { headers: { ...headers, 'Content-Security-Policy': 'sandbox allow-scripts' } });
   });
+  // A picture a job saved outside its folder (number `n` on its record, see findOutsidePictures): only one on that list,
+  // and still a picture. "Show in folder" shows it in its folder on this computer.
+  router.get('/chat-jobs/:id/outside/:n', (req, res) => {
+    const full = outsideFile(chatJobs.items.get(req.params.id), req.params.n);
+    if (!full) return res.status(404).json({ error: 'That picture isn\'t there any more' });
+    res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache', 'Content-Security-Policy': 'sandbox' } });
+  });
+  router.post('/chat-jobs/:id/outside/:n/show', wrap(async (req, res) => {
+    const full = outsideFile(chatJobs.items.get(req.params.id), req.params.n);
+    if (!full) throw new Error('That picture isn\'t there any more.');
+    await showInFolder(full);
+    res.json({ ok: true });
+  }));
   // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why
   // there is none (see previewFile).
   router.get('/chat-jobs/:id/preview/*', (req, res) => {

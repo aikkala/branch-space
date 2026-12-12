@@ -901,6 +901,8 @@ button.link:hover { background: none; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* Pictures a command saved outside the branch's copy (OutsidePictures in ChatRun.jsx): set apart from its own files. */
+.msg-made-outside { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
 /* "Also made": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
 .msg-made-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .msg-made-others-label { color: var(--muted); }

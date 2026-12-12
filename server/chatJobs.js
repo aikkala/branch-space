@@ -4,7 +4,7 @@ import path from 'node:path';
 import { PtySession, keepEnd, plainText, ptyEnv, ptyUnavailable } from './pty.js';
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
-import { asType, consoleTypeOf, findMadeFiles } from './consoles.js';
+import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
 import { JobFiles, overlaps } from './jobFiles.js';
 import { ordinal } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
@@ -80,7 +80,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
 // ownImports.js; its card and Claude are told.)
 const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
-  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
@@ -263,6 +263,19 @@ function madeFields(folder, since) {
   return { pictures, otherFiles: others, otherFilesMore: othersMore };
 }
 
+// How much of a job's output is read for the paths it names (pictures it saved outside its folder).
+const OUTSIDE_TEXT = 1024 * 1024;
+
+/**
+ * The pictures a job saved outside its folder since `since` (see findOutsidePictures), as kept on the job: those its
+ * command or `output` names, or that sit in folders they name, and those in the project's main folder `projectFolder`.
+ */
+function outsideFields(j, output, projectFolder, since) {
+  if (!j.folder) return { outsidePictures: [], outsideMore: 0 };
+  const { pictures, more } = findOutsidePictures({ folder: j.folder, projectFolder, texts: [j.command, output], since });
+  return { outsidePictures: pictures, outsideMore: more };
+}
+
 /**
  * The jobs of one project: each a command approved in a chat, run in a pseudo-terminal of its own.
  *
@@ -273,11 +286,13 @@ function madeFields(folder, since) {
  *
  * Options: `now` (for tests), `tellWaitMs` (how long before 'waiting', for tests), `pty`: makes a job's pseudo-terminal as PtySession does (for tests), or false for plain
  * pipes even where pseudo-terminals work; `files`: the options of JobFiles (`claudeIn(folder)`: whether Claude is at work
- * in that folder; the rest for tests).
+ * in that folder; the rest for tests); `projectFolder`: the project's main folder, where a job's pictures are also looked
+ * for when it ran in a branch's copy (see findOutsidePictures).
  */
 export class ChatJobs extends EventEmitter {
-  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS, files = {}, screen = withScreen } = {}) {
+  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS, files = {}, screen = withScreen, projectFolder = null } = {}) {
     super();
+    this.projectFolder = projectFolder;
     this.screen = screen; // (finds the screen a desktop command opens its window on; see desktopEnv.js withScreen)
     this.now = now;
     this.tellWaitMs = tellWaitMs;
@@ -441,7 +456,7 @@ export class ChatJobs extends EventEmitter {
       id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, screenWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: null, dirty: false, tab: tab || null, source,
       status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
-      pictures: [], otherFiles: [], otherFilesMore: 0, pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
+      pictures: [], otherFiles: [], otherFilesMore: 0, outsidePictures: [], outsideMore: 0, pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
     };
   }
 
@@ -742,6 +757,7 @@ export class ChatJobs extends EventEmitter {
       note: signal && !j.stopping && !j.note ? `it was ended from outside (${signal})` : j.note,
       endedAt: this.now(),
       ...madeFields(j.folder, (j.startedAt ?? 0) - 1000),
+      ...outsideFields(j, plainText(this.savedTail(id, OUTSIDE_TEXT)), this.projectFolder, (j.startedAt ?? 0) - 1000),
     });
     // (Kept for the page until it is shown again: what it printed last.)
     if (live) live.handle = null;
