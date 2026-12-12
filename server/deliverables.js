@@ -15,6 +15,7 @@ import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { ownImports, importEnv, importNote } from './ownImports.js';
 import { binFor, moveToBin } from './recycleBin.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
 
@@ -514,6 +515,26 @@ export class Deliverables extends EventEmitter {
     }
   }
 
+  /**
+   * Whether Python in the copy of the project at `folder` (run with `env`, see env()) would load the project's package
+   * from the person's own project folder, and the copy's folders that fix it (see ownImports.js): { roots, warning, names }.
+   */
+  importsOf(folder, env) {
+    return ownImports({ env, projectPath: this.repo?.path ?? null, folder });
+  }
+
+  /**
+   * The extra environment for Claude making the files: the project's own (see envProcess), the copy's own code first
+   * on PYTHONPATH when the project is installed editable from the person's folder (`imports` from importsOf). pip
+   * refuses to install outside an environment made for it (not into the person's own Python), and git doesn't look
+   * further up than the scratch folder, in case it lies inside somebody's repository.
+   */
+  claudeEnv(env, imports, scratch) {
+    const out = { ...envProcess(env), PIP_REQUIRE_VIRTUALENV: '1', GIT_CEILING_DIRECTORIES: path.dirname(scratch) };
+    if (imports?.roots?.length) Object.assign(out, importEnv(imports.roots));
+    return out;
+  }
+
   /** The runs that led to run `r` of `d`, oldest first, for when Claude's conversation can't be picked up again. */
   history(d, r, goesOn) {
     const out = [];
@@ -539,7 +560,11 @@ export class Deliverables extends EventEmitter {
     const env = this.env();
     const resume = !fresh && goesOn?.sessionId ? goesOn.sessionId : null;
     const folders = Object.fromEntries(['project', 'files', 'work', 'previews'].map((k) => [k, path.join(scratch, k)]));
-    const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: envHow(env), left });
+    // A project installed editable from the person's own folder loads the copy's code instead (see ownImports.js),
+    // so the files come from the version they say they used.
+    const imports = this.importsOf(folders.project, env);
+    const runs = [envHow(env), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
+    const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];
     // (A conversation that goes on knows of the earlier files already; a fresh one has to be told.)
@@ -571,9 +596,7 @@ export class Deliverables extends EventEmitter {
     Object.assign(r, { activity: 'Starting Claude…', resumed: goesOn ? !!resume : undefined, gotWork: false, looked: 0 });
     let child;
     try {
-      // (pip then refuses to install outside an environment made for it: not into the person's own Python.)
-      // (Nor does git look further up than the scratch folder, in case it lies inside somebody's repository.)
-      child = spawnClaude(args, { cwd: scratch, input, env: { ...envProcess(env), PIP_REQUIRE_VIRTUALENV: '1', GIT_CEILING_DIRECTORIES: path.dirname(scratch) }, bin: this.bin, use: 'build', project: this.repo?.path ?? null });
+      child = spawnClaude(args, { cwd: scratch, input, env: this.claudeEnv(env, imports, scratch), bin: this.bin, use: 'build', project: this.repo?.path ?? null });
     } catch (err) {
       return this.finish(d, r, { problem: `Claude couldn't be started: ${err.message}` });
     }

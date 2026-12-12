@@ -2,7 +2,7 @@ description: "Files Claude makes for the person by itself (a PowerPoint deck, a 
 symbols:
   Deliverables:
     description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
-    fingerprint: 5421fd30
+    fingerprint: c5c8ab30
   Deliverables.create:
     description: "Something new to make, which the person approved on its card: its first run starts."
     fingerprint: 4f9186da
@@ -28,8 +28,14 @@ symbols:
     description: "The files the person attached to the runs that led to this one, so Claude can still read them when a later change needs them again."
     fingerprint: 7fbf6e6b
   Deliverables.work:
-    description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up."
-    fingerprint: d7b57069
+    description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up. It runs with the project's own Python environment, loading the copy's own code, and Claude is told how (or warned when that can't be arranged)."
+    fingerprint: "779539e6"
+  Deliverables.importsOf:
+    description: "Whether Python in the run's copy of the project would load the package installed from the person's own project folder, and the copy's folders that make it load the copy's code instead (see ownImports.js)."
+    fingerprint: 4ef133eb
+  Deliverables.claudeEnv:
+    description: "The settings Claude makes the files with: the project's own Python environment, the copy's code first on PYTHONPATH when the project is installed editable from the person's folder (so the files come from the version they say they used), and no installing into the person's own Python."
+    fingerprint: 9f9a2cf4
   Deliverables.finish:
     description: "A run ended: how, in plain words (finished, failed, stopped, usage limit, something missing). Only one that finished hands over files."
     fingerprint: 95a324ac

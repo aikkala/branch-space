@@ -31,7 +31,7 @@ symbols:
     fingerprint: 8c3c30aa
   evidencePrompt:
     description: What a task's Claude is told about evidence, with the task's done-conditions numbered and where pictures go.
-    fingerprint: c1571d9b
+    fingerprint: afa20f7e
   runShell:
     description: Runs one command in a fresh copy with a time limit (and any extra settings, such as where linked projects are), keeping the end of its output, without access to this Branch Space.
     fingerprint: e0e30206
@@ -52,7 +52,7 @@ symbols:
     fingerprint: 37d839a1
   checkInView:
     description: What the page is told about a check, how it is going or how it went, with the commands that didn't hold and why.
-    fingerprint: 468914c6
+    fingerprint: f2e5ce0d
   EvidenceChecks:
     description: >
       Branch Space's own checks of a comparison's evidence: started by themselves when Claude finishes the person's own work, or by "Check again"; one at a time, the others waiting their turn, with results kept per comparison.
@@ -60,8 +60,9 @@ symbols:
       - Run the tests the work added or changed on the new code and on the old code with the new tests put in
       - Rerun the evidence commands Claude wrote down and see whether they still hold
       - Do it in fresh copies of the project (and of the other projects the work used) that are cleaned away afterwards
+      - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: e63c78e6
+    fingerprint: 950afedd
   EvidenceChecks.start:
     description: Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on.
     fingerprint: 51f92a0e
@@ -74,6 +75,12 @@ symbols:
   EvidenceChecks.linkedCopies:
     description: Fresh copies of the other projects the work used, at the versions Claude worked with, so tests and commands can load them as Claude's did.
     fingerprint: 108a4cbd
+  EvidenceChecks.envIn:
+    description: The settings for what runs in one fresh copy - the project's own Python environment, that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first.
+    fingerprint: c77e7f87
+  ranWithWords:
+    description: Where a check's tests and commands ran (the project's conda environment, its Python environment, or uv, pixi or poetry), in a few plain words for the review.
+    fingerprint: 0a3dd085
   evidenceMarkdown:
     description: The evidence as a PR comment, with pictures shown when they could be uploaded.
     fingerprint: 1c8a7f41
