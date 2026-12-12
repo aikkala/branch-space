@@ -584,6 +584,18 @@ p.dep-unsaved { margin: 4px 0 0; }
 .commit { fill: var(--bg2); stroke: var(--c); stroke-width: var(--commit-ring); cursor: pointer; transition: r 0.15s; }
 .commit:hover { r: 8; fill: var(--c); }
 
+/* A line that changes rows slides to its new place (App puts .lanes-slide on the picture for a moment after a move):
+   its curves, dots, end-dot and name, and the markers, PR and combined-step links that go with it. Lines whose shape
+   changes too (new steps) simply jump. */
+@media (prefers-reduced-motion: no-preference) {
+  .lanes-slide .line path { transition: stroke 0.25s, opacity 0.25s, d 0.3s ease; }
+  .lanes-slide .merge-strand, .lanes-slide .combined-link path, .lanes-slide .pr-link path { transition: d 0.3s ease; }
+  .lanes-slide .commit { transition: r 0.15s, cx 0.3s ease, cy 0.3s ease; }
+  .lanes-slide .combined-link .from, .lanes-slide .pr-link .landing { transition: cx 0.3s ease, cy 0.3s ease; }
+  .lanes-slide .line .leaf, .lanes-slide .head, .lanes-slide .remote-mark, .lanes-slide .combined-mark,
+  .lanes-slide .release-mark, .lanes-slide .pr-link .badge { transition: transform 0.3s ease; }
+}
+
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
 .drag-ghost.clean { stroke: var(--c-clean); }
 .drag-ghost.conflict { stroke: var(--c-conflict); }
