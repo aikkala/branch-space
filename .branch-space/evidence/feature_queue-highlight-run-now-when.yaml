@@ -1,0 +1,16 @@
+done:
+  - With an empty queue, a command Claude marked for the queue highlights "Run now" in the usual order (hint kept)
+  - With something running or waiting, the card keeps its current behaviour
+  - The top bar says "Queue: N waiting" and is hidden when nothing waits
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The top bar queue count counts only waiting commands and hides when none wait
+    done: [3]
+    files: [web/src/runQueue.js, server/runQueue.test.js]
+    evidence:
+      - { kind: test, what: queueLabel and queueEmpty checks, test: server/runQueue.test.js }
+  - claim: A queue-marked command card highlights Run now when the queue is empty
+    done: [1, 2]
+    files: [web/src/ChatRun.jsx, .branch-space/code/web/src/runQueue.js.yaml]
+    evidence:
+      - { kind: text, what: Rule uses queueEmpty (tested); Console has no queue suggestion so nothing to change there, text: "see code" }

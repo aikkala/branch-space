@@ -20,5 +20,7 @@ symbols:
     description: "Whether a waiting command can move up or down in the queue."
     fingerprint: 5f4b5d7f
   queueLabel:
-    description: "The top bar's count in words: \"Queue: 1 running, 3 waiting\", or nothing when the queue is empty."
+    description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console)."
     fingerprint: 8e90b16e
+  queueEmpty:
+    description: "Whether the queue is empty: no queued command runs or waits in it."
