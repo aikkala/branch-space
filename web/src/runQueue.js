@@ -45,12 +45,13 @@ export function canMove(jobs = [], id, to) {
   return to === 'down' ? at < queueOrder(jobs).length - 1 : at > 0;
 }
 
-/** The queue's count for the top bar: "Queue: 1 running, 3 waiting", or '' when nothing runs or waits there. */
+/** Whether the queue is empty: no queued command runs or waits in it (`jobs`: every job the page has). */
+export function queueEmpty(jobs = []) {
+  return !jobs.some((j) => j?.queue && j.status === 'running') && queueOrder(jobs).length === 0;
+}
+
+/** The queue's count for the top bar: "Queue: 3 waiting", or '' when nothing waits (a running one shows in the Console). */
 export function queueLabel(jobs = []) {
-  const { waiting, running } = queueCount(jobs);
-  const runs = jobs.filter((j) => j?.queue && j.status === 'running').length;
-  const parts = [];
-  if (running) parts.push(`${runs} running`);
-  if (waiting) parts.push(`${waiting} waiting`);
-  return parts.length ? `Queue: ${parts.join(', ')}` : '';
+  const { waiting } = queueCount(jobs);
+  return waiting ? `Queue: ${waiting} waiting` : '';
 }
