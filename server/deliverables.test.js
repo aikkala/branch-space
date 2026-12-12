@@ -728,3 +728,16 @@ test('files are made from the copy\'s own code, not the package installed from t
     t.end();
   }
 });
+
+test('a run carries the code warning so the files card can show it', opts, async () => {
+  const t = await setup({ does: "end('Done.');" });
+  try {
+    const made = t.made();
+    made.importsOf = () => ({ roots: [], warning: 'Python may load the project folder\'s code.', names: [] });
+    const { id } = made.create({ name: 'W', prompt: 'x' });
+    const d = await t.ended(made, id);
+    assert.equal(d.runs[0].codeWarning, 'Python may load the project folder\'s code.');
+  } finally {
+    t.end();
+  }
+});
