@@ -13,7 +13,7 @@ import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
-import { Tasks, titleFor, looksRateLimited, limitResetsAt } from './tasks.js';
+import { Tasks, titleFor, looksRateLimited, limitResetsAt, taskIssues } from './tasks.js';
 import { answerWhat, autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
 import { canContinue, canRestart, limitedModel, originalTask, restartChoices } from './continue.js';
@@ -1660,7 +1660,14 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/tasks/edit', wrap(async (req, res) => {
     const base = req.body.base == null ? null : String(req.body.base);
     if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
-    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base });
+    // `issues`: the GitHub issue numbers the task fixes from now on ([] for none); left out, they stay. Ones it already
+    // had keep their title and address; new ones are looked up on GitHub.
+    let issues;
+    if (Array.isArray(req.body.issues)) {
+      const had = taskIssues(tasks.get(String(req.body.id)));
+      issues = await githubOverview.issueBasics(req.body.issues.map((n) => had.find((i) => i.number === Number(n)) ?? { number: n }));
+    }
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, ...(issues ? { issues } : {}) });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));

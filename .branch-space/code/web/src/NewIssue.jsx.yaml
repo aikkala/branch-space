@@ -3,5 +3,5 @@ description: >
 symbols:
   NewIssueDialog:
     description: >
-      A choice of which open project's GitHub page the issue goes on (this project first, then the other open projects on GitHub; the one Claude's draft names is chosen at the start), a title, a description and an "Also add it as a task" box. The notice above the send button names the chosen project and its GitHub repository, says anyone can see the issue on a public project, and changes with the choice; nothing is posted until the person presses send. With the box ticked, a task linked to the new issue goes on the chosen project's list, so the issue closes by itself once that work is merged.
-    fingerprint: db6a828b
+      A choice of which open project's GitHub page the issue goes on (this project first, then the other open projects on GitHub; the one Claude's draft names is chosen at the start), a title, a description (with a Markdown preview) and an "Also add it as a task" box. The notice above the send button names the chosen project and its GitHub repository, says anyone can see the issue on a public project, and changes with the choice; nothing is posted until the person presses send. With the box ticked, a task linked to the new issue goes on the chosen project's list, so the issue closes by itself once that work is merged.
+    fingerprint: 8bbf13cc
