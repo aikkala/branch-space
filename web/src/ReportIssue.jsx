@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MarkdownField } from './MarkdownField.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
@@ -225,11 +226,8 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
         <input className="plain" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)}
                placeholder="One short line, like “The merge button does nothing”" />
       </label>
-      <label>
-        What happened, or what you’d like
-        <textarea rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
-                  placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
-      </label>
+      <MarkdownField label="What happened, or what you’d like" rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
+                     placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       {cause && (
         <div className="report-details">
           <label>

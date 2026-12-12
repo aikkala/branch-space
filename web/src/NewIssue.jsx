@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MarkdownField } from './MarkdownField.jsx';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { firstTarget, newIssueNotice, targetLabel } from './newIssue.js';
@@ -114,11 +115,8 @@ export function NewIssueDialog({ github = null, draft = null, base = null, onClo
             <input className="plain" value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} autoFocus={!draft}
                    placeholder="One short line, like “The sign-up page forgets my email”" />
           </label>
-          <label>
-            Description
-            <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)}
-                      placeholder="What is wrong or what you’d like, and why. For a problem: what you did, what you expected and what happened instead." />
-          </label>
+          <MarkdownField label="Description" rows={8} value={body} onChange={(e) => setBody(e.target.value)}
+                         placeholder="What is wrong or what you’d like, and why. For a problem: what you did, what you expected and what happened instead." />
           <label className="new-issue-task">
             <input type="checkbox" checked={asTask} onChange={(e) => setAsTask(e.target.checked)} />
             <span>
