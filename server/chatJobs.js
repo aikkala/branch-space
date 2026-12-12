@@ -756,7 +756,7 @@ export class ChatJobs extends EventEmitter {
       error: exitCode == null ? error ?? null : null,
       note: signal && !j.stopping && !j.note ? `it was ended from outside (${signal})` : j.note,
       endedAt: this.now(),
-      ...madeFields(j.folder, (j.startedAt ?? 0) - 1000),
+      ...madeFields(j.folder, j.startedAt ?? 0),
       ...outsideFields(j, plainText(this.savedTail(id, OUTSIDE_TEXT)), this.projectFolder, (j.startedAt ?? 0) - 1000),
     });
     // (Kept for the page until it is shown again: what it printed last.)

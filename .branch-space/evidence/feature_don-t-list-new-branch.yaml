@@ -1,0 +1,10 @@
+done:
+  - Files of a freshly made branch copy (README.md, .git) are not listed as "Also made" for a command that made nothing
+  - Files the command really makes are still listed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job's "Also made" list only counts files changed from the moment it started, not the copy's own files made just before
+    done: [1, 2]
+    files: [server/chatJobs.js, server/otherFiles.test.js]
+    evidence:
+      - { kind: test, what: New test plus existing Also-made tests, test: server/otherFiles.test.js }

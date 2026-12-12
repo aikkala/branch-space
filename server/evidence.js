@@ -362,6 +362,15 @@ export function evidenceView({ manifests = [], asked = null, design = null, chec
 // ---- what Claude is told ------------------------------------------------------------------------------------
 
 /**
+ * Driving a browser for screenshots safely: a job's script once took a fixed DevTools port, found the person's own
+ * Chrome answering there and clicked through their real tab.
+ */
+export const BROWSER_RULE =
+  '- If you drive a browser (for screenshots or clicks), start your own headless one with a fresh temporary profile\n' +
+  '  and `--remote-debugging-port=0`, and connect only to that; never connect to a fixed port or a browser you didn\'t\n' +
+  '  start, because it may be the person\'s own.';
+
+/**
  * The lines added to a task's system prompt about evidence: where its evidence file goes, what goes in it, and
  * where pictures and other big outputs are kept (`store`, outside the project). `done`: the task's done-conditions
  * (from doneCriteria), numbered for Claude to refer to.
@@ -392,6 +401,7 @@ export function evidencePrompt({ branch, store, done = [] }) {
     '  `table:` or `text:` the content itself; `url:`; and `result:` what you saw.',
     `- Save pictures, GIFs, videos and other big outputs in \`${store}\` (outside the project) and give just their`,
     '  file name in `file:`. Never commit them into the branch.',
+    BROWSER_RULE,
     '- If the project has tests, add `tests: { run: "<command that runs the given test files; {files} marks where they',
     '  go>", setup: "<command that installs what they need in a fresh copy, if anything>" }`. Branch Space runs the tests',
     '  you added or changed on the old code and on the new (failing before and passing now is the strongest proof),',
