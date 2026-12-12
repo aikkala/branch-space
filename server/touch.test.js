@@ -99,3 +99,39 @@ test('a phone turned sideways is a short, wide touch screen, matching the CSS', 
   const { SIDEWAYS_QUERY } = await import('../web/src/touch.js');
   assert.equal(SIDEWAYS_QUERY, '(pointer: coarse) and (max-height: 500px) and (min-width: 641px)');
 });
+
+test('on a phone PRs & issues and the queue go into More too; chat and Console are never in the list', () => {
+  const folded = phoneFolded({ prs: true, queue: true, suggest: true, settings: true }, FOLD_ORDER);
+  assert.deepEqual(folded, ['suggest', 'prs', 'queue', 'settings']);
+  assert.ok(!folded.includes('chat') && !folded.includes('console') && !folded.includes('send'));
+});
+
+test('on a phone "Check GitHub now" stays in the bar when the check failed, PRs & issues still folds', () => {
+  const folded = phoneFolded({ github: false, prs: true, queue: true }, FOLD_ORDER);
+  assert.ok(!folded.includes('github'));
+  assert.ok(folded.includes('prs'));
+});
+
+test('the phone Console label counts jobs once and leaves out zero parts', async () => {
+  const { consoleWork, consoleWorkLabel, consoleWorkTitle } = await import('../web/src/consoleTabs.js');
+  const tabs = [{ runs: ['a', 'b'] }];
+  const jobs = [
+    { id: 'a', status: 'running' },
+    { id: 'b', status: 'done' },
+    { id: 'q1', status: 'running', queue: true },
+    { id: 'a2', status: 'running', queue: true }, // not in a tab, run from the queue
+    { id: 'w1', status: 'queued', queue: true },
+    { id: 'w2', status: 'queued', queue: true },
+  ];
+  const w = consoleWork(tabs, jobs);
+  assert.deepEqual(w, { running: 3, queued: 2 });
+  // A queued command that runs in a Console tab is counted once.
+  assert.equal(consoleWork([{ runs: ['q1'] }], [{ id: 'q1', status: 'running', queue: true }]).running, 1);
+  assert.equal(consoleWorkLabel({ running: 1, queued: 2 }), 'Console · 1 running · 2 queued');
+  assert.equal(consoleWorkLabel({ running: 0, queued: 2 }), 'Console · 2 queued');
+  assert.equal(consoleWorkLabel({ running: 1, queued: 0 }), 'Console · 1 running');
+  assert.equal(consoleWorkLabel({ running: 0, queued: 0 }), 'Console');
+  assert.equal(consoleWorkTitle({ running: 1, queued: 2 }), 'One job runs in the Console now, and 2 commands wait in the queue.');
+  assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One command waits in the queue.');
+  assert.equal(consoleWorkTitle({ running: 0, queued: 0 }), '');
+});

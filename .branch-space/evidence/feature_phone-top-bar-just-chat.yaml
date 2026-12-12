@@ -1,0 +1,25 @@
+done:
+  - On a phone the top bar shows only the project chooser, Chat, Console, Send main (when needed) and More
+  - PRs & issues (with its count) and the queue (same list) are in More on a phone; Check GitHub now keeps its rule
+  - The phone Console button says how many jobs run and commands wait, each job once, zero parts left out, with a full-sentence title
+  - The desktop top bar is unchanged
+  - Comments, Code Space descriptions and tests are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: On a phone PRs & issues and the queue fold into More; chat and Console never fold; desktop is unchanged
+    done: [1, 2, 4]
+    files: [web/src/touch.js, web/src/App.jsx, web/src/styles.css, web/src/TopBarFit.jsx]
+    evidence:
+      - { kind: test, what: Phone folding tests, test: server/touch.test.js }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+  - claim: The phone Console button shows "Console · 1 running · 2 queued" without counting a job twice
+    done: [3]
+    files: [web/src/consoleTabs.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Label and counting tests, test: server/touch.test.js }
+      - { kind: text, what: No screenshot was taken, text: "A test server was not started because starting one from a job worktree opens the real project; checked by tests and a build only." }
+  - claim: Descriptions and comments match the change
+    done: [5]
+    files: [.branch-space/code, web/src/touch.js]
+    evidence:
+      - { kind: command, what: Code Space status, command: "node bin/branch-space.js map status" }
