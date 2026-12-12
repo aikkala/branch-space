@@ -1,23 +1,23 @@
 description: >
-  Makes commands run in a branch's copy of the project load that branch's Python code when the project is installed
-  into its environment straight from the person's project folder (`pip install -e .`, as a conda environment.yml often
-  does). Without it, a module only on the branch isn't found, and one in both quietly runs the project folder's version.
+  Makes commands run in a branch's copy of the project load that branch's Python code when the project is installed into its environment straight from the person's project folder (`pip install -e .`, as a conda environment.yml often does). Without it, a module only on the branch isn't found, and one in both quietly runs the project folder's version.
 notes: >
-  It looks in the environment the command uses (the project's conda environment or venv, else one active where Branch
-  Space was started; uv, pixi and Poetry build the copy its own) for editable installs from the project folder, and puts
-  the copy's matching folders first on PYTHONPATH, before what the person already has there. When that can't work (compiled
-  parts the copy lacks, a build-step loader, an unknown layout, a folder the branch no longer has) it gives a plain
-  warning for the command's card and for Claude instead. Nothing changes in the project folder itself.
+  It looks in the environment the command uses (the project's conda environment or venv, else one active where Branch Space was started; uv, pixi and Poetry build the copy its own) for editable installs from the project folder, and puts the copy's matching folders first on PYTHONPATH, before what the person already has there. When that can't work (compiled parts the copy lacks, a build-step loader, an unknown layout, a folder the branch no longer has) it gives a plain warning for the command's card and for Claude instead. Nothing changes in the project folder itself.
 symbols:
   personEnvs:
     description: The environments a command uses whose installs may point at the person's own project folder.
+    fingerprint: 6f907564
   editableRecords:
     description: Reads the editable-install records in an environment's site-packages folders (.pth lines, .egg-link files, setuptools' finders, build-step loaders, direct_url.json) and where each points.
+    fingerprint: "598e9733"
   importWarning:
     description: The plain-language warning that a branch's commands may use the code from the project folder, naming the packages and why it couldn't be fixed.
+    fingerprint: 1d4c1399
   ownImports:
     description: For a command run in some folder, the copy's folders to put first on PYTHONPATH and any warning; nothing for the project folder itself or a project not installed this way.
+    fingerprint: 7adf7937
   importEnv:
     description: PYTHONPATH with the copy's folders first, followed by whatever the person already had there.
+    fingerprint: f809ee04
   importNote:
     description: What Claude is told about it - that its commands load this branch's code through PYTHONPATH, or the warning and how to check which code was loaded.
+    fingerprint: 2f749859

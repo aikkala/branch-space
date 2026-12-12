@@ -6,6 +6,7 @@ symbols:
     fingerprint: 32c0b084
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's."
+    fingerprint: 76cc08ca
   ChatJobs.onOutput:
     description: "Takes what a job printed: what the person typed is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches."
     fingerprint: f6481218
@@ -53,11 +54,13 @@ symbols:
     fingerprint: f9beacac
   jobsNote:
     description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each. It says Claude hears of them with each message, or by itself after quick ones, and warns when a job may have used the project folder's code instead of its branch's."
+    fingerprint: 2b0e9f4b
   jobState:
     description: "How a job stands, in words for Claude: waiting in the queue (and its place in line), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 7b8e295f
   jobAside:
     description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or Python may have loaded the project folder's code instead of the branch's."
+    fingerprint: 07438b1b
   jobEnv:
     description: "The settings a job runs with: those of a real, colourful terminal, without Branch Space's own, with Python printing at once."
     fingerprint: b2c0e50d

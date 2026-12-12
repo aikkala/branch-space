@@ -21,6 +21,7 @@ symbols:
     fingerprint: 805747ad
   codeWarning:
     description: "The warning on a command card or Console run when it ran in a branch's copy but Python may still have used the project folder's code (the project is installed editable from there in a way Branch Space couldn't redirect)."
+    fingerprint: 9f744efd
   folderWarning:
     description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
     fingerprint: 09c5b9bb

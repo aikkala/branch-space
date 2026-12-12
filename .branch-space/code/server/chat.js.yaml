@@ -6,10 +6,13 @@ symbols:
     fingerprint: 5cd11dd1
   Chats.envFor:
     description: The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment; in a branch's copy, a project installed editable from the project folder gets the copy's code first on PYTHONPATH (see server/ownImports.js).
+    fingerprint: 2b96b71b
   Chats.importsFor:
     description: Whether Python commands run in a branch's copy would load the project's package from the person's own project folder, with the copy's folders that fix it or a warning when they can't (see server/ownImports.js).
+    fingerprint: fc43ae5f
   Chats.codeWarningFor:
     description: The plain-language warning for a command's card (and Claude) when a command in a branch's copy may still use the project folder's code, or nothing.
+    fingerprint: 205960f7
   Chats.resend:
     description: >
       Sends the person's last message again when Claude's reply to it didn't come (a usage limit, a crash): the unanswered message is taken out and sent afresh, with its files.
