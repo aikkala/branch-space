@@ -77,13 +77,13 @@ symbols:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
     fingerprint: 6a4b4b19
   Chats.turn:
-    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session."
+    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch."
-    fingerprint: 5dab5406
+    fingerprint: 6d0a933f
   Chats.sendDuringBuild:
-    description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
+    description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: ee83e397
+    fingerprint: f8533c58
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply, and requests to stop, close or take a job off the queue) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
@@ -455,6 +455,9 @@ symbols:
   Chats.unqueueRun:
     description: "\"Remove from queue\" on a queued command's card in the chat."
     fingerprint: 5d8444e9
+  Chats.resourcesNote:
+    description: "The one line Claude is told about the computer's memory, CPU and graphics card with each message, also in the side chat while Claude builds (see resourcesLine in resources.js); nothing when they can't be read."
+    fingerprint: 7702751d
   Chats.queueNote:
     description: "What Claude is told about the project's queue with each message, so it can say how far it is (see queueNote in runQueue.js)."
     fingerprint: 57e301af

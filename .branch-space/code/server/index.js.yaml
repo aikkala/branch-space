@@ -1,12 +1,12 @@
 description: >
-  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs (never in a test copy started with --home, which shares the installed app and refuses those requests). It also keeps what it prints in the app log and gives the page the log's latest entries.
+  The Branch Space server. It keeps several projects open at once, serves the page, sends each browser tab the live updates of its project, and handles updating the app itself and switching which version it runs (never in a test copy started with --home, which shares the installed app and refuses those requests). It also keeps what it prints in the app log and gives the page the log's latest entries, and keeps the one shared reader of the computer's memory, CPU and graphics card (see resources.js), sending its numbers to every open page while some page is open.
 notes: >
   Keep the BRANCH_SPACE_* markers in this file: update.js looks for them to tell what an older or newer version of the server can do.
 symbols:
   open:
     description: Opens a project (or returns it when it is open already) and wires it to the app-wide state such as updates, the customised version, usage limits and notifications.
     notes: Opening the same project twice at the same time gives both callers the same project.
-    fingerprint: "bedcb6f1"
+    fingerprint: "a397f7b4"
   close:
     description: Closes an open project, refusing while Claude still works in it or when it is the app's own project the app runs from.
     fingerprint: 09b7f1ea

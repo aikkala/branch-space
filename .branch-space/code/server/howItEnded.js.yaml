@@ -1,0 +1,21 @@
+description: >
+  Makes every way Branch Space can end leave a trace in the app log: Ctrl-C, the terminal being closed, logging out, the server being stopped by the system (with a hint when it is probably out of memory), and a run that was ended all at once without a word, noticed on the next start from the "running" note it left behind.
+symbols:
+  receivedText:
+    description: What to log when Branch Space got a signal itself; closing the terminal is a warning, Ctrl-C and logging out are not problems.
+    fingerprint: 0fd83527
+  killedText:
+    description: What to log when the server was stopped by the system without anyone asking, with a hint about running out of memory for a forced stop.
+    fingerprint: 6db0e258
+  lastSignOfLife:
+    description: When a run was last heard of, from the last entry of the app log or when it started.
+    fingerprint: 207cad1e
+  endedUnexpectedlyText:
+    description: The words for a run that ended without a word, with its last sign of life.
+    fingerprint: 46126c5c
+  reportLeftBehind:
+    description: Writes to a folder's app log that the run whose "running" note was left behind ended unexpectedly.
+    fingerprint: e5d8d472
+  endBySignal:
+    description: After a signal was noted, ends the program the way that signal would have, so whatever started it sees the same as before.
+    fingerprint: 71f2ae72

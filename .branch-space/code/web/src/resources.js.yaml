@@ -1,0 +1,14 @@
+description: "Plain words for the Console's strip of the computer's resources (memory used, CPU, graphics card memory), its tooltip, when free memory counts as low, and the low-memory warning (LOW_MEMORY_WARNING)."
+symbols:
+  resourceParts:
+    description: The strip's parts, such as "Memory 12.7 of 16 GB used", "CPU 64%" and "GPU 3.1 of 8 GB"; a graphics card shows only when the computer has one.
+    fingerprint: 7d756d22
+  resourceTitle:
+    description: The longer explanation shown when pointing at the strip, saying that Claude in the chat sees these numbers too.
+    fingerprint: eb831f08
+  lowMemory:
+    description: Whether free memory is low (below about 10% or 1 GB), the same rule as the server's.
+    fingerprint: 581493cc
+  gbText:
+    description: A number of bytes as GB.
+    fingerprint: 13d2f730

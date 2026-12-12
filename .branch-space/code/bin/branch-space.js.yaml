@@ -8,9 +8,9 @@ symbols:
     description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
     fingerprint: 1be6a3ae
   runServer:
-    description: Starts the server once as a child process and resolves with how it exited.
+    description: Starts the server once as a child process and resolves with how it exited. When the server was ended by a signal nobody asked for here (the system, or running out of memory), the app log says so.
     notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on. In the background or started at login, what the server prints goes to the app log only.
-    fingerprint: d840a56a
+    fingerprint: 17de0069
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.

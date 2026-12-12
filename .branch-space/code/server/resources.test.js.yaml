@@ -1,0 +1,2 @@
+description: >
+  Checks reading the computer's resources: memory from /proc/meminfo (and Node's numbers elsewhere), nvidia-smi's output, a missing or failing nvidia-smi (no graphics card part, no error, not run too often), CPU use, when memory counts as low, the Console strip's words, the line Claude in the chat is told and its instruction to look at it, and that the line goes with every message, also to the side chat while Claude still builds.

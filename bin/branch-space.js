@@ -37,6 +37,7 @@ import {
 import { checkCopy, readUpdateChoice, updateInstalledCopy } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 import { appendLog, captureConsole, lineWriter, logFile, openLogFd } from '../server/appLog.js';
+import { killedText, receivedText } from '../server/howItEnded.js';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(appDir, 'dist');
@@ -361,7 +362,14 @@ function runServer(target, port, { also = [], note = null } = {}) {
         appendLog({ source: 'command', level: 'error', text: `Branch Space stopped (exit code ${code}).` });
       }
       child = null;
-      resolve(signal ? 128 + 2 : code ?? 0);
+      const done = () => resolve(signal ? 128 + 2 : code ?? 0);
+      if (!signal || stopping) return done();
+      // Ended by a signal nobody asked for here. (When everything is stopped at once, as when logging out or pressing
+      // Ctrl-C, this command may hear of it a moment after the server ended: that is no surprise, so wait for it.)
+      setTimeout(() => {
+        if (!stopping) appendLog({ source: 'command', level: 'error', text: killedText(signal) });
+        done();
+      }, 500);
     });
   });
 }
@@ -438,9 +446,17 @@ async function serve(target, port) {
   }
 }
 
-let stopping = false; // the person stopped Branch Space (Ctrl-C), or logged out
-for (const sig of ['SIGINT', 'SIGTERM']) {
+let stopping = false; // the person stopped Branch Space (Ctrl-C), logged out or closed the terminal
+let serving = false; // the server was started (before that, a signal only ends this command)
+// Each of these is passed on to the server, and noted in the app log (see server/howItEnded.js). SIGHUP: the terminal
+// this ran in was closed.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
+    if (sig === 'SIGHUP') {
+      // Nobody reads the terminal any more: what is still printed there would only fail.
+      for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+    }
+    if (serving && !stopping) appendLog({ source: 'command', ...receivedText(sig) });
     stopping = true;
     if (child) child.kill(sig);
     else process.exit(0);
@@ -535,8 +551,10 @@ try {
   if (target && !isRemoteUrl(target)) rememberProject(target);
   // From here on, what this command prints (starting, updating, restarting) is kept in the app log too.
   if (!unwatched) captureConsole({ source: 'command' });
-  // Also found by --stop and --background while the server is away for an update.
+  // Also found by --stop and --background while the server is away for an update. Taken away on every clean stop: one
+  // left behind tells the next start that this run ended unexpectedly (see server/running.js).
   process.on('exit', noteRunning({ port }));
+  serving = true;
   console.log(`Branch Space ${pkg.version}: ${url}`);
   const exit = serve(target, port);
   waitUntilUp(port, !!target).then(({ up, id }) => {

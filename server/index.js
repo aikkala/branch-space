@@ -42,10 +42,12 @@ import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
-import { captureConsole, logFile, readLog } from './appLog.js';
+import { appendLog, captureConsole, logFile, readLog } from './appLog.js';
+import { endBySignal, receivedText } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
+import { Resources } from './resources.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -269,8 +271,18 @@ async function updateState(project) {
     targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,
   };
 }
-// `branch-space --stop` was asked for (see "stopping" below).
+// `branch-space --stop` was asked for (see "stopping" below), or a signal ends the server.
 let stopping = false;
+// Ended from outside (Ctrl-C, the terminal closed, logging out): say so in the app log, unless the `branch-space`
+// command started this server (it says so itself), then end as the signal would have (see howItEnded.js). No update
+// restart starts after this.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    stopping = true;
+    if (process.env.BRANCH_SPACE_SUPERVISED !== '1') appendLog({ source: 'server', ...receivedText(sig) });
+    endBySignal(sig);
+  });
+}
 function refuseWhileUpdating() {
   if (stopping) throw new Error('Branch Space is stopping, so nothing new is started.');
   if (updater?.pending) throw new Error('The app is waiting to restart for an update. Cancel the update to start something new.');
@@ -507,6 +519,15 @@ const limitWatch = new LimitWatch(notifier, {
   },
 });
 
+// ---- the computer's resources (memory, CPU, graphics card; see resources.js) ------------------------------------
+// The same computer for every project: one reader, reading only while some page is open, its numbers sent to every
+// open page (the Console's strip) and given to Claude in the chats with each message.
+const resources = new Resources({ active: () => [...projects.values()].some((p) => p.clientCount() > 0) });
+resources.on('update', (r) => {
+  for (const p of projects.values()) if (p.clientCount() > 0) p.broadcast({ type: 'resources', resources: r });
+});
+resources.start();
+
 // ---- opening and closing projects ---------------------------------------------------------------------------
 const summaries = () => [...projects.values()].map((p) => p.summary());
 
@@ -539,6 +560,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         limitHit: (resetsAt, model) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt, model),
         // The limits of the account this project uses: planning skips a model whose own limit is used up.
         limits: () => accountState({ path: projectPath(target, { cloneDir }) }).limits,
+        // The computer's memory, CPU and graphics card right now (Claude in the chat is told them with each message).
+        resources: () => resources.fresh(),
       });
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.
