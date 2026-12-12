@@ -1,0 +1,37 @@
+done:
+  - "The server reads memory (MemAvailable on Linux, Node's numbers elsewhere), CPU use and cores, and NVIDIA graphics cards (only when nvidia-smi works, timed out, not too often) every few seconds while a page is open, with one shared reader"
+  - "The numbers reach the page over the live updates and show as a compact strip in the Console, e.g. \"Memory 12.7 of 16 GB used · CPU 64% · GPU 3.1 of 8 GB\""
+  - "When free memory is low (below about 10% or 1 GB) the strip turns to the warning colour and a plain warning shows in the Console; it fits a phone"
+  - "Every message chat Claude is sent (also side messages while a branch is being built) carries one short line about the computer, and Claude's run/queue instructions tell it to look at that line before a heavy command"
+  - "Tests cover the parsing (meminfo, nvidia-smi output, missing nvidia-smi) and the line given to Claude; Code Space descriptions are updated"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A shared reader reads memory, CPU and graphics cards every few seconds while a page is open, never failing when nvidia-smi is missing or broken
+    done: [1, 5]
+    files: [server/resources.js, server/index.js, server/project.js, server/resources.test.js]
+    evidence:
+      - { kind: test, what: Parsing, CPU, low-memory rule, missing and failing nvidia-smi, reading only while looked at, test: server/resources.test.js }
+      - kind: command
+        what: A real reading on this computer (NVIDIA card present)
+        command: "node -e \"import('./server/resources.js').then(async m=>{const r=new m.Resources(); console.log(m.resourcesLine(await r.fresh()))})\""
+        expect: "This computer right now: memory"
+        result: "(This computer right now: memory 13.2 of 15.2 GB free, CPU 0% busy on 20 cores, graphics card 7.8 of 8 GB free, 0% busy.)"
+  - claim: The Console shows a compact strip of memory, CPU and graphics card, turning to the warning colour with a plain warning when memory is low, and wrapping on a phone
+    done: [2, 3]
+    files: [web/src/resources.js, web/src/Resources.jsx, web/src/ConsoleWindow.jsx, web/src/App.jsx, web/src/api.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The strip's words and the low-memory rule, test: server/resources.test.js }
+      - kind: picture
+        what: The real strip component with enough memory, low memory, and at phone width (rendered on its own with the app's built styles, not in a running server)
+        file: console-resources-strip.png
+        result: Grey line normally; yellow line plus warning box when memory is low; wraps cleanly at phone width
+  - claim: Chat Claude gets the line about the computer with every message, including side turns during a build, and is told to look at it before proposing a heavy command
+    done: [4, 5]
+    files: [server/chat.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: The line reaches Claude in a normal turn and in the side chat; a failing reader changes nothing; the instruction is there, test: server/resources.test.js }
+  - claim: Code Space descriptions cover the new module, the strip and the changed functions
+    done: [5]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: text, what: No out-of-date descriptions for the changed files (node bin/branch-space.js map status), result: "Only entries left from earlier work are listed; none for files changed here" }

@@ -11,9 +11,9 @@ symbols:
     description: "The list of the chats' jobs with one added or changed, newest first, as live updates come."
     fingerprint: 7c153f89
   useLiveState:
-    description: Keeps the project's state on the page live (reloads after news on the live connection), and puts the update's state from a server answer in at once so the update buttons show their result straight away.
+    description: Keeps the project's state on the page live (reloads after news on the live connection), keeps the computer's resources the server sends every few seconds (apart from the state, so a reload keeps them), and puts the update's state from a server answer in at once so the update buttons show their result straight away.
     notes: Reloads are kept in order (see liveOrder.js), so one already on its way can't let a waiting button go and an older answer never replaces a newer one; when the server doesn't answer (it is restarting) the state shown stays as it was.
-    fingerprint: 1465cba7
+    fingerprint: eaa5e4ac
   withMade:
     description: "The files Claude made for the person with one added or changed, as live updates come."
     fingerprint: ed05cb6f

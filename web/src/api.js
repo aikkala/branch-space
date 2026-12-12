@@ -81,6 +81,8 @@ export function useLiveState() {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [closed, setClosed] = useState(false); // the project was closed (maybe in another tab)
+  // The computer's memory, CPU and graphics card, sent every few seconds (kept apart so reloading the state keeps them).
+  const [resources, setResources] = useState(null);
   const timer = useRef(null);
   const reopened = useRef(false);
 
@@ -203,6 +205,7 @@ export function useLiveState() {
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
+        if (msg.type === 'resources') setResources(msg.resources);
         if (msg.type === 'limits') setState((s) => (s ? { ...s, limits: msg.limits } : s));
         if (msg.type === 'closed') {
           stopped = true;
@@ -228,5 +231,5 @@ export function useLiveState() {
     };
   }, [refresh, setIdeas, setChat, setSomeChats, setChatArchive, setTasks]);
 
-  return { state, error, closed, refresh, showUpdate, setIdeas, setChat, setSomeChats, setChatArchive, setTasks };
+  return { state, error, closed, resources, refresh, showUpdate, setIdeas, setChat, setSomeChats, setChatArchive, setTasks };
 }

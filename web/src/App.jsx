@@ -87,7 +87,7 @@ function herePinSpace(state) {
 }
 
 export default function App() {
-  const { state, error, closed, refresh, showUpdate, setChat, setSomeChats, setChatArchive, setTasks } = useLiveState();
+  const { state, error, closed, resources, refresh, showUpdate, setChat, setSomeChats, setChatArchive, setTasks } = useLiveState();
   const [view, setView] = useState({ x: 0, y: 0, k: 1 }); // pan/zoom
   const userMoved = useRef(false);
   const phone = usePhone(); // phone-sized page: windows become sheets, the top bar is compact
@@ -2226,6 +2226,7 @@ export default function App() {
           chats={state.chats ?? {}}
           archive={state.chatArchive ?? []}
           onShowChat={showRunChat}
+          resources={resources}
         />
       )}
 

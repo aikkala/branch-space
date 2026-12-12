@@ -137,6 +137,9 @@
   --c-warning: #fbbf24;
   --c-warning-bg: rgba(251, 191, 36, 0.12);
   --c-warning-ink: #1a1b26; /* text on a solid warning-coloured button */
+  --c-resources: var(--muted); /* the Console's strip of the computer's memory, CPU and graphics card */
+  --c-resources-low: var(--c-warning); /* …when free memory is low */
+  --c-resources-low-bg: var(--c-warning-bg); /* …behind the low-memory warning */
   --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
   --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
   --c-run-from: #c4b5fd;
@@ -662,6 +665,11 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .console-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .console-win-head h2 { margin: 0; font-size: 17px; }
 .console-win-intro { margin: 2px 0 8px; }
+.console-resources { margin: -4px 0 8px; font-size: 12px; color: var(--c-resources); min-width: 0; }
+.console-resources-line { font-variant-numeric: tabular-nums; }
+.console-resources-line > span { white-space: nowrap; } /* (on a narrow screen it wraps between the parts) */
+.console-resources.low .console-resources-line { color: var(--c-resources-low); font-weight: 600; }
+.console-resources-warning { margin-top: 4px; padding: 4px 8px; border-radius: 6px; color: var(--c-resources-low); background: var(--c-resources-low-bg); }
 .console-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 /* A narrow page (not a phone): the Console fills it under the top bar, over the chat, with "Back to chat". */
 @media (max-width: 760px) {

@@ -106,6 +106,7 @@ export async function openProject(repoArg, opts = {}) {
     notify = () => {},
     limitHit = () => {},
     limits = () => null,
+    resources = async () => null,
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -136,6 +137,8 @@ export async function openProject(repoArg, opts = {}) {
   // One conversation per branch; the first message continues the Claude session that built the branch.
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
+    // The computer's memory, CPU and graphics card right now (one line for Claude with each message, see resources.js).
+    resources,
     console: consoleTabs,
     made,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
@@ -3018,7 +3021,13 @@ export async function openProject(repoArg, opts = {}) {
     addClient(ws) {
       clients.add(ws);
       ws.on('close', () => clients.delete(ws));
+      // (The Console's strip of the computer's resources shows at once, not only at the next reading.)
+      Promise.resolve(resources()).then((r) => {
+        if (r && ws.readyState === 1) ws.send(JSON.stringify({ type: 'resources', resources: r }));
+      }).catch(() => {});
     },
+    /** How many browser tabs show this project now (the computer's resources are read only while some do). */
+    clientCount: () => clients.size,
     /** Short description for the project switcher. */
     summary() {
       return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
