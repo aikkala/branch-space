@@ -141,7 +141,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   );
 
   return (
-    <Window as="aside" className="panel" id="side-panel" restoreKey={branch} onClose={onClose}>
+    <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={branch} onClose={onClose}>
       <h2 className="branch-name">{branch}</h2>
       <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
 
@@ -594,7 +594,7 @@ function ContinueTask({ job, branches, onContinue, onSelectBranch, current }) {
 function ForkPrPanel({ pr, state, onClose, onReview }) {
   const who = pr.author ?? pr.owner ?? 'Someone';
   return (
-    <Window as="aside" className="panel" id="side-panel" restoreKey={`fork-pr-${pr.number}`} onClose={onClose}>
+    <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={`fork-pr-${pr.number}`} onClose={onClose}>
       <h2 className="branch-name">PR #{pr.number}: {pr.title || 'untitled'}</h2>
       <div className="chip fork-pr">From {copyName(pr)}</div>
       <p className="muted small">
@@ -653,7 +653,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
   const behindHere = cmp?.local && newerRemoteCopy(cmp.local, state.remoteVsLocal, remote.remote) === remote.name ? cmp.local : null;
   const def = state.defaultBranch;
   return (
-    <Window as="aside" className="panel" id="side-panel" restoreKey={remote.name} onClose={onClose}>
+    <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={remote.name} onClose={onClose}>
       <h2 className="branch-name">{remote.name}</h2>
       <div className="chip remote">On GitHub ({remote.remote})</div>
       <p className="muted small">
@@ -827,7 +827,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
     .filter((b) => b.newer > 0)
     .sort((a, b) => (b.name === state.defaultBranch) - (a.name === state.defaultBranch));
   return (
-    <Window as="aside" className="panel" id="side-panel" restoreKey={sha} onClose={onClose}>
+    <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={sha} onClose={onClose}>
       <h2 className="branch-name commit-title">{subject || sha.slice(0, 7)}</h2>
       <div className="chip commit-chip">Commit {sha.slice(0, 7)}</div>
       {error && <p className="error small">Couldn't load this commit: {error}</p>}

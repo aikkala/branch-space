@@ -1,10 +1,10 @@
 description: >
-  Movable, resizable windows that can be folded away. Every dialog and panel is drawn in one: a bar along its top (or its title) moves it and its edges resize it. The bar has the same buttons as the chat: fold it into a tab at the bottom of the screen (it stays open), put it back in its usual place, fill the page, and close. On a phone they are not moved or resized: they show as full-screen or bottom sheets with only "–" and a large "×".
+  Movable, resizable windows that can be folded away. Every dialog and panel is drawn in one: a bar along its top (or its title) moves it and its edges resize it. The bar has the same buttons as the chat: fold it into a tab at the bottom of the screen (it stays open), put it back in its usual place, fill the page, and close. On a phone they are not moved or resized: they show as full-screen or bottom sheets with only "–" and a large "×". The page's main windows (chat, side panel, task list, Console) come to the top of each other when clicked, typed in, moved or opened (see windowOrder.js).
 symbols:
   Window:
     description: >
-      A window with a bar to drag, grips on its edges to resize it (neither on a phone), and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved; its owner can instead make it follow another box while that moves.
-    fingerprint: "8ae7f3a7"
+      A window with a bar to drag, grips on its edges to resize it (neither on a phone), and the same buttons as the chat: fold it away, put it back in its usual place and size, fill the page (double-clicking the bar does too; Escape undoes it) and close. Its usual classes decide where it sits until it is moved; its owner can instead make it follow another box while that moves. Given its name among the page's windows, it comes to the top of them when pressed anywhere (also on a resize grip), typed in, opened, unfolded or given something new to show.
+    fingerprint: "491abf9c"
   useWindow:
     description: >
       Where a window is, whether it is folded away and whether it fills the page; remembers where a named panel was moved, and brings a folded window back when asked or when it is given something new to show (another branch picked).
@@ -18,6 +18,10 @@ symbols:
   usePhone:
     description: Whether the page is phone-sized right now (up to 640px wide, or a touch screen at most 500px tall, a phone turned sideways), kept up to date as the phone turns or the window resizes.
     fingerprint: 8a5e324c
+  useWindowLayer:
+    description: >
+      A window's place among the page's windows: its z-index from the order, a way to bring it forward, and handlers that bring it forward whenever something in it is pressed or focused, or a web page shown inside it is clicked. Windows that take no part (Code Space's panel, the dialogs) keep the z-index styles.css gives them.
+    fingerprint: 2d7bc136
   WinIcon:
     description: The pictures on the window buttons (fold away, put back, full screen), shared by every window and the chat so they all look the same.
     fingerprint: f0956b93

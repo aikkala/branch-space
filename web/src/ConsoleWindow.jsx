@@ -53,7 +53,7 @@ function measureChat() {
  * changes when the chat is moved, so the Console moves along while it has no place of its own; while the chat is being
  * dragged or resized it says where it is at each movement (tellChatMoving in chatPlacement.js) and the Console follows
  * it live. `look` / `onLook`: a tab it is asked to show (as for Console); `page` / `onPage`: a web page a job made, shown inside the Console.
- * `focus` changes each time something asks for the Console: it unfolds. `onClose` closes the window
+ * `focus` changes each time something asks for the Console: it unfolds and comes to the top of the other windows. `onClose` closes the window
  * (what runs there goes on).
  * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  */
@@ -109,7 +109,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
     : narrow && !phone && below ? { top: below + 8 } : undefined;
   return (
-    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} win={win} follow={follow}
+    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>
