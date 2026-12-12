@@ -1,0 +1,9 @@
+done:
+  - After an issue from a chat card is sent, the card shows it was sent and the button is gone
+claims:
+  - claim: Issue cards in the chat (Branch Space issues and project issues) replace "Check and send" with "Sent as number N" and a GitHub link once sent
+    done: [1]
+    files: [web/src/ChatPanel.jsx, web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: command, what: Lint passes, command: npm run lint }
+      - { kind: text, what: Not run in a browser; build and lint pass, text: "Checked by build and lint only" }

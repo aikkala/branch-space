@@ -122,6 +122,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [reporting, setReporting] = useState(null); // the issue Claude wrote that the "Report an issue" window shows
+  const [sentIssues, setSentIssues] = useState({}); // issue cards already sent from here: message number -> { url, number }
   const [drafting, setDrafting] = useState(null); // the issue for the project Claude drafted, in the "New issue" window
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -600,10 +601,12 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
                   </details>
                   <div className="msg-task-buttons">
-                    <button className="primary" onClick={() => setReporting({ title: m.title, body: m.body })}
+                    {sentIssues[i] ? (
+                      <span className="muted small">✓ Sent{sentIssues[i].number ? ` as number ${sentIssues[i].number}` : ''}. {sentIssues[i].url && <a href={sentIssues[i].url} target="_blank" rel="noopener noreferrer">See it on GitHub</a>}</span>
+                    ) : <button className="primary" onClick={() => setReporting({ title: m.title, body: m.body, at: i })}
                             title="Open “Report an issue” with this filled in, to check it and send it to Branch Space’s GitHub page">
                       Check and send…
-                    </button>
+                    </button>}
                   </div>
                 </div>
               ) : m.role === 'project-issue' ? (
@@ -615,8 +618,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
                   </details>
                   <div className="msg-task-buttons">
-                    {github || m.project || m.wanted ? (
-                      <button className="primary" onClick={() => setDrafting({ title: m.title, body: m.body, project: m.project ?? null, wanted: m.wanted ?? null })}
+                    {sentIssues[i] ? (
+                      <span className="muted small">✓ Sent{sentIssues[i].number ? ` as number ${sentIssues[i].number}` : ''}. {sentIssues[i].url && <a href={sentIssues[i].url} target="_blank" rel="noopener noreferrer">See it on GitHub</a>}</span>
+                    ) : github || m.project || m.wanted ? (
+                      <button className="primary" onClick={() => setDrafting({ at: i, title: m.title, body: m.body, project: m.project ?? null, wanted: m.wanted ?? null })}
                               title={`Open “New issue” with this filled in, to check it and post it on ${m.project ? `${m.project.name}’s` : 'the project’s'} GitHub page yourself`}>
                         Check and send…
                       </button>
@@ -771,9 +776,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       ))}
       {minimised && <WindowTab title={chatTitle(branch, defaultBranch)} onShow={() => setMinimised(false)} onClose={onClose} />}
       {/* (Shown over the whole page, not inside the chat panel.) */}
-      {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} />, document.body)}
+      {reporting && createPortal(<ReportIssueDialog branch={current} draft={reporting} onClose={() => setReporting(null)} onSent={(issue) => setSentIssues((x) => ({ ...x, [reporting.at]: issue }))} />, document.body)}
       {drafting && createPortal(
-        <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={onIssueCreated} />,
+        <NewIssueDialog github={github} draft={drafting} base={current} onClose={() => setDrafting(null)} onCreated={(result) => { setSentIssues((x) => ({ ...x, [drafting.at]: result.issue })); onIssueCreated?.(result); }} />,
         document.body,
       )}
     </aside>

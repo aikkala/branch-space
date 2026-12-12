@@ -26,7 +26,8 @@ const SHARE_ITEMS = [
 const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: [] };
 
 // `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check.
-export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
+// `onSent(issue)` hears the issue ({ url, number }) once it is on GitHub.
+export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent = null }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
   const [mode, setMode] = useState(draft ? 'write' : 'claude'); // 'claude' | 'write'
   const [title, setTitle] = useState(draft?.title ?? '');
@@ -189,6 +190,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null }) {
         return;
       }
       setSent(data.issue);
+      onSent?.(data.issue);
     } catch (e) {
       setError({ message: e.message });
       setConfirming(false);
