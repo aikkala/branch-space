@@ -6,7 +6,7 @@ symbols:
     fingerprint: 898b0555
   AttachButton:
     description: The Attach button, which opens the computer's file picker; on a phone the chat shows just the paperclip.
-    fingerprint: e8ae05c4
+    fingerprint: e9a25313
   AttachmentList:
     description: The files being attached, with a small preview for pictures, their size and a button to take each off.
     fingerprint: 494dab1e
