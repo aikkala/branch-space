@@ -42,7 +42,8 @@ import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
-import { captureConsole, logFile, readLog } from './appLog.js';
+import { appendLog, captureConsole, logFile, readLog } from './appLog.js';
+import { endBySignal, receivedText } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
@@ -269,8 +270,18 @@ async function updateState(project) {
     targetLabel: status.target && status.action !== 'try' ? describeTried(status.target).label : status.target,
   };
 }
-// `branch-space --stop` was asked for (see "stopping" below).
+// `branch-space --stop` was asked for (see "stopping" below), or a signal ends the server.
 let stopping = false;
+// Ended from outside (Ctrl-C, the terminal closed, logging out): say so in the app log, unless the `branch-space`
+// command started this server (it says so itself), then end as the signal would have (see howItEnded.js). No update
+// restart starts after this.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    stopping = true;
+    if (process.env.BRANCH_SPACE_SUPERVISED !== '1') appendLog({ source: 'server', ...receivedText(sig) });
+    endBySignal(sig);
+  });
+}
 function refuseWhileUpdating() {
   if (stopping) throw new Error('Branch Space is stopping, so nothing new is started.');
   if (updater?.pending) throw new Error('The app is waiting to restart for an update. Cancel the update to start something new.');

@@ -18,8 +18,8 @@ symbols:
     description: The note one process keeps.
     fingerprint: 498f13bb
   runningNotes:
-    description: The notes of everything running with a folder now, throwing away ones left behind by a crash.
-    fingerprint: 405f9ca6
+    description: The notes of everything running with a folder now. A note left behind means that run ended all at once without a word (out of memory, power off), so the app log says it ended unexpectedly before the note is thrown away.
+    fingerprint: e22704de
   findRunning:
     description: Lists the running copies with the same folder, those starting or updating, and the ones that belong to another folder.
     fingerprint: fa904b5d

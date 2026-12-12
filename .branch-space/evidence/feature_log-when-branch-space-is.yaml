@@ -1,0 +1,37 @@
+done:
+  - When the server is ended by a signal nobody asked for (the system, out of memory), the app log gets an error saying so, with a plain out-of-memory hint for SIGKILL
+  - Closing the terminal (SIGHUP) is handled by the branch-space command and by the server itself, and logged in plain words before it stops; --stop and update restarts keep working and log no error
+  - A "running" marker with its process number and start time is kept while Branch Space runs and taken away on every clean stop; when a run was killed all at once, the next start logs an error that it ended unexpectedly, with its last sign of life
+  - Tests cover the marker logic and the signal messages, using temporary folders and free ports only
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The messages for each way Branch Space can end are plain words, kept in one place, and a left-behind marker is reported once with the time of the last log entry
+    done: [1, 2, 3]
+    files: [server/howItEnded.js, server/running.js]
+    evidence:
+      - { kind: test, what: Words, last sign of life and the left-behind marker, test: server/howItEnded.test.js }
+      - kind: text
+        what: The lines that now appear in the app log
+        text: |
+          error: Branch Space was stopped by the system (signal SIGKILL). This often means the computer ran out of memory.
+          warn:  Branch Space stopped because the terminal it ran in was closed.
+          info:  Branch Space stopped (Ctrl-C was pressed where it ran).
+          info:  Branch Space was asked to stop (for example because you logged out, or the computer is shutting down).
+          error: The last run of Branch Space ended unexpectedly (last sign of life around Dec 12, 2026, 3:04 PM). It was probably stopped all at once by the system, for example because the computer ran out of memory or was switched off.
+  - claim: The branch-space command logs a server killed by the system, handles a closed terminal, and its running marker is left behind only when everything is killed at once, which the next start reports
+    done: [1, 2, 3]
+    files: [bin/branch-space.js]
+    evidence:
+      - { kind: test, what: Real command and server in a made-up home, killed and signalled in each way, test: server/howItEnded.test.js }
+      - { kind: command, what: The new tests, command: "node --test server/howItEnded.test.js", expect: "fail 0", result: "9 tests pass" }
+  - claim: The server notes Ctrl-C, a closed terminal and logging out when nothing above it does, then ends just as the signal would have, so --stop and update restarts behave as before
+    done: [2]
+    files: [server/index.js]
+    evidence:
+      - { kind: test, what: Ending by the same signal after noting it; update restart then --stop log no error, test: server/howItEnded.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1549 tests pass" }
+  - claim: Code Space descriptions cover the new file and the changed functions
+    done: [4]
+    files: [.branch-space/code/server/howItEnded.js.yaml, .branch-space/code/server/running.js.yaml, .branch-space/code/bin/branch-space.js.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_log-when-branch-space-is.yaml, server/howItEnded.test.js]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions for the touched files, command: "node bin/branch-space.js map status", result: "none listed for howItEnded.js, running.js, bin/branch-space.js or index.js" }
