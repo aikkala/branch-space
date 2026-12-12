@@ -1,0 +1,8 @@
+done:
+  - Issue writing boxes (report an issue, new issue) offer a Markdown preview
+claims:
+  - claim: Both issue forms now use the shared Markdown box with a "Preview how it will look" link
+    done: [1]
+    files: [web/src/MarkdownField.jsx, web/src/ReportIssue.jsx, web/src/NewIssue.jsx]
+    evidence:
+      - { kind: command, what: Page builds, command: npx vite build }
