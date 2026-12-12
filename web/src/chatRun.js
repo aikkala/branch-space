@@ -184,13 +184,14 @@ export function laterCard(m, now = Date.now()) {
 }
 
 /**
- * The warning on a command card (or a Console run) when it runs in a branch's copy but Python may still load the
+ * The warning on a command card (or a Console run): when it runs in a branch's copy but Python may still load the
  * project's package from the person's own project folder, and Branch Space couldn't point it at the copy (see
- * server/ownImports.js): `m.codeWarning` (or its job's), already in plain words, or ''.
+ * server/ownImports.js): `m.codeWarning` (or its job's); and when it is meant to open a window but Branch Space
+ * couldn't find the person's screen (see server/desktopEnv.js): its job's `screenWarning`. Already in plain words, or ''.
  */
 export function codeWarning(m, job = null) {
-  const w = m?.codeWarning ?? job?.codeWarning;
-  return typeof w === 'string' ? w : '';
+  const pick = (w) => (typeof w === 'string' ? w : '');
+  return [pick(m?.codeWarning ?? job?.codeWarning), pick(m?.screenWarning ?? job?.screenWarning)].filter(Boolean).join(' ');
 }
 
 /**

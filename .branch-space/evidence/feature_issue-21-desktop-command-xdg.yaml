@@ -1,0 +1,17 @@
+done:
+  - A command marked as a desktop command runs with the desktop session's screen settings, even when Branch Space itself was not started from the desktop
+  - When no screen can be found, the command's card (chat or Console) says so instead of looking like a plain success
+  - Commands that are not desktop commands are left as they were
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A desktop command is given the screen found from the login service or the desktop's usual sockets when Branch Space has none
+    done: [1, 3]
+    files: [server/desktopEnv.js, server/chatJobs.js, .branch-space/code/server/desktopEnv.js.yaml, .branch-space/code/server/chatJobs.js.yaml]
+    evidence:
+      - { kind: test, what: Screen lookup and a job started with the found screen, test: server/desktopScreen.test.js }
+  - claim: A desktop command that finds no screen carries a plain-language warning that its card shows, also after it ended with exit code 0
+    done: [2]
+    files: [server/desktopEnv.js, server/chatJobs.js, web/src/chatRun.js, .branch-space/code/web/src/chatRun.js.yaml]
+    evidence:
+      - { kind: test, what: Warning on the job and on the card, test: server/desktopScreen.test.js }
+      - { kind: command, what: Whole suite passes, command: "npm test", result: "1492 pass, 0 fail" }
