@@ -11,6 +11,7 @@ import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedComm
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
+import { resourcesLine } from './resources.js';
 import { queueMove, queueNext, queueNote, queueOrder, queuePlace } from './runQueue.js';
 import { JOB_ACTION_BLOCKS, actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
@@ -889,7 +890,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
     super();
     // Replying by itself after quick commands and finished files (see replyByItself): how quick (0: never, also for files),
     // and how long to gather them.
@@ -903,6 +904,7 @@ export class Chats extends EventEmitter {
     // Each command the person approves runs as a job of its own, shown as a card in the chat (see chatJobs.js); so does
     // one set up to run later, when its time comes.
     this.jobs = jobs ?? new ChatJobs(dataDir);
+    this.resources = resources;
     this.jobs.on('ended', (j) => {
       if (j.laterId) this.laterEnded(j);
       else this.jobEnded(j);
@@ -1571,7 +1573,7 @@ export class Chats extends EventEmitter {
     const files = this.filesFor(branch);
     // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
-    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note;
+    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + (await this.resourcesNote());
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
@@ -1838,6 +1840,8 @@ export class Chats extends EventEmitter {
     const plan = [];
     if (chat.sideSessionId) plan.push({ resume: chat.sideSessionId });
     plan.push({ history: earlier.map((m) => (m.role === 'question' ? { role: 'claude', text: `[The builder asked earlier:] ${m.text}` } : m.role === 'handoff' ? { role: 'handoff', text: handoffNote(m) } : m)) });
+    // (…and the computer's memory, CPU and graphics card right now.)
+    const machine = await this.resourcesNote();
     const attempt = (i) => {
       const step = plan[i];
       const args = [
@@ -1853,7 +1857,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -2447,6 +2451,18 @@ export class Chats extends EventEmitter {
    * What Claude is told about the project's queue with each message (see queueNote): what from it runs now and what
    * waits, in order.
    */
+  /**
+   * The one line Claude is told about the computer's memory, CPU and graphics card with each message (see
+   * resourcesLine in resources.js), or '' when they can't be read.
+   */
+  async resourcesNote() {
+    try {
+      return resourcesLine(await this.resources());
+    } catch {
+      return '';
+    }
+  }
+
   queueNote() {
     return queueNote(this.jobs.list(), { tabN: (tab) => (tab ? this.console.get(tab)?.n ?? null : null) });
   }

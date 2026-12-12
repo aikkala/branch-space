@@ -47,6 +47,7 @@ import { endBySignal, receivedText } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
+import { Resources } from './resources.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -518,6 +519,15 @@ const limitWatch = new LimitWatch(notifier, {
   },
 });
 
+// ---- the computer's resources (memory, CPU, graphics card; see resources.js) ------------------------------------
+// The same computer for every project: one reader, reading only while some page is open, its numbers sent to every
+// open page (the Console's strip) and given to Claude in the chats with each message.
+const resources = new Resources({ active: () => [...projects.values()].some((p) => p.clientCount() > 0) });
+resources.on('update', (r) => {
+  for (const p of projects.values()) if (p.clientCount() > 0) p.broadcast({ type: 'resources', resources: r });
+});
+resources.start();
+
 // ---- opening and closing projects ---------------------------------------------------------------------------
 const summaries = () => [...projects.values()].map((p) => p.summary());
 
@@ -550,6 +560,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         limitHit: (resetsAt, model) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt, model),
         // The limits of the account this project uses: planning skips a model whose own limit is used up.
         limits: () => accountState({ path: projectPath(target, { cloneDir }) }).limits,
+        // The computer's memory, CPU and graphics card right now (Claude in the chat is told them with each message).
+        resources: () => resources.fresh(),
       });
       projects.set(project.id, project);
       // "Try this branch" (and "Try this PR"): see tryHere.

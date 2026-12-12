@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
+import { Resources } from './Resources.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -56,8 +57,9 @@ function measureChat() {
  * `focus` changes each time something asks for the Console: it unfolds and comes to the top of the other windows. `onClose` closes the window
  * (what runs there goes on).
  * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
+ * `resources`: the computer's memory, CPU and graphics card right now, shown as a strip (see Resources.jsx).
  */
-export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat }) {
+export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
@@ -122,6 +124,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
         )}
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
+      <Resources resources={resources} />
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
                        chats={chats} archive={archive} onShowChat={onShowChat} />

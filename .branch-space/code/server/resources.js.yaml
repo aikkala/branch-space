@@ -1,0 +1,38 @@
+description: >
+  The computer's resources right now: memory, CPU and, when there is an NVIDIA card, the graphics card. It is the same computer for every open project, so the server keeps one shared reader (see index.js), which reads every few seconds while some page is open and sends the numbers to every open page for the Console's strip; Claude in the chat is told the same numbers with each message.
+notes: >
+  nvidia-smi is run at most every few seconds and timed out; when it is missing or fails there is simply no graphics card part, never an error (a missing one is looked for again only every few minutes).
+symbols:
+  parseMeminfo:
+    description: Total and available memory from Linux's /proc/meminfo, using MemAvailable (what programs can really still get) rather than just free memory.
+    fingerprint: 7a58f8df
+  parseNvidiaSmi:
+    description: Each graphics card's name, memory used and total, and how busy it is, from nvidia-smi's output; lines it can't read are left out.
+    fingerprint: a91c8ed0
+  cpuBusy:
+    description: Overall CPU use in percent between two readings of the cores' times.
+    fingerprint: "04257160"
+  memoryLow:
+    description: Whether free memory is low, below about 10% of it or below 1 GB.
+    fingerprint: 8c4dece5
+  gb:
+    description: A number of bytes as GB for a sentence.
+    fingerprint: 8db35f73
+  resourcesLine:
+    description: 'The one short line Claude in the chat is told about the computer with each message, such as "(This computer right now: memory 3.3 of 16 GB free, CPU 40% busy on 8 cores, graphics card 2.1 of 8 GB free.)", saying so when memory is low; empty when nothing is known.'
+    fingerprint: 2c84a41f
+  Resources:
+    description: The shared reader. It reads only while someone is looking, keeps the latest numbers and tells its listeners each new reading.
+    fingerprint: 717f2da3
+  Resources.read:
+    description: Reads memory, CPU and graphics card now, keeps them as the latest and tells the listeners.
+    fingerprint: 97deccf5
+  Resources.fresh:
+    description: Numbers new enough for Claude in the chat, read afresh (with a short CPU sample) when the latest are old.
+    fingerprint: c1b3d3fa
+  Resources.graphics:
+    description: The graphics cards, asking nvidia-smi again only every few seconds; none when it is missing or failed.
+    fingerprint: d2e67f8e
+  Resources.memory:
+    description: Total and available memory, from /proc/meminfo on Linux and from Node elsewhere (or when that can't be read).
+    fingerprint: eb1a7928
