@@ -3,7 +3,7 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: 00f9e7e3
+    fingerprint: 59a12699
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's."
     fingerprint: 76cc08ca
@@ -78,7 +78,7 @@ symbols:
     fingerprint: "21346815"
   ChatJobs.make:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
-    fingerprint: f888638a
+    fingerprint: e7d15415
   ChatJobs.enqueue:
     description: "Puts a command in the project's queue: a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
     fingerprint: 0bdacd1a
@@ -95,8 +95,8 @@ symbols:
     description: "The jobs waiting in the queue."
     fingerprint: 5e4de76e
   ChatJobs.launch:
-    description: "Runs a job's command: its folder's files are listed first (for a moment at most) and other jobs running in the same folder noted, so the files it makes can be found later (see jobFiles.js); then its program starts."
-    fingerprint: 62396a80
+    description: "Runs a job's command: its folder's files are listed first (for a moment at most) and other jobs running in the same folder noted, so the files it makes can be found later (see jobFiles.js); then its program starts. A command meant to open a window on the screen is first given the desktop's screen settings, and its card gets a warning when no screen can be found."
+    fingerprint: 61db4b8b
   ChatJobs.spawn:
     description: "Starts a job's program, in a pseudo-terminal where the computer has one, follows its output and its end, and has its open files watched."
     fingerprint: bf41bf21

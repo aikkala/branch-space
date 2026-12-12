@@ -7,6 +7,7 @@ import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatR
 import { asType, consoleTypeOf, findMadeFiles } from './consoles.js';
 import { JobFiles, overlaps } from './jobFiles.js';
 import { ordinal } from './runQueue.js';
+import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
 // its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
@@ -78,7 +79,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
 // ownImports.js; its card and Claude are told.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
 
 /**
@@ -275,8 +276,9 @@ function madeFields(folder, since) {
  * in that folder; the rest for tests).
  */
 export class ChatJobs extends EventEmitter {
-  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS, files = {} } = {}) {
+  constructor(dataDir, { now = () => Date.now(), pty = null, tellWaitMs = TELL_WAIT_MS, files = {}, screen = withScreen } = {}) {
     super();
+    this.screen = screen; // (finds the screen a desktop command opens its window on; see desktopEnv.js withScreen)
     this.now = now;
     this.tellWaitMs = tellWaitMs;
     this.dir = dataDir ? path.join(dataDir, 'chat-jobs') : null;
@@ -436,7 +438,7 @@ export class ChatJobs extends EventEmitter {
   /** A new job's record, not started yet (see start and enqueue). */
   make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat' }) {
     return {
-      id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
+      id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, screenWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: null, dirty: false, tab: tab || null, source,
       status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
       pictures: [], otherFiles: [], otherFilesMore: 0, pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
@@ -530,8 +532,17 @@ export class ChatJobs extends EventEmitter {
       this.files.alongside(id, o.command);
       this.files.alongside(o.id, command);
     }
-    listed.then(() => {
-      if (j.status === 'running' && !j.stopping && this.live.get(id) === live) this.spawn(j, live, env);
+    // (A command that opens a window gets the desktop's screen settings if this one has none; with no screen to be found
+    // its card says so, since such a command often ends well without any window showing.)
+    const ready = listed.then(() => (j.type === 'desktop' ? this.screen(env).catch(() => ({ env, screen: true })) : { env, screen: true }));
+    ready.then((got) => {
+      if (j.status !== 'running' || j.stopping || this.live.get(id) !== live) return;
+      if (!got.screen) {
+        j.screenWarning = NO_SCREEN_WARNING;
+        this.save();
+        this.emit('job', this.view(j));
+      }
+      this.spawn(j, live, got.env);
     });
     return this.started(j);
   }
