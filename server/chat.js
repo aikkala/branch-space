@@ -20,6 +20,7 @@ import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSetting
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { envProcess, withoutEnvFolder } from './projectEnv.js';
+import { ownImports, importEnv, importNote } from './ownImports.js';
 import { withoutInternalEnv } from './internalEnv.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
@@ -303,7 +304,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, models = null }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', models = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -315,7 +316,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env }),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, code }),
     laterHowTo({ working }),
     makeHowTo(),
     QUOTE_BLOCK_NOTE,
@@ -613,7 +614,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, issues = '', running = '', models = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], working = false, taskList = [], env = null, code = '', issues = '', running = '', models = null }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -628,7 +629,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, code })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -1460,6 +1461,8 @@ export class Chats extends EventEmitter {
     const working = await this.isWorking(branch);
     // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
     const env = this.projectEnv();
+    // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
+    const code = mainFolder ? '' : importNote(this.importsFor(await this.plannedRunFolder(branch).catch(() => null)), { who: 'the commands run from this chat' });
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -1529,13 +1532,13 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, models: this.taskModels() }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, issues, running, models: this.taskModels() });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], working, taskList: this.taskList(), env, code, issues, running, models: this.taskModels() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -1863,7 +1866,24 @@ export class Chats extends EventEmitter {
    */
   envFor(folder) {
     const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
-    return envProcess(this.projectEnv(), withoutInternalEnv(), { ownFolder: own });
+    const base = withoutInternalEnv();
+    const env = envProcess(this.projectEnv(), base, { ownFolder: own });
+    // In a branch's copy, a project installed editable from the project folder loads the copy's code (see ownImports.js).
+    return own ? env : { ...env, ...importEnv(this.importsFor(folder).roots, base) };
+  }
+
+  /**
+   * Whether Python commands run in `folder` (a branch's copy) would load the project's package from the person's own
+   * project folder, and the copy's folders that fix it (see ownImports.js): { roots, warning, names }.
+   */
+  importsFor(folder) {
+    if (!folder || !this.repo?.path) return { roots: [], warning: null, names: [] };
+    return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder, base: withoutInternalEnv() });
+  }
+
+  /** The warning for a command's card when it can't be made to load the branch's own code (see importsFor), or null. */
+  codeWarningFor(folder) {
+    return this.importsFor(folder).warning ?? null;
   }
 
   async runFolder(branch) {
@@ -2010,10 +2030,12 @@ export class Chats extends EventEmitter {
       }
       // (When the folder is on another branch than the chat, even an always allowed command asks first.)
       const mismatch = await this.folderMismatchFor(branch, folder);
+      // (A project installed editable from the project folder that the copy can't be made to load: the card warns.)
+      const codeWarning = this.codeWarningFor(folder);
       for (const m of pending.filter((p) => p.checking)) {
         const check = checkCommand(m.command, folder);
         const auto = check.simple && this.allowed.has(m.command) && !mismatch;
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple, why: check.why, mismatch, codeWarning, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
         // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
         if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
       }
@@ -2138,7 +2160,7 @@ export class Chats extends EventEmitter {
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...this.envFor(folder) }, where, mismatch, ...version });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...this.envFor(folder) }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version });
       if (started.runId) this.queuedRunStarted(started);
       return started;
     } finally {
@@ -2154,7 +2176,7 @@ export class Chats extends EventEmitter {
     const m = chat?.messages.find((x) => x.role === 'run' && x.id === j.runId);
     if (!m || (j.chat?.id && chat.id !== j.chat.id) || m.status !== 'queued') return;
     this.patchRun(branch, m.id, {
-      status: 'running', starting: false, startedAt: j.startedAt, folder: j.folder, where: j.where, mismatch: j.mismatch, output: '', truncated: false, consoleType: j.type,
+      status: 'running', starting: false, startedAt: j.startedAt, folder: j.folder, where: j.where, mismatch: j.mismatch, codeWarning: j.codeWarning ?? null, output: '', truncated: false, consoleType: j.type,
     });
     this.save();
   }
@@ -2337,6 +2359,7 @@ export class Chats extends EventEmitter {
     const now = this.runs(branch).find((r) => r.id === m.id);
     if (!now || now.status !== 'approved') return;
     const where = this.runWhereOf(folder);
+    const codeWarning = this.codeWarningFor(folder);
     const chat = this.get(branch);
     const tab = now.toConsole ? this.console.newId() : null;
     // (Marked as running with its job at once: a job that can't start ends straight after, see jobEnded.)
@@ -2351,12 +2374,13 @@ export class Chats extends EventEmitter {
       type: now.consoleType ?? null,
       where,
       mismatch,
+      codeWarning,
       ...version,
       tab,
     });
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: now.console ?? null, from: { chat: chat.id, branch } }) : null;
     this.patchRun(branch, m.id, {
-      status: 'running', starting: false, jobId: j.id, startedAt: j.startedAt, folder, where, mismatch, output: '', truncated: false, consoleType: j.type,
+      status: 'running', starting: false, jobId: j.id, startedAt: j.startedAt, folder, where, mismatch, codeWarning, output: '', truncated: false, consoleType: j.type,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
     });
     this.save();
@@ -2420,6 +2444,7 @@ export class Chats extends EventEmitter {
       branch,
       where: this.runWhereOf(folder),
       mismatch,
+      codeWarning: this.codeWarningFor(folder),
       ...version,
       tab: tabId,
       source: 'person',
@@ -2700,6 +2725,8 @@ export class Chats extends EventEmitter {
     if (planned && fs.existsSync(planned)) {
       const mismatch = await this.folderMismatchFor(branch, planned);
       if (mismatch) base.mismatch = mismatch;
+      const codeWarning = this.codeWarningFor(planned);
+      if (codeWarning) base.codeWarning = codeWarning;
     }
     const cannot = (error) => ({ ...base, status: 'failed', exitCode: null, error });
     if (!wait) return cannot('Claude didn\'t say what it should wait for, so it can\'t be set up. Ask Claude again.');
@@ -2862,6 +2889,7 @@ export class Chats extends EventEmitter {
     const where = this.runWhereOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
     const version = await this.versionOf(folder);
+    const laterWarning = this.codeWarningFor(folder);
     if (this.findLaterOrNull(branch, id)?.status !== 'running') return;
     const j = this.jobs.start({
       command: m.command,
@@ -2872,11 +2900,12 @@ export class Chats extends EventEmitter {
       laterId: id,
       where,
       mismatch,
+      codeWarning: laterWarning,
       type: m.consoleType ?? null,
       ...version,
     });
     if (this.findLaterOrNull(branch, id)?.status === 'running' && j.status === 'running') {
-      this.patchLater(branch, id, { folder, where, mismatch, jobId: j.id, startedAt: j.startedAt });
+      this.patchLater(branch, id, { folder, where, mismatch, codeWarning: laterWarning, jobId: j.id, startedAt: j.startedAt });
       this.save();
     }
   }

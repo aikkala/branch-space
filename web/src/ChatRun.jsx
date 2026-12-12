@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
+import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 
@@ -66,6 +66,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
   // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
   const warning = m.checking ? '' : folderWarning(m, branch);
   const mismatched = asking && !!m.mismatch;
+  // Python may load the project folder's code instead of this branch's (see server/ownImports.js): the card says so.
+  const codeNote = m.checking ? '' : codeWarning(m, job);
   const stopping = running && (!!m.stopping || !!job?.stopping);
   // Stop, then (once pressed) Force stop: the same in the chat and in the bigger window.
   const stopButtons = (className) => running && (
@@ -95,6 +97,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
+      {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
       )}
@@ -254,6 +257,9 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{folderWarning(m, branch)}</span>
+      )}
+      {codeWarning(m) && (
+        <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{codeWarning(m)}</span>
       )}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>

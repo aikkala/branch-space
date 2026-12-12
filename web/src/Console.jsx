@@ -4,7 +4,7 @@ import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { JobInput, JobOutput } from './JobCard.jsx';
-import { jobCard } from './chatRun.js';
+import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { MadeTab } from './MadeCard.jsx';
@@ -318,6 +318,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches) || 'an unknown version'}</b></>} · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
           </span>
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
+          {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
         </div>
       )}
       {queued ? (

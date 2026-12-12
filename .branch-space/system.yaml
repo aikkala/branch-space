@@ -87,8 +87,10 @@ subsystems:
       the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
       project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in the project menu or guessed from its
       files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
-      person's own environments.
-    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
+      person's own environments. When the project itself is installed into its environment straight from the project
+      folder (`pip install -e .`), commands run in a branch's copy load that copy's code instead, or their card warns
+      when that can't be done.
+    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
       web/src/environment.js, web/src/Environment.jsx]
   - id: codespace
     name: Code Space

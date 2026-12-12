@@ -18,6 +18,7 @@ import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBro
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { ownImports, importEnv, importNote } from './ownImports.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
 export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -206,7 +207,7 @@ export async function prepareMergeNotes(repo, worktree, base, source) {
   }
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
@@ -251,6 +252,9 @@ export function systemPrompt(job, { evidence = null, outputs = null } = {}) {
   }
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
   lines.push(...envPrompt(job.env, { work: job.worktree }));
+  // The project installed editable from the person's own folder: this folder's code goes first on PYTHONPATH (ownImports.js).
+  const code = importNote(imports, { who: 'your commands here' });
+  if (code) lines.push(`- ${code}`);
   lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
@@ -873,7 +877,9 @@ export class Jobs extends EventEmitter {
     } catch {
       outputs = null;
     }
-    const prompt = systemPrompt(job, { evidence, outputs });
+    // A project installed editable from the person's own folder loads this folder's code instead (see ownImports.js).
+    const imports = this.importsOf(job);
+    const prompt = systemPrompt(job, { evidence, outputs, imports });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -893,7 +899,7 @@ export class Jobs extends EventEmitter {
     // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
     const own = job.kind === 'task' ? job.model ?? null : null;
     job.ranWith = chosenModel('build', own);
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job), use: 'build', project: this.repo?.path ?? null, model: own });
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own });
     this.children.set(job.branch, child);
     const log = fs.createWriteStream(job.log, { flags: 'a' });
     const tail = this.followRunFolder(job);
@@ -973,16 +979,27 @@ export class Jobs extends EventEmitter {
 
   /**
    * Extra environment for Claude's process: the project's own environment (a conda environment or venv first on PATH,
-   * see envProcess()), the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH.
+   * see envProcess()), this project's own copy (when it is installed editable from the person's folder, see
+   * ownImports.js) and the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH.
    */
-  jobEnv(job) {
+  jobEnv(job, imports = null) {
     const env = { ...envProcess(job.env), ...copiesEnv(job.deps) };
+    imports ??= this.importsOf(job);
+    if (imports?.roots?.length) Object.assign(env, importEnv(imports.roots, { PYTHONPATH: env.PYTHONPATH ?? process.env.PYTHONPATH }));
     try {
       env.PATH = [commandFolder(this.dataDir, BIN_SCRIPT), env.PATH ?? process.env.PATH].filter(Boolean).join(path.delimiter);
     } catch {
       /* without it, Claude can still edit the descriptions; fingerprints are stamped after the job anyway */
     }
     return env;
+  }
+
+  /**
+   * Whether Python in job's folder would load this project's package from the person's own project folder, and the
+   * job folder's own folders that fix it (see ownImports.js): { roots, warning, names }.
+   */
+  importsOf(job) {
+    return ownImports({ env: job.env ?? null, projectPath: this.repo?.path ?? null, folder: job.worktree });
   }
 
   /**
