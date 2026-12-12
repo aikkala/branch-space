@@ -594,6 +594,8 @@ export class Deliverables extends EventEmitter {
       ...(resume ? ['--resume', resume, '--fork-session'] : []),
     ];
     Object.assign(r, { activity: 'Starting Claude…', resumed: goesOn ? !!resume : undefined, gotWork: false, looked: 0 });
+    // The same warning a command's card shows, so it isn't only Claude who is told (see importNote).
+    r.codeWarning = imports?.warning || undefined;
     let child;
     try {
       child = spawnClaude(args, { cwd: scratch, input, env: this.claudeEnv(env, imports, scratch), bin: this.bin, use: 'build', project: this.repo?.path ?? null });

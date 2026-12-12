@@ -1,0 +1,11 @@
+done:
+  - When files can't be made from the branch's own code, the run records the same warning command cards show
+  - The files card shows that warning to the person
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A files run keeps the code warning and the files card shows it
+    done: [1, 2]
+    files: [server/deliverables.js, web/src/MadeCard.jsx, server/deliverables.test.js]
+    evidence:
+      - { kind: test, what: Run carries the code warning, test: server/deliverables.test.js }
+      - { kind: command, what: Page builds, command: npx vite build }
