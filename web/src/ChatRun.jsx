@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { queueEmpty } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
@@ -24,6 +24,8 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * tab was closed or removed since (`tabState`, see tabState in consoleTabs.js). A command
  * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
  * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
+ * A command Claude asked to run on another branch's code (`m.runOn`) says so on its card, before and after it runs;
+ * its warnings and choices about the project folder are then about that branch.
  * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
  * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first (unless the queue is empty: then "Run now" stands out, as usual).
  * While it waits, the card says its place in the line, with "Start now" (skip the queue), "Remove from queue" and
@@ -68,12 +70,15 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
     }
   };
   const asking = m.status === 'asking' && !m.checking;
+  // (The branch it runs on: this chat's, or the other one Claude named for it.)
+  const on = m.runOn || branch;
+  const otherBranch = otherBranchWords(m, branch);
   // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
-  const warning = m.checking ? '' : folderWarning(m, branch);
+  const warning = m.checking ? '' : folderWarning(m, on);
   const mismatched = asking && !!m.mismatch;
   // …or to move the project folder to this chat's branch first, where it then stays (see switchChoice).
-  const switching = asking ? switchChoice(m, branch) : null;
-  const switched = switchedNote(m, branch);
+  const switching = asking ? switchChoice(m, on) : null;
+  const switched = switchedNote(m, on);
   // Python may load the project folder's code instead of this branch's (see server/ownImports.js): the card says so.
   const codeNote = m.checking ? '' : codeWarning(m, job);
   const stopping = running && (!!m.stopping || !!job?.stopping);
@@ -102,6 +107,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
       <span className="msg-run-label">{card.label}</span>
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
+      {otherBranch && <span className="msg-run-branch small" title={`Claude asked to run this on the branch ${m.runOn}`}>{otherBranch}</span>}
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {m.status === 'asking' && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}

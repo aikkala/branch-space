@@ -1,5 +1,5 @@
 description: >
-  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it as a job of its own, shown as a card in the chat (see chatJobs.js); Claude hears how it went with the person's next message.
+  Running the project's existing scripts and commands from the chat. Claude never runs anything itself: it writes a run block in its reply, the person approves it (once, or always for that exact command), and the app runs it as a job of its own, shown as a card in the chat (see chatJobs.js); Claude hears how it went with the person's next message. A run block may name another branch whose code the command runs on, still from the same chat.
 symbols:
   commandWords:
     description: Splits a command into its words, and refuses anything that is more than one plain command, such as several commands joined together or output sent into a file.
@@ -17,8 +17,8 @@ symbols:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
   runBlock:
-    description: "Reads one run block Claude wrote into the command, the name it gave the job, where it said the command runs and whether it goes in the project's queue; an empty or far too long command stays in the reply."
-    fingerprint: 105ebab4
+    description: "Reads one run block Claude wrote into the command, the name it gave the job, where it said the command runs, whether it goes in the project's queue, and the other branch it should run on, if it named one; an empty or far too long command stays in the reply."
+    fingerprint: 1ebace47
   takeRuns:
     description: "Takes the commands Claude asked to run out of its reply, with the console it named for each, where it said the command runs and whether it marked it for the queue (if it did), so the chat can show each one as a card to approve."
     fingerprint: 09ac35d6
@@ -29,8 +29,8 @@ symbols:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
     fingerprint: 1d4a3655
   runHowTo:
-    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each approved command runs as a job shown as a card in the chat with its live output, several side by side while the chat stays open; that it hears every job of the chat with each message, is asked to reply by itself when jobs the person approved finish within a minute (not told when longer ones finish), and may read a job's whole output; how to give a job a short name; that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container; to mark heavy commands, or those the person wants run one after another, for the project's queue (```run queue```); that the person types answers and passwords into the job's card, never in the chat; and how to ask to stop a job, close or remove a Console tab, or take a command off the queue (see jobActionHowTo in server/chatJobActions.js). When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js), and in a branch's copy whether Python loads the branch's own code (see importNote in server/ownImports.js)."
-    fingerprint: a45517a7
+    description: "Tells Claude how to ask to run a command, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that each approved command runs as a job shown as a card in the chat with its live output, several side by side while the chat stays open; that it hears every job of the chat with each message, is asked to reply by itself when jobs the person approved finish within a minute (not told when longer ones finish), and may read a job's whole output; how to give a job a short name; how to run a command on another branch's code (```run branch=\"…\"```), which the person approves as usual and whose output comes back to the same chat; that it should say so, and mark the run block type=\"desktop\" or type=\"container\", when a command opens something on the person's screen or runs in a container; to mark heavy commands, or those the person wants run one after another, for the project's queue (```run queue```); that the person types answers and passwords into the job's card, never in the chat; and how to ask to stop a job, close or remove a Console tab, or take a command off the queue (see jobActionHowTo in server/chatJobActions.js). When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js), and in a branch's copy whether Python loads the branch's own code (see importNote in server/ownImports.js)."
+    fingerprint: 0b7a2f24
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -53,8 +53,8 @@ symbols:
     description: Tells Claude which branch the folder its commands run in is on right now. When that isn't the chat's branch, it warns that the commands run on other code than Claude reads, to say so to the person and not to suggest pulling or merging as a fix.
     fingerprint: 644c2b4c
   runReport:
-    description: "What Claude is told, with the person's next message, about the commands it asked to run that never became jobs (skipped, or their folder couldn't be opened), and how those from before jobs ended with their output; obvious secrets are blanked in Claude's copy."
-    fingerprint: db31f4c2
+    description: "What Claude is told, with the person's next message, about the commands it asked to run that never became jobs (skipped, or their folder couldn't be opened), and how those from before jobs ended with their output, and on which branch when it wasn't the chat's; obvious secrets are blanked in Claude's copy."
+    fingerprint: fbcfeac4
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36
@@ -80,3 +80,12 @@ symbols:
   queueAsked:
     description: "Whether a run block asks for its command to go in the project's queue (```run queue```, together with any other option), so it runs after the queued commands before it instead of side by side; a name that merely contains the word doesn't count."
     fingerprint: c7aa7504
+  branchAsked:
+    description: "The branch a run block asks its command to run on (```run branch=\"feature/x\"```), if it names one. Only something that could be a branch's name counts, so other words on the block are never taken for one."
+    fingerprint: bb2f35c7
+  busyBuildingWords:
+    description: "Why a command can't run now while Claude builds the branch it runs on, naming that branch when it isn't the chat's own."
+    fingerprint: 68d5f68d
+  otherBranchesNote:
+    description: "Tells Claude, with each message, the project's other branches a command can run on, the most recently changed first."
+    fingerprint: 1e537d74

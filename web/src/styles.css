@@ -1211,6 +1211,8 @@ button.link:hover { background: none; }
 /* the project folder is on another branch than the chat (see folderWarning in chatRun.js) */
 .msg-run-warning { display: block; padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
 .msg-run-warning.after { opacity: 0.85; }
+/* a command Claude asked to run on another branch than the chat's (see otherBranchWords in chatRun.js) */
+.msg-run-branch { display: block; padding: 4px 10px; border-left: 3px solid var(--c-chat-run-accent); border-radius: 0 6px 6px 0; background: var(--c-chat-code); }
 .msg-run-state .spinner { margin: 0; }
 /* Claude asking to stop a job, close or remove a Console tab, or take a command off the queue (JobAction.jsx). */
 .msg.run.job-action { background: var(--c-chat-job-action); border-left-color: var(--c-chat-job-action-accent); }

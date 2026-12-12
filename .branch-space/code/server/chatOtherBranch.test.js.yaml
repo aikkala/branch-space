@@ -1,0 +1,4 @@
+description: >
+  Checks that a chat can run a command on another branch's code: Claude names the branch on the run block, the person
+  approves it as usual (it is never run without asking), the card says which branch it runs on, it runs in that
+  branch's folder (the project folder for the main line), and its output comes back to the chat it was asked in.
