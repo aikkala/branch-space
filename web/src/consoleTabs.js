@@ -120,6 +120,31 @@ export function consoleRunning(tabs = [], jobs = []) {
   return jobs.filter((j) => ids.has(j.id) && j.status === 'running').length;
 }
 
+/**
+ * How the work stands for the phone's Console button: { running, queued }. `running` counts the jobs running in the
+ * Console plus the command the queue runs now, each job once (a queued command that runs in the Console is both);
+ * `queued` counts the commands still waiting in the queue.
+ */
+export function consoleWork(tabs = [], jobs = []) {
+  const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
+  const running = new Set();
+  for (const j of jobs) if (j?.status === 'running' && (ids.has(j.id) || j.queue)) running.add(j.id);
+  return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length };
+}
+
+/** The phone's Console button: "Console · 1 running · 2 queued", each part left out when it is zero. */
+export function consoleWorkLabel({ running = 0, queued = 0 } = {}) {
+  return ['Console', running > 0 && `${running} running`, queued > 0 && `${queued} queued`].filter(Boolean).join(' · ');
+}
+
+/** The same in full sentences, for the phone Console button's hover text ('' when nothing runs or waits). */
+export function consoleWorkTitle({ running = 0, queued = 0 } = {}) {
+  const parts = [];
+  if (running > 0) parts.push(running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`);
+  if (queued > 0) parts.push(queued === 1 ? 'one command waits in the queue' : `${queued} commands wait in the queue`);
+  return parts.length ? `${parts.join(', and ')}.`.replace(/^./, (c) => c.toUpperCase()) : '';
+}
+
 /** Whether a run of tab `t` still runs, or waits in the project's queue. */
 export const tabBusy = (t, jobs = []) => tabRuns(t, jobs).some((j) => j.status === 'running' || j.status === 'queued');
 
