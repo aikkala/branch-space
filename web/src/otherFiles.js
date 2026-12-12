@@ -5,7 +5,34 @@ import { formatSize } from './attachments.js';
 
 /** Whether a job or run message `m` made anything to show under its output: pictures, pages or other files. */
 export function hasMadeFiles(m) {
-  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0;
+  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0 || (m?.outsidePictures?.length ?? 0) > 0;
+}
+
+/**
+ * The address of picture number `n` (`file`, on the list of those job `id` saved outside its folder, see
+ * findOutsidePictures in server/consoles.js), to show it.
+ */
+export function outsidePicturePath(id, n, file) {
+  return `/api/chat-jobs/${encodeURIComponent(id)}/outside/${Number(n)}?v=${file?.mtime ?? 0}`;
+}
+
+/** The folder a full path is in: "/data/runs/fig.png" → "/data/runs". */
+export function folderOf(p) {
+  const s = String(p ?? '');
+  const i = s.lastIndexOf('/');
+  return i > 0 ? s.slice(0, i) : '/';
+}
+
+/**
+ * What the card says above the pictures a command saved outside the branch's copy (`pictures`, with `more` left off):
+ * how many, and the folder when they are all in one.
+ */
+export function outsideHeading(pictures = [], more = 0) {
+  const n = (pictures?.length ?? 0) + (more || 0);
+  if (!n) return '';
+  const folders = [...new Set((pictures ?? []).map((p) => folderOf(p.path)))];
+  const where = folders.length === 1 ? `, in ${folders[0]}` : ` (in ${folders.length} folders)`;
+  return `${n === 1 ? '1 picture' : `${n} pictures`} saved outside this branch's copy${where}:`;
 }
 
 /** The file's name without its folders: "out/results.csv" → "results.csv". */

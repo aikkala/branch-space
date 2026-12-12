@@ -1,9 +1,18 @@
 description: >-
-  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab): what clicking each one does, its hint, "and N more", the addresses to open, download or preview it, and the plain words shown instead of a preview (too big, not plain text, empty).
+  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab): what clicking each one does, its hint, "and N more", the addresses to open, download or preview it, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
 symbols:
   hasMadeFiles:
-    description: "Whether a job made anything to show under its output: pictures, pages or other files."
-    fingerprint: 8d60ef54
+    description: "Whether a job made anything to show under its output: pictures, pages, other files, or pictures saved outside the branch's copy."
+    fingerprint: 52bc0e5f
+  outsideHeading:
+    description: "What the card says above the pictures a command saved outside the branch's copy: how many, and the folder when they are all in one."
+    fingerprint: 25645f49
+  outsidePicturePath:
+    description: "The address of one of the pictures a job saved outside the branch's copy, to show it on its card."
+    fingerprint: cb79d39d
+  folderOf:
+    description: "The folder a full path is in, for the words above those pictures."
+    fingerprint: b78a9177
   fileAction:
     description: "What clicking a file's name does: open a PDF in the browser, show the start of a table or text file, or download it (also every file too big to preview)."
     fingerprint: 1650a141

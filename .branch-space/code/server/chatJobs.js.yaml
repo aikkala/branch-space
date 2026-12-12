@@ -3,7 +3,7 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: 59a12699
+    fingerprint: 153ff566
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's."
     fingerprint: 76cc08ca
@@ -26,8 +26,8 @@ symbols:
     description: "The question a job seems to ask: the last line of its output with something on it, as plain text."
     fingerprint: 0c93d3e1
   ChatJobs.finish:
-    description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures and other files it made, a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
-    fingerprint: 5173778a
+    description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures and other files it made (also pictures it saved outside its folder, in the project's main folder or where it or its output said), a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
+    fingerprint: d31099bb
   ChatJobs.output:
     description: "The end of a job's output as its terminal showed it, for its card, with how much it had printed by then so live output can follow on."
     fingerprint: 6694976e
@@ -78,7 +78,7 @@ symbols:
     fingerprint: "21346815"
   ChatJobs.make:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
-    fingerprint: e7d15415
+    fingerprint: 3c1819b6
   ChatJobs.enqueue:
     description: "Puts a command in the project's queue: a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
     fingerprint: 0bdacd1a

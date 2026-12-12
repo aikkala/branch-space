@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 // What jobs keep from the old consoles (real terminals per chat, removed when the shared Console of jobs came in): the
@@ -98,6 +99,132 @@ export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit 
  */
 export function findPictures(folder, since, opts = {}) {
   return findMadeFiles(folder, since, { ...opts, otherLimit: 0 }).pictures;
+}
+
+// ---- pictures a command saved outside its folder ------------------------------------------------------------------
+// Analysis tools often save their figures next to the data they read, which tends to live in the project's main folder
+// (or anywhere on the computer), not in the branch's copy the command ran in. Such pictures are looked for in what the
+// command and its output name (a picture itself, a folder, or the folder of a file they name) and in the project's main
+// folder, and shown on the command's card apart from its own files.
+const NAMED_DIR_DEPTH = 2; // how deep a folder the command or its output names is looked in
+const PROJECT_SCAN_ENTRIES = 20_000;
+const NAMED_SCAN_ENTRIES = 5_000;
+const MAX_NAMED = 400; // paths taken from the command and its output, at most
+const MAX_NAMED_DIRS = 30; // folders looked in because they were named, at most
+
+/** The paths `text` (a command or its output) names: absolute ones, `~/…` and `../…`, quoted or not. */
+export function namedPaths(text) {
+  const out = new Set();
+  const s = String(text ?? '');
+  const add = (p) => {
+    // (What follows a path in a sentence: a full stop, a comma, a closing bracket or quote, a colon and a line number.)
+    const clean = p.replace(/^file:\/\//, '').replace(/(:\d+)+$/, '').replace(/[.,;:!?)\]}>'"`]+$/, '');
+    if (clean.length > 1 && out.size < MAX_NAMED) out.add(clean);
+  };
+  for (const m of s.matchAll(/(['"`])((?:file:\/\/)?(?:~|\.\.)?\/[^'"`\n]*?)\1/g)) add(m[2]);
+  for (const m of s.matchAll(/(?:^|[\s=('"`[{<,])((?:file:\/\/)?(?:~|\.\.)?\/[^\s'"`<>|*?]+)/g)) add(m[1]);
+  return [...out];
+}
+
+/** Whether `dir` is too general a folder to look through for one command's pictures (the computer's root, home or /tmp). */
+function tooGeneral(dir, home) {
+  const d = path.resolve(dir);
+  if (d === path.resolve(home) || ['/tmp', '/var/tmp', os.tmpdir()].some((t) => path.resolve(t) === d)) return true;
+  return d.split(path.sep).filter(Boolean).length < 2; // (/, /home, /usr, /data…)
+}
+
+/** Whether `full` is `dir` itself or inside it. */
+function within(full, dir) {
+  if (!dir) return false;
+  const r = path.relative(path.resolve(dir), path.resolve(full));
+  return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+}
+
+/**
+ * The pictures a command made or changed since `since` (a time in ms) outside its own `folder`: those it or its output
+ * names (`texts`: the command and its output), those in the folders they name (or in the folder of a file they name), and
+ * those anywhere in the project's main folder (`projectFolder`, unless that is where the command ran). Newest first, at
+ * most `limit`: { pictures: [{ path (full, links resolved), kind 'image', mtime, size }], more: how many were left off }.
+ * Never looks in tools' folders, very general folders (the computer's root, the home folder, /tmp) or very big ones.
+ */
+export function findOutsidePictures({ folder, projectFolder = null, texts = [], since, limit = MAX_PICTURES, home = os.homedir() } = {}) {
+  const found = new Map(); // real path -> picture
+  const skip = (full) => (folder && within(full, folder));
+  const consider = (full, st = null) => {
+    if (PICTURE_TYPES[path.extname(full).toLowerCase()] !== 'image') return;
+    try {
+      st ??= fs.statSync(full);
+      if (!st.isFile() || st.mtimeMs < since || st.size > MAX_PICTURE_BYTES) return;
+      const real = fs.realpathSync(full);
+      if (skip(full) || skip(real) || found.has(real)) return;
+      found.set(real, { path: real, kind: 'image', mtime: Math.round(st.mtimeMs), size: st.size });
+    } catch {
+      /* gone, or not to be read */
+    }
+  };
+  // (Only pictures are looked at closely: a folder's other files cost nothing but their names.)
+  const walk = (dir, depth, budget) => {
+    let seen = 0;
+    const step = (d, level) => {
+      if (level > depth || seen > budget) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(d, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (++seen > budget) return;
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) {
+          if (!SKIP_DIRS.has(e.name) && !skip(full)) step(full, level + 1);
+        } else if (e.isFile()) consider(full);
+      }
+    };
+    step(dir, 0);
+  };
+  const base = folder ? path.resolve(folder) : process.cwd();
+  const dirs = new Map(); // folder -> how deep to look in it
+  for (const p of texts.flatMap((t) => namedPaths(t))) {
+    const full = p.startsWith('~/') ? path.join(home, p.slice(2)) : path.resolve(base, p);
+    let st;
+    try {
+      st = fs.statSync(full);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) dirs.set(full, Math.max(dirs.get(full) ?? 0, NAMED_DIR_DEPTH));
+    else if (st.isFile()) {
+      consider(full, st);
+      const dir = path.dirname(full);
+      if (!dirs.has(dir)) dirs.set(dir, 0);
+    }
+  }
+  let looked = 0;
+  for (const [dir, depth] of dirs) {
+    if (skip(dir) || tooGeneral(dir, home)) continue;
+    if (++looked > MAX_NAMED_DIRS) break;
+    walk(dir, depth, NAMED_SCAN_ENTRIES);
+  }
+  if (projectFolder && !(folder && within(projectFolder, folder))) walk(path.resolve(projectFolder), SCAN_DEPTH, PROJECT_SCAN_ENTRIES);
+  const all = [...found.values()].sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+  return { pictures: all.slice(0, limit), more: Math.max(0, all.length - limit) };
+}
+
+/**
+ * Picture number `n` of those job `c` saved outside its folder (see findOutsidePictures), as a full path, or null when
+ * there is no such picture or the file there is no longer a picture (only what the job's record lists is ever served).
+ */
+export function outsideFile(c, n) {
+  const p = /^\d+$/.test(String(n)) ? (c?.outsidePictures ?? [])[Number(n)] : null;
+  if (!p?.path || PICTURE_TYPES[path.extname(p.path).toLowerCase()] !== 'image') return null;
+  try {
+    const real = fs.realpathSync(p.path);
+    if (real !== p.path || !fs.statSync(real).isFile()) return null;
+    return real;
+  } catch {
+    return null;
+  }
 }
 
 /**
