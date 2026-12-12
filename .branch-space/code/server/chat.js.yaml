@@ -258,7 +258,7 @@ symbols:
     fingerprint: 855c4b0d
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from. It can also move the command to another branch (or back to the chat's own), refusing a branch that doesn't exist.
-    fingerprint: 5b1ccf2f
+    fingerprint: 4c22bad9
   Chats.skipRun:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
