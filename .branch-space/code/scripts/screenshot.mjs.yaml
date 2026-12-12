@@ -1,0 +1,24 @@
+description: >
+  Takes a screenshot of a web page (usually a test server) for jobs, optionally after clicking buttons or running some JavaScript in the page. It always starts a headless Chrome/Chromium of its own with a fresh temporary profile and a port the system picks, so it can never drive the person's own browser, and always closes it again.
+symbols:
+  parseArgs:
+    description: Reads the command line (address, picture file, size, wait, and the clicks and JavaScript to run in order), refusing unknown options such as a fixed port.
+    fingerprint: 17344c10
+  parseActivePort:
+    description: Reads the port and socket path the browser wrote into its profile's DevToolsActivePort file, or nothing when the file is incomplete or odd.
+    fingerprint: 7245a757
+  waitForActivePort:
+    description: Waits for the browser it started to say which port it got, and gives up with a clear error when the browser stops or takes too long.
+    fingerprint: d1fb5ddf
+  findBrowser:
+    description: Finds Chrome or Chromium on the computer under the names it knows; there is no fallback to any other browser.
+    fingerprint: cfd5d683
+  browserArgs:
+    description: How the browser is started, headless with its own profile and a port the system picks.
+    fingerprint: 7f25783d
+  screenshot:
+    description: Starts its own browser, opens a new tab of its own there, loads the page, does the clicks and JavaScript, and saves the picture; the browser is killed and its profile removed afterwards, also on errors and timeouts.
+    fingerprint: ae31ee10
+  removeProfile:
+    description: Removes the temporary browser profile, only ever one of its own.
+    fingerprint: 54b4ee58

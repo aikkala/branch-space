@@ -64,6 +64,16 @@ Do not start the server on port 3001: the user's own instance runs there (from a
 `scripts/self-host.sh`). Nor turn on "Start Branch Space when I log in" for real: tests give `LoginStart` a stand-in
 for `systemctl` (on a Mac `launchctl`) and temporary folders.
 
+Screenshots of a test server: take them only with the shared helper, never with a DevTools script of your own or a
+fixed `--remote-debugging-port` (something else may answer there, such as the person's own Chrome, and get driven):
+
+```bash
+node scripts/screenshot.mjs http://127.0.0.1:<test port>/ out.png [--width 1400 --height 1000] [--click "Console"] [--wait 1000] [--eval "<js>"]
+```
+
+It starts its own headless Chrome/Chromium with a fresh profile and a port the system picks, opens its own tab, and
+always closes it again. Never open or control the person's own browser.
+
 ## Conventions
 
 - Keep dependencies minimal; ask before adding a UI framework or state library.
