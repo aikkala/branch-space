@@ -3,9 +3,13 @@ description: >
 symbols:
   actionVerb:
     description: What a request asks for in a few words, for sentences.
+    fingerprint: d7ba37ce
   targetWhere:
     description: Where the job a request means belongs, in plain words (this chat, a Console tab, the queue).
+    fingerprint: 7d15866f
   targetState:
     description: How the job a request means stands now, in plain words.
+    fingerprint: 4175f9c0
   jobActionCard:
     description: "Everything the card says for a request: its heading, the job's name and command, where it belongs and its branch, how it stands, what to know before saying yes (a force stop, a tab the person chose to keep), anything in the way, what happened afterwards, and a plain note when the name matched nothing or several jobs."
+    fingerprint: 4f8f2e43
