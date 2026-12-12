@@ -6,6 +6,7 @@ symbols:
     fingerprint: bb07643f
   chatRunsWhere:
     description: The line under a branch chat's heading saying where its commands run, this branch's own copy or your project folder (when the folder has that branch open); empty for the main line's chat.
+    fingerprint: ae59aa74
   duration:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
