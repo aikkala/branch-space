@@ -5,7 +5,7 @@ import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from 
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
-import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone } from './Window.jsx';
+import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
 import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
@@ -21,7 +21,7 @@ import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, chatRunsWhere, sawRunningWords } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -254,6 +254,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   // (Measured before the closed chat returns early: a hook must run on every render.)
   const belowBar = useTopBarBottom();
 
+  // Its place among the page's windows (windowOrder.js): pressed, typed in, moved or resized, it comes to the top of
+  // them, and so it does when it opens, unfolds or is asked to show something (`ping`, `find`, `draft`). (Before the closed chat
+  // returns early, too.)
+  const stack = useWindowLayer('chat', panelRef);
+  const raise = stack.raise;
+  useEffect(() => {
+    if (open && !minimised) raise();
+  }, [open, minimised, ping, find, draft, raise]);
+
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
   // (An approved command runs as a job, shown in its card here.)
@@ -431,7 +440,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   };
 
   return (
-    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={style}>
+    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={stack.style ? { ...style, ...stack.style } : style} {...stack.handlers}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}
@@ -693,11 +702,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
-                  {m.sawRunning?.length > 0 && (
-                    <span className="msg-saw-running" title="Claude saw the latest output of the commands still running from this chat, as it was when you sent this message">
-                      {sawRunningWords(m.sawRunning)}
-                    </span>
-                  )}
                 </div>
               ),
             )}

@@ -4,7 +4,7 @@ symbols:
   SidePanel:
     description: Shows a branch's state, what Claude did on it (the task, with the GitHub issues it fixes as links and a note that they close on GitHub once the work is in the main line and sent there, and Claude's closing reply as formatted text, and what happened in the branch's chat since then, and which model built it next to the cost), its PR, Claude's steps while building it (what is run from a chat shows there, or in the Console), and the buttons for what can be done with it next. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out. On touch screens a branch that merges cleanly also gets a "Merge into main" button, since dragging its dot is fiddly with a finger. A branch that is only behind its copy on GitHub offers to get that newest version, and its PR then shows no clash or unsent changes from the older version here. When the PR section already offers to fix a clash, the "Into main" section keeps the list of clashing files but points to the PR instead of offering "Resolve with Claude" (which makes a branch the PR can't use). In the customised copy of Branch Space it never offers to create a PR (suggesting to Branch Space is the way there); a PR made earlier still shows how it is going.
     notes: Loads the branch's details from the server whenever the picked branch or its newest commit changes. A branch with an open PR also gets a line to hide or show again just that PR's dashed line, or to hide all PR lines.
-    fingerprint: "be7b9151"
+    fingerprint: "7eced982"
   ReviewButton:
     description: The "Review this work" button. It is greyed out, with a short reason under it, when the branch is already in the main line but no merge shows what it brought in, so the review would be empty.
     fingerprint: 2c30bc63
@@ -15,7 +15,7 @@ symbols:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; a new branch can be made from it, it can be opened in Code Space, reviewed, and downloaded and tried in the app.
     notes: >
       When the branch has an open PR, says whether it clashes with where it goes in, in line with the colour of the PR's dashed line, and offers its review and, when it clashes, "Fix the clash with Claude" (which first makes a branch here from the PR's work). When the branch of the same name here is only behind this copy, it offers to get the newest version into it instead of fixing the clash on the older one. It also offers to hide or show again just this PR's dashed line, or to hide all PR lines.
-    fingerprint: 1bce6d2e
+    fingerprint: c861feed
   PrLineChoice:
     description: The small line in a branch's panel to hide just its PR's dashed line in the picture (or show it again once hidden), or to hide all PR lines.
     fingerprint: e62ed005
@@ -25,7 +25,7 @@ symbols:
     fingerprint: 7ea593e5
   ForkPrPanel:
     description: Details for a PR from someone else's copy of the project, with a link to GitHub and Claude's review; it offers no building or merging, since it isn't one of the person's branches.
-    fingerprint: "caa58196"
+    fingerprint: "f4cf95e8"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
     fingerprint: 387df934

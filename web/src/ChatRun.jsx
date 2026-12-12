@@ -5,6 +5,7 @@ import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
+import { queueEmpty } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 
@@ -24,7 +25,7 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
  * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
  * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
- * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first.
+ * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first (unless the queue is empty: then "Run now" stands out, as usual).
  * While it waits, the card says its place in the line, with "Start now" (skip the queue), "Remove from queue" and
  * "Move to Console" (it keeps its place in the line and waits in a Console tab instead). The "In the Console" tick box
  * beside the approve buttons (ticked already when Claude marked the command for the Console) sends the job straight to
@@ -50,6 +51,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
 
   const isJob = !!m.jobId;
   const queued = m.status === 'queued';
+  // (With nothing running or waiting in the queue, "Run now" and "Add to queue" do the same, so Claude's queue suggestion changes nothing.)
+  const emptyQueue = queueEmpty(jobs);
   const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
@@ -133,15 +136,15 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
             </button>
           )}
           {[
-            <button key="now" className={`msg-build${m.queue || switching ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
+            <button key="now" className={`msg-build${(m.queue && !emptyQueue) || switching ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
                     title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}>
               {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
             </button>,
-            <button key="queue" className={`msg-build${m.queue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
+            <button key="queue" className={`msg-build${m.queue && !emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
                     title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time, so heavy commands don't run side by side">
               {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
             </button>,
-          ][m.queue ? 'reverse' : 'slice']()}
+          ][m.queue && !emptyQueue ? 'reverse' : 'slice']()}
           {m.canAlways && !mismatched && (
             <button className="msg-build" onClick={() => act('approve', { always: true, queue: !!m.queue, inConsole })} disabled={!!busy}
                     title={m.queue

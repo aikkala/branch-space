@@ -11,6 +11,7 @@ import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
+import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
@@ -52,9 +53,9 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle } from './consoleTabs.js';
 import { madeRuns } from './made.js';
-import { showWindow, usePhone } from './Window.jsx';
+import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
@@ -153,6 +154,11 @@ export default function App() {
   const [consoleLook, setConsoleLook] = useState(null); // a tab the Console is asked to show (null once it has; the Console remembers what is on show, see consoleSplit.js)
   const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
   const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
+  // Which of the movable windows (chat, side panel, task list, Console) is in front: the last one pressed, typed in,
+  // moved or opened comes to the top (windowOrder.js; each window takes its z-index from it, see useWindowLayer).
+  const [windowOrder, setWindowOrder] = useState(WINDOW_LAYERS);
+  const raiseWindow = useCallback((name) => setWindowOrder((o) => bringForward(o, name)), []);
+  const windowStack = useMemo(() => ({ order: windowOrder, raise: raiseWindow }), [windowOrder, raiseWindow]);
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
@@ -758,6 +764,7 @@ export default function App() {
   // ---- the task list ----------------------------------------------------
   const showTasks = (open) => {
     setTasksOpen(open);
+    if (open) raiseWindow('tasks'); // (also when it was open already, e.g. from the chat: to the top)
     localStorage.setItem(TASKS_OPEN_KEY, open ? '1' : '0');
   };
 
@@ -1184,6 +1191,9 @@ export default function App() {
     if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
   };
   const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], [...(state?.chatJobs ?? []), ...madeRuns(state?.made)]);
+  // On a phone the Console button also tells how the work stands (the queue is out of sight in "More").
+  const consoleStand = consoleWork(state?.consoleTabs ?? [], [...(state?.chatJobs ?? []), ...madeRuns(state?.made)]);
+  const standTitle = consoleWorkTitle(consoleStand);
   // A job asks for a password: its card in the chat, or its tab in the Console, opens to show the box for it.
   useEffect(() => {
     for (const j of state?.chatJobs ?? []) {
@@ -1267,7 +1277,7 @@ export default function App() {
 
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
-  // and usage limits that stop Claude. (Sending the main line, updates and Settings never fold.)
+  // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.)
   const { mode: topbarMode, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
@@ -1276,6 +1286,8 @@ export default function App() {
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
     usage: limitsView(state?.limits)?.level !== 'blocked',
+    prs: phone, // only on a phone (see phoneFolded in touch.js)
+    queue: phone, // only on a phone (see phoneFolded in touch.js)
     codespace: phone, // only on a phone, where the edge button can't be reached (see phoneFolded in touch.js)
     settings: phone, // only on a phone (see phoneFolded in touch.js)
   }, { phone });
@@ -1377,6 +1389,25 @@ export default function App() {
     if (pr && !fromReview) setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } });
   };
 
+  // PRs & issues, with its count once known, and the queue's count (it opens QueueList, see below).
+  const prsButton = state.repo.github && (
+            <button
+              className={`fit github-toggle${githubOpen ? ' active' : ''}`}
+              onClick={() => (githubOpen ? showWindow('github') : setGithubOpen(true))}
+              title="See the PRs and issues waiting on GitHub"
+            >
+              {githubOverview.data && !githubOverview.data.error
+                ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
+                : 'PRs & issues'}
+            </button>
+  );
+  const queueText = queueLabel(state?.chatJobs ?? []);
+  const queueButton = (
+    <button className={`fit queue-toggle${queueOpen ? ' active' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
+            title="The queue: heavy commands that run one at a time. Click to see what waits, in order, and to reorder it.">
+      {queueText}
+    </button>
+  );
   // The top bar's buttons that may fold into "More ▾": each is drawn once, in the bar or in the menu.
   const topbarNodes = {
     clear: mergedCount > 0 && (
@@ -1406,6 +1437,9 @@ export default function App() {
     myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} showUpdate={showUpdate} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
     usage: <UsageLimits limits={state.limits} account={state.account} />,
+    // On a phone, PRs & issues and the queue open from "More" (on a wider screen they stand in the middle of the bar).
+    prs: phone && prsButton,
+    queue: phone && queueLabel(state?.chatJobs ?? []) && queueButton,
     // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
     codespace: phone && (
       <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space`}>
@@ -1427,6 +1461,7 @@ export default function App() {
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
   return (
+    <WindowOrder.Provider value={windowStack}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
@@ -1448,19 +1483,9 @@ export default function App() {
             {barItem('trying')}
           </div>
         </div>
-        {/* In the middle, side by side: what is waiting on GitHub, and chatting with Claude. They never fold. */}
+        {/* In the middle, side by side: what is waiting on GitHub, chatting with Claude, the Console and the queue. On a wider screen they never fold; on a phone PRs & issues and the queue are in "More". */}
         <div className="tb-group topbar-middle">
-          {state.repo.github && (
-            <button
-              className={`fit github-toggle${githubOpen ? ' active' : ''}`}
-              onClick={() => (githubOpen ? showWindow('github') : setGithubOpen(true))}
-              title="See the PRs and issues waiting on GitHub"
-            >
-              {githubOverview.data && !githubOverview.data.error
-                ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
-                : 'PRs & issues'}
-            </button>
-          )}
+          {!phone && prsButton}
           <button
             className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
             onClick={() => (chatOpen ? setChatOpen(false) : openChat(state.defaultBranch))}
@@ -1474,19 +1499,22 @@ export default function App() {
             onClick={() => (consoleOpen ? setConsoleOpen(false) : showConsoleTab(null))}
             aria-pressed={consoleOpen}
             title={consoleOpen
-              ? 'Close the Console (what runs there goes on)'
-              : `Show the Console: jobs from every branch and chat, to run again or start your own${consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
+              ? `Close the Console (what runs there goes on)${phone && standTitle ? `. ${standTitle}` : ''}`
+              : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
           >
-            {consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
+            {phone ? consoleWorkLabel(consoleStand) : consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
           </button>
           {/* The project's queue: how many commands run and wait there; opens the list, where they can be reordered. */}
-          {queueLabel(state?.chatJobs ?? []) && (
+          {!phone && queueText && (
             <span className="queue-wrap">
-              <button className={`fit queue-toggle${queueOpen ? ' active' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
-                      title="The queue: heavy commands that run one at a time. Click to see what waits, in order, and to reorder it.">
-                {queueLabel(state?.chatJobs ?? [])}
-              </button>
+              {queueButton}
               {queueOpen && <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />}
+            </span>
+          )}
+          {/* On a phone the queue's button is in "More"; its list opens under the bar. */}
+          {phone && queueOpen && queueText && (
+            <span className="queue-wrap phone-queue">
+              <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />
             </span>
           )}
         </div>
@@ -2162,7 +2190,11 @@ export default function App() {
         onCloseChat={closeOtherChat}
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
-        onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
+        onShowBranch={(b) => {
+          if (!state.branches.some((x) => x.name === b)) return toast(`The branch ${b} isn't there any more`);
+          setSelected(b);
+          raiseWindow('panel'); // (also when its panel was open already, under the chat)
+        }}
         onOpenTaskChat={openTaskChat}
         onAnswer={answerQuestion}
         github={state.repo.github ?? null}
@@ -2399,6 +2431,7 @@ export default function App() {
         ))}
       </div>
     </div>
+    </WindowOrder.Provider>
   );
 }
 
@@ -2481,7 +2514,7 @@ function prLinkTitle(p, checkedAt) {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+const TOPBAR_MENU_ORDER = ['prs', 'queue', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

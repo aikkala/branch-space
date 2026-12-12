@@ -506,15 +506,6 @@ export function outputSoFar(text, { lines = RUNNING_LINES, chars = RUNNING_CHARS
   return { text: kept, shown, total: each.length, cut: kept.length < all.length };
 }
 
-/**
- * What the person's message keeps about the commands whose output so far Claude was shown with it (`consoles`: each
- * { command, output }), so the chat can say so under it: { sawRunning: [{ command, lines }] }, or {} when none ran.
- */
-export function sawRunning(consoles = [], { lines = RUNNING_LINES, chars = RUNNING_CHARS } = {}) {
-  if (!consoles.length) return {};
-  return { sawRunning: consoles.map((c) => ({ command: blankSecrets(c.command), lines: outputSoFar(c.output ?? c.tail, { lines, chars }).shown })) };
-}
-
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
 
 /**

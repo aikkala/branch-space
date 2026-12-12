@@ -1,0 +1,9 @@
+description: >
+  Which of the project page's movable windows (the chat, the branch or commit panel, the task list and the Console) is in front, like windows on a desktop: the one last clicked, typed in, moved or opened is on top. Each window's place in the order gives its z-index, within the band the windows have always used, so menus, dialogs, messages and the tabs of folded windows stay above every window.
+symbols:
+  bringForward:
+    description: The order with one window moved to the top; the same list when it is on top already, so nothing is drawn again.
+    fingerprint: 14bb58b2
+  windowZ:
+    description: The z-index for a window from its place in the order, or none for a window that takes no part (it keeps its own from styles.css).
+    fingerprint: 1add8d66

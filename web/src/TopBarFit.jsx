@@ -23,7 +23,7 @@ const px = (v) => parseFloat(v) || 0;
  * The bar's layout ('wide', 'two' or 'stacked', see topbarFit.js) and the keys folded into "More" right now, and
  * `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
  * may fold (buttons that need the person's attention may not). On a `phone` the layout is 'phone' (the project and
- * "More" on one line, PRs & issues and the chat under it) and every button that may fold is in "More".
+ * "More" on one line, the chat and the Console under it) and every button that may fold is in "More".
  */
 export function useTopBarFit(foldable, { phone = false } = {}) {
   const barRef = useRef(null);

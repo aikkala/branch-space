@@ -283,6 +283,12 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
+/* The bar sits under the movable windows (7–10, see windowOrder.js) so it never covers them, which would cap every
+   menu inside it there too. So while one of its menus is open (the project chooser, "More", Claude's usage, the queue)
+   it comes above the windows, also a Console filling a narrow page or a sheet on a phone (15–17), until the menu
+   closes; a dialog drawn inside it (from a button folded into "More") comes up to the dialogs' level. */
+.topbar:has(.project-menu, .tb-more-menu.open, .usage-menu, .queue-list) { z-index: 18; }
+.topbar:has(.backdrop:not(.minimised)) { z-index: 20; }
 .title { font-weight: 600; letter-spacing: 0.02em; }
 .title .logo { color: var(--c-default); margin-right: 4px; }
 .title .repo { color: var(--muted); font-weight: 400; margin-left: 10px; }
@@ -625,7 +631,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 
 /* ---- side panel ------------------------------------------------------- */
 .panel {
-  position: absolute; top: 56px; right: 16px; bottom: 16px; width: 360px; z-index: 6;
+  position: absolute; top: 56px; right: 16px; bottom: 16px; width: 360px; z-index: var(--win-z, 6);
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 18px 18px 24px; overflow-y: auto; backdrop-filter: blur(8px);
   transition: transform 0.25s, opacity 0.25s;
@@ -642,14 +648,16 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 
 /* The shared Console's own window (ConsoleWindow.jsx). Its usual place is on the right of the page; while the chat is
    open it is put beside the chat instead (set on the element), until the person moves it. Over a chat filling the
-   page, so something opened from there (a job's tab, a web page) comes on top. */
+   page, so something opened from there (a job's tab, a web page) comes on top. Among the other windows, the one
+   last pressed or opened is in front: --win-z, set from the page's window order (windowOrder.js, useWindowLayer in
+   Window.jsx); the numbers here are only for when it isn't set. */
 .console-win {
-  position: absolute; top: 56px; right: 16px; bottom: 16px; width: min(680px, calc(100% - 32px)); z-index: 10;
+  position: absolute; top: 56px; right: 16px; bottom: 16px; width: min(680px, calc(100% - 32px)); z-index: var(--win-z, 10);
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 28px 16px 14px; backdrop-filter: blur(8px); box-shadow: 0 12px 40px var(--c-chat-shadow);
 }
-.console-win.floating { z-index: 10; }
+.console-win.floating { z-index: var(--win-z, 10); }
 .app:has(.chat.full) .console-win { z-index: 16; }
 .console-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .console-win-head h2 { margin: 0; font-size: 17px; }
@@ -862,14 +870,14 @@ button.link:hover { background: none; }
 
 /* ---- chat with Claude ---------------------------------------------------- */
 .chat {
-  position: absolute; top: 56px; left: 16px; bottom: 16px; width: 380px; z-index: 7;
+  position: absolute; top: 56px; left: 16px; bottom: 16px; width: 380px; z-index: var(--win-z, 7);
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 18px 16px 16px; backdrop-filter: blur(8px);
   transition: transform 0.25s, opacity 0.25s;
 }
 .chat.closed { transform: translateX(-30px); opacity: 0; pointer-events: none; }
-.chat.floating { z-index: 9; transition: opacity 0.25s; box-shadow: 0 12px 40px var(--c-chat-shadow); }
+.chat.floating { z-index: var(--win-z, 9); transition: opacity 0.25s; box-shadow: 0 12px 40px var(--c-chat-shadow); }
 .chat.full {
   position: fixed; inset: 12px; width: auto; height: auto; z-index: 15;
   box-shadow: 0 12px 40px var(--c-chat-shadow); transition: opacity 0.25s;
@@ -1113,7 +1121,6 @@ button.link:hover { background: none; }
 .msg.claude.during-build { border-left-style: dashed; }
 .msg-during-build { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; }
 .msg-auto-reply { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; font-style: italic; }
-.msg-saw-running { display: block; font-size: 11px; opacity: 0.7; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
 .msg code { font-size: 12.5px; color: var(--c-default); }
 /* Claude's replies, formatted from Markdown. */
 .msg .md { white-space: normal; }
@@ -1489,7 +1496,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .modal .leftover-hours input[type="time"] { display: inline-block; width: auto; margin: 0; padding: 6px 10px; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
-  position: absolute; left: 16px; bottom: 16px; width: 380px; max-height: calc(100% - 88px); z-index: 8;
+  position: absolute; left: 16px; bottom: 16px; width: 380px; max-height: calc(100% - 88px); z-index: var(--win-z, 8);
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 14px 16px 12px; backdrop-filter: blur(8px); transition: left 0.25s;
@@ -2363,7 +2370,7 @@ button.cs-review-button { margin-top: 6px; }
 .win.dragging { user-select: none; transition: none; }
 .win.dragging .win-bar, .win.dragging h2 { cursor: grabbing; }
 .win.floating { position: absolute; margin: 0; box-shadow: 0 12px 40px var(--c-chat-shadow); }
-.panel.win.floating, .tasks.win.floating { z-index: 9; transition: opacity 0.25s; }
+.panel.win.floating, .tasks.win.floating { z-index: var(--win-z, 9); transition: opacity 0.25s; }
 .win.full {
   position: fixed; inset: 12px; width: auto; height: auto; max-width: none; max-height: none; margin: 0; z-index: 15;
   box-shadow: 0 12px 40px var(--c-chat-shadow); transition: opacity 0.25s;
@@ -2954,6 +2961,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone .project-button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .branch-topbar.phone .project-button > * { margin-left: 6px; }
   .branch-topbar.phone .tb-group button.fit, .branch-topbar.phone .tb-more-button, .branch-topbar.phone .project-button { padding: 6px 14px; font-size: 14px; }
+  .branch-topbar.phone .queue-wrap.phone-queue { position: absolute; left: 8px; right: 8px; top: 100%; }
+  .branch-topbar.phone .queue-wrap.phone-queue .queue-list { left: 0; right: 0; width: auto; }
   .tb-more-menu { min-width: 220px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; align-items: stretch; }
   .tb-more-menu > .tb-item:not(:empty) { display: flex; flex-direction: column; align-items: stretch; white-space: normal; }
   .tb-more-menu > .tb-item:not(:empty) > * { width: 100%; }

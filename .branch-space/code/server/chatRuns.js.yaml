@@ -65,9 +65,6 @@ symbols:
   outputSoFar:
     description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
     fingerprint: d93af4de
-  sawRunning:
-    description: What the person's message keeps about the running commands whose output so far went to Claude with it, so the chat can say so under the message.
-    fingerprint: bedbaaad
   consoleAsked:
     description: "The short name a run block gives its job, such as name=\"server\" (or console=\"server\", as blocks named a console before commands ran as jobs), if any."
     fingerprint: c8df8c9d
