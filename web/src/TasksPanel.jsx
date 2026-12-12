@@ -6,6 +6,8 @@ import { autopilotScope, autopilotSwitches, pickedLine } from './autopilotScope.
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask, canPlanOneTask, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
+import { taskIssues } from './taskIssues.js';
+import { FixesIssues } from './FixesIssues.jsx';
 
 const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
 
@@ -13,7 +15,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch, knownIssues = [] }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
@@ -140,53 +142,58 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       : look === 'off' ? 'Only waiting tasks can be picked'
         : look === 'along' ? 'Built anyway, because a picked task builds on it; click to pick it too'
           : 'Click to pick it for autopilot';
+    // The GitHub issues it fixes, as links (outside the row's button: a link can't sit inside one).
+    const issues = taskIssues(t, knownIssues);
     return (
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
-        <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
-                onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
-                title={look ? pickTitle : t.status === 'waiting' ? 'Build it now (or let Claude pick its model first), or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'draft' ? 'Finish it and add it to the list, or remove it' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
-          <span className="task-title">
-            {i != null && <span className="task-num">{i + 1}</span>}
-            {t.title}
-            {t.id != null && <span className="task-id" title="This task's number: it never changes and is never reused">#{t.id}</span>}
-            {look === 'picked' && <span className="pick-tick" aria-hidden="true">✓</span>}
-            {look === 'along' && <span className="pick-along-tag">comes along</span>}
-          </span>
-          <span className="task-meta">
-            <span className={`task-status ${t.status}`}>
-              {t.status === 'building' && <span className="spinner" />}
-              {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
+        <span className="task-body">
+          <button className="task-main" aria-pressed={look ? look === 'picked' : undefined} aria-disabled={look === 'off' || undefined}
+                  onClick={() => (look ? look !== 'off' && setPicked((p) => togglePicked(p, t.id)) : onClickTask(t))}
+                  title={look ? pickTitle : t.status === 'waiting' ? 'Build it now (or let Claude pick its model first), or remove it' : t.status === 'skipped' ? (t.belongsIn ? `Send it to ${t.belongsIn}, make it clearer and put it back, or remove it` : 'Make it clearer and put it back, or remove it') : t.status === 'question' ? 'Open the branch\'s chat to answer Claude\'s question' : t.status === 'draft' ? 'Finish it and add it to the list, or remove it' : t.status === 'suggested' ? 'Read Claude\'s suggestion, then add it to the list, change it or say no thanks' : t.branch ? 'Show its branch' : undefined}>
+            <span className="task-title">
+              {i != null && <span className="task-num">{i + 1}</span>}
+              {t.title}
+              {t.id != null && <span className="task-id" title="This task's number: it never changes and is never reused">#{t.id}</span>}
+              {look === 'picked' && <span className="pick-tick" aria-hidden="true">✓</span>}
+              {look === 'along' && <span className="pick-along-tag">comes along</span>}
             </span>
-            {t.status === 'draft'
-              ? <> · from {t.base}</>
-              : t.status === 'suggested'
-              ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
-              : t.status === 'waiting'
-              ? dep
-                ? <> · builds on <i>{dep.title}</i></>
-                : t.resumeFrom
-                  ? <> · carries on from {t.resumeFrom}</>
-                  : <> · from {t.base}</>
-              : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
-            {modelTag(t)}
-            {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
-            {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
-              <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
-            )}
-            {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
-            {t.attempt > 1 && t.status !== 'waiting' && <> · <span className="task-continued">attempt {t.attempt}</span></>}
-            {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
-            {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
-            {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
-          </span>
-          {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
-          {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
-          {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}
-          {t.sentFrom && t.status === 'waiting' && <span className="task-why">Sent here from {t.sentFrom}</span>}
-          {t.status === 'skipped' && t.belongsIn && <span className="task-why task-elsewhere">Meant for {t.belongsIn}? Click to send it there</span>}
-          {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
-          {t.note && <span className="task-note">{t.note}</span>}
-        </button>
+            <span className="task-meta">
+              <span className={`task-status ${t.status}`}>
+                {t.status === 'building' && <span className="spinner" />}
+                {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
+              </span>
+              {t.status === 'draft'
+                ? <> · from {t.base}</>
+                : t.status === 'suggested'
+                ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
+                : t.status === 'waiting'
+                ? dep
+                  ? <> · builds on <i>{dep.title}</i></>
+                  : t.resumeFrom
+                    ? <> · carries on from {t.resumeFrom}</>
+                    : <> · from {t.base}</>
+                : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
+              {modelTag(t)}
+              {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
+              {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
+                <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
+              )}
+              {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
+              {t.attempt > 1 && t.status !== 'waiting' && <> · <span className="task-continued">attempt {t.attempt}</span></>}
+              {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
+              {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
+              {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
+            </span>
+            {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
+            {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
+            {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}
+            {t.sentFrom && t.status === 'waiting' && <span className="task-why">Sent here from {t.sentFrom}</span>}
+            {t.status === 'skipped' && t.belongsIn && <span className="task-why task-elsewhere">Meant for {t.belongsIn}? Click to send it there</span>}
+            {t.status === 'question' && t.question && <span className="task-note">{t.question}</span>}
+            {t.note && <span className="task-note">{t.note}</span>}
+          </button>
+          <FixesIssues issues={issues} className="task-issues" />
+        </span>
         {!look && t.status === 'suggested' && (
           <span className="task-suggest-actions">
             <button className="primary" onClick={() => onAcceptSuggestion(t.id)} title="Put it with the waiting tasks, so it can be built (also by autopilot)">Add to list</button>

@@ -22,7 +22,7 @@ symbols:
     fingerprint: 613f7d5b
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to change a task still waiting on the list (see taskEditHowTo).
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
     fingerprint: "39c0535f"
   otherProjectHowTo:
@@ -32,12 +32,12 @@ symbols:
     fingerprint: dc7cfff4
   taskEditHowTo:
     description: >
-      Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished.
+      Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished. The task's linked GitHub issues stay unless the block has an "Issue:" line ("none" unlinks them).
     notes: Part of taskHowTo, so it is repeated like it.
     fingerprint: d108b63f
   taskListNote:
     description: >
-      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not.
+      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to.
     fingerprint: 6c3ac3b8
   discussedHowTo:
     description: >
@@ -61,17 +61,17 @@ symbols:
     fingerprint: 36a59222
   Chats.taskEditMessage:
     description: >
-      Changes a task on this project's list as Claude was asked to, keeping its title or description where Claude left one out; the chat message says it was changed, or why it couldn't be, for example because Claude has already started on it.
+      Changes a task on this project's list as Claude was asked to, keeping its title, description or linked GitHub issues where Claude left one out; the chat message says it was changed, or why it couldn't be, for example because Claude has already started on it.
     fingerprint: 42b419ca
   Chats.taskList:
     description: This project's task list as Claude in the chat is told about it; empty when the chat can't change tasks.
     fingerprint: 8fd1341b
   taskBlock:
-    description: Reads one task block Claude wrote into its title and description, the other open project it is for when Claude named one, the model and reasoning level Claude suggested for building it (with its short reason), and Claude's short summary of what was talked about; a block without a description is not a usable task and stays in the reply.
-    notes: The Model, Reasoning, Why and Discussed lines never end up in the task text. A suggestion is kept only while Settings allows it, and only with models Claude may use right now; anything else is dropped quietly, and a task for another project never keeps one, since that project's settings may differ.
+    description: Reads one task block Claude wrote into its title and description, the other open project it is for when Claude named one, the model and reasoning level Claude suggested for building it (with its short reason), Claude's short summary of what was talked about, and the numbers of the project's GitHub issues it comes from (an "Issue:" line); a block without a description is not a usable task and stays in the reply.
+    notes: The Model, Reasoning, Why, Discussed and Issue lines never end up in the task text. A task for another project doesn't keep issue numbers, which are this project's. A suggestion is kept only while Settings allows it, and only with models Claude may use right now; anything else is dropped quietly, and a task for another project never keeps one, since that project's settings may differ.
     fingerprint: 5777eaec
   taskEditBlock:
-    description: Reads one task-edit block into the number of the task to change and its new title and description where Claude gave them; a block naming no task, or changing nothing, stays in the reply.
+    description: Reads one task-edit block into the number of the task to change and its new title, description and linked GitHub issues where Claude gave them; a block naming no task, or changing nothing, stays in the reply.
     fingerprint: 936877f0
   takeTasks:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
@@ -87,7 +87,7 @@ symbols:
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
-    fingerprint: "0dbe19d1"
+    fingerprint: "7009b765"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -109,7 +109,7 @@ symbols:
     fingerprint: 99e0ef8c
   Chats.taskMessage:
     description: >
-      Puts a task Claude asked to add on this project's task list, with the model Claude suggested for it if any (and Claude's short summary of the talk kept on the chat message for a later handoff note, see Chats.handoff), or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on and keeps the suggested model, or why it couldn't be added, for example when that project isn't open.
+      Puts a task Claude asked to add on this project's task list, linked to the GitHub issues of its "Issue:" line and with the model Claude suggested for it if any (and Claude's short summary of the talk kept on the chat message for a later handoff note, see Chats.handoff), or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on and keeps the suggested model, or why it couldn't be added, for example when that project isn't open.
     fingerprint: acb30ba5
   Chats.openOthers:
     description: The other projects open in Branch Space that Claude may put tasks on from the chat.
@@ -449,3 +449,9 @@ symbols:
   Chats.rescueFiles:
     description: "Keeps finished files from being lost with their chat: however the chat goes, they move to the Console's closed tabs (open ones while Claude still works on them)."
     fingerprint: ea58e089
+  issueLineHowTo:
+    description: >
+      Tells Claude in the chat to add an "Issue:" line to a task block whenever the task comes from a specific issue on the project's own GitHub page, so the task is linked to it and the issue closes by itself once the work is merged and sent to GitHub; never to guess a number.
+    notes: Part of taskHowTo, so it is repeated like it.
+  issueNumbers:
+    description: Reads the GitHub issue numbers Claude wrote on an "Issue:" line (a number, several, or an issue's web address); "none" means no issues.

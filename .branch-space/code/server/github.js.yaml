@@ -14,7 +14,7 @@ symbols:
       - Read the issues and PRs a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 9d331dbc
+    fingerprint: 51eb0fd1
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
@@ -62,3 +62,6 @@ symbols:
   GithubOverview.mergedRecord:
     description: What Branch Space's record of an already accepted PR would be if it was combined into one step, for PRs accepted on GitHub's website.
     fingerprint: d28bbbaa
+  GithubOverview.issueBasics:
+    description: >
+      Fills in the title and address of issues a task is linked to by number only (an "Issue:" line in the chat), from the remembered list of open issues or else by asking GitHub; never fails, keeping what it had.

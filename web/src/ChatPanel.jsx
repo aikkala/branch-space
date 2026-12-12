@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { FixesIssues } from './FixesIssues.jsx';
 import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
@@ -647,6 +648,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <>
                       <span className="msg-task-label">{chatTaskLabel(m)}</span>
                       <b>{m.title}</b>
+                      {/* Linked to the project's GitHub issues by an "Issue:" line in Claude's task block. */}
+                      <FixesIssues issues={m.issues ?? []} />
                       <details>
                         <summary>What Claude will be asked to do</summary>
                         <div className="msg-task-prompt">{m.prompt}</div>

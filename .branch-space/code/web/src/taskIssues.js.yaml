@@ -1,0 +1,14 @@
+description: >
+  The GitHub issues a task fixes, as the page shows them: on the task in the task list, on its branch, and in what the page says after merging.
+symbols:
+  taskIssues:
+    description: The issues a task is linked to, with a missing title or address filled in from the project's open issues the page has read from GitHub.
+  branchIssues:
+    description: The issues the work on a branch fixes, from its task and the tasks it was built on top of, the same way the server works them out for the merge's "Fixes #N" lines.
+  fixesText:
+    description: The words shown for one linked issue, "Fixes issue #20" with its title when known.
+  issueList:
+    description: Names one or several issue numbers for a message ("issue #3", "issues #3 and #5").
+  mergeIssueNotes:
+    description: >
+      What the page says about linked issues after a merge: those closed on GitHub now, those that close by themselves once the main line is sent to GitHub, and a warning for any that couldn't be closed although GitHub has the merge.
