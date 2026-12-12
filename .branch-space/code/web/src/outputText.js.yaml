@@ -2,11 +2,16 @@ description: "How command output looks everywhere (Console tabs and chat cards):
 symbols:
   keptSize:
     description: The text size kept in the browser (between 8 and 20px), or the usual 12px.
+    fingerprint: 46c3d31c
   keptWrap:
     description: Whether long lines wrap, as kept in the browser; they do unless the person turned it off.
+    fingerprint: 3cea8340
   applyOutputText:
     description: Puts the text size (a CSS variable) and the wrap choice (a marker) on the page, where the output's style reads them.
+    fingerprint: c141b3e1
   stepOutputSize:
     description: Makes the output text larger or smaller by some pixels, or back to the usual size, and keeps it.
+    fingerprint: c655aa1c
   setOutputWrap:
     description: Turns wrapping of long lines on or off and keeps the choice.
+    fingerprint: fe95f14c
