@@ -87,6 +87,13 @@ the project (git worktrees under `DATA_DIR/evidence-checks/`, removed afterwards
 others wait their turn. When the work used other projects (a job's linked projects, see `deps.js`), each gets a
 fresh copy at the version the job used, put first on `PYTHONPATH` as it was for Claude.
 
+Everything runs as the person runs the project: in its own Python environment from Settings or guessed from its files
+(a conda environment or venv first on `PATH`, uv, pixi or poetry left to build the copy's own; see `projectEnv.js`,
+`envProcess`), and pip may not install into a conda environment there. When the project is installed editable from the
+person's own folder (`pip install -e .`), each copy's own code goes first on `PYTHONPATH` (see `ownImports.js`), so the
+old code and the new are each really tested; when that can't be arranged, the check's note says its results may be
+the project folder's code. The review's "Last checked" line says where they ran (`ranWith`, from `ranWithWords`).
+
 1. **Tests on the old code and the new.** The test files the branch added or changed (by name, see `fileRole`) run
    one by one on the new code, then on the old code (the merge base) with the branch's versions of those test files
    put in. Each gets a verdict: **failed before, passes now** (the strongest proof: listed first), passed before and

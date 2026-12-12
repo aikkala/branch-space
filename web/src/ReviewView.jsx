@@ -538,7 +538,8 @@ function Evidence({ ev, compared, kind, branch, onOpen, onReload, workflows = []
         {check && !running && check.endedAt && (
           <p className="muted small">
             {check.auto ? 'Checked by itself when Claude finished, ' : 'Last checked '}{new Date(check.endedAt).toLocaleString()}
-            {check.testCommand?.run && <> · tests run with <code>{check.testCommand.run}</code></>}.
+            {check.testCommand?.run && <> · tests run with <code>{check.testCommand.run}</code></>}
+            {check.ranWith && <> · {check.ranWith}</>}.
           </p>
         )}
         {!check && canCheck && !running && kind !== 'pr' && <p className="muted small">Not checked yet.</p>}

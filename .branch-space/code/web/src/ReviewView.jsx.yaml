@@ -34,7 +34,7 @@ symbols:
   Evidence:
     description: >
       The Evidence step: Branch Space's own checks, with how they are going, what they ran or a plain note on why they couldn't, why a test or command failed, and "Check again"; then what counts as done with the gaps marked, each claim with its evidence (pictures, tables, commands), grouped under the workflows they support when Claude named any, and the unexplained changes.
-    fingerprint: 7477a890
+    fingerprint: ab24da48
   checkIntro:
     description: What Branch Space's own check does, in a few words; for a PR, the warning that it runs the PR's commands on this computer.
     fingerprint: c02ea62d

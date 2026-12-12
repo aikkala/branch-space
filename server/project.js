@@ -213,7 +213,7 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir);
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });

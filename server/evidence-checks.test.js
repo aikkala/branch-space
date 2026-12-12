@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { Repo } from './repo.js';
 import { EvidenceChecks, readManifests, checkSummary, missingThing, checkInView } from './evidence.js';
 
@@ -167,4 +167,110 @@ test('plain words for what a check ran and why something failed', () => {
   assert.equal(missingThing("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'pad' imported from /tmp/x/a.js\n  code: 'ERR_MODULE_NOT_FOUND'"), "Cannot find package 'pad'");
   assert.equal(missingThing('sh: 1: pytest: not found'), 'pytest: not found');
   assert.equal(missingThing('assert failed'), null);
+});
+
+// --- The project's own Python environment, and the work's own code ----------------------------------------------
+
+const python = ['python3', 'python'].find((p) => spawnSync(p, ['--version']).status === 0);
+
+/**
+ * A real venv (without pip, made in a moment) with the project `mypkg` installed editable from `project/src`, the way
+ * setuptools does it (`pip install -e .`), so it points at the person's own project folder. Null when it can't be made.
+ */
+function editableVenv(dir, project) {
+  const prefix = path.join(dir, 'venv');
+  if (spawnSync(python, ['-m', 'venv', '--without-pip', prefix]).status !== 0) return null;
+  const site = spawnSync(path.join(prefix, 'bin', 'python'), ['-c', 'import sysconfig; print(sysconfig.get_path("purelib"))'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(path.join(site, '__editable__.mypkg-0.1.pth'), `${path.join(project, 'src')}\n`);
+  return { kind: 'venv', folder: prefix, prefix, python: path.join(prefix, 'bin', 'python'), found: true };
+}
+
+test('reruns use the project\'s Python environment and load the work\'s own code, not the project folder\'s', { skip: (!python || process.platform === 'win32') && 'needs Python' }, async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bs-checks-env-')));
+  const dataDir = path.join(dir, 'data');
+  try {
+    // The person's project folder stays on the main line; the work (a branch) adds a module and its evidence.
+    const project = path.join(dir, 'project');
+    fs.mkdirSync(path.join(project, 'src', 'mypkg'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'src', 'mypkg', '__init__.py'), 'import os\nWHERE = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))\n');
+    sh(project, 'init', '-q', '-b', 'main');
+    sh(project, 'add', '-A');
+    sh(project, 'commit', '-qm', 'old');
+    const from = sh(project, 'rev-parse', 'HEAD');
+    sh(project, 'checkout', '-qb', 'work');
+    fs.writeFileSync(path.join(project, 'src', 'mypkg', 'only_here.py'), 'print("branch code")\n');
+    fs.mkdirSync(path.join(project, 'tests'));
+    // The test passes only when mypkg is the copy's own (the folder it runs in), wherever that is.
+    fs.writeFileSync(path.join(project, 'tests', 'check_where.py'), 'import os, sys, mypkg\nsys.exit(0 if os.path.realpath(mypkg.WHERE) == os.path.realpath(os.getcwd()) else 1)\n');
+    fs.mkdirSync(path.join(project, '.branch-space', 'evidence'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.branch-space', 'evidence', 'work.yaml'), evidence([
+      'tests: { run: "python {files}" }',
+      'claims:',
+      '  - claim: The new module runs',
+      '    evidence:',
+      '      - { kind: command, command: "python -m mypkg.only_here", expect: branch code }',
+    ]));
+    sh(project, 'add', '-A');
+    sh(project, 'commit', '-qm', 'new');
+    const to = sh(project, 'rev-parse', 'HEAD');
+    sh(project, 'checkout', '-q', 'main');
+    const env = editableVenv(dir, project);
+    assert.ok(env, 'a venv could be made');
+
+    const repo = new Repo(project);
+    const manifests = await readManifests(repo, from, to);
+    const checks = new EvidenceChecks(repo, dataDir, { projectEnv: () => env });
+    const check = checks.start({ from, to, tests: ['tests/check_where.py'], manifests });
+    await checks.idle();
+    assert.equal(check.status, 'done', check.error ?? check.note);
+    assert.equal(check.note, null);
+    assert.deepEqual(check.commands.map((c) => [c.command, c.passed, c.output.trim()]), [['python -m mypkg.only_here', true, 'branch code']]);
+    // On the old code and the new, each copy loaded its own package.
+    assert.deepEqual(check.tests.map((t) => [t.before, t.after]), [['passed', 'passed']]);
+    assert.equal(check.ranWith, "in the project's Python environment, loading the work's own Python code");
+    assert.equal(checkInView(check).ranWith, check.ranWith);
+
+    // Without the project's environment (as before), the command can't even find the package that way.
+    const plain = new EvidenceChecks(repo, path.join(dir, 'data2'), { projectEnv: () => null, imports: () => ({ roots: [], warning: null, names: [] }) });
+    const calls = [];
+    plain.run = async (command, opts) => {
+      calls.push(opts.env);
+      return { code: 0, output: 'branch code', timedOut: false };
+    };
+    plain.start({ from, to, tests: [], manifests });
+    await plain.idle();
+    assert.equal(calls[0].PATH, undefined);
+    assert.equal(calls[0].PYTHONPATH, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('when the work\'s own code can\'t be loaded, the check says its results may be the project folder\'s', async () => {
+  const p = project({ '.branch-space/evidence/x.yaml': evidence(['claims:', '  - claim: It runs', '    evidence:', '      - { kind: command, command: "true" }']) });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-checks-data-'));
+  try {
+    const env = { kind: 'conda', name: 'ml', prefix: '/opt/conda/envs/ml', python: '/opt/conda/envs/ml/bin/python', found: true };
+    const seen = [];
+    const checks = new EvidenceChecks(new Repo(p.dir), dataDir, {
+      projectEnv: () => env,
+      imports: ({ folder }) => ({ roots: [], warning: `Commands may use the code from your project folder (${path.basename(folder).split('-')[0]}).`, names: ['mypkg'] }),
+      run: async (command, opts) => {
+        seen.push(opts.env);
+        return { code: 0, output: '', timedOut: false };
+      },
+    });
+    const check = checks.start({ from: p.from, to: p.to, manifests: await readManifests(new Repo(p.dir), p.from, p.to) });
+    await checks.idle();
+    assert.equal(check.status, 'done');
+    assert.match(check.note, /may use the code from your project folder \(new\)\. So Branch Space's checks may have tested the project folder's code/);
+    // The conda environment comes first on PATH, and pip may not install into it.
+    assert.equal(seen[0].PATH.split(path.delimiter)[0], '/opt/conda/envs/ml/bin');
+    assert.equal(seen[0].CONDA_PREFIX, env.prefix);
+    assert.equal(seen[0].PIP_REQUIRE_VIRTUALENV, '1');
+    assert.equal(check.ranWith, "in the project's conda environment ml");
+  } finally {
+    fs.rmSync(p.dir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });

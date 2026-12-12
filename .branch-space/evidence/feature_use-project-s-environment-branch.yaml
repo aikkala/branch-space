@@ -1,0 +1,37 @@
+done:
+  - When Branch Space reruns Claude's tests and commands to check its evidence, they run in the project's own Python environment (conda, venv; uv, pixi and poetry build the copy's own)
+  - Those reruns load the copy's own code even when the project is installed editable from the person's project folder, on the old code and the new; when that can't be arranged the check says so
+  - Files Claude makes for the person (a deck, a report) are made from their copy's own code, not the package installed from the project folder, and Claude is told how
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Evidence reruns use the project's Python environment, each fresh copy's own code first on PYTHONPATH, pip kept out of the person's conda environment, and the review says where they ran
+    done: [1, 2]
+    files: [server/evidence.js, server/project.js, web/src/ReviewView.jsx, server/evidence-checks.test.js, docs/evidence.md]
+    evidence:
+      - kind: test
+        what: A real venv with the project installed editable from the project folder; the branch's new module runs in the rerun and each copy loads its own package (fails on the old code)
+        test: server/evidence-checks.test.js
+        result: Both new tests fail on the old code and pass now; the whole suite (1459 tests) passes
+  - claim: When the copy's own code can't be loaded, the check's note says its results may be the project folder's code
+    done: [2]
+    files: [server/evidence.js, server/evidence-checks.test.js]
+    evidence:
+      - { kind: test, what: Warning note and conda environment first on PATH, test: server/evidence-checks.test.js }
+  - claim: Claude is told its evidence commands are rerun with the project's own environment and must not install into the person's environment
+    done: [1]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: text, what: The new instruction line, text: "and reruns your commands, in fresh copies of the project, with the project's own environment (as the person runs it)" }
+  - claim: Files Claude makes load the branch copy's own package (PYTHONPATH), and Claude's instructions say so or warn when it can't be done
+    done: [3]
+    files: [server/deliverables.js, server/deliverables.test.js]
+    evidence:
+      - kind: test
+        what: A deck run on branch "two" (package version 2) while the project folder's editable install has version 1 prints 2
+        test: server/deliverables.test.js
+        result: "On the old code it printed 1 (the project folder's), now 2"
+  - claim: Code Space descriptions describe the new parts
+    done: [1, 3]
+    files: [.branch-space/code/server/evidence.js.yaml, .branch-space/code/server/deliverables.js.yaml, .branch-space/code/**, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status server/deliverables.js server/evidence.js web/src/ReviewView.jsx server/project.js", expect: All descriptions match the code. }
