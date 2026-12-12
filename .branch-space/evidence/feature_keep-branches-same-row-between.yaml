@@ -1,0 +1,45 @@
+done:
+  - A branch line keeps the row it had while that row is still free (same room checks as before: gap, name, PR dashed line, combined-step link); it moves only on a real overlap, and new branches take the nearest free row without pushing older ones out
+  - The rows are remembered per project, also across a page reload, and removed branches are forgotten
+  - The picture is packed afresh only when rows are clearly wasted (two or more rows taller than a fresh packing), with a simple rule that cannot flip back and forth
+  - When a line does change rows it slides there in about 300 ms (dots, curves, name, PR and combined links), not when the computer asks for less motion, with no new library
+  - Tests cover the row logic, and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The layout takes the rows lines had last time, keeps each line on its row while it is free, places remembered lines before new ones, and gives back the rows to remember and which lines moved
+    done: [1]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: Row tests (removed, merged, grown, real overlap, PR room, newcomer, main line), test: server/layoutLanes.test.js }
+      - { kind: test, what: Existing layout tests still pass, test: server/layout.test.js }
+      - kind: picture
+        what: "Five branches; after one is removed the others stay (middle), where before this change they all moved (right)"
+        file: rows-kept-after-removal.png
+        result: Rendered from the real layout code in a static page (no Branch Space server); feature-q, -r, -s, -t keep rows 2–5.
+  - claim: Rows are packed afresh only when the picture has become two or more rows taller than a fresh packing, and a tidied picture stays as it is on the next redraw
+    done: [3]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: "Tidy-up test: one spare row is left, two trigger a repack, no flip back", test: server/layoutLanes.test.js }
+  - claim: The page remembers the rows per project in the browser (and in memory between redraws), keeping only lines still drawn
+    done: [2]
+    files: [web/src/laneMemory.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Storage per project, bad or refused storage ignored, test: server/layoutLanes.test.js }
+      - { kind: text, what: Removed branches dropped, text: "layout's `lanes` holds only the lines drawn now; App saves exactly that (checked in the 'keeps its row when another branch is removed' test)." }
+  - claim: Lines that change rows slide to their new place over 0.3 s using CSS transitions only, switched off for reduced motion
+    done: [4]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - kind: gif
+        what: A tidy-up with lines sliding in, frames taken with the app's own CSS rules
+        file: tidy-up-slide.gif
+        result: Frames at 0–300 ms show the lines, dots and end-dots moving smoothly between rows.
+      - { kind: command, what: Page still builds, command: "npx vite build", expect: "built in" }
+      - { kind: command, what: Rules of hooks, command: "npm run lint" }
+      - { kind: text, what: Limits, text: "Slides use the CSS 'd' and cx/cy transitions, which Chrome and Firefox animate; Safari moves lines without the slide. A line whose shape changes at the same time (a new step) jumps rather than slides." }
+  - claim: Code Space descriptions describe the sticky rows, the tidy-up and the new memory file
+    done: [5]
+    files: [.branch-space/code/web/src/layout.js.yaml, .branch-space/code/web/src/laneMemory.js.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_keep-branches-same-row-between.yaml, server/layoutLanes.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1583 tests pass" }

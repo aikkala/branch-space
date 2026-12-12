@@ -69,8 +69,11 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `combined` (optional): [{ commit, branch, head, steps }], steps that hold a whole branch combined into one (see
  * joinMethod.js); each gets the branch's name under it (`combinedMarks`), placed like a remote marker's. When the
  * step the branch was at (`head`) is drawn too, a line joins the two (`combinedLinks`), and the words get shorter.
+ * `lanes` (optional): the rows the lines had last time (the `lanes` of an earlier result). Each line keeps its row
+ * while it is still free there; otherwise, and for new lines, the free row nearest the main line. When that leaves the
+ * picture TIDY_ROWS or more rows taller than a fresh packing, it is packed afresh instead (`tidied` in the result).
  */
-export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin' }) {
+export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin', lanes: remembered = null }) {
   commits = orderForCombined(commits, combined);
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
@@ -196,19 +199,22 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   const order = visible
     .filter((ch) => ch.id !== 0)
     .sort((p, q) => p.busy[0] - q.busy[0] || (p.name == null) - (q.name == null) || (p.name ?? '').localeCompare(q.name ?? '') || p.id - q.id);
-  const lanes = [null]; // lane 0 is the default branch's, forever; others: list of busy [from, to] stretches
   for (const ch of visible) if (ch.id === 0) ch.lane = 0;
+  // Each line keeps the row it had last time (`lanes`, see laneKeys) while that row is still free, so small changes
+  // don't reshuffle the picture. Only when that leaves the picture clearly taller than a fresh packing would be is it
+  // packed afresh (see TIDY_ROWS).
+  const fresh = packLanes(order, null);
+  const sticky = remembered && typeof remembered === 'object' ? packLanes(order, remembered) : fresh;
+  const tidied = sticky !== fresh && rowsTall(sticky) - rowsTall(fresh) >= TIDY_ROWS;
+  const placed = tidied ? fresh : sticky;
+  for (const ch of order) ch.lane = placed.get(ch);
+  const laneMemory = {};
+  const moved = [];
   for (const ch of order) {
-    const [s, e] = ch.busy;
-    // Keep half a column clear between lines sharing a lane.
-    const free = (busy) => busy && busy.every(([bs, be]) => e < bs - 0.5 || be < s - 0.5);
-    let lane = lanes.findIndex(free);
-    if (lane === -1) {
-      lane = lanes.length;
-      lanes.push([]);
-    }
-    lanes[lane].push(ch.busy);
-    ch.lane = lane;
+    const keys = laneKeys(ch);
+    for (const key of keys) laneMemory[key] = ch.lane;
+    const before = keys.map((k) => remembered?.[k]).find((l) => Number.isInteger(l) && l >= 1);
+    if (before != null && before !== ch.lane && keys[0]) moved.push(keys[0]);
   }
 
   const nodes = new Map();
@@ -337,7 +343,72 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     // main line comes in out of the fade (`start`).
     history: from > 0 ? { hidden: from, start: { x: -HISTORY_FADE * DX, y: 0 } } : null,
     from,
+    // The row of each line (see laneKeys), to give back as `lanes` next time so lines stay where they are; which lines
+    // changed rows since then (`moved`, so the picture can slide them); and whether it was packed afresh (`tidied`).
+    lanes: laneMemory,
+    moved,
+    tidied,
   };
+}
+
+/**
+ * The picture is packed afresh, forgetting which row each line had, once keeping lines on their rows has made it at
+ * least this many rows taller than a fresh packing would be (e.g. two rows left empty as branches finished). One spare
+ * row is left alone, so it doesn't tidy at every change; after a tidy-up both packings are the same, so it can't flip back.
+ */
+export const TIDY_ROWS = 2;
+
+/**
+ * How a line is known from one redraw to the next, for remembering its row: `b:<name>` for a branch here,
+ * `r:<origin/name>` for GitHub's copy, and `@<sha>` for the newest commit of its own. An unnamed strand (a branch
+ * removed after merging) only has the last, so it stays on the row its branch had.
+ */
+function laneKeys(ch) {
+  const keys = [];
+  if (ch.name) keys.push(`${ch.remote ? 'r' : 'b'}:${ch.name}`);
+  if (!ch.ghost && ch.headSha) keys.push(`@${ch.headSha}`);
+  return keys;
+}
+
+/**
+ * Puts each line (in `order`, oldest start first) on a row, given the stretches (`busy`) they need. With `remembered`
+ * rows (see laneKeys), lines first get the row they had wherever it is still free, in that order (so of two that now
+ * overlap, the older keeps it); the rest, and new lines, then each take the free row nearest the main line, as a fresh
+ * packing does. Row 0 is the main line's and never given out. Resolves to a Map from line to row.
+ */
+function packLanes(order, remembered) {
+  const lanes = [null]; // per row: the busy [from, to] stretches on it
+  const out = new Map();
+  // Keep half a column clear between lines sharing a row.
+  const free = (lane, [s, e]) => lane > 0 && (lanes[lane] ?? []).every(([bs, be]) => e < bs - 0.5 || be < s - 0.5);
+  const put = (ch, lane) => {
+    while (lanes.length <= lane) lanes.push([]);
+    lanes[lane].push(ch.busy);
+    out.set(ch, lane);
+  };
+  const later = [];
+  for (const ch of order) {
+    const want = remembered ? laneKeys(ch).map((k) => remembered[k]).find((l) => Number.isInteger(l) && l >= 1) : null;
+    if (want != null && free(want, ch.busy)) put(ch, want);
+    else later.push(ch);
+  }
+  for (const ch of later) {
+    let lane = 1;
+    while (!free(lane, ch.busy)) lane++;
+    put(ch, lane);
+  }
+  return out;
+}
+
+/** How many rows tall the picture is for these rows: the rows above the main line plus those below it (see laneY). */
+function rowsTall(placed) {
+  let up = 0;
+  let down = 0;
+  for (const lane of placed.values()) {
+    if (lane % 2) up = Math.max(up, Math.ceil(lane / 2));
+    else down = Math.max(down, lane / 2);
+  }
+  return up + down;
 }
 
 /**

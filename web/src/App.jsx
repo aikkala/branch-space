@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
-import { api, useLiveState, projectPage } from './api.js';
+import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
+import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -228,10 +229,29 @@ export default function App() {
     const open = new Set(openPrs.map(prLineKey));
     for (const key of hiddenPrLines) if (!open.has(key)) setPrLineHidden(key, false);
   }, [openPrs, githubPrList, hiddenPrLines, setPrLineHidden]);
+  // Each line keeps the row it had last time (kept for this project in the browser too, so also after a reload), so
+  // small changes don't reshuffle the picture; layout tidies it up now and then (see `lanes` in layout.js).
+  const laneMemory = useRef(undefined);
+  if (laneMemory.current === undefined) laneMemory.current = { lanes: loadLanes(projectIdFromPath()), saved: null };
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }) }) : null),
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }), lanes: laneMemory.current.lanes }) : null),
     [state, recent, openPrs],
   );
+  // Remember the rows as drawn now (only lines still drawn, so removed branches are forgotten). When a line did change
+  // rows, the picture slides it there for a moment (`lanes-slide` in styles.css) instead of jumping.
+  const [sliding, setSliding] = useState(false);
+  const slideTimer = useRef(null);
+  useEffect(() => {
+    if (!graph) return;
+    const memory = laneMemory.current;
+    memory.lanes = graph.lanes;
+    memory.saved = saveLanes(projectIdFromPath(), graph.lanes, memory.saved);
+    if (!graph.moved.length) return;
+    setSliding(true);
+    clearTimeout(slideTimer.current);
+    slideTimer.current = setTimeout(() => setSliding(false), 450);
+  }, [graph]);
+  useEffect(() => () => clearTimeout(slideTimer.current), []);
 
   // Showing more (or less) history moves where the picture starts. If the person has panned or zoomed, keep what
   // they were looking at in place; otherwise the picture is fitted again anyway.
@@ -1659,7 +1679,7 @@ export default function App() {
               </g>
             );
           })}
-          <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+          <g transform={`translate(${view.x},${view.y}) scale(${view.k})`} className={sliding || graph?.moved?.length ? 'lanes-slide' : undefined}>
             {/* older history folded away: lines fade out to the left, into space */}
             {history && (
               <mask id="history-fade" maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
@@ -1719,7 +1739,7 @@ export default function App() {
                   <path className="core" d={d} />
                   {l.name && !l.remote && <path className="flow" d={d} />}
                   {theme.leaves && !l.remote && vineLeaves(l.points, { dx: DX }).map((f, i) => (
-                    <path key={i} className="leaf" d={LEAF} transform={`translate(${f.x},${f.y}) scale(1,${f.side})`} />
+                    <path key={i} className="leaf" d={LEAF} style={{ transform: `translate(${f.x}px,${f.y}px) scale(1,${f.side})` }} />
                   ))}
                 </g>
               );
@@ -1775,7 +1795,7 @@ export default function App() {
             {/* remote branches that point at a commit already drawn on a line here */}
             {remoteMarks.map((m) => (
               <g key={m.sha} className={`remote-mark ${selected && m.names.includes(selected) ? 'selected' : ''}`}
-                 transform={`translate(${m.node.x},${m.node.y})`}
+                 style={{ transform: `translate(${m.node.x}px,${m.node.y}px)` }}
                  onClick={(e) => { e.stopPropagation(); setSelected(m.names[0]); }}>
                 <circle className="ring" r={10} />
                 <text className="name" y={m.labelY} textAnchor="middle">{m.names.join(', ')}</text>
@@ -1787,7 +1807,7 @@ export default function App() {
                 (or just how many steps it holds, when the dotted line above leads to the branch); click to look at the step, and from there at the branch's original steps */}
             {combinedMarks.map((m) => (
               <g key={`combined-${m.sha}`} className={`combined-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
-                 transform={`translate(${m.node.x},${m.node.y})`}
+                 style={{ transform: `translate(${m.node.x}px,${m.node.y}px)` }}
                  onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
                 <circle className="ring" r={9} />
                 <line className="stem" x1={0} y1={9} x2={0} y2={m.labelY - 11} />
@@ -1799,7 +1819,7 @@ export default function App() {
             {/* releases ("v1.4"): a flag above the commit; click to look at that commit and its release notes */}
             {releaseMarks.map((m) => (
               <g key={`release-${m.sha}`} className={`release-mark ${selectedCommit === m.sha ? 'selected' : ''}`}
-                 transform={`translate(${m.node.x},${m.node.y})`}
+                 style={{ transform: `translate(${m.node.x}px,${m.node.y}px)` }}
                  onClick={(e) => { e.stopPropagation(); selectCommit(m.sha); }}>
                 {!m.dx && <line className="pole" x1={0} y1={-6} x2={0} y2={m.labelY + 3} />}
                 <path className="flag" d={`M ${m.dx - 6} ${m.labelY - 11} H ${m.dx + m.width - 6} l -5 7 l 5 7 H ${m.dx - 6} Z`} />
@@ -1859,7 +1879,7 @@ export default function App() {
               const fullName = shownName !== l.name ? l.name : null;
               return (
                 <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
-                   transform={`translate(${h.x},${h.y})`} style={{ '--c': STATUS_COLOR[status] }}>
+                   style={{ '--c': STATUS_COLOR[status], transform: `translate(${h.x}px,${h.y}px)` }}>
                   {unfinished && <circle className="unfinished-ring" r={16} />}
                   {/* A bigger, unseen spot to touch (touch screens only, see styles.css). */}
                   <circle className="touch-hit" r={22} onPointerDown={(e) => startDrag(e, l)} />
@@ -1917,7 +1937,7 @@ export default function App() {
                    onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
                    onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                   {badge && (
-                    <g className="badge" transform={`translate(${at.badge.x},${at.badge.y})`}
+                    <g className="badge" style={{ transform: `translate(${at.badge.x}px,${at.badge.y}px)` }}
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={-pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
                       <text textAnchor="middle" y={3.5}>{badge}</text>
