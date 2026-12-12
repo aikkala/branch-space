@@ -1,0 +1,58 @@
+done:
+  - Claude in the chat can write a new block asking to stop a job, close or remove a finished Console tab, or take a waiting command off the queue, one job per block, named as it is told about jobs (Job 2, Tab 3, queue 1, or a name)
+  - Nothing happens until the person approves a card that names exactly which job (name, command, branch or chat or Console tab, and whether it runs)
+  - Stop is the gentle Ctrl+C by default; a force stop only when the block explicitly asks for one, shown clearly on the card
+  - Close and remove only work on Console tabs that have ended; for a running one the card says it must be stopped first; tabs the person chose to keep are marked on the card and Claude is told to close them only when the person named them
+  - A name matching nothing or several jobs is never guessed; the card says so and Claude is told, so it can ask
+  - A job of another branch can be stopped, and the card names that branch
+  - Claude's instructions explain the block and its rules; it hears what came of each request with the next message
+  - Tests cover parsing, refusing unknown and ambiguous targets, refusing to close running jobs, and the gentle stop by default
+  - Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The new job block is read from Claude's reply, its job found by number or name without guessing, and what stands in the way worked out in plain words
+    done: [1, 4, 5]
+    files: [server/chatJobActions.js, server/chatJobActions.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: "Block reading, finding the job, refusing unknown, ambiguous and running targets", test: server/chatJobActions.test.js }
+      - kind: command
+        what: The new tests pass
+        command: node --test server/chatJobActions.test.js
+        expect: "fail 0"
+        result: 14 tests pass
+  - claim: In the chat the request waits for the person's approval and is then done as the buttons would do it (gentle stop unless a force stop was asked for, close, remove, take off the queue)
+    done: [2, 3, 4, 6, 7]
+    files: [server/chat.js, server/project.js, server/consoleTabs.js, server/consoleTabs.test.js, server/runQueue.js, server/chatRuns.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: "Real chat with real jobs - stop waits for approval, sends Ctrl+C and the job tidies up; force stop only when asked; a running tab can be closed only once stopped; the queue gives up a waiting command", test: server/chatJobActions.test.js }
+      - kind: text
+        what: Tried in a separate test copy of the app (own home folder, port 3317, a stand-in for Claude)
+        text: A "dev server" job ran in Console tab 1 on branch fix; the chat on main asked to stop it, close its tab, and stop "web". After pressing "Stop it" the job printed "got Ctrl+C, tidying up" and ended with exit code 130 (a gentle stop); "Close it" became available and closed the tab; "web" was shown as unclear and nothing was done.
+      - { kind: picture, what: "The cards waiting for approval (close held back while it runs, another branch named, unclear name)", file: stop-card.png }
+      - { kind: picture, what: "After pressing Stop it - stop done, Close it now available", file: after-stop.png }
+      - { kind: picture, what: "After pressing Close it - both done", file: after-close.png }
+  - claim: The chat page shows the card in plain words with colours from CSS variables, naming the job, its branch, a force stop and a kept tab
+    done: [2, 3, 4, 6]
+    files: [web/src/jobAction.js, web/src/JobAction.jsx, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "Card words for force stop, another branch, kept tab, blocked close and unclear names", test: server/chatJobActions.test.js }
+      - { kind: command, what: Lint (rules of hooks) passes, command: npm run lint }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+  - claim: Claude's instructions explain the block and its rules, the Console and queue notes point to it, and the full test suite still passes
+    done: [7, 8]
+    files: [server/chatRuns.js, server/consoleTabs.js, server/runQueue.js]
+    evidence:
+      - { kind: test, what: "The instructions include the block, the force-stop rule, stop-then-close, kept tabs and asking instead of guessing", test: server/chatJobActions.test.js }
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: "fail 0"
+        result: 1526 tests pass
+  - claim: Code Space descriptions cover the new and changed code
+    done: [9]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_let-chat-claude-stop-jobs.yaml]
+    workflow: describe-as-you-go
+    evidence:
+      - { kind: command, what: No description is missing or invalid, command: node bin/branch-space.js map status }

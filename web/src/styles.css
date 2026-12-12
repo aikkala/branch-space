@@ -207,6 +207,10 @@
   --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
+  --c-chat-job-action: rgba(251, 191, 36, 0.06); /* Claude asking to stop, close or take a job off the queue */
+  --c-chat-job-action-accent: var(--c-warning); /* …its edge and label */
+  --c-chat-job-action-force: var(--c-danger); /* …the warning when it asks for a force stop */
+  --c-chat-job-action-force-bg: var(--c-danger-bg);
   --c-console-win-ok: #4ade80; /* consoles (Consoles.jsx): a command that finished well */
   --c-console-win-failed: #f87171; /* …one that ended with a problem */
   --c-console-win-running: #7dd3fc; /* …one still running */
@@ -1201,6 +1205,14 @@ button.link:hover { background: none; }
 .msg-run-warning { display: block; padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
 .msg-run-warning.after { opacity: 0.85; }
 .msg-run-state .spinner { margin: 0; }
+/* Claude asking to stop a job, close or remove a Console tab, or take a command off the queue (JobAction.jsx). */
+.msg.run.job-action { background: var(--c-chat-job-action); border-left-color: var(--c-chat-job-action-accent); }
+.msg.run.job-action.asking .msg-run-label { color: var(--c-chat-job-action-accent); }
+.msg.run.job-action.ok { border-left-color: var(--c-console-win-ok); }
+.msg.run.job-action.ok .msg-run-label { color: var(--c-console-win-ok); }
+.msg.run.job-action.off .msg-run-label { color: var(--muted); }
+.job-action-name { font-weight: 600; }
+.job-action-force { display: block; padding: 6px 10px; border-left: 3px solid var(--c-chat-job-action-force); background: var(--c-chat-job-action-force-bg); border-radius: 0 6px 6px 0; }
 .msg-run-output { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
 .msg-run-output-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .msg-run-output-buttons { display: flex; align-items: center; gap: 10px; }

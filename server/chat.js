@@ -11,7 +11,8 @@ import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedComm
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
-import { queueMove, queueNext, queueNote, queuePlace } from './runQueue.js';
+import { queueMove, queueNext, queueNote, queueOrder, queuePlace } from './runQueue.js';
+import { JOB_ACTION_BLOCKS, actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
 import { Deliverables } from './deliverables.js';
@@ -48,6 +49,9 @@ export const THINKING = null;
  * (see Chats.replyByItself), so the person needn't ask how it went. Longer ones (servers, watchers) never do.
  */
 export const QUICK_JOB_MS = 60_000;
+
+/** How a request to stop, close or take a job off the queue (```job) may end up, each told to Claude once. */
+const ACTION_TOLD = ['done', 'failed', 'skipped', 'unclear'];
 /** How long to wait after such a command (or files being made) ends for others from the chat to end too, so one reply tells them all. */
 export const GATHER_MS = 2000;
 /** What Claude is told in place of the person's message when it replies by itself after commands finished. */
@@ -765,6 +769,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
         return m.status === 'skipped' ? `(Asked to run ${cmd}; the person chose not to run it)` : `(Asked to run ${cmd}: it ${m.status === 'done' ? `finished with exit code ${m.exitCode}` : m.status}${end})`;
       }
       if (m.role === 'later') return laterSaid(m);
+      if (m.role === 'job-action') return jobActionSaid(m);
       if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
       if (m.role === 'handoff') return handoffNote(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
@@ -911,10 +916,16 @@ export class Chats extends EventEmitter {
     // may start (the project is being closed, see holdQueue).
     this.queueStarting = new Set();
     this.queueHeld = false;
+    // branch -> the ids of the chat's jobs Claude was told with its latest message, so "Job 2" in its reply means that one.
+    this.toldJobs = new Map();
     // The shared Console: jobs moved out of a chat, run straight there, or typed there by the person (see consoleTabs.js).
     // Files Claude makes for the person, with no branch (see deliverables.js): asked for here, shown here or in the Console.
     this.made = made ?? consoleTabs?.made ?? new Deliverables(repo, dataDir, { bin, projectEnv });
     this.console = consoleTabs ?? new ConsoleTabs(dataDir, this.jobs, { made: this.made });
+    // (A card asking to stop, close or take a job off the queue shows how that job stands now: it may have ended.)
+    this.jobs.on('job', () => this.actionTargetsChanged());
+    this.console.on?.('tab', () => this.actionTargetsChanged());
+    this.console.on?.('tabGone', () => this.actionTargetsChanged());
     this.made.on('ended', (d, r) => {
       this.rescueFiles();
       this.noteFiles(d.id, r.n);
@@ -1099,7 +1110,7 @@ export class Chats extends EventEmitter {
         startedAt: c.messages[0]?.at ?? null,
         lastAt: lastSaidAt(c),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1119,7 +1130,8 @@ export class Chats extends EventEmitter {
   viewOf(branch) {
     const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
-    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command) } : m));
+    // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
+    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command) } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m));
     return { ...rest, messages };
   }
 
@@ -1291,7 +1303,7 @@ export class Chats extends EventEmitter {
     this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, id, status: 'idle', activity: null };
     // A job of this chat still running is still running here; a command waiting for the person is skipped.
-    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m));
+    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
     chat.messages = chat.messages.map((m) => (laterLive(m) ? { ...m, status: 'cancelled', note: 'the chat was closed first' } : m));
     // Those set up to run later in the chat that was on show keep waiting in this one.
     chat.messages = [...chat.messages, ...laters];
@@ -1546,7 +1558,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -1560,7 +1572,11 @@ export class Chats extends EventEmitter {
     // (…and the project's queue: what from it runs and what waits, in order.)
     // (…and the files it had made, by the numbers it can ask for a change with.)
     const files = this.filesFor(branch);
-    const running = jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note;
+    // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
+    const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
+    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note;
+    // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
+    this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
@@ -1628,7 +1644,7 @@ export class Chats extends EventEmitter {
       error: null,
       messages: [
         // (Claude hears about these now, with the person's message.)
-        ...this.get(branch).messages.map((m) => (m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status) ? { ...m, reported: true } : m)),
+        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
         ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}), ...sawRunning([...runningJobs(jobs), ...runningJobs(consoleRuns)]) }]),
       ],
@@ -1732,6 +1748,7 @@ export class Chats extends EventEmitter {
     const { text: replyText, found } = takeBlocks(reply, {
       ...LATER_BLOCKS,
       ...(runs ? RUN_BLOCKS : {}),
+      ...(runs ? JOB_ACTION_BLOCKS : {}),
       ...MAKE_BLOCKS,
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
@@ -1757,10 +1774,12 @@ export class Chats extends EventEmitter {
     const runMessages = runBlocks.map((r) => ({ ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
     const laterMessages = [];
     for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
+    const actionMessages = of(...Object.keys(JOB_ACTION_BLOCKS)).map((a) => this.jobActionMessage(branch, a));
     const added = [
       ...taskMessages,
       ...runMessages,
       ...laterMessages,
+      ...actionMessages,
       ...of(...Object.keys(MAKE_BLOCKS)).map((b) => this.filesMessage(branch, b)),
       ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
@@ -2132,6 +2151,10 @@ export class Chats extends EventEmitter {
     for (const m of this.runs(branch)) {
       if (m.status === 'asking' || (approved && m.status === 'approved')) this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
     }
+    // (Likewise a request to stop, close or take a job off the queue that the person didn't approve.)
+    for (const m of this.jobActions(branch)) {
+      if (m.status === 'asking') this.patchAction(branch, m.id, { status: 'skipped', note, reported: false }, { quiet: true });
+    }
   }
 
   /**
@@ -2296,7 +2319,7 @@ export class Chats extends EventEmitter {
     const chat = this.get(branch);
     const tab = m.toConsole ? this.console.newId() : null;
     const j = this.jobs.enqueue({ command: m.command, branch, chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab });
-    const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch } }) : null;
+    const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, id, {
       ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
@@ -2565,7 +2588,7 @@ export class Chats extends EventEmitter {
       ...version,
       tab,
     });
-    const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: now.console ?? null, from: { chat: chat.id, branch } }) : null;
+    const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: now.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, m.id, {
       status: 'running', starting: false, jobId: j.id, startedAt: j.startedAt, folder, where, mismatch, codeWarning, output: '', truncated: false, consoleType: j.type,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
@@ -2888,6 +2911,111 @@ export class Chats extends EventEmitter {
         suggested: m?.suggested ?? null, auto: !!m?.auto, ...(j.branch === branch ? { head } : {}),
       };
     });
+  }
+
+  // ---- stopping, closing or taking a job off the queue when Claude asks (```job blocks, see chatJobActions.js) ----
+
+  /** The requests to stop, close or take a job off the queue in `branch`'s chat. */
+  jobActions(branch) {
+    return (this.chats.get(branch)?.messages ?? []).filter((m) => m.role === 'job-action');
+  }
+
+  /** Change the request `id` in `branch`'s chat; `quiet` leaves telling the page to later. */
+  patchAction(branch, id, patch, { quiet = false } = {}) {
+    const chat = this.chats.get(branch);
+    if (!chat) return null;
+    let found = null;
+    chat.messages = chat.messages.map((m) => (m.role === 'job-action' && m.id === id ? (found = { ...m, ...patch }) : m));
+    if (found && !quiet) this.emit('chat', branch, this.viewOf(branch));
+    return found;
+  }
+
+  /** The Console's tabs as a ```job block's target is looked for among them: each with its newest run and whether it is busy. */
+  actionTabs() {
+    return this.console.list().map((t) => ({ ...t, latest: t.made ? null : this.console.latest(t.id), busy: this.console.isBusy?.(t.id) ?? false }));
+  }
+
+  /**
+   * The chat message for a ```job block Claude wrote (`action`, `force`, `want`, see jobActionBlock): the job it names,
+   * found among the chat's jobs Claude was told about ("Job 2"), the Console's tabs ("Tab 3") and the queue ("queue 1"),
+   * or by name. It waits for the person's approval; a name that matches nothing or several jobs is never guessed: the
+   * card says so ('unclear') and Claude hears it with the next message, so it can ask.
+   */
+  jobActionMessage(branch, { action, force = false, want }) {
+    const told = this.toldJobs.get(branch);
+    const jobs = told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id);
+    const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()) });
+    const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), want, branch, at: Date.now() };
+    if (!found.target) return { ...base, status: 'unclear', why: found.why, ...(found.matches ? { matches: found.matches } : {}), reported: false };
+    return { ...base, status: 'asking', target: found.target };
+  }
+
+  /** The job request `m` names, as it stands now (see describeTarget), or null when it is gone. */
+  actionTarget(m) {
+    const t = m.target;
+    if (!t) return null;
+    const tabs = this.actionTabs();
+    const all = this.jobs.list();
+    const place = (j) => (j ? queuePlace(all, j.id) ?? null : null);
+    if (t.kind === 'tab') {
+      const tab = tabs.find((x) => x.id === t.tabId);
+      return tab ? describeTarget({ kind: 'tab', n: tab.n, job: tab.latest, tab, place: place(tab.latest) }) : null;
+    }
+    const job = t.jobId ? this.jobs.get(t.jobId) : null;
+    if (!job) return null;
+    return describeTarget({ kind: t.kind, n: t.n, job, tab: job.tab ? tabs.find((x) => x.id === job.tab) ?? null : null, place: place(job) });
+  }
+
+  /** Request `m`, still waiting for the person, with its job as it stands now and what stands in the way, if anything. */
+  liveAction(m) {
+    const now = this.actionTarget(m);
+    return { ...m, target: now ?? m.target, gone: !now, problem: actionProblem(m.action, now, { force: !!m.force }) };
+  }
+
+  /** A job or Console tab changed: the cards asking to stop, close or take one off the queue show it. */
+  actionTargetsChanged() {
+    for (const [branch, chat] of this.chats) {
+      if (chat.messages.some((m) => m.role === 'job-action' && m.status === 'asking')) this.emit('chat', branch, this.viewOf(branch));
+    }
+  }
+
+  /**
+   * The person approved request `id` in `branch`'s chat: it is done now, as the buttons would do it. Stop is Ctrl+C
+   * (ChatJobs.stop), unless Claude asked for a force stop (shown on the card); close and remove only take Console tabs
+   * that have ended (remove keeps the files their runs made); unqueue takes a waiting command off the queue. Refused,
+   * in plain words, when it can't be done now (the card stays, so it can be tried again once, say, the job has stopped).
+   */
+  approveJobAction(branch, id) {
+    const m = this.jobActions(branch).find((x) => x.id === id);
+    if (!m) throw new Error('That request isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That request was already dealt with');
+    const t = this.actionTarget(m);
+    const problem = actionProblem(m.action, t, { force: !!m.force });
+    if (problem) throw new Error(problem);
+    if (m.action === 'stop') {
+      if (m.force) this.jobs.force(t.jobId);
+      else this.jobs.stop(t.jobId);
+    } else if (m.action === 'close') {
+      this.console.close(t.tabId);
+    } else if (m.action === 'remove') {
+      if (!t.closed) this.console.close(t.tabId);
+      this.console.remove(t.tabId);
+    } else if (m.action === 'unqueue') {
+      this.unqueue(t.jobId);
+    }
+    this.patchAction(branch, id, { status: 'done', target: t, result: doneWords(m.action, t, { force: !!m.force }), doneAt: Date.now(), reported: false });
+    this.save();
+    return this.viewOf(branch);
+  }
+
+  /** The person said no to request `id` in `branch`'s chat: nothing happens to the job, and Claude hears so. */
+  skipJobAction(branch, id) {
+    const m = this.jobActions(branch).find((x) => x.id === id);
+    if (!m) throw new Error('That request isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That request was already dealt with');
+    this.patchAction(branch, id, { status: 'skipped', reported: false });
+    this.save();
+    return this.viewOf(branch);
   }
 
   // ---- commands set up to run by themselves later, once some work has finished (see chatLater.js) -----------

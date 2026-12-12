@@ -77,17 +77,17 @@ symbols:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
     fingerprint: 6a4b4b19
   Chats.turn:
-    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told, and continues the right Claude session."
+    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch."
-    fingerprint: 3972d200
+    fingerprint: 5dab5406
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
     fingerprint: ee83e397
   Chats.replyParts:
-    description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
+    description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply, and requests to stop, close or take a job off the queue) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
-    fingerprint: "7009b765"
+    fingerprint: "28e7ccc0"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -156,11 +156,11 @@ symbols:
     description: "Says why a chat can't be closed from \"Earlier chats\" right now (Claude replying, a command set up to run later still waiting or running, or a question waiting for an answer), or nothing when it can. A job still running doesn't stop it (see Chats.checkRunning)."
     fingerprint: f51bf03b
   Chats.reopen:
-    description: "Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; its jobs still running show as running, those that ended meanwhile show how. The branch's current conversation is closed in its place, its commands waiting to run later coming along."
-    fingerprint: e852ddb9
+    description: "Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; its jobs still running show as running, those that ended meanwhile show how, and requests that waited for the person are skipped. The branch's current conversation is closed in its place, its commands waiting to run later coming along."
+    fingerprint: b0e05479
   Chats.archiveView:
     description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, the last thing said (as a preview) and how many messages they have.
-    fingerprint: a421ec8f
+    fingerprint: 7bc67fb2
   Chats.removeClosed:
     description: "Deletes one closed chat for good with its jobs, after asking while one of them still runs (then it is stopped). Jobs moved to the Console stay there."
     fingerprint: f7a81e83
@@ -263,11 +263,38 @@ symbols:
     description: Takes a command off the "always allowed" list, so it is asked about again.
     fingerprint: a4055d8c
   Chats.startRun:
-    description: "Starts an approved command as a job in the chat's folder with the project's environment, recording the version it runs on; one Claude marked for the Console (```run console```) gets a Console tab of its own, and its card becomes the one line naming it."
-    fingerprint: c93bdac4
+    description: "Starts an approved command as a job in the chat's folder with the project's environment, recording the version it runs on; one Claude marked for the Console (```run console```) gets a Console tab of its own, marked as started by Claude, and its card becomes the one line naming it."
+    fingerprint: 6fd563e7
   Chats.dropPendingRuns:
-    description: "Commands still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
-    fingerprint: "6a896b34"
+    description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
+    fingerprint: "0067aae1"
+  Chats.jobActions:
+    description: The requests Claude made in a chat to stop a job, close or remove a Console tab, or take a command off the queue.
+    fingerprint: 7ec5f945
+  Chats.patchAction:
+    description: Changes one such request in a chat, telling the page unless asked not to.
+    fingerprint: 304c042b
+  Chats.actionTabs:
+    description: The Console's tabs as a request's job is looked for among them, each with its newest run and whether something still runs there.
+    fingerprint: 6de50c9a
+  Chats.jobActionMessage:
+    description: "The chat message for a request Claude wrote in a ```job block: the job it names, found by the number Claude was told (\"Job 2\", \"Tab 3\", \"queue 1\") or by name, waiting for the person's approval. A name that matches nothing or several jobs is never guessed: the card says so and Claude hears it with the next message."
+    fingerprint: a8d40fd4
+  Chats.actionTarget:
+    description: The job a request names, as it stands now (running, stopped, closed), or nothing when it has gone.
+    fingerprint: ae27d130
+  Chats.liveAction:
+    description: A request still waiting for the person, with its job as it stands now and whatever stands in the way, so the card can't be approved while, say, a tab to close still runs.
+    fingerprint: 05ade96c
+  Chats.actionTargetsChanged:
+    description: A job or Console tab changed, so every chat with a request still waiting shows its job as it stands now.
+    fingerprint: 02fea0c9
+  Chats.approveJobAction:
+    description: "The person approved a request: it is done as the buttons would do it. Stop is the gentle Ctrl+C unless Claude asked for a force stop; close and remove take only Console tabs that have ended (remove keeps the files their runs made); a waiting command leaves the queue. Refused in plain words when something stands in the way, so it can be tried again later."
+    fingerprint: 785df81e
+  Chats.skipJobAction:
+    description: The person said no to a request, so the job is left as it is and Claude hears so.
+    fingerprint: 05050b04
   Chats.isWorking:
     description: Whether Claude's work on the branch is still going on (running, or paused on a question), so a command can wait for its end.
     fingerprint: ed3a4f90
@@ -400,7 +427,7 @@ symbols:
     fingerprint: d6aced07
   Chats.queueRun:
     description: "Puts a command of the chat in the project's queue: it becomes a job that waits its turn, shown on its card (or, for one Claude asked to run in the Console, in a Console tab of its own at once), and it holds up no other command of its reply."
-    fingerprint: 4f0fd14a
+    fingerprint: "476e7618"
   Chats.holdQueue:
     description: "Nothing more starts from the queue (the project is being closed); the commands waiting there keep waiting for when it is open again."
     fingerprint: 84f8c010

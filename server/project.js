@@ -1227,6 +1227,20 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.skipRun(branch, String(req.body.id ?? '')) });
   }));
 
+  // Claude asked (in a ```job block) to stop a job, close or remove a Console tab, or take a command off the queue: the
+  // person approves it (it is then done, see Chats.approveJobAction) or says no. Nothing happens without that.
+  // (The page hears the chat through its live updates, in order: a job stopped this way often ends at once, and an
+  // answer here carrying the chat as it was a moment before could arrive after that and show it running again.)
+  router.post('/chat/run/action-approve', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    chats.approveJobAction(branch, String(req.body.id ?? ''));
+    res.json({ branch });
+  }));
+  router.post('/chat/run/action-skip', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.skipJobAction(branch, String(req.body.id ?? '')) });
+  }));
+
   router.post('/chat/run/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     chats.stopRun(branch, req.body.id ? String(req.body.id) : null);

@@ -102,7 +102,7 @@ export class ConsoleTabs extends EventEmitter {
       }
       const runs = (Array.isArray(t.runs) ? t.runs : []).filter((id) => this.jobs.items.has(id));
       if (!runs.length) continue;
-      this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), runs, closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null });
+      this.tabs.set(t.id, { id: t.id, n: Number(t.n) || ++this.lastN, name: cleanTabName(t.name), runs, closed: !!t.closed, openedAt: t.openedAt ?? null, closedAt: t.closedAt ?? null, from: t.from ?? null, ...(t.byClaude ? { byClaude: true } : {}) });
       this.lastN = Math.max(this.lastN, Number(t.n) || 0);
     }
     this.order = tidyOrder(saved?.order, [...this.tabs.values()]);
@@ -123,7 +123,7 @@ export class ConsoleTabs extends EventEmitter {
   /** A tab as the page sees it. */
   view(t) {
     if (!t) return null;
-    return { id: t.id, n: t.n, name: t.name, ...(t.made ? { made: t.made } : {}), runs: t.made ? this.made.runIds(t.made) : [...t.runs], closed: t.closed, openedAt: t.openedAt, closedAt: t.closedAt, from: t.from };
+    return { id: t.id, n: t.n, name: t.name, ...(t.made ? { made: t.made } : {}), ...(t.byClaude ? { byClaude: true } : {}), runs: t.made ? this.made.runIds(t.made) : [...t.runs], closed: t.closed, openedAt: t.openedAt, closedAt: t.closedAt, from: t.from };
   }
 
   /** Every tab, open and closed, in the order they were opened. */
@@ -158,6 +158,12 @@ export class ConsoleTabs extends EventEmitter {
     return t.runs.some((id) => ['running', 'queued'].includes(this.jobs.items.get(id)?.status));
   }
 
+  /** Whether a run of tab `id` still runs or waits in the queue (files Claude makes there: still being made). */
+  isBusy(id) {
+    const t = this.tabs.get(id);
+    return t ? this.busy(t) : false;
+  }
+
   /** How many of the Console's jobs run right now. */
   get runningCount() {
     let n = 0;
@@ -172,14 +178,16 @@ export class ConsoleTabs extends EventEmitter {
 
   /**
    * Open a new tab (`id`, see newId, or a new one) for job `jobId`, which then belongs to it (moved there from a chat,
-   * or started there). `name`: the tab's name, if any; `from`: { chat, branch } of the chat it came from. Returns it.
+   * or started there). `name`: the tab's name, if any; `from`: { chat, branch } of the chat it came from; `byClaude`:
+   * Claude ran it straight there (```run console```), so it isn't a tab the person chose to keep (until they run it
+   * again or rename it). Returns it.
    */
-  open({ id = null, jobId, name = null, from = null }) {
+  open({ id = null, jobId, name = null, from = null, byClaude = false }) {
     const j = this.jobs.items.get(jobId);
     if (!j) throw new Error('That job isn\'t there any more');
     const old = this.ofJob(jobId);
     if (old) return old;
-    const t = { id: id ?? newId(), n: ++this.lastN, name: cleanTabName(name ?? j.name), runs: [jobId], closed: false, openedAt: this.now(), closedAt: null, from: from ?? null };
+    const t = { id: id ?? newId(), n: ++this.lastN, name: cleanTabName(name ?? j.name), runs: [jobId], closed: false, openedAt: this.now(), closedAt: null, from: from ?? null, ...(byClaude ? { byClaude: true } : {}) };
     this.tabs.set(t.id, t);
     if (j.tab !== t.id) this.jobs.setTab(jobId, t.id);
     this.save();
@@ -234,6 +242,7 @@ export class ConsoleTabs extends EventEmitter {
     if (this.jobs.items.get(jobId)?.tab !== id) this.jobs.setTab(jobId, id);
     t.closed = false;
     t.closedAt = null;
+    delete t.byClaude; // (the person ran it again: they keep it)
     // (A long history keeps its newest runs; the oldest finished ones go, with their saved output.)
     while (t.runs.length > MAX_RUNS) {
       const oldest = t.runs.find((r) => !['running', 'queued'].includes(this.jobs.items.get(r)?.status));
@@ -289,6 +298,7 @@ export class ConsoleTabs extends EventEmitter {
   rename(id, name) {
     const t = this.mustGet(id);
     t.name = cleanTabName(name);
+    delete t.byClaude; // (the person named it: they keep it)
     this.save();
     this.emit('tab', this.view(t));
     return this.view(t);
@@ -448,7 +458,7 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const queued = j.queue ? ', from the queue' : '';
     return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
   };
-  const title = (t) => `Tab ${t.n}${t.name ? ` "${t.name}"` : ''}: \`${blankSecrets(t.runs[0].command)}\``;
+  const title = (t) => `Tab ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``;
   const eachOpen = open.map((t) => {
     const runs = t.runs;
     const shown = runs.slice(-NOTE_RUNS);
@@ -471,9 +481,10 @@ export function consoleNote(tabs = [], now = Date.now()) {
     '(The shared Console: one for the whole project, beside every chat, with jobs from all branches and chats. Each tab',
     'is one job, with its runs: the person can run it again, on the latest version of its own branch or of another (to',
     'check a fix, say), and change the command first. Each run says the version of the code it ran on. The person moved',
-    'these jobs there from a chat, typed them there themselves, or you started them there for them. You cannot type to',
-    'them, stop them or run them again yourself, but you can read any run\'s whole output from the file named with the',
-    'Read tool, for example to compare the run before a fix with the run after it. This is how each stands at the moment',
+    'these jobs there from a chat, typed them there themselves, or you started them there for them (those say so); the',
+    'others are tabs the person chose to keep. You cannot type to them or run them again yourself, and may only ask to',
+    'stop, close or remove one with a job block when the person asks for it, but you can read any run\'s whole output',
+    'from the file named with the Read tool, for example to compare the run before a fix with the run after it. This is how each stands at the moment',
     `of this message; you are not told when one changes.\n\n${eachOpen.join('\n\n')}${eachClosed.length ? `${eachOpen.length ? '\n\n' : ''}Closed tabs (the person closed them; their output can still be read): ${eachClosed.join(' ')}` : ''})\n`,
   ].join(' ');
 }

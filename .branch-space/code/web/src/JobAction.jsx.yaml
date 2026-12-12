@@ -1,0 +1,6 @@
+description: >
+  The card in the chat for Claude's request to stop a job, close or remove a Console tab, or take a command off the queue, with "yes" and "No" buttons; nothing happens until the person says yes, and it can't be approved while something stands in the way.
+symbols:
+  JobActionMessage:
+    description: Shows one such request, naming exactly which job it means, and sends the person's yes or no to the server.
+    fingerprint: 92330b85

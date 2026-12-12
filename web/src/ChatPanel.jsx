@@ -17,6 +17,7 @@ import { isSendKey } from './sendKey.js';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
+import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
@@ -149,7 +150,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
   // (A command Claude asked to run runs as a job of its own: the chat stays open meanwhile, see JobCard.jsx.)
-  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later' || m.role === 'files').map((m) => m.status).join(',');
+  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'job-action').map((m) => m.status).join(',');
   // (Files Claude makes for this chat: their card grows when a run ends.)
   const filesStep = made.filter((d) => d.chat?.id === chat?.id).map((d) => `${d.runs.length}${d.runs.at(-1).status}`).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
@@ -577,6 +578,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
                               onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+              ) : m.role === 'job-action' ? (
+                <JobActionMessage key={m.id ?? i} m={m} branch={current} onRun={runAction} />
               ) : m.role === 'files' ? (
                 <FilesMessage key={m.id ?? i} m={m} made={made.find((d) => d.id === (m.made ?? m.change?.id)) ?? null} here={cardMessage(messages, m.made) === m.id} branch={current}
                               tab={consoleTabs.find((t) => t.made && t.made === m.made) ?? null} onShowTab={showTab} />
