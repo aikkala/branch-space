@@ -19,7 +19,7 @@ import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, sawRunningWords } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere, sawRunningWords } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -117,7 +117,7 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -156,6 +156,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const openQuestion = openQuestionIndex(messages, job);
   const names = branches.map((b) => b.name);
   const current = branch;
+  const runsWhere = chatRunsWhere(current, defaultBranch, checkout);
   const runningHere = chatRunning(chat?.id, chatJobs) + makingIn(chat?.id, made);
 
   useEffect(() => {
@@ -462,6 +463,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           <p className="chat-intro">{intro}{tasksHint}</p>
         </details>
       ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
+      {runsWhere && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
       <label className="chat-branch small muted">
         Branch
         <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>

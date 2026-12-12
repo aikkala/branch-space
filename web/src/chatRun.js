@@ -12,6 +12,17 @@ export function runWhere(m, branch, defaultBranch) {
   return where === 'project' ? 'Runs in your project folder.' : "Runs in this branch's own copy.";
 }
 
+/**
+ * The line under a branch chat's heading saying where its commands run, or '' for the main line's chat (its commands
+ * always run in the project folder, so there is nothing to explain). `checkout`: what the project folder has open
+ * (`{ branch }`, null for a remote project). A branch's commands run in its own copy, unless the project folder has
+ * that branch open (see Chats.runFolder in server/chat.js), whichever branch the folder is on otherwise.
+ */
+export function chatRunsWhere(branch, defaultBranch, checkout) {
+  if (!branch || branch === defaultBranch) return '';
+  return checkout?.branch === branch ? 'Commands run in your project folder' : "Commands run in this branch's own copy";
+}
+
 /** How long something took, e.g. "8 s", "2 min 5 s". */
 export function duration(ms) {
   const s = Math.max(0, Math.round((ms ?? 0) / 1000));
