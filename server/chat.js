@@ -7,7 +7,7 @@ import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
+import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
@@ -747,6 +747,15 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
 const guessedType = (command) => consoleTypeOf(command) ?? undefined;
 
 /** A new id for a chat or a command. */
+/** A folder's real place (links followed), or the path as given when it isn't there. */
+function realPath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** What the page asks before removing a chat where a program still runs as one of its jobs (and the server's refusal). */
@@ -2005,14 +2014,7 @@ export class Chats extends EventEmitter {
    */
   runWhereOf(folder) {
     if (!folder) return null;
-    const real = (p) => {
-      try {
-        return fs.realpathSync(p);
-      } catch {
-        return path.resolve(p);
-      }
-    };
-    return real(folder) === real(this.repo.path) ? 'project' : 'copy';
+    return realPath(folder) === realPath(this.repo.path) ? 'project' : 'copy';
   }
 
   /**
@@ -2166,6 +2168,69 @@ export class Chats extends EventEmitter {
     this.save();
     await this.nextRun(branch);
     return this.viewOf(branch);
+  }
+
+  /**
+   * "Switch the folder to <branch> and run" on the card of command `id` (shown when the project folder, where it runs,
+   * has another branch open than the chat): the project folder is moved to the chat's branch, where it stays
+   * afterwards, and the command then runs there as with "Run now" (`inConsole`: see approveRun). The folder isn't
+   * switched (and the command doesn't run; the card keeps "Run anyway" and "Cancel") while files there have unsaved
+   * changes, something runs there, or the branch is open in another folder: the error says why in plain words.
+   */
+  async switchFolderAndRun(branch, id, { inConsole = null } = {}) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    if (await this.liveWork(branch)) throw new Error('Claude is working on this branch right now. Commands can run again once it has finished.');
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      throw new Error(`Couldn't open the branch to run it: ${err.message}`);
+    }
+    const mismatch = await this.folderMismatchFor(branch, folder);
+    // (Already on the branch, say because the person moved it meanwhile: nothing to switch, it just runs.)
+    if (mismatch) {
+      if (!this.repo?.path || realPath(folder) !== realPath(this.repo.path)) {
+        throw new Error('This command doesn\'t run in your project folder, so there is no folder to switch.');
+      }
+      await this.switchProjectFolder(branch, folder, mismatch);
+      this.patchRun(branch, id, { mismatch: null, switched: { folderBranch: mismatch.folderBranch, sha: mismatch.sha }, where: this.runWhereOf(folder) }, { quiet: true });
+      // (The chat's other cards waiting for the person no longer need to warn.)
+      for (const r of this.runs(branch)) {
+        if (r.id !== id && r.status === 'asking' && r.mismatch) this.patchRun(branch, r.id, { mismatch: await this.folderMismatchFor(branch, folder) }, { quiet: true });
+      }
+      this.save();
+    }
+    return this.approveRun(branch, id, { inConsole });
+  }
+
+  /**
+   * Move the project folder (`folder`, on `mismatch.folderBranch`) to `branch`, or refuse in plain words (see
+   * switchFolderAndRun): with unsaved changes, while a job runs there, or while the branch is open in another folder.
+   */
+  async switchProjectFolder(branch, folder, mismatch) {
+    const busy = this.jobs.runningJobsIn(folder);
+    if (busy.length) throw new Error(busyFolderWords(busy));
+    let changed = 0;
+    try {
+      const { stdout } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: folder });
+      changed = stdout.split('\n').filter(Boolean).length;
+    } catch {
+      /* moveHere checks again */
+    }
+    if (changed) throw new Error(unsavedFolderWords(changed, mismatch.folderBranch));
+    const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && realPath(w.path) !== realPath(folder));
+    if (open) {
+      const ours = !!this.dataDir && realPath(open.path).startsWith(realPath(this.dataDir) + path.sep);
+      throw new Error(openElsewhereWords(branch, open.path, ours));
+    }
+    try {
+      await this.repo.moveHere({ branch, defaultBranch: this.get(branch).defaultBranch ?? undefined });
+    } catch (err) {
+      throw new Error(`Your project folder wasn't switched to ${branch}: ${err.message} You can still run the command anyway, or cancel it.`);
+    }
   }
 
   // ---- the project's queue: heavy commands run one at a time (see runQueue.js) --------------------------------

@@ -1,0 +1,38 @@
+done:
+  - When a chat's command would run in the project folder while it has another branch open, the card offers a third choice, "Switch the folder to <branch> and run", which moves the folder to the chat's branch and then runs the command
+  - The card makes clear the folder stays on that branch afterwards
+  - With unsaved changes in the folder, nothing is switched, the card says so plainly, and "Run anyway" and "Cancel" stay
+  - While something runs in the project folder (a command, a Console tab, a queued job that has started), nothing is switched and the card says why
+  - When the branch is open in another folder (one of Branch Space's own or elsewhere), nothing is switched and the card gives the reason in plain words, not a raw error
+  - Server tests cover a clean switch, a refusal because of unsaved changes and a refusal because something is running
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Pressing the new choice moves the project folder to the chat's branch, leaves it there, and runs the command on that branch; Claude is told the folder was switched
+    done: [1, 6]
+    files: [server/chat.js, server/chatJobs.js, server/chatRuns.js, server/project.js]
+    evidence:
+      - { kind: test, what: Clean switch runs the command on main and the folder stays on main, test: server/chatFolderBranch.test.js }
+      - { kind: command, what: The folder-branch tests, command: "node --test server/chatFolderBranch.test.js", expect: "switching a clean project folder", result: "14 tests pass, 6 of them new" }
+  - claim: The switch is refused, with a plain-language reason and the card still asking, when the folder has unsaved changes, when something runs in it, when the branch is open in another folder, or when new files in the folder are in the way
+    done: [3, 4, 5, 6]
+    files: [server/chat.js, server/chatRuns.js, server/chatJobs.js]
+    evidence:
+      - { kind: test, what: Refusals for unsaved changes, a running Console job, the branch open in Branch Space's own folder or another folder, and new files in the way, test: server/chatFolderBranch.test.js }
+      - { kind: text, what: Example refusal, text: "Your project folder has unsaved changes in 1 file (on old-branch), so it wasn't switched: switching could mix them into the other branch. Save them or put them aside first. You can still run the command anyway, or cancel it." }
+  - claim: The command card shows the "Switch the folder to <branch> and run" button (only for commands that run in the project folder), a hint that the folder stays on that branch, and afterwards a note that it was switched; a refusal shows on the card while "Run anyway" and "Cancel" stay
+    done: [1, 2, 3]
+    files: [web/src/ChatRun.jsx, web/src/chatRun.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: The button words, hint and note, and when the choice is offered, test: server/chatFolderBranch.test.js }
+      - { kind: command, what: Lint and build of the page, command: "npm run lint && npx vite build", result: "no lint errors, build succeeded" }
+      - { kind: text, what: Not seen in the running app, text: "No screenshot: the app was not started from this work folder (it would open the real project). The card was checked through its tests, lint and build only." }
+  - claim: Code Space descriptions cover the new functions and the changed card
+    done: []
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions for the new parts are current, command: "node bin/branch-space.js map status", result: "only three descriptions unrelated to this work are listed as maybe out of date (they were before)" }
+  - claim: This evidence file
+    done: []
+    files: [.branch-space/evidence/feature_let-branch-warning-switch-project.yaml]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1456 tests pass" }

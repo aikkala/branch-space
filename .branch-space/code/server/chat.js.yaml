@@ -228,7 +228,7 @@ symbols:
     fingerprint: 8c5f3268
   Chats.runWhereOf:
     description: Says for a command card whether a folder is the person's own project folder or the branch's own copy. A branch other than the main line runs in the project folder when that folder has it open.
-    fingerprint: 56c4e767
+    fingerprint: becc5b70
   Chats.keepRunOutputs:
     description: Before the copy where a branch's chat commands run is replaced or removed, moves the results those commands left there that git doesn't keep into the branch's results folder.
     fingerprint: 75c99143
@@ -241,6 +241,12 @@ symbols:
   Chats.approveRun:
     description: "The person ran a command now, put it in the project's queue (\"Add to queue\", see Chats.queueRun), or chose \"Always allow this one\", which remembers that exact command for the project. With the card's \"In the Console\" tick box the job goes straight to a Console tab of its own (as one Claude marked ```run console```), whether it runs now or is queued. Only commands that simply run an existing script can be always allowed. When the folder has moved to another branch since the card was shown, the card is marked and the person asked again. Refused while Claude is building the branch, since the command would run in the folder it works in."
     fingerprint: 30bf7c35
+  Chats.switchFolderAndRun:
+    description: "\"Switch the folder to <branch> and run\" on a command card whose project folder has another branch open: the project folder is moved to the chat's branch, where it stays afterwards, and the command then runs there as with \"Run now\". When that isn't safe nothing is switched or run, the card keeps \"Run anyway\" and \"Cancel\", and it says why."
+    fingerprint: 2a45221a
+  Chats.switchProjectFolder:
+    description: Moves the project folder to a branch for Chats.switchFolderAndRun, or refuses in plain words while files there have unsaved changes, something runs there (a command, a Console tab, a queued job that has started), or the branch is open in another folder (one of Branch Space's own or elsewhere).
+    fingerprint: 63060edd
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from.
     fingerprint: 2f6fe689
