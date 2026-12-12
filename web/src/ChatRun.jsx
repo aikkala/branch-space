@@ -6,7 +6,7 @@ import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
-import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run now" (or "Add to queue") or "Always
@@ -184,7 +184,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
           </div>
           <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           {running && <JobInput job={job} />}
-          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} onPage={onPage} />}
         </div>
       )}
       {hasOutput && (
@@ -308,7 +308,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
           )}
           <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           {running && <JobInput job={job} />}
-          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} onPage={onPage} />}
         </div>
       )}
       {running && !m.jobId && <span className="muted small"><span className="spinner" />Getting its folder ready…</span>}
@@ -543,13 +543,14 @@ function FoldedCommand({ command }) {
 /**
  * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
  * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`). Then the other
- * files it made (`others`, with `more` left off the list) as "Also made".
+ * files it made (`others`, with `more` left off the list) as "Also made", and the pictures it saved outside the branch's
+ * copy (`outside`, with `outsideMore` left off).
  */
-export function MadeFiles({ jobId, pictures = [], others = [], more = 0, onPage }) {
+export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside = [], outsideMore = 0, onPage }) {
   const images = (pictures ?? []).filter((p) => p.kind === 'image');
   const pages = (pictures ?? []).filter((p) => p.kind === 'page');
   const url = (p) => apiUrl(jobFilePath(jobId, p));
-  if (!jobId || (!images.length && !pages.length && !others?.length)) return null;
+  if (!jobId || (!images.length && !pages.length && !others?.length && !outside?.length)) return null;
   return (
     <div className="msg-made">
       {images.length > 0 && (
@@ -574,6 +575,43 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, onPage 
         </span>
       )}
       {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} />}
+      {outside?.length > 0 && <OutsidePictures jobId={jobId} pictures={outside} more={outsideMore} />}
+    </div>
+  );
+}
+
+/**
+ * The pictures job `jobId` saved outside the branch's copy (`pictures`, newest first; `more` left off the list), such as
+ * figures an analysis saved next to its data in the project's main folder: said apart from its own files, each shown,
+ * opening on its own when clicked, with "Show in folder" to see it on the computer.
+ */
+export function OutsidePictures({ jobId, pictures, more = 0 }) {
+  const [problem, setProblem] = useState(null);
+  const show = (n) => {
+    setProblem(null);
+    api(`/api/chat-jobs/${encodeURIComponent(jobId)}/outside/${n}/show`, {}).catch((err) => setProblem(err.message));
+  };
+  return (
+    <div className="msg-made-outside">
+      <span className="small muted">{outsideHeading(pictures, more)}</span>
+      <div className="msg-made-images">
+        {pictures.map((p, n) => {
+          const url = apiUrl(outsidePicturePath(jobId, n, p));
+          return (
+            <figure key={p.path}>
+              <a href={url} target="_blank" rel="noreferrer" title="Open it on its own">
+                <img src={url} alt={p.path} loading="lazy" />
+              </a>
+              <figcaption className="small muted">
+                <span title={p.path}>{fileName(p.path)}</span>{' '}
+                <button type="button" className="link small" onClick={() => show(n)} title={`Show ${p.path} in its folder on the computer Branch Space runs on`}>Show in folder</button>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+      {moreText(more) && <span className="small muted">{moreText(more)}</span>}
+      {problem && <span className="small muted">{problem}</span>}
     </div>
   );
 }

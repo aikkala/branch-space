@@ -1,0 +1,14 @@
+done:
+  - Task descriptions (task window, chat task cards) show formatted Markdown
+  - Add task, Edit task, skipped-task edit, new-branch, release notes and the issue report's two extra boxes have the write/preview switch
+  - Existing behaviour of those boxes (shortcuts, paste/drop, focus, sizes) is kept by passing it through MarkdownField
+  - Code Space descriptions updated; npm test, lint and build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Task descriptions are shown as formatted text and MarkdownField accepts extra props and a ref, used in all the listed boxes
+    done: [1, 2, 3, 4]
+    files: [web/src/MarkdownField.jsx, web/src/Dialogs.jsx, web/src/ChatPanel.jsx, web/src/Releases.jsx, web/src/ReportIssue.jsx, web/src/styles.css, .branch-space/code/web/src/MarkdownField.jsx.yaml, server/markdownEverywhere.test.js]
+    evidence:
+      - { kind: test, what: Source checks for the formatted text and the switch, test: server/markdownEverywhere.test.js }
+      - { kind: command, what: Whole test suite, command: npm test, result: 1492 passed before the new test file, 0 failed }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: both pass }

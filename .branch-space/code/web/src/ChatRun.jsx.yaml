@@ -3,19 +3,22 @@ description: >-
 symbols:
   RunMessage:
     description: "A command Claude asked to run, as a card in the chat: nothing runs until the person presses \"Run now\", \"Add to queue\" (the project's queue, which comes first when Claude marked the command for it) or \"Always allow this one\" (that exact command then runs without asking next time), and \"Skip\" doesn't run it. The \"In the Console\" tick box beside them (ticked already when Claude marked the command for the Console) sends the job to a Console tab of its own instead of the card. While it waits in the queue the card says it was approved and its place in line, with \"Start now\", \"Remove from queue\" and \"Move to Console\" (it keeps its place and waits in the tab instead). Once approved it runs as a job, showing its live output right on the card, with an answer box when it seems to wait for one and Stop above the output, then Force stop if it doesn't finish up. The output can open in a bigger window, the job can be moved to the Console, and before it runs the command can be changed with Edit. When the branch's commands may use the code from the project folder instead of the branch's (see server/ownImports.js), the card says so. When the project folder has another branch open, the card warns and offers \"Run anyway\", \"Cancel\" and \"Switch the folder to <branch> and run\" (the folder stays switched; when that isn't safe the card says why)."
-    fingerprint: 2d75e293
+    fingerprint: 8c40aed9
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
   LaterMessage:
     description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and can be moved to the Console like any other. Like a command card, it warns when the branch's commands may use the code from the project folder instead of the branch's."
-    fingerprint: 1ffb8565
+    fingerprint: bf59fbfd
   CommandText:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
   MadeFiles:
-    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, and its other files as \"Also made\"."
-    fingerprint: de4259de
+    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, its other files as \"Also made\", and the pictures it saved outside the branch's copy."
+    fingerprint: "4e761515"
+  OutsidePictures:
+    description: "The pictures a command saved outside the branch's copy (say, figures next to the data in the project's main folder), set apart under the command's own files with how many and where, each shown and opening on its own, with \"Show in folder\" to see it on the computer."
+    fingerprint: 1278406b
   OtherFiles:
     description: "\"Also made\": the other files a job made, newest first with their sizes and \"and N more\" past the list; a PDF opens in the browser, a table or text file shows its start below the list, anything else downloads, and each can be downloaded."
     fingerprint: 839cf6c8

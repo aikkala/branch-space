@@ -4,6 +4,9 @@
 // Branch Space starts from then on has them, also after logging out of the desktop and in again.
 
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /** The settings taken over. None is a password or key: they say where the screen, the desktop and its helpers are. */
 export const DESKTOP_VARS = [
@@ -47,7 +50,7 @@ export function takeDesktopSettings(env, found, taken = new Set()) {
   return !!(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
-const askSystemd = () =>
+export const askSystemd = () =>
   new Promise((resolve) => {
     execFile('systemctl', ['--user', 'show-environment'], { timeout: 10000 }, (err, stdout) => resolve(err ? null : stdout));
   });
@@ -75,3 +78,69 @@ export function followDesktop(env = process.env, { ask = askSystemd, soonMs = 30
     clearTimeout(timer);
   };
 }
+
+const list = (dir) => {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+/** The settings for a screen found on this computer without anyone telling: its sockets in the usual places. */
+export function guessScreen({ uid = process.getuid?.() ?? null, listDir = list, exists = fs.existsSync, home = os.homedir() } = {}) {
+  const found = {};
+  const run = uid == null ? null : `/run/user/${uid}`;
+  const wayland = run ? listDir(run).filter((n) => /^wayland-\d+$/.test(n)).sort()[0] : null;
+  if (wayland) {
+    found.WAYLAND_DISPLAY = wayland;
+    found.XDG_RUNTIME_DIR = run;
+  }
+  const x = listDir('/tmp/.X11-unix').filter((n) => /^X\d+$/.test(n)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))[0];
+  if (x) {
+    found.DISPLAY = `:${x.slice(1)}`;
+    const mutter = run ? listDir(run).find((n) => n.startsWith('.mutter-Xwaylandauth.')) : null;
+    const gdm = run && exists(`${run}/gdm/Xauthority`) ? `${run}/gdm/Xauthority` : null;
+    const plain = home && exists(path.join(home, '.Xauthority')) ? path.join(home, '.Xauthority') : null;
+    const auth = mutter ? `${run}/${mutter}` : gdm ?? plain;
+    if (auth) found.XAUTHORITY = auth;
+  }
+  if (run && (found.WAYLAND_DISPLAY || found.DISPLAY) && exists(`${run}/bus`)) found.DBUS_SESSION_BUS_ADDRESS = `unix:path=${run}/bus`;
+  return found;
+}
+
+/**
+ * The settings a command that opens a window on the person's screen needs, on top of `env`: `{ env, screen }`, `env` a
+ * copy with the screen's settings added where it had none, `screen` whether there is one now. Where `env` has no screen
+ * (Branch Space was started from a service, not from the desktop), the login service (`ask`, as followDesktop) is
+ * asked, and then the usual places are looked at (`guess`). Only on Linux: a Mac or Windows needs nothing set.
+ */
+export async function withScreen(env, { platform = process.platform, ask = askSystemd, guess = guessScreen } = {}) {
+  if (platform !== 'linux') return { env, screen: true };
+  if (env.DISPLAY || env.WAYLAND_DISPLAY) return { env, screen: true };
+  const out = { ...env };
+  let text = null;
+  try {
+    text = await ask();
+  } catch {
+    /* nobody to ask */
+  }
+  if (text) {
+    const found = parseEnvironment(text);
+    for (const name of DESKTOP_VARS) if (found[name] && !out[name]) out[name] = found[name];
+  }
+  if (!out.DISPLAY && !out.WAYLAND_DISPLAY) {
+    let found = {};
+    try {
+      found = guess();
+    } catch {
+      /* none found */
+    }
+    for (const [name, value] of Object.entries(found)) if (value && !out[name]) out[name] = value;
+  }
+  return { env: out, screen: !!(out.DISPLAY || out.WAYLAND_DISPLAY) };
+}
+
+/** What a card says when a command meant for the person's screen runs where no screen can be reached. */
+export const NO_SCREEN_WARNING =
+  'Branch Space couldn\'t find your screen, so this may finish without opening any window. Open Branch Space from your desktop (or turn on "Start Branch Space when I log in" in Settings), then run it again.';

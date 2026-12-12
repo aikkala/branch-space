@@ -448,7 +448,7 @@ export function runReport(runs) {
         ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)`
         : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${r.branch}\` first; it stays there)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
-      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${shown}`;
+      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${outsideNote(r.outsidePictures, r.outsideMore)}${shown}`;
     })
     .join('\n\n');
 }
@@ -466,6 +466,17 @@ function otherFilesNote(files, more = 0) {
   const names = files.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
   const rest = files.length - 8 + (more || 0);
   return ` It also made or changed ${files.length === 1 && !more ? 'this file' : 'these files'} (listed on its card, for the person to open or download): ${names}${rest > 0 ? ` and ${rest} more` : ''}.`;
+}
+
+/**
+ * What Claude is told about the pictures a command saved outside the folder it ran in (in the project's main folder, or
+ * where the command or its output named): the person sees them on its card too, apart from its own files.
+ */
+function outsideNote(pictures, more = 0) {
+  if (!pictures?.length) return '';
+  const names = pictures.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
+  const rest = pictures.length - 8 + (more || 0);
+  return ` It saved ${pictures.length === 1 && !more ? 'this picture' : 'these pictures'} outside the folder it ran in (the person sees them on its card, marked as saved outside the branch's copy): ${names}${rest > 0 ? ` and ${rest} more` : ''}.`;
 }
 
 /** How many of the latest lines of a running command's output Claude is shown with each message, at most… */

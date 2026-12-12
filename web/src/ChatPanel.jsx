@@ -652,7 +652,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                       <FixesIssues issues={m.issues ?? []} />
                       <details>
                         <summary>What Claude will be asked to do</summary>
-                        <div className="msg-task-prompt">{m.prompt}</div>
+                        <div className="msg-task-prompt"><Markdown text={m.prompt} /></div>
                       </details>
                       {m.project ? (
                         <div className="msg-task-buttons">
@@ -820,7 +820,7 @@ function HandoffMessage({ m }) {
       {m.prompt && (
         <details>
           <summary>What Claude was asked to do</summary>
-          <div className="msg-task-prompt">{m.prompt}</div>
+          <div className="msg-task-prompt"><Markdown text={m.prompt} /></div>
         </details>
       )}
     </div>

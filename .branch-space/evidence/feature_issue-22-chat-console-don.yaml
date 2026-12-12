@@ -1,0 +1,47 @@
+done:
+  - A picture a command saves outside the branch's copy (for example in the project's main folder, given as an absolute path) is shown on its card in the chat and on its Console tab
+  - The card says these pictures were saved outside the branch's copy and where, and offers a way to open them (open on its own, Show in folder)
+  - Claude is told about these pictures too
+  - Only pictures on a command's own list are ever served from outside its copy
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: When a command ends, Branch Space looks for pictures it made outside its copy, in the paths its command and output name, in the folders they name, and in the project's main folder, and keeps them with the command
+    done: [1]
+    files: [server/consoles.js, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Finding and keeping outside pictures, test: server/outsidePictures.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/outsidePictures.test.js", expect: "fail 0" }
+      - kind: table
+        what: A real Console run in a separate test copy (ran in the branch copy, saved its figure in the project's main folder)
+        table: |
+          folder of the run       | ~/…/worktrees/run-analysis (the branch's copy)
+          its own pictures        | none
+          pictures saved outside  | /tmp/bs22demo/project/runs/run-1/loss.png
+        result: The job's record lists the figure, and its address answers 200 image/png
+  - claim: The chat card and Console tab show these pictures in their own section ("1 picture saved outside this branch's copy, in <folder>"), each opening on its own, with Show in folder
+    done: [1, 2]
+    files: [web/src/ChatRun.jsx, web/src/Console.jsx, web/src/otherFiles.js, web/src/styles.css, server/project.js]
+    evidence:
+      - { kind: picture, what: The Console tab showing the figure saved in the project's main folder, file: console-outside-picture.png }
+      - { kind: test, what: The card's words and addresses, test: server/outsidePictures.test.js }
+  - claim: Claude's report of the command lists the pictures it saved outside the folder it ran in
+    done: [3]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Claude hears of the outside picture, test: server/outsidePictures.test.js }
+  - claim: Only pictures on a command's own list are served from outside its copy, and not once they are swapped for something else
+    done: [4]
+    files: [server/consoles.js, server/project.js]
+    evidence:
+      - { kind: test, what: Serving rules and the app's route, test: server/outsidePictures.test.js }
+  - claim: Code Space descriptions cover the new and changed code
+    done: [1, 2]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "Only descriptions changed by earlier work on this branch are listed" }
+  - claim: The whole test suite, lint and build still pass
+    done: [1, 2, 3, 4]
+    files: [server/outsidePictures.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1502 tests, all passing" }
+      - { kind: command, what: Lint, command: "npm run lint" }
