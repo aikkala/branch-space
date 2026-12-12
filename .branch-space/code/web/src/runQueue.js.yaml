@@ -21,6 +21,7 @@ symbols:
     fingerprint: 5f4b5d7f
   queueLabel:
     description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console)."
-    fingerprint: 8e90b16e
+    fingerprint: f0cf2a77
   queueEmpty:
     description: "Whether the queue is empty: no queued command runs or waits in it."
+    fingerprint: 20557ace
