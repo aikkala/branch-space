@@ -1217,7 +1217,15 @@ button.link:hover { background: none; }
 .msg-run-output-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .msg-run-output-buttons { display: flex; align-items: center; gap: 10px; }
 .msg-run-output-buttons .msg-build { margin-top: 0; }
-.run-output { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.45; border-radius: 6px; background: var(--c-chat-run-output); }
+.run-output { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: var(--output-size, 12px); line-height: 1.45; border-radius: 6px; background: var(--c-chat-run-output); }
+/* (Wrap long lines off: each line keeps one row and the box scrolls sideways; min-width 0 lets the boxes around it shrink so it can.) */
+html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal; overflow-x: auto; }
+.job-output-wrap, .console-job, .console-tab, .msg-run-output { min-width: 0; }
+.output-text-controls { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; flex-wrap: wrap; }
+.output-text-btn { padding: 1px 7px; font-size: 12px; line-height: 1.4; border-radius: 5px; cursor: pointer; }
+.output-text-btn:disabled { opacity: 0.5; cursor: default; }
+.output-text-size { min-width: 42px; font-variant-numeric: tabular-nums; }
+.output-text-wrap { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; cursor: pointer; }
 .run-output.big { max-height: none; flex: 1; min-height: 50vh; }
 .modal.run-output-window { width: min(1100px, 92vw); }
 .modal.run-output-window h2 code { font-size: 0.8em; word-break: break-all; }
