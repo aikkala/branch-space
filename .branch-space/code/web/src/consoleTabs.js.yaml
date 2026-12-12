@@ -74,7 +74,10 @@ symbols:
     fingerprint: c64e06fe
   consoleWork:
     description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue.
+    fingerprint: b3d69b25
   consoleWorkLabel:
     description: 'The phone Console button''s text, such as "Console · 1 running · 2 queued", leaving out each part that is zero.'
+    fingerprint: 26111dbc
   consoleWorkTitle:
     description: The same standing in full sentences, for the phone Console button's hover text; empty when nothing runs or waits.
+    fingerprint: "33324844"
