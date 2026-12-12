@@ -291,3 +291,19 @@ test('through the app\'s routes: listed files open, download or preview; anythin
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('files of a copy made just before the command started are not listed as made by it', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const folder = path.join(dir, 'work');
+    // Checked out a moment before the job starts (as a new branch copy's own files are).
+    put(folder, 'README.md', 'hi', Date.now() - 300);
+    put(folder, 'sub/.git', 'gitdir: x', Date.now() - 300);
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    const j = jobs.start({ command: 'echo done > run.log', folder });
+    const ended = await new Promise((resolve) => jobs.on('ended', (v) => v.id === j.id && resolve(v)));
+    assert.deepEqual(ended.otherFiles.map((p) => p.path), ['run.log']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
