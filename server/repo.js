@@ -8,6 +8,22 @@ const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
 const MERGE_METHOD_KEY = 'branchspace.mergemethod';
 
+/**
+ * `message` with a "Fixes #N" line for each GitHub issue number in `issues` that it doesn't already close, so GitHub
+ * closes those issues by itself once the step reaches the project's main line there.
+ * Why the merge's own message, and not only asking Claude to write it in its commits: Branch Space writes this
+ * message itself, every time, whatever Claude remembered; it is the step that brings the work into the main line, so
+ * it gets there exactly when the fix does (a branch that is never merged never closes anything); and it survives
+ * combining a branch into one step, which drops the branch's own commit messages.
+ */
+export function withFixesLines(message, issues = []) {
+  const text = String(message ?? '').trimEnd();
+  const numbers = [...new Set((issues ?? []).map(Number))].filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+  const missing = numbers.filter((n) => !new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${n}(?!\\d)`, 'i').test(text));
+  if (!missing.length) return String(message ?? '');
+  return `${text}\n\n${missing.map((n) => `Fixes #${n}`).join('\n')}`;
+}
+
 /** Everything the server needs to know about the target repository. */
 export class Repo {
   constructor(path) {
@@ -595,15 +611,21 @@ export class Repo {
    * With `method: 'squash'` the branch's steps are combined into one new step on `target` (whose only parent is
    * where `target` was), with the message `message` (a string, or an async function given { before } that resolves
    * to one, asked only once it is clear the merge goes ahead); see squash.js.
+   * `issues`: the GitHub issue numbers the branch's work was made for; either way the new step's message ends with
+   * "Fixes #N" for each (see withFixesLines).
    */
-  async merge(source, target, { method = 'merge', message = null } = {}) {
+  async merge(source, target, { method = 'merge', message = null, issues = [] } = {}) {
     const check = await this.mergeCheck(target, source);
     if (check.status !== 'clean') return check;
     const before = await this.resolve(`refs/heads/${target}`);
-    if (method === 'squash') return this.squashMerge(source, target, check, before, message);
+    if (method === 'squash') {
+      const fixed = async (args) => withFixesLines((typeof message === 'function' ? await message(args) : message) || `Combined from branch '${source}'`, issues);
+      return this.squashMerge(source, target, check, before, fixed);
+    }
 
-    // The release notes Claude wrote in the branch's own commits travel in the merge's message (see releaseNotes.js).
-    const mergeMessage = withNotes(`Merge branch '${source}' into ${target}`, await notesBetween(this, before, source));
+    // The release notes Claude wrote in the branch's own commits travel in the merge's message (see releaseNotes.js),
+    // and so does "Fixes #N" for each GitHub issue the branch's task was made for (see withFixesLines).
+    const mergeMessage = withNotes(withFixesLines(`Merge branch '${source}' into ${target}`, issues), await notesBetween(this, before, source));
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
 
     if (checkedOut) {

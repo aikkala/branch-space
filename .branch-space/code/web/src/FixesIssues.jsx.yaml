@@ -1,0 +1,6 @@
+description: >
+  The "Fixes issue #20: <its title>" lines shown on a task in the task list, on its branch and on its message in the chat, each a link to the issue on GitHub.
+symbols:
+  FixesIssues:
+    description: Shows one line per GitHub issue a task fixes, as a link when the issue's address is known, with an optional quiet note after them.
+    fingerprint: dda0d79a

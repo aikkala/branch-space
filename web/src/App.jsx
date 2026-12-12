@@ -58,6 +58,7 @@ import { showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
+import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -207,6 +208,8 @@ export default function App() {
 
   // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
   const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
+  // The project's open issues as last read from GitHub: fill in the title of an issue a task is linked to by number.
+  const githubIssueList = githubOverview.data?.issues ?? [];
   // An issue was just made from the page ("New issue"): the list of what is open on GitHub has it at once.
   const issueCreated = (result) => {
     if (result?.overview) githubOverview.set(result.overview);
@@ -568,10 +571,10 @@ export default function App() {
       if (res.status === 'clean') {
         const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
         const how = res.method === 'squash' ? `Combined ${source} into one step on ${target}` : `Merged ${source} → ${target}`;
-        toast(`${how}${issueNote(res.closedIssues, 'closed on GitHub')}`, 'ok', undo);
-        if (res.issuesNotClosed?.length) {
-          toast(`Couldn't close ${issueList(res.issuesNotClosed)} on GitHub: ${res.issueError ?? 'GitHub did not answer'}`, 'warn');
-        }
+        // Linked GitHub issues: closed now, or closing by themselves once the main line is sent there (see taskIssues.js).
+        const { closedNote, notes } = mergeIssueNotes(res, target);
+        toast(`${how}${closedNote}`, 'ok', undo);
+        for (const n of notes) toast(n.text, n.kind);
       }
       else if (res.status === 'merged') toast(`${target} already contains everything in ${source}`);
       else if (res.status === 'conflict') setConflict({ source, target, files: res.files, unresolved: !!res.unresolved, unrelated: !!res.unrelated });
@@ -1908,6 +1911,7 @@ export default function App() {
 
       <SidePanel
         open={!!(selected || selectedCommit || selectedFork)}
+        knownIssues={githubIssueList}
         branch={selected}
         commit={selectedCommit}
         forkPr={selectedFork}
@@ -2216,6 +2220,7 @@ export default function App() {
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
+        knownIssues={githubIssueList}
       />
 
       {newTask && (
@@ -2650,29 +2655,12 @@ function prBody(job, issues = []) {
   return parts.join('\n\n');
 }
 
-// "issue #3" or "issues #3 and #5" (GitHub issue numbers, for messages).
-function issueList(numbers = []) {
-  const refs = numbers.map((n) => `#${n}`);
-  if (refs.length <= 1) return `issue ${refs[0] ?? ''}`.trim();
-  return `issues ${refs.slice(0, -1).join(', ')} and ${refs[refs.length - 1]}`;
-}
-
 // The end of a merge message about issues that changed on GitHub because of it: "; issue #3 closed on GitHub".
 function issueNote(numbers, what) {
   return numbers?.length ? `; ${issueList(numbers)} ${what}` : '';
 }
 
-// The GitHub issues behind a branch: from the task built on it and the tasks it was built on top of (as on the server).
+// The GitHub issue numbers behind a branch: from the task built on it and the tasks it was built on top of (as on the server).
 function issuesFor(branch, tasks = []) {
-  const numbers = new Set();
-  const seen = new Set();
-  for (let current = branch; current && !seen.has(current); ) {
-    seen.add(current);
-    const task = tasks.find((t) => t.branch === current && t.status !== 'waiting');
-    if (!task) break;
-    if (task.issue?.number) numbers.add(task.issue.number);
-    for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
-    current = task.startedFrom;
-  }
-  return [...numbers].sort((a, b) => a - b);
+  return branchIssues(branch, tasks).map((i) => i.number);
 }

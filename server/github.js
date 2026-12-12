@@ -528,6 +528,39 @@ export class GithubOverview {
   }
 
   /**
+   * The issues `issues` (numbers, or { number, url?, title? }) of the project's GitHub repository with their titles
+   * and web addresses filled in where they are missing: from the remembered list of open issues, else asked of GitHub
+   * one by one. Never throws: an issue GitHub can't tell about keeps what it had (its address made from the
+   * repository's name when that is known). For a task linked to an issue by number only (an "Issue:" line in the chat).
+   */
+  async issueBasics(issues = []) {
+    const list = (issues ?? []).map((i) => (i && typeof i === 'object' ? i : { number: i }))
+      .map((i) => ({ number: Number(i.number), url: i.url ?? null, title: i.title ?? null }))
+      .filter((i) => Number.isInteger(i.number) && i.number > 0);
+    if (!list.length || list.every((i) => i.url && i.title)) return list;
+    let github = null;
+    try {
+      github = await this.githubRepo();
+    } catch {
+      return list;
+    }
+    if (!github) return list;
+    const known = this.last?.github === github ? this.last.issues : [];
+    return Promise.all(list.map(async (i) => {
+      if (i.url && i.title) return i;
+      let found = known.find((k) => k.number === i.number);
+      if (!found) {
+        try {
+          found = JSON.parse(await this.gh(['issue', 'view', String(i.number), '--repo', github, '--json', 'number,title,url']));
+        } catch {
+          found = null;
+        }
+      }
+      return { number: i.number, url: i.url ?? found?.url ?? `https://github.com/${github}/issues/${i.number}`, title: i.title ?? found?.title ?? null };
+    }));
+  }
+
+  /**
    * One issue in full (its text and comments), ready to become a task:
    * resolves to { number, title, url, prompt, taskTitle }.
    */

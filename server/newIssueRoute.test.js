@@ -80,7 +80,7 @@ echo '[]'
     const list = bike.tasks.view().tasks;
     assert.equal(list.length, 1);
     assert.equal(list[0].title, 'Issue #12: Saddle too high');
-    assert.deepEqual(list[0].issue, { number: 12, url: 'https://github.com/me/bike-fit/issues/12' });
+    assert.deepEqual(list[0].issue, { number: 12, url: 'https://github.com/me/bike-fit/issues/12', title: 'Saddle too high' });
     assert.equal(list[0].sentFrom, here.name);
     assert.equal(list[0].base, 'main');
 
