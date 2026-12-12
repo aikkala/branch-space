@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
+import { OutputTextControls } from './OutputTextControls.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -112,6 +113,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>
+        <OutputTextControls />
         {small && (
           <button type="button" className="msg-build console-win-back" onClick={onClose}
                   title="Close the Console (what runs there goes on)">

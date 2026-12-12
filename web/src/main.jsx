@@ -3,6 +3,7 @@ import App from './App.jsx';
 import Launcher from './Launcher.jsx';
 import { projectIdFromPath } from './api.js';
 import './styles.css';
+import { applyOutputText } from './outputText.js';
 import { applyTheme, loadTheme } from './themes.js';
 import { useBrowserNotifications } from './Notifications.jsx';
 import { followThemeColour, linkManifest } from './homeScreen.js';
@@ -18,4 +19,5 @@ function Root() {
   return projectIdFromPath() ? <App /> : <Launcher />;
 }
 
+applyOutputText();
 createRoot(document.getElementById('root')).render(<Root />);

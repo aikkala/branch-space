@@ -1,0 +1,13 @@
+done:
+  - A "Wrap long lines" switch in the Console (default on); off keeps each line on one row and scrolls sideways
+  - A- / A+ buttons and a reset button showing the size (8 to 20px, steps of 1, default 12)
+  - Both apply to all command output (Console and chat cards) at once and are kept in the browser
+  - Size is a CSS variable; checks (tests, lint, build) pass
+tests: { run: "node --test {files}" }
+claims:
+  - claim: Output text size and wrapping are settable from the Console, shared by every command output, and remembered
+    done: [1, 2, 3, 4]
+    files: [web/src/outputText.js, web/src/OutputTextControls.jsx, web/src/ConsoleWindow.jsx, web/src/main.jsx, web/src/styles.css, .branch-space]
+    evidence:
+      - { kind: test, what: Size limits, kept values, page variable and style rules, test: server/outputText.test.js }
+      - { kind: text, what: Full test suite, lint and build, result: "1530 tests pass, lint clean, vite build ok; not checked by eye in a browser" }

@@ -1,0 +1,12 @@
+description: "How command output looks everywhere (Console tabs and chat cards): its text size and whether long lines wrap, kept in the browser for all projects and put on the page so every output changes at once."
+symbols:
+  keptSize:
+    description: The text size kept in the browser (between 8 and 20px), or the usual 12px.
+  keptWrap:
+    description: Whether long lines wrap, as kept in the browser; they do unless the person turned it off.
+  applyOutputText:
+    description: Puts the text size (a CSS variable) and the wrap choice (a marker) on the page, where the output's style reads them.
+  stepOutputSize:
+    description: Makes the output text larger or smaller by some pixels, or back to the usual size, and keeps it.
+  setOutputWrap:
+    description: Turns wrapping of long lines on or off and keeps the choice.

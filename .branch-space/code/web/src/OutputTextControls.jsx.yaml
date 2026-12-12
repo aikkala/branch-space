@@ -1,0 +1,4 @@
+description: "The Console's small controls for command output: smaller and larger text, a button showing the size that resets it, and a switch for wrapping long lines."
+symbols:
+  OutputTextControls:
+    description: Shows the A−, size, A+ buttons and the "Wrap long lines" switch, which change every command output in the app at once.
