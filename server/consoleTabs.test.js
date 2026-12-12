@@ -96,7 +96,7 @@ test('Claude is told each tab with its runs, the version each ran on, and the en
   assert.match(note, /The latest run's output:\n```\nall 12 passed\n```/);
   assert.match(note, /Closed tabs .*Tab 2: `python train\.py --token=\[hidden\]`, 1 run, the latest on branch `main` at commit abc1234 plus changes not committed yet/);
   assert.match(note, /Whole outputs: run 1 \(commit abc1234 plus changes\): \/d\/x\.txt/);
-  assert.match(note, /cannot type to\s+them, stop them or run them again yourself/);
+  assert.match(note, /cannot type to them or run them again yourself, and may only ask to\s+stop, close or remove one with a job block when the person asks for it/);
 });
 
 test('closed tabs can be removed for good, one or all; open or running tabs are refused', { skip: !posix && 'needs a POSIX shell' }, async () => {

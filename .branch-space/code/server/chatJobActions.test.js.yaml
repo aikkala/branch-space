@@ -1,0 +1,2 @@
+description: >
+  Checks Claude's requests to stop, close, remove or take a job off the queue: reading the block, finding the job by its number or name, refusing unknown and ambiguous names and closing running jobs, stopping with the gentle Ctrl+C unless a force stop was asked for, the card's words, and what Claude is told, also in a real chat with real jobs.

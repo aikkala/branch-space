@@ -1142,7 +1142,8 @@ export default function App() {
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
   // A command Claude asked to run in the chat: 'approve' ({ id, always }), 'switch' ({ id }: move the project folder to the
   // chat's branch first, see Chats.switchFolderAndRun), 'edit' ({ id, command }: the person changed it), 'skip' ({ id }),
-  // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). One set up to run by
+  // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). Claude's request to stop a
+  // job, close or remove a Console tab or take a command off the queue: 'action-approve' or 'action-skip' ({ id }). One set up to run by
   // itself later: 'later-approve', 'later-edit' ({ id, command }), 'later-cancel', 'later-stop' or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
     // (An approved command runs as a job, shown in its card in the chat, see JobCard.jsx.)

@@ -5,6 +5,7 @@ import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
 import { blankSecrets } from './secrets.js';
 import { takeBlocks } from './chatBlocks.js';
+import { jobActionHowTo } from './chatJobActions.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -323,6 +324,7 @@ export function runHowTo({ where = 'the project folder', env = null, code = '' }
     'queue, and what from it runs, with each message, so you can say how far it is. A running job can take input from its card: when a command asks a question',
     '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
     'for passwords in the chat.',
+    jobActionHowTo(),
     ...(howEnv ? [howEnv] : []),
     ...(code ? [code] : []),
   ].join(' ');

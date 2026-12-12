@@ -1,0 +1,23 @@
+description: >
+  Lets Claude in the chat ask to stop a job, close or remove a finished Console tab, or take a command off the project's queue, never doing any of it itself: it writes a ```job block naming one job the way it is told about it, and the person approves the card first (see Chats.approveJobAction in chat.js). These are the pure parts: reading the block, finding the job it names without guessing, what stands in the way, and what Claude is told.
+symbols:
+  jobActionBlock:
+    description: "Reads one ```job block into what to do (from its first line: stop, stop force, close, remove or unqueue) and the one job it names. A force stop is only ever read from an explicit word on that line; a block with no action or no job named stays in the reply."
+  targetWords:
+    description: "Reads the job a block names: a number Claude was told (\"Job 2\" in this chat, \"Tab 3\" in the Console, \"queue 1\" in the queue) or else a name, which may also be a command."
+  describeTarget:
+    description: "The job a request means, as its card and Claude are told it: its name, command, branch, the chat or Console tab it belongs to, whether it runs, waits in the queue or has ended, and whether it is a Console tab the person chose to keep."
+  targetLabel:
+    description: How Claude is told the job a request means, with the number it knows it by, its name and its command.
+  findTarget:
+    description: "Finds the one job a block names among the chat's jobs, the Console's tabs and the queue. It never guesses: a number that names nothing, or a name that matches nothing or several jobs, is refused in plain words, with the candidates when there were several."
+  actionProblem:
+    description: "What stands in the way of a request right now, in plain words: only a running job can be stopped, only a waiting one taken off the queue, and only Console tabs that have ended can be closed or removed (a running one must be stopped first; files Claude made are removed by the person). Checked on the card and again when the person approves."
+  jobActionReport:
+    description: "What Claude is told with the person's next message about its requests: done, declined, not possible, or never shown because the name matched nothing or several jobs, so it should ask the person which one."
+  doneWords:
+    description: What was done once the person approved a request, in words for Claude.
+  jobActionSaid:
+    description: A request as it appears in the conversation when it is told to Claude afresh.
+  jobActionHowTo:
+    description: "Tells Claude how to write a job block and its rules: only when the person asks; one job per block, named as it is told about it; stop is the gentle Ctrl+C and a force stop only when the person explicitly asks for one; close and remove only for Console tabs that have ended (stop first, then close); tabs the person chose to keep only when they named them, never in a general clean-up; and to ask instead of guessing."

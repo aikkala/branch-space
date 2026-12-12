@@ -100,7 +100,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null } = {
     lines.push(`\n- Waiting, ${waiting.length} in line:`);
     waiting.forEach((j, i) => lines.push(`\n  ${i + 1}. ${cmd(j)} (from ${fromWhere(j, tabN(j.tab))}, added at ${clock(j.queuedAt ?? now)})`));
   } else lines.push('\n- Nothing else waits in it.');
-  lines.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue from its card or Console tab.');
+  lines.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue from its card or Console tab; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
   return lines.join(' ').replace(/ \n/g, '\n');
 }
 
