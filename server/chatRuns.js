@@ -448,7 +448,7 @@ export function runReport(runs) {
         ? ` (in a folder on ${folderOn(r.mismatch)}, not on \`${r.branch}\`)`
         : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${r.branch}\` first; it stays there)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
-      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${shown}`;
+      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${shown}`;
     })
     .join('\n\n');
 }
@@ -458,6 +458,14 @@ function picturesNote(pictures) {
   if (!pictures?.length) return '';
   const names = pictures.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
   return ` It made or changed ${pictures.length === 1 ? 'this file, which the person sees' : 'these files, which the person sees'} (on its card): ${names}${pictures.length > 8 ? ', …' : ''}.`;
+}
+
+/** What Claude is told about the other files a command made or changed (listed on its card for the person to open). */
+function otherFilesNote(files, more = 0) {
+  if (!files?.length) return '';
+  const names = files.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
+  const rest = files.length - 8 + (more || 0);
+  return ` It also made or changed ${files.length === 1 && !more ? 'this file' : 'these files'} (listed on its card, for the person to open or download): ${names}${rest > 0 ? ` and ${rest} more` : ''}.`;
 }
 
 /** How many of the latest lines of a running command's output Claude is shown with each message, at most… */

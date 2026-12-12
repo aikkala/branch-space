@@ -6,6 +6,7 @@ import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords } from './consoleTabs.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
+import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, previewPath, previewProblem } from './otherFiles.js';
 
 /**
  * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run now" (or "Add to queue") or "Always
@@ -183,7 +184,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, on
           </div>
           <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           {running && <JobInput job={job} />}
-          {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} onPage={onPage} />}
         </div>
       )}
       {hasOutput && (
@@ -307,7 +308,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
           )}
           <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           {running && <JobInput job={job} />}
-          {!running && m.pictures?.length > 0 && <MadeFiles jobId={m.jobId} pictures={m.pictures} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} onPage={onPage} />}
         </div>
       )}
       {running && !m.jobId && <span className="muted small"><span className="spinner" />Getting its folder ready…</span>}
@@ -541,13 +542,14 @@ function FoldedCommand({ command }) {
 
 /**
  * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
- * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`).
+ * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`). Then the other
+ * files it made (`others`, with `more` left off the list) as "Also made".
  */
-export function MadeFiles({ jobId, pictures = [], onPage }) {
-  const images = pictures.filter((p) => p.kind === 'image');
-  const pages = pictures.filter((p) => p.kind === 'page');
+export function MadeFiles({ jobId, pictures = [], others = [], more = 0, onPage }) {
+  const images = (pictures ?? []).filter((p) => p.kind === 'image');
+  const pages = (pictures ?? []).filter((p) => p.kind === 'page');
   const url = (p) => apiUrl(jobFilePath(jobId, p));
-  if (!jobId || (!images.length && !pages.length)) return null;
+  if (!jobId || (!images.length && !pages.length && !others?.length)) return null;
   return (
     <div className="msg-made">
       {images.length > 0 && (
@@ -571,6 +573,84 @@ export function MadeFiles({ jobId, pictures = [], onPage }) {
           ))}
         </span>
       )}
+      {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} />}
+    </div>
+  );
+}
+
+/**
+ * "Also made": the other files job `jobId` made (`files`, newest first; `more`: how many more there were), each with
+ * its size. A PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and
+ * any other file's downloads it; each also has its own Download link.
+ */
+export function OtherFiles({ jobId, files, more = 0 }) {
+  const [open, setOpen] = useState(null); // the path of the file being previewed
+  const shown = files.find((f) => f.path === open) ?? null;
+  return (
+    <div className="msg-made-others small">
+      <span className="msg-made-others-label">Also made:</span>
+      <ul className="msg-made-others-list">
+        {files.map((f) => {
+          const action = fileAction(f);
+          const name = fileName(f.path);
+          return (
+            <li key={f.path} className={open === f.path ? 'open' : ''}>
+              {action === 'preview' ? (
+                <button type="button" className="link small" title={`${f.path}: ${fileHint(f)}`} aria-expanded={open === f.path}
+                        onClick={() => setOpen((o) => (o === f.path ? null : f.path))}>{name}</button>
+              ) : (
+                <a href={apiUrl(otherFilePath(jobId, f, action === 'open' ? 'open' : 'download'))} title={`${f.path}: ${fileHint(f)}`}
+                   {...(action === 'open' ? { target: '_blank', rel: 'noreferrer' } : { download: name })}>{name}</a>
+              )}
+              <span className="muted"> ({formatSize(f.size)})</span>
+              {action !== 'download' && (
+                <a className="msg-made-others-download" href={apiUrl(otherFilePath(jobId, f, 'download'))} download={name} title={`Download ${f.path}`}>Download</a>
+              )}
+            </li>
+          );
+        })}
+        {moreText(more) && <li className="muted">{moreText(more)}</li>}
+      </ul>
+      {shown && <FilePreview key={shown.path} jobId={jobId} file={shown} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** The start of table or text file `file` of job `jobId`, as the server's preview gives it. */
+function FilePreview({ jobId, file, onClose }) {
+  const [p, setP] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let gone = false;
+    api(previewPath(jobId, file))
+      .then((r) => !gone && setP(r))
+      .catch((err) => !gone && setError(err.message || 'The preview couldn\'t be loaded.'));
+    return () => {
+      gone = true;
+    };
+  }, [jobId, file]);
+  const problem = previewProblem(p);
+  return (
+    <div className="msg-made-preview">
+      <div className="msg-made-preview-head">
+        <span className="msg-made-preview-name">{file.path}</span>
+        <button type="button" className="link small" onClick={onClose}>Close</button>
+      </div>
+      {error ? <p className="muted">{error}</p>
+        : !p ? <p className="muted"><span className="spinner" />Loading…</p>
+        : problem ? <p className="muted">{problem}</p>
+        : p.kind === 'table' ? (
+          <div className="msg-made-preview-table">
+            <table>
+              <tbody>
+                {p.rows.map((row, i) => (
+                  <tr key={i}>{row.map((cell, k) => (i === 0 ? <th key={k}>{cell}</th> : <td key={k}>{cell}</td>))}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <pre className="msg-made-preview-text">{p.text}</pre>}
+      {p?.cut && !problem && <p className="muted">Only the start of the file is shown. Download it to see all of it.</p>}
     </div>
   );
 }

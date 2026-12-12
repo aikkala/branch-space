@@ -1,0 +1,36 @@
+done:
+  - Under a finished command's output, on its chat card and its Console tab, an "Also made" list names the other files it made or changed in its folder (CSV, PDF, logs, saved models…), newest first with sizes, using the same rules as pictures (only this run, same folder, tool/package/cache folders skipped), without repeating pictures and pages
+  - At most 20 are listed, then "and N more"
+  - Each file can be opened or downloaded; PDFs open in the browser, the start of CSV/TSV and plain text files (txt, log, json, md, yaml) shows as a preview, everything else downloads
+  - Only files on the job's list and inside its folder are served; previews have a size limit and say plainly when a file is too big
+  - Tests cover the scan (listed, skipped, the limit) and the serving check (files not on the list or outside the folder are refused)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: One look at the command's folder after it ends finds its pictures and pages as before plus every other new or changed file, newest first, at most 20 with a count of the rest, skipping the same folders
+    done: [1, 2, 5]
+    files: [server/consoles.js, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Scan, limit and a real finished job, test: server/otherFiles.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/otherFiles.test.js", expect: "fail 0" }
+  - claim: The chat card and the Console tab show "Also made" with each file's size and "and N more"; a PDF's name opens it in the browser, a table's or text file's shows its start under the list, others download, and each has a Download link
+    done: [1, 2, 3]
+    files: [web/src/ChatRun.jsx, web/src/Console.jsx, web/src/otherFiles.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The list with a table preview open (the real component drawn with the app's styles, outside the running app), file: also-made.png }
+      - { kind: test, what: The page's words and links, test: server/otherFiles.test.js }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build" }
+  - claim: The file route only serves files on the job's list and inside its folder (no links out), downloads kinds with no preview, opens PDFs in the browser and tables/text as plain text; previews read only the start and refuse files over 25 MB or that aren't plain text, with a plain message
+    done: [3, 4, 5]
+    files: [server/project.js, server/consoles.js]
+    evidence:
+      - { kind: test, what: Serving check and routes refuse files off the list or outside the folder, test: server/otherFiles.test.js }
+  - claim: Claude is told about the other files a command made, alongside the pictures it already heard about
+    done: [1]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: text, what: Not covered by its own test, text: "A one-line addition to what Claude is told after a command ends; the full test suite (1467 tests) still passes." }
+  - claim: Code Space descriptions and the system map describe the new list, scan, previews and serving check
+    done: [1]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_show-other-files-command-made.yaml]
+    evidence:
+      - { kind: command, what: Only descriptions untouched by this work are flagged, command: "node bin/branch-space.js map status" }

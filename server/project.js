@@ -7,7 +7,7 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
-import { consoleFile } from './consoles.js';
+import { consoleFile, isOtherFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
 import { ChatJobs } from './chatJobs.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
@@ -1250,13 +1250,40 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job: chats.moveInQueue(req.params.id, to) });
   }));
   router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
-  // A picture or web page a job made (or a file such a page loads next to itself). (A page runs in a sandbox of its
-  // own: it can't reach Branch Space or the person's other pages.)
+  // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
+  // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
+  // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
+  // preview, are always downloaded; a PDF opens in the browser's own viewer (which a sandbox would block); tables and
+  // text open as plain text, never as a page. Such a file asked for without that (say, loaded by one of the job's
+  // pages next to it) is served as before.
   router.get('/chat-jobs/:id/files/*', (req, res) => {
     const j = chatJobs.items.get(req.params.id);
-    const full = j ? consoleFile(j, String(req.params[0] ?? '')) : null;
+    const rel = String(req.params[0] ?? '');
+    const full = j ? consoleFile(j, rel) : null;
     if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
-    res.sendFile(full, { headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox allow-scripts', 'Cache-Control': 'no-cache' } });
+    const headers = { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' };
+    const hasPage = (j.pictures ?? []).some((p) => p.kind === 'page');
+    if (isOtherFile(j, rel) && (req.query.as || !hasPage)) {
+      const kind = previewKind(full);
+      const big = fs.statSync(full).size > MAX_PREVIEW_BYTES;
+      if (req.query.as !== 'open' || !kind || big) return res.download(full, path.basename(full), { headers: { ...headers, 'Content-Security-Policy': 'sandbox' } });
+      if (kind === 'pdf') return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'application/pdf' } });
+      return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8', 'Content-Security-Policy': 'sandbox' } });
+    }
+    res.sendFile(full, { headers: { ...headers, 'Content-Security-Policy': 'sandbox allow-scripts' } });
+  });
+  // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why
+  // there is none (see previewFile).
+  router.get('/chat-jobs/:id/preview/*', (req, res) => {
+    const j = chatJobs.items.get(req.params.id);
+    const rel = String(req.params[0] ?? '');
+    const full = j && isOtherFile(j, rel) ? consoleFile(j, rel) : null;
+    if (!full) return res.status(404).json({ error: 'That file isn\'t there any more' });
+    try {
+      res.json(previewFile(full));
+    } catch {
+      res.status(404).json({ error: 'That file isn\'t there any more' });
+    }
   });
 
   // ---- files Claude makes for the person, with no branch (see deliverables.js) -----------------------------------

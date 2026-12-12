@@ -2653,6 +2653,8 @@ export class Chats extends EventEmitter {
       output: output.length > KEPT_OUTPUT ? output.slice(-KEPT_OUTPUT) : output,
       truncated: output.length > KEPT_OUTPUT || (j.size ?? 0) > KEPT_OUTPUT,
       pictures: j.pictures ?? [],
+      otherFiles: j.otherFiles ?? [],
+      otherFilesMore: j.otherFilesMore ?? 0,
       startedAt: j.startedAt,
       endedAt: j.endedAt,
     };

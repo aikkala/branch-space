@@ -335,8 +335,8 @@ symbols:
     description: "Whether a job (of a chat or the Console) runs in a folder right now, so the branch's copy isn't made afresh or removed under it."
     fingerprint: bc02943e
   Chats.jobFields:
-    description: "How a job ended, for its card in the chat: its state, exit code, times, pictures and the end of its output as plain text (the job itself keeps all of it)."
-    fingerprint: e6338f90
+    description: "How a job ended, for its card in the chat: its state, exit code, times, pictures, other files it made and the end of its output as plain text (the job itself keeps all of it)."
+    fingerprint: 5f6fe7b7
   Chats.jobEnded:
     description: "A job of a chat has ended: its card says how and the next command from the same reply may start; Claude hears of it with the person's next message, or in a reply by itself when it was quick (see Chats.noteQuickJob). A chat closed meanwhile only notes it, so it shows when reopened."
     fingerprint: 7ac9b0ae
