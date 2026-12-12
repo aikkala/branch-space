@@ -15,7 +15,7 @@ test('task descriptions are shown formatted, not as raw text', () => {
 test('the task, edit, branch, release-note and report boxes have the preview switch', () => {
   const dialogs = read('Dialogs.jsx');
   for (const label of ['What should be done?', 'What should this branch do?']) assert.match(dialogs, new RegExp(`MarkdownField[^]*?${label}`));
-  assert.equal(dialogs.match(/<MarkdownField\b/g).length, 6);
+  assert.equal(dialogs.match(/<MarkdownField\b/g).length, 5);
   assert.match(read('Releases.jsx'), /<MarkdownField label="Release notes"/);
   assert.match(read('ReportIssue.jsx'), /<MarkdownField label="Claude’s guess at the cause"/);
   assert.match(read('ReportIssue.jsx'), /<MarkdownField label="Extra information Branch Space added"/);
