@@ -40,9 +40,6 @@ symbols:
   autoReplyWhy:
     description: "Why Claude wrote by itself, in a sentence, shown when the person points at that note."
     fingerprint: 8cb162f6
-  sawRunningWords:
-    description: The plain-words note under the person's message saying Claude was sent what a still-running command had printed so far.
-    fingerprint: 0b36102b
   jobCard:
     description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line) or taken out of it before its turn, running (or stopping, waiting for a password, or waiting for an answer to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
     fingerprint: 4250c03f

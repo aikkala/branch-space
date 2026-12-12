@@ -7,7 +7,7 @@ import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand, sawRunning } from './chatRuns.js';
+import { AllowedCommands, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
@@ -885,11 +885,8 @@ const emptyChat = (branch) => ({
  * Emits 'chat' with (branch, view) whenever a conversation changes, and 'archive' with the list of closed
  * conversations (see archiveView) when that changes.
  */
-/** The running ones of a chat's jobs (see Chats.jobsFor), as sawRunning takes them. */
 /** How long after the app starts a command still waiting in the queue from before may start. */
 export const QUEUE_RESUME_MS = 5000;
-
-const runningJobs = (jobs) => jobs.filter((j) => j.status === 'running').map((j) => ({ command: j.command, output: j.text }));
 
 export class Chats extends EventEmitter {
   constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
@@ -1646,7 +1643,7 @@ export class Chats extends EventEmitter {
         // (Claude hears about these now, with the person's message.)
         ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
-        ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}), ...sawRunning([...runningJobs(jobs), ...runningJobs(consoleRuns)]) }]),
+        ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
       ],
     });
 
@@ -1831,7 +1828,7 @@ export class Chats extends EventEmitter {
       sideTurn: true,
       activity: THINKING,
       error: null,
-      messages: auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...sawRunning([...runningJobs(jobs), ...runningJobs(consoleRuns)]) }],
+      messages: auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}) }],
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);

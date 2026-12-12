@@ -21,7 +21,7 @@ import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, chatRunsWhere, sawRunningWords } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -693,11 +693,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
-                  {m.sawRunning?.length > 0 && (
-                    <span className="msg-saw-running" title="Claude saw the latest output of the commands still running from this chat, as it was when you sent this message">
-                      {sawRunningWords(m.sawRunning)}
-                    </span>
-                  )}
                 </div>
               ),
             )}

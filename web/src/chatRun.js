@@ -105,17 +105,6 @@ export function outputLines(text) {
 }
 
 /**
- * The note under the person's message when Claude was shown the output so far of commands still running from the
- * chat (`saw`: the message's sawRunning, each { command, lines }), or '' when it wasn't.
- */
-export function sawRunningWords(saw) {
-  if (!saw?.length) return '';
-  const lines = (n) => (n ? `its latest ${n} line${n === 1 ? '' : 's'}` : 'it had printed nothing yet');
-  if (saw.length === 1) return `Sent with what ${saw[0].command} has printed so far, while it still runs (${lines(saw[0].lines)}).`;
-  return `Sent with what ${saw.length} commands still running have printed so far.`;
-}
-
-/**
  * The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished
  * (`auto`: the message's autoReply, { commands: how many, files: how many, unfinished: how many of those files didn't get
  * finished }), or '' when it wasn't one.

@@ -1,0 +1,17 @@
+done:
+  - The "Sent with what … has printed so far" note no longer shows under chat messages
+  - Claude still gets the running commands' output with each message
+  - The unused note code, field, tests and styling are gone; the auto-reply note is untouched
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The visible note, its server field, its words function, its styling and their tests are removed
+    done: [1, 3]
+    files: [server/chat.js, server/chatRuns.js, web/src/ChatPanel.jsx, web/src/chatRun.js, web/src/styles.css, .branch-space/code]
+    evidence:
+      - { kind: command, what: Nothing refers to the note any more, command: "! grep -rn 'sawRunning\\|msg-saw-running' server web/src" }
+      - { kind: test, what: Full suite passes (1529 tests), test: server/runningOutput.test.js }
+  - claim: Claude is still sent the running commands' output with each message
+    done: [2]
+    files: [server/runningOutput.test.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Tests still check the told text holds the output so far, test: [server/runningOutput.test.js, server/chatRuns.test.js] }

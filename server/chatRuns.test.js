@@ -320,10 +320,6 @@ test('a skipped command is only mentioned with the next message; while a job run
     await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 4');
     assert.match(runsLog(dir)[3], /Job 1: `bash slow.sh` \(on branch `[^`]+`[^)]*\), started \d\d:\d\d: STILL RUNNING \(for \d+ s\)/);
     assert.match(runsLog(dir)[3], /Its output so far:\n```\nstarted\n```/);
-    // The person's message says, in the chat, that Claude was shown the output so far.
-    const asked = chats.viewOf('main').messages.find((m) => m.role === 'user' && m.text === 'hello? how is it going?');
-    assert.deepEqual(asked.sawRunning, [{ command: 'bash slow.sh', lines: 1 }]);
-    assert.equal(chats.viewOf('main').messages.find((m) => m.text === 'run slow').sawRunning, undefined, 'nothing ran then');
 
     chats.stopRun('main');
     view = await until(chats, 'main', (v) => lastRun(v).status === 'stopped');

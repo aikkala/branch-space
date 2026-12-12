@@ -9,9 +9,8 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, duringBuildPrompt } from './chat.js';
-import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, sawRunning } from './chatRuns.js';
+import { RUNNING_CHARS, RUNNING_LINES, outputSoFar } from './chatRuns.js';
 import { jobsNote } from './chatJobs.js';
-import { sawRunningWords } from '../web/src/chatRun.js';
 
 const numbered = (n, word = 'step') => Array.from({ length: n }, (_, i) => `${word} ${i + 1}`).join('\n');
 
@@ -37,15 +36,6 @@ test('the output so far is trimmed to its latest few hundred lines', () => {
   // One single enormous line keeps its end.
   const one = outputSoFar('y'.repeat(RUNNING_CHARS * 2));
   assert.equal(one.text.length, RUNNING_CHARS);
-});
-
-test('the person\'s message notes that Claude saw the output so far, in plain words', () => {
-  assert.deepEqual(sawRunning([]), {});
-  assert.deepEqual(sawRunning([{ command: 'serve --token abc', output: numbered(1000) }]), { sawRunning: [{ command: 'serve --token [hidden]', lines: RUNNING_LINES }] });
-  assert.equal(sawRunningWords(undefined), '');
-  assert.equal(sawRunningWords([{ command: 'python simulate.py', lines: 300 }]), 'Sent with what python simulate.py has printed so far, while it still runs (its latest 300 lines).');
-  assert.equal(sawRunningWords([{ command: 'sleep 99', lines: 0 }]), 'Sent with what sleep 99 has printed so far, while it still runs (it had printed nothing yet).');
-  assert.equal(sawRunningWords([{ command: 'a', lines: 1 }, { command: 'b', lines: 2 }]), 'Sent with what 2 commands still running have printed so far.');
 });
 
 test('the side chat held while Claude still builds is told about running commands too', () => {
@@ -142,8 +132,6 @@ test('a long command set up in the chat to run by itself: asking how it goes sho
     assert.match(told, new RegExp(`The last ${RUNNING_LINES} lines of its output so far`));
     assert.match(told, /iteration 500\nWARNING: energy drifting\n```/);
     assert.doesNotMatch(told, /iteration 1\n/);
-    const asked = view.messages.find((m) => m.role === 'user' && m.text === "how's it going?");
-    assert.deepEqual(asked.sawRunning, [{ command: 'bash sim.sh', lines: RUNNING_LINES }]);
     assert.equal(later(view).status, 'running', 'it goes on running');
   } finally {
     chats?.jobs.endAll();
