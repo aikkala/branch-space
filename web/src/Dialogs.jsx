@@ -9,6 +9,7 @@ import { taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canPlanAndBuild, canSendTask, resetText, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
+import { Markdown } from './Markdown.jsx';
 import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 
@@ -128,17 +129,15 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
             </button>
           </p>
         )}
-        <label>
-          {here ? 'What should Claude do on this branch now?' : fixes ? `What is wrong in ${fixes}?` : 'What should this branch do?'}
-          <textarea
-            ref={ref}
-            rows={7}
-            value={prompt}
-            placeholder={EXAMPLES.join('\n')}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
-          />
-        </label>
+        <MarkdownField
+          label={here ? 'What should Claude do on this branch now?' : fixes ? `What is wrong in ${fixes}?` : 'What should this branch do?'}
+          textareaRef={ref}
+          rows={7}
+          value={prompt}
+          placeholder={EXAMPLES.join('\n')}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+        />
         {!here && (
           <label>
             Branch name
@@ -734,20 +733,18 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
             : 'It goes on the task list.'}{' '}
           When it is built, Claude makes a new branch for it and works there.
         </p>
-        <label>
-          What should be done?
-          <textarea
-            ref={ref}
-            rows={issue ? 12 : 6}
-            value={prompt}
-            placeholder={EXAMPLES.join('\n')}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
-            onPaste={attach.onPaste}
-            onDrop={attach.onDrop}
-            onDragOver={attach.onDragOver}
-          />
-        </label>
+        <MarkdownField
+          label="What should be done?"
+          textareaRef={ref}
+          rows={issue ? 12 : 6}
+          value={prompt}
+          placeholder={EXAMPLES.join('\n')}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+          onPaste={attach.onPaste}
+          onDrop={attach.onDrop}
+          onDragOver={attach.onDragOver}
+        />
         <div className="task-attach">
           <AttachButton onFiles={attach.add} disabled={busy} />
           {!attach.items.length && <span className="muted small">Pictures or files for Claude to look at, such as a screenshot or a design.</span>}
@@ -966,7 +963,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </div>
         <details className="earlier-questions">
           <summary>What the task asks for</summary>
-          <blockquote className="task-prompt">{task.prompt}</blockquote>
+          <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
           <AttachedFiles attachments={task.attachments} />
         </details>
         {error && <div className="error">{error}</div>}
@@ -992,7 +989,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           You saved this to finish later. It is not planned or built, not even by autopilot, until you add it to the list
           (or pick it when you start autopilot).
         </p>
-        <blockquote className="task-prompt">{task.prompt}</blockquote>
+        <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
         <AttachedFiles attachments={task.attachments} />
         <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
         {error && <div className="error">{error}</div>}
@@ -1020,7 +1017,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           Claude noticed this{task.suggestedBy?.branch ? <> while working on <b>{task.suggestedBy.branch}</b></> : ' while working on another task'}.
           It is not built, not even by autopilot, until you add it to the list.
         </p>
-        <blockquote className="task-prompt">{task.prompt}</blockquote>
+        <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
         <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
         {error && <div className="error">{error}</div>}
         <div className="actions">
@@ -1044,17 +1041,15 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       <Modal onCancel={onCancel}>
         <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
           <h2>Edit this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
-          <label>
-            What should be done?
-            <textarea
-              ref={editRef}
-              className="task-prompt-edit"
-              rows={8}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.currentTarget.form.requestSubmit()}
-            />
-          </label>
+          <MarkdownField
+            label="What should be done?"
+            textareaRef={editRef}
+            className="task-prompt-edit"
+            rows={8}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.currentTarget.form.requestSubmit()}
+          />
           <AttachedFiles attachments={task.attachments} />
           <label>
             Start from
@@ -1108,7 +1103,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             Nothing was changed. If you still want it, you can make the description clearer below and put it back in
             the list, or remove it.
           </p>
-          <textarea className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
+          <MarkdownField className="task-prompt-edit" value={prompt} onChange={(e) => setPrompt(e.target.value)} aria-label="What the task should do" />
         </>
       )}
       {!skipped && <p className="muted">
@@ -1134,7 +1129,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
         </p>
       )}
-      {!skipped && <blockquote className="task-prompt">{task.prompt}</blockquote>}
+      {!skipped && <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>}
       {task.attachments?.length > 0 && (
         <div className="task-attached">
           <span className="muted small">Attached for Claude to look at:</span>

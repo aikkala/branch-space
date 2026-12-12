@@ -1,6 +1,6 @@
 description: >
-  The text box for a description written in Markdown, with a switch to see how it will look.
+  The text box for longer text written in Markdown (tasks, descriptions, release notes), with a switch to see how it will look.
 symbols:
   MarkdownField:
-    description: A labelled description box that can be swapped for a formatted preview of what was written, with a hint about Markdown. Used when creating a PR, suggesting a change to Branch Space, and writing or reporting an issue.
-    fingerprint: d3dd5bb0
+    description: A labelled text box that can be swapped for a formatted preview of what was written, with a hint about Markdown. Anything extra (a ref to the box, class, key and paste/drop handlers, placeholder) goes to the text box, so it replaces a plain text box wherever the text is Markdown.
+    fingerprint: 15ebfba1
