@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.js';
 import { PHONE_QUERY, SIDEWAYS_QUERY } from './touch.js';
+import { windowZ } from './windowOrder.js';
 
 // Movable, resizable windows that can be made small. Every window (the dialogs, the side panel, the task list, the
 // panel in Code Space) is drawn in a `Window`: a thin bar along its top (and its title) moves it, its edges and
@@ -15,6 +16,52 @@ import { PHONE_QUERY, SIDEWAYS_QUERY } from './touch.js';
 const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const MIN = { w: 260, h: 140 };
 const SHOW_EVENT = 'branch-space-show-window';
+
+/**
+ * Which of the page's windows is in front (see windowOrder.js): `{ order, raise(name) }`, kept by App. Without it
+ * (Code Space's panel, the dialogs) a window keeps the z-index styles.css gives it.
+ */
+export const WindowOrder = createContext(null);
+
+/**
+ * A window's place among the page's windows, like on a desktop. `layer` is its name in windowOrder.js (null: it
+ * takes no part), `ref` its element. Gives `style` (its z-index, as `--win-z`, which styles.css uses within the
+ * windows' band; a full-screen window and the phone layouts keep their own), `raise()` to bring it forward, and
+ * `handlers` for its element: pressing anywhere in it (its bar, a resize grip, a button) or focusing something in it
+ * (typing) brings it forward. So does clicking into a web page shown inside it, whose clicks the page doesn't hear.
+ */
+export function useWindowLayer(layer, ref) {
+  const ctx = useContext(WindowOrder);
+  const order = ctx?.order;
+  const raiseIn = ctx?.raise;
+  const z = layer && order ? windowZ(order, layer) : null;
+  const raise = useCallback(() => {
+    if (layer) raiseIn?.(layer);
+  }, [layer, raiseIn]);
+  useEffect(() => {
+    if (!layer || !raiseIn) return undefined;
+    // (The page loses focus to the web page's frame: see, once focus has moved, whether that frame is in this window.)
+    let t = null;
+    const onBlur = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const a = document.activeElement;
+        if (a?.tagName === 'IFRAME' && ref?.current?.contains(a)) raiseIn(layer);
+      }, 0);
+    };
+    window.addEventListener('blur', onBlur);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [layer, raiseIn, ref]);
+  return {
+    z,
+    raise,
+    style: z == null ? null : { '--win-z': z },
+    handlers: layer && raiseIn ? { onPointerDownCapture: raise, onFocusCapture: raise } : {},
+  };
+}
 
 /** Bring back a folded window with this `name` (for buttons that open a window that may be folded away). */
 export function showWindow(name) {
@@ -138,8 +185,10 @@ export const ICON_SMALL = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
  * `onClose` (optional) adds the "×" button; `onMinimise` (optional) replaces folding into a tab, for windows that
  * have their own smaller form (the task list); `minimise={false}` leaves the button out. `flexBody` lays the contents out as a column, for windows whose
  * own scrolling part should fill the rest of the height. `follow` (a box) is where a window with a place of its own is drawn instead, while its owner moves it along with something else. `win` (from useWindow) when the owner needs the state.
+ * `layer` (optional): its name among the page's windows (windowOrder.js); it then comes to the top of the others when
+ * it is pressed, typed in, moved, resized, opened, unfolded or given something new to show (`restoreKey`).
  */
-export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onClose, onMinimise, minimise = true, flexBody = false, follow = null, style: baseStyle, children, ...rest }) {
+export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, title, win: given, onClose, onMinimise, minimise = true, flexBody = false, follow = null, layer = null, style: baseStyle, children, ...rest }) {
   const own = useWindow({ id, name, restoreKey });
   const win = given ?? own;
   const { minimised, setMinimised, full, setFull, box, setBox } = win;
@@ -149,6 +198,12 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
   const [tabTitle, setTabTitle] = useState('');
   const area = useArea(ref, !!box);
   const phone = usePhone();
+  const stack = useWindowLayer(layer, ref);
+  const raise = stack.raise;
+  // Opened, unfolded or showing something new (another branch picked): to the top.
+  useEffect(() => {
+    if (!minimised) raise();
+  }, [restoreKey, minimised, raise]);
 
   // Drag the bar or the title to move the window, or an edge/corner (`edge`) to resize it. From its usual place,
   // the window starts from where it is drawn now.
@@ -212,14 +267,15 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
 
   const toggleFull = () => setFull(!full);
   const shown = full || phone ? null : liveBox ?? (box && follow ? follow : box && area ? clampBox(box, area.W, area.H, MIN) : box);
-  const style = shown
+  const placed = shown
     ? { ...baseStyle, left: shown.x, top: shown.y, width: shown.w, height: shown.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
     : baseStyle;
+  const style = stack.style ? { ...placed, ...stack.style } : placed;
   const classes = `win ${className}${shown ? ' floating' : ''}${full ? ' full' : ''}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}${phone ? ' phone' : ''}`;
 
   return (
     <>
-      <Tag {...rest} ref={ref} className={classes} style={style} onPointerDown={(e) => startDrag(e)}>
+      <Tag {...rest} {...stack.handlers} ref={ref} className={classes} style={style} onPointerDown={(e) => startDrag(e)}>
         <div className="win-bar" onDoubleClick={(e) => { if (!phone && !e.target.closest('button')) toggleFull(); }}
              title={full ? 'Double-click to make this window smaller again' : 'Drag to move this window, or double-click to fill the page; drag its edges to change its size'}>
           <span className="win-grip" aria-hidden="true" />

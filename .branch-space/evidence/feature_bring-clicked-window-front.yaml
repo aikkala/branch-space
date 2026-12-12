@@ -1,0 +1,54 @@
+done:
+  - Clicking, typing into, dragging or resizing the chat, the Console, the branch/commit panel or the task list brings that window to the top of the others
+  - The order is kept in the page's own state and each window's layer comes from it, within the band the windows used before (7–10)
+  - Something opened from inside a window (a job's tab in the Console, "Show its branch", the task list, the Console beside the chat) comes to the top
+  - Menus opened from the top bar (project chooser, More, usage, queue) show above every window, while the closed top bar stays under the windows
+  - Menus, dialogs, messages, tooltips and the dock of folded windows stay above every window; full-screen windows and the phone and narrow-page layouts behave as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A small window-order list decides which of the four windows is on top; the one brought forward goes on top and every window stays between 7 and 10.
+    done: [1, 2]
+    files: [web/src/windowOrder.js, server/windowOrder.test.js]
+    evidence:
+      - { kind: test, what: Order, layers and style rules, test: server/windowOrder.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/windowOrder.test.js", expect: "fail 0" }
+  - claim: Each window brings itself forward when something in it is pressed (also a resize grip or its bar) or focused, or a web page inside it is clicked, and when it opens, unfolds or is given something new to show; the page keeps the order and the task list and a branch's panel come forward when the chat asks for them.
+    done: [1, 2, 3]
+    files: [web/src/Window.jsx, web/src/ChatPanel.jsx, web/src/ConsoleWindow.jsx, web/src/SidePanel.jsx, web/src/TasksPanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: The chat above an overlapping Console after clicking the chat, file: chat-above-console.png }
+      - kind: table
+        what: Checked in a running test copy of the app (its own temporary data folder and demo project), headless browser, script chat-console.sh with lib.js; the run stops with an error if any check fails
+        file: chat-console.sh
+        table:
+          - [step, window on top where they overlap]
+          - [chat and Console opened, Console]
+          - [chat pressed, chat]
+          - [Console's title pressed, Console]
+          - [typing box of the chat focused, chat]
+          - [chat pressed again, chat]
+        result: All as expected; screenshot saved
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+  - claim: Windows take their z-index from the order through a style variable, falling back to the old numbers, so full-screen windows and the phone and narrow-page layouts keep theirs; the top bar comes above the windows only while one of its menus or a dialog inside it is open.
+    done: [2, 4, 5]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The project chooser open above an overlapping task list, file: project-menu-above-tasks.png }
+      - kind: table
+        what: Checked in the same test copy, script project-menu.sh
+        file: project-menu.sh
+        table:
+          - [check, result]
+          - [top bar layer with no menu open, "5 (under the windows)"]
+          - [task list after clicking it, "10 (top window)"]
+          - [project chooser over the task list, "the menu is on top"]
+          - [top bar layer while the menu is open, "18"]
+        result: All as expected; screenshot saved
+      - { kind: test, what: Menus, dialogs, messages and dock above 10; full-screen and phone numbers kept; menus inside windows drawn outside them, test: server/windowOrder.test.js }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0" }
+  - claim: The Code Space descriptions explain the window order and where each window takes part.
+    done: [2]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions of the changed code are confirmed, command: "node bin/branch-space.js map status" }

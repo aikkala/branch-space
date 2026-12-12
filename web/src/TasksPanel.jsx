@@ -224,7 +224,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   };
 
   return (
-    <Window as="aside" className={`tasks${side}`} id="tasks" onMinimise={onMinimize} onClose={onMinimize} flexBody>
+    <Window as="aside" className={`tasks${side}`} id="tasks" layer="tasks" onMinimise={onMinimize} onClose={onMinimize} flexBody>
       <div className="tasks-head">
         <h2>Tasks</h2>
       </div>

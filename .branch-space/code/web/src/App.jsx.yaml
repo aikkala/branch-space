@@ -24,9 +24,10 @@ symbols:
       - Let Claude fix a clashing PR from its review or the remote branch's panel, on its branch here or on one made from the PR
       - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button
       - Keep the top bar on one line, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight; on a phone everything that may fold, Code Space and Settings too, is in "More" (a reached Claude limit gets a line of its own under the chat button there, so the project chooser and "More" stay on the first line); on a phone the chat also gets the project chooser in its header
+      - Keep which movable window (chat, side panel, task list, Console) is in front (windowOrder.js), and bring the task list or a branch's panel forward when the chat asks to show it
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "9e3ad3e6"
+    fingerprint: "74f8496d"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

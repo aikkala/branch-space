@@ -11,6 +11,7 @@ import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
+import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
@@ -54,7 +55,7 @@ import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning } from './consoleTabs.js';
 import { madeRuns } from './made.js';
-import { showWindow, usePhone } from './Window.jsx';
+import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
@@ -153,6 +154,11 @@ export default function App() {
   const [consoleLook, setConsoleLook] = useState(null); // a tab the Console is asked to show (null once it has; the Console remembers what is on show, see consoleSplit.js)
   const [consolePage, setConsolePage] = useState(null); // a web page a job made, shown in the Console: { url, title }
   const [consoleFocus, setConsoleFocus] = useState(0); // counts the times the Console was asked to show itself (unfolds it)
+  // Which of the movable windows (chat, side panel, task list, Console) is in front: the last one pressed, typed in,
+  // moved or opened comes to the top (windowOrder.js; each window takes its z-index from it, see useWindowLayer).
+  const [windowOrder, setWindowOrder] = useState(WINDOW_LAYERS);
+  const raiseWindow = useCallback((name) => setWindowOrder((o) => bringForward(o, name)), []);
+  const windowStack = useMemo(() => ({ order: windowOrder, raise: raiseWindow }), [windowOrder, raiseWindow]);
   const passwordShown = useRef(new Set()); // the password questions already brought to the person's attention
   const [githubOpen, setGithubOpen] = useState(false); // the "Waiting on GitHub" view of open PRs and issues
   const githubOverview = useGithubOverview(!!state?.repo.github);
@@ -758,6 +764,7 @@ export default function App() {
   // ---- the task list ----------------------------------------------------
   const showTasks = (open) => {
     setTasksOpen(open);
+    if (open) raiseWindow('tasks'); // (also when it was open already, e.g. from the chat: to the top)
     localStorage.setItem(TASKS_OPEN_KEY, open ? '1' : '0');
   };
 
@@ -1427,6 +1434,7 @@ export default function App() {
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
   return (
+    <WindowOrder.Provider value={windowStack}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
@@ -2162,7 +2170,11 @@ export default function App() {
         onCloseChat={closeOtherChat}
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
-        onShowBranch={(b) => (state.branches.some((x) => x.name === b) ? setSelected(b) : toast(`The branch ${b} isn't there any more`))}
+        onShowBranch={(b) => {
+          if (!state.branches.some((x) => x.name === b)) return toast(`The branch ${b} isn't there any more`);
+          setSelected(b);
+          raiseWindow('panel'); // (also when its panel was open already, under the chat)
+        }}
         onOpenTaskChat={openTaskChat}
         onAnswer={answerQuestion}
         github={state.repo.github ?? null}
@@ -2399,6 +2411,7 @@ export default function App() {
         ))}
       </div>
     </div>
+    </WindowOrder.Provider>
   );
 }
 
