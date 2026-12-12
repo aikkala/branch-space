@@ -10,8 +10,8 @@ symbols:
     description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
     fingerprint: 1f717520
   RunResult:
-    description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked, and, folded, what was asked (with the files attached to it) and what Claude did."
-    fingerprint: 94b10091
+    description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked (including a warning when the files couldn't be made from the branch's own code), and, folded, what was asked (with the files attached to it) and what Claude did."
+    fingerprint: 655082d8
   FileList:
     description: "The finished files, each with Open and Show in folder, and Download on another device."
     fingerprint: a2c079d0
