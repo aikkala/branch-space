@@ -79,7 +79,7 @@ test('a task for the new issue is linked to it, like one made from an existing i
     assert.match(t.prompt, /mention "#42" in the commit message/);
     const list = new Tasks(null, dir);
     const task = list.add({ ...t, base: 'main' });
-    assert.deepEqual(task.issue, { number: 42, url: 'https://github.com/owner/project/issues/42' });
+    assert.deepEqual(task.issue, { number: 42, url: 'https://github.com/owner/project/issues/42', title: 'Forgets my email' });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

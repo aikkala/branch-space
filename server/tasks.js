@@ -37,8 +37,8 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  *
  * A task: { id, title, prompt, base, issue, deps, dependsOn, why, status, branch, note, createdAt, startedAt, endedAt,
  *   gatherInto, gathered, gatherTried }
- * (`issue`: { number, url } when it was made from a GitHub issue, else null; `alsoIssues`: the issues of tasks
- * combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
+ * (`issue`: { number, url, title } when it was made for a GitHub issue, else null; `alsoIssues`: any further issues
+ * it is linked to, such as those of tasks combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
  * plan's suggestion to combine it with others, while the person hasn't answered yet)
  * status: 'draft' (saved by the person to finish later: planning and autopilot leave it alone, until it is added to the
  * list - acceptSuggestion - or picked for autopilot by hand, then 'waiting'),
@@ -85,6 +85,33 @@ export function gatherBranchName(taken, now = new Date()) {
 export function titleFor(prompt) {
   const line = String(prompt).split('\n').map((l) => l.trim()).find(Boolean) ?? 'Task';
   return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+}
+
+/**
+ * One GitHub issue a task is linked to, cleaned up: { number, url, title } (url and title null when not known), from
+ * { number, url?, title? }, a number, or "#20"; null when it names no issue.
+ */
+export function cleanIssue(issue) {
+  const raw = issue && typeof issue === 'object' ? issue.number : issue;
+  const number = Number(String(raw ?? '').trim().replace(/^#/, ''));
+  if (!Number.isInteger(number) || number <= 0) return null;
+  const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  return { number, url: text(issue?.url, 500), title: text(issue?.title, 256) };
+}
+
+/**
+ * The GitHub issues a task is linked to, in its two fields: { issue, alsoIssues } (`issue`: the first, or null;
+ * `alsoIssues`: the others, or undefined), from one issue or a list of them (see cleanIssue), each number once.
+ */
+export function issueFields(issues) {
+  const list = (Array.isArray(issues) ? issues : [issues]).map(cleanIssue).filter(Boolean);
+  const unique = list.filter((i, n) => list.findIndex((j) => j.number === i.number) === n);
+  return { issue: unique[0] ?? null, alsoIssues: unique.length > 1 ? unique.slice(1) : undefined };
+}
+
+/** All the GitHub issues task `task` is linked to ({ number, url, title }, see issueFields), in order. */
+export function taskIssues(task) {
+  return [task?.issue, ...(task?.alsoIssues ?? [])].filter((i) => i?.number);
 }
 
 /** Does Claude's final message say it stopped because of a usage or rate limit? */
@@ -539,16 +566,16 @@ export class Tasks extends EventEmitter {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
-    const issueNumber = Number(issue?.number);
+    const issues = issueFields(issue);
     const task = {
       id: String(this.nextId++),
       title: String(title ?? '').trim().slice(0, 120) || titleFor(prompt),
       prompt,
       base: String(base),
-      // Made from a GitHub issue: { number, url }, so the issue list can show it is being worked on.
-      issue: Number.isInteger(issueNumber) && issueNumber > 0
-        ? { number: issueNumber, url: typeof issue.url === 'string' ? issue.url : null }
-        : null,
+      // Made for one or more GitHub issues of the project ({ number, url, title }, see issueFields): the issue list
+      // shows it is being worked on, the job is told, and merging the work says "Fixes #N" so GitHub closes it.
+      issue: issues.issue,
+      ...(issues.alsoIssues ? { alsoIssues: issues.alsoIssues } : {}),
       // Which branch of each project this one uses the task works against (see server/deps.js); none: their main lines.
       deps: Array.isArray(deps) && deps.length ? deps : null,
       // Started from Code Space ("New task here"): the component it is about, { id, kind, name, path } (see cleanFocus).
@@ -707,8 +734,9 @@ export class Tasks extends EventEmitter {
    * Change a waiting task Claude hasn't started on yet: its description (`prompt`), its `title` and/or the branch it
    * starts from (`base`). A new description without a title gets a title made from it. A task whose description or
    * branch changed is planned in again (autopilot replans before starting it, like a new task).
+   * `issues`: the GitHub issues it is linked to from now on (a list, see issueFields; [] for none); left out, they stay.
    */
-  edit(id, { prompt, base, title } = {}) {
+  edit(id, { prompt, base, title, issues } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting' && task.status !== 'suggested' && task.status !== 'draft') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
@@ -726,16 +754,27 @@ export class Tasks extends EventEmitter {
       task.base = String(base);
       changed = true;
     }
+    let relabelled = false;
     const named = String(title ?? '').trim().slice(0, 120);
     if (named && named !== task.title) {
       task.title = named;
-      if (!changed) {
-        // Only the title changed: nothing for the plan to look at again.
-        this.changed();
-        return task;
+      relabelled = true;
+    }
+    if (issues !== undefined) {
+      const linked = issueFields(issues ?? []);
+      const numbers = (t) => taskIssues(t).map((i) => i.number).join(',');
+      if (numbers(linked) !== numbers(task)) {
+        task.issue = linked.issue;
+        if (linked.alsoIssues) task.alsoIssues = linked.alsoIssues;
+        else delete task.alsoIssues;
+        relabelled = true;
       }
     }
-    if (!changed) return task;
+    if (!changed) {
+      // Only the title or the linked issues changed: nothing for the plan to look at again.
+      if (relabelled) this.changed();
+      return task;
+    }
     // Claude's reason for its place in the list (and any suggestion to combine it) was about the old description.
     task.why = null;
     this.dropMergeProposal(task);
@@ -1200,7 +1239,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}) });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}), ...(taskIssues(task).length ? { issues: taskIssues(task) } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
@@ -1680,16 +1719,15 @@ export class Tasks extends EventEmitter {
     }
     const [keep, ...rest] = members; // the combined task takes the first one's place
     const gone = new Set(rest.map((t) => t.id));
-    const issues = members.flatMap((t) => [t.issue, ...(t.alsoIssues ?? [])]).filter((i) => i?.number);
-    const unique = issues.filter((i, n) => issues.findIndex((j) => j.number === i.number) === n);
+    const issues = issueFields(members.flatMap(taskIssues));
     const otherDep = members.map((t) => t.dependsOn).find((d) => d && !gone.has(d) && d !== keep.id) ?? null;
     const files = allAttachments(...members.map((t) => t.attachments ?? []));
     Object.assign(keep, {
       title: merge.title || titleFor(merge.prompt),
       prompt: merge.prompt,
       why: merge.why || keep.why,
-      issue: unique[0] ?? null,
-      alsoIssues: unique.length > 1 ? unique.slice(1) : undefined,
+      issue: issues.issue,
+      alsoIssues: issues.alsoIssues,
       deps: keep.deps ?? rest.find((t) => t.deps)?.deps ?? null,
       attachments: files.length ? files : undefined,
       mergedFrom: members.flatMap((t) => t.mergedFrom ?? [t.title]),
