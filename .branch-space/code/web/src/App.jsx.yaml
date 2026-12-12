@@ -4,6 +4,7 @@ symbols:
   App:
     description: Draws the project's branches as flowing lines and handles what the person does with them.
     responsibilities:
+      - Keep each line on the row it had (remembered for the project in the browser, laneMemory.js), and slide lines that do change rows to their new place for a moment (not when the computer asks for less motion)
       - Pan and zoom the picture, with the mouse wheel or, on touch screens, one finger to pan and two to pinch-zoom (touch.js)
       - Drag a branch onto another to merge it, recolouring branches while dragging; meanwhile a faint line carries the main line on to the picture's right edge, and a drop anywhere on it is a drop on the main line (drawn under everything, so other branches' lines and dots keep their own drops)
       - Join a branch to the step it was combined into with a dotted line, under the branches' own lines and dots so it never takes their clicks or drags
@@ -27,7 +28,7 @@ symbols:
       - Keep which movable window (chat, side panel, task list, Console) is in front (windowOrder.js), and bring the task list or a branch's panel forward when the chat asks to show it
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "6b4fadd5"
+    fingerprint: "c069576d"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

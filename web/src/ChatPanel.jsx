@@ -582,7 +582,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} onRun={runAction}
+                <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
                             onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
@@ -773,7 +773,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
               New chat
             </button>
             <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
-              Earlier chats{earlierCount ? ` (${earlierCount})` : ''}
+              Earlier<span className="wide-only"> chats</span>{earlierCount ? ` (${earlierCount})` : ''}
             </button>
             <AttachButton onFiles={attach.add} />
           </span>

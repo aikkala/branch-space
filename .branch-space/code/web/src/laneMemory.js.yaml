@@ -1,0 +1,10 @@
+description: >
+  Remembers, per project in the browser, which row of the picture each line had, so lines stay where they were from one redraw to the next and after the page is opened again.
+symbols:
+  loadLanes:
+    description: Reads the rows remembered for a project, ignoring anything unreadable or odd.
+    fingerprint: 7d28d29c
+  saveLanes:
+    description: >
+      Keeps the rows of the lines as the picture now has them (only lines still drawn, so removed branches are forgotten), skipping the write when nothing changed. Storage that is full or turned off doesn't break anything.
+    fingerprint: dd6f25ee
