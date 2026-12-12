@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { MarkdownField } from './MarkdownField.jsx';
 
 // Releases: a named point in the history ("v1.4") with release notes, shown as a flag on the picture. Marking one
 // happens from a commit's side panel (ReleaseSection); the server keeps them as git tags (server/releases.js).
@@ -112,11 +113,8 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
           Name
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="v1.0" autoFocus />
         </label>
-        <label>
-          Release notes
-          <textarea rows={9} value={notes} onChange={(e) => setNotes(e.target.value)}
-                    placeholder={previous === undefined ? 'Gathering what changed…' : 'What is new in this version?'} />
-        </label>
+        <MarkdownField label="Release notes" rows={9} value={notes} onChange={(e) => setNotes(e.target.value)}
+                       placeholder={previous === undefined ? 'Gathering what changed…' : 'What is new in this version?'} />
         <p className="muted small">The notes start as a list of the work that went in since the last release. Change anything you like.</p>
         {label && (
           <label className="check">

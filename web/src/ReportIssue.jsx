@@ -230,10 +230,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
                      placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       {cause && (
         <div className="report-details">
-          <label>
-            Claude’s guess at the cause
-            <textarea rows={5} value={cause} onChange={(e) => setCause(e.target.value)} />
-          </label>
+          <MarkdownField label="Claude’s guess at the cause" rows={5} value={cause} onChange={(e) => setCause(e.target.value)} />
           <p className="muted">
             Claude looked through Branch Space’s own code for what probably went wrong. It’s only a guess, to help the
             people who make Branch Space. It goes on GitHub with the issue, so check it and change or remove anything
@@ -246,10 +243,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
         <div className="report-details">
           {details ? (
             <>
-              <label>
-                Extra information Branch Space added
-                <textarea rows={6} value={details} onChange={(e) => setDetails(e.target.value)} />
-              </label>
+              <MarkdownField label="Extra information Branch Space added" rows={6} value={details} onChange={(e) => setDetails(e.target.value)} />
               <p className="muted">
                 Claude took this from what you let it look at. It goes on GitHub with the issue,
                 where anyone can read it, so check it and change or remove anything you’d rather not share.

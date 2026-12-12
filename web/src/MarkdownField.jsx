@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { Markdown } from './Markdown.jsx';
 
 /**
- * A description written in Markdown (a PR's, a suggestion's): a labelled text box, with a link that swaps it for how
- * the text will look on GitHub.
+ * Longer text written in Markdown (a task, a PR's or issue's description, release notes): a labelled text box, with a
+ * link that swaps it for how the text will look. Anything else given (textareaRef for a ref to it, className, onKeyDown, onPaste, onDrop,
+ * placeholder, aria-label…) goes to the text box.
  */
-export function MarkdownField({ label, value, onChange, rows, disabled = false, placeholder }) {
+export function MarkdownField({ label, value, onChange, rows, disabled = false, textareaRef, ...textareaProps }) {
   const [preview, setPreview] = useState(false);
   return (
     <>
       <label>
         {label}
-        {!preview && <textarea rows={rows} value={value} onChange={onChange} disabled={disabled} placeholder={placeholder} />}
+        {!preview && <textarea {...textareaProps} ref={textareaRef} rows={rows} value={value} onChange={onChange} disabled={disabled} />}
       </label>
       {preview && (
         <div className="pr-preview md-preview">
