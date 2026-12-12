@@ -282,9 +282,10 @@ export function changedNote(m) {
 
 /**
  * How Claude asks to run a command from the chat (`where`: the folder it runs in, described for Claude; `env`: how
- * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them).
+ * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them; `code`:
+ * whether Python loads the branch's own code there, see importNote() in ownImports.js).
  */
-export function runHowTo({ where = 'the project folder', env = null } = {}) {
+export function runHowTo({ where = 'the project folder', env = null, code = '' } = {}) {
   const howEnv = chatEnvNote(env);
   return [
     `You can also run the project's existing scripts and commands for the person; they run in ${where}. You cannot run`,
@@ -323,6 +324,7 @@ export function runHowTo({ where = 'the project folder', env = null } = {}) {
     '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
     'for passwords in the chat.',
     ...(howEnv ? [howEnv] : []),
+    ...(code ? [code] : []),
   ].join(' ');
 }
 

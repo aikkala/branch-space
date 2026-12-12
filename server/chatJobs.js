@@ -76,7 +76,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there. A job waiting
 // there has status 'queued' and hasn't started: no folder, version or start time yet.)
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
+// (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
+// ownImports.js; its card and Claude are told.)
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
 
 /**
@@ -201,13 +203,15 @@ export function versionNote(j, head = undefined) {
 
 /**
  * What Claude is told about how a job came to run, after its command: the person changed it from what Claude suggested
- * (`suggested`), it ran without asking (`auto`: always allowed), or in a folder on another branch (`mismatch`).
+ * (`suggested`), it ran without asking (`auto`: always allowed), or in a folder on another branch (`mismatch`), or Python
+ * may have loaded the project folder's code instead of the branch's (`codeWarning`, see ownImports.js).
  */
 function jobAside(j) {
   const parts = [];
   if (j.suggested && j.suggested !== j.command) parts.push(`the person changed it from your \`${blankSecrets(j.suggested)}\``);
   if (j.auto) parts.push('always allowed, so it ran without asking');
   if (j.mismatch) parts.push(`it ran in a folder on ${j.mismatch.folderBranch ? `branch \`${j.mismatch.folderBranch}\`` : `commit ${String(j.mismatch.sha ?? '').slice(0, 7)} (on no branch)`}, not on this chat's branch`);
+  if (j.codeWarning) parts.push(`careful, Python may have loaded the project folder's code, not this branch's: ${j.codeWarning}`);
   return parts.length ? ` (${parts.join('; ')})` : '';
 }
 
@@ -405,12 +409,12 @@ export class ChatJobs extends EventEmitter {
    * Start `command` as a job in `folder`, with `env`. `chat`: { id, branch } of the chat it was approved in; `runId`:
    * its card there (`laterId`: that of a command set up to run later); `name`: what Claude called it, if anything;
    * `type`: where Claude said it runs ('desktop', 'container' or 'terminal'), else guessed from the command; `where`,
-   * `mismatch`: where it runs, as its card says; `sha`, `dirty`: the version it runs on (see Chats.versionOf); `tab`: its
+   * `mismatch`, `codeWarning`: where it runs, as its card says; `sha`, `dirty`: the version it runs on (see Chats.versionOf); `tab`: its
    * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, sha = null, dirty = false, tab = null, source = 'chat' }) {
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat' }) {
     const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source });
-    Object.assign(j, { folder, where, mismatch, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
     this.items.set(j.id, j);
     return this.launch(j, env);
   }
@@ -418,7 +422,7 @@ export class ChatJobs extends EventEmitter {
   /** A new job's record, not started yet (see start and enqueue). */
   make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat' }) {
     return {
-      id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
+      id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: null, dirty: false, tab: tab || null, source,
       status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
       pictures: [], pty: false, told: false, passwordAsks: 0, waitAsks: 0, stopping: false, password: null, waiting: null,
@@ -442,12 +446,12 @@ export class ChatJobs extends EventEmitter {
 
   /**
    * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
-   * `mismatch`, `sha`, `dirty` as for start. Returns its view.
+   * `mismatch`, `codeWarning`, `sha`, `dirty` as for start. Returns its view.
    */
-  begin(id, { folder, env = process.env, where = null, mismatch = null, sha = null, dirty = false }) {
+  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false }) {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
-    Object.assign(j, { folder, where, mismatch, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
     return this.launch(j, env);
   }
 

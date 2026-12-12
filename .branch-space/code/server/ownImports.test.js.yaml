@@ -1,0 +1,6 @@
+description: >
+  Checks that a project installed editable from the person's project folder loads a branch copy's code: with fake
+  installs in temporary folders (a src layout, a flat layout, an old .egg-link, no install at all, a .venv inside the
+  project), with a real Python where a module only on the branch fails before and loads after, the warnings when it
+  can't be fixed (compiled parts, a build-step loader, an unknown layout), and that chat commands, Console runs and
+  task jobs get it.
