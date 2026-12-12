@@ -203,6 +203,8 @@
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
   --c-chat-run-accent: #7dd3fc;
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
+  --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Also made") */
+  --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
   --c-console-win-ok: #4ade80; /* consoles (Consoles.jsx): a command that finished well */
@@ -897,6 +899,23 @@ button.link:hover { background: none; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* "Also made": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
+.msg-made-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.msg-made-others-label { color: var(--muted); }
+.msg-made-others-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; }
+.msg-made-others-list li { overflow-wrap: anywhere; }
+.msg-made-others-list a { color: var(--c-default); }
+.msg-made-others-list li.open > button { text-decoration: underline; }
+.msg-made-others-download { margin-left: 6px; }
+.msg-made-preview { flex: 1 1 100%; min-width: 0; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--c-made-preview-bg); }
+.msg-made-preview p { margin: 4px 0 0; }
+.msg-made-preview-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.msg-made-preview-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.msg-made-preview-text { margin: 0; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.msg-made-preview-table { max-height: 280px; overflow: auto; }
+.msg-made-preview-table table { border-collapse: collapse; font-size: 12px; }
+.msg-made-preview-table th, .msg-made-preview-table td { padding: 2px 8px; border: 1px solid var(--c-made-preview-line); text-align: left; white-space: nowrap; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
+.msg-made-preview-table th { font-weight: 600; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }

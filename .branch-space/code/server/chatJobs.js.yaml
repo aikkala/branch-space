@@ -26,8 +26,8 @@ symbols:
     description: "The question a job seems to ask: the last line of its output with something on it, as plain text."
     fingerprint: 0c93d3e1
   ChatJobs.finish:
-    description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures it made, a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
-    fingerprint: 7e19e026
+    description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures and other files it made, a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
+    fingerprint: 5173778a
   ChatJobs.output:
     description: "The end of a job's output as its terminal showed it, for its card, with how much it had printed by then so live output can follow on."
     fingerprint: 6694976e
@@ -78,7 +78,7 @@ symbols:
     fingerprint: "21346815"
   ChatJobs.make:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
-    fingerprint: 174f53b9
+    fingerprint: f888638a
   ChatJobs.enqueue:
     description: "Puts a command in the project's queue: a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
     fingerprint: 0bdacd1a

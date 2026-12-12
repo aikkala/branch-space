@@ -29,4 +29,4 @@ symbols:
       - "Keep the shared Console (consoleTabs.js): move a job there from its chat, start the person's own jobs on the branch they pick, re-run a tab's job on the latest version of a branch (with its command changed, if asked), close and reopen tabs, send their live updates and serve the pictures and pages jobs made; a chat where a job still runs is removed only once the person agreed to stop it"
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 29b6e823
+    fingerprint: 36ae0e85

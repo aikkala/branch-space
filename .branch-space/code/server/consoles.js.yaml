@@ -1,12 +1,24 @@
 description: >-
-  What jobs still need from the old consoles: finding the pictures and web pages a job made or changed in its folder, serving such a file safely, and where a command runs when that isn't an ordinary terminal (it uses the computer's screen, or a container), from what Claude said or guessed from the command.
+  What jobs still need from the old consoles: finding the pictures, web pages and other files a job made or changed in its folder, serving such a file safely (with a quick look at simple kinds), and where a command runs when that isn't an ordinary terminal (it uses the computer's screen, or a container), from what Claude said or guessed from the command.
 symbols:
+  findMadeFiles:
+    description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 20 with how many more there were. Leaves out tools' folders such as .git, node_modules, virtual environments and caches."
+    fingerprint: d1cfbf7d
   findPictures:
-    description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first, leaving out tools' folders such as .git, node_modules and virtual environments."
-    fingerprint: cb879824
+    description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first (the pictures part of findMadeFiles)."
+    fingerprint: 6376a168
+  previewKind:
+    description: "How a file can be previewed from its kind: a PDF in the browser, the start of a table (CSV, TSV) or of plain text (txt, log, json, md, yaml), or not at all (only downloaded)."
+    fingerprint: 11a85f85
   consoleFile:
-    description: "The file of a console the page may show, or nothing: one of its pictures or pages, or a file next to one of its pages, never anything outside its folder (also not through a link)."
-    fingerprint: 723a459e
+    description: "The file of a job the page may show, or nothing: one of its pictures or pages, one of the other files on its list, or a file next to one of its pages, never anything outside its folder (also not through a link)."
+    fingerprint: 56c285b3
+  isOtherFile:
+    description: "Whether a file is on a job's \"Also made\" list of other files rather than one of its pictures or pages, so the page gets it as a download, an opened PDF or plain text."
+    fingerprint: c37b0c43
+  previewFile:
+    description: "A quick look at one of those other files: the first rows of a table or the first lines of a text file, saying when there is more, when the file is too big to preview or when it isn't plain text."
+    fingerprint: 6e1efad1
   asType:
     description: "Something said about where a command runs as one of the three kinds (terminal, desktop, container), or nothing when it is none of them."
     fingerprint: a98daefc

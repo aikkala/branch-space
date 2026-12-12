@@ -1,0 +1,293 @@
+// Run with: npm test
+// "Also made": besides the pictures and web pages a command made, every other file it made or changed in its folder
+// (a CSV, a PDF, a log, a saved model…) is listed under its output on its chat card and Console tab, newest first, at
+// most MAX_OTHER_FILES then "and N more" (findMadeFiles in server/consoles.js). Only those files are served
+// (consoleFile), and simple kinds get a quick look (previewFile): the start of a table or text file, and never one too
+// big to preview. Also the page's words for them (web/src/otherFiles.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { consoleFile, findMadeFiles, findPictures, isOtherFile, MAX_OTHER_FILES, MAX_PREVIEW_BYTES, previewFile, previewKind } from './consoles.js';
+import express from 'express';
+import { ChatJobs } from './chatJobs.js';
+import { git } from './git.js';
+import { openProject } from './project.js';
+import { fileAction, fileHint, hasMadeFiles, moreText, otherFilePath, previewPath, previewProblem } from '../web/src/otherFiles.js';
+
+const posix = process.platform !== 'win32';
+
+function tmp() {
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-other-files-')));
+}
+
+/** Write `rel` in `dir` (folders made as needed), changed at time `at` (ms). */
+function put(dir, rel, content = 'x', at = Date.now()) {
+  const full = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content);
+  fs.utimesSync(full, at / 1000, at / 1000);
+  return full;
+}
+
+test('the other files a run made are listed newest first with their sizes, apart from its pictures and pages', () => {
+  const dir = tmp();
+  try {
+    const start = Date.now() - 60_000;
+    // From before the run: never listed.
+    put(dir, 'old.csv', 'a,b\n', start - 10_000);
+    put(dir, 'old.png', 'png', start - 10_000);
+    // Made during it.
+    put(dir, 'plot.png', 'png', start + 1000);
+    put(dir, 'report.html', '<p>hi</p>', start + 2000);
+    put(dir, 'results.csv', 'a,b\n1,2\n', start + 3000);
+    put(dir, 'out/report.pdf', '%PDF-1.4', start + 5000);
+    put(dir, 'model.pt', Buffer.alloc(300), start + 4000);
+    // Tools', packages' and caches' folders are never looked in.
+    put(dir, 'node_modules/pkg/index.js', 'x', start + 6000);
+    put(dir, '.git/index', 'x', start + 6000);
+    put(dir, '.venv/lib/site.py', 'x', start + 6000);
+    put(dir, '__pycache__/a.pyc', 'x', start + 6000);
+    put(dir, '.cache/thing.json', '{}', start + 6000);
+    if (posix) fs.symlinkSync(path.join(dir, 'results.csv'), path.join(dir, 'link.csv'));
+
+    const made = findMadeFiles(dir, start);
+    assert.deepEqual(made.pictures.map((p) => p.path), ['report.html', 'plot.png']);
+    assert.deepEqual(made.others.map((p) => p.path), ['out/report.pdf', 'model.pt', 'results.csv'], 'newest first; pictures, pages, old files, tool folders and links left out');
+    assert.equal(made.othersMore, 0);
+    const byPath = Object.fromEntries(made.others.map((p) => [p.path, p]));
+    assert.equal(byPath['model.pt'].size, 300);
+    assert.equal(byPath['model.pt'].preview, null, 'a saved model is only downloaded');
+    assert.equal(byPath['out/report.pdf'].preview, 'pdf');
+    assert.equal(byPath['results.csv'].preview, 'table');
+    assert.equal(byPath['results.csv'].tooBig, undefined);
+    // The pictures are just as before.
+    assert.deepEqual(findPictures(dir, start), made.pictures);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a run that writes hundreds of files lists the newest few and says how many more there were', () => {
+  const dir = tmp();
+  try {
+    const start = Date.now() - 1_000_000;
+    for (let i = 0; i < 230; i++) put(dir, `checkpoints/step-${String(i).padStart(3, '0')}.ckpt`, 'w', start + 1000 + i * 1000);
+    const made = findMadeFiles(dir, start);
+    assert.equal(made.others.length, MAX_OTHER_FILES);
+    assert.equal(made.othersMore, 230 - MAX_OTHER_FILES);
+    assert.equal(made.others[0].path, 'checkpoints/step-229.ckpt', 'the newest first');
+    assert.equal(made.others.at(-1).path, `checkpoints/step-${230 - MAX_OTHER_FILES}.ckpt`);
+    assert.equal(findMadeFiles(dir, start, { otherLimit: 5 }).othersMore, 225);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('which files can be previewed, and a big one is marked too big to preview', () => {
+  assert.equal(previewKind('a/report.PDF'), 'pdf');
+  for (const n of ['x.csv', 'x.tsv']) assert.equal(previewKind(n), 'table');
+  for (const n of ['x.txt', 'x.log', 'x.json', 'x.md', 'x.yaml', 'x.yml']) assert.equal(previewKind(n), 'text');
+  for (const n of ['x.pt', 'x.zip', 'x.parquet', 'Makefile']) assert.equal(previewKind(n), null);
+  const dir = tmp();
+  try {
+    const start = Date.now() - 60_000;
+    const big = put(dir, 'huge.log', '', start + 1000);
+    fs.truncateSync(big, MAX_PREVIEW_BYTES + 1);
+    fs.utimesSync(big, (start + 1000) / 1000, (start + 1000) / 1000);
+    const [f] = findMadeFiles(dir, start).others;
+    assert.equal(f.tooBig, true);
+    assert.equal(fileAction(f), 'download');
+    const p = previewFile(big);
+    assert.equal(p.tooBig, true);
+    assert.equal(p.limit, MAX_PREVIEW_BYTES);
+    assert.equal(p.text, undefined, 'nothing of it is read');
+    assert.match(previewProblem(p), /too big to preview here \(25\.0 MB; previews are for files up to 25\.0 MB\)\. Download it/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('previews show the start of tables and text, say when there is more, and refuse files that are not text', () => {
+  const dir = tmp();
+  try {
+    const csv = put(dir, 'r.csv', `﻿name,score,note\n"Smith, J",3,"said ""hi"""\nLee,4,\n`);
+    assert.deepEqual(previewFile(csv), { kind: 'table', size: fs.statSync(csv).size, rows: [['name', 'score', 'note'], ['Smith, J', '3', 'said "hi"'], ['Lee', '4', '']], cut: false });
+    const tsv = put(dir, 'r.tsv', 'a\tb\n1\t2\n');
+    assert.deepEqual(previewFile(tsv).rows, [['a', 'b'], ['1', '2']]);
+    const many = put(dir, 'many.csv', Array.from({ length: 500 }, (_, i) => `${i},x`).join('\n'));
+    const m = previewFile(many);
+    assert.equal(m.rows.length, 51, 'a heading row and 50 more');
+    assert.equal(m.cut, true);
+    const log = put(dir, 'run.log', Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n'));
+    const l = previewFile(log);
+    assert.equal(l.text.split('\n').length, 200);
+    assert.equal(l.cut, true);
+    const long = put(dir, 'long.txt', 'word '.repeat(40_000));
+    const lt = previewFile(long);
+    assert.ok(lt.text.length > 0 && lt.text.length <= 64 * 1024, 'only the start of a long one-line file');
+    assert.equal(lt.cut, true);
+    const json = put(dir, 'a.json', '{"ok":true}\n');
+    assert.deepEqual(previewFile(json), { kind: 'text', size: 12, text: '{"ok":true}', cut: false });
+    const bin = put(dir, 'weird.txt', Buffer.from([0x50, 0, 1, 2]));
+    assert.equal(previewFile(bin).binary, true);
+    assert.match(previewProblem(previewFile(bin)), /isn't plain text/);
+    const empty = put(dir, 'empty.txt', '');
+    assert.equal(previewProblem(previewFile(empty)), 'This file is empty.');
+    // A PDF opens in the browser; other kinds have no quick look here.
+    assert.deepEqual(previewFile(put(dir, 'a.pdf', '%PDF')), { kind: 'pdf', size: 4 });
+    assert.match(previewProblem(previewFile(put(dir, 'm.pt', 'w'))), /no preview for this kind/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('only files on the job\'s list and inside its folder are served', { skip: !posix && 'needs symbolic links' }, () => {
+  const dir = tmp();
+  const outside = tmp();
+  try {
+    const folder = path.join(dir, 'work');
+    put(folder, 'results.csv', 'a\n');
+    put(folder, 'out/report.pdf', '%PDF');
+    put(folder, 'secret.env', 'TOKEN=1');
+    put(outside, 'other.csv', 'x');
+    fs.symlinkSync(path.join(outside, 'other.csv'), path.join(folder, 'escape.csv'));
+    put(dir, 'next-door.csv', 'x');
+    const job = {
+      folder,
+      pictures: [{ path: 'plot.png', kind: 'image' }],
+      otherFiles: [{ path: 'results.csv' }, { path: 'out/report.pdf' }, { path: 'escape.csv' }, { path: '../next-door.csv' }],
+    };
+    assert.equal(consoleFile(job, 'results.csv'), path.join(folder, 'results.csv'));
+    assert.equal(consoleFile(job, 'out/report.pdf'), path.join(folder, 'out/report.pdf'));
+    assert.equal(consoleFile(job, './out/../results.csv'), path.join(folder, 'results.csv'), 'the same file however it is written');
+    assert.equal(consoleFile(job, 'secret.env'), null, 'not on its list');
+    assert.equal(consoleFile(job, 'escape.csv'), null, 'on the list, but a link to outside the folder');
+    assert.equal(consoleFile(job, '../next-door.csv'), null, 'outside the folder');
+    assert.equal(consoleFile(job, path.join(outside, 'other.csv')), null, 'a full path elsewhere');
+    assert.equal(consoleFile(job, 'results.csv\0.png'), null);
+    assert.equal(consoleFile({ ...job, otherFiles: undefined }, 'results.csv'), null, 'a job from before keeps serving only its pictures');
+    assert.equal(consoleFile({ ...job, folder: null }, 'results.csv'), null);
+    // Which list a file is on (the route serves the other files as downloads, opened PDFs or plain text).
+    assert.equal(isOtherFile(job, 'results.csv'), true);
+    assert.equal(isOtherFile(job, 'plot.png'), false);
+    assert.equal(isOtherFile(job, 'secret.env'), false);
+    assert.equal(isOtherFile(job, '../next-door.csv'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('a finished job keeps the other files it made, for its card and Console tab', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const folder = path.join(dir, 'work');
+    put(folder, 'before.csv', 'old', Date.now() - 60_000);
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    const j = jobs.start({ command: 'mkdir -p out && echo "a,b" > out/results.csv && echo done > run.log && printf png > plot.png', folder });
+    const ended = await new Promise((resolve) => {
+      const look = (v) => v.id === j.id && resolve(v);
+      jobs.on('ended', look);
+    });
+    assert.equal(ended.status, 'done');
+    assert.deepEqual(ended.pictures.map((p) => p.path), ['plot.png']);
+    assert.deepEqual(ended.otherFiles.map((p) => p.path).sort(), ['out/results.csv', 'run.log']);
+    assert.equal(ended.otherFilesMore, 0);
+    assert.equal(consoleFile(jobs.items.get(j.id), 'out/results.csv'), path.join(folder, 'out/results.csv'));
+    assert.equal(consoleFile(jobs.items.get(j.id), 'before.csv'), null, 'made before the run, so not served');
+    // Kept across a restart.
+    const again = new ChatJobs(path.join(dir, 'data'));
+    assert.deepEqual(again.get(j.id).otherFiles.map((p) => p.path).sort(), ['out/results.csv', 'run.log']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the page\'s words and links for the other files', () => {
+  assert.equal(hasMadeFiles({ pictures: [], otherFiles: [{ path: 'a.csv' }] }), true);
+  assert.equal(hasMadeFiles({ pictures: [{ path: 'a.png' }] }), true);
+  assert.equal(hasMadeFiles({ pictures: [] }), false);
+  assert.equal(hasMadeFiles(null), false);
+  assert.equal(fileAction({ preview: 'pdf' }), 'open');
+  assert.equal(fileAction({ preview: 'table' }), 'preview');
+  assert.equal(fileAction({ preview: 'text' }), 'preview');
+  assert.equal(fileAction({ preview: null }), 'download');
+  assert.equal(fileAction({ preview: 'pdf', tooBig: true }), 'download');
+  assert.match(fileHint({ preview: 'text', tooBig: true }), /too big to preview/);
+  assert.equal(moreText(37), 'and 37 more');
+  assert.equal(moreText(0), null);
+  assert.equal(otherFilePath('j 1', { path: 'out/my file.csv', mtime: 5 }, 'open'), '/api/chat-jobs/j%201/files/out/my%20file.csv?v=5&as=open');
+  assert.equal(previewPath('j1', { path: 'a#b.txt', mtime: 7 }), '/api/chat-jobs/j1/preview/a%23b.txt?v=7');
+});
+
+test('through the app\'s routes: listed files open, download or preview; anything else is refused', { skip: !posix && 'needs symbolic links', timeout: 60000 }, async () => {
+  const dir = tmp();
+  let project;
+  let server;
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'hi\n');
+    await git(['add', '.'], { cwd: repoDir });
+    await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+    project = await openProject(repoDir, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0 });
+    const app = express();
+    app.use('/api', project.router);
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const url = (u) => `http://127.0.0.1:${server.address().port}/api${u}`;
+
+    // A finished job (as ChatJobs.finish leaves it) that made a table, a PDF, a model and a picture.
+    const folder = path.join(dir, 'work');
+    put(folder, 'results.csv', 'a,b\n1,2\n');
+    put(folder, 'report.pdf', '%PDF-1.4');
+    put(folder, 'model.pt', 'weights');
+    put(folder, 'plot.png', 'png');
+    put(folder, 'secret.env', 'TOKEN=1');
+    put(dir, 'outside.csv', 'x');
+    fs.symlinkSync(path.join(dir, 'outside.csv'), path.join(folder, 'link.csv'));
+    const id = 'job-made';
+    project.chats.jobs.items.set(id, {
+      id, folder, status: 'done', command: 'python train.py',
+      pictures: [{ path: 'plot.png', kind: 'image', mtime: 1, size: 3 }],
+      otherFiles: ['results.csv', 'report.pdf', 'model.pt', 'link.csv', '../outside.csv'].map((p) => ({ path: p, preview: previewKind(p), mtime: 1, size: 1 })),
+      otherFilesMore: 0,
+    });
+
+    const csvOpen = await fetch(url(`/chat-jobs/${id}/files/results.csv?as=open`));
+    assert.equal(csvOpen.status, 200);
+    assert.match(csvOpen.headers.get('content-type'), /^text\/plain/, 'a table opens as plain text, never as a page');
+    assert.equal(await csvOpen.text(), 'a,b\n1,2\n');
+    const csvDown = await fetch(url(`/chat-jobs/${id}/files/results.csv?as=download`));
+    assert.match(csvDown.headers.get('content-disposition'), /attachment; filename="results.csv"/);
+    const pdf = await fetch(url(`/chat-jobs/${id}/files/report.pdf?as=open`));
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    assert.equal(pdf.headers.get('content-disposition'), null, 'opens in the browser');
+    const model = await fetch(url(`/chat-jobs/${id}/files/model.pt?as=open`));
+    assert.match(model.headers.get('content-disposition'), /attachment/, 'no preview, so a download');
+    const preview = await (await fetch(url(`/chat-jobs/${id}/preview/results.csv`))).json();
+    assert.deepEqual(preview.rows, [['a', 'b'], ['1', '2']]);
+    // Pictures are served as before.
+    const png = await fetch(url(`/chat-jobs/${id}/files/plot.png`));
+    assert.equal(png.status, 200);
+    assert.equal(png.headers.get('content-disposition'), null);
+
+    // Refused: not on the list, a link out of the folder, outside the folder, a picture's preview, another job.
+    for (const u of [
+      `/chat-jobs/${id}/files/secret.env?as=download`, `/chat-jobs/${id}/files/link.csv?as=download`,
+      `/chat-jobs/${id}/files/..%2Foutside.csv?as=download`, `/chat-jobs/${id}/preview/secret.env`,
+      `/chat-jobs/${id}/preview/plot.png`, `/chat-jobs/${id}/preview/link.csv`, '/chat-jobs/nobody/files/results.csv?as=open',
+    ]) {
+      const res = await fetch(url(u));
+      assert.equal(res.status, 404, u);
+    }
+  } finally {
+    if (server) await new Promise((r) => server.close(r));
+    await project?.close?.();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
