@@ -2514,23 +2514,28 @@ export class Chats extends EventEmitter {
    * be always allowed? where does the folder stand?) and still waits for the person; Claude later hears what it was
    * changed from (`suggested`: Claude's own, kept through several changes).
    */
-  async editRun(branch, id, text) {
+  async editRun(branch, id, text, on = null) {
     const command = editedCommand(text);
     const find = () => this.runs(branch).find((r) => r.id === id);
     const m = find();
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
-    if (command === m.command) return this.viewOf(branch);
+    // (`on`: the person picked another branch to run it on, or the chat's own again; null leaves it as it is.)
+    const newOn = on == null || on === '' ? this.runBranchOf(branch, m) : String(on);
+    const moved = newOn !== this.runBranchOf(branch, m);
+    if (moved && newOn !== branch && this.repo?.branchExists && !(await this.repo.branchExists(newOn))) throw new Error(`there is no branch called '${newOn}'`);
+    if (command === m.command && !moved) return this.viewOf(branch);
+    const target = moved ? { ...m, runOn: newOn !== branch ? newOn : undefined } : m;
     let folder = null;
     try {
-      folder = await this.folderOfRun(branch, m);
+      folder = await this.folderOfRun(branch, target);
     } catch {
       /* startRun says so when it runs */
     }
-    const on = this.runBranchOf(branch, m);
-    const mismatch = folder ? await this.folderMismatchFor(on, folder) : m.mismatch ?? null;
-    const check = on !== branch ? { simple: false, why: OTHER_BRANCH_WHY }
+    const runOn = this.runBranchOf(branch, target);
+    const mismatch = folder ? await this.folderMismatchFor(runOn, folder) : moved ? null : m.mismatch ?? null;
+    const check = runOn !== branch ? { simple: false, why: OTHER_BRANCH_WHY }
       : folder ? checkCommand(command, folder) : { simple: false, why: 'the folder it runs in couldn\'t be looked at' };
     // (It may have been approved or skipped meanwhile.)
     const now = find();
@@ -2545,6 +2550,7 @@ export class Chats extends EventEmitter {
       why: check.why,
       mismatch,
       consoleType: guessedType(command),
+      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, codeWarning: folder ? this.codeWarningFor(folder) : undefined } : {}),
       ...(folder ? { where: this.runWhereOf(folder) } : {}),
     });
     this.save();

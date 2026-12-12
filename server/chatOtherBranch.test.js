@@ -241,3 +241,56 @@ test('while Claude builds the branch a command would run on, approving it is ref
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the person can pick another branch for a waiting command, and back to the chat\'s own', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    // Claude picks the wrong branch (the main line) for a tool that only the feature branch has.
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash tool.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    await chats.send('use the tool', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    const id = lastRun(view).id;
+    assert.equal(lastRun(view).runOn, undefined);
+
+    view = await chats.editRun('main', id, 'bash tool.sh', 'feature/tool');
+    let run = lastRun(view);
+    assert.equal(run.runOn, 'feature/tool');
+    assert.equal(run.command, 'bash tool.sh', 'the command is as it was');
+    assert.equal(run.suggested, undefined);
+    assert.equal(run.canAlways, false, 'on another branch it is asked about every time');
+    assert.equal(run.why, OTHER_BRANCH_WHY);
+    assert.equal(run.where, 'copy');
+    assert.equal(run.status, 'asking', 'it still waits for the person');
+
+    await assert.rejects(() => chats.editRun('main', id, 'bash tool.sh', 'feature/nope'), /no branch called 'feature\/nope'/);
+    assert.equal(lastRun(chats.viewOf('main')).runOn, 'feature/tool', 'a refused pick changes nothing');
+
+    await chats.approveRun('main', id);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done' || lastRun(v).status === 'failed');
+    assert.match(lastRun(view).output, /^tool on feature\n/);
+    assert.equal(chats.jobs.get(lastRun(view).jobId).branch, 'feature/tool');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('picking the chat\'s own branch again clears the other branch', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run branch="feature/tool"\nbash where.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    assert.equal(lastRun(view).runOn, 'feature/tool');
+    view = await chats.editRun('main', lastRun(view).id, 'bash where.sh', 'main');
+    assert.equal(lastRun(view).runOn, undefined);
+    assert.equal(lastRun(view).where, 'project');
+    assert.equal(lastRun(view).canAlways, true);
+    await chats.approveRun('main', lastRun(view).id);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'main line\n');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
