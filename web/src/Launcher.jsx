@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Logo } from './Logo.jsx';
 import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
@@ -138,7 +139,7 @@ export default function Launcher() {
   return (
     <div className="launcher">
       <header className="launcher-head">
-        <h1><span className="logo">⟿</span> Branch Space</h1>
+        <h1><Logo /> Branch Space</h1>
         <p className="muted">Choose a project to work on.</p>
         {info.testCopy && (
           <p className="muted small launcher-test-copy">

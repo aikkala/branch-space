@@ -293,7 +293,16 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .topbar:has(.project-menu, .tb-more-menu.open, .usage-menu, .queue-list) { z-index: 18; }
 .topbar:has(.backdrop:not(.minimised)) { z-index: 20; }
 .title { font-weight: 600; letter-spacing: 0.02em; }
-.title .logo { color: var(--c-default); margin-right: 4px; }
+.title .logo { margin-right: 6px; }
+/* The logo (Logo.jsx): the installed app icon's colours, the same in every theme. Sized from the text around it. */
+:root { --c-logo-main: #8fb4ff; --c-logo-mid: #4ade80; --c-logo-top: #fbbf24; }
+.logo { height: 1em; width: auto; flex: none; vertical-align: -0.12em; display: inline-block; }
+.logo path { stroke: var(--c-logo-main); }
+.logo .logo-mid { stroke: var(--c-logo-mid); }
+.logo .logo-top { stroke: var(--c-logo-top); }
+.logo .logo-dot-main { fill: var(--c-logo-main); }
+.logo .logo-dot-mid { fill: var(--c-logo-mid); }
+.logo .logo-dot-top { fill: var(--c-logo-top); }
 .title .repo { color: var(--muted); font-weight: 400; margin-left: 10px; }
 /* The branch picture's buttons: small, close together, in groups split by a thin line, all on one line that never
    wraps. A group with nothing in it right now (e.g. no update waiting) is hidden, and so is its line. Clear merged
@@ -1383,7 +1392,7 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher { height: 100%; overflow-y: auto; padding: 48px 16px 32px; }
 .launcher-head { max-width: 920px; margin: 0 auto 24px; }
 .launcher-head h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 0.01em; }
-.launcher-head h1 .logo { color: var(--c-default); }
+.launcher-head h1 .logo { height: 0.95em; margin-right: 4px; }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .checks .ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
@@ -2990,7 +2999,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .branch-topbar.phone > .topbar-middle > button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .branch-topbar.phone .topbar-start, .branch-topbar.phone .title { min-width: 0; }
   .branch-topbar.phone .title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; } /* not clipped: the project menu opens from it */
-  .branch-topbar.phone .title .logo { margin-right: 0; }
+  .branch-topbar.phone .title .logo { margin-right: 0; height: 1.05em; }
   .branch-topbar.phone .title-name { display: none; }
   .branch-topbar.phone .project-switcher { margin-left: 0; min-width: 0; }
   .branch-topbar.phone .project-button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

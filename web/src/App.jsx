@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Logo } from './Logo.jsx';
 import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
@@ -1497,7 +1498,7 @@ export default function App() {
       <header className={`topbar branch-topbar ${topbarMode}`} ref={topbarRef}>
         <div className="topbar-start">
           <div className="title" data-tb="title">
-            <span className="logo">⟿</span><span className="title-name"> Branch Space</span>
+            <Logo /><span className="title-name"> Branch Space</span>
             <MyVersionTag myVersion={state.myVersion} />
             <TestCopyTag testCopy={state.testCopy} />
             {projectSwitcher}

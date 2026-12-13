@@ -1,0 +1,6 @@
+description: >
+  The app's small logo: the installed app icon's three lines (blue main line, green branch, yellow branch) each ending in a dot, simplified for text size. Used in the top bar and on the start screen.
+symbols:
+  Logo:
+    description: Draws the logo as a decorative inline picture, sized from the text around it, coloured by the logo colour variables.
+    fingerprint: d535ce31

@@ -1,0 +1,17 @@
+done:
+  - The ⟿ character is replaced by a small inline version of the app icon in the top bar and on the start screen
+  - It is one reusable component, coloured by CSS variables, hidden from screen readers
+  - It lines up with the text on a computer and does not disturb the phone top bar
+claims:
+  - claim: A new Logo component draws the icon's blue, green and yellow lines with end dots (no stars, glow or square) and is used in both places
+    done: [1, 2]
+    files: [web/src/Logo.jsx, web/src/App.jsx, web/src/Launcher.jsx, .branch-space/]
+    evidence:
+      - { kind: command, what: Lint passes, command: "npm run lint" }
+      - { kind: picture, what: Computer top bar, file: desk/branch-main-1400x1000.png }
+      - { kind: picture, what: Start screen heading, file: desk/launcher-open-1400x1000.png }
+  - claim: The logo colours are CSS variables and the size rules line up with text on computer and phone without moving the phone buttons
+    done: [2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Phone top bar (phone tour), file: tour/branch-main-390x844.png }
