@@ -253,6 +253,17 @@ function seedProject(dataDir) {
     id: 'tour-chat-main', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
     messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
   };
+  // Enough closed chats that the list of earlier chats has to scroll.
+  const archive = [];
+  for (let i = 1; i <= 20; i += 1) {
+    const branch = 'main';
+    archive.push({
+      id: `tour-chat-closed-${i}`, branch, status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
+      messages: [{ role: 'user', text: `Question ${i} about an older idea`, branch, at: at(60 + i * 30) }, { role: 'claude', text: `Answer ${i}.`, branch, at: at(59 + i * 30) }],
+      activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null, closedAt: at(58 + i * 30),
+    });
+  }
+  fs.writeFileSync(path.join(dataDir, 'chat-archive.json'), JSON.stringify(archive, null, 2));
   fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat }, null, 2));
   const jobs = [
     {

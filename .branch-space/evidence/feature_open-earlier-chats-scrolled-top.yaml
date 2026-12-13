@@ -1,0 +1,18 @@
+done:
+  - The list of earlier chats opens scrolled to the top every time it is shown
+  - Going back to the chat still lands on the newest message
+  - New messages arriving while the list is shown don't pull it down
+  - Checked on a phone size and a computer size with enough chats that the list scrolls
+claims:
+  - claim: The earlier-chats list starts at the top and is left alone by the scroll-to-newest logic while shown
+    done: [1, 2, 3]
+    files: [web/src/ChatPanel.jsx, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Phone size (390x844), list at top with more chats below, file: tour/chat-earlier-390x844.png }
+      - { kind: picture, what: Computer size (1400x1000), list at top with more chats below, file: tour/chat-earlier-1400x1000.png }
+      - { kind: text, what: Lint and build, result: "npm run lint and vite build pass. One unrelated test (phone sweep's styles are phone-only) fails the same way without this change." }
+  - claim: The phone tour's sample data now has 20 closed chats so the list scrolls
+    done: [4]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Take the earlier-chats screens, command: "npm run phone-tour -- --out .branch-space-run/tour --only chat-earlier --desktop", expect: "chat-earlier 1400x1000: ok" }
