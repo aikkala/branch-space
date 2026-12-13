@@ -1,21 +1,18 @@
 description: >
-  The plain words and lists behind the badges on versions in the picture that commands ran on (chat jobs and Console runs): which runs belong to which version, what the badge and each run in its list say, what can be done with each run, and which other projects they used. Like the Console, it says "version", never "commit".
+  The plain words and lists behind the badges on versions in the picture that commands ran on (only the runs in Console tabs, open or closed): which runs belong to which version, what the badge and each run in its list say, what can be done with each run, and which other projects they used. Like the Console, it says "version", never "commit".
 symbols:
   runsByCommit:
-    description: Groups every job that started by the version it ran on, newest first, each with its Console tab (or none while it is still on its card in a chat). Jobs that never started have no version and are left out.
-    fingerprint: 6cb943e1
+    description: Groups every run that is in a Console tab (open or closed) by the version it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console.
+    fingerprint: 863fb381
   runsBadge:
     description: What a version's badge shows ("▶ 3"), how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that version.
     fingerprint: dd742f57
   runRow:
     description: One run in the list, in plain words - its name, its command shortened, when it started, how it ended or that it still runs, where it is now, and whether it had changes not saved yet.
-    fingerprint: dac2ff1c
+    fingerprint: 9d1405ae
   runActions:
-    description: What the list offers for a run. A Console tab can be opened in the Console, closed once its runs finished, or removed (asking first); a chat's job can only be moved to the Console, and only while its chat is open.
-    fingerprint: dcf987fa
-  noActionWords:
-    description: Why a chat's job has nothing to offer (its chat was closed or removed), in a few words.
-    fingerprint: f6bc536c
+    description: What the list offers for a run, which is always in a Console tab - open it in the Console, close the tab once its runs finished, or remove the command (asking first).
+    fingerprint: 2f94bcfe
   runsDeps:
     description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
     fingerprint: 534f51ae

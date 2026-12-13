@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  keptWords, leftOutWords, notRecorded, nothingToDelete, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
+  commandWords, keptWords, leftOutWords, notRecorded, nothingToDelete, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
 } from '../web/src/jobFiles.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
@@ -81,4 +81,20 @@ test('"Remove" opens a window in the app\'s style, with "Also delete files" unti
   const own = css.slice(css.indexOf('.modal.remove-tab'), css.indexOf('/* A command\'s card once its job is in the Console'));
   assert.ok(own.length > 500);
   assert.doesNotMatch(own, /#[0-9a-f]{3,8}\b|rgba?\(/i, 'colours only from the variables');
+});
+
+test('opened from a version\'s badge, the window talks about the command, not the tab or a job', () => {
+  assert.equal(commandWords(removeLabel(0)), 'Remove command');
+  assert.equal(commandWords(removeLabel(2)), 'Remove command and delete 2 files');
+  assert.equal(commandWords('Tab removed'), 'Command removed');
+  assert.equal(commandWords('The tab is kept, so you can try again.'), 'The command is kept, so you can try again.');
+  assert.equal(commandWords('Made by this job'), 'Made by this command');
+  assert.equal(commandWords('Another job was working in the same folder'), 'Another command was working in the same folder');
+  const all = Object.values(removedWords({ moved: [], kept: [{ path: 'b', why: 'busy' }], gone: 0, removed: [] })).concat(keptWords('busy'), removedWords({ moved: [{ path: 'a', size: 1 }], kept: [], gone: 0, removed: [] }).tab);
+  for (const text of all.filter(Boolean)) assert.doesNotMatch(commandWords(text), /\b(tab|job)s?\b/i, text);
+  const dialog = read('RemoveTab.jsx');
+  assert.match(dialog, /command \? 'Remove this command\?' : 'Remove this tab\?'/);
+  assert.match(dialog, /Its Console tab also holds/);
+  assert.match(dialog, /'Remove this tab\?'/, 'from the Console it still says tab');
+  assert.match(read('App.jsx'), /command: true/);
 });

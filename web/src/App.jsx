@@ -60,13 +60,13 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns, tabTitle } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
-import { runsByCommit, runsDeps } from './commitRuns.js';
+import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
@@ -1410,7 +1410,7 @@ export default function App() {
     const origin = forkOrigin(touch, i, stageH);
     return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
   });
-  // The commands that ran on each version drawn (chat jobs and the Console's runs): a badge on its dot (see
+  // The commands that ran on each version drawn (only the runs in a Console tab): a badge on its dot (see
   // CommitRuns.jsx). While one is pointed at or its menu is open, faint lines come in from the other projects those
   // runs used, in each project's own colour, like the lines to the branches above (only when those are shown at all).
   const runsBy = runsByCommit(state.chatJobs ?? [], state.consoleTabs ?? []);
@@ -2266,8 +2266,8 @@ export default function App() {
       })()}
       {runsMenu && runsBy.has(runsMenu.sha) && (
         <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
-                  chats={state.chats ?? {}} archive={state.chatArchive ?? []} onClose={closeRunsMenu} onShowTab={showConsoleTab}
-                  onRemove={(tab) => setRemovingTab({ tab, title: tabTitle(tab, state.chatJobs ?? []), runs: tabRuns(tab, state.chatJobs ?? []).length, closeFirst: !tab.closed })} />
+                  onClose={closeRunsMenu} onShowTab={showConsoleTab}
+                  onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
       )}
       {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
       {depMenu && (() => {
