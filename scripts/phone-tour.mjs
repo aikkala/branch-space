@@ -128,6 +128,7 @@ export const SCREENS = [
   { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop] },
   { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)] },
   { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')] },
+  { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd] },
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')] },
   { name: 'console', page: 'project', steps: [tap('Console')] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')] },
@@ -253,7 +254,38 @@ function seedProject(dataDir) {
     id: 'tour-chat-main', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
     messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
   };
-  fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat }, null, 2));
+  // Enough closed chats that the list of earlier chats has to scroll: some with the short topic title Claude writes
+  // for a chat (see server/chatTopic.js), some without one yet, which show the first thing asked instead.
+  const archive = [];
+  const topics = ['Logo, swipe notices, chat list', 'Faster tests', null, 'Greeting for people who come back', null, 'Dark mode and the settings window, with a very long title'];
+  for (let i = 1; i <= 20; i += 1) {
+    const branch = 'main';
+    const topic = topics[(i - 1) % topics.length];
+    archive.push({
+      id: `tour-chat-closed-${i}`, branch, status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
+      messages: [
+        { role: 'user', text: i % 3 ? `Question ${i} about an older idea: could the greeting say something different on a second visit?` : `Question ${i}`, branch, at: at(61 + i * 30) },
+        { role: 'claude', text: `Answer ${i}. I would keep it short. Shall I put it on the task list?`, branch, at: at(60 + i * 30) },
+        { role: 'user', text: 'Yes', branch, at: at(60 + i * 30) },
+        { role: 'claude', text: i % 2 ? 'Done: it is on the task list, ready to be built on a branch of its own.' : 'Added.', branch, at: at(59 + i * 30) },
+      ],
+      ...(topic ? { topic, topicFrom: 4 } : {}),
+      activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null, closedAt: at(58 + i * 30),
+    });
+  }
+  // Chats about other branches still going: one with a title, one without.
+  const otherChat = (branch, minutesAgo, topic, asked, last) => ({
+    id: `tour-chat-${branch.replace(/\W+/g, '-')}`, branch, status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
+    messages: [{ role: 'user', text: asked, branch, at: at(minutesAgo + 1) }, { role: 'claude', text: last, branch, at: at(minutesAgo) }],
+    ...(topic ? { topic, topicFrom: 2 } : {}),
+    activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
+  });
+  const others = {
+    'feature/farewell': otherChat('feature/farewell', 20, 'Farewell function and its test', 'Does the farewell test cover an empty name?', 'Not yet. I can add a case for it.'),
+    'feature/formal': otherChat('feature/formal', 35, null, 'Why does the formal greeting use the full name instead of the first name only?', 'Yes'),
+  };
+  fs.writeFileSync(path.join(dataDir, 'chat-archive.json'), JSON.stringify(archive, null, 2));
+  fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat, ...others }, null, 2));
   const jobs = [
     {
       id: 'tour-job-1', branch: 'feature/farewell', base: 'main', kind: 'task', prompt: 'Add farewell(name) next to greet(name), with a test.',

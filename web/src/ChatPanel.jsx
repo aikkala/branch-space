@@ -89,7 +89,8 @@ function useTopBarBottom() {
  * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
- * back to: the closed ones first; `onCloseChat(branch)` and `onCloseOld` delete other branches' chats for good); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
+ * back to: the closed ones first, each by its short topic title, or the first thing asked until it has one, with the
+ * last thing said fainter under it, see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete other branches' chats for good); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
@@ -213,7 +214,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   // Keep the newest message in view (but a question Claude waits on, when it is the newest, from its start).
   useEffect(() => {
     const el = listRef.current;
-    if (!el) return;
+    if (!el || showHistory) return; // (the list of earlier chats starts at its top, see below, and stays where it is)
     if (openQuestion >= 0 && openQuestion === messages.length - 1 && !thinking) {
       document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start' });
     } else el.scrollTop = el.scrollHeight;
@@ -223,6 +224,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       [...el.querySelectorAll('[data-msg]')].find((x) => x.dataset.msg === last.id)?.scrollIntoView({ block: 'start' });
     }
   }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep, filesStep]);
+
+  // The list of earlier chats opens at its top (the newest chats), every time it is shown.
+  useEffect(() => {
+    if (showHistory && listRef.current) listRef.current.scrollTop = 0;
+  }, [showHistory, open, branch]);
 
   // Asked to show a message (a Console run's link to its command): unfold, bring it into view and light it up for a
   // moment; when it isn't here (any more), the newest messages show. (After the effect above, which keeps the newest
@@ -528,7 +534,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     </span>
                     {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
                   </span>
-                  <span className="chat-history-preview">{c.preview}</span>
+                  <span className="chat-history-title">{c.title}</span>
+                  {c.preview && <span className="chat-history-preview">{c.preview}</span>}
                 </button>
                 <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
               </div>
@@ -556,7 +563,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
                     {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
                   </span>
-                  <span className="chat-history-preview">{c.preview}</span>
+                  <span className="chat-history-title">{c.title}</span>
+                  {c.preview && <span className="chat-history-preview">{c.preview}</span>}
                 </button>
                 {onCloseChat && (
                   <button

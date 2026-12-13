@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, lastSaid, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, chatTitle, firstAsked, lastSaid, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -133,4 +133,26 @@ test('the chat marks where talk held while Claude was still working begins, once
   ];
   assert.deepEqual(messages.map((_, i) => duringBuildStart(messages, i)), [false, false, true, false, false, false, false, false, true]);
   assert.equal(duringBuildStart([{ role: 'user', duringBuild: true }], 0), true);
+});
+
+test("earlier chats: each entry's main line is its topic title, else the first thing asked, with the last thing said under it", () => {
+  assert.equal(chatTitle({ topic: 'Logo, swipe notices', asked: 'Why is the logo small?', preview: 'Yes' }), 'Logo, swipe notices');
+  assert.equal(chatTitle({ topic: null, asked: 'Why is the\nlogo small?', preview: 'Yes' }), 'Why is the logo small?', 'until there is a title: the first thing asked, on one line');
+  assert.equal(chatTitle({ preview: 'Only Claude spoke' }), 'Only Claude spoke');
+  assert.equal(chatTitle(), '');
+  assert.equal(firstAsked([{ role: 'claude', text: 'Hi' }, { role: 'user', text: ' ' }, { role: 'user', text: 'Make  it\nbigger' }, { role: 'user', text: 'Yes' }]), 'Make it bigger');
+
+  const chats = {
+    'feature/a': { branch: 'feature/a', topic: 'Dark mode', messages: msgs('Can we add dark mode?', 50) },
+    'feature/b': { branch: 'feature/b', messages: msgs('Why is the build slow?', 30) },
+    'feature/c': { branch: 'feature/c', messages: [{ role: 'user', text: 'Only a question', at: 20 }] },
+  };
+  const archive = [
+    { id: 'x', branch: 'main', topic: 'Logo, chat list', asked: 'Bigger logo?', preview: 'Yes', lastAt: 5 },
+    { id: 'y', branch: 'main', topic: null, asked: 'Bigger logo?', preview: 'Done', lastAt: 4 },
+    { id: 'z', branch: 'main', preview: 'kept from before titles', lastAt: 3 },
+  ];
+  const { open, closed } = chatHistory({ chats, archive, branches: [...branches, { name: 'feature/c' }], current: 'main' });
+  assert.deepEqual(open.map((c) => [c.title, c.preview]), [['Dark mode', 'ok'], ['Why is the build slow?', 'ok'], ['Only a question', '']], 'no second line when it would repeat the title');
+  assert.deepEqual(closed.map((c) => [c.title, c.preview]), [['Logo, chat list', 'Yes'], ['Bigger logo?', 'Done'], ['kept from before titles', '']]);
 });

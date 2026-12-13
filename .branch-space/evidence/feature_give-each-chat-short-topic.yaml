@@ -1,0 +1,49 @@
+done:
+  - Each chat gets a short plain-language topic title written by a small, fast Claude (Haiku, low effort) from the chat's own trimmed messages
+  - The title is made after the chat's first exchange and brought up to date when the chat is closed with "New chat", not on every message, in the background, never delaying a reply; a failure leaves the chat without a title and it is tried again next time
+  - The title is saved with the conversation, survives restarts, and old chats are not all named at once (nor when the list opens)
+  - Until a title exists, the list shows the first thing the person asked, on one line
+  - In both groups of "Earlier chats" the title is the main line under the branch and time, with the last thing said as a fainter, smaller second line
+  - Tests, Code Space descriptions, and a look at the list on phone and computer sizes with sample chats with and without titles
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A small, fast Claude writes a short topic title from a trimmed copy of the conversation, and its reply is cleaned into one line
+    done: [1]
+    files: [server/chatTopic.js, server/project.js, CLAUDE.md]
+    evidence:
+      - { kind: test, what: Small input, request and cleaning of the reply, test: server/chatTopic.test.js }
+      - kind: command
+        what: The title request uses Haiku at low effort without connectors
+        command: node --test --test-name-pattern "first exchange" server/chatTopic.test.js
+        result: passes; the stand-in claude sees --model haiku --effort low --strict-mcp-config
+      - kind: file
+        what: Two real requests to Haiku with sample conversations
+        file: real-haiku-title.txt
+        result: '"Logo, swipe notices, chat list" in 2.4 s, and "Training OOM fix, loss CSV logging" for an unrelated chat'
+  - claim: The title is made in the background after the first exchange and again on "New chat", only when something new was said, and a failure leaves the chat working without one and is retried at the next chance
+    done: [2]
+    files: [server/chat.js, server/question-chat.test.js]
+    evidence:
+      - { kind: test, what: Made after the first exchange, not remade per message, remade on New chat, retried after a failure, test: server/chatTopic.test.js }
+  - claim: The title is kept with the conversation across restarts and reopening, and old chats without one are never named in bulk
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Kept across a restart, reopen and close without new messages, old chats left alone, test: server/chatTopic.test.js }
+  - claim: Until there is a title the list shows the first thing asked; the title is the main line with the last thing said fainter under it, in both groups
+    done: [4, 5]
+    files: [web/src/chatHistory.js, web/src/ChatPanel.jsx, web/src/styles.css, server/chatHistory.test.js]
+    evidence:
+      - { kind: test, what: Title, fallback and second line for open and closed chats, test: server/chatHistory.test.js }
+      - { kind: picture, what: Earlier chats on a 390x844 phone, file: phone/chat-earlier-390x844.png }
+      - { kind: picture, what: Chats about other branches at the bottom on a 360x740 phone, file: phone/chat-earlier-end-360x740.png }
+      - { kind: picture, what: Earlier chats on a computer (1400x1000), file: phone/chat-earlier-1400x1000.png }
+      - { kind: file, what: Phone tour report (no sideways scrolling, nothing off-screen, no small tap targets), file: phone/report.md }
+  - claim: The phone tour's sample data has chats with and without titles, and a screen for the bottom of the list; the Code Space descriptions say what changed
+    done: [6]
+    files: [scripts/phone-tour.mjs, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions up to date for the changed code, command: node bin/branch-space.js map status, result: "only older entries outside this work are listed" }
+      - kind: text
+        what: Full checks
+        text: node --check, npm run lint and npx vite build pass; npm test 1601 of 1602 pass. The one failure (phoneSweep.test.js, ".md .md-table td" not in the phone block of styles.css) fails the same way on the code before this change.

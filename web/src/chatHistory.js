@@ -11,11 +11,31 @@ export function lastSaid(messages = []) {
 }
 
 /**
+ * The first thing the person asked in a conversation, on one line ('' when they haven't said anything yet): what
+ * "Earlier chats" shows until the chat has a topic title. The server does the same for closed chats (firstAsked in
+ * server/chatTopic.js).
+ */
+export function firstAsked(messages = []) {
+  return String((messages ?? []).find((m) => m?.role === 'user' && String(m.text ?? '').trim())?.text ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The main line of an entry in "Earlier chats": the chat's short topic title (written by Claude, see nameChat in
+ * server/chat.js), else the first thing the person asked, else the last thing said.
+ */
+export function chatTitle({ topic = null, asked = '', preview = '' } = {}) {
+  const line = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+  return line(topic) || line(asked) || line(preview);
+}
+
+/**
  * The conversations the chat's "Earlier chats" list offers, newest first:
  * - `open`: other branches' conversations that are still going (picking one switches the chat to that branch; its ×
  *   deletes it);
  * - `closed`: conversations ended with "New chat" (picking one brings it back), by when their last message was sent.
  *   Those about removed branches are deleted by the server (see Chats.dropGone), so they aren't marked here.
+ * Each has a `title` (see chatTitle), the main line, and a `preview` (the last thing said, where the talk left off),
+ * the fainter second line, which is '' when it would only repeat the title.
  * `chats` is the server's conversations by branch, `archive` its list of closed ones.
  */
 export function chatHistory({ chats = {}, archive = [], branches = [], current = null } = {}) {
@@ -25,18 +45,32 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
     .filter((c) => c?.messages?.length && c.branch !== current && names.has(c.branch))
     .sort((a, b) => lastAt(b) - lastAt(a))
     .map((c) => {
+      const title = chatTitle({ topic: c.topic, asked: firstAsked(c.messages), preview: lastSaid(c.messages) });
       return {
         branch: c.branch,
         at: lastAt(c),
-        preview: lastSaid(c.messages),
+        topic: c.topic || null,
+        title,
+        preview: secondLine(lastSaid(c.messages), title),
         count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'handoff').length,
         replying: c.status === 'thinking',
       };
     });
   const closedLast = (c) => c.lastAt ?? c.closedAt ?? 0;
-  const closed = [...(archive ?? [])].map((c) => ({ ...c, lastAt: closedLast(c) })).sort((a, b) => b.lastAt - a.lastAt);
+  const closed = [...(archive ?? [])]
+    .map((c) => {
+      const title = chatTitle(c);
+      return { ...c, lastAt: closedLast(c), title, preview: secondLine(c.preview, title) };
+    })
+    .sort((a, b) => b.lastAt - a.lastAt);
   return { open, closed };
 }
+
+// The last thing said, under an entry's title: left out when it says the same.
+const secondLine = (preview, title) => {
+  const text = String(preview ?? '').replace(/\s+/g, ' ').trim();
+  return text === title ? '' : text;
+};
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 // How many days unused make a chat old, unless Settings → Chats says otherwise (the server's default too).
