@@ -1,0 +1,8 @@
+done:
+  - The "Start over from" branch picker uses the app's dark field style on desktop
+claims:
+  - claim: The picker now has the field background, text colour, border and rounded corners on every screen size
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Rule is present, command: "grep -n 'restart-row select' web/src/styles.css", expect: "--c-field-bg" }
