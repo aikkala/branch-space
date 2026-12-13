@@ -1,0 +1,26 @@
+description: >
+  Notices when another project on the start screen's list is installed into this project straight from its own folder (an editable Python install, a "file:" dependency, npm link, a path dependency) but isn't one of "Projects this one uses" yet, so the page can offer to link it. It only reads, never links anything itself, and remembers "Not now" for each project so the same suggestion doesn't come back.
+notes: >
+  Only this project's own folder and its own environments are looked at (the conda environment or venv from its settings, its pixi or Poetry environments, a .venv inside it), never the one Branch Space itself was started in, which every project shares. Nothing is guessed from a branch's changes.
+symbols:
+  whyWords:
+    description: Why the project seems to be used, in plain words, for one way of installing it ("it's installed here from its folder").
+    fingerprint: 3bbcd518
+  suggestionText:
+    description: The sentence the page shows, "This project seems to use bike-fit (…). Link it?".
+    fingerprint: c515029b
+  pickSuggestions:
+    description: Turns what was found into one suggestion per other project, leaving out ones already linked, turned down, gone from their folder or not on the start screen's list.
+    fingerprint: d2a0b8d3
+  findInstalled:
+    description: Looks in this project's folder and its own environments for what is installed straight from other projects' folders, leaving out folders that hold this project or lie inside it.
+    fingerprint: 2fa1e2b5
+  LinkSuggestions:
+    description: The "Not now" answers for one project, kept in its data folder, and what to suggest now.
+    fingerprint: cf45bb2f
+  LinkSuggestions.dismiss:
+    description: Remembers "Not now" for one other project, so it isn't suggested here again.
+    fingerprint: 36cb552e
+  LinkSuggestions.suggest:
+    description: The suggestions to show now, skipping linked and turned-down projects.
+    fingerprint: 3befbcf2

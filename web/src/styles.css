@@ -406,6 +406,21 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 }
 .hint-close:hover { color: var(--text); }
 
+/* "This project seems to use bike-fit … Link it?" (see LinkSuggestion in Linked.jsx): quiet, at the top of the picture. */
+.link-suggest {
+  position: absolute; top: var(--suggest-top, 62px); left: 50%; transform: translateX(-50%); z-index: 4;
+  width: max-content; max-width: calc(100% - 32px);
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 12px;
+  font-size: 13px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-left: 3px solid var(--c-dep-1);
+  padding: 7px 12px; border-radius: 10px; animation: slidein 0.2s;
+}
+.link-suggest-actions { display: inline-flex; gap: 6px; }
+.link-suggest-actions button { padding: 3px 10px; }
+.link-suggest .problem { flex-basis: 100%; text-align: center; margin: 0; }
+/* (Where the top bar takes two rows, it sits above the task list's buttons instead.) */
+@media (max-width: 760px) { .link-suggest { top: auto; bottom: 72px; } }
+
 .line path { fill: none; stroke-linecap: var(--line-cap); stroke-linejoin: round; transition: stroke 0.25s, opacity 0.25s; }
 .line .hit { stroke: transparent; stroke-width: 22; cursor: pointer; }
 /* The theme (themes.js) shapes the lines through the --line-* variables, so each Settings preview can show its own. */
@@ -3421,3 +3436,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 /* The link to Branch Space's GitHub page in "Report an issue" (the browser's dark blue was unreadable). */
 .report a:not([class]) { color: var(--c-link); }
+
+/* "used bike-fit · feature/x" on a run's card and its Console tab, in that project's own colour (see UsedTags in RunDeps.jsx). */
+.used-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.used-tag {
+  display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  color: var(--dep-text, var(--c-link-text)); border: 1px solid var(--dep, var(--c-link-line));
+}
+.msg.run > .used-tags { align-self: flex-start; }
+.used-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
+.used-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dep, var(--c-link-line)); }

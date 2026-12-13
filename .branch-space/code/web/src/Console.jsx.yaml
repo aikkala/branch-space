@@ -11,8 +11,8 @@ symbols:
     description: The size of the Console's view, kept up to date, to tell whether side by side fits.
     fingerprint: 0583903a
   TabView:
-    description: "One tab: a top bar with the run's state and its buttons (Start now and Remove from queue while it waits in the queue; Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output (or, while it waits in the queue, its place in line). A run made in a branch's copy that may have used the project folder's code shows a warning under its command."
-    fingerprint: daddd963
+    description: "One tab: a top bar with the run's state and its buttons (Start now and Remove from queue while it waits in the queue; Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output (or, while it waits in the queue, its place in line). A run made in a branch's copy that may have used the project folder's code shows a warning under its command, and one that used other projects has a coloured tag for each (\"used bike-fit · feature/x\")."
+    fingerprint: f0865d16
   RunWho:
     description: "Who started a run: for one that came from a chat still there, a link that opens that chat at the message with its command (an earlier chat is opened again first); otherwise plain words, such as \"you ran it here\" or \"approved in a chat that was removed\"."
     fingerprint: 3d170f12

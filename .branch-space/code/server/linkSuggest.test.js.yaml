@@ -1,0 +1,2 @@
+description: >
+  Checks the "Link it?" suggestion: the plain reasons, which projects are suggested (and which never are), finding editable Python installs and "file:" dependencies, the project's own conda environment, "Not now" being remembered, and the page's requests linking only when asked.
