@@ -212,6 +212,86 @@ test('copies nothing used for days are removed, but never one a command still ru
   }
 });
 
+test('files git doesn\'t keep (a data folder, .env, a compiled part) are brought into a chosen branch\'s copy, and taken out before it is removed', async () => {
+  const w = await world();
+  try {
+    // The library keeps a data folder and a .env out of git, and a built part next to its code.
+    fs.writeFileSync(path.join(w.lib, '.gitignore'), 'data/\n.env\n*.so\n');
+    await git(['add', '.gitignore'], { cwd: w.lib });
+    await commit(w.lib, 'ignore');
+    fs.mkdirSync(path.join(w.lib, 'data'));
+    fs.writeFileSync(path.join(w.lib, 'data', 'big.csv'), 'a,b\n');
+    fs.writeFileSync(path.join(w.lib, '.env'), 'KEY=1\n');
+    const asked = [];
+    let now = Date.now();
+    const rd = w.runDeps({
+      now: () => now,
+      bringAlongFor: (p) => {
+        asked.push(p);
+        return [{ path: 'data', mode: 'share' }, { path: '.env', mode: 'copy' }, { path: 'nothing-here', mode: 'copy' }];
+      },
+    });
+    rd.set('main', w.lib, 'main');
+    const { used } = await rd.prepare('main');
+    const copy = used[0].copy;
+    assert.deepEqual(asked, [w.lib]);
+    assert.equal(fs.readFileSync(path.join(copy, 'data', 'big.csv'), 'utf8'), 'a,b\n', 'the data folder is there');
+    assert.ok(fs.lstatSync(path.join(copy, 'data')).isSymbolicLink(), 'shared, not copied');
+    assert.equal(fs.readFileSync(path.join(copy, '.env'), 'utf8'), 'KEY=1\n', 'the .env file is copied');
+    assert.ok(!fs.existsSync(path.join(copy, 'nothing-here')), 'what the project doesn\'t have is skipped');
+    assert.match((await git(['status', '--porcelain'], { cwd: copy })).stdout, /^$/, 'nothing shows up as new in the copy');
+    // Used again: nothing is overwritten, and a change made inside a copied item stays.
+    fs.writeFileSync(path.join(copy, '.env'), 'KEY=changed\n');
+    await rd.prepare('main');
+    assert.equal(fs.readFileSync(path.join(copy, '.env'), 'utf8'), 'KEY=changed\n');
+    // Unused for days, the copy goes - and the real data folder is untouched.
+    rd.set('main', w.lib, null);
+    now += (COPY_DAYS + 1) * 24 * 3600 * 1000;
+    rd.set('other', w.lib, 'feature/rescale');
+    await rd.prepare('other');
+    assert.ok(!fs.existsSync(copy), 'the old copy is removed');
+    assert.equal(fs.readFileSync(path.join(w.lib, 'data', 'big.csv'), 'utf8'), 'a,b\n', 'the real data is still there');
+    assert.equal(fs.readFileSync(path.join(w.lib, '.env'), 'utf8'), 'KEY=1\n');
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('a compiled part git doesn\'t keep, brought along, makes the copy loadable instead of falling back with a warning', async () => {
+  const w = await world();
+  try {
+    fs.writeFileSync(path.join(w.lib, '.gitignore'), '*.so\n');
+    await git(['add', '.gitignore'], { cwd: w.lib });
+    await commit(w.lib, 'ignore');
+    fs.writeFileSync(path.join(w.lib, 'src', 'libpkg', '_core.so'), 'binary');
+    const without = w.runDeps();
+    without.set('main', w.lib, 'main');
+    const before = await without.prepare('main');
+    assert.match(before.warning ?? '', /couldn't point Python at the copy/, 'without bringing it along, the copy falls back');
+    const rd = w.runDeps({ bringAlongFor: () => [{ path: 'src/libpkg/_core.so', mode: 'copy' }] });
+    rd.set('main', w.lib, 'feature/rescale');
+    const ready = await rd.prepare('main');
+    assert.equal(ready.warning, null);
+    assert.equal(ready.roots[0], path.join(ready.used[0].copy, 'src'));
+    assert.ok(fs.existsSync(path.join(ready.used[0].copy, 'src', 'libpkg', '_core.so')));
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('a copy still works when the items can\'t be brought along', async () => {
+  const w = await world();
+  try {
+    const rd = w.runDeps({ bringAlongFor: () => { throw new Error('settings unreadable'); } });
+    rd.set('main', w.lib, 'feature/rescale');
+    const ready = await rd.prepare('main');
+    assert.ok(fs.existsSync(path.join(ready.used[0].copy, 'src', 'libpkg', '__init__.py')));
+    assert.equal(ready.warning, null);
+  } finally {
+    w.cleanup();
+  }
+});
+
 /** A stand-in for the claude CLI that proposes `reply`'s command and logs the environment it was started with. */
 function fakeClaude(dir, reply) {
   const fake = path.join(dir, 'fake-claude.sh');

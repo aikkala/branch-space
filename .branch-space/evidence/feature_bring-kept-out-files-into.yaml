@@ -1,0 +1,12 @@
+done:
+  - A command's copy of another project's chosen branch gets the files and folders git doesn't keep (compiled parts, .env, data), as chosen for that project, like task copies do
+  - Nothing already in the copy is overwritten, and what was brought is taken out before a copy is removed, so the real data is never touched
+  - With a compiled part brought along, the copy loads instead of falling back with a warning
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Copies made for commands that run against another project's chosen branch now bring in that project's chosen kept-out files and folders.
+    done: [1, 2, 3]
+    files: [server/runDeps.js, server/project.js, .branch-space/code/server/runDeps.js.yaml]
+    evidence:
+      - { kind: test, what: Data folder and .env brought in, left alone on reuse, taken out on removal; compiled part removes the fallback warning; failure to bring along doesn't break the copy, test: server/runDeps.test.js }
+      - { kind: text, what: Full suite, text: "npm test: 1644 pass, 0 fail; lint and vite build OK" }
