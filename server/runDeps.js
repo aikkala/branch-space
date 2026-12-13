@@ -213,9 +213,19 @@ export class RunDeps {
 
   /** A branch was removed: its choices go too. */
   forget(branch) {
-    if (!this.data.branches[branch] && !this.data.last[branch]) return;
+    if (!this.data.branches[branch] && !this.data.last[branch]) return null;
+    const saved = { choice: this.data.branches[branch] ?? null, last: this.data.last[branch] ?? null };
     delete this.data.branches[branch];
     delete this.data.last[branch];
+    this.save();
+    return saved;
+  }
+
+  /** Put back what forget() returned (when the removal is undone), unless the name has new choices already. */
+  restore(branch, saved) {
+    if (!saved || this.data.branches[branch] || this.data.last[branch]) return;
+    if (saved.choice) this.data.branches[branch] = saved.choice;
+    if (saved.last) this.data.last[branch] = saved.last;
     this.save();
   }
 

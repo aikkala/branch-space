@@ -110,6 +110,24 @@ test('each branch has its own choice, kept across restarts; new branches start w
   }
 });
 
+test('a removed branch\'s choice is forgotten (a new branch of that name starts clean) and comes back on undo', async () => {
+  const w = await world();
+  try {
+    const rd = w.runDeps();
+    rd.set('feature/a', w.lib, 'feature/rescale');
+    const saved = rd.forget('feature/a');
+    assert.deepEqual(w.runDeps().settingFor('feature/a'), {}, 'gone, also after a restart');
+    rd.restore('feature/a', saved);
+    assert.equal(w.runDeps().settingFor('feature/a')[w.lib], 'feature/rescale', 'undo puts it back');
+    rd.forget('feature/a');
+    rd.set('feature/a', w.lib, 'other');
+    rd.restore('feature/a', saved);
+    assert.equal(rd.settingFor('feature/a')[w.lib], 'other', 'a newer choice is not overwritten');
+  } finally {
+    w.cleanup();
+  }
+});
+
 test('a chosen branch runs from a copy at its latest commit, after the project\'s own code, without touching the library\'s folder', async () => {
   const w = await world();
   try {

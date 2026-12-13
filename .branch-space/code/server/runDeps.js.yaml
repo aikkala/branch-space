@@ -34,8 +34,11 @@ symbols:
     description: A new branch starts with the choices of the branch it is made from.
     fingerprint: b3b01e52
   RunDeps.forget:
-    description: Drops the choices of a branch that is gone.
-    fingerprint: b07d3941
+    description: Drops the choices of a branch that is gone, handing them back so a removal can be undone. Called when a branch is removed.
+    fingerprint: 23755b6b
+  RunDeps.restore:
+    description: Puts back the choices a removed branch had when its removal is undone, unless the name already has new ones.
+    fingerprint: 78ae22b2
   RunDeps.list:
     description: The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for.
     fingerprint: 4744645b
