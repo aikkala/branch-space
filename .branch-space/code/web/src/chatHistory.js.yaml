@@ -1,11 +1,17 @@
 description: >
-  Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat") and what the chat says under a task Claude added, such as whether it can still be started straight away or, once built on its own branch, that its chat is there to carry on in.
+  Works out what the chat's "Earlier chats" list shows (other branches' chats and chats closed with "New chat", each by its short topic title or, until it has one, the first thing asked) and what the chat says under a task Claude added, such as whether it can still be started straight away or, once built on its own branch, that its chat is there to carry on in.
 symbols:
   chatHistory:
-    description: The conversations to go back to, newest first by their last message, split into other branches' chats still going and closed ones. Closed chats of removed branches are deleted by the server, so none are marked as gone.
-    fingerprint: a0ce0a71
+    description: The conversations to go back to, newest first by their last message, split into other branches' chats still going and closed ones, each with its main line (its title) and the last thing said as a fainter second line, left out when it would repeat the title. Closed chats of removed branches are deleted by the server, so none are marked as gone.
+    fingerprint: 706ebc6e
+  chatTitle:
+    description: The main line of an entry in "Earlier chats", the chat's short topic title Claude wrote, else the first thing the person asked, else the last thing said.
+    fingerprint: ecc9449c
+  firstAsked:
+    description: The first thing the person asked in a conversation, on one line, shown until the chat has a topic title.
+    fingerprint: "09344628"
   lastSaid:
-    description: The preview "Earlier chats" shows for another branch's chat, the last thing the person or Claude said, on one line.
+    description: The fainter second line "Earlier chats" shows for another branch's chat, the last thing the person or Claude said, on one line.
     fingerprint: fa7071a9
   oldChats:
     description: Picks the chats about other branches that the "Close N chats older than …" button closes, the same ones the server would. These were last used longer ago than the age chosen in Settings → Chats (a day unless changed), with Claude not replying and the branch's work not waiting on a question.

@@ -7,6 +7,7 @@ import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, mark
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
+import { askTopic } from './chatTopic.js';
 import { consoleFile, isOtherFile, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
 import { showInFolder } from './openFile.js';
 import { ChatJobs } from './chatJobs.js';
@@ -143,6 +144,8 @@ export async function openProject(repoArg, opts = {}) {
     made,
     // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
+    // Each chat's short topic title for "Earlier chats", written by a small, fast Claude in the background.
+    nameTopic: (prompt) => askTopic(prompt, { cwd: dataDir, project: repo.path }),
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
     // How the project's code runs (uv, a conda environment, …), as tasks go by: the chat's Claude is told it, and the

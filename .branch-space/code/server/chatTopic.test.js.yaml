@@ -1,0 +1,4 @@
+description: >
+  Checks each chat's short topic title: the first thing asked shown until there is one, the small input Claude is
+  given, the title written in the background after the first exchange and again on "New chat", kept across restarts,
+  never written again while nothing new was said, and a failed try leaving the chat working without one.

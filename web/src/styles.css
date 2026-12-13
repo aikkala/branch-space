@@ -1368,7 +1368,9 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .chat-history-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .chat-history-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 3em; }
 .chat-history-meta .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+/* An earlier chat's main line is its topic title (or the first thing asked); the last thing said is a fainter, smaller line under it. */
+.chat-history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; font-size: 12px; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
 @media (max-width: 700px) {
