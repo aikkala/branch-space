@@ -394,6 +394,10 @@ export async function openProject(repoArg, opts = {}) {
       res.status(400).json({ error: err.message, ...(err.unsaved ? { code: UNSAVED_CODE, unsaved: err.unsaved } : {}) });
     });
 
+  // A light summary for the peek at this project from a neighbouring one's page (its name and a sketch of its main
+  // line), read without building the whole picture.
+  router.get('/peek', wrap(async (_req, res) => res.json({ id, name, ...(await repo.peek()) })));
+
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
     const defaultBranch = await repo.defaultBranch(branches);

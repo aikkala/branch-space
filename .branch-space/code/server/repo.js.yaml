@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "9b901cf7"
+    fingerprint: "cc5d7f1b"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -21,6 +21,9 @@ symbols:
   Repo.branches:
     description: The local branches with the commit each one points at and when it last changed.
     fingerprint: a6e63d19
+  Repo.peek:
+    description: A light summary for the peek at this project from a neighbouring one's page — its main line, how many of its newest steps there are (up to a dozen) and how many other branches it has — from a few quick git calls.
+    fingerprint: cb1ba17d
   Repo.defaultBranch:
     description: Works out which branch is the main line.
     notes: The branch chosen in Settings wins while it exists; otherwise what automaticMainLine works out.

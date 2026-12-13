@@ -1,0 +1,10 @@
+description: >
+  Moving between the projects open in Branch Space from the branch picture: pushing past its top or bottom edge shows a faint strip with the project above or below, which opens once pushed far enough or when clicked.
+symbols:
+  useProjectPeek:
+    description: Everything the picture needs for the peek — following its pans and wheel turns past an edge, showing the strip (also when the mouse comes near that edge), springing back when let go early, sliding the picture away and opening the other project's page, and the slide in after arriving.
+    notes: Without a project on a side, panning and zooming are left exactly as they were. The other project is only loaded once the person commits; before that just a light summary is asked for the sketch.
+    fingerprint: 5d842fef
+  ProjectPeek:
+    description: The strip itself, at the picture's top or bottom, with the other project's name, a dimmed sketch of its main line and plain words, filling as the push goes on and spreading out while the page switches.
+    fingerprint: 5aea50df
