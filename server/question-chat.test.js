@@ -80,7 +80,8 @@ test('the question is in the branch chat; chatting does not answer it, the answe
       for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 25));
       assert.ok(check());
     };
-    const runs = () => fs.readFileSync(path.join(dir, 'runs.log'), 'utf8').split('=== run').filter(Boolean);
+    // (Not the requests for a chat's short title, which run in the background: see chatTopic.js.)
+    const runs = () => fs.readFileSync(path.join(dir, 'runs.log'), 'utf8').split('=== run').filter(Boolean).filter((r) => !r.includes('Write a short topic title'));
 
     fs.writeFileSync(path.join(dir, 'ask'), '');
     let r = await call('/branches', { from: 'main', name: 'feature/page', prompt: 'Make a page' });

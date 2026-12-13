@@ -79,11 +79,11 @@ symbols:
   Chats.turn:
     description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch."
-    fingerprint: dcfefeb0
+    fingerprint: b816428e
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: f8533c58
+    fingerprint: 1ab6b020
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands to run now, marked as coming from the same reply, and requests to stop, close or take a job off the queue) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
@@ -144,8 +144,8 @@ symbols:
     description: The chat card for an issue Claude drafted, naming the other open project it is for so the "New issue" window opens with it chosen. A project that isn't open is kept by name for the window to say so; an issue for this project gets no card when it isn't on GitHub.
     fingerprint: 8a801100
   Chats.reset:
-    description: "Starts a new conversation about a branch; the old one is kept among the closed chats, and a job still running from it goes on there. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished."
-    fingerprint: 9bc87bc5
+    description: "Starts a new conversation about a branch; the old one is kept among the closed chats, and a job still running from it goes on there, and its short topic title is written again to cover what it ended up being about. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished."
+    fingerprint: 30b4841d
   Chats.closeOlderThan:
     description: "Closes for good the chats about other branches not used for a while; those where a program still runs are left unless the person said to stop them."
     fingerprint: 19c32db2
@@ -157,10 +157,10 @@ symbols:
     fingerprint: f51bf03b
   Chats.reopen:
     description: "Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; its jobs still running show as running, those that ended meanwhile show how, and requests that waited for the person are skipped. The branch's current conversation is closed in its place, its commands waiting to run later coming along."
-    fingerprint: b0e05479
+    fingerprint: 8d75b64c
   Chats.archiveView:
-    description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, the last thing said (as a preview) and how many messages they have.
-    fingerprint: 7bc67fb2
+    description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, their short topic title (or none yet) and the first thing the person asked (shown until there is one), the last thing said (as a preview) and how many messages they have. Old chats without a title are never named here.
+    fingerprint: 3bb98251
   Chats.removeClosed:
     description: "Deletes one closed chat for good with its jobs, after asking while one of them still runs (then it is stopped). Jobs moved to the Console stay there."
     fingerprint: f7a81e83
@@ -171,8 +171,20 @@ symbols:
     description: When a conversation was last used, from its last message (or when it was closed, if it has none).
     fingerprint: a3313c5a
   chatPreview:
-    description: The words "Earlier chats" shows for a closed conversation, the last thing the person or Claude said on one line, which recalls the talk better than how it began.
+    description: The fainter second line "Earlier chats" shows for a closed conversation, the last thing the person or Claude said on one line, so the person sees where the talk left off.
     fingerprint: 8028a70a
+  Chats.nameChat:
+    description: Has a small, fast Claude write a short topic title for a conversation (open or closed) in the background, so it never holds up a reply. The title is kept with the conversation and only written again when something new was said; when it fails (no network, usage limit) the chat just stays without one until the next chance.
+    fingerprint: 8bbdeb41
+  Chats.nameNew:
+    description: After Claude replied, asks for a title for a chat that has none yet once it has its first exchange (the person's first message and Claude's reply).
+    fingerprint: a0935257
+  Chats.chatById:
+    description: Finds a conversation by its id, whether it is a branch's open chat or among the closed ones.
+    fingerprint: 4412466d
+  Chats.close:
+    description: Puts a branch's conversation among the closed ones, keeping its id so its jobs still know it.
+    fingerprint: 156fde73
   Chats.removeClosedOlderThan:
     description: "Deletes for good the chats closed longer ago than Settings say; those where a program still runs are left unless the person said to stop them."
     fingerprint: b667e3b6

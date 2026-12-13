@@ -24,6 +24,7 @@ import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js
 import { envProcess, withoutEnvFolder } from './projectEnv.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { withoutInternalEnv } from './internalEnv.js';
+import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
@@ -882,6 +883,8 @@ const emptyChat = (branch) => ({
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
+ * - `nameTopic(prompt)`: resolves with Claude's reply to the request for a chat's short topic title (see nameChat; the
+ *   project passes askTopic from chatTopic.js, a small, fast Claude with no tools). Without it chats get no titles.
  *
  * Emits 'chat' with (branch, view) whenever a conversation changes, and 'archive' with the list of closed
  * conversations (see archiveView) when that changes.
@@ -890,8 +893,13 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null } = {}) {
     super();
+    // Each chat's short topic title, written in the background (see nameChat): the ids of chats being named right now,
+    // and of those to name again once that is done (they changed meanwhile, such as being closed with "New chat").
+    this.nameTopic = nameTopic;
+    this.naming = new Set();
+    this.nameAgain = new Set();
     // Replying by itself after quick commands and finished files (see replyByItself): how quick (0: never, also for files),
     // and how long to gather them.
     this.quickJobMs = quickJobMs;
@@ -1097,8 +1105,10 @@ export class Chats extends EventEmitter {
 
   /**
    * The closed conversations, newest first, as the browser lists them: which branch, when it was closed, when its
-   * last message was sent (`lastAt`), how it ended (`preview`: the last thing said, which recalls the talk best) and how
-   * many messages it has (the messages themselves come back when one is reopened).
+   * last message was sent (`lastAt`), what it was about (`topic`: its short title, see nameChat, or null while it has
+   * none; `asked`: the first thing the person asked, shown until then), how it ended (`preview`: the last thing said)
+   * and how many messages it has (the messages themselves come back when one is reopened). Old chats without a title
+   * are never named here: they show `asked`.
    */
   archiveView() {
     return this.archive.map((c) => {
@@ -1108,6 +1118,8 @@ export class Chats extends EventEmitter {
         closedAt: c.closedAt,
         startedAt: c.messages[0]?.at ?? null,
         lastAt: lastSaidAt(c),
+        topic: c.topic || null,
+        asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
         count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
@@ -1115,14 +1127,68 @@ export class Chats extends EventEmitter {
     });
   }
 
-  /** Put the conversation about `branch` (if it has any messages) among the closed ones. */
+  /**
+   * Put the conversation about `branch` (if it has any messages) among the closed ones. Returns its id there (null
+   * when there was nothing to keep).
+   */
   close(branch) {
     const chat = this.chats.get(branch);
-    if (!chat || !chat.messages.length) return;
+    if (!chat || !chat.messages.length) return null;
     const { status, activity, ...rest } = chat;
     // (The same id as while it was open, so a job it started still knows it.)
     const id = rest.id && !this.archive.some((c) => c.id === rest.id) ? rest.id : newId();
     this.archive = [{ ...rest, id, closedAt: Date.now() }, ...this.archive].slice(0, this.settings.keepClosed);
+    return id;
+  }
+
+  /** The conversation with id `id`, open (`open`: true, as its branch's chat) or closed, or null when it is gone. */
+  chatById(id) {
+    if (!id) return null;
+    for (const chat of this.chats.values()) if (chat.id === id) return { chat, open: true };
+    const closed = this.archive.find((c) => c.id === id);
+    return closed ? { chat: closed, open: false } : null;
+  }
+
+  /**
+   * Have a small, fast Claude write a short topic title for the conversation `id` (see chatTopic.js), in the
+   * background: it never holds up a reply, and when it fails (no network, usage limit) the chat just stays without
+   * a title until the next time it is asked for. Kept with the conversation (`topic`, and `topicFrom`: how many
+   * messages the person and Claude had said when it was written), so it is not written again while nothing was said.
+   * Called once a chat has its first exchange (see nameNew) and when it is closed ("New chat").
+   */
+  nameChat(id) {
+    const found = this.chatById(id);
+    if (!this.nameTopic || !found || !firstAsked(found.chat.messages)) return;
+    if (this.naming.has(id)) {
+      this.nameAgain.add(id);
+      return;
+    }
+    const { messages } = found.chat;
+    const said = saidMessages(messages).length;
+    if (found.chat.topic && found.chat.topicFrom === said) return;
+    this.naming.add(id);
+    Promise.resolve()
+      .then(() => this.nameTopic(topicPrompt(messages)))
+      .then((reply) => {
+        const topic = cleanTopic(reply);
+        const now = this.chatById(id); // (it may have been closed, reopened or removed meanwhile)
+        if (!topic || !now) return;
+        Object.assign(now.chat, { topic, topicFrom: said });
+        if (!now.open) return this.saveArchive();
+        this.save();
+        this.emit('chat', now.chat.branch, this.viewOf(now.chat.branch));
+      })
+      .catch(() => {}) // no title this time: tried again at the next chance
+      .finally(() => {
+        this.naming.delete(id);
+        if (this.nameAgain.delete(id)) this.nameChat(id);
+      });
+  }
+
+  /** After Claude replied in the chat about `branch`: a chat without a title gets one once it has its first exchange. */
+  nameNew(branch) {
+    const chat = this.chats.get(branch);
+    if (chat && !chat.topic && hasFirstExchange(chat.messages)) this.nameChat(chat.id);
   }
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
@@ -1204,13 +1270,15 @@ export class Chats extends EventEmitter {
     // commands set up to run later that haven't finished yet: they go on there.
     const waiting = this.waitingQuestion(branch);
     const laters = this.takeLiveLaters(branch);
-    this.close(branch);
+    const closed = this.close(branch);
     this.chats.delete(branch);
     const carried = [...(waiting ? [{ ...waiting }] : []), ...laters];
     if (carried.length) this.chats.set(branch, { ...emptyChat(branch), messages: carried });
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+    // (Its title is written again to cover what the chat ended up being about.)
+    this.nameChat(closed);
   }
 
   /**
@@ -1299,7 +1367,7 @@ export class Chats extends EventEmitter {
     this.archive.splice(at, 1);
     const waiting = this.waitingQuestion(branch);
     const laters = this.takeLiveLaters(branch);
-    this.close(branch);
+    const closed = this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, id, status: 'idle', activity: null };
     // A job of this chat still running is still running here; a command waiting for the person is skipped.
     chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
@@ -1314,6 +1382,8 @@ export class Chats extends EventEmitter {
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+    // (The chat that was on show went among the closed ones: its title is brought up to date, as with "New chat".)
+    this.nameChat(closed);
     return branch;
   }
 
@@ -1716,6 +1786,7 @@ export class Chats extends EventEmitter {
             });
             this.save();
             this.checkLater();
+            this.nameNew(branch);
             // (New commands are looked at; commands that ended while Claude replied are given to it now.)
             return this.nextRun(branch);
           }
@@ -1883,6 +1954,7 @@ export class Chats extends EventEmitter {
             });
             this.save();
             this.checkLater();
+            this.nameNew(branch);
             return;
           }
           if (outcome.stopped) return this.fail(branch, 'Stopped.');

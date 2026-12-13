@@ -1,0 +1,24 @@
+description: >
+  Each chat's short topic title ("Logo, swipe notices, chat list"), so "Earlier chats" can tell chats apart: what a small, fast Claude is asked and shown to write it, and the first thing the person asked, shown until there is one.
+symbols:
+  firstAsked:
+    description: The first thing the person asked in a conversation, on one line; the list shows it until the chat has a title.
+    fingerprint: c7c7191a
+  hasFirstExchange:
+    description: Whether a chat has had its first real exchange, the person's first message and Claude's reply, the moment its first title is written.
+    fingerprint: 2156d8af
+  saidMessages:
+    description: The person's and Claude's own messages in a conversation, leaving out task cards, commands and the like.
+    fingerprint: 2fc68e6e
+  topicInput:
+    description: The conversation as Claude is shown it to name it, each message cut short and the whole kept small; a long chat keeps how it began and as much of its end as fits.
+    fingerprint: 5bb994d8
+  topicPrompt:
+    description: The request for the title, a few plain words, with the trimmed conversation.
+    fingerprint: 233ef70a
+  cleanTopic:
+    description: Turns Claude's reply into a clean one-line title, without quotes, labels or a full stop, and not too long.
+    fingerprint: 18154a06
+  askTopic:
+    description: Asks the small, fast Claude (Haiku at low effort, so it stays quick and cheap) for a chat's title, with no tools or connectors, using the project's Claude account; the project passes it to the chats.
+    fingerprint: f9ec718e
