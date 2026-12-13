@@ -60,12 +60,15 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns, tabTitle } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
+import { runsByCommit, runsDeps } from './commitRuns.js';
+import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
+import { RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
 
 // (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
@@ -142,6 +145,12 @@ export default function App() {
   // A dashed PR line that was clicked: { key (its branch), at: { x, y } } (its menu, see PrLineMenu).
   const [prMenu, setPrMenu] = useState(null);
   const closePrMenu = useCallback(() => setPrMenu(null), []);
+  // The commands that ran on a version: the badge whose menu is open, { sha, at: { x, y } } (see RunsMenu), the badge
+  // pointed at (its sha), and a Console tab being removed from that menu ({ tab, title, runs, closeFirst }).
+  const [runsMenu, setRunsMenu] = useState(null);
+  const closeRunsMenu = useCallback(() => setRunsMenu(null), []);
+  const [runsHover, setRunsHover] = useState(null);
+  const [removingTab, setRemovingTab] = useState(null);
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
@@ -1401,6 +1410,27 @@ export default function App() {
     const origin = forkOrigin(touch, i, stageH);
     return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
   });
+  // The commands that ran on each version drawn (chat jobs and the Console's runs): a badge on its dot (see
+  // CommitRuns.jsx). While one is pointed at or its menu is open, faint lines come in from the other projects those
+  // runs used, in each project's own colour, like the lines to the branches above (only when those are shown at all).
+  const runsBy = runsByCommit(state.chatJobs ?? [], state.consoleTabs ?? []);
+  const runsShown = [...runsBy].filter(([sha]) => nodes.has(sha));
+  const runsLit = runsMenu?.sha ?? runsHover;
+  const runLines = (() => {
+    const node = runsLit && nodes.get(runsLit);
+    if (!showDepLines || !node || !runsBy.has(runsLit)) return [];
+    const deps = runsDeps(runsBy.get(runsLit));
+    const paths = [...Object.values(state.depStatus ?? {}).flat().map((d) => d.path), ...deps.map((d) => d.path)];
+    const at = { x: node.x * view.k + view.x, y: node.y * view.k + view.y };
+    return deps.map((d, slot) => {
+      // (From the same place in space as the line of that project's branch to a branch here, when there is one.)
+      const same = depDrawn.find((o) => o.dep.path === d.path && o.dep.branch === d.branch);
+      const touch = { x: at.x - 4 - slot * 6, y: at.y - 6 - slot * 4 };
+      const origin = same?.origin ?? depOrigin([touch], (depDrawn[0]?.groups ?? 0) + slot);
+      const geo = depGeometry(origin, touch);
+      return { ...d, colour: depColour(d.path, state.links, paths), touch, origin, geo, words: depWordsAt(geo, slot) };
+    });
+  })();
   const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
@@ -1714,6 +1744,21 @@ export default function App() {
               </g>
             );
           })}
+          {/* the other projects the commands on a version used: only while its badge is pointed at or its menu open */}
+          {runLines.map((d, i) => {
+            const gid = `run-dep-fade-${i}`;
+            return (
+              <g key={d.key} className="link-line run-line" style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}>
+                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
+                  <stop offset="0" className="fade-out" />
+                  <stop offset="1" className="fade-in" />
+                </linearGradient>
+                <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
+                <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
+                <text className="name" x={d.words.x} y={d.words.y}>{d.branch ? `${d.name}: ${d.branch}` : d.name}</text>
+              </g>
+            );
+          })}
           {/* PRs from someone else's copy of the project: faint lines drifting up from space to where their work started */}
           {forkDrawn.map((f, i) => {
             const gid = `fork-fade-${i}`;
@@ -1843,6 +1888,13 @@ export default function App() {
                       }}>
                 <title>{`${n.commit.sha.slice(0, 7)} ${n.commit.subject}\n${n.commit.author} · click to look at this commit`}</title>
               </circle>
+            ))}
+
+            {/* the commands that ran on a version: "▶ 3", hollow when one had changes not saved yet; click for the list */}
+            {runsShown.map(([sha, runs]) => (
+              <RunsBadge key={`runs-${sha}`} node={nodes.get(sha)} runs={runs} open={runsMenu?.sha === sha}
+                         onHover={(on) => setRunsHover((h) => (on ? sha : h === sha ? null : h))}
+                         onOpen={(at) => setRunsMenu((m) => (m?.sha === sha ? null : { sha, at }))} />
             ))}
 
             {/* remote branches that point at a commit already drawn on a line here */}
@@ -2212,6 +2264,12 @@ export default function App() {
             onOpen={() => setReviewing(prLinkReview(p))} onBranch={() => setSelected(p.line)} onHide={() => hidePrLine(p)} />
         ) : null;
       })()}
+      {runsMenu && runsBy.has(runsMenu.sha) && (
+        <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
+                  chats={state.chats ?? {}} archive={state.chatArchive ?? []} onClose={closeRunsMenu} onShowTab={showConsoleTab}
+                  onRemove={(tab) => setRemovingTab({ tab, title: tabTitle(tab, state.chatJobs ?? []), runs: tabRuns(tab, state.chatJobs ?? []).length, closeFirst: !tab.closed })} />
+      )}
+      {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
       {depMenu && (() => {
         const d = depDrawn.find((o) => o.key === depMenu.key);
         return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;

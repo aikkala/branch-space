@@ -192,6 +192,8 @@ export const SCREENS = [
   { name: 'report-issue-write', page: 'project', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')] },
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', steps: [press('svg circle.commit')] },
+  // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
+  { name: 'commit-runs', page: 'project', steps: [press('svg g.runs-badge')] },
   { name: 'new-branch', page: 'project', steps: [branch('feature/formal'), tap('New branch from here')] },
   { name: 'add-more-work', page: 'project', steps: [branch('feature/formal'), tap('Add more work to this branch')] },
   { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')] },
