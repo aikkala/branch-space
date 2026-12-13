@@ -148,6 +148,8 @@ export async function openProject(repoArg, opts = {}) {
     ].filter((c) => path.resolve(c.path) !== path.resolve(repo.path)),
     projectEnv: () => jobs.envOf(repo.path),
     base: () => withoutInternalEnv(),
+    // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
+    bringAlongFor: (p) => jobs.linkedItems(p),
     // (Copies a command or Claude still runs with are never removed.)
     inUse: () => [
       ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).map((d) => d.copy)),
