@@ -1,0 +1,9 @@
+done:
+  - Entries for other branches' chats carry the chat id, so the running mark and the close-old-chats warning work
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Other branches' chats in Earlier chats now include their id
+    done: [1]
+    files: [web/src/chatHistory.js, server/chatHistory.test.js]
+    evidence:
+      - { kind: test, what: chatHistory test, test: server/chatHistory.test.js }
