@@ -642,7 +642,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .continue-model .actions { margin-top: 6px; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
-.restart-row select { flex: 1 1 auto; min-width: 0; }
+.restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 
 /* ---- side panel ------------------------------------------------------- */
 .panel {
