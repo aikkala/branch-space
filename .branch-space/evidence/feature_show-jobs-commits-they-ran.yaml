@@ -1,0 +1,48 @@
+done:
+  - Each version in the picture that commands ran on (chat jobs and Console runs) shows only a small badge with how many ("▶ 3"), never a list under it
+  - The badge is hollow when one of those runs had changes not saved yet, and the list says "plus changes not saved yet" for it
+  - Clicking or tapping the badge opens a small menu like the line menus, listing each run's name, command, when and how it ended (or running)
+  - Console tabs offer "Open in Console", "Close tab" (finished only) and a red "Remove…" (finished only) that opens the existing "Remove this tab?" window, files kept unless ticked
+  - Chat jobs offer "Open in Console", which moves them there like "Move to Console" on their card
+  - While the badge is pointed at or its menu is open (and lines from other projects are shown), faint lines come in from the other projects those runs used, in each project's colour
+  - It works on phones (tappable badge, menu as a bottom sheet) and the menu is in the phone tour
+  - The grouping has tests, and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Runs are grouped by the version they ran on, with the badge's count, hollow state, each run's words and the actions it offers worked out in one place
+    done: [1, 2, 3, 4, 5, 8]
+    files: [web/src/commitRuns.js, server/commitRuns.test.js]
+    evidence:
+      - { kind: test, what: Grouping, badge, rows, actions and other projects, test: server/commitRuns.test.js, result: 10 tests pass }
+  - claim: The picture draws the badge on each version with runs and opens the runs menu from it, with Open in Console, Close tab, Remove… and moving a chat's job to the Console
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/CommitRuns.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Hollow "▶ 5" badge on main's version (some runs had unsaved changes), file: badge-hollow.png }
+      - { kind: picture, what: The menu with runs, "plus changes not saved yet", and the buttons, file: menu-with-other-project-line.png }
+      - { kind: command, what: Full test suite, command: "npm test", result: 1661 tests pass }
+      - { kind: command, what: Rules of hooks, command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+  - claim: "Remove…" opens the existing "Remove this tab?" window; for a still-open finished tab it closes the tab only once the removal is confirmed
+    done: [4]
+    files: [web/src/RemoveTab.jsx]
+    evidence:
+      - { kind: picture, what: '"Remove this tab?" opened from the menu', file: remove-asks-first.png }
+  - claim: Lines from another project a run used are drawn to its version only while the badge is pointed at or its menu is open
+    done: [6]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: 'Pointing at the badge: a faint line from "notes: feature/formal"', file: hover-other-project-line.png }
+      - { kind: picture, what: Not pointed at, no line, file: badge-hollow.png }
+  - claim: The runs menu is in the phone tour and fits phone screens with no sideways scroll or small buttons
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: The menu at 390x844, file: tour/commit-runs-390x844.png }
+      - { kind: picture, what: The menu at 360x740, file: tour/commit-runs-360x740.png }
+      - { kind: file, what: Phone tour report, file: tour/report.md, result: commit-runs at both phone sizes - no sideways scroll, nothing off-screen, no small tap targets }
+  - claim: Code Space describes the new files and the changed ones
+    done: [8]
+    files: [.branch-space/system.yaml, .branch-space/code/web/src/commitRuns.js.yaml, .branch-space/code/web/src/CommitRuns.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/RemoveTab.jsx.yaml, .branch-space/evidence/feature_show-jobs-commits-they-ran.yaml]
+    evidence:
+      - { kind: command, what: No new descriptions out of date, command: "node bin/branch-space.js map status", result: only 5 older entries outside this task are listed }

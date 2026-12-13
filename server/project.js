@@ -36,6 +36,7 @@ import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
+import { LinkSuggestions } from './linkSuggest.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, ownFolder } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -148,6 +149,8 @@ export async function openProject(repoArg, opts = {}) {
     ].filter((c) => path.resolve(c.path) !== path.resolve(repo.path)),
     projectEnv: () => jobs.envOf(repo.path),
     base: () => withoutInternalEnv(),
+    // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
+    bringAlongFor: (p) => jobs.linkedItems(p),
     // (Copies a command or Claude still runs with are never removed.)
     inUse: () => [
       ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).map((d) => d.copy)),
@@ -264,6 +267,9 @@ export async function openProject(repoArg, opts = {}) {
   tasks.reconcile(jobs.list());
   // Other projects this one uses (see links.js).
   const links = new Links(dataDir, repoPath);
+  // Other projects on the start screen's list that seem installed here from their folder but aren't linked yet: the
+  // page offers to link them, and remembers "Not now" (see linkSuggest.js).
+  const linkSuggestions = new LinkSuggestions(dataDir);
   // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
   const ownDataDirFor = (p) => openProjectAt(p)?.dataDir ?? path.join(HOME_STATE, projectId(path.resolve(p)));
   jobs.ownDataDirFor = ownDataDirFor;
@@ -1008,7 +1014,7 @@ export async function openProject(repoArg, opts = {}) {
   };
   const removeLocal = async (branch) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
-    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
+    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch), runDeps: runDeps.forget(branch) });
     return sha;
   };
   // Put back what was removed with a branch (undo).
@@ -1017,6 +1023,7 @@ export async function openProject(repoArg, opts = {}) {
     suggestions.restore(saved.ideas);
     prs.restore(saved.pr);
     chats.restore(saved.chat);
+    runDeps.restore(branch, saved.runDeps);
   };
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -2751,6 +2758,36 @@ export async function openProject(repoArg, opts = {}) {
     lastLinked = null;
     broadcast({ type: 'graph' });
     res.json({ links: saved });
+  }));
+
+  // "This project seems to use bike-fit (it's installed here from its folder). Link it?": the other projects on the
+  // start screen's list installed into this project straight from their folder, not linked and not turned down yet.
+  const linkSuggestReply = async () => {
+    const recent = await recentProjects();
+    const candidates = recent.filter((r) => path.resolve(r.path) !== repoPath).map((r) => ({ path: path.resolve(r.path), name: r.name, exists: r.exists }));
+    return { suggestions: linkSuggestions.suggest({ projectPath: repoPath, candidates, linked: links.list(), env: jobs.envOf(repoPath) }) };
+  };
+  router.get('/links/suggestions', wrap(async (_req, res) => {
+    res.json(await linkSuggestReply());
+  }));
+  // "Link it": adds that one project to "Projects this one uses", keeping the others.
+  router.post('/links/suggestions/accept', wrap(async (req, res) => {
+    const abs = path.resolve(String(req.body?.path ?? ''));
+    if (!req.body?.path) throw new Error('Which project?');
+    if (abs === repoPath) throw new Error("A project can't use itself");
+    if (!links.has(abs)) {
+      if (!(await inspectFolder(abs)).isRepo) throw new Error(`${abs} isn't a project folder (a git repository)`);
+      links.add(abs);
+      lastLinked = null;
+      broadcast({ type: 'graph' });
+    }
+    res.json({ links: links.list(), ...(await linkSuggestReply()) });
+  }));
+  // "Not now": that project isn't suggested here again.
+  router.post('/links/suggestions/dismiss', wrap(async (req, res) => {
+    if (!req.body?.path) throw new Error('Which project?');
+    linkSuggestions.dismiss(String(req.body.path));
+    res.json(await linkSuggestReply());
   }));
 
   // "This branch doesn't use <project>": forget that the work on `branch` used the other project in `path`, so the

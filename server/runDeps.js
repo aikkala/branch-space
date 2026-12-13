@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { git } from './git.js';
 import { editableRecords, personEnvs, ownImports } from './ownImports.js';
 import { prefixSitePackages } from './depLinks.js';
+import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 
 /**
  * Which branch of another project a command runs against ("dependencies" of a command).
@@ -125,7 +126,7 @@ export class RunDeps {
    * the environment Branch Space runs commands from; `inUse()`: copy folders commands still run in (never removed);
    * `sites`: site-packages folders to look in instead of the environment's (for tests).
    */
-  constructor(dataDir, { candidates = () => [], projectEnv = () => null, base = () => process.env, inUse = () => [], sites = null, now = () => Date.now() } = {}) {
+  constructor(dataDir, { candidates = () => [], projectEnv = () => null, base = () => process.env, inUse = () => [], sites = null, now = () => Date.now(), bringAlongFor = null } = {}) {
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'run-deps.json');
     this.copiesDir = path.join(dataDir, 'dep-copies');
@@ -133,6 +134,7 @@ export class RunDeps {
     this.projectEnvOpt = projectEnv;
     this.baseOpt = base;
     this.inUse = inUse;
+    this.bringAlongFor = bringAlongFor;
     this.sites = sites;
     this.now = now;
     this.making = new Map();
@@ -213,9 +215,19 @@ export class RunDeps {
 
   /** A branch was removed: its choices go too. */
   forget(branch) {
-    if (!this.data.branches[branch] && !this.data.last[branch]) return;
+    if (!this.data.branches[branch] && !this.data.last[branch]) return null;
+    const saved = { choice: this.data.branches[branch] ?? null, last: this.data.last[branch] ?? null };
     delete this.data.branches[branch];
     delete this.data.last[branch];
+    this.save();
+    return saved;
+  }
+
+  /** Put back what forget() returned (when the removal is undone), unless the name has new choices already. */
+  restore(branch, saved) {
+    if (!saved || this.data.branches[branch] || this.data.last[branch]) return;
+    if (saved.choice) this.data.branches[branch] = saved.choice;
+    if (saved.last) this.data.last[branch] = saved.last;
     this.save();
   }
 
@@ -368,6 +380,7 @@ export class RunDeps {
         await git(['worktree', 'prune'], { cwd: depPath, allowFail: true });
         await git(['worktree', 'add', '--detach', dir, sha], { cwd: depPath });
       }
+      await this.bringInto(depPath, dir);
       this.touch(dir);
       await this.prune(depPath, dir).catch(() => null);
       return dir;
@@ -377,6 +390,21 @@ export class RunDeps {
       return await job;
     } finally {
       this.making.delete(dir);
+    }
+  }
+
+  /**
+   * Bring the files and folders that project keeps out of git (compiled parts, .env, data) into its copy `dir`, as chosen
+   * for it (see bringAlong.js), the way a task's copy gets them. What is already there is left alone, so a copy used
+   * again only gets what is new. Never fails: the copy works without them.
+   */
+  async bringInto(depPath, dir) {
+    if (!this.bringAlongFor) return;
+    try {
+      const items = await this.bringAlongFor(depPath);
+      if (items?.length) await bringAlong({ projectPath: depPath, folder: dir, items });
+    } catch {
+      /* the copy works without them */
     }
   }
 
@@ -407,6 +435,12 @@ export class RunDeps {
 
   async removeCopy(depPath, dir) {
     if (!fs.existsSync(dir)) return;
+    // (What was brought along comes out first: a shared item only loses its link, the real one is never touched.)
+    try {
+      releaseBroughtAlong(dir);
+    } catch {
+      /* the removal below never follows links either */
+    }
     await git(['worktree', 'remove', '--force', dir], { cwd: depPath, allowFail: true }).catch(() => null);
     fs.rmSync(dir, { recursive: true, force: true });
     await git(['worktree', 'prune'], { cwd: depPath, allowFail: true }).catch(() => null);

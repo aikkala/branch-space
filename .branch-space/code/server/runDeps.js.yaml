@@ -1,5 +1,5 @@
 description: >
-  Lets a project's commands (and Claude's work on its branches) use a chosen branch of another open project that is installed into its environment straight from that project's folder (an editable install), instead of whatever branch that folder has open. Each branch remembers its choice, a command or task can have its own, and a chosen branch runs from a copy kept for running only, so the other project's own folder is never switched.
+  Lets a project's commands (and Claude's work on its branches) use a chosen branch of another open project that is installed into its environment straight from that project's folder (an editable install), instead of whatever branch that folder has open. Each branch remembers its choice, a command or task can have its own, and a chosen branch runs from a copy kept for running only, so the other project's own folder is never switched. The files and folders git doesn't keep (compiled parts, .env, data) that were chosen for that project are brought into the copy, as for a task's copy.
 notes: >
   The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one).
 symbols:
@@ -20,7 +20,7 @@ symbols:
     fingerprint: 15186d28
   RunDeps:
     description: Keeps each branch's choice of other projects' branches, works out what a command or task would run with, and gets the copies ready.
-    fingerprint: 344d3fac
+    fingerprint: fc54d7aa
   RunDeps.clean:
     description: A choice for one command or task as the page sent it, kept only for known other projects.
     fingerprint: 9c0a1304
@@ -34,8 +34,11 @@ symbols:
     description: A new branch starts with the choices of the branch it is made from.
     fingerprint: b3b01e52
   RunDeps.forget:
-    description: Drops the choices of a branch that is gone.
-    fingerprint: b07d3941
+    description: Drops the choices of a branch that is gone, handing them back so a removal can be undone. Called when a branch is removed.
+    fingerprint: 23755b6b
+  RunDeps.restore:
+    description: Puts back the choices a removed branch had when its removal is undone, unless the name already has new ones.
+    fingerprint: 78ae22b2
   RunDeps.list:
     description: The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for.
     fingerprint: 4744645b
@@ -64,8 +67,11 @@ symbols:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5
   RunDeps.copyOf:
-    description: A copy of another project at one commit, for running only - made once and reused, old unused ones tidied away.
-    fingerprint: d91f1623
+    description: A copy of another project at one commit, for running only - made once and reused, old unused ones tidied away. Brings in what git doesn't keep (as chosen for that project) each time it is used, never replacing what is there.
+    fingerprint: df89533e
+  RunDeps.bringInto:
+    description: Brings the chosen files and folders git doesn't keep into a copy, never failing the run if that can't be done.
+    fingerprint: 7c04b473
   RunDeps.prune:
     description: Removes copies of another project nothing used for a few days, never one a command still runs with.
     fingerprint: f2be84f2

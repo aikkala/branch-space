@@ -1,5 +1,5 @@
 description: >
-  The line on a command's card, a Console run, a task and the branch panel saying which branch of each other project installed in this project's environment it uses (or that project's own folder as it is), with a picker to change it for one command or task, or for every command on the branch.
+  The line on a command's card, a Console run, a task and the branch panel saying which branch of each other project installed in this project's environment it uses (or that project's own folder as it is), with a picker to change it for one command or task, or for every command on the branch. Also the small coloured tags naming each other project a run used and which branch.
 symbols:
   RunDepsLine:
     description: One line for each such project - which version it uses, where that choice came from, and any warning - with "Change" before it runs.
@@ -16,3 +16,6 @@ symbols:
   BranchRunDeps:
     description: In the branch panel, which branch of each such project every command on that branch uses, changed for the whole branch from there.
     fingerprint: 443980ca
+  UsedTags:
+    description: The small tags "used bike-fit · feature/x" on a run's card and in its Console tab, in that project's colour (the same as its lines in the picture), or just a coloured dot for each on the Console tab's narrow button.
+    fingerprint: 7600fd4b

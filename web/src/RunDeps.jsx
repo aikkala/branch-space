@@ -1,6 +1,30 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
-import { depChosenWords, depOptions, depWhat, depsLead, withChoice, withoutChoice } from './runDeps.js';
+import { depChosenWords, depOptions, depWhat, depsLead, usedTags, withChoice, withoutChoice } from './runDeps.js';
+
+/** This project's linked projects ([{ path }], the state's `links`), so a run's tags get each project's own colour. */
+export const LinkedProjects = createContext([]);
+
+/**
+ * The small coloured tags naming each other project a run used and which branch: "used bike-fit · feature/x", in that
+ * project's colour (the same as its lines in the picture). `deps`: what the run recorded; `dots`: only a coloured dot
+ * for each, with the words on hover (for a Console tab's narrow button). Nothing when it ran with none.
+ */
+export function UsedTags({ deps, dots = false }) {
+  const links = useContext(LinkedProjects);
+  const tags = usedTags(deps, links);
+  if (!tags.length) return null;
+  return (
+    <span className={dots ? 'used-dots' : 'used-tags'}>
+      {tags.map((t) => (
+        <span key={t.path} className={dots ? 'used-dot' : 'used-tag'} title={t.title} role={dots ? 'img' : undefined} aria-label={dots ? t.label : undefined}
+              style={{ '--dep': `var(--c-dep-${t.colour})`, '--dep-text': `var(--c-dep-${t.colour}-text)` }}>
+          {dots ? null : t.label}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * The other projects a command (or a task's work) runs with: one line for each project installed in this project's

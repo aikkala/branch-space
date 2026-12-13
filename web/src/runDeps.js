@@ -1,6 +1,8 @@
 // Words for the other projects a command (or a task's work) runs with: which branch of each project installed in this
 // project's environment straight from its own folder (see server/runDeps.js). Pure functions, so they can be tested.
 
+import { depColour } from './linked.js';
+
 const short = (sha) => (sha ? String(sha).slice(0, 7) : '');
 
 /**
@@ -60,4 +62,28 @@ export function withoutChoice(choice, path) {
 export function taskDepWords(choice) {
   const parts = Object.entries(choice ?? {}).map(([p, use]) => `${String(p).split(/[\\/]/).filter(Boolean).at(-1) ?? p}: ${use || 'its own folder'}`);
   return parts.length ? `uses ${parts.join(', ')}` : '';
+}
+
+/**
+ * The small tags on a run's card and its Console tab naming each other project it ran with and which branch:
+ * "used bike-fit · feature/x" (its own folder as it was: the branch that folder had open, or its commit when it had
+ * none). `deps`: what the run recorded (see server/runDeps.js); `links`: this project's linked projects ([{ path }]),
+ * for each one's colour (`colour`: the N of the --c-dep-N variables, as its lines in the picture have; see depColour).
+ * `title`: the hover text, in full. [] when it ran with none.
+ */
+export function usedTags(deps, links = []) {
+  const list = (deps ?? []).filter((d) => d?.path);
+  const others = list.map((d) => d.path);
+  return list.map((d) => {
+    const which = d.use || d.on || short(d.sha);
+    const name = d.name || String(d.path).split(/[\\/]/).filter(Boolean).at(-1) || d.path;
+    return {
+      path: d.path,
+      name,
+      branch: d.use || d.on || null,
+      label: `used ${name}${which ? ` · ${which}` : ''}`,
+      title: `This ran with ${name}: ${depWhat({ ...d, name })}.`,
+      colour: depColour(d.path, links ?? [], others),
+    };
+  });
 }

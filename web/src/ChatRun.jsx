@@ -7,7 +7,7 @@ import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outpu
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { queueEmpty } from './runQueue.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
-import { RunDepsLine } from './RunDeps.jsx';
+import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
@@ -127,6 +127,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
   return (
     <div className={`msg run ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
+      {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
+      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {otherBranch && <span className="msg-run-branch small" title={`Claude asked to run this on the branch ${m.runOn}`}>{otherBranch}</span>}
@@ -320,6 +322,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
   return (
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
+      {!!m.jobId && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}

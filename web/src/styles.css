@@ -406,6 +406,21 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 }
 .hint-close:hover { color: var(--text); }
 
+/* "This project seems to use bike-fit … Link it?" (see LinkSuggestion in Linked.jsx): quiet, at the top of the picture. */
+.link-suggest {
+  position: absolute; top: var(--suggest-top, 62px); left: 50%; transform: translateX(-50%); z-index: 4;
+  width: max-content; max-width: calc(100% - 32px);
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 12px;
+  font-size: 13px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-left: 3px solid var(--c-dep-1);
+  padding: 7px 12px; border-radius: 10px; animation: slidein 0.2s;
+}
+.link-suggest-actions { display: inline-flex; gap: 6px; }
+.link-suggest-actions button { padding: 3px 10px; }
+.link-suggest .problem { flex-basis: 100%; text-align: center; margin: 0; }
+/* (Where the top bar takes two rows, it sits above the task list's buttons instead.) */
+@media (max-width: 760px) { .link-suggest { top: auto; bottom: 72px; } }
+
 .line path { fill: none; stroke-linecap: var(--line-cap); stroke-linejoin: round; transition: stroke 0.25s, opacity 0.25s; }
 .line .hit { stroke: transparent; stroke-width: 22; cursor: pointer; }
 /* The theme (themes.js) shapes the lines through the --line-* variables, so each Settings preview can show its own. */
@@ -3384,6 +3399,52 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-buttons { flex: none; display: flex; gap: 4px; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
+/* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
+   had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
+:root {
+  --c-runs-badge: #7dd3fc; /* the badge's fill (and its outline when hollow) */
+  --c-runs-badge-ink: #0b1020; /* the count on a solid badge */
+  --c-runs-badge-running: #fcd34d; /* …while one of its commands still runs */
+  --c-runs-ok: #86efac; /* in the menu: a command that finished OK */
+  --c-runs-failed: #f87171; /* …one that failed */
+  --c-runs-running: #fcd34d; /* …one still running */
+  --c-runs-dirty: #fbbf24; /* …"plus changes not saved yet" */
+  --c-runs-remove: var(--c-danger); /* …"Remove…" */
+  --c-runs-remove-bg: var(--c-danger-bg);
+  --c-runs-remove-ink: #fff; /* …its words while pointed at */
+}
+.runs-badge { cursor: pointer; }
+.runs-badge .runs-hit { fill: transparent; display: none; }
+.runs-badge .pill { fill: var(--c-runs-badge); stroke: var(--c-runs-badge); stroke-width: 1.2; opacity: 0.85; }
+.runs-badge .count { font-size: 9.5px; font-weight: 600; fill: var(--c-runs-badge-ink); pointer-events: none; }
+.runs-badge.running .pill { fill: var(--c-runs-badge-running); stroke: var(--c-runs-badge-running); }
+.runs-badge.dirty .pill { fill: var(--bg); fill-opacity: 0.85; }
+.runs-badge.dirty .count { fill: var(--c-runs-badge); }
+.runs-badge.dirty.running .count { fill: var(--c-runs-badge-running); }
+.runs-badge:hover .pill, .runs-badge.open .pill { opacity: 1; stroke: var(--text); }
+.run-line { cursor: default; pointer-events: none; }
+.run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
+.runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
+.runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
+.runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }
+.runs-menu .runs-name { font-size: 13.5px; color: var(--text); overflow-wrap: anywhere; }
+.runs-menu .runs-command { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.runs-menu .runs-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.runs-menu .tone-ok .runs-state { color: var(--c-runs-ok); }
+.runs-menu .tone-failed .runs-state { color: var(--c-runs-failed); }
+.runs-menu .tone-running .runs-state { color: var(--c-runs-running); }
+.runs-menu .runs-dirty { font-size: 11.5px; color: var(--c-runs-dirty); margin-top: 2px; }
+.runs-menu .runs-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.runs-menu .runs-action { font-size: 12px; padding: 3px 9px; border-radius: 7px; }
+.runs-menu .runs-action.danger { border-color: var(--c-runs-remove); color: var(--c-runs-remove); background: var(--c-runs-remove-bg); }
+.runs-menu .runs-action.danger:hover:not(:disabled) { background: var(--c-runs-remove); color: var(--c-runs-remove-ink); }
+.runs-menu .runs-none { margin: 4px 0 0; }
+@media (pointer: coarse) {
+  .runs-badge .runs-hit { display: inline; }
+  .runs-menu .runs-action { font-size: 14px; padding: 6px 12px; }
+}
+
 /* Found with the phone tour (scripts/phone-tour.mjs), phone only: */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   /* The top bar's chat and Console buttons: how they stand goes on a small second line instead of being cut off
@@ -3421,3 +3482,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 /* The link to Branch Space's GitHub page in "Report an issue" (the browser's dark blue was unreadable). */
 .report a:not([class]) { color: var(--c-link); }
+
+/* "used bike-fit · feature/x" on a run's card and its Console tab, in that project's own colour (see UsedTags in RunDeps.jsx). */
+.used-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.used-tag {
+  display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  color: var(--dep-text, var(--c-link-text)); border: 1px solid var(--dep, var(--c-link-line));
+}
+.msg.run > .used-tags { align-self: flex-start; }
+.used-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
+.used-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dep, var(--c-link-line)); }
