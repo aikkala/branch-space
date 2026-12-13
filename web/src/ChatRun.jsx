@@ -136,7 +136,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
       {switched && <span className="muted small">{switched}</span>}
       {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
       {/* Which branch of each other project installed in the environment it runs against: changeable before it runs. */}
-      {!m.checking && (
+      {/* (Only while it waits to run, or once it ran: one skipped or that failed to start ran with nothing.) */}
+      {!m.checking && (['asking', 'approved', 'queued'].includes(m.status) || !!m.jobId) && (
         <RunDepsLine deps={m.deps ?? job?.deps} ran={!['asking', 'approved', 'queued'].includes(m.status)} branch={on} disabled={!!busy}
                      onChoose={asking ? (path, use, remember) => onRun?.('deps', { id: m.id, path, use, remember }) : null} />
       )}
@@ -328,7 +329,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       {codeWarning(m) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{codeWarning(m)}</span>
       )}
-      <RunDepsLine deps={m.deps ?? job?.deps} ran />
+      {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>

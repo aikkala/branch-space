@@ -23,7 +23,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "85b1dc69"
+    fingerprint: "bddf6533"
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -86,8 +86,8 @@ symbols:
     fingerprint: 452c0080
   Tasks.add:
     description: >
-      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: b96b0a7d
+      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). It can keep a choice of other projects' branches for its commands for this task only (see server/runDeps.js). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: 9bf6b206
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
@@ -139,7 +139,7 @@ symbols:
   Tasks.start:
     description: >
       Starts Claude on a waiting task. A task stopped by the usage limit carries on on its own branch; if Claude already works there it is simply taken as being built there, never copied to a new branch; only when that work can't be continued at all does it start a new branch from it. The job is given the GitHub issues the task is linked to.
-    fingerprint: 72b58462
+    fingerprint: 473145ac
   canSendTask:
     description: >
       Whether a task can be sent to another open project (added here by mistake): only before Claude has started on it, or after Claude skipped it, since then nothing was changed here.
