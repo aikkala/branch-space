@@ -1,0 +1,63 @@
+done:
+  - A move of the project folder refused for unsaved edits is reported in a way the page recognises (an error code plus the changed tracked files with path and kind); untracked files are ignored and never touched
+  - Instead of an error toast, a window lists the changed files; clicking one shows its red/green changes since the last commit
+  - "Discard changes and move" asks first, throws away the tracked edits only, then moves like a normal move (with Undo)
+  - "Keep them on a new branch and move" commits the edits on a new saved/<date> branch (made unique, also on no branch) at the old point, then moves; the toast says where they went and the branch shows in the picture
+  - If anything fails partway, it stops, says so plainly, and nothing is thrown away
+  - A chat command refused for unsaved edits gets a button on its card that opens the same window, and then runs
+  - Server tests, the phone tour screens, and the .branch-space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server lists the changed tracked files and refuses a move with a recognisable code, the files (path and kind) and a fingerprint of the list
+    done: [1]
+    files: [server/repo.js, server/project.js, server/git.js, web/src/api.js]
+    evidence:
+      - { kind: test, what: Listing changed files and the refusal's details, test: server/repo.test.js, result: "a move refused for unsaved edits lists the changed tracked files (path and kind), not untracked ones" passes }
+  - claim: "Discard changes and move" throws away only the tracked edits (untracked files and newly added ones stay as files) and then moves
+    done: [3]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Discard and move, test: server/repo.test.js, result: passes; untracked notes.txt and the renamed file's new name are still there }
+  - claim: "Keep them on a new branch and move" commits the edits on saved/<date> (then -2, -3…) at the folder's old point, also on no branch, without moving the original branch, then moves
+    done: [4]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Keep on a new branch, unique name, no branch, test: server/repo.test.js, result: "both keep tests pass (saved/<date>, then saved/<date>-2; parent is the old point; works detached)" }
+  - claim: When saving fails, the list changed since the window opened, or a new file is in the way, nothing is thrown away or moved and the reason is said plainly
+    done: [5]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Failures keep the edits, test: server/repo.test.js, result: "nothing is thrown away when keeping the edits fails, or the list changed, or the move is impossible passes" }
+  - claim: The page opens a "Your project folder has unsaved changes" window instead of an error when the pin move is refused; clicking a file shows its changes compared with the last commit; after either button the move behaves as usual with Undo, and the toast says where kept edits went
+    done: [2, 3, 4]
+    files: [web/src/UnsavedChanges.jsx, web/src/unsavedChanges.js, web/src/App.jsx, web/src/DiffDialog.jsx, web/src/styles.css, server/codemap.js]
+    evidence:
+      - { kind: test, what: Comparing the last commit with the folder, test: server/repo.test.js, result: "the changes window can compare the last commit with a file as it is in the folder now passes" }
+      - { kind: test, what: Plain words of the window, test: server/unsavedChanges.test.js, result: passes; no git words }
+      - { kind: picture, what: The window on a phone, file: phone-tour/unsaved-changes-390x844.png }
+      - { kind: picture, what: The "gone for good" question, file: phone-tour/unsaved-changes-discard-360x740.png }
+      - { kind: picture, what: A file's changes since the last saved version, file: phone-tour/unsaved-changes-diff-390x844.png }
+      - { kind: picture, what: The window on a desktop, file: phone-tour/unsaved-changes-1400x1000.png }
+  - claim: A chat command refused for unsaved edits carries the files; its card offers "Sort out the unsaved changes…", which opens the same window, and keeping or discarding there switches the folder and runs the command
+    done: [6]
+    files: [server/chat.js, server/project.js, web/src/ChatRun.jsx, web/src/chatRun.js]
+    evidence:
+      - { kind: test, what: Chat command keep and discard, test: server/chatFolderBranch.test.js, result: both new tests pass; the command runs on main afterwards and the card notes the saved branch }
+      - { kind: text, what: Card button not screenshotted, text: "The card's button was checked by the tests and the build only; the phone tour has no sample chat whose folder is on another branch." }
+  - claim: The phone tour has the new window's screens (it gives the demo folder two unsaved edits and drags the pin), and they fit on phones with nothing off-screen or scrolling sideways
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour of the new screens, command: "npm run phone-tour -- --out /tmp/unsaved-tour --only unsaved-changes", expect: "unsaved-changes 390x844: ok", result: all 9 screenshots ok at 390x844, 360x740 and 1400x1000 }
+      - { kind: file, what: Phone tour report, file: phone-tour/report.md }
+  - claim: Code Space descriptions cover the new and changed functions and the new files
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Only older, untouched descriptions are still flagged, command: "node bin/branch-space.js map status", result: none of the files changed here are listed }
+  - claim: The whole test suite, lint and build pass
+    done: [7]
+    files: [server/repo.test.js, server/chatFolderBranch.test.js, server/unsavedChanges.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", result: 1613 tests, 1613 pass }
+      - { kind: command, what: Lint, command: "npm run lint" }

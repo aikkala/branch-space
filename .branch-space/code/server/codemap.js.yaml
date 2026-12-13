@@ -8,8 +8,8 @@ symbols:
     description: Reads which lines of which files a change adds and takes out, including moved, new and removed files.
     fingerprint: c207cb8a
   fileDiff:
-    description: The changes to one file, or to one class or function in it, for the window that shows them.
-    fingerprint: e27f43f1
+    description: The changes to one file, or to one class or function in it, for the window that shows them; between two commits, or from a commit to the file as it is in the folder now (its unsaved edits).
+    fingerprint: "0654e090"
   resolveImport:
     description: Which project file an import points at, or nothing for a package from outside the project. Python imports are also looked for under src/, for packages kept in a src folder.
     fingerprint: 8663a3d4

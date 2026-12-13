@@ -2,7 +2,7 @@ import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Repo } from './repo.js';
+import { Repo, UNSAVED_CODE } from './repo.js';
 import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
@@ -390,7 +390,8 @@ export async function openProject(repoArg, opts = {}) {
   const wrap = (fn) => (req, res) =>
     fn(req, res).catch((err) => {
       log.error(err);
-      res.status(400).json({ error: err.message });
+      // A move refused for unsaved changes carries the changed files, so the page opens a window to resolve it.
+      res.status(400).json({ error: err.message, ...(err.unsaved ? { code: UNSAVED_CODE, unsaved: err.unsaved } : {}) });
     });
 
   router.get('/state', wrap(async (_req, res) => {
@@ -748,12 +749,14 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // The changes to one file (the diff window): `from`/`to` are the two commits compared (a comparison's mergeBase
-  // and head); with
-  // `symbol` (and `kind`) only the changes to that class or function.
+  // and head); with `folder=1` instead of `to`, commit `from` is compared with the file as it is in the project's own
+  // folder now (its unsaved edits); with `symbol` (and `kind`) only the changes to that class or function.
   router.get('/diff', wrap(async (req, res) => {
     const from = String(req.query.from ?? '');
-    const to = String(req.query.to ?? '');
-    if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
+    const folder = req.query.folder === '1';
+    if (folder && remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own");
+    const to = folder ? null : String(req.query.to ?? '');
+    if (!/^[0-9a-f]{40,64}$/i.test(from) || (!folder && !/^[0-9a-f]{40,64}$/i.test(to))) throw new Error('Those are not commits');
     const file = String(req.query.path ?? '');
     if (!file) throw new Error('Which file?');
     res.json(await fileDiff(repo, from, to, {
@@ -1203,7 +1206,10 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no folder to switch");
     try {
-      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+      // `unsaved` ({ how, stamp }): from the "unsaved changes" window, what to do with the folder's edits first.
+      const u = req.body.unsaved;
+      const unsaved = u ? { how: String(u.how ?? ''), stamp: u.stamp ? String(u.stamp) : null } : null;
+      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, unsaved }) });
     } finally {
       // (The "Your project folder" pin in the picture moves along.)
       broadcast({ type: 'graph' });
@@ -1887,19 +1893,29 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // ---- moving the "Your project folder" pin: open another commit in the project's own folder --------------------------
-  // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on).
+  // Body: { sha } (from dragging the pin onto a commit) or { branch } (Undo, back onto the branch it was on). Refused
+  // with code UNSAVED_CODE and the changed files when tracked files have unsaved edits; the "unsaved changes" window
+  // then sends the same body again with `unsaved`: { how: 'discard' | 'keep', stamp } (see Repo.moveHere).
   router.post('/move-here', wrap(async (req, res) => {
     if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so there is no pin to move");
     const defaultBranch = await repo.defaultBranch();
-    const result = await repo.moveHere({
-      sha: req.body.sha ? String(req.body.sha) : undefined,
-      branch: req.body.branch ? String(req.body.branch) : null,
-      detach: req.body.detach === true,
-      defaultBranch,
-    });
-    broadcast({ type: 'graph' });
+    const u = req.body.unsaved;
+    let result;
+    try {
+      result = await repo.moveHere({
+        sha: req.body.sha ? String(req.body.sha) : undefined,
+        branch: req.body.branch ? String(req.body.branch) : null,
+        detach: req.body.detach === true,
+        defaultBranch,
+        unsaved: u ? { how: String(u.how ?? ''), stamp: u.stamp ? String(u.stamp) : null } : null,
+      });
+    } finally {
+      // (Even a move that failed partway may have made the new branch keeping the edits: the picture shows it.)
+      broadcast({ type: 'graph' });
+    }
     res.json(result);
   }));
+
 
   router.post('/merge', wrap(async (req, res) => {
     const { source, target, unfinishedOk } = req.body;

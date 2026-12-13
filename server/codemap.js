@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -344,6 +345,18 @@ async function fileAt(repo, sha, file) {
   return code === 0 ? stdout : '';
 }
 
+/** A file's text as it is in the repository's folder now ('' when it isn't there or is too big to look at). */
+async function fileInFolder(repo, file) {
+  const full = path.resolve(repo.path, file);
+  if (!full.startsWith(path.resolve(repo.path) + path.sep)) return '';
+  try {
+    const st = await fs.promises.stat(full);
+    return st.isFile() && st.size <= MAX_FILE_BYTES ? await fs.promises.readFile(full, 'utf8') : '';
+  } catch {
+    return '';
+  }
+}
+
 // ---- the changes in one file (the diff window) ------------------------------------------------------------
 
 export const MAX_DIFF_LINES = 4000;
@@ -385,7 +398,7 @@ export function parseHunks(text) {
 }
 
 /**
- * The changes to one file from commit `from` to `to`, for showing them: { path, oldPath, binary, hunks, truncated,
+ * The changes to one file from commit `from` to `to` (or, with no `to`, to the file as it is in the folder now), for showing them: { path, oldPath, binary, hunks, truncated,
  * symbol }. With `symbol` (a class/function's qualified name, `kind` 'class' or anything else for a function),
  * only the hunks that change it are kept, and each line says whether it is part of it (`inside`); `symbol` in
  * the result is then { qualified, kind, found, newLines: [first, last] | null, oldLines: [first, last] | null }.
@@ -393,13 +406,14 @@ export function parseHunks(text) {
 export async function fileDiff(repo, from, to, { path: file, oldPath = null, symbol = null, kind = null, context = 4 } = {}) {
   if (!file) throw new Error('Which file?');
   const paths = oldPath && oldPath !== file ? [oldPath, file] : [file];
-  const { stdout } = await repo.run(['diff', '--no-color', '--no-ext-diff', `-U${context}`, '--find-renames', from, to, '--', ...paths]);
+  // (No `to`: compared with the file as it is in the folder now.)
+  const { stdout } = await repo.run(['diff', '--no-color', '--no-ext-diff', `-U${context}`, '--find-renames', from, ...(to ? [to] : []), '--', ...paths]);
   let { binary, hunks } = parseHunks(stdout);
 
   let focus = null;
   if (symbol) {
     const language = languageOf(file);
-    const [newText, oldText] = await Promise.all([fileAt(repo, to, file), fileAt(repo, from, oldPath ?? file)]);
+    const [newText, oldText] = await Promise.all([to ? fileAt(repo, to, file) : fileInFolder(repo, file), fileAt(repo, from, oldPath ?? file)]);
     const group = (k) => (k === 'class' ? 'class' : 'fn');
     const find = (text) => findDefinitions(text, language).find((d) => d.qualified === symbol && group(d.kind) === group(kind));
     const nd = find(newText);

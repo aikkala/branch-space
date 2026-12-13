@@ -38,6 +38,9 @@ export async function api(url, body) {
   if (!res.ok) {
     const err = new Error(failedRequestMessage(res.status, res.statusText, data));
     err.notOpen = !!data.notOpen;
+    // (e.g. 'unsaved-changes', with `data.unsaved`: a move refused for the project folder's unsaved edits.)
+    err.code = data.code ?? null;
+    err.data = data;
     throw err;
   }
   return data;

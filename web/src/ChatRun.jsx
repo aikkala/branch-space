@@ -6,6 +6,8 @@ import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { queueEmpty } from './runQueue.js';
+import { UnsavedChanges } from './UnsavedChanges.jsx';
+import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 
@@ -38,6 +40,10 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
 export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onMove, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  // "Switch the folder" was refused for the project folder's unsaved edits: their details (see UnsavedChanges.jsx),
+  // and whether the window resolving them is open.
+  const [unsaved, setUnsaved] = useState(null);
+  const [unsavedOpen, setUnsavedOpen] = useState(false);
   const [folded, setFolded] = useState(true);
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -61,13 +67,28 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
   const act = async (action, body = {}) => {
     setBusy(action + (body.always ? '-always' : '') + (body.queue ? '-queue' : ''));
     setError(null);
+    setUnsaved(null);
     try {
       await onRun?.(action, { id: m.id, ...body });
     } catch (err) {
       setError(err.message);
+      setUnsaved(unsavedOf(err));
     } finally {
       setBusy(null);
     }
+  };
+  // From the "unsaved changes" window: keep or throw away the edits, then switch the folder and run (errors stay in it).
+  const switchResolving = async (how, stamp) => {
+    try {
+      await onRun?.('switch', { id: m.id, inConsole, unsaved: { how, stamp } });
+    } catch (err) {
+      const info = unsavedOf(err);
+      if (info) setUnsaved(info);
+      throw err;
+    }
+    setUnsavedOpen(false);
+    setUnsaved(null);
+    setError(null);
   };
   const asking = m.status === 'asking' && !m.checking;
   // (The branch it runs on: this chat's, or the other one Claude named for it.)
@@ -217,6 +238,17 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
         </div>
       )}
       {error && <span className="error small">{error}</span>}
+      {unsaved && asking && (
+        <div className="msg-task-buttons">
+          <button className="msg-build primary" onClick={() => setUnsavedOpen(true)}
+                  title="See the changed files, and keep the edits on a new branch or throw them away, then switch the folder and run">
+            Sort out the unsaved changes…
+          </button>
+        </div>
+      )}
+      {unsaved && unsavedOpen && (
+        <UnsavedChanges info={unsaved} where={`to ${on}`} purpose="switch" onCancel={() => setUnsavedOpen(false)} onResolve={switchResolving} />
+      )}
       {big && createPortal(
         <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
           <h2>{stopping ? 'Stopping' : running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>

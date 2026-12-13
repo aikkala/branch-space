@@ -1,0 +1,15 @@
+description: >
+  The plain words of the "unsaved changes" window, and how the page recognises a move the server refused for unsaved edits.
+symbols:
+  unsavedOf:
+    description: The changed-files details of a refused move, from an error the server sent, or nothing for any other error.
+    fingerprint: a0e32bc1
+  unsavedWords:
+    description: The window's title, explanation and button labels, for moving the pin or for switching the folder and running a chat command.
+    fingerprint: bc980454
+  kindWords:
+    description: What happened to one changed file, in plain words (changed, deleted, renamed from…, new).
+    fingerprint: 7421749e
+  keptWords:
+    description: The sentence saying which new branch the edits were kept on, for the message after the move.
+    fingerprint: 1ad21d69
