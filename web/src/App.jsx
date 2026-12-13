@@ -40,7 +40,8 @@ import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { LinkedProjectsDialog, DepLineMenu, useShowDepLines } from './Linked.jsx';
+import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
+import { LinkedProjects } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
 import { queueLabel } from './runQueue.js';
 import { PrLineMenu } from './PrLineMenu.jsx';
@@ -66,6 +67,9 @@ import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from '.
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
+
+// (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
+const NO_LINKS = [];
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -1525,8 +1529,11 @@ export default function App() {
   );
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
+  // (A run's "used bike-fit · feature/x" tags take each linked project's colour from this list, see UsedTags.)
+  const linkedList = state.links ?? NO_LINKS;
   return (
     <WindowOrder.Provider value={windowStack}>
+    <LinkedProjects.Provider value={linkedList}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
@@ -1995,6 +2002,8 @@ export default function App() {
             })}
           </g>
         </svg>
+        {/* "This project seems to use bike-fit … Link it?" (see server/linkSuggest.js). */}
+        <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
@@ -2504,6 +2513,7 @@ export default function App() {
         ))}
       </div>
     </div>
+    </LinkedProjects.Provider>
     </WindowOrder.Provider>
   );
 }

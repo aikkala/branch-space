@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { HOLD_EVENT } from './TouchTips.jsx';
+import { UsedTags } from './RunDeps.jsx';
 import { dropBefore, edgeSpeed, movedOrder, openTabs, steppedOrder, tabBusy, tabRuns, tabTitle } from './consoleTabs.js';
 
 // The row of the Console's open tabs (see Console.jsx). A click shows a tab. The person can put the tabs in another
@@ -180,7 +181,8 @@ export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick,
         {tabs.map((t, i) => {
           const busy = tabBusy(t, jobs);
           const command = tabRuns(t, jobs).at(-1)?.command ?? '';
-          const queued = tabRuns(t, jobs).at(-1)?.status === 'queued';
+          const latest = tabRuns(t, jobs).at(-1);
+          const queued = latest?.status === 'queued';
           const on = t.id === active;
           const also = t.id === other;
           const mark = !lands ? '' : drag.before === t.id ? ' drop-before' : drag.before == null && i === tabs.length - 1 ? ' drop-after' : '';
@@ -193,6 +195,8 @@ export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick,
                     onClick={(e) => !(dragged.current && e.detail) && onPick(t.id)}
                     title={`${command}${queued ? '\n(waiting in the queue)' : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
               <span className="term-tab-name">{tabTitle(t, jobs)}</span>
+              {/* A coloured dot for each other project its latest run used ("used bike-fit · feature/x" on hover). */}
+              {!queued && <UsedTags deps={latest?.deps} dots />}
               {busy && !queued && <span className="spinner" aria-label="running" />}
               {queued && <span className="term-tab-queued">waiting</span>}
             </button>

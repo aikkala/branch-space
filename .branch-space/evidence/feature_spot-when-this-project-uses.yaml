@@ -1,0 +1,57 @@
+done:
+  - When another project on the start screen's list is installed into this project straight from its folder (editable Python install, "file:" dependency, npm link, path dependency) and isn't in "Projects this one uses" yet, the page shows a quiet suggestion saying so in plain words, with "Link it" and "Not now"
+  - Pressing Link it adds that project to "Projects this one uses"; nothing is linked without the button
+  - Pressing Not now is remembered for that project (kept in its data folder), so the suggestion doesn't come back
+  - Nothing is guessed from a branch's code changes; only what is actually installed is looked at
+  - A command that ran with another project's copy shows a small tag "used <project> · <branch>" on its chat card and in its Console tab, in that project's colour (the --c-dep-N variables)
+  - Tests cover the suggestion logic; Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space finds other projects on the start screen's list that are installed into this project from their folder (in the project's folder and its own environments, never the shared one Branch Space was started in) and suggests each one not linked or turned down yet, with the reason in plain words
+    done: [1, 4]
+    files: [server/linkSuggest.js]
+    evidence:
+      - { kind: test, what: "Plain reasons, which projects are suggested and which never are, editable installs, file: dependencies, a conda environment elsewhere", test: server/linkSuggest.test.js }
+      - kind: text
+        what: Asking a test copy (demo projects mujoco-cyclist, bike-fit, sam-video in a temporary folder) for its suggestions
+        text: |
+          {"suggestions":[{"name":"sam-video","kind":"node-file","why":"package.json installs it from its folder", ...,
+            "text":"This project seems to use sam-video (package.json installs it from its folder). Link it?"},
+           {"name":"bike-fit","kind":"python-editable","why":"it's installed here from its folder", ...,
+            "text":"This project seems to use bike-fit (it's installed here from its folder). Link it?"}]}
+        result: Both found, each with the right reason
+  - claim: The page asks for suggestions and shows them one at a time as a quiet card under the top bar (above the task buttons on a phone); "Link it" adds the project, "Not now" is remembered for this project and the card moves on
+    done: [1, 2, 3]
+    files: [server/project.js, web/src/Linked.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "The page's requests - asking links nothing, Link it adds only that project, Not now sticks and links nothing, a turned-down one stays away after unlinking others", test: server/linkSuggest.test.js }
+      - { kind: picture, what: The suggestion on a wide screen, file: link-suggestion.png }
+      - { kind: picture, what: The suggestion where the top bar takes two rows, file: link-suggestion-tablet.png }
+      - { kind: picture, what: The suggestion on a phone, above the task buttons, file: link-suggestion-phone.png }
+      - { kind: picture, what: After pressing Not now on sam-video the next suggestion (bike-fit) shows, file: after-not-now.png }
+      - kind: text
+        what: After pressing Link it on bike-fit in the test copy
+        text: |
+          /links -> {"links":["/tmp/bs-demo-FLxj/bike-fit"], ...}
+          /links/suggestions -> {"suggestions":[]}
+          link-suggestions.json -> {"dismissed":["/tmp/bs-demo-FLxj/sam-video"]}
+        result: bike-fit was linked, sam-video's "Not now" was saved, nothing left to suggest
+  - claim: A run that used other projects gets a small tag "used bike-fit · feature/x" for each, in that project's colour, on its chat card (also a command set up to run later), in its Console tab's view, and as a coloured dot on the Console tab's button
+    done: [5]
+    files: [web/src/runDeps.js, web/src/RunDeps.jsx, web/src/ChatRun.jsx, web/src/Console.jsx, web/src/ConsoleTabRow.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "The tag words, branch, hover text and colour order for chosen branches, own folders and unknown names", test: server/runDepsWords.test.js }
+      - { kind: picture, what: "A Console run with the tags used bike-fit · feature/saddle-height and used sam-video · main in their colours, and the coloured dots on the tab", file: console-used-tags.png }
+      - { kind: picture, what: The same tags on a chat card (seeded in the test copy), file: chat-card-used-tags.png }
+  - claim: The Code Space descriptions cover the new suggestion and tags
+    done: [6]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: No description of the changed code is flagged as out of date, command: "node bin/branch-space.js map status", result: "Only descriptions of code this work did not touch are listed" }
+  - claim: All the project's checks pass
+    done: [6]
+    files: [server/linkSuggest.test.js, server/runDepsWords.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1651 tests, 1651 pass, 0 fail" }
+      - { kind: command, what: Rules of hooks, command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }

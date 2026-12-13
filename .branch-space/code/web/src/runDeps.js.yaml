@@ -1,5 +1,5 @@
 description: >
-  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is), the picker's choices, and keeping a choice for one command or task.
+  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is), the picker's choices, keeping a choice for one command or task, and the tags naming which other project and branch a run used.
 symbols:
   depWhat:
     description: Which version of the other project is used, in plain words.
@@ -22,3 +22,6 @@ symbols:
   taskDepWords:
     description: A task's own choice, short, for its row in the task list.
     fingerprint: 4fb3b95f
+  usedTags:
+    description: The tags for a run that used other projects - "used bike-fit · feature/x" (or the branch its own folder had open), the full words on hover, and each project's colour.
+    fingerprint: 28c63cc8

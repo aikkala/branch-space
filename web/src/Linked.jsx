@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, projectPage, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { depChoices, branchPage, loadShowDepLines, saveShowDepLines, SHOW_DEP_LINES_EVENT } from './linked.js';
@@ -85,6 +85,76 @@ export function LinkedProjectsDialog({ project, onClose, onSaved }) {
         <button className="primary" onClick={save} disabled={busy || !options}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "This project seems to use bike-fit (it's installed here from its folder). Link it?": a quiet card at the top of
+ * the picture, for another project on the start screen's list that is installed here straight from its folder but
+ * isn't one of "Projects this one uses" yet (see server/linkSuggest.js). "Link it" adds it; "Not now" means it isn't
+ * suggested here again. One at a time; nothing is linked without the button. `linkedKey`: changes when the linked
+ * projects change (the list is asked for again then); `onLinked()`: after one was added.
+ */
+export function LinkSuggestion({ project, linkedKey, onLinked }) {
+  const [list, setList] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    api('/api/links/suggestions')
+      .then((res) => live && setList(res.suggestions ?? []))
+      .catch(() => {}); // only a suggestion: nothing to show when it can't be worked out
+    return () => { live = false; };
+  }, [linkedKey]);
+
+  const s = list[0];
+  // Just under the top bar, however many rows it takes at this width.
+  const ref = useRef(null);
+  const [top, setTop] = useState(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const bar = el?.closest('.app')?.querySelector('.topbar');
+    if (!el || !bar) return undefined;
+    const place = () => {
+      const stage = el.offsetParent?.getBoundingClientRect().top ?? 0;
+      setTop(Math.max(8, Math.round(bar.getBoundingClientRect().bottom - stage + 8)));
+    };
+    place();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    ro?.observe(bar);
+    window.addEventListener('resize', place);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', place); };
+  }, [s?.path]);
+  if (!s) return null;
+  const answer = async (how) => {
+    setBusy(how);
+    setError(null);
+    try {
+      const res = await api(`/api/links/suggestions/${how}`, { path: s.path });
+      setList(res.suggestions ?? []);
+      if (how === 'accept') onLinked?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div ref={ref} className="link-suggest" role="status" style={top != null ? { '--suggest-top': `${top}px` } : undefined}>
+      <span className="link-suggest-text" title={s.where ? `Found in ${s.where}` : undefined}>{s.text}</span>
+      <span className="link-suggest-actions">
+        <button type="button" className="primary small" disabled={!!busy} onClick={() => answer('accept')}
+                title={`Add ${s.name} to the projects ${project} uses. Tasks then ask which branch of it to work with.`}>
+          {busy === 'accept' ? 'Linking…' : 'Link it'}
+        </button>
+        <button type="button" className="small" disabled={!!busy} onClick={() => answer('dismiss')}
+                title={`Don't suggest ${s.name} for ${project} again. You can still link it from the project menu.`}>
+          Not now
+        </button>
+      </span>
+      {error && <span className="problem small">{error}</span>}
+    </div>
   );
 }
 

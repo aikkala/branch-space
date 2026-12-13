@@ -100,8 +100,11 @@ subsystems:
       later) and Claude's work use: that project's own folder as it is, or a branch of it run from a copy kept for
       running only, so its folder is never switched. Every card shows the choice before running and can change it for
       that command or the whole branch, warns when that folder moved to another branch since the last run, and records
-      the branch and commit each run used.
-    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/runDeps.js, web/src/runDeps.js, web/src/RunDeps.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
+      the branch and commit each run used, with a small tag in that project's colour on the run's card and Console tab
+      ("used bike-fit · feature/x"). When another project on the start screen's list is installed here straight from
+      its folder but isn't linked yet, a quiet suggestion at the top of the picture offers to link it ("Not now" is
+      remembered for the project); nothing is linked without asking.
+    files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/runDeps.js, web/src/runDeps.js, web/src/RunDeps.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
       web/src/environment.js, web/src/Environment.jsx]
   - id: codespace
     name: Code Space

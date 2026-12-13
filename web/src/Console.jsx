@@ -11,7 +11,7 @@ import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
-import { ChooseRunDeps, RunDepsLine } from './RunDeps.jsx';
+import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -319,6 +319,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           <span className="console-version small" title={versionTitle(run, branches)}>
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches) || 'an unknown version'}</b></>} · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
           </span>
+          {!queued && <UsedTags deps={run.deps} />}
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
           <RunDepsLine deps={run.deps} ran={!queued} />
