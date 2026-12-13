@@ -79,9 +79,11 @@ test('the phone sweep\'s styles are phone-only, apart from touch tap areas and o
   const block = css.slice(at);
   // The same rule as the rest of the phone layout (touch.js's PHONE_QUERY).
   assert.ok(block.includes(`@media ${PHONE_QUERY.replace(/\s+/g, ' ')}`) || block.includes(`@media ${PHONE_QUERY}`));
-  for (const fix of ['.console-win-head { flex-wrap: wrap', '.md .md-table td', '.task-move button, .task-edit { min-width: 40px', '.queue-row { flex-wrap: wrap', '.restart-row { flex-direction: column', '.tb-sub']) {
+  for (const fix of ['.console-win-head { flex-wrap: wrap', '.task-move button, .task-edit { min-width: 40px', '.queue-row { flex-wrap: wrap', '.restart-row { flex-direction: column', '.tb-sub']) {
     assert.ok(block.includes(fix), `has ${fix}`);
   }
+  // Wide chat tables keep words whole on every screen (this rule moved out of the phone-only block on purpose).
+  assert.match(css.slice(0, at), /\.md \.md-table td, \.md \.md-table th \{ word-break: normal;/);
   // The link-looking buttons take taps around their words on touch screens only, and no colour is written inline.
   assert.match(block, /@media \(pointer: coarse\) \{\s*button\.link \{ position: relative; \}\s*button\.link::after \{ content: ''; position: absolute; inset: -12px -4px; \}/);
   assert.match(block, /\.report a:not\(\[class\]\) \{ color: var\(--c-link\); \}/);
