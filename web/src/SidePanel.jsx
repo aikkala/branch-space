@@ -11,6 +11,7 @@ import { firstLinePlain } from './markdown.js';
 import { AttachedFiles } from './Attachments.jsx';
 import { questionPictureFiles } from './chatQuestion.js';
 import { depText, depColour } from './linked.js';
+import { BranchRunDeps, RunDepsLine } from './RunDeps.jsx';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
@@ -284,6 +285,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           )}
           {job.status === 'running' && <PlanProgress job={job} />}
           {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
+          {/* Which branch of each other project installed in the environment Claude's commands used (see server/runDeps.js). */}
+          <RunDepsLine deps={job.runDeps} what="task" ran={job.status !== 'running'} />
+          {job.runDepWarning && <p className="msg-run-warning small">{job.runDepWarning}</p>}
           {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
           {newPackages(job.summary) && (
             <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
@@ -354,6 +358,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           })}
         </section>
       )}
+
+      {/* For every command on this branch: which branch of each other project installed in the environment it uses. */}
+      {local && <BranchRunDeps branch={branch} />}
 
       {!isDefault && <ReviewButton branch={branch} details={details} onReviewBranch={onReviewBranch} />}
 

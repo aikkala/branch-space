@@ -1253,6 +1253,17 @@ button.link:hover { background: none; }
 /* the project folder is on another branch than the chat (see folderWarning in chatRun.js) */
 .msg-run-warning { display: block; padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
 .msg-run-warning.after { opacity: 0.85; }
+/* which branch of each other project installed in the environment a command or task uses (RunDeps.jsx) */
+.run-deps { display: flex; flex-direction: column; gap: 4px; padding: 4px 10px; border-left: 3px solid var(--c-chat-run-accent); border-radius: 0 6px 6px 0; background: var(--c-chat-code); }
+.run-deps.after { opacity: 0.85; }
+.run-dep { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.run-dep-what { overflow-wrap: anywhere; }
+.run-dep .msg-run-warning { flex-basis: 100%; }
+.run-dep-choose { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
+.run-dep-choose select { max-width: 100%; }
+.run-dep-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.side-run-deps { margin: 14px 0; }
+.side-run-deps h3 { margin-bottom: 6px; }
 /* a command Claude asked to run on another branch than the chat's (see otherBranchWords in chatRun.js) */
 .msg-run-branch { display: block; padding: 4px 10px; border-left: 3px solid var(--c-chat-run-accent); border-radius: 0 6px 6px 0; background: var(--c-chat-code); }
 .msg-run-state .spinner { margin: 0; }

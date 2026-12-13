@@ -8,6 +8,7 @@ import { canEditTask, canPlanOneTask, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
 import { taskIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
+import { taskDepWords } from './runDeps.js';
 
 const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
 
@@ -174,6 +175,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                     : <> · from {t.base}</>
                 : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
               {modelTag(t)}
+              {taskDepWords(t.runDepChoice) && <> · <span className="task-run-deps" title="Which version of another project Claude's commands use for this task only">{taskDepWords(t.runDepChoice)}</span></>}
               {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
               {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
                 <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>

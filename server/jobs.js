@@ -7,7 +7,8 @@ import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
 import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
-import { openCopies, reopenCopies, closeCopies, copiesPrompt, copiesEnv, dropUnused, withLinks, namesOwnFolder } from './deps.js';
+import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder } from './deps.js';
+import { runDepsPrompt } from './runDeps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -276,6 +277,8 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   const code = importNote(imports, { who: 'your commands here' });
   if (code) lines.push(`- ${code}`);
   lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
+  // Other projects installed in this project's environment, on the branches chosen for this branch (see runDeps.js).
+  lines.push(...runDepsPrompt(job.runDeps, job.runDepWarning));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -527,7 +530,7 @@ export class Jobs extends EventEmitter {
    * Create `branch` from `base` and let Claude work on it.
    * kind 'task': plain task. kind 'resolve': start a merge of `mergeSource` first and resolve conflicts.
    */
-  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], focus, digest, attachments, otherProjects, model, issues }) {
+  async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], runDepChoice = null, focus, digest, attachments, otherProjects, model, issues }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
     if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
@@ -549,7 +552,9 @@ export class Jobs extends EventEmitter {
       await prepareMergeNotes(repo, worktree, baseSha, mergeSource);
     }
     await this.bringAlongInto(worktree);
-    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, focus, digest, attachments, otherProjects, model, issues });
+    // The new branch's commands use the same branches of other projects as the one it starts from (see runDeps.js).
+    this.runDeps?.inherit(base, branch);
+    return this.launch({ branch, base, baseSha, startSha: baseSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, deps, runDepChoice, focus, digest, attachments, otherProjects, model, issues });
   }
 
   /**
@@ -682,7 +687,7 @@ export class Jobs extends EventEmitter {
    * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
    * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
    */
-  async workOn({ branch, prompt, mainBranch, deps: choices, focus, digest, model } = {}) {
+  async workOn({ branch, prompt, mainBranch, deps: choices, runDepChoice, focus, digest, model } = {}) {
     const repo = this.repo;
     if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -717,7 +722,7 @@ export class Jobs extends EventEmitter {
     await this.bringAlongInto(worktree);
     return this.launch({
       branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', prompt: prompt.trim(), worktree, deps, focus, digest,
-      followUp: true, earlier, model,
+      followUp: true, earlier, model, runDepChoice,
     });
   }
 
@@ -794,8 +799,10 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice }) {
     const env = this.envOf(this.repo?.path);
+    // (Work carrying on on the branch keeps the choice made for its task only, see runDeps.js.)
+    if (runDepChoice === undefined) runDepChoice = this.jobs.get(branch)?.runDepChoice ?? null;
     const job = {
       id: `${Date.now().toString(36)}`,
       branch,
@@ -861,6 +868,13 @@ export class Jobs extends EventEmitter {
       deps: deps?.length
         ? withLinks(deps.map((d) => ({ ...d, env: this.envOf(d.path) ?? undefined })), { work: worktree, own: this.repo?.path ?? null, envs: envFolders(env, this.repo?.path) })
         : undefined,
+      // Which branch of each other project installed in this project's environment Claude's commands use (see
+      // runDeps.js): the choice for this task only ({ [path]: branch | null }), and, once ready, what they run with
+      // (`runDeps`, as a command's card records it), the copies to put on PYTHONPATH, and a warning if any.
+      runDepChoice: runDepChoice && Object.keys(runDepChoice).length ? runDepChoice : undefined,
+      runDeps: undefined,
+      runDepRoots: undefined,
+      runDepWarning: undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -874,8 +888,62 @@ export class Jobs extends EventEmitter {
     if (log && fs.existsSync(log)) stepsFromLog(log, { into: steps });
     this.consoles.set(branch, { jobId: job.id, steps, tail: null, live: null });
     this.emit('console', { branch, jobId: job.id, reset: true });
-    this.spawnClaude(job);
+    this.startClaude(job);
     return job;
+  }
+
+  /**
+   * Start Claude for a new `job`, with the other projects installed in this project's environment on the branches
+   * chosen for its branch or task (see runDeps.js): copies of chosen branches are got ready first, so its commands
+   * (and its tests) run against them; with none chosen, Claude starts at once, and what it runs with is noted after.
+   * A chosen branch that can't be got ready doesn't stop the work: the branch's panel and Claude are told plainly.
+   */
+  startClaude(job) {
+    const rd = this.runDeps;
+    if (!rd) return this.spawnClaude(job);
+    // (Projects the task has a copy of its own of come first already, see deps.js.)
+    const skip = (job.deps ?? []).map((d) => d.path);
+    let planned = [];
+    try {
+      planned = rd.plan(job.branch, job.runDepChoice ?? null, { skip });
+    } catch {
+      /* none */
+    }
+    if (!planned.length) return this.spawnClaude(job);
+    const ready = (p) => {
+      job.runDeps = p.used.length ? p.used : undefined;
+      job.runDepRoots = p.roots?.length ? p.roots : undefined;
+      job.runDepWarning = p.warning ?? undefined;
+      rd.noteRan(job.branch, p.used);
+    };
+    if (!planned.some((d) => d.use)) {
+      job.runDeps = planned;
+      this.spawnClaude(job);
+      rd.prepare(job.branch, job.runDepChoice ?? null, { skip })
+        .then((p) => {
+          ready(p);
+          this.save();
+          this.emit('job', job);
+        })
+        .catch(() => null);
+      return undefined;
+    }
+    this.update(job, { activity: 'Getting the other projects ready…' });
+    rd.prepare(job.branch, job.runDepChoice ?? null, { skip })
+      .then(ready, (err) => {
+        job.runDeps = planned;
+        job.runDepWarning = `${err.message} Claude's commands use the other projects' own folders as they are instead.`;
+      })
+      .then(() => {
+        this.save();
+        if (job.stopRequested) return this.finish(job, null, '');
+        return this.spawnClaude(job);
+      })
+      .catch((err) => {
+        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.save();
+      });
+    return undefined;
   }
 
   /**
@@ -1010,7 +1078,9 @@ export class Jobs extends EventEmitter {
    * ownImports.js) and the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH.
    */
   jobEnv(job, imports = null) {
-    const env = { ...envProcess(job.env), ...copiesEnv(job.deps) };
+    // (The task's own copies of other projects first, then the chosen branches of those installed in the environment.)
+    const extra = [...importRoots(job.deps), ...(job.runDepRoots ?? [])];
+    const env = { ...envProcess(job.env), ...(extra.length ? { PYTHONPATH: [...extra, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) } : {}) };
     imports ??= this.importsOf(job);
     if (imports?.roots?.length) Object.assign(env, importEnv(imports.roots, { PYTHONPATH: env.PYTHONPATH ?? process.env.PYTHONPATH }));
     try {

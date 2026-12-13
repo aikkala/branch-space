@@ -808,8 +808,8 @@ export default function App() {
     }
   };
 
-  const createBranch = async ({ from, name, prompt, deps, model }) => {
-    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes, model });
+  const createBranch = async ({ from, name, prompt, deps, model, runDeps }) => {
+    const { job } = await api('/api/branches', { from, name, prompt, idea: newBranch?.idea, deps, fixes: newBranch?.fixes, model, runDeps });
     setNewBranch(null);
     finishHint();
     setSelected(job.branch);
@@ -818,8 +818,8 @@ export default function App() {
   };
 
   // "Add more work to this branch": the new-branch window, but Claude adds the work to the branch itself.
-  const keepWorking = async ({ branch, prompt, deps, model }) => {
-    const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps, model });
+  const keepWorking = async ({ branch, prompt, deps, model, runDeps }) => {
+    const { job } = await api('/api/branches/work-on', { branch, prompt, idea: newBranch?.idea, deps, model, runDeps });
     setNewBranch(null);
     setSelected(job.branch);
     toast(`Claude is working on ${job.branch} again`, 'ok');
@@ -847,8 +847,8 @@ export default function App() {
   };
 
   // `buildNow`: also build it at once; `plan` with it: "Plan and build", Claude picks the model first.
-  const addTask = async ({ prompt, base, buildNow, plan, draft, deps, focus, useMap, attachments, model }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, focus, useMap, attachments, model, draft: draft || undefined }, { rethrow: true });
+  const addTask = async ({ prompt, base, buildNow, plan, draft, deps, runDeps, focus, useMap, attachments, model }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, runDeps, focus, useMap, attachments, model, draft: draft || undefined }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (draft) toast('Saved as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.', 'ok');

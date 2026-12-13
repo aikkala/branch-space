@@ -11,6 +11,7 @@ import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
+import { ChooseRunDeps, RunDepsLine } from './RunDeps.jsx';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -320,6 +321,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           </span>
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
+          <RunDepsLine deps={run.deps} ran={!queued} />
+          {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
         </div>
       )}
       {queued ? (
@@ -376,6 +379,8 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
 function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false }) {
   const [text, setText] = useState(command);
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
+  // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx).
+  const [depChoice, setDepChoice] = useState(null);
   const [sending, setSending] = useState(false);
   const box = useRef(null);
   useEffect(() => {
@@ -390,7 +395,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
     if (!text.trim() || !on || sending) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, ...(queue ? { queue: true } : {}) });
+      await onRun({ command: text, branch: on, ...(queue ? { queue: true } : {}), ...(depChoice ? { deps: depChoice } : {}) });
     } finally {
       setSending(false);
     }
@@ -423,6 +428,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
           {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
         </select>
       </label>
+      <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>

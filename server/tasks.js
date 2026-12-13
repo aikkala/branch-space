@@ -562,7 +562,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false }) {
+  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -578,6 +578,9 @@ export class Tasks extends EventEmitter {
       ...(issues.alsoIssues ? { alsoIssues: issues.alsoIssues } : {}),
       // Which branch of each project this one uses the task works against (see server/deps.js); none: their main lines.
       deps: Array.isArray(deps) && deps.length ? deps : null,
+      // Which branch of each other project installed in this project's environment Claude's commands use for this task
+      // only ({ [path]: branch | null }, see server/runDeps.js); none: what the branch it starts from has chosen.
+      runDepChoice: runDepChoice && Object.keys(runDepChoice).length ? runDepChoice : undefined,
       // Started from Code Space ("New task here"): the component it is about, { id, kind, name, path } (see cleanFocus).
       focus: focus ?? null,
       // true: the person unticked the Code Space summary, so Claude starts without the map digest.
@@ -1239,7 +1242,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}), ...(taskIssues(task).length ? { issues: taskIssues(task) } : {}) });
+      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.runDepChoice ? { runDepChoice: task.runDepChoice } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}), ...(taskIssues(task).length ? { issues: taskIssues(task) } : {}) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();

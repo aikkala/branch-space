@@ -11,6 +11,8 @@ import { askTopic } from './chatTopic.js';
 import { consoleFile, isOtherFile, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
 import { showInFolder } from './openFile.js';
 import { ChatJobs } from './chatJobs.js';
+import { RunDeps } from './runDeps.js';
+import { withoutInternalEnv } from './internalEnv.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
@@ -136,8 +138,26 @@ export async function openProject(repoArg, opts = {}) {
   const made = new Deliverables(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
   const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs, made });
   // One conversation per branch; the first message continues the Claude session that built the branch.
+  // Which branch of each other project this one's commands (and Claude's work) run against (see runDeps.js): the
+  // projects this one uses and the other open ones, when installed straight from their folder into this project's
+  // environment. (`links` is made further down; it is only asked for once things run.)
+  const runDeps = new RunDeps(dataDir, {
+    candidates: () => [
+      ...links.list().map((p) => ({ path: p, name: openProjectAt(p)?.name ?? path.basename(p), linked: true })),
+      ...otherProjects().map((p) => projectById(p.id)).filter((p) => p?.path).map((p) => ({ path: p.path, name: p.name })),
+    ].filter((c) => path.resolve(c.path) !== path.resolve(repo.path)),
+    projectEnv: () => jobs.envOf(repo.path),
+    base: () => withoutInternalEnv(),
+    // (Copies a command or Claude still runs with are never removed.)
+    inUse: () => [
+      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).map((d) => d.copy)),
+      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => (j.runDeps ?? []).map((d) => d.copy)),
+    ].filter(Boolean),
+  });
+  jobs.runDeps = runDeps;
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
+    runDeps,
     // The computer's memory, CPU and graphics card right now (one line for Claude with each message, see resources.js).
     resources,
     console: consoleTabs,
@@ -863,7 +883,7 @@ export async function openProject(repoArg, opts = {}) {
     const task = fixes ? `${prompt.trim()}\n\n${fixPromptNote(fixes, await currentDefault())}` : prompt.trim();
     // The model and reasoning level picked under "Model" (none: what Settings has for "Building branches").
     const model = cleanTaskModel(req.body.model) ?? undefined;
-    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, model, ...(await mapFor(from)) });
+    const job = await jobs.start({ branch: branchName.trim(), base: from, prompt: task, deps, runDepChoice: runDeps.clean(req.body.runDeps), model, ...(await mapFor(from)) });
     if (fixes) await markFixBranch(repo, job.branch, fixes);
     // Built from one of Claude's ideas: take it off that branch's list.
     if (idea?.branch && idea?.id) suggestions.remove(String(idea.branch), String(idea.id));
@@ -882,7 +902,7 @@ export async function openProject(repoArg, opts = {}) {
     // (No choices sent: the copies Claude had last time; "doesn't use" for every project: none.)
     const chosen = cleanChoices(req.body.deps, links.list());
     const deps = chosen ? await choicesFor(chosen, links.list()) : undefined;
-    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, model: cleanTaskModel(req.body.model) ?? undefined, ...(await mapFor(branch)) });
+    const job = await jobs.workOn({ branch, prompt, mainBranch, deps, ...(req.body.runDeps ? { runDepChoice: runDeps.clean(req.body.runDeps) } : {}), model: cleanTaskModel(req.body.model) ?? undefined, ...(await mapFor(branch)) });
     if (req.body.idea?.branch && req.body.idea?.id) suggestions.remove(String(req.body.idea.branch), String(req.body.idea.id));
     broadcast({ type: 'graph' });
     res.json({ job });
@@ -1232,6 +1252,13 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.unqueueRun(branch, String(req.body.id ?? '')) });
   }));
 
+  // The person picked which branch of another project the command runs against, for it only or (`remember`) for
+  // every command on its branch.
+  router.post('/chat/run/deps', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.chooseRunDep(branch, String(req.body.id ?? ''), { depPath: String(req.body.path ?? ''), use: req.body.use ? String(req.body.use) : null, remember: !!req.body.remember }) });
+  }));
+
   // The person changed the command before running it; it still waits for them.
   router.post('/chat/run/edit', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -1417,14 +1444,36 @@ export async function openProject(repoArg, opts = {}) {
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
   router.post('/console/jobs', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue }));
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
   }));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: !!req.body.queue }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
+  }));
+
+  // ---- which branch of each other project commands run against (see runDeps.js) ---------------------------------
+  // What a command on `branch` would run with now (`deps`: a choice for that command only), for the Console's form and
+  // the new-task form.
+  router.post('/run-deps/view', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [] });
+  }));
+  // The branches of one of those projects, for the picker.
+  router.get('/run-deps/branches', wrap(async (req, res) => res.json(await runDeps.branchesOf(String(req.query.path ?? '')))));
+  // The new choice for every command on `branch` (`use`: a branch of the project in `path`, or none: its own folder).
+  router.post('/run-deps/set', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const p = path.resolve(String(req.body.path ?? ''));
+    const use = req.body.use ? String(req.body.use) : null;
+    if (!branch || !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    if (!runDeps.clean({ [p]: use })) throw new Error('That project isn\'t one this project\'s commands can use');
+    if (use && !(await runDeps.tip(p, use))) throw new Error(`That project has no branch called '${use}'`);
+    runDeps.set(branch, p, use);
+    await chats.refreshDeps(branch);
+    res.json({ branch, deps: await runDeps.view(branch) });
   }));
   // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));
@@ -1541,14 +1590,14 @@ export async function openProject(repoArg, opts = {}) {
     const task = tasks.waitingOn(branch) ?? tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
     return task ? { model: task.model ?? null } : {};
   };
-  const startTaskJob = async ({ branch, base, prompt, deps, focus, useMap = true, attachments, model, issues }) => {
+  const startTaskJob = async ({ branch, base, prompt, deps, runDepChoice = null, focus, useMap = true, attachments, model, issues }) => {
     refuseWhileUpdating();
     if (!(await repo.branchExists(base))) throw new Error(`The branch '${base}' it starts from isn't there any more`);
     // The other projects' branches picked for the task (only for projects still linked); the rest are not used.
     const choices = await choicesFor(cleanChoices(deps ?? [], links.list()), links.list());
     // The person's other open projects: Claude may say the task is meant for one of them (see elsewhereRules).
     const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
-    const job = await jobs.start({ branch, base, prompt, deps: choices, attachments, otherProjects: others, model, issues, ...(await mapFor(base, { focus, useMap })) });
+    const job = await jobs.start({ branch, base, prompt, deps: choices, runDepChoice: runDeps.clean(runDepChoice), attachments, otherProjects: others, model, issues, ...(await mapFor(base, { focus, useMap })) });
     broadcast({ type: 'graph' });
     return job;
   };
@@ -1666,7 +1715,7 @@ export async function openProject(repoArg, opts = {}) {
     const base = String(req.body.base ?? '');
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
     const task = tasks.add({
-      prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()),
+      prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()), runDepChoice: runDeps.clean(req.body.runDeps),
       focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
       model: req.body.model, draft: req.body.draft === true,
     });

@@ -1,0 +1,432 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { git } from './git.js';
+import { editableRecords, personEnvs, ownImports } from './ownImports.js';
+import { prefixSitePackages } from './depLinks.js';
+
+/**
+ * Which branch of another project a command runs against ("dependencies" of a command).
+ *
+ * A Python project often has another project open in Branch Space installed into its environment "editable" (a
+ * library in a sibling folder, `pip install -e ../library`): every command then imports whatever branch the library's
+ * own folder has open. Here the person picks, for each branch of this project, which branch of each such project its
+ * commands use instead (`use`), or leaves it at "its own folder as it is" (the default, `use: null`).
+ *
+ * A chosen branch is never switched to in the other project's own folder: Branch Space keeps a copy of that branch's
+ * latest version for running only (a detached git worktree under this project's data folder, one per commit, so a
+ * long run never sees its code change underfoot), and puts its source folder on PYTHONPATH for that command only,
+ * after this project's own branch copy (see ownImports.js) and before anything else.
+ *
+ * What a command ran with is recorded on it (`used`, see prepare()): which branch and commit of each, or which branch
+ * the other project's own folder had open and whether it had unsaved changes, so runs can be compared and repeated.
+ * When a command is left at "its own folder as it is" and that folder has another branch open than the last time a
+ * command of this branch ran, the card warns before running (see view()).
+ *
+ * Saved in `<dataDir>/run-deps.json`: { branches: { [branch]: { [depPath]: depBranch } }, last: { [branch]: { [depPath]:
+ * { on, sha } } } }. A choice "for this command only" lives on the command (`override`: { [depPath]: depBranch | null }).
+ */
+
+/** How long a copy nothing used is kept before it is removed. */
+export const COPY_DAYS = 3;
+const COPY_MARK = '.branch-space-used';
+
+const real = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+const inside = (p, root) => p === root || p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+
+/**
+ * The folders among `candidates` (other projects' folders) that the environment a command uses (`env` from
+ * effectiveEnv(), see personEnvs in ownImports.js) has installed straight from their folder (an editable install).
+ * `sites`: the site-packages folders to look in (by default the environment's). Never throws.
+ */
+export function installedFrom({ env = null, candidates = [], base = process.env, sites = null } = {}) {
+  try {
+    if (!candidates.length) return [];
+    const searched = sites ?? personEnvs(env, base).flatMap((p) => prefixSitePackages(p));
+    if (!searched.length) return [];
+    const targets = editableRecords(searched).map((r) => real(r.target));
+    return candidates.filter((c) => {
+      const root = real(c);
+      return targets.some((t) => inside(t, root) && !t.split(path.sep).includes('site-packages'));
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** A short, safe folder name for another project's copies. */
+function slug(depPath) {
+  const hash = crypto.createHash('sha1').update(path.resolve(depPath)).digest('hex').slice(0, 8);
+  return `${path.basename(depPath).replace(/[^\w.-]+/g, '_')}-${hash}`;
+}
+
+/**
+ * The words for one dependency on a card, for Claude: "mujoco-cyclist on its branch `x` at commit abc1234" or
+ * "mujoco-cyclist from its own folder as it is (on branch `main` at commit abc1234, plus unsaved changes)".
+ */
+export function usedWords(d) {
+  if (!d) return '';
+  const at = d.sha ? ` at commit ${String(d.sha).slice(0, 7)}` : '';
+  if (d.use) return `${d.name} on its branch \`${d.use}\`${at}`;
+  const on = d.on ? `on branch \`${d.on}\`` : 'on no branch';
+  return `${d.name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus unsaved changes' : ''})`;
+}
+
+/** One line for Claude about the other projects a command ran with, or ''. */
+export function usedNote(used) {
+  if (!used?.length) return '';
+  return `with ${used.map(usedWords).join(' and ')}`;
+}
+
+/**
+ * The lines in Claude's instructions for a task about the other projects installed in this project's environment
+ * (`used` from prepare(), or plan() while it is still being looked at), and `warning` if any.
+ */
+export function runDepsPrompt(used, warning = null) {
+  if (!used?.length && !warning) return [];
+  const lines = ['', 'Other projects are installed in this project\'s Python environment straight from their own folders. For your commands here:'];
+  for (const d of used ?? []) {
+    if (d.use) {
+      lines.push(
+        `- ${d.name}: the person chose its branch \`${d.use}\`${d.sha ? ` (commit ${String(d.sha).slice(0, 7)})` : ''} for this work. A copy of it${d.copy ? ` at \`${d.copy}\`` : ''} is on ` +
+          'PYTHONPATH after this project\'s own code, so Python loads that branch. That copy is for running only: don\'t change files there, ' +
+          `and never switch branches in ${d.name}'s own folder. Don't unset or replace PYTHONPATH.`,
+      );
+    } else {
+      lines.push(`- ${d.name}: loaded from its own folder as it is${d.on ? ` (on its branch \`${d.on}\`)` : ''}. Never switch branches or change files there.`);
+    }
+  }
+  if (warning) lines.push(`Careful: ${warning} Tell the person plainly when a result may come from another version of it.`);
+  return lines;
+}
+
+/**
+ * Whether two lists of what a command runs with (from view()) say the same to the person: the same projects, each on
+ * the same chosen branch, or its own folder on the same branch, with the same warning. (A chosen branch's new commits
+ * don't count: the command always runs on its latest version.)
+ */
+export function sameDeps(a = [], b = []) {
+  const key = (d) => `${d.path}\u0000${d.use ?? ''}\u0000${d.use ? '' : d.on ?? ''}\u0000${d.missing ? 1 : 0}\u0000${d.warning ?? ''}`;
+  const ka = (a ?? []).map(key).sort();
+  const kb = (b ?? []).map(key).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+}
+
+export class RunDeps {
+  /**
+   * `candidates()`: the other projects that may be dependencies, [{ path, name, linked }] (the projects this one uses,
+   * see links.js, and the other open projects); `projectEnv()`: how this project's code runs (effectiveEnv); `base()`:
+   * the environment Branch Space runs commands from; `inUse()`: copy folders commands still run in (never removed);
+   * `sites`: site-packages folders to look in instead of the environment's (for tests).
+   */
+  constructor(dataDir, { candidates = () => [], projectEnv = () => null, base = () => process.env, inUse = () => [], sites = null, now = () => Date.now() } = {}) {
+    this.dataDir = dataDir;
+    this.file = path.join(dataDir, 'run-deps.json');
+    this.copiesDir = path.join(dataDir, 'dep-copies');
+    this.candidatesOpt = candidates;
+    this.projectEnvOpt = projectEnv;
+    this.baseOpt = base;
+    this.inUse = inUse;
+    this.sites = sites;
+    this.now = now;
+    this.making = new Map();
+    this.data = { branches: {}, last: {} };
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (raw && typeof raw === 'object') this.data = { branches: raw.branches ?? {}, last: raw.last ?? {} };
+    } catch {
+      /* none yet */
+    }
+  }
+
+  save() {
+    try {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+    } catch {
+      /* kept in memory */
+    }
+  }
+
+  env() {
+    try {
+      return this.projectEnvOpt() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  candidates() {
+    try {
+      const seen = new Set();
+      return (this.candidatesOpt() ?? []).filter((c) => c?.path && !seen.has(path.resolve(c.path)) && seen.add(path.resolve(c.path)));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * A choice "for this command only" as the page sent it, cleaned: { [depPath]: depBranch | null } for known other
+   * projects only, or null when there is none.
+   */
+  clean(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const known = new Set(this.candidates().map((c) => path.resolve(c.path)));
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const p = path.resolve(String(k));
+      if (!known.has(p)) continue;
+      out[p] = v ? String(v).trim() || null : null;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  /** The branch of each dependency that `branch`'s commands use, as saved: { [depPath]: depBranch }. */
+  settingFor(branch) {
+    return { ...(this.data.branches[branch] ?? {}) };
+  }
+
+  /** Save `use` (a branch of the project in `depPath`, or null: its own folder as it is) for `branch`'s commands. */
+  set(branch, depPath, use) {
+    if (!branch || !depPath) return;
+    const p = path.resolve(depPath);
+    const own = { ...(this.data.branches[branch] ?? {}) };
+    if (use) own[p] = String(use);
+    else delete own[p];
+    if (Object.keys(own).length) this.data.branches[branch] = own;
+    else delete this.data.branches[branch];
+    this.save();
+  }
+
+  /** A new branch made from `from` starts with `from`'s choices (when it has none of its own yet). */
+  inherit(from, to) {
+    if (!from || !to || from === to || this.data.branches[to] || !this.data.branches[from]) return;
+    this.data.branches[to] = { ...this.data.branches[from] };
+    this.save();
+  }
+
+  /** A branch was removed: its choices go too. */
+  forget(branch) {
+    if (!this.data.branches[branch] && !this.data.last[branch]) return;
+    delete this.data.branches[branch];
+    delete this.data.last[branch];
+    this.save();
+  }
+
+  /**
+   * The dependencies of `branch`'s commands: the other projects installed straight from their folder into this
+   * project's environment, and any other project a choice was saved or made for. [{ path, name }].
+   */
+  list(branch, override = null) {
+    const all = this.candidates();
+    const found = new Set(installedFrom({ env: this.env(), candidates: all.map((c) => path.resolve(c.path)), base: this.baseOpt(), sites: this.sites }));
+    const chosen = new Set([...Object.keys(this.settingFor(branch)), ...Object.keys(override ?? {}).filter((k) => override[k])].map((p) => path.resolve(p)));
+    return all.filter((c) => found.has(path.resolve(c.path)) || chosen.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
+  }
+
+  /**
+   * Without looking at git: for each dependency of `branch`, the branch it would use (null: its own folder) and where
+   * that choice comes from ('command' for this command only, 'branch' as saved, null for the default). `skip`: folders
+   * left out (a task's own copy of them is used instead).
+   */
+  plan(branch, override = null, { skip = [] } = {}) {
+    const saved = this.settingFor(branch);
+    const left = new Set(skip.map((p) => path.resolve(p)));
+    return this.list(branch, override)
+      .filter((d) => !left.has(d.path))
+      .map((d) => {
+        const own = override && Object.prototype.hasOwnProperty.call(override, d.path);
+        const use = own ? override[d.path] || null : saved[d.path] ?? null;
+        return { ...d, use, chosen: own ? 'command' : saved[d.path] ? 'branch' : null };
+      });
+  }
+
+  /** Whether any dependency of `branch` would use a branch copy (so getting ready takes a moment). */
+  needsCopies(branch, override = null, opts = {}) {
+    return this.plan(branch, override, opts).some((d) => d.use);
+  }
+
+  /** What another project's own folder has open: { on, sha, unsaved }. */
+  async checkout(depPath) {
+    const head = await git(['rev-parse', '--verify', 'HEAD'], { cwd: depPath, allowFail: true }).catch(() => ({ code: 1, stdout: '' }));
+    if (head.code !== 0) return null;
+    const on = await git(['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: depPath, allowFail: true }).catch(() => ({ stdout: '' }));
+    const st = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: depPath, allowFail: true }).catch(() => ({ stdout: '' }));
+    return { on: on.stdout.trim() || null, sha: head.stdout.trim(), unsaved: st.stdout.split('\n').filter(Boolean).length };
+  }
+
+  /** The latest commit of `branch` in the project in `depPath`, or null when it has no such branch. */
+  async tip(depPath, branch) {
+    const r = await git(['rev-parse', '--verify', '-q', `refs/heads/${branch}^{commit}`], { cwd: depPath, allowFail: true }).catch(() => ({ code: 1 }));
+    return r.code === 0 ? r.stdout.trim() : null;
+  }
+
+  /** The branches of the project in `depPath` (for the picker), its main line's name and what its own folder has open. */
+  async branchesOf(depPath) {
+    const p = path.resolve(depPath);
+    const known = this.candidates().find((c) => path.resolve(c.path) === p);
+    if (!known) throw new Error('That project isn\'t one this project\'s commands can use');
+    const r = await git(['for-each-ref', '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads/'], { cwd: p, allowFail: true });
+    const own = await this.checkout(p);
+    return { path: p, name: known.name || path.basename(p), branches: r.stdout.split('\n').filter(Boolean), checkout: own };
+  }
+
+  /**
+   * What `branch`'s commands would run with now, for a card before it runs: plan() with, for each, its commit
+   * (`sha`), what its own folder has open (`on`, `unsaved`, for "as it is"), `missing` when the chosen branch is gone,
+   * and `warning` when "as it is" and its own folder has another branch open than when this branch's last command ran.
+   */
+  async view(branch, override = null, opts = {}) {
+    const out = [];
+    for (const d of this.plan(branch, override, opts)) {
+      const own = await this.checkout(d.path);
+      const item = { ...d, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0, missing: false, warning: null };
+      if (d.use) {
+        item.sha = await this.tip(d.path, d.use);
+        item.unsaved = 0;
+        if (!item.sha) {
+          item.missing = true;
+          item.warning = `${d.name} has no branch called ${d.use} any more. Pick another one before running.`;
+        }
+      } else {
+        const last = this.data.last[branch]?.[d.path];
+        if (last && own && last.on !== own.on) {
+          item.warning = `${d.name}'s own folder is on ${own.on ? `branch ${own.on}` : 'no branch'} now, but the last command here ran with it on ${last.on ? `branch ${last.on}` : 'no branch'}.`;
+        }
+      }
+      out.push(item);
+    }
+    return out;
+  }
+
+  /**
+   * Get `branch`'s dependencies ready for a command: a copy of each chosen branch's latest version, and what to put on
+   * PYTHONPATH after this project's own code. Returns { roots, used, warning }: `used` is what the command runs with
+   * (see the top of this file), `warning` a plain-language note when a copy can't be loaded instead of the other
+   * project's own folder. Throws (in plain words) when a chosen branch is gone.
+   */
+  async prepare(branch, override = null, opts = {}) {
+    const roots = [];
+    const used = [];
+    const warnings = [];
+    const env = this.env();
+    for (const d of this.plan(branch, override, opts)) {
+      if (!d.use) {
+        const own = await this.checkout(d.path);
+        used.push({ path: d.path, name: d.name, use: null, chosen: d.chosen, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0 });
+        continue;
+      }
+      const sha = await this.tip(d.path, d.use);
+      if (!sha) throw new Error(`${d.name} has no branch called ${d.use} any more, so this can't run against it. Pick another branch of ${d.name} first.`);
+      const copy = await this.copyOf(d.path, sha);
+      const info = ownImports({ env, projectPath: d.path, folder: copy, base: this.baseOpt(), sites: this.sites ?? undefined });
+      if (info.roots.length) roots.push(...info.roots);
+      else if (!info.warning) {
+        const src = path.join(copy, 'src');
+        roots.push(fs.existsSync(src) && fs.statSync(src).isDirectory() ? src : copy);
+      }
+      if (info.warning) warnings.push(`Python may still load ${d.name} from its own folder rather than from its branch ${d.use}: Branch Space couldn't point Python at the copy of that branch.`);
+      used.push({ path: d.path, name: d.name, use: d.use, chosen: d.chosen, sha, copy });
+    }
+    return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null };
+  }
+
+  /** A command of `branch` ran with `used` (from prepare()): remember what the other projects' own folders had open. */
+  noteRan(branch, used) {
+    if (!branch || !used?.length) return;
+    const last = { ...(this.data.last[branch] ?? {}) };
+    for (const u of used) {
+      if (u.use) continue;
+      last[u.path] = { on: u.on ?? null, sha: u.sha ?? null };
+    }
+    this.data.last[branch] = last;
+    this.save();
+  }
+
+  /**
+   * A copy of the project in `depPath` at commit `sha`, for running only: made once (a detached git worktree), then
+   * reused. Copies nothing used for COPY_DAYS are removed now and then.
+   */
+  async copyOf(depPath, sha) {
+    const dir = path.join(this.copiesDir, slug(depPath), sha.slice(0, 12));
+    if (this.making.has(dir)) return this.making.get(dir);
+    const job = (async () => {
+      let head = null;
+      if (fs.existsSync(dir)) {
+        const r = await git(['rev-parse', 'HEAD'], { cwd: dir, allowFail: true }).catch(() => ({ code: 1 }));
+        head = r.code === 0 ? r.stdout.trim() : null;
+      }
+      if (head !== sha) {
+        await this.removeCopy(depPath, dir);
+        fs.mkdirSync(path.dirname(dir), { recursive: true });
+        await git(['worktree', 'prune'], { cwd: depPath, allowFail: true });
+        await git(['worktree', 'add', '--detach', dir, sha], { cwd: depPath });
+      }
+      this.touch(dir);
+      await this.prune(depPath, dir).catch(() => null);
+      return dir;
+    })();
+    this.making.set(dir, job);
+    try {
+      return await job;
+    } finally {
+      this.making.delete(dir);
+    }
+  }
+
+  touch(dir) {
+    try {
+      // (Kept in git's own folder of the worktree's: never among the copy's files.)
+      const mark = path.join(dir, '.git');
+      const gitDir = fs.statSync(mark).isFile() ? fs.readFileSync(mark, 'utf8').replace(/^gitdir:\s*/, '').trim() : mark;
+      fs.writeFileSync(path.join(gitDir, COPY_MARK), String(this.now()));
+    } catch {
+      /* the copy's age then goes by its folder */
+    }
+  }
+
+  usedAt(dir) {
+    try {
+      const mark = path.join(dir, '.git');
+      const gitDir = fs.statSync(mark).isFile() ? fs.readFileSync(mark, 'utf8').replace(/^gitdir:\s*/, '').trim() : mark;
+      return Number(fs.readFileSync(path.join(gitDir, COPY_MARK), 'utf8')) || 0;
+    } catch {
+      try {
+        return fs.statSync(dir).mtimeMs;
+      } catch {
+        return 0;
+      }
+    }
+  }
+
+  async removeCopy(depPath, dir) {
+    if (!fs.existsSync(dir)) return;
+    await git(['worktree', 'remove', '--force', dir], { cwd: depPath, allowFail: true }).catch(() => null);
+    fs.rmSync(dir, { recursive: true, force: true });
+    await git(['worktree', 'prune'], { cwd: depPath, allowFail: true }).catch(() => null);
+  }
+
+  /** Remove the copies of the project in `depPath` that nothing used for COPY_DAYS (never `keep`, nor one in use). */
+  async prune(depPath, keep = null) {
+    const folder = path.join(this.copiesDir, slug(depPath));
+    let names = [];
+    try {
+      names = fs.readdirSync(folder);
+    } catch {
+      return;
+    }
+    const busy = new Set((this.inUse() ?? []).map((p) => path.resolve(p)));
+    const old = this.now() - COPY_DAYS * 24 * 3600 * 1000;
+    for (const n of names) {
+      const dir = path.join(folder, n);
+      if (dir === keep || busy.has(dir) || [...busy].some((b) => inside(b, dir))) continue;
+      if (this.usedAt(dir) < old) await this.removeCopy(depPath, dir);
+    }
+  }
+}

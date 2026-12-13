@@ -8,6 +8,7 @@ import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './con
 import { JobFiles, overlaps } from './jobFiles.js';
 import { ordinal } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
+import { usedNote } from './runDeps.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
 // its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
@@ -70,6 +71,14 @@ export const FRESH_CHARS = 12_000;
 export const SEEN_LINES = 15;
 export const SEEN_CHARS = 1500;
 
+/** What a job keeps about the other projects it ran with (see runDeps.js): only when there are any. */
+function depFields(deps, depWarning) {
+  return {
+    ...(deps?.length ? { deps: deps.map(({ path: p, name, use, chosen, sha, on, unsaved, copy }) => ({ path: p, name, use: use ?? null, chosen: chosen ?? null, sha: sha ?? null, ...(use ? { copy: copy ?? null } : { on: on ?? null, unsaved: unsaved ?? 0 }) })) } : {}),
+    ...(depWarning ? { depWarning } : {}),
+  };
+}
+
 const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
@@ -79,7 +88,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
 // ownImports.js; its card and Claude are told.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
+// (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
+// may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
 
 /**
@@ -213,6 +224,8 @@ function jobAside(j) {
   if (j.auto) parts.push('always allowed, so it ran without asking');
   if (j.mismatch) parts.push(`it ran in a folder on ${j.mismatch.folderBranch ? `branch \`${j.mismatch.folderBranch}\`` : `commit ${String(j.mismatch.sha ?? '').slice(0, 7)} (on no branch)`}, not on this chat's branch`);
   if (j.codeWarning) parts.push(`careful, Python may have loaded the project folder's code, not this branch's: ${j.codeWarning}`);
+  if (j.deps?.length) parts.push(`it ran ${usedNote(j.deps)}`);
+  if (j.depWarning) parts.push(`careful: ${j.depWarning}`);
   return parts.length ? ` (${parts.join('; ')})` : '';
 }
 
@@ -441,18 +454,20 @@ export class ChatJobs extends EventEmitter {
    * its card there (`laterId`: that of a command set up to run later); `name`: what Claude called it, if anything;
    * `type`: where Claude said it runs ('desktop', 'container' or 'terminal'), else guessed from the command; `where`,
    * `mismatch`, `codeWarning`: where it runs, as its card says; `sha`, `dirty`: the version it runs on (see Chats.versionOf); `tab`: its
-   * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED). Returns its view.
+   * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED); `deps`, `depWarning`: the other projects
+   * it runs with (see runDeps.js). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat' }) {
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null }) {
     const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source });
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning));
     this.items.set(j.id, j);
     return this.launch(j, env);
   }
 
   /** A new job's record, not started yet (see start and enqueue). */
-  make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat' }) {
+  make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat', depChoice = null }) {
     return {
+      ...(depChoice && Object.keys(depChoice).length ? { depChoice } : {}),
       id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, screenWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: null, dirty: false, tab: tab || null, source,
       status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
@@ -479,10 +494,10 @@ export class ChatJobs extends EventEmitter {
    * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
    * `mismatch`, `codeWarning`, `sha`, `dirty` as for start. Returns its view.
    */
-  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false }) {
+  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null }) {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() });
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning));
     return this.launch(j, env);
   }
 
