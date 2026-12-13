@@ -213,7 +213,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   // Keep the newest message in view (but a question Claude waits on, when it is the newest, from its start).
   useEffect(() => {
     const el = listRef.current;
-    if (!el) return;
+    if (!el || showHistory) return; // (the list of earlier chats starts at its top, see below, and stays where it is)
     if (openQuestion >= 0 && openQuestion === messages.length - 1 && !thinking) {
       document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start' });
     } else el.scrollTop = el.scrollHeight;
@@ -223,6 +223,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       [...el.querySelectorAll('[data-msg]')].find((x) => x.dataset.msg === last.id)?.scrollIntoView({ block: 'start' });
     }
   }, [messages.length, thinking, chat?.activity, open, branch, showHistory, openQuestion, runStep, filesStep]);
+
+  // The list of earlier chats opens at its top (the newest chats), every time it is shown.
+  useEffect(() => {
+    if (showHistory && listRef.current) listRef.current.scrollTop = 0;
+  }, [showHistory, open, branch]);
 
   // Asked to show a message (a Console run's link to its command): unfold, bring it into view and light it up for a
   // moment; when it isn't here (any more), the newest messages show. (After the effect above, which keeps the newest
