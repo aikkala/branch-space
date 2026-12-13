@@ -74,6 +74,13 @@ node scripts/screenshot.mjs http://127.0.0.1:<test port>/ out.png [--width 1400 
 It starts its own headless Chrome/Chromium with a fresh profile and a port the system picks, opens its own tab, and
 always closes it again. Never open or control the person's own browser.
 
+"Run the phone tour" means `npm run phone-tour -- --out <folder>` (`scripts/phone-tour.mjs`, see README → The phone
+tour): it starts a sealed-off test copy (temporary home, demo project, sample data, stand-ins for `claude` and `gh`,
+a spare port), stops unless that copy has only its own folder and the demo open, screenshots every screen at phone
+sizes with `screenshot.mjs`, and shuts it all down. Look at `index.html` and `report.md` in the folder afterwards.
+When adding a screen, add it to `SCREENS` there. Never point sample data at a project folder: a chat's folder is its
+own scratch copy, which the app clears before Claude replies there.
+
 ## Conventions
 
 - Keep dependencies minimal; ask before adding a UI framework or state library.

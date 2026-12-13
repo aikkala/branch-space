@@ -1,0 +1,107 @@
+done:
+  - A sealed-off test copy of Branch Space (its own temporary home, a demo project, a spare port) is started and checked to be isolated from the owner's real projects, data, tasks, jobs and autopilot before any screenshot
+  - Every reachable screen and window is screenshotted at 390×844 and 360×740 with scripts/screenshot.mjs only
+  - What looked broken or cramped on a phone is fixed, and the screenshots are taken again to confirm
+  - The desktop layout stays as it was
+  - The walk-through is a reusable script ("run the phone tour") with a note in the README and CLAUDE.md
+  - The usual checks pass and Code Space descriptions cover what was added or changed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The phone tour starts a sealed-off test copy (temporary home folder for Branch Space and for the computer's home, stand-ins for claude and gh that do nothing, a spare port, only the demo project, sample chat, tasks, a finished and a failed piece of Claude's work, Console jobs and the queue), refuses to go on unless the copy reports exactly its own folder and the demo, screenshots 62 screens at both phone sizes, writes report.md and index.html, and removes everything afterwards.
+    done: [1, 2, 5]
+    files: [scripts/phone-tour.mjs, package.json, README.md, CLAUDE.md]
+    evidence:
+      - { kind: test, what: Command line, the isolation check, the project id, the screen list and the report, test: server/phoneSweep.test.js }
+      - { kind: command, what: The tour's own tests, command: "node --test server/phoneSweep.test.js", expect: "fail 0" }
+      - kind: text
+        what: A full tour run
+        result: "Test copy sealed off: home /tmp/phone-tour-…/branch-space-home, only the demo project open, port 37235. 124 screenshots (62 screens × 2 sizes), every screen reached; afterwards 'Test copy stopped and its temporary folders removed', and no /tmp/phone-tour-* folder was left."
+      - { kind: file, what: The tour's report after the fixes, file: phone-tour-report.md }
+      - kind: text
+        what: Safety found on the way
+        result: "A first try wrote the sample chat with the demo project as the chat's folder; the app clears a chat's folder before Claude replies there, so it removed the demo project (inside the tour's temporary folder only). The sample chat now has no folder, the tour checks the demo is still there before taking pictures, and CLAUDE.md and the script warn about it."
+  - claim: The screenshot helper can show a page as a phone's touch screen sees it (--touch) and hand back what a measuring script found in the page, which the tour uses to list sideways scrolling, things sticking out and small buttons.
+    done: [2]
+    files: [scripts/screenshot.mjs, server/screenshot.test.js]
+    evidence:
+      - { kind: test, what: --touch is read from the command line, test: server/screenshot.test.js }
+  - claim: "On a phone the Console's header no longer breaks its name in two (\"Cons / ole\"): the name and Back share the first row, the text size and line wrapping the next."
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before at 360px, file: before-console-360.png }
+      - { kind: picture, what: After at 360px, file: after-console-360.png }
+  - claim: "The phone top bar's Console (and the chat while Claude replies) shows how it stands on a small second line (\"1 running · 1 queued\") instead of being cut off."
+    done: [3]
+    files: [web/src/App.jsx, web/src/touch.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The two lines, test: server/phoneSweep.test.js }
+      - { kind: picture, what: Before, cut off, file: before-main-390.png }
+      - { kind: picture, what: After, file: after-main-390.png }
+  - claim: On a phone the branch picture opens with readable names (it opened at the smallest zoom, names about 5px tall); the whole picture when it fits that way, otherwise every branch end and its name in sight, with older history to the left to pan to.
+    done: [3]
+    files: [web/src/App.jsx, web/src/touch.js]
+    evidence:
+      - { kind: test, what: Phone fit with and without measured names, test: server/phoneSweep.test.js }
+      - { kind: picture, what: Before at 390px, file: before-main-390.png }
+      - { kind: picture, what: After at 390px, file: after-main-390.png }
+      - { kind: picture, what: After at 360px, file: after-main-360.png }
+  - claim: "Tables in the chat keep their words whole on a phone (\"greet.js\", \"Lines\" were split mid-word); a table too wide scrolls in its own box."
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before, file: before-chat-table-390.png }
+      - { kind: picture, what: After, file: after-chat-table-390.png }
+  - claim: The queue's list on a phone shows the whole command on its own line with its buttons under it, each big enough to press (the command was cut to a few letters and the arrows were 20px wide).
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before, file: before-queue-390.png }
+      - { kind: picture, what: After, file: after-queue-390.png }
+  - claim: "\"Start over from\" in a failed branch's panel puts the branch picker under the button, full width and in the fields' own look (it was squeezed and cut off, in the browser's grey)."
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before at 360px, file: before-start-over-360.png }
+      - { kind: picture, what: After at 360px, file: after-start-over-360.png }
+  - claim: The task list's ↑, ↓ and ✎ are 40px wide on a phone (they were 20–25px), and buttons that look like links (Expand, Bigger view, Type to it, change) take a tap a little around their words on touch screens without moving anything.
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Tasks before, file: before-tasks-390.png }
+      - { kind: picture, what: Tasks after, file: after-tasks-390.png }
+      - kind: table
+        what: Small tap targets the tour measured
+        table: |
+          before: Edit 25×44, Move up/down 20×44 (tasks), queue arrows 20px, Expand/Bigger view/Type to it/change about 17px tall: on 66 of 126 screenshots
+          after:  only three checkboxes beside their own words (tapping the words works too) are under 28px, on 6 of 124 screenshots
+        file: phone-tour-report.md
+  - claim: The link to Branch Space's GitHub page in "Report an issue" is in the app's link colour instead of the browser's unreadable dark blue (phone and computer alike; nothing else moves).
+    done: [3, 4]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before on a phone, file: before-report-link-390.png }
+      - { kind: picture, what: After on a phone, file: after-report-link-390.png }
+      - { kind: picture, what: Desktop before, file: desktop-before-report-issue.png }
+      - { kind: picture, what: Desktop after, file: desktop-after-report-issue.png }
+  - claim: The desktop layout is unchanged.
+    done: [4]
+    files: [web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - kind: table
+        what: Desktop 1400×1000 with a mouse, every tour screen, an untouched export of main against this branch (share of pixels that differ)
+        table: |
+          22 screens: 0.000%
+          the rest: 0.015–0.08% scattered over the whole page (the twinkling stars)
+          launcher, app log, output window, Settings → App: only the temporary folder names and timings in the text differ
+          Report an issue (both views): only the link's colour (650,267–784,281)
+        file: desktop-compare.txt
+      - { kind: test, what: The phone sweep's styles sit in the phone rule (touch-only for the tap areas) and use the colour variables, test: server/phoneSweep.test.js }
+  - claim: Code Space descriptions cover the tour, the screenshot helper's new options, the phone fit and the top bar's two lines.
+    done: [6]
+    files: [.branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/code/scripts/screenshot.mjs.yaml, .branch-space/code/web/src/touch.js.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/code/web/src/ReportIssue.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1594 tests, all pass" }
+      - { kind: command, what: React's rules of hooks, command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build", expect: "built in" }
+      - { kind: text, what: Descriptions, result: "node bin/branch-space.js map status lists only descriptions that were already out of date on main (ChatJobs.finish, openProject, ChatPanel, HandoffMessage, NewTaskDialog, TaskDialog, MarkReleaseDialog), none touched here" }

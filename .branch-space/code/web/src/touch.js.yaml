@@ -1,5 +1,5 @@
 description: >
-  Phones and touch screens: when a page counts as a phone (up to 640px wide, a touch screen turned sideways, or a touch screen with no mouse up to 900px wide), two-finger zoom on the branch picture and in Code Space, which top-bar buttons go into "More" on a phone, and where Code Space's picture fits on a phone. Pure, so it is tested without a page.
+  Phones and touch screens: when a page counts as a phone (up to 640px wide, a touch screen turned sideways, or a touch screen with no mouse up to 900px wide), two-finger zoom on the branch picture and in Code Space, which top-bar buttons go into "More" on a phone, where Code Space's picture fits on a phone, where the branch picture opens on a phone, and the phone top bar's two-line labels. Pure (apart from measuring the drawn branch names), so it is tested without a page.
 symbols:
   pinchView:
     description: Where the branch picture is and how far it is zoomed while two fingers pinch, keeping the point between the fingers under them, within the same zoom limits as the mouse wheel.
@@ -10,3 +10,12 @@ symbols:
   phoneCodeArea:
     description: The part of Code Space's picture left in sight on a phone, under its bar (measured, two rows upright and one sideways) and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
     fingerprint: "17202823"
+  phoneFitView:
+    description: Where the branch picture opens on a phone. The whole picture when its names stay readable, otherwise its newest part (every branch end and the longest name) a little smaller, with older history off the left edge to pan to; the computer's own fit would shrink the names to a few pixels there.
+    fingerprint: 0da687de
+  measureHeads:
+    description: Where the branch ends and their names are drawn in the picture, from the drawn labels, so the phone fit keeps every one of them in sight.
+    fingerprint: 58391fe6
+  phoneButtonLines:
+    description: Splits a phone top-bar button's words into what it is and how it stands ("Console" and "1 running · 1 queued"), so the second part can go on a small line of its own instead of being cut off.
+    fingerprint: 4450ba00

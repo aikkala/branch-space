@@ -2,8 +2,9 @@
 // Take a screenshot of a web page (usually a test server) in a headless browser of its own.
 //
 //   node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000]
-//                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000]
+//                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch]
 //
+// --touch makes the page see a phone's touch screen (no mouse), so the app's touch-only phone styles apply too.
 // --click and --eval may be given more than once; they run in the order given, each followed by --wait ms.
 // --click presses the first visible button, link or tab whose text is (or else starts with) the given text.
 // --eval runs JavaScript in the page (awaited if it returns a promise), e.g. to scroll to an element.
@@ -24,15 +25,16 @@ import WebSocket from 'ws';
 export const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const USAGE = 'Usage: node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000] ' +
-  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000]';
+  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch]';
 
-/** The command line as { url, out, width, height, wait, timeout, steps: [{ click } | { eval }] }; throws on mistakes. */
+/** The command line as { url, out, width, height, wait, timeout, touch, steps: [{ click } | { eval }] }; throws on mistakes. */
 export function parseArgs(argv) {
-  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, steps: [] };
+  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, steps: [] };
   const plain = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) { plain.push(a); continue; }
+    if (a === '--touch') { opts.touch = true; continue; }
     const [name, inline] = a.slice(2).split(/=(.*)/s, 2);
     const value = inline ?? argv[++i];
     if (value === undefined) throw new Error(`--${name} needs a value. ${USAGE}`);
@@ -171,8 +173,12 @@ async function evaluate(cdp, session, expression) {
   return result?.value;
 }
 
-/** Start the browser, take the screenshot, and always clean up. Resolves to the screenshot's path. */
-export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}\n`) } = {}) {
+/**
+ * Start the browser, take the screenshot, and always clean up. Resolves to the screenshot's path. `opts.measure`
+ * (optional, for scripts such as phone-tour.mjs): JavaScript run in the page just before the picture is taken, whose
+ * value is passed to `onMeasure`.
+ */
+export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}\n`), onMeasure = () => {} } = {}) {
   const exe = findBrowser();
   if (!exe) throw new Error(`No Chrome or Chromium found (looked for ${BROWSERS.join(', ')} on the PATH).`);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'screenshot-profile-'));
@@ -210,7 +216,9 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
       const { sessionId: s } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       await cdp.send('Page.enable', {}, s);
       await cdp.send('Runtime.enable', {}, s);
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: 1, mobile: false }, s);
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: 1, mobile: !!opts.touch }, s);
+      // A phone's screen: touch, no mouse, so (pointer: coarse) and (hover: none) match as they do on a phone.
+      if (opts.touch) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, s);
       const loaded = cdp.once('Page.loadEventFired', s);
       const nav = await cdp.send('Page.navigate', { url: opts.url }, s);
       if (nav.errorText) throw new Error(`Could not open ${opts.url}: ${nav.errorText}`);
@@ -227,6 +235,7 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
         }
         await sleep(opts.wait);
       }
+      if (opts.measure) onMeasure(await evaluate(cdp, s, opts.measure));
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }, s);
       fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true });
       fs.writeFileSync(opts.out, Buffer.from(data, 'base64'));

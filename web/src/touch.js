@@ -67,3 +67,76 @@ export function phoneCodeArea({ width, height }, top, withPanel) {
   const bottom = withPanel ? height * (1 - PHONE_CODE_SHEET) : height;
   return { left: 0, top, width: Math.max(width, 100), height: Math.max(bottom - top, 100) };
 }
+
+/** The zoom from which the whole branch picture is shown on a phone: branch names (13.5px) are about 11px then. */
+export const PHONE_MIN_FIT = 0.8;
+/** The smallest zoom the picture opens at on a phone, when even its newest part is wide: names about 8px. */
+export const PHONE_SMALLEST_FIT = 0.6;
+/**
+ * Room kept right of the branch tips for their names and the line under them ("Unfinished · Claude failed — click
+ * for details"), in the picture's own units (it scales with the zoom); used when the names weren't measured.
+ */
+export const PHONE_LABEL_ROOM = 280;
+
+/**
+ * Where the branch picture opens on a phone ({ x, y, k }, as App.jsx's view). On a computer the picture fits the
+ * whole history with room for names kept in screen pixels, which on a phone leaves almost no width and shrinks the
+ * names to a few pixels. Here the whole picture is shown when that keeps the names readable (zoom PHONE_MIN_FIT or
+ * more); otherwise its newest part, from the branch end furthest left to the end of the longest name, at a zoom
+ * between PHONE_SMALLEST_FIT and PHONE_MIN_FIT, and older history goes off the left edge, to be panned to.
+ * `screen`: the picture's size in pixels; `graph`: layout.js's { width, minX, minY, maxY }; `heads`: where the branch
+ * ends and their names are drawn, in the picture's units ({ left, right }: the leftmost branch end and the right end of
+ * the longest name), or null to assume PHONE_LABEL_ROOM after the tips; `top`/`bottom`: the part of the screen the top
+ * bar and the task buttons cover.
+ */
+export function phoneFitView(screen, graph, { heads = null, top = 130, bottom = 70, margin = 12 } = {}) {
+  const W = Math.max(screen.width, 1);
+  const H = Math.max(screen.height, 1);
+  const room = Math.max(W - 2 * margin, 1);
+  const minX = graph.minX ?? 0;
+  const to = Math.max(graph.width + (heads ? 0 : PHONE_LABEL_ROOM), heads?.right ?? -Infinity);
+  const tall = Math.max((graph.maxY ?? 0) - (graph.minY ?? 0), 1);
+  const byHeight = (H - top - bottom) / tall;
+  let from = minX;
+  let k = Math.min(ZOOM.max, 1.3, room / Math.max(to - from, 1), byHeight);
+  if (k < PHONE_MIN_FIT) {
+    from = Math.max(minX, heads ? heads.left - 24 : to - room / PHONE_MIN_FIT);
+    k = Math.max(PHONE_SMALLEST_FIT, Math.min(PHONE_MIN_FIT, room / Math.max(to - from, 1), byHeight));
+  }
+  const shown = (to - from) * k;
+  const x = shown <= room ? (W - shown) / 2 - from * k : W - margin - to * k;
+  const middle = top + (H - top - bottom) / 2;
+  return { k, x, y: middle - (((graph.minY ?? 0) + (graph.maxY ?? 0)) / 2) * k };
+}
+
+/**
+ * Where the branch ends and their names are drawn in the picture `svg` (each `g.head` of App.jsx, placed at its
+ * line's tip), in the picture's own units: { left, right }, or null when there are none.
+ */
+export function measureHeads(svg, lines = []) {
+  let left = Infinity;
+  let right = -Infinity;
+  for (const g of svg?.querySelectorAll?.('g.head') ?? []) {
+    const line = lines.find((l) => l.name === g.dataset.branch && !!l.remote === (g.dataset.remote !== undefined));
+    if (!line?.tip) continue;
+    let box;
+    try {
+      box = g.getBBox();
+    } catch {
+      continue;
+    }
+    left = Math.min(left, line.tip.x + Math.min(box.x, 0));
+    right = Math.max(right, line.tip.x + box.x + box.width);
+  }
+  return Number.isFinite(left) && Number.isFinite(right) ? { left, right } : null;
+}
+
+/**
+ * A phone top-bar button's words in two lines: what it is, and how it stands ("Console · 1 running · 1 queued" →
+ * ["Console", "1 running · 1 queued"]), so the second line can be small instead of the whole label being cut off.
+ */
+export function phoneButtonLines(text) {
+  const s = String(text ?? '');
+  const at = s.indexOf(' · ');
+  return at < 0 ? [s, null] : [s.slice(0, at), s.slice(at + 3)];
+}

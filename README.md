@@ -861,6 +861,18 @@ Branches made before this button existed can't switch back by themselves (the ap
 and run `npm run self-host` again, which always starts from `main` (or `BRANCH=name npm run self-host` for another
 branch).
 
+### The phone tour
+
+`npm run phone-tour` looks at every screen the way a phone shows it, so phone layout problems can be found and checked
+without a phone. It starts a sealed-off test copy of Branch Space (its own temporary folder, a demo project, sample
+chats, tasks and jobs, a spare port, and stand-ins for Claude and GitHub that never do anything), checks that it really
+is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
+390×844 and 360×740 in a browser of its own, and stops and removes everything again. The pictures, `report.md` (what
+scrolls sideways, sticks out of the screen or is too small to tap) and `index.html` (all of them on one page) go to
+the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`, `--only chat,console`,
+`--desktop` (also at 1400×1000 with a mouse), `--app <folder>` (another copy of Branch Space with its page built,
+for before/after), `--serve` (keep the test copy running to look around by hand), `--list` (the screens).
+
 ### Running from a remote address
 
 `REPO` can also be a git remote URL instead of a folder:

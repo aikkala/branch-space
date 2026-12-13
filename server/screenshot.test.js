@@ -52,6 +52,9 @@ test('reads the command line', () => {
   assert.equal(o.width, 800);
   assert.equal(o.height, 1000);
   assert.deepEqual(o.steps, [{ click: 'Console' }, { eval: 'window.scrollTo(0, 9)' }, { click: 'Run' }]);
+  assert.equal(o.touch, false);
+  assert.equal(parseArgs(['http://x/', 'a.png', '--touch', '--width', '390']).touch, true);
+  assert.equal(parseArgs(['http://x/', 'a.png', '--touch', '--width', '390']).width, 390);
   assert.throws(() => parseArgs(['http://x/']), /Usage/);
   assert.throws(() => parseArgs(['http://x/', 'a.png', '--port', '9333']), /Unknown option --port/);
   assert.throws(() => parseArgs(['http://x/', 'a.png', '--width', 'wide']), /whole number/);
