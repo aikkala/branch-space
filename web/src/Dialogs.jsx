@@ -3,6 +3,7 @@ import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
 import { issuesText, parseIssueNumbers, taskIssues } from './taskIssues.js';
 import { taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
+import { ChooseRunDeps } from './RunDeps.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { taskStartBranch, taskStartNote } from './taskStart.js';
@@ -77,6 +78,8 @@ export function Modal({ children, onCancel, className = '', backdropClassName = 
  */
 export function NewBranchDialog({ from: initialFrom, label: initialLabel, older = null, existing, initialPrompt = '', initialName = '', usesOthers = false, onCancel, onSubmit, onKeepWorking = null, fixes = null }) {
   const [deps, setDeps] = useState(null);
+  // Which branch of each other project installed in the environment Claude's commands use, for this work only.
+  const [runDeps, setRunDeps] = useState(null);
   // The model and reasoning level for this work only (null: Settings → "Building branches").
   const [model, setModel] = useState(null);
   const [start, setStart] = useState({ from: initialFrom, label: initialLabel, older });
@@ -98,8 +101,8 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
     setBusy(true);
     setError(null);
     try {
-      if (here) await onKeepWorking({ branch: from, prompt, deps, model });
-      else await onSubmit({ from, name: effectiveName, prompt, deps, model });
+      if (here) await onKeepWorking({ branch: from, prompt, deps, model, runDeps });
+      else await onSubmit({ from, name: effectiveName, prompt, deps, model, runDeps });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -151,6 +154,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
           </label>
         )}
         {usesOthers && <DepPicker onChange={setDeps} branch={(here ? from : effectiveName.trim()) || null} disabled={busy} />}
+        <ChooseRunDeps branch={start.older ? null : from} what="task" choice={runDeps} onChoice={setRunDeps} disabled={busy} />
         <ModelPick value={model} onChange={setModel} disabled={busy} />
         {error && <div className="error">{error}</div>}
         <div className="actions">
@@ -656,6 +660,8 @@ const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this 
  */
 export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit, onTalk = null }) {
   const [deps, setDeps] = useState(null);
+  // Which branch of each other project installed in the environment Claude's commands use, for this task only.
+  const [runDeps, setRunDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(taskStartBranch({ picked: initialBase, branches, defaultBranch }));
   const startNote = taskStartNote(base, defaultBranch);
@@ -688,7 +694,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, plan, draft, deps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
+      await onSubmit({ prompt, base, buildNow, plan, draft, deps, runDeps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -758,6 +764,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         </label>
         {startNote && <p className="muted small task-start-note">{startNote}</p>}
         {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
+        <ChooseRunDeps branch={base} what="task" choice={runDeps} onChoice={setRunDeps} disabled={busy} />
         <div className="task-options">
         {hasMap && (
           <label className="check">

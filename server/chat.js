@@ -24,6 +24,7 @@ import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { envProcess, withoutEnvFolder } from './projectEnv.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { sameDeps } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
@@ -894,8 +895,10 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null } = {}) {
     super();
+    // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
+    this.runDeps = runDeps;
     // Each chat's short topic title, written in the background (see nameChat): the ids of chats being named right now,
     // and of those to name again once that is done (they changed meanwhile, such as being closed with "New chat").
     this.nameTopic = nameTopic;
@@ -2115,14 +2118,82 @@ export class Chats extends EventEmitter {
   /**
    * The extra environment for something the chat runs in `folder` (Claude, or a command the person approved), the
    * same as a task's (see envProcess in projectEnv.js): a conda environment's or venv's programs first on PATH, or no
-   * environment left active from where Branch Space was started for uv, pixi and poetry.
+   * environment left active from where Branch Space was started for uv, pixi and poetry. `depRoots`: the copies of
+   * other projects' chosen branches (see runDeps.js), put on PYTHONPATH after this project's own code.
    */
-  envFor(folder) {
+  envFor(folder, depRoots = []) {
     const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
     const base = withoutInternalEnv();
     const env = envProcess(this.projectEnv(), base, { ownFolder: own });
     // In a branch's copy, a project installed editable from the project folder loads the copy's code (see ownImports.js).
-    return own ? env : { ...env, ...importEnv(this.importsFor(folder).roots, base) };
+    const roots = [...(own ? [] : this.importsFor(folder).roots), ...(depRoots ?? [])];
+    return roots.length ? { ...env, ...importEnv(roots, base) } : env;
+  }
+
+  /**
+   * What a command on branch `on` would run with from the other projects it depends on (see RunDeps.view), for its
+   * card before it runs; `override`: the choices made for this command only. [] when there are none.
+   */
+  async depsView(on, override = null) {
+    if (!this.runDeps || !on) return [];
+    try {
+      return await this.runDeps.view(on, override);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Get the other projects a command on branch `on` depends on ready (see RunDeps.prepare): { env: its whole extra
+   * environment for `folder`, used: what it runs with, warning }. Throws in plain words (a chosen branch is gone).
+   */
+  async depsFor(on, folder, override = null) {
+    if (!this.runDeps || !on) return { env: this.envFor(folder), used: [], warning: null };
+    const prepared = await this.runDeps.prepare(on, override);
+    return { env: this.envFor(folder, prepared.roots), used: prepared.used, warning: prepared.warning };
+  }
+
+  /**
+   * The person picked which branch of another project (`depPath`) the command `id` in `branch`'s chat runs against:
+   * `use` (a branch, or null: its own folder as it is), for this command only, or with `remember` as the new choice
+   * for every command on the branch it runs on (the other waiting cards for that branch show it at once).
+   */
+  async chooseRunDep(branch, id, { depPath, use = null, remember = false } = {}) {
+    if (!this.runDeps) throw new Error('This project\'s commands don\'t use other projects');
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'asking') throw new Error('That command was already dealt with');
+    const on = this.runBranchOf(branch, m);
+    const p = path.resolve(String(depPath ?? ''));
+    const known = this.runDeps.candidates().find((c) => path.resolve(c.path) === p);
+    if (!known) throw new Error('That project isn\'t one this project\'s commands can use');
+    const want = use ? String(use) : null;
+    if (want && !(await this.runDeps.tip(p, want))) throw new Error(`${known.name || path.basename(p)} has no branch called '${want}'`);
+    if (remember) {
+      this.runDeps.set(on, p, want);
+      const rest = { ...(m.depChoice ?? {}) };
+      delete rest[p];
+      this.patchRun(branch, id, { depChoice: Object.keys(rest).length ? rest : undefined }, { quiet: true });
+      await this.refreshDeps(on);
+    } else {
+      const choice = { ...(m.depChoice ?? {}), [p]: want };
+      this.patchRun(branch, id, { depChoice: choice, deps: await this.depsView(on, choice) });
+    }
+    this.save();
+    return this.viewOf(branch);
+  }
+
+  /** The choices for branch `on`'s commands changed: every card still waiting to run there shows them again. */
+  async refreshDeps(on) {
+    for (const [b, chat] of this.chats) {
+      let changed = false;
+      for (const m of chat.messages) {
+        if (m.role !== 'run' || m.status !== 'asking' || this.runBranchOf(b, m) !== on) continue;
+        this.patchRun(b, m.id, { deps: await this.depsView(on, m.depChoice) }, { quiet: true });
+        changed = true;
+      }
+      if (changed) this.emit('chat', b, this.viewOf(b));
+    }
   }
 
   /**
@@ -2295,8 +2366,10 @@ export class Chats extends EventEmitter {
         // (One on another branch than the chat's is asked about every time, so the person always sees where it runs.)
         const other = this.runBranchOf(branch, m) !== branch;
         const check = checkCommand(m.command, folder);
-        const auto = check.simple && !other && this.allowed.has(m.command) && !mismatch;
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other, why: other ? OTHER_BRANCH_WHY : check.why, mismatch, codeWarning, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        // (Which branch of each other project it runs against, see runDeps.js: one with a warning there asks first too.)
+        const deps = await this.depsView(this.runBranchOf(branch, m), m.depChoice);
+        const auto = check.simple && !other && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other, why: other ? OTHER_BRANCH_WHY : check.why, mismatch, codeWarning, deps, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
         // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
         if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
       }
@@ -2343,6 +2416,15 @@ export class Chats extends EventEmitter {
       this.save();
       if (mismatch) throw new Error('The project folder has just been moved to another branch. Read the warning on the card and choose again.');
     }
+    // Which branch of each other project it runs against: as the card shows it, or the person is asked again.
+    const deps = await this.depsView(on, m.depChoice);
+    if (!sameDeps(deps, m.deps ?? [])) {
+      this.patchRun(branch, id, { deps });
+      this.save();
+      throw new Error('What this command would run with from the other projects has just changed. Check it on the card and choose again.');
+    }
+    const gone = deps.find((d) => d.missing);
+    if (gone) throw new Error(gone.warning);
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
@@ -2443,7 +2525,7 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     const chat = this.get(branch);
     const tab = m.toConsole ? this.console.newId() : null;
-    const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab });
+    const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab, depChoice: m.depChoice ?? null });
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, id, {
       ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt,
@@ -2492,10 +2574,17 @@ export class Chats extends EventEmitter {
       }
       const mismatch = await this.folderMismatchFor(branch, folder);
       const version = await this.versionOf(folder);
+      let deps;
+      try {
+        deps = await this.depsFor(branch, folder, j.depChoice ?? null);
+      } catch (err) {
+        return fail(err.message);
+      }
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...this.envFor(folder) }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning });
+      this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
     } finally {
@@ -2512,6 +2601,7 @@ export class Chats extends EventEmitter {
     if (!m || (j.chat?.id && chat.id !== j.chat.id) || m.status !== 'queued') return;
     this.patchRun(branch, m.id, {
       status: 'running', starting: false, startedAt: j.startedAt, folder: j.folder, where: j.where, mismatch: j.mismatch, codeWarning: j.codeWarning ?? null, output: '', truncated: false, consoleType: j.type,
+      deps: j.deps ?? [], depWarning: j.depWarning ?? null,
     });
     this.save();
   }
@@ -2632,7 +2722,7 @@ export class Chats extends EventEmitter {
       why: check.why,
       mismatch,
       consoleType: guessedType(command),
-      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, codeWarning: folder ? this.codeWarningFor(folder) : undefined } : {}),
+      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, codeWarning: folder ? this.codeWarningFor(folder) : undefined, deps: await this.depsView(runOn, m.depChoice) } : {}),
       ...(folder ? { where: this.runWhereOf(folder) } : {}),
     });
     this.save();
@@ -2713,6 +2803,15 @@ export class Chats extends EventEmitter {
     }
     const mismatch = await this.folderMismatchFor(on, folder);
     const version = await this.versionOf(folder);
+    // The other projects it depends on, on the branches its card shows (see runDeps.js).
+    let deps;
+    try {
+      deps = await this.depsFor(on, folder, m.depChoice ?? null);
+    } catch (err) {
+      this.patchRun(branch, m.id, { status: 'failed', starting: false, error: err.message, endedAt: Date.now() });
+      this.save();
+      return this.nextRun(branch);
+    }
     const now = this.runs(branch).find((r) => r.id === m.id);
     if (!now || now.status !== 'approved') return;
     const where = this.runWhereOf(folder);
@@ -2723,7 +2822,9 @@ export class Chats extends EventEmitter {
     const j = this.jobs.start({
       command: now.command,
       folder,
-      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...deps.env },
+      deps: deps.used,
+      depWarning: deps.warning,
       branch: on,
       chat: { id: chat.id, branch },
       runId: m.id,
@@ -2735,9 +2836,11 @@ export class Chats extends EventEmitter {
       ...version,
       tab,
     });
+    this.runDeps?.noteRan(on, deps.used);
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: now.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, m.id, {
       status: 'running', starting: false, jobId: j.id, startedAt: j.startedAt, folder, where, mismatch, codeWarning, output: '', truncated: false, consoleType: j.type,
+      deps: j.deps ?? [], depWarning: j.depWarning ?? null,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
     });
     this.save();
@@ -2768,7 +2871,7 @@ export class Chats extends EventEmitter {
    * 'person': they typed or confirmed it, so it isn't asked about). With `queue` it waits in the project's queue
    * instead, and starts by itself when its turn comes. Returns { tab, job }.
    */
-  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null, queue = false }) {
+  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null, queue = false, depChoice = null }) {
     const text = editedCommand(command);
     if (!branch) throw new Error('Pick the branch to run it on');
     if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -2777,7 +2880,7 @@ export class Chats extends EventEmitter {
     if (queue) {
       if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
       const tabId = tab ?? this.console.newId();
-      const j = this.jobs.enqueue({ command: text, branch, tab: tabId, source: 'person' });
+      const j = this.jobs.enqueue({ command: text, branch, tab: tabId, source: 'person', depChoice });
       const t = tab ? this.console.addRun(tab, j.id) : this.console.open({ id: tabId, jobId: j.id, name });
       this.kickQueue();
       return { tab: t, job: this.jobs.get(j.id) ?? j };
@@ -2793,11 +2896,16 @@ export class Chats extends EventEmitter {
     }
     const version = await this.versionOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
+    // The other projects it depends on, on the branches the person picked (see runDeps.js).
+    const deps = await this.depsFor(branch, folder, depChoice);
+    this.runDeps?.noteRan(branch, deps.used);
     const tabId = tab ?? this.console.newId();
     const j = this.jobs.start({
       command: text,
       folder,
-      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...deps.env },
+      deps: deps.used,
+      depWarning: deps.warning,
       branch,
       where: this.runWhereOf(folder),
       mismatch,
@@ -2814,12 +2922,12 @@ export class Chats extends EventEmitter {
    * "Re-run" on Console tab `tab`: its command again (or `command`, changed by the person), on the latest version of
    * `branch` (by default the branch of its latest run), as the tab's next run. Refused while its latest run still runs.
    */
-  async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = false } = {}) {
+  async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = false, depChoice = null } = {}) {
     const t = this.console.mustGet(tab);
     const last = this.console.latest(tab);
     if (!last) throw new Error('That Console tab has nothing to run again');
     if (this.console.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
-    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue });
+    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue, depChoice });
   }
 
   /**
@@ -3358,11 +3466,22 @@ export class Chats extends EventEmitter {
     const mismatch = await this.folderMismatchFor(branch, folder);
     const version = await this.versionOf(folder);
     const laterWarning = this.codeWarningFor(folder);
+    let deps;
+    try {
+      deps = await this.depsFor(branch, folder);
+    } catch (err) {
+      this.patchLater(branch, id, { status: 'failed', exitCode: null, error: err.message, endedAt: Date.now() });
+      this.save();
+      return;
+    }
     if (this.findLaterOrNull(branch, id)?.status !== 'running') return;
+    this.runDeps?.noteRan(branch, deps.used);
     const j = this.jobs.start({
       command: m.command,
       folder,
-      env: { ...withoutInternalEnv(), ...this.envFor(folder) },
+      env: { ...withoutInternalEnv(), ...deps.env },
+      deps: deps.used,
+      depWarning: deps.warning,
       branch,
       chat: { id: this.get(branch).id, branch },
       laterId: id,
@@ -3373,7 +3492,7 @@ export class Chats extends EventEmitter {
       ...version,
     });
     if (this.findLaterOrNull(branch, id)?.status === 'running' && j.status === 'running') {
-      this.patchLater(branch, id, { folder, where, mismatch, codeWarning: laterWarning, jobId: j.id, startedAt: j.startedAt });
+      this.patchLater(branch, id, { folder, where, mismatch, codeWarning: laterWarning, jobId: j.id, startedAt: j.startedAt, deps: j.deps ?? [], depWarning: j.depWarning ?? null });
       this.save();
     }
   }

@@ -95,8 +95,13 @@ subsystems:
       files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
       person's own environments. When the project itself is installed into its environment straight from the project
       folder (`pip install -e .`), commands run in a branch's copy load that copy's code instead, or their card warns
-      when that can't be done.
-    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
+      when that can't be done. When another open project is installed into this project's environment straight from
+      its folder, each branch here chooses which branch of it its commands (chat cards, the Console, the queue, run
+      later) and Claude's work use: that project's own folder as it is, or a branch of it run from a copy kept for
+      running only, so its folder is never switched. Every card shows the choice before running and can change it for
+      that command or the whole branch, warns when that folder moved to another branch since the last run, and records
+      the branch and commit each run used.
+    files: [server/links.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/runDeps.js, web/src/runDeps.js, web/src/RunDeps.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
       web/src/environment.js, web/src/Environment.jsx]
   - id: codespace
     name: Code Space

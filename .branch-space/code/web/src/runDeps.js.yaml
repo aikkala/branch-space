@@ -1,0 +1,24 @@
+description: >
+  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is), the picker's choices, and keeping a choice for one command or task.
+symbols:
+  depWhat:
+    description: Which version of the other project is used, in plain words.
+    fingerprint: f68c4505
+  depChosenWords:
+    description: Where the choice came from - this command or task only, or chosen for the branch.
+    fingerprint: 776b6ea4
+  depsLead:
+    description: How the line starts - "Runs with", "Ran with" or "Claude's commands use".
+    fingerprint: d1d84769
+  depOptions:
+    description: The picker's choices - its own folder as it is first, then each branch, marking the one open in its folder.
+    fingerprint: 3fe0627f
+  withChoice:
+    description: A choice for one command or task with one more project's version picked.
+    fingerprint: 4da56a21
+  withoutChoice:
+    description: The choice without one project, which then follows what the branch has chosen.
+    fingerprint: 7cb576d8
+  taskDepWords:
+    description: A task's own choice, short, for its row in the task list.
+    fingerprint: 4fb3b95f

@@ -1,0 +1,43 @@
+done:
+  - Other open (or linked) projects installed editable into this project's environment are found and listed as dependencies of its commands
+  - Each branch remembers which branch of each dependency its commands use; the default is that project's own folder as it is
+  - Every command card (before approval), the Console's New job / re-run form, and the new-task and new-branch windows show the dependency branch and let it be changed for that command/task only or for the whole branch
+  - A chosen branch runs from a read-only copy put on PYTHONPATH after the project's own code, for that run only; the other project's own folder is never switched
+  - Each finished command card, Console run and task records which dependency branches and commits it ran with
+  - The card warns before running when a dependency left "as it is" has another branch open than at the branch's last command
+  - Claude building a task gets the same setup (its commands use the chosen branch), and the choice is shown on the task
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branch Space finds other open projects installed editable in this project's environment, keeps a per-branch choice of their branches, and runs a chosen branch from a copy kept only for running, after the project's own code on PYTHONPATH
+    done: [1, 2, 4]
+    files: [server/runDeps.js, server/project.js, .branch-space/code/server/runDeps.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Detection, per-branch choices, copies and their tidying, test: server/runDeps.test.js }
+      - { kind: command, what: The dependency tests pass, command: "node --test server/runDeps.test.js", expect: "fail 0" }
+  - claim: Command cards in the chat show which branch of each dependency they will use, with a picker for this command only or every command on the branch; approving re-checks it, runs with it, and the card and Claude's job notes record the branch and commit
+    done: [3, 4, 5, 6]
+    files: [server/chat.js, server/chatJobs.js, web/src/ChatRun.jsx, web/src/RunDeps.jsx, web/src/runDeps.js, web/src/styles.css, .branch-space/code/server/chat.js.yaml, .branch-space/code/server/chatJobs.js.yaml, .branch-space/code/web/src/ChatRun.jsx.yaml, .branch-space/code/web/src/RunDeps.jsx.yaml, .branch-space/code/web/src/runDeps.js.yaml]
+    evidence:
+      - { kind: test, what: Card choice, run with the chosen branch (a real Python import prints the branch), recorded, test: server/runDeps.test.js }
+      - { kind: test, what: Words on the card and picker, test: server/runDepsWords.test.js }
+      - { kind: picture, what: A waiting command card with the library branch chosen for this command and the picker open, file: card-before-run.png }
+      - { kind: picture, what: The finished card - "Ran with sim-lib branch feature/rescaling (427de6f)" and output "Analysis ran with simlib rescaling", file: card-after-run.png }
+      - { kind: text, what: In the test copy of the app, text: "The library's own folder stayed on main (its file still said VERSION = 'main') while the command loaded the rescaling branch from the copy.", result: as expected }
+  - claim: The Console's New job and re-run form show the dependency branch and can change it, and Console runs record what they ran with
+    done: [3, 5]
+    files: [web/src/Console.jsx, server/project.js, .branch-space/code/web/src/Console.jsx.yaml]
+    evidence:
+      - { kind: test, what: A Console run uses the branch picked in its form and records it, test: server/runDeps.test.js }
+      - { kind: picture, what: The Console's New job form with the dependency line and picker, file: console-new-job.png }
+  - claim: Claude's task sessions use the chosen dependency branch (the new branch starts with the choice of the branch it comes from, or the task's own choice), are told so, and the task's panel and task row show it
+    done: [7, 5]
+    files: [server/jobs.js, server/tasks.js, web/src/Dialogs.jsx, web/src/App.jsx, web/src/SidePanel.jsx, web/src/TasksPanel.jsx, .branch-space/code/server/jobs.js.yaml, .branch-space/code/server/tasks.js.yaml, .branch-space/code/web/src/Dialogs.jsx.yaml, .branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: test, what: Claude's process gets the copy on PYTHONPATH and is told; the new branch inherits the choice, test: server/runDeps.test.js }
+      - { kind: picture, what: The new-task window showing which library branch Claude's commands will use, file: new-task-window.png }
+      - { kind: picture, what: A built task's panel - "Claude's commands used sim-lib branch feature/rescaling" and the branch's own setting, file: task-branch-panel.png }
+  - claim: Nothing that already worked changed
+    done: []
+    files: []
+    evidence:
+      - { kind: command, what: The whole test suite, command: "npm test", expect: "fail 0", result: "1640 tests, 1640 pass" }

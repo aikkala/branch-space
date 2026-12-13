@@ -7,6 +7,7 @@ import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outpu
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { queueEmpty } from './runQueue.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
+import { RunDepsLine } from './RunDeps.jsx';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
@@ -134,6 +135,13 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
       {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {switched && <span className="muted small">{switched}</span>}
       {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
+      {/* Which branch of each other project installed in the environment it runs against: changeable before it runs. */}
+      {/* (Only while it waits to run, or once it ran: one skipped or that failed to start ran with nothing.) */}
+      {!m.checking && (['asking', 'approved', 'queued'].includes(m.status) || !!m.jobId) && (
+        <RunDepsLine deps={m.deps ?? job?.deps} ran={!['asking', 'approved', 'queued'].includes(m.status)} branch={on} disabled={!!busy}
+                     onChoose={asking ? (path, use, remember) => onRun?.('deps', { id: m.id, path, use, remember }) : null} />
+      )}
+      {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {asking && !m.canAlways && m.why && (
         <span className="muted small">Asked every time: {m.why}</span>
       )}
@@ -321,6 +329,8 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       {codeWarning(m) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{codeWarning(m)}</span>
       )}
+      {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
+      {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}

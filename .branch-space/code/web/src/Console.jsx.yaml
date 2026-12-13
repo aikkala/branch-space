@@ -12,7 +12,7 @@ symbols:
     fingerprint: 0583903a
   TabView:
     description: "One tab: a top bar with the run's state and its buttons (Start now and Remove from queue while it waits in the queue; Stop and Force stop while it runs; once finished Run again on the latest version of its own branch, Run again on… another branch, Edit and run again, Close tab; and Expand, which lets the output fill the Console), its runs to switch between (run 1, run 2, …), and the run on show with its command, version, who started it and output (or, while it waits in the queue, its place in line). A run made in a branch's copy that may have used the project folder's code shows a warning under its command."
-    fingerprint: 4e7cf7b2
+    fingerprint: daddd963
   RunWho:
     description: "Who started a run: for one that came from a chat still there, a link that opens that chat at the message with its command (an earlier chat is opened again first); otherwise plain words, such as \"you ran it here\" or \"approved in a chat that was removed\"."
     fingerprint: 3d170f12
@@ -20,8 +20,8 @@ symbols:
     description: '"Run again on…": picks another branch, typically where Claude built a fix, and runs the job again on its latest version straight away.'
     fingerprint: 377d93d2
   CommandForm:
-    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue."
-    fingerprint: e8ae0529
+    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue. It also shows which branch of each other project installed in the environment the run uses, changeable for this run only or for every command on the branch (see RunDeps.jsx)."
+    fingerprint: dd73cf0c
   NewJob:
     description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step; run now or added to the project's queue."
     fingerprint: c6ab7b4d
