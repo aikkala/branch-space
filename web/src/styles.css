@@ -642,7 +642,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .continue-model .actions { margin-top: 6px; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
-.restart-row select { flex: 1 1 auto; min-width: 0; }
+.restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
 
 /* ---- side panel ------------------------------------------------------- */
 .panel {
@@ -1165,6 +1165,9 @@ button.link:hover { background: none; }
 .md pre code { font-size: 12.5px; color: var(--text); }
 .md :not(pre) > code { background: var(--c-chat-code); padding: 1px 4px; border-radius: 4px; }
 .md .md-table { overflow-x: auto; margin: 0 0 8px; }
+/* Tables in the chat keep their words whole ("greet.js", not "greet.j / s") on every screen; one too wide scrolls
+   sideways in its own box. */
+.md .md-table td, .md .md-table th { word-break: normal; overflow-wrap: normal; }
 .md table { border-collapse: collapse; font-size: 13px; }
 .md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
 .md th { background: var(--c-chat-code); font-weight: 600; }
@@ -3293,9 +3296,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .console-win-head .console-win-back { order: 1; }
   .console-win-head .output-text-controls { order: 2; flex: 1 1 100%; margin-left: 0; flex-wrap: nowrap; }
   .console-win-head .output-text-wrap { margin-left: 8px; }
-  /* Tables in the chat keep their words whole ("greet.js", not "greet.j / s"); one too wide scrolls sideways in its
-     own box. */
-  .md .md-table td, .md .md-table th { word-break: normal; overflow-wrap: normal; }
   /* The task list's ↑, ↓ and ✎: wide enough for a finger, not just tall. */
   .task-move button, .task-edit { min-width: 40px; }
   /* The queue's list: the command on its own line (it was cut to a few letters), its buttons under it, big enough

@@ -1,0 +1,8 @@
+done:
+  - Words in chat tables stay whole on a computer-sized window, not only on a phone
+claims:
+  - claim: The keep-words-whole rule for chat tables now applies on every screen size
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: The rule sits outside the phone-only block, command: "grep -n 'md-table td' web/src/styles.css", expect: "word-break: normal" }
