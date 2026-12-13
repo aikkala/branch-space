@@ -350,6 +350,49 @@ test('the project folder isn\'t switched while something runs in it', async () =
   }
 });
 
+test('the unsaved-changes refusal carries the files, and resolving it (keep or discard) switches the folder and runs', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard();
+  try {
+    await git(['config', 'user.name', 'T'], { cwd: repoDir });
+    await git(['config', 'user.email', 't@example.com'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'changed, not saved');
+    fs.writeFileSync(path.join(repoDir, 'scratch.txt'), 'untracked'); // (left alone)
+    const err = await chats.switchFolderAndRun('main', run.id).then(() => null, (e) => e);
+    assert.match(err.message, /^Your project folder has unsaved changes in 1 file \(on old-branch\)/);
+    assert.deepEqual(err.unsaved.files, [{ path: 'README.md', kind: 'changed' }], 'the page can open the window with the files');
+    assert.equal(err.unsaved.branch, 'old-branch');
+
+    // "Keep them on a new branch": kept, switched, and the command runs on main.
+    await chats.switchFolderAndRun('main', run.id, { unsaved: { how: 'keep', stamp: err.unsaved.stamp } });
+    const view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'found 3\n', 'it ran on main');
+    const saved = lastRun(view).switched.saved;
+    assert.match(saved, /^saved\/\d{4}-\d{2}-\d{2}$/);
+    assert.match(switchedNote(lastRun(view), 'main'), new RegExp(`kept on the new branch ${saved}\\.$`));
+    assert.equal((await git(['show', `${saved}:README.md`], { cwd: repoDir })).stdout, 'changed, not saved');
+    assert.equal((await git(['rev-parse', `${saved}^`], { cwd: repoDir })).stdout.trim(), (await git(['rev-parse', 'old-branch'], { cwd: repoDir })).stdout.trim());
+    assert.equal((await folderHead(repoDir)).branch, 'main');
+    assert.equal(fs.readFileSync(path.join(repoDir, 'scratch.txt'), 'utf8'), 'untracked');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Discard changes" from a command card throws the edits away, switches the folder and runs', async () => {
+  const { dir, repoDir, chats, run } = await waitingCard();
+  try {
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'changed, not saved');
+    await chats.switchFolderAndRun('main', run.id, { unsaved: { how: 'discard' } });
+    const view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'found 3\n');
+    assert.equal(lastRun(view).switched.saved, undefined);
+    assert.equal(fs.readFileSync(path.join(repoDir, 'README.md'), 'utf8'), 'hello');
+    assert.equal((await folderHead(repoDir)).branch, 'main');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the project folder isn\'t switched to a branch open in another folder, nor over new files in the way', async () => {
   const { dir, repoDir, chats, run } = await waitingCard({ keepNewFile: true });
   try {

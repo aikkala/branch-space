@@ -6,6 +6,8 @@ import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
+import { UnsavedChanges } from './UnsavedChanges.jsx';
+import { keptWords, unsavedOf } from './unsavedChanges.js';
 import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
@@ -137,6 +139,8 @@ export default function App() {
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
+  // A pin move refused for the project folder's unsaved edits: { to, commit, info } (see moveHere and UnsavedChanges.jsx).
+  const [unsavedMove, setUnsavedMove] = useState(null);
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
@@ -529,20 +533,31 @@ export default function App() {
   };
 
   // `to`: { sha } (a commit), { sha, detach } or { branch } (Undo). `commit` (optional) names the point in the message.
-  const moveHere = async (to, commit = null) => {
+  // Refused for unsaved edits in the folder, it opens the "unsaved changes" window instead of an error; that window
+  // calls this again with `unsaved` ({ how: 'keep' | 'discard', stamp }), and then errors are thrown for it to show.
+  const moveHere = async (to, commit = null, unsaved = null) => {
+    let moved;
     try {
-      const { before, after } = await api('/api/move-here', to);
-      refresh();
-      if (before.sha === after.sha && before.branch === after.branch) return;
-      const where = after.branch
-        ? `Your project folder is now on ${after.branch}`
-        : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
-      const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
-      toast(where, 'ok', { label: 'Undo', run: () => moveHere(back) });
+      moved = await api('/api/move-here', unsaved ? { ...to, unsaved } : to);
     } catch (err) {
-      toast(err.message, 'error');
+      const info = unsavedOf(err);
+      if (info) setUnsavedMove({ to, commit, info });
+      if (unsaved) throw err;
+      if (!info) toast(err.message, 'error');
+      return;
     }
+    setUnsavedMove(null);
+    const { before, after, saved } = moved;
+    refresh();
+    if (before.sha === after.sha && before.branch === after.branch) return;
+    const where = after.branch
+      ? `Your project folder is now on ${after.branch}`
+      : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+    const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
+    toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
   };
+  // Plain words for where a refused move was going, for the "unsaved changes" window.
+  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.commit?.subject ? `to “${m.commit.subject}”` : null);
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
   // (not in the customised copy of Branch Space, where merging here is how it's done).
@@ -2450,6 +2465,10 @@ export default function App() {
             await merge(confirmMerge.source, confirmMerge.target, { unfinishedOk: !!confirmMerge.unfinished, method });
           }}
         />
+      )}
+      {unsavedMove && (
+        <UnsavedChanges info={unsavedMove.info} where={unsavedWhere(unsavedMove)} onCancel={() => setUnsavedMove(null)}
+                        onResolve={(how, stamp) => moveHere(unsavedMove.to, unsavedMove.commit, { how, stamp })} />
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 

@@ -1764,6 +1764,8 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
   --c-diff-gap-bg: rgba(143, 180, 255, 0.07);
   --c-diff-line-no: #5d6582;
   --c-diff-bg: #0a0d1d;
+  --c-unsaved-hover: rgba(255, 255, 255, 0.06);
+  --c-unsaved-kind-bg: rgba(255, 255, 255, 0.07);
   --c-rv-ok: #4ade80;
   --c-rv-talk: #fbbf24;
   --c-rv-changes: #f87171;
@@ -1899,6 +1901,21 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .diff-line.del { background: var(--c-diff-del-bg); }
 .diff-line.del .diff-sign { color: var(--c-diff-del-sign); }
 .diff-line.outside { opacity: 0.45; }
+
+/* ---- "Your project folder has unsaved changes" (UnsavedChanges.jsx) -------- */
+.modal.unsaved-panel { width: min(680px, 100%); }
+.unsaved-panel h2 { padding-right: 30px; }
+.unsaved-files { list-style: none; margin: 6px 0 4px; padding: 0; max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.unsaved-files li + li { border-top: 1px solid var(--border); }
+.unsaved-files > li.muted { padding: 6px 10px; }
+.unsaved-file { display: flex; align-items: baseline; gap: 10px; width: 100%; margin: 0; padding: 6px 10px; border: 0; border-radius: 0; background: none; text-align: left; }
+.unsaved-file:hover:not(:disabled) { background: var(--c-unsaved-hover); }
+.unsaved-path { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12.5px; }
+.unsaved-kind { flex: none; font-size: 11.5px; padding: 0 6px; border-radius: 5px; color: var(--muted); background: var(--c-unsaved-kind-bg); }
+.unsaved-kind.deleted { color: var(--c-diff-del-sign); background: var(--c-diff-del-bg); }
+.unsaved-kind.added { color: var(--c-diff-add-sign); background: var(--c-diff-add-bg); }
+.unsaved-confirm { padding: 8px 12px; border-left: 3px solid var(--c-danger); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
+.unsaved-actions { flex-wrap: wrap; }
 
 /* ---- reviewing a PR ------------------------------------------------------- */
 .rv-panel h2 { padding-right: 30px; }

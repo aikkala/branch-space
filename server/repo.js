@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
@@ -23,6 +24,63 @@ export function withFixesLines(message, issues = []) {
   if (!missing.length) return String(message ?? '');
   return `${text}\n\n${missing.map((n) => `Fixes #${n}`).join('\n')}`;
 }
+
+/** The error code the page recognises a move refused for unsaved changes by (it then opens a window, not a toast). */
+export const UNSAVED_CODE = 'unsaved-changes';
+/** At most this many changed files are sent to the page (the rest are only counted). */
+export const UNSAVED_SHOWN = 500;
+
+/**
+ * The tracked files listed by `git status --porcelain=v1 -z --untracked-files=no` (`out`), each { path, kind } with
+ * `kind` 'changed', 'deleted', 'renamed' (then also `oldPath`) or 'added' (a new file put in git's list but never
+ * committed). New files git doesn't track aren't in this output at all.
+ */
+export function parseUnsaved(out) {
+  const parts = String(out ?? '').split('\0');
+  const files = [];
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    if (entry.length < 4) continue;
+    const x = entry[0];
+    const y = entry[1];
+    const file = entry.slice(3);
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+      const oldPath = parts[++i] ?? null;
+      if (x === 'C' || y === 'C') files.push({ path: file, kind: 'added' });
+      else files.push({ path: file, oldPath, kind: 'renamed' });
+    } else if (x === 'D' || y === 'D') files.push({ path: file, kind: 'deleted' });
+    else if (x === 'A') files.push({ path: file, kind: 'added' });
+    else files.push({ path: file, kind: 'changed' });
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** A short fingerprint of a list of changed files, so a choice made on one list isn't carried out on another. */
+export function unsavedStamp(files) {
+  const text = (files ?? []).map((f) => `${f.kind}\t${f.oldPath ?? ''}\t${f.path}`).join('\n');
+  return crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
+}
+
+/**
+ * The error a move refused for unsaved changes throws: a plain message, plus `unsaved` ({ sha, branch, files, total,
+ * stamp }) the server sends along with UNSAVED_CODE so the page can show the files and offer to resolve it.
+ */
+export function unsavedError(files, here, message = null) {
+  const n = files.length;
+  const err = new Error(message ?? (
+    `${n === 1 ? '1 file' : `${n} files`} in your project folder ${n === 1 ? 'has' : 'have'} ` +
+      'changes that aren\'t saved as a commit yet. Save them as a commit (or put them aside) first, then move the pin.'));
+  err.unsaved = { sha: here?.sha ?? null, branch: here?.branch ?? null, files: files.slice(0, UNSAVED_SHOWN), total: n, stamp: unsavedStamp(files) };
+  return err;
+}
+
+/** The name for a branch keeping edits saved on day `now`: saved/2026-12-13. */
+export function savedBranchBase(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `saved/${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const NO_IDENTITY = /identity unknown|tell me who you are|unable to auto-detect|empty ident/i;
 
 /** Everything the server needs to know about the target repository. */
 export class Repo {
@@ -215,25 +273,111 @@ export class Repo {
   }
 
   /**
+   * The tracked files in the project's own folder with edits nobody has committed yet (see parseUnsaved), sorted by
+   * path. New files git doesn't track don't count: they are left alone.
+   */
+  async unsavedFiles() {
+    const { stdout } = await this.run(['status', '--porcelain=v1', '-z', '--untracked-files=no']);
+    return parseUnsaved(stdout);
+  }
+
+  /** A branch name for keeping saved edits that isn't taken yet: saved/2026-12-13, else saved/2026-12-13-2, -3, … */
+  async freeSavedName(now = null) {
+    const base = savedBranchBase(now ?? new Date());
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? base : `${base}-${n}`;
+      if (!(await this.branchExists(name))) return name;
+    }
+  }
+
+  /**
+   * Keep the edits to the tracked files in the project's folder as one commit on a new branch made at the commit the
+   * folder is at (`here`: { sha, branch }, from checkout), without touching the folder, its branch or git's own list of
+   * files there (a separate copy of that list is used). Works on no branch too. Returns the new branch's name.
+   * Throws (and has changed nothing) when the commit or the branch can't be made.
+   */
+  async saveUnsaved(here, { now = null } = {}) {
+    const { stdout: indexPath } = await this.run(['rev-parse', '--path-format=absolute', '--git-path', 'index']);
+    const real = indexPath.trim();
+    const tmp = path.join(path.dirname(real), `branch-space-save-${process.pid}-${Date.now()}.index`);
+    try {
+      if (fs.existsSync(real)) fs.copyFileSync(real, tmp);
+      const env = { GIT_INDEX_FILE: tmp };
+      if (!fs.existsSync(real)) await this.run(['read-tree', here.sha], { env });
+      // Every tracked file as it is in the folder now (edited, deleted, renamed); untracked files stay out.
+      await this.run(['add', '-u', '--', ':/'], { env });
+      const { stdout: tree } = await this.run(['write-tree'], { env });
+      const message = 'Changes saved before moving\n\n' +
+        `Edits to files in the project folder, kept by Branch Space before it moved the folder away from ${here.branch ? `the branch ${here.branch}` : `the point ${here.sha.slice(0, 7)}`}.`;
+      const made = await this.run(['commit-tree', tree.trim(), '-p', here.sha, '-m', message], { allowFail: true });
+      if (made.code !== 0) {
+        if (NO_IDENTITY.test(made.stderr)) {
+          throw new Error('Git doesn\'t know your name and email yet, so your edits couldn\'t be saved. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+        }
+        throw new Error(`Your edits couldn't be saved: ${made.stderr.trim() || 'unknown error'}`);
+      }
+      const name = await this.freeSavedName(now);
+      // ('' as the old value: only if no branch of that name exists, so nothing is ever overwritten.)
+      const ref = await this.run(['update-ref', `refs/heads/${name}`, made.stdout.trim(), ''], { allowFail: true });
+      if (ref.code !== 0) throw new Error(`Your edits couldn't be kept on a new branch ${name}: ${ref.stderr.trim() || 'unknown error'}`);
+      return name;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+
+  /**
+   * Throw away the edits to the tracked files `files` (from unsavedFiles) in the project's folder, putting them back as
+   * they are in the last commit. Files only put in git's list (never committed, `added`, or the new name of a renamed
+   * one) are taken off the list but stay in the folder, like any other new file: nothing here ever deletes a file.
+   */
+  async discardUnsaved(files) {
+    await this.run(['reset', '-q']);
+    const back = [...new Set(files.flatMap((f) => (f.kind === 'added' ? [] : f.kind === 'renamed' ? [f.oldPath] : [f.path])).filter(Boolean))];
+    for (let i = 0; i < back.length; i += 200) {
+      await this.run(['checkout', '-q', 'HEAD', '--', ...back.slice(i, i + 200).map((p) => `:(literal)${p}`)]);
+    }
+  }
+
+  /**
+   * New files git doesn't track (and the given `alsoNew`, which become untracked once edits are thrown away) that a
+   * move to `ref` would overwrite, because a file of the same name is there. Ignored files don't count (git replaces
+   * those by itself).
+   */
+  async untrackedInTheWay(ref, alsoNew = []) {
+    const { stdout: loose } = await this.run(['ls-files', '--others', '--exclude-standard', '-z', '--', ':/']);
+    const mine = new Set([...loose.split('\0').filter(Boolean), ...alsoNew]);
+    if (!mine.size) return [];
+    const [{ stdout: there }, { stdout: here }] = await Promise.all([
+      this.run(['ls-tree', '-r', '-z', '--name-only', ref]),
+      this.run(['ls-tree', '-r', '-z', '--name-only', 'HEAD']),
+    ]);
+    const atHead = new Set(here.split('\0').filter(Boolean));
+    return there.split('\0').filter((p) => p && mine.has(p) && !atHead.has(p));
+  }
+
+  /**
    * Open another commit in the project's own folder (dragging the "Your project folder" pin). When a branch here points at
    * exactly that commit, the folder goes onto that branch (the default branch first), so new work carries on there;
    * otherwise it opens the commit by itself, on no branch. With `branch`, that branch is opened; with `detach`, the
    * commit is opened on no branch even when a branch points at it (both used by Undo, to go back exactly).
    * Branches open in another folder (e.g. one where Claude is working) can't be opened twice, so those are skipped.
-   * Refuses when files have changes nobody has committed yet: moving would carry them along to the other point.
-   * Returns { before: { sha, branch }, after: { sha, branch } }.
+   * Refuses when tracked files have changes nobody has committed yet (moving would carry them along to the other point),
+   * with an error carrying `unsaved` (see unsavedError), unless `unsaved` says what to do with them:
+   * { how: 'discard' } throws the edits away, { how: 'keep' } first keeps them on a new branch saved/<date> made where
+   * the folder is (see saveUnsaved). `unsaved.stamp`, when given, must match the files as they are now (else it is
+   * refused again, with the new list). Nothing is thrown away when keeping them fails, nor before the move is known
+   * to be possible. Returns { before: { sha, branch }, after: { sha, branch }, saved } (`saved`: the new branch, or null).
    */
-  async moveHere({ sha, branch = null, detach = false, defaultBranch } = {}) {
+  async moveHere({ sha, branch = null, detach = false, defaultBranch, unsaved = null } = {}) {
     const here = await this.checkout(defaultBranch);
     if (!here) throw new Error("This project has no folder of its own to move, so there is nothing to move here");
     const before = { sha: here.sha, branch: here.branch };
-    const { stdout: changed } = await this.run(['status', '--porcelain', '--untracked-files=no']);
-    const changedCount = changed.split('\n').filter(Boolean).length;
-    if (changedCount) {
-      throw new Error(
-        `${changedCount === 1 ? '1 file' : `${changedCount} files`} in your project folder ${changedCount === 1 ? 'has' : 'have'} ` +
-          'changes that aren\'t saved as a commit yet. Save them as a commit (or put them aside) first, then move the pin.',
-      );
+    if (unsaved && unsaved.how !== 'discard' && unsaved.how !== 'keep') throw new Error('Say whether to throw the edits away or keep them');
+    const files = await this.unsavedFiles();
+    if (files.length && !unsaved) throw unsavedError(files, here);
+    if (files.length && unsaved?.stamp && unsaved.stamp !== unsavedStamp(files)) {
+      throw unsavedError(files, here, 'The files in your project folder have changed since you looked. Here they are as they are now: choose again.');
     }
 
     // Branches open in another folder can't be opened here too.
@@ -260,25 +404,47 @@ export class Repo {
       sha = stdout.trim();
       const tips = detach ? [] : (await this.branches()).filter((b) => b.sha === sha && !elsewhere.has(b.name)).map((b) => b.name);
       // Already there: on a branch at that point (or on that point with no branch to go onto) is nothing to do.
-      if (here.sha === sha && (here.branch || !tips.length)) return { before, after: before };
+      if (here.sha === sha && (here.branch || !tips.length)) return { before, after: before, saved: null };
       tips.sort((p, q) => (q === defaultBranch) - (p === defaultBranch) || p.localeCompare(q));
       target = tips[0] ?? null;
+    }
+
+    const inTheWayWords = (names) =>
+      'Some new files in your project folder (not saved in any commit) have the same names as files at that point, ' +
+      `so moving would overwrite them: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}. Move or remove them first.`;
+    let saved = null;
+    if (files.length) {
+      // Is the move possible at all, before anything is kept or thrown away? (Files only put in git's list become new
+      // files once the edits are gone, so they count too.)
+      const becomeNew = files.filter((f) => f.kind === 'added' || f.kind === 'renamed').map((f) => f.path);
+      const blocking = await this.untrackedInTheWay(target ?? sha, becomeNew);
+      if (blocking.length) throw new Error(`Nothing was changed. ${inTheWayWords(blocking)}`);
+      if (unsaved.how === 'keep') {
+        try {
+          saved = await this.saveUnsaved(here);
+        } catch (err) {
+          throw new Error(`Nothing was moved or thrown away. ${err.message}`);
+        }
+      }
+      try {
+        await this.discardUnsaved(files);
+      } catch (err) {
+        throw new Error(`Couldn't clear the edits from your project folder, so it wasn't moved${saved ? ` (your edits are kept on the new branch ${saved})` : ''}: ${err.message}`);
+      }
     }
 
     const args = target ? ['checkout', '-q', target, '--'] : ['checkout', '-q', '--detach', sha, '--'];
     const { code, stderr } = await this.run(args, { allowFail: true });
     if (code !== 0) {
+      const keptWords = saved ? ` Your edits are kept on the new branch ${saved}.` : '';
       if (/untracked working tree files would be overwritten/i.test(stderr)) {
-        const files = stderr.split('\n').filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
-        throw new Error(
-          'Some new files in your project folder (not saved in any commit) have the same names as files at that point, ' +
-            `so moving would overwrite them: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', …' : ''}. Move or remove them first.`,
-        );
+        const names = stderr.split('\n').filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
+        throw new Error(inTheWayWords(names) + keptWords);
       }
-      throw new Error(`Couldn't move your project folder there: ${stderr.trim() || 'unknown error'}`);
+      throw new Error(`Couldn't move your project folder there: ${stderr.trim() || 'unknown error'}${keptWords}`);
     }
     const now = await this.checkout(defaultBranch);
-    return { before, after: { sha: now.sha, branch: now.branch } };
+    return { before, after: { sha: now.sha, branch: now.branch }, saved };
   }
 
   /**

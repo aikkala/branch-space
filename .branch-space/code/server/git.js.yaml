@@ -1,6 +1,10 @@
 description: >
   The one place the server runs the git command; every other git read or change goes through it. Also holds the options that borrow the GitHub CLI's sign-in for downloads from GitHub, for private projects over https.
 symbols:
+  git:
+    description: Runs one git command and gives back what it printed and how it ended, failing unless told a failure is fine.
+    notes: Never asks for a password in a terminal; extra environment variables can be given (such as a separate copy of git's list of files).
+    fingerprint: c91bb483
   needsSignIn:
     description: Tells whether a failed git download was refused for want of a sign-in, so it is worth trying again with GitHub's.
     fingerprint: 68181cba

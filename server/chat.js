@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
+import { unsavedError } from './repo.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
@@ -2362,9 +2363,12 @@ export class Chats extends EventEmitter {
    * has another branch open than the chat): the project folder is moved to the chat's branch, where it stays
    * afterwards, and the command then runs there as with "Run now" (`inConsole`: see approveRun). The folder isn't
    * switched (and the command doesn't run; the card keeps "Run anyway" and "Cancel") while files there have unsaved
-   * changes, something runs there, or the branch is open in another folder: the error says why in plain words.
+   * changes, something runs there, or the branch is open in another folder: the error says why in plain words (for
+   * unsaved changes it also carries the files, see unsavedError in repo.js, so the card offers the window that resolves
+   * them). `unsaved` ({ how: 'discard' | 'keep', stamp }, from that window): what to do with those edits first (see
+   * Repo.moveHere); the card then notes where kept edits went.
    */
-  async switchFolderAndRun(branch, id, { inConsole = null } = {}) {
+  async switchFolderAndRun(branch, id, { inConsole = null, unsaved = null } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
@@ -2383,8 +2387,8 @@ export class Chats extends EventEmitter {
       if (!this.repo?.path || realPath(folder) !== realPath(this.repo.path)) {
         throw new Error('This command doesn\'t run in your project folder, so there is no folder to switch.');
       }
-      await this.switchProjectFolder(on, folder, mismatch, { defaultBranch: this.defaultBranchOf(branch) });
-      this.patchRun(branch, id, { mismatch: null, switched: { folderBranch: mismatch.folderBranch, sha: mismatch.sha }, where: this.runWhereOf(folder) }, { quiet: true });
+      const saved = await this.switchProjectFolder(on, folder, mismatch, { defaultBranch: this.defaultBranchOf(branch), unsaved });
+      this.patchRun(branch, id, { mismatch: null, switched: { folderBranch: mismatch.folderBranch, sha: mismatch.sha, ...(saved ? { saved } : {}) }, where: this.runWhereOf(folder) }, { quiet: true });
       // (The chat's other cards waiting for the person no longer need to warn, when they run in that folder.)
       for (const r of this.runs(branch)) {
         if (r.id !== id && r.status === 'asking' && r.mismatch) this.patchRun(branch, r.id, { mismatch: await this.folderMismatchFor(this.runBranchOf(branch, r), folder) }, { quiet: true });
@@ -2396,28 +2400,34 @@ export class Chats extends EventEmitter {
 
   /**
    * Move the project folder (`folder`, on `mismatch.folderBranch`) to `branch`, or refuse in plain words (see
-   * switchFolderAndRun): with unsaved changes, while a job runs there, or while the branch is open in another folder.
+   * switchFolderAndRun): with unsaved changes (unless `unsaved` says what to do with them: the error then carries the
+   * files, see unsavedError), while a job runs there, or while the branch is open in another folder. Returns the new
+   * branch the edits were kept on, if any.
    */
-  async switchProjectFolder(branch, folder, mismatch, { defaultBranch = null } = {}) {
+  async switchProjectFolder(branch, folder, mismatch, { defaultBranch = null, unsaved = null } = {}) {
     const busy = this.jobs.runningJobsIn(folder);
     if (busy.length) throw new Error(busyFolderWords(busy));
-    let changed = 0;
+    let here = null;
+    let files = [];
     try {
-      const { stdout } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: folder });
-      changed = stdout.split('\n').filter(Boolean).length;
+      files = await this.repo.unsavedFiles();
+      if (files.length) here = await this.repo.checkout(defaultBranch ?? undefined);
     } catch {
       /* moveHere checks again */
     }
-    if (changed) throw new Error(unsavedFolderWords(changed, mismatch.folderBranch));
+    if (files.length && !unsaved) throw unsavedError(files, here, unsavedFolderWords(files.length, mismatch.folderBranch));
     const open = (await this.repo.worktrees().catch(() => [])).find((w) => w.branch === branch && realPath(w.path) !== realPath(folder));
     if (open) {
       const ours = !!this.dataDir && realPath(open.path).startsWith(realPath(this.dataDir) + path.sep);
       throw new Error(openElsewhereWords(branch, open.path, ours));
     }
     try {
-      await this.repo.moveHere({ branch, defaultBranch: defaultBranch ?? this.defaultBranchOf(branch) ?? undefined });
+      const { saved } = await this.repo.moveHere({ branch, defaultBranch: defaultBranch ?? this.defaultBranchOf(branch) ?? undefined, unsaved });
+      return saved ?? null;
     } catch (err) {
-      throw new Error(`Your project folder wasn't switched to ${branch}: ${err.message} You can still run the command anyway, or cancel it.`);
+      const wrapped = new Error(`Your project folder wasn't switched to ${branch}: ${err.message} You can still run the command anyway, or cancel it.`);
+      if (err.unsaved) wrapped.unsaved = err.unsaved;
+      throw wrapped;
     }
   }
 

@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { Repo } from './repo.js';
+import { Repo, parseUnsaved, savedBranchBase, unsavedStamp } from './repo.js';
+import { fileDiff } from './codemap.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -613,7 +614,7 @@ test('moving the "Your project folder" pin opens another commit in the project f
 
     // An older commit only some other branch ends at: onto that branch.
     let moved = await repo.moveHere({ sha: first, defaultBranch: 'main' });
-    assert.deepEqual(moved, { before: { sha: second, branch: 'main' }, after: { sha: first, branch: 'zz-old' } });
+    assert.deepEqual(moved, { before: { sha: second, branch: 'main' }, after: { sha: first, branch: 'zz-old' }, saved: null });
     assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), '1');
 
     // A point where both main and feature end: main wins.
@@ -788,6 +789,180 @@ test('a merge keeps the release notes of the branch\'s own commits in its messag
       'Release-note: You can search the task list.',
       'Release-note: Matches are highlighted as you type.',
     ].join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- a move refused for unsaved edits, and resolving it (the "unsaved changes" window) ----------------------------
+
+/** A project folder on main (a.txt, b.txt, c.txt committed twice, a branch `old` at the first commit). */
+async function unsavedSetup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-unsaved-'));
+  await git(['init', '-q', '-b', 'main'], { cwd: dir });
+  await git(['config', 'user.name', 'Test'], { cwd: dir });
+  await git(['config', 'user.email', 'test@example.com'], { cwd: dir });
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) await commit(dir, f, `${f} 1\n`);
+  const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+  await git(['branch', 'old'], { cwd: dir });
+  await commit(dir, 'a.txt', 'a.txt 2\n');
+  const second = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
+  return { dir, first, second, repo: new Repo(dir) };
+}
+
+/** Edit a.txt, delete b.txt, rename c.txt to d.txt, and add an untracked notes.txt. */
+function makeEdits(dir) {
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a.txt edited\n');
+  fs.rmSync(path.join(dir, 'b.txt'));
+  return git(['mv', 'c.txt', 'd.txt'], { cwd: dir }).then(() => fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine\n'));
+}
+
+const read = (dir, f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null);
+
+test('a move refused for unsaved edits lists the changed tracked files (path and kind), not untracked ones', async () => {
+  const { dir, second, repo } = await unsavedSetup();
+  try {
+    await makeEdits(dir);
+    assert.deepEqual(await repo.unsavedFiles(), [
+      { path: 'a.txt', kind: 'changed' },
+      { path: 'b.txt', kind: 'deleted' },
+      { path: 'd.txt', oldPath: 'c.txt', kind: 'renamed' },
+    ]);
+    const err = await repo.moveHere({ branch: 'old', defaultBranch: 'main' }).then(() => null, (e) => e);
+    assert.ok(err, 'refused');
+    assert.match(err.message, /3 files in your project folder have changes/);
+    assert.equal(err.unsaved.sha, second);
+    assert.equal(err.unsaved.branch, 'main');
+    assert.equal(err.unsaved.total, 3);
+    assert.deepEqual(err.unsaved.files.map((f) => f.path), ['a.txt', 'b.txt', 'd.txt']);
+    assert.equal(err.unsaved.stamp, unsavedStamp(err.unsaved.files));
+    assert.equal(read(dir, 'a.txt'), 'a.txt edited\n', 'nothing touched');
+    assert.equal((await repo.checkout('main')).branch, 'main');
+    // Only untracked files: nothing to list, and the move goes ahead as before.
+    assert.deepEqual(parseUnsaved(''), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Discard changes and move" throws away the tracked edits only, then moves (untracked files stay)', async () => {
+  const { dir, first, repo } = await unsavedSetup();
+  try {
+    await makeEdits(dir);
+    const stamp = unsavedStamp(await repo.unsavedFiles());
+    const moved = await repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'discard', stamp } });
+    assert.deepEqual(moved.after, { sha: first, branch: 'old' });
+    assert.equal(moved.saved, null);
+    assert.equal(read(dir, 'a.txt'), 'a.txt 1\n');
+    assert.equal(read(dir, 'b.txt'), 'b.txt 1\n', 'the deleted file is back');
+    assert.equal(read(dir, 'c.txt'), 'c.txt 1\n', 'the renamed file is back under its name');
+    assert.equal(read(dir, 'd.txt'), 'c.txt 1\n', 'its new name is left as a new file, never deleted');
+    assert.equal(read(dir, 'notes.txt'), 'mine\n', 'untracked files are left alone');
+    assert.deepEqual(await repo.unsavedFiles(), []);
+    assert.deepEqual(await repo.branches().then((bs) => bs.map((b) => b.name).sort()), ['main', 'old'], 'no branch made');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('"Keep them on a new branch and move" commits the edits on saved/<date> at the old point, then moves', async () => {
+  const { dir, first, second, repo } = await unsavedSetup();
+  try {
+    await makeEdits(dir);
+    const moved = await repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'keep' } });
+    assert.match(moved.saved, /^saved\/\d{4}-\d{2}-\d{2}$/);
+    assert.equal(moved.saved, savedBranchBase());
+    assert.deepEqual(moved.before, { sha: second, branch: 'main' });
+    assert.deepEqual(moved.after, { sha: first, branch: 'old' });
+    // The new branch: one commit on top of where the folder was, with the edits (and not the untracked file).
+    const tip = (await git(['rev-parse', moved.saved], { cwd: dir })).stdout.trim();
+    assert.equal((await git(['rev-parse', `${tip}^`], { cwd: dir })).stdout.trim(), second);
+    assert.equal((await git(['log', '-1', '--format=%s', tip], { cwd: dir })).stdout.trim(), 'Changes saved before moving');
+    const files = (await git(['ls-tree', '--name-only', tip], { cwd: dir })).stdout.split('\n').filter(Boolean);
+    assert.deepEqual(files, ['a.txt', 'd.txt']);
+    assert.equal((await git(['show', `${tip}:a.txt`], { cwd: dir })).stdout, 'a.txt edited\n');
+    // main itself didn't move; the folder is clean and the untracked file is still there.
+    assert.equal(await repo.resolve('main'), second);
+    assert.deepEqual(await repo.unsavedFiles(), []);
+    assert.equal(read(dir, 'notes.txt'), 'mine\n');
+    assert.ok((await repo.branches()).some((b) => b.name === moved.saved), 'the new branch shows like any other');
+
+    // Again the same day: the name is made unique.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'again\n');
+    const again = await repo.moveHere({ branch: 'main', defaultBranch: 'main', unsaved: { how: 'keep' } });
+    assert.equal(again.saved, `${savedBranchBase()}-2`);
+    assert.equal(again.after.branch, 'main');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('keeping edits works when the folder is on no branch', async () => {
+  const { dir, first, second, repo } = await unsavedSetup();
+  try {
+    await git(['checkout', '-q', '--detach', first], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'edited on no branch\n');
+    const moved = await repo.moveHere({ branch: 'main', defaultBranch: 'main', unsaved: { how: 'keep' } });
+    assert.deepEqual(moved.before, { sha: first, branch: null });
+    assert.deepEqual(moved.after, { sha: second, branch: 'main' });
+    const tip = (await git(['rev-parse', moved.saved], { cwd: dir })).stdout.trim();
+    assert.equal((await git(['rev-parse', `${tip}^`], { cwd: dir })).stdout.trim(), first);
+    assert.equal((await git(['show', `${tip}:a.txt`], { cwd: dir })).stdout, 'edited on no branch\n');
+    assert.match((await git(['log', '-1', '--format=%b', tip], { cwd: dir })).stdout, new RegExp(`the point ${first.slice(0, 7)}`));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('nothing is thrown away when keeping the edits fails, or the list changed, or the move is impossible', async () => {
+  const { dir, second, repo } = await unsavedSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'precious\n');
+    // Saving fails (the commit can't be made): stopped, said plainly, nothing discarded or moved.
+    const run = repo.run.bind(repo);
+    repo.run = (args, opts) => (args[0] === 'commit-tree' ? Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: disk full' }) : run(args, opts));
+    await assert.rejects(repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'keep' } }),
+      /^Error: Nothing was moved or thrown away\. Your edits couldn't be saved: fatal: disk full/);
+    repo.run = run;
+    assert.equal(read(dir, 'a.txt'), 'precious\n');
+    assert.equal((await repo.checkout('main')).branch, 'main');
+    assert.equal(await repo.resolve('main'), second);
+    assert.ok(!(await repo.branchExists(savedBranchBase())), 'no branch left behind');
+    assert.deepEqual((await repo.unsavedFiles()).map((f) => f.path), ['a.txt']);
+
+    // The files changed since the window was opened: refused again with the new list.
+    const stale = unsavedStamp([{ path: 'other.txt', kind: 'changed' }]);
+    const err = await repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'discard', stamp: stale } }).then(() => null, (e) => e);
+    assert.match(err.message, /have changed since you looked/);
+    assert.deepEqual(err.unsaved.files, [{ path: 'a.txt', kind: 'changed' }]);
+    assert.equal(read(dir, 'a.txt'), 'precious\n');
+
+    // A new file in the way of the move: refused before anything is discarded.
+    await repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'keep' } });
+    await git(['branch', '-q', '-D', savedBranchBase()], { cwd: dir });
+    await commit(dir, 'e.txt', 'on old\n'); // old now has e.txt
+    await repo.moveHere({ branch: 'main', defaultBranch: 'main' });
+    fs.writeFileSync(path.join(dir, 'e.txt'), 'my own e\n');
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'precious again\n');
+    await assert.rejects(repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'discard' } }), /^Error: Nothing was changed\. .*overwrite them: e\.txt/);
+    assert.equal(read(dir, 'a.txt'), 'precious again\n');
+    assert.equal(read(dir, 'e.txt'), 'my own e\n');
+    assert.equal((await repo.checkout('main')).branch, 'main');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the changes window can compare the last commit with a file as it is in the folder now', async () => {
+  const { dir, second, repo } = await unsavedSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a.txt edited\n');
+    const d = await fileDiff(repo, second, null, { path: 'a.txt' });
+    const lines = d.hunks.flatMap((h) => h.lines);
+    assert.deepEqual(lines.filter((l) => l.t !== 'same').map((l) => `${l.t}:${l.text}`), ['del:a.txt 2', 'add:a.txt edited']);
+    fs.rmSync(path.join(dir, 'b.txt'));
+    const gone = await fileDiff(repo, second, null, { path: 'b.txt' });
+    assert.deepEqual(gone.hunks.flatMap((h) => h.lines).map((l) => l.t), ['del']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

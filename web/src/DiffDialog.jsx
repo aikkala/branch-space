@@ -8,7 +8,10 @@ import { Modal } from './Dialogs.jsx';
  * lines put in in green), from the review view. Opens on top of the review window; Escape or clicking outside
  * closes only this window. For unchanged code (`unchanged`, e.g. code that may be affected) it shows the code itself.
  *
- * `target`: { from, to, path, oldPath, status, unchanged, symbol: { qualified, kind, label } | null }.
+ * Also opened from the "unsaved changes" window (UnsavedChanges.jsx), with `folder` set: then commit `from` is compared
+ * with the file as it is in the project's own folder now (its edits nobody has committed yet), and there is no `to`.
+ *
+ * `target`: { from, to, folder, path, oldPath, status, unchanged, symbol: { qualified, kind, label } | null }.
  */
 export function DiffDialog({ target, onClose, onComment }) {
   const [wholeFile, setWholeFile] = useState(!target.symbol);
@@ -20,7 +23,9 @@ export function DiffDialog({ target, onClose, onComment }) {
     let stale = false;
     setData(null);
     setError(null);
-    const q = new URLSearchParams({ from: target.from, to: target.to, path: target.path });
+    const q = new URLSearchParams(target.folder
+      ? { from: target.from, folder: '1', path: target.path }
+      : { from: target.from, to: target.to, path: target.path });
     if (target.oldPath) q.set('oldPath', target.oldPath);
     if (symbol) {
       q.set('symbol', symbol.qualified);
@@ -50,6 +55,7 @@ export function DiffDialog({ target, onClose, onComment }) {
         <p className="muted small diff-meta">
           in <code>{target.path}</code>
           {target.oldPath && <> (moved from <code>{target.oldPath}</code>)</>}
+          {target.folder && <> · since the last saved version</>}
           {' · '}
           {target.unchanged
             ? <span>not changed here</span>
@@ -80,7 +86,7 @@ export function DiffDialog({ target, onClose, onComment }) {
           )}
           {!target.unchanged && data?.binary && <p className="muted">This isn't a text file, so its changes can't be shown.</p>}
           {!target.unchanged && data && !data.binary && data.hunks.length === 0 && (
-            <p className="muted">{target.status === 'renamed' ? 'The file was only moved; its contents are the same.' : 'No changes to show.'}</p>
+            <p className="muted">{target.status === 'renamed' ? 'The file was only moved; its contents are the same.' : target.folder ? 'No changes to show: only its permissions or line endings changed, or it was put back meanwhile.' : 'No changes to show.'}</p>
           )}
           {!target.unchanged && data && data.hunks.length > 0 && <Hunks hunks={data.hunks} focused={!!symbol && data.symbol?.found} />}
           {data?.truncated && <p className="muted small">{target.unchanged ? 'The file is long; only the first part is shown.' : 'The changes are long; only the first part is shown.'}</p>}

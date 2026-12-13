@@ -198,8 +198,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Move "Your project folder"**: the pin labelled "Your project folder · <branch>" marks what your project folder
   has open. Drag it onto another commit dot to open that point in the folder instead. If a branch ends exactly there, the folder goes onto that branch (the main
   line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes
-  you haven't committed stop the move (so nothing is carried along by surprise), as do new files that the other
-  point would overwrite; branches open in another folder (e.g. where Claude is working) are skipped.
+  you haven't committed stop the move (so nothing is carried along by surprise): a window lists them (click one to
+  see its changes) and offers **Keep them on a new branch and move** (they are committed on a new branch such as
+  `saved/2026-12-13`, made where the folder was), **Discard changes and move** (after asking, since the edits are gone
+  for good) or **Cancel**; new files you never committed are left alone. A chat command that needs the folder on
+  another branch offers the same window on its card. New files that the other point would overwrite also stop the
+  move; branches open in another folder (e.g. where Claude is working) are skipped.
 - **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
   depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, whether
   the task **uses it at all** (each task starts as "doesn't use it", so you choose to use a project every time; if it doesn't use it, Claude gets

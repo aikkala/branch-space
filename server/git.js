@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 
 /**
  * Run git and resolve with { code, stdout, stderr }.
- * Throws on non-zero exit unless `allowFail` is set.
+ * Throws on non-zero exit unless `allowFail` is set. `env`: extra environment variables for git (e.g. GIT_INDEX_FILE).
  */
-export function git(args, { cwd, allowFail = false, input } = {}) {
+export function git(args, { cwd, allowFail = false, input, env = null } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'git',
@@ -12,7 +12,7 @@ export function git(args, { cwd, allowFail = false, input } = {}) {
       {
         cwd,
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' },
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', ...(env ?? {}) },
       },
       (err, stdout, stderr) => {
         const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;

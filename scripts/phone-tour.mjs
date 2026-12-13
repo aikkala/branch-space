@@ -104,6 +104,22 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // Click a branch's name in the picture.
 const branch = (name) => js(`(() => { const el = [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
+// Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has unsaved edits, so this opens
+// the "unsaved changes" window).
+const dragPin = js(`(() => {
+  const ring = document.querySelector('g.here-pin circle.ring');
+  if (!ring) throw new Error('No project folder pin in the picture');
+  const mid = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const from = mid(ring);
+  const to = [...document.querySelectorAll('svg circle.commit')].filter((c) => c.getClientRects().length).map(mid)
+    .sort((a, b) => Math.hypot(b.x - from.x, b.y - from.y) - Math.hypot(a.x - from.x, a.y - from.y))[0];
+  if (!to) throw new Error('No commit to drag the pin onto');
+  const send = (target, type, p) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+  send(ring, 'pointerdown', from);
+  send(window, 'pointermove', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+  send(window, 'pointermove', to);
+  send(window, 'pointerup', to);
+})()`);
 
 /** Every screen the tour takes: { name, page: 'launcher' | 'project', steps, wait }. */
 export const SCREENS = [
@@ -161,6 +177,9 @@ export const SCREENS = [
   { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')] },
   { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')] },
   { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')] },
+  { name: 'unsaved-changes', page: 'project', steps: [dragPin], wait: 2000 },
+  { name: 'unsaved-changes-discard', page: 'project', steps: [dragPin, tap('Discard changes')], wait: 1000 },
+  { name: 'unsaved-changes-diff', page: 'project', steps: [dragPin, tap('README.md')], wait: 2000 },
   { name: 'diff', page: 'project', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500 },
   { name: 'chat-issue-check', page: 'project', steps: [tap('Chat'), tap('Check and send')] },
   { name: 'chat-output-window', page: 'project', steps: [tap('Chat'), scrollTop, tap('Bigger view')] },
@@ -396,6 +415,9 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
+    // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
+    fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
+    fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
     return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, base, root, stop };
   } catch (err) {
     await stop();
