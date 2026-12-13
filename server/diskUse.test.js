@@ -163,7 +163,7 @@ test('the page says sizes and what Clean up frees in plain words', () => {
   assert.equal(formatBytes(420_000_000), '420 MB');
   assert.equal(formatBytes(1_400_000_000), '1.4 GB');
   const plan = { bytes: 380_000_000, logs: 50, evidence: 30, finished: 30, removed: 12, branches: Array.from({ length: 42 }, (_, i) => ({ name: `b${i}` })) };
-  assert.equal(cleanupSentence(plan), 'Free 380 MB: logs and evidence of 42 finished branches');
+  assert.equal(cleanupSentence(plan), 'Free 380 MB: logs and evidence of 42 branches', 'some were removed: not all "finished" (the detail says which)');
   assert.equal(cleanupDetail(plan), '30 already in the main line, 12 removed');
   assert.equal(cleanupSentence({ bytes: 0, branches: [] }), null);
   assert.equal(cleanupSentence({ bytes: 2000, logs: 1, evidence: 0, branches: [{ name: 'x' }] }), 'Free 2 KB: logs of 1 finished branch');
@@ -207,6 +207,44 @@ test('Clean up offers the output of Console jobs whose tab was closed long ago, 
     assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', 'text', 'old1.txt')), false);
     for (const id of ['recent', 'open', 'busy']) assert.equal(fs.existsSync(path.join(dir, 'chat-jobs', `${id}.log`)), true, id);
     assert.deepEqual(await pick(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Clean up offers the results kept from a removed branch\'s runs, never a finished or open branch\'s, shows their size and deletes them', async () => {
+  const dir = tmp();
+  try {
+    put(path.join(dir, 'outputs', 'feature_gone', 'out', 'model.bin'), 400);
+    put(path.join(dir, 'outputs', 'feature_gone', 'table.csv'), 100);
+    put(path.join(dir, 'outputs', 'feature_done', 'report.pdf'), 70);
+    put(path.join(dir, 'outputs', 'feature_open', 'run.log'), 50);
+    put(path.join(dir, 'outputs', 'main', 'x.txt'), 5);
+    put(path.join(dir, 'logs', 'feature_gone-1.jsonl'), 30);
+    const items = await cleanableItems(dir);
+    assert.deepEqual(items.filter((i) => i.kind === 'outputs').map((i) => `${i.slug}:${i.bytes}`).sort(),
+      ['feature_done:70', 'feature_gone:500', 'feature_open:50', 'main:5']);
+    const plan = pickCleanup({
+      items,
+      defaultBranch: 'main',
+      branches: [{ name: 'main', finished: false }, { name: 'feature/done', finished: true }, { name: 'feature/open', finished: false }],
+    });
+    assert.deepEqual(picked(plan), ['log:feature_gone:removed', 'outputs:feature_gone:removed'],
+      'only the removed branch\'s results; a finished branch\'s may still be moved into the project');
+    const view = planView(plan);
+    assert.deepEqual(view.results, { branches: 1, bytes: 500 });
+    assert.equal(view.recordBranches, 1);
+    assert.deepEqual(view.branches.map((b) => [b.name, b.bytes, b.results]), [['feature_gone', 530, 500]]);
+    assert.equal(cleanupSentence(view), 'Free 530 bytes: logs of 1 branch, and the results kept from runs of 1 removed branch (500 bytes)');
+
+    // Only results: the sentence names nothing else.
+    const onlyResults = planView(pickCleanup({ items: items.filter((i) => i.kind === 'outputs'), defaultBranch: 'main', branches: [{ name: 'feature/done', finished: true }, { name: 'feature/open', finished: false }] }));
+    assert.equal(cleanupSentence(onlyResults), 'Free 500 bytes: the results kept from runs of 1 removed branch (500 bytes)');
+
+    const done = await applyCleanup(dir, plan);
+    assert.equal(done.bytes, 530);
+    assert.equal(fs.existsSync(path.join(dir, 'outputs', 'feature_gone')), false, 'deleted');
+    for (const kept of ['feature_done', 'feature_open', 'main']) assert.equal(fs.existsSync(path.join(dir, 'outputs', kept)), true, kept);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

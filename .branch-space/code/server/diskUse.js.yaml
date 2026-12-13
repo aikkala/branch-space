@@ -1,5 +1,5 @@
 description: >
-  How much room a project's Branch Space data folder takes, in a few plain groups, and "Clean up": removing Claude's work logs and the evidence kept for branches that are finished (all in the main line) or removed. Nothing is ever cleaned by itself, only when the person presses the button in Settings.
+  How much room a project's Branch Space data folder takes, in a few plain groups, and "Clean up": removing Claude's work logs and the evidence kept for branches that are finished (all in the main line) or removed, and the results kept from a removed branch's runs. Nothing is ever cleaned by itself, only when the person presses the button in Settings.
 symbols:
   sizeOf:
     description: The room a file or folder takes, walked a few files at a time so the server is never held up for long, without following links into the person's own folders.
@@ -9,15 +9,15 @@ symbols:
     fingerprint: d2d0f96e
   cleanableItems:
     description: >
-      Every job log and every branch's evidence folder, with the branch its name belongs to and its size: what Clean up could remove.
-    fingerprint: 065e3bcf
+      Every job log, every branch's evidence folder and every branch's results folder, with the branch its name belongs to and its size: what Clean up could remove.
+    fingerprint: 8022ad74
   jobLogs:
     description: Every log file a job record names, its own and those of its earlier attempts and tasks.
     fingerprint: 630c49a2
   pickCleanup:
-    description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
+    description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist, and the results folder of a branch that no longer exists (never a finished one's, whose results may still be moved into the project) - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
     notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
-    fingerprint: 9110012d
+    fingerprint: 3428357e
   pickJobOutputs:
     description: Picks the saved output of Console jobs (chat-jobs/ in the data folder) that Clean up may remove - every run of a tab closed more than two weeks ago where nothing still runs.
     notes: Open tabs, recently closed tabs and tabs with a running job are never picked.
@@ -30,8 +30,8 @@ symbols:
     description: Removes those leftover test copy folders (looked up again just before) and nothing else in Branch Space's folder.
     fingerprint: daab28c1
   planView:
-    description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed) how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
-    fingerprint: c49c1fd8
+    description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
+    fingerprint: 5f0a247d
   cleanedEvidence:
     description: The branches whose evidence was cleaned up, as remembered in the data folder.
     fingerprint: "677e9765"
@@ -39,5 +39,5 @@ symbols:
     description: Whether a branch's evidence pictures and files were cleaned up (and none came since), so the review can say so instead of "not found".
     fingerprint: 168648fe
   applyCleanup:
-    description: Removes what was picked, only ever inside the logs and evidence folders, checking just before each that nothing started on that branch since, and remembers whose evidence went.
-    fingerprint: 0d0e76b8
+    description: Removes what was picked, only ever inside the logs, evidence and results folders, checking just before each that nothing started on that branch since, and remembers whose evidence went.
+    fingerprint: e4d9407e

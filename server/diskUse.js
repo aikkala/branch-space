@@ -7,7 +7,9 @@ import { branchSlug, storeDir } from './evidence.js';
 // removing Claude's work logs (`logs/<branch>-<time>.jsonl`, see server/jobs.js) and the evidence kept for a branch
 // (`evidence/<branch>/`, see storeDir in server/evidence.js) once the branch is finished (its work is in the main line)
 // or removed. Nothing is ever cleaned by itself: only when the person presses the button in Settings → Project.
-// Console jobs' saved output (`chat-jobs/`) goes too, for tabs closed a long time ago (see pickJobOutputs).
+// Console jobs' saved output (`chat-jobs/`) goes too, for tabs closed a long time ago (see pickJobOutputs), and the
+// results kept from the runs of a removed branch (`outputs/<branch>/`, see server/outputs.js: what its commands and
+// Claude left in its folders); a finished branch's results stay, as they may still be moved into the project.
 // Files Claude made for the person (`made/`, see deliverables.js) are measured but never cleaned up here: they go only when
 // the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
@@ -91,9 +93,9 @@ export async function measureDataDir(dataDir) {
 const LOG_NAME = /^(.+)-\d+\.jsonl$/;
 
 /**
- * What Clean up could remove: each job log and each branch's evidence folder, with the branch it belongs to (as it
- * appears in the file's name) and its size: [{ kind: 'log' | 'evidence', path, slug, bytes }]. Files named some
- * other way are left out (and so never removed).
+ * What Clean up could remove: each job log, each branch's evidence folder and each branch's results folder, with the
+ * branch it belongs to (as it appears in the file's name) and its size: [{ kind: 'log' | 'evidence' | 'outputs', path,
+ * slug, bytes }]. Files named some other way are left out (and so never removed).
  */
 export async function cleanableItems(dataDir) {
   const items = [];
@@ -109,6 +111,12 @@ export async function cleanableItems(dataDir) {
     if (!e.isDirectory()) continue;
     const p = path.join(evidence, e.name);
     items.push({ kind: 'evidence', path: p, slug: e.name, bytes: await sizeOf(p) });
+  }
+  const outputs = path.join(dataDir, 'outputs');
+  for (const e of await fsp.readdir(outputs, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue;
+    const p = path.join(outputs, e.name);
+    items.push({ kind: 'outputs', path: p, slug: e.name, bytes: await sizeOf(p) });
   }
   return items;
 }
@@ -131,7 +139,8 @@ const IN_PROGRESS = new Set(['running', 'question']);
  *   just started on);
  * - `jobs`: the job records (see server/jobs.js), whose running or waiting jobs are kept, and whose logs are kept
  *   with their branch.
- * Anything whose branch is gone (removed) or finished is picked. Returns
+ * Anything whose branch is gone (removed) or finished is picked, apart from a finished branch's results folder (its
+ * results may still be moved into the project; only a removed branch's go). Returns
  * `{ remove: [item & { branch, why: 'finished' | 'removed' }], bytes, branches: [{ name, why, bytes }] }`.
  */
 export function pickCleanup({ items = [], defaultBranch = null, branches = [], inProgress = [], jobs = [] } = {}) {
@@ -158,6 +167,7 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
   for (const item of items) {
     if (keptSlugs.has(item.slug)) continue;
     if (item.kind === 'log' && keptLogs.has(path.resolve(item.path))) continue;
+    if (item.kind === 'outputs' && finished.has(item.slug)) continue;
     const owner = finished.get(item.slug) ?? logBranch.get(path.resolve(item.path)) ?? item.slug;
     remove.push({ ...item, branch: owner, why: finished.has(item.slug) ? 'finished' : 'removed' });
   }
@@ -165,6 +175,8 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
   for (const r of remove) {
     const b = per.get(r.slug) ?? { name: r.branch, why: r.why, bytes: 0 };
     b.bytes += r.bytes;
+    if (r.kind === 'outputs') b.results = r.bytes;
+    else b.records = true;
     per.set(r.slug, b);
   }
   return {
@@ -241,6 +253,9 @@ export function planView(plan, outputs = [], testCopies = []) {
     jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,
     evidence: plan.remove.filter((r) => r.kind === 'evidence').length,
+    // (Branches whose logs or evidence go, and the removed ones whose kept results go.)
+    recordBranches: plan.branches.filter((b) => b.records).length,
+    results: { branches: plan.branches.filter((b) => b.results != null).length, bytes: plan.remove.filter((r) => r.kind === 'outputs').reduce((sum, r) => sum + r.bytes, 0) },
     branches: plan.branches,
     finished: plan.branches.filter((b) => b.why === 'finished').length,
     removed: plan.branches.filter((b) => b.why === 'removed').length,
@@ -264,11 +279,11 @@ export const evidenceWasCleaned = (dataDir, branch) =>
 
 /**
  * Removes what `plan` picked, asking `stillFree(slug)` again just before each (something may have started on that
- * branch since). Only ever removes inside the data folder's logs/ and evidence/ folders. Remembers whose evidence
+ * branch since). Only ever removes inside the data folder's logs/, evidence/ and outputs/ folders. Remembers whose evidence
  * went (see evidenceWasCleaned). Returns `{ removed: [path], bytes }`.
  */
 export async function applyCleanup(dataDir, plan, { stillFree = () => true } = {}) {
-  const roots = ['logs', 'evidence'].map((d) => path.join(path.resolve(dataDir), d) + path.sep);
+  const roots = ['logs', 'evidence', 'outputs'].map((d) => path.join(path.resolve(dataDir), d) + path.sep);
   const removed = [];
   const evidence = new Set();
   let bytes = 0;

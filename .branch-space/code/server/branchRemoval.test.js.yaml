@@ -1,0 +1,2 @@
+description: >
+  Checks removing a branch: its chats' commands go and come back with undo (and go for good after a restart), its Console tabs and files stay unless ticked, a tab still running stays, only ticked files go to the bin, the routes and "Clear merged", and the window's and the Console's words.

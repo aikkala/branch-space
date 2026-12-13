@@ -14,7 +14,7 @@ const FIRST_SHOWN = 200;
  * size (and its run, when the tab has several), and the group's total. `folders`: shown above their files when there are
  * several (runs on other branches have folders of their own).
  */
-function FileGroup({ title, about, list, picked, onPicked, folders, manyRuns, disabled }) {
+export function FileGroup({ title, about, list, picked, onPicked, folders, manyRuns, disabled }) {
   const [all, setAll] = useState(false);
   if (!list.length) return null;
   const on = ticked(list, picked);

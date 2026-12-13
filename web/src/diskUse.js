@@ -17,19 +17,23 @@ export function formatBytes(n) {
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * What Clean up would do, as one plain sentence ("Free 380 MB: logs and evidence of 42 finished branches, and the output
- * of 3 jobs from Console tabs closed long ago"), or null when there is nothing to clean. `plan` is the server's planView.
+ * What Clean up would do, as one plain sentence ("Free 380 MB: logs and evidence of 42 branches, the results
+ * kept from runs of 2 removed branches (120 MB), and the output of 3 jobs from Console tabs closed long ago"), or null
+ * when there is nothing to clean. `plan` is the server's planView.
  */
 export function cleanupSentence(plan) {
-  const branches = plan?.branches?.length ?? 0;
+  const branches = plan?.recordBranches ?? plan?.branches?.length ?? 0;
+  const results = plan?.results?.branches ?? 0;
   const tabs = plan?.jobOutputs?.tabs ?? 0;
   const copies = plan?.testCopies?.count ?? 0;
-  if (!branches && !tabs && !copies) return null;
+  if (!branches && !results && !tabs && !copies) return null;
   const parts = [];
   if (branches) {
     const what = plan.logs && plan.evidence ? 'logs and evidence' : plan.logs ? 'logs' : 'evidence';
-    parts.push(`${what} of ${count(branches, 'finished branch', 'finished branches')}`);
+    // ("finished" only when none of them was removed: cleanupDetail then says which are which)
+    parts.push(`${what} of ${plan.removed ? count(branches, 'branch', 'branches') : count(branches, 'finished branch', 'finished branches')}`);
   }
+  if (results) parts.push(`the results kept from runs of ${count(results, 'removed branch', 'removed branches')} (${formatBytes(plan.results.bytes)})`);
   if (tabs) parts.push(`the saved output of ${count(plan.jobOutputs.runs, 'job', 'jobs')} from ${count(tabs, 'Console tab', 'Console tabs')} closed long ago`);
   if (copies) parts.push(`${count(copies, 'leftover test copy folder', 'leftover test copy folders')} (settings and working copies from "Try in a test copy", which nothing uses now)`);
   return `Free ${formatBytes(plan.bytes)}: ${parts.join(', and ')}`;

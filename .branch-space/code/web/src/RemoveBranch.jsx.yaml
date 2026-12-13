@@ -1,0 +1,6 @@
+description: >
+  The window that asks before a branch is removed. It warns about work not in the main line yet, says its chats and their commands go too, and offers, unticked, "Also remove its Console tabs" and "Also delete files" (the same file list as the Console's Remove window, left out when there are no files). When something is ticked it says undo won't bring those back.
+symbols:
+  RemoveBranchDialog:
+    description: "\"Remove this branch?\": looks up the branch's Console tabs and the files its commands made, lists the tabs (saying which still run a command and stay), shows the files to tick when \"Also delete files\" is ticked (looked up again with the tabs' runs when the tab box is ticked), and removes the branch with what was ticked. Only the names the server gave the files are sent back."
+    fingerprint: "48e25592"

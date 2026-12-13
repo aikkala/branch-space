@@ -198,6 +198,8 @@ export const SCREENS = [
   { name: 'add-more-work', page: 'project', steps: [branch('feature/formal'), tap('Add more work to this branch')] },
   { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')] },
   { name: 'remove-branch', page: 'project', steps: [branch('feature/formal'), tap('Remove branch')] },
+  { name: 'console-branch-removed', page: 'project', steps: [tap('Console'), tap('python plot_greetings')] },
+  { name: 'remove-branch-with-tabs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Also remove its Console tab')] },
   { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')] },
   { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')] },
   { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')] },
@@ -350,6 +352,19 @@ function seedProject(dataDir) {
     },
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
+  // A command on feature/formal's chat card and one in a Console tab, so removing that branch has something to ask about;
+  // and a tab kept from a branch that was removed since, which says so.
+  const commands = [
+    { id: 'tour-cmd-3', branch: 'feature/old-greeting', sha: 'a1b2c3d4e5f6', command: 'python plot_greetings.py', type: 'terminal', source: 'person', tab: 'tour-tab-2', status: 'done', exitCode: 0, startedAt: at(300), endedAt: at(299) },
+    { id: 'tour-cmd-1', chat: { id: 'tour-chat-feature-formal', branch: 'feature/formal' }, branch: 'feature/formal', command: 'npm test', type: 'terminal', source: 'chat', status: 'done', exitCode: 0, startedAt: at(34), endedAt: at(33) },
+    { id: 'tour-cmd-2', branch: 'feature/formal', command: 'node greet.js --formal', type: 'terminal', source: 'person', tab: 'tour-tab-1', status: 'done', exitCode: 0, startedAt: at(32), endedAt: at(31) },
+  ];
+  fs.writeFileSync(path.join(dataDir, 'chat-jobs.json'), JSON.stringify({ jobs: commands }, null, 2));
+  const tabs = [
+    { id: 'tour-tab-1', n: 1, name: null, runs: ['tour-cmd-2'], closed: false, openedAt: at(32), closedAt: null, from: null },
+    { id: 'tour-tab-2', n: 2, name: null, runs: ['tour-cmd-3'], closed: false, openedAt: at(300), closedAt: null, from: null },
+  ];
+  fs.writeFileSync(path.join(dataDir, 'console-tabs.json'), JSON.stringify({ lastN: 2, order: tabs.map((t) => t.id), tabs }, null, 2));
 }
 
 /** Records of the person's real Branch Space (to tell afterwards whether any changed while the tour ran). */
