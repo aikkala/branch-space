@@ -17,7 +17,7 @@ import {
   shownHalves, split, unsplit,
 } from './consoleSplit.js';
 import {
-  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords,
+  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -317,7 +317,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
           <span className="console-version small" title={versionTitle(run, branches)}>
-            {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches) || 'an unknown version'}</b></>} · <RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
+            {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
+            {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
+            {' · '}<RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
           </span>
           {!queued && <UsedTags deps={run.deps} />}
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
@@ -511,7 +513,7 @@ function ClosedList({ tabs, jobs, made = [], branches, toast, onOpened, onRemove
           const last = runs.at(-1);
           const d = t.made ? made.find((x) => x.id === t.made) : null;
           const about = t.made ? (d ? `files Claude made · ${runWords(lastRun(d)).state}` : 'files Claude made')
-            : last ? `last on ${versionWords(last, branches)} · ${jobCard(last, last).state}` : '';
+            : last ? `last on ${versionWords(last, branches, { quiet: true })}${branchRemoved(last, branches) ? ` (${BRANCH_REMOVED})` : ''} · ${jobCard(last, last).state}` : '';
           return (
             <li key={t.id} className="console-closed-item">
               <div className="console-closed-info">

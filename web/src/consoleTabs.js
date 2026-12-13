@@ -8,16 +8,30 @@ export const shortVersion = (sha) => String(sha ?? '').slice(0, 7);
 /**
  * The version job `j` ran on, in plain words: "main, latest" when its branch is still at that version (`branches`: the
  * branches as the page has them, each { name, sha }), else "main, version abc1234"; with ", plus unsaved changes" when
- * its folder had changes not yet saved as a version when it started. A branch no longer there says so.
+ * its folder had changes not yet saved as a version when it started. A branch no longer there says so, unless `quiet`
+ * (where BRANCH_REMOVED is shown beside it instead).
  */
-export function versionWords(j, branches = []) {
+export function versionWords(j, branches = [], { quiet = false } = {}) {
   if (!j?.branch) return '';
   const b = branches.find((x) => x.name === j.branch);
-  const name = b ? j.branch : `${j.branch} (removed since)`;
+  const name = b || quiet ? j.branch : `${j.branch} (removed since)`;
   if (!j.sha) return name;
   const which = b && b.sha === j.sha ? 'latest' : `version ${shortVersion(j.sha)}`;
   return `${name}, ${which}${j.dirty ? ', plus unsaved changes' : ''}`;
 }
+
+/**
+ * Whether the branch run `j` ran on was removed since (`branches`: those the page has; while it has none yet that isn't
+ * known, so no). Its tab is kept in the Console with BRANCH_REMOVED beside its version, which no longer shows in the
+ * picture; once the branch is brought back the note goes.
+ */
+export function branchRemoved(j, branches = []) {
+  return !!j?.branch && branches.length > 0 && !branches.some((b) => b.name === j.branch);
+}
+
+/** The small note beside a run whose branch was removed, and what it means. */
+export const BRANCH_REMOVED = 'its branch was removed';
+export const BRANCH_REMOVED_TITLE = 'The branch this ran on was removed, so its version no longer shows in the picture. The tab and its output are kept here until you remove it.';
 
 /** The tooltip for a run's version: the full version, and what "latest" and "unsaved changes" mean. */
 export function versionTitle(j, branches = []) {

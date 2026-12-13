@@ -8,7 +8,9 @@ import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, unsavedOf } from './unsavedChanges.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { RemoveBranchDialog } from './RemoveBranch.jsx';
+import { removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
@@ -917,11 +919,14 @@ export default function App() {
   }, [autopilotNote, toast, state]);
 
   // ---- removing a branch -------------------------------------------------
-  const removeBranch = async (branch) => {
-    await api('/api/branches/remove', { branch });
+  // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
+  const removeBranch = async (branch, also = {}) => {
+    const res = await api('/api/branches/remove', { branch, ...also });
     setRemoving(null);
     if (selected === branch) setSelected(null);
-    toast(`Removed ${branch}`, 'ok', { label: 'Undo', run: () => restoreBranch(branch) });
+    const note = removedNote(branch, res);
+    toast(note.text, 'ok', { label: 'Undo', run: () => restoreBranch(branch) });
+    if (note.warn) toast(note.warn, 'warn');
     refresh();
   };
 
@@ -2495,7 +2500,7 @@ export default function App() {
           defaultBranch={state.defaultBranch}
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
           onCancel={() => setRemoving(null)}
-          onRemove={() => removeBranch(removing)}
+          onRemove={(also) => removeBranch(removing, also)}
         />
       )}
       {clearingMerged && state.merged && (

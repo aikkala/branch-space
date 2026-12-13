@@ -5,8 +5,8 @@ symbols:
     description: A size in plain words, as file managers show it.
     fingerprint: 56c049dc
   cleanupSentence:
-    description: What Clean up would free - logs and evidence of finished branches, the saved output of long-closed Console tabs and leftover test copy folders - in one sentence, or nothing when there is nothing to clean.
-    fingerprint: 80e9bb7f
+    description: What Clean up would free - logs and evidence of finished or removed branches, the results kept from removed branches' runs (with their size), the saved output of long-closed Console tabs and leftover test copy folders - in one sentence, or nothing when there is nothing to clean.
+    fingerprint: a36eb962
   cleanupDetail:
     description: How many of those branches are already in the main line and how many were removed.
     fingerprint: 36b62ddf

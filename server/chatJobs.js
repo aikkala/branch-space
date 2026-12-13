@@ -91,7 +91,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
 const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
-  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'recorded'];
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
@@ -315,6 +315,9 @@ export class ChatJobs extends EventEmitter {
     this.makePty = pty === false ? null : pty ?? ((opts) => new PtySession(opts));
     this.ptyOk = pty === false ? false : pty ? true : undefined; // (looked at once, when first needed)
     this.items = new Map(); // id -> job
+    // id -> a finished job set aside with its removed branch's chat, until the removal is undone (see setAside). Saved, so
+    // that the next start, when no undo is possible any more, drops them for good.
+    this.aside = new Map();
     this.files = new JobFiles(this.dir, files); // what each run made (see jobFiles.js)
     // Finished jobs kept however old they are (those in the Console's open tabs, see ConsoleTabs).
     this.keeps = () => false;
@@ -332,19 +335,30 @@ export class ChatJobs extends EventEmitter {
     } catch {
       return;
     }
+    // (Set aside with a removed branch, or still ending to be: that removal can't be undone any more since the app
+    // started again, so they go for good.)
+    const aside = (Array.isArray(saved?.aside) ? saved.aside : []).filter((j) => j?.id);
     for (const j of Array.isArray(saved?.jobs) ? saved.jobs : []) {
       if (!j?.id || typeof j.command !== 'string') continue;
+      if (j.aside) {
+        aside.push(j);
+        continue;
+      }
       // (A job that ran when the app stopped was stopped with it; one waiting in the queue keeps waiting.)
       this.items.set(j.id, j.status === 'running' ? { ...j, status: 'stopped', note: 'the app stopped while it ran', endedAt: j.endedAt ?? this.now() } : j);
     }
+    for (const j of aside) if (!this.items.has(j.id)) this.dropFiles(j.id);
+    if (aside.length) this.save();
   }
 
   save() {
     if (!this.file) return;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const jobs = [...this.items.values()].map((j) => Object.fromEntries(SAVED.filter((k) => j[k] !== undefined).map((k) => [k, j[k]])));
-      fs.writeFileSync(this.file, JSON.stringify({ jobs }, null, 1));
+      const saved = (list) => list.map((j) => Object.fromEntries(SAVED.filter((k) => j[k] !== undefined).map((k) => [k, j[k]])));
+      const jobs = saved([...this.items.values()]);
+      const aside = saved([...this.aside.values()]);
+      fs.writeFileSync(this.file, JSON.stringify(aside.length ? { jobs, aside } : { jobs }, null, 1));
     } catch {
       /* kept in memory; saved next time */
     }
@@ -519,7 +533,7 @@ export class ChatJobs extends EventEmitter {
     this.save();
     this.emit('job', this.view(j));
     this.emit('ended', this.view(j));
-    if (j.dropping) this.drop(id);
+    this.settle(id);
     return this.view(j);
   }
 
@@ -780,7 +794,7 @@ export class ChatJobs extends EventEmitter {
     this.save();
     this.emit('job', this.view(j));
     this.emit('ended', this.view(j));
-    if (j.dropping) this.drop(id);
+    this.settle(id);
   }
 
   /**
@@ -935,6 +949,73 @@ export class ChatJobs extends EventEmitter {
   }
 
   /**
+   * The branch of chats `chatIds` (its open chat and its closed ones) was removed: their jobs still shown as cards there
+   * (not those moved to the Console) go with it, as with endChat, but are kept aside so that undoing the removal can bring
+   * them back (see bringBack); their saved output stays until then. Running and queued ones are ended first (`note`: why),
+   * and set aside once they have. They go for good with dropAside, or when the app starts again. Returns their ids.
+   */
+  setAside(chatIds, note = 'its branch was removed') {
+    const ids = new Set((chatIds ?? []).filter(Boolean));
+    const taken = [];
+    for (const j of [...this.items.values()]) {
+      if (!ids.has(j.chat?.id) || j.tab) continue;
+      taken.push(j.id);
+      j.aside = true;
+      if (j.status === 'running' || j.status === 'queued') this.end(j.id, note);
+      else this.moveAside(j.id);
+    }
+    this.save();
+    return taken;
+  }
+
+  /** Finished job `id`, marked to be set aside, leaves the list for the aside one (the page hears that it went). */
+  moveAside(id) {
+    const j = this.items.get(id);
+    if (!j || j.status === 'running' || j.status === 'queued') return;
+    delete j.aside;
+    this.items.delete(id);
+    this.live.delete(id);
+    this.aside.set(id, j);
+    this.save();
+    this.emit('gone', id);
+  }
+
+  /** Job `id` has ended: it goes now if it was to go with its chat, or is set aside with its removed branch's chat. */
+  settle(id) {
+    const j = this.items.get(id);
+    if (j?.dropping) this.drop(id);
+    else if (j?.aside) this.moveAside(id);
+  }
+
+  /** The removal of a branch was undone: its chats' jobs set aside with it (`ids`, see setAside) are back. */
+  bringBack(ids = []) {
+    for (const id of ids) {
+      const j = this.aside.get(id);
+      if (j) {
+        this.aside.delete(id);
+        this.items.set(id, j);
+        this.emit('job', this.view(j));
+      } else if (this.items.get(id)?.aside) delete this.items.get(id).aside; // (still ending: it stays)
+    }
+    this.save();
+  }
+
+  /** The jobs set aside with a removed branch (`ids`) can't be brought back any more: they go for good, with their output. */
+  dropAside(ids = []) {
+    let changed = false;
+    for (const id of ids) {
+      if (this.aside.delete(id)) {
+        this.dropFiles(id);
+        changed = true;
+      } else {
+        const j = this.items.get(id);
+        if (j?.aside) Object.assign(j, { aside: false, dropping: true }); // (still ending: it goes once it has)
+      }
+    }
+    if (changed) this.save();
+  }
+
+  /**
    * End every running job (the project is closed). Those waiting in the queue keep waiting, for when it is open again
    * (see Chats.holdQueue: nothing more starts meanwhile).
    */
@@ -983,10 +1064,14 @@ export class ChatJobs extends EventEmitter {
     if (!j || j.status === 'running' || j.status === 'queued') return;
     this.items.delete(id);
     this.live.delete(id);
-    for (const f of [this.logFile(id), this.textFile(id)]) if (f) fs.rm(f, { force: true }, () => {});
-    // (Only the record of the files it made: the files themselves are never touched here, see removeFiles.)
-    this.files.drop(id);
+    this.dropFiles(id);
     this.emit('gone', id);
+  }
+
+  /** Delete job `id`'s saved output. Only the record of the files it made: the files themselves are never touched here, see removeFiles. */
+  dropFiles(id) {
+    for (const f of [this.logFile(id), this.textFile(id)]) if (f) fs.rm(f, { force: true }, () => {});
+    this.files.drop(id);
   }
 
   /**
