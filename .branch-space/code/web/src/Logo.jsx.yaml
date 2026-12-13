@@ -3,3 +3,4 @@ description: >
 symbols:
   Logo:
     description: Draws the logo as a decorative inline picture, sized from the text around it, coloured by the logo colour variables.
+    fingerprint: d535ce31
