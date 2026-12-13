@@ -57,7 +57,7 @@ import { runningMark, runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
-import { pinchView, ZOOM } from './touch.js';
+import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
@@ -271,6 +271,11 @@ export default function App() {
     if (!graph || !svg) return;
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
+    // On a phone: readable names, the newest work in sight (see phoneFitView); the sheets cover the picture anyway.
+    if (phone) {
+      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines) }));
+      return;
+    }
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
@@ -282,7 +287,7 @@ export default function App() {
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, phone]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -1511,7 +1516,8 @@ export default function App() {
             onClick={() => (chatOpen ? setChatOpen(false) : openChat(state.defaultBranch))}
             title={`Talk with Claude about ${state.defaultBranch} without changing anything. Each branch has its own chat: pick another one inside the chat, or use "Chat with Claude about this work" in a branch's panel.`}
           >
-            {chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
+            {phone ? <PhoneLines text={chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'} />
+              : chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
           {/* The shared Console's own window, opened and closed here; it says when jobs run there. */}
           <button
@@ -1522,7 +1528,7 @@ export default function App() {
               ? `Close the Console (what runs there goes on)${phone && standTitle ? `. ${standTitle}` : ''}`
               : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
           >
-            {phone ? consoleWorkLabel(consoleStand) : consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
+            {phone ? <PhoneLines text={consoleWorkLabel(consoleStand)} /> : consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
           </button>
           {/* The project's queue: how many commands run and wait there; opens the list, where they can be reordered. */}
           {!phone && queueText && (
@@ -2719,4 +2725,15 @@ function issueNote(numbers, what) {
 // The GitHub issue numbers behind a branch: from the task built on it and the tasks it was built on top of (as on the server).
 function issuesFor(branch, tasks = []) {
   return branchIssues(branch, tasks).map((i) => i.number);
+}
+
+/** A phone top-bar button's label: its name, and how it stands on a small second line (see phoneButtonLines). */
+function PhoneLines({ text }) {
+  const [name, sub] = phoneButtonLines(text);
+  return (
+    <>
+      <span className="tb-name">{name}</span>
+      {sub && <span className="tb-sub">{sub}</span>}
+    </>
+  );
 }

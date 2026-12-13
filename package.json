@@ -23,6 +23,7 @@
     "start": "node bin/branch-space.js",
     "demo-repo": "bash scripts/make-demo-repo.sh",
     "self-host": "bash scripts/self-host.sh",
+    "phone-tour": "node scripts/phone-tour.mjs",
     "test": "node --test server/*.test.js",
     "lint": "eslint web/src",
     "prepare": "vite build"
