@@ -1,0 +1,65 @@
+done:
+  - Above and below follow the open projects list (the start screen's order), with no wrapping round; with one project open nothing changes
+  - Pushing (dragging, or the wheel near the edge) past the picture's top or bottom shows a faint strip with the neighbouring project's name and a dimmed sketch of its main line
+  - The edge resists; the strip fills as the push goes on, only a full push switches, easing off springs back, and clicking or tapping the strip switches at once
+  - Switching slides the picture away and opens the other project's page; the other project is only loaded then (before, just its name and a light summary)
+  - The new project's picture opens at its edge facing the project left, and slides in from that side
+  - On touch screens a firmer push is needed, the strip doesn't clash with the phone layout, and the phone tour shows it
+  - Zooming, panning within the picture and clicking branches work as before; plain wording; Code Space descriptions updated; tests, lint and build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The projects above and below this one come from the open projects list in order, with nothing above the first or below the last
+    done: [1]
+    files: [web/src/projectPeek.js]
+    evidence:
+      - { kind: test, what: Neighbour order tests, test: server/projectPeek.test.js }
+  - claim: Panning past an edge with a project behind it is held back and fills the strip; without a project there, or within the picture, panning is untouched
+    done: [2, 3, 6, 7]
+    files: [web/src/projectPeek.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Push, spring-back and plain-panning tests, test: server/projectPeek.test.js }
+      - { kind: command, what: Unit tests for the edge rules, command: "node --test server/projectPeek.test.js", expect: "fail 0" }
+  - claim: A faint strip with the other project's name, a sketch of its main line and plain words shows at the edge, fills as the push goes on and opens that project when full or clicked
+    done: [2, 3, 6]
+    files: [web/src/ProjectPeek.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The strip part-filled on a phone (above the task buttons), file: peek-next-project-390x844.png }
+      - { kind: picture, what: The strip part-filled on a desktop, file: peek-next-project-1400x1000.png }
+      - { kind: picture, what: Turning the wheel near the bottom pushes the strip instead of zooming, file: wheel-push.png,
+          result: "In a test copy: a wheel turn in the middle of the picture still zoomed and showed no strip; pointing near the bottom showed the strip at rest; three wheel turns down there filled it to about 0.4 without zooming" }
+  - claim: Pushing all the way slides the picture away and opens the next project's page, and going back up works the same way
+    done: [3, 4, 5]
+    files: [web/src/ProjectPeek.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Mid-switch, the picture sliding away while the strip spreads out, file: switch-mid.png }
+      - { kind: picture, what: Arrived at "notes" after a full mouse push, file: switch-arrived.png }
+      - { kind: picture, what: Arrived at "notes" after a full finger push on a phone, file: peek-opened-390x844.png }
+      - { kind: text, what: Going back up, result: "From notes, a full downward push past the top opened demo again (checked by the page address in a test copy)" }
+  - claim: After arriving, the picture opens at its edge facing the project left (when it is taller than the screen) and slides in from that side; the note is used once
+    done: [5]
+    files: [web/src/projectPeek.js, web/src/App.jsx, web/src/ProjectPeek.jsx]
+    evidence:
+      - { kind: test, what: Arrival placement and the one-time note, test: server/projectPeek.test.js }
+      - { kind: text, what: Not seen on screen with a tall picture, result: "The demo projects fit on the screen, so the landing spot was only checked by the tests" }
+  - claim: Before switching only a light summary of the other project is read (its main line, a dozen newest steps and how many branches), for the sketch
+    done: [4]
+    files: [server/repo.js, server/project.js]
+    evidence:
+      - { kind: test, what: Peek summary from a real git repository, test: server/projectPeek.test.js }
+  - claim: The phone tour opens a second small project after its safety check and shows the peek part-filled and fully pushed
+    done: [6]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js]
+    evidence:
+      - { kind: command, what: Phone tour of the peek screens, command: "npx vite build && npm run phone-tour -- --only peek --sizes 390x844 --out .branch-space-run/peek-tour", expect: "peek-opened 390x844: ok" }
+      - { kind: test, what: The tour lists the peek screens, test: server/phoneSweep.test.js }
+  - claim: Code Space descriptions, the system map and the README describe the new way of moving between projects
+    done: [7]
+    files: [.branch-space/, README.md]
+    evidence:
+      - { kind: command, what: No description of the changed code left out of date, command: "node bin/branch-space.js map status | grep -E 'eek|repo.js#Repo|App.jsx#App|project.js#openProject' ; test $? -eq 1" }
+  - claim: The project's checks pass
+    done: [7]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: Page build, command: "npx vite build" }

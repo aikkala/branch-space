@@ -130,7 +130,7 @@ test('the phone tour covers every screen the task named, and its report says wha
   const names = SCREENS.map((s) => s.name);
   for (const want of ['launcher', 'main', 'more', 'project-menu', 'branch-done', 'chat', 'console', 'queue', 'tasks', 'new-task',
     'settings-look', 'settings-project', 'settings-claude', 'settings-app', 'app-log', 'report-issue', 'review', 'diff',
-    'project-put-on-github', 'codespace', 'chat-issue-check']) {
+    'project-put-on-github', 'codespace', 'chat-issue-check', 'peek-next-project', 'peek-opened']) {
     assert.ok(names.includes(want), `tours ${want}`);
   }
   assert.equal(new Set(names).size, names.length, 'each screen has its own name');

@@ -642,6 +642,12 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - The **project menu** in the top bar (it shows the project's name) lists the open projects and says where Claude is
   working. Click one to go there, or **↗** to open it in a new tab. A pulsing dot on the menu means Claude is working
   in another open project.
+- **Move up or down to the next project**: the open projects are stacked in the order the start screen lists them.
+  Drag the picture past its top or bottom edge (or, with a mouse, point near the top or bottom of the picture and
+  keep scrolling towards that edge) and a faint strip shows the project above or below, with a sketch of its main
+  line. The edge holds back: the strip fills as you keep going, and only once it is full does the other project
+  open, sliding in from that side (it opens at its edge facing the one you came from). Let go early and it springs
+  back. Clicking or tapping the strip opens that project at once. A finger has to go a little further than a mouse.
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Open now**.
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
@@ -871,7 +877,8 @@ branch).
 without a phone. It starts a sealed-off test copy of Branch Space (its own temporary folder, a demo project, sample
 chats, tasks and jobs, a spare port, and stand-ins for Claude and GitHub that never do anything), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
-390×844 and 360×740 in a browser of its own, and stops and removes everything again. The pictures, `report.md` (what
+390×844 and 360×740 in a browser of its own (it also opens a second small project, "notes", in its own folder,
+for the peek at the next project), and stops and removes everything again. The pictures, `report.md` (what
 scrolls sideways, sticks out of the screen or is too small to tap) and `index.html` (all of them on one page) go to
 the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`, `--only chat,console`,
 `--desktop` (also at 1400×1000 with a mouse), `--app <folder>` (another copy of Branch Space with its page built,
