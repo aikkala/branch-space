@@ -47,6 +47,7 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
     .map((c) => {
       const title = chatTitle({ topic: c.topic, asked: firstAsked(c.messages), preview: lastSaid(c.messages) });
       return {
+        id: c.id,
         branch: c.branch,
         at: lastAt(c),
         topic: c.topic || null,

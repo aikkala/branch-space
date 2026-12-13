@@ -156,3 +156,9 @@ test("earlier chats: each entry's main line is its topic title, else the first t
   assert.deepEqual(open.map((c) => [c.title, c.preview]), [['Dark mode', 'ok'], ['Why is the build slow?', 'ok'], ['Only a question', '']], 'no second line when it would repeat the title');
   assert.deepEqual(closed.map((c) => [c.title, c.preview]), [['Logo, chat list', 'Yes'], ['Bigger logo?', 'Done'], ['kept from before titles', '']]);
 });
+
+test('earlier chats: entries for other branches carry the chat id (so running jobs show)', () => {
+  const chats = { 'feature/a': { id: 'c1', branch: 'feature/a', status: 'idle', messages: [{ role: 'user', text: 'hi', at: 1 }] } };
+  const { open } = chatHistory({ chats, branches: [{ name: 'feature/a' }], current: 'main' });
+  assert.equal(open[0].id, 'c1');
+});
