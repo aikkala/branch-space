@@ -1,0 +1,8 @@
+done:
+  - phoneSweep.test.js passes
+claims:
+  - claim: The test now expects the wide-table rule on every screen, where the styles already have it
+    done: [1]
+    files: [server/phoneSweep.test.js]
+    evidence:
+      - { kind: command, what: Run the test, command: "node --test server/phoneSweep.test.js", result: passes }
