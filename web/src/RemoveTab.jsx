@@ -83,8 +83,10 @@ function Outcome({ res, files, onAgain, onClose }) {
  * afterwards. `files`: it is about files Claude made for the person (see MadeCard.jsx; `url`: where they are asked about,
  * when not through their tab): then those are what may go to the bin, and what isn't ticked stays in its folder.
  * Only the names the server gave the files are sent back: it checks each again itself.
+ * `closeFirst`: the tab is still open (its runs have finished; asked from the picture, see CommitRuns.jsx): it is
+ * closed only once the removal is confirmed, so Cancel leaves it as it was.
  */
-export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, onClose }) {
+export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, closeFirst = false, onClose }) {
   const [offer, setOffer] = useState(null);
   const [also, setAlso] = useState(false);
   const [picked, setPicked] = useState(() => new Set());
@@ -114,6 +116,7 @@ export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/c
     setBusy(true);
     setError(null);
     try {
+      if (closeFirst) await api(`${url}/close`, {});
       const res = await api(`${url}/remove`, on.n ? { files: list.filter((f) => picked.has(f.key)).map((f) => f.key) } : {});
       if (on.n) setOutcome(res);
       else onClose();
