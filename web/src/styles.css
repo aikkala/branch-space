@@ -3399,6 +3399,52 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-buttons { flex: none; display: flex; gap: 4px; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
+/* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
+   had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
+:root {
+  --c-runs-badge: #7dd3fc; /* the badge's fill (and its outline when hollow) */
+  --c-runs-badge-ink: #0b1020; /* the count on a solid badge */
+  --c-runs-badge-running: #fcd34d; /* …while one of its commands still runs */
+  --c-runs-ok: #86efac; /* in the menu: a command that finished OK */
+  --c-runs-failed: #f87171; /* …one that failed */
+  --c-runs-running: #fcd34d; /* …one still running */
+  --c-runs-dirty: #fbbf24; /* …"plus changes not saved yet" */
+  --c-runs-remove: var(--c-danger); /* …"Remove…" */
+  --c-runs-remove-bg: var(--c-danger-bg);
+  --c-runs-remove-ink: #fff; /* …its words while pointed at */
+}
+.runs-badge { cursor: pointer; }
+.runs-badge .runs-hit { fill: transparent; display: none; }
+.runs-badge .pill { fill: var(--c-runs-badge); stroke: var(--c-runs-badge); stroke-width: 1.2; opacity: 0.85; }
+.runs-badge .count { font-size: 9.5px; font-weight: 600; fill: var(--c-runs-badge-ink); pointer-events: none; }
+.runs-badge.running .pill { fill: var(--c-runs-badge-running); stroke: var(--c-runs-badge-running); }
+.runs-badge.dirty .pill { fill: var(--bg); fill-opacity: 0.85; }
+.runs-badge.dirty .count { fill: var(--c-runs-badge); }
+.runs-badge.dirty.running .count { fill: var(--c-runs-badge-running); }
+.runs-badge:hover .pill, .runs-badge.open .pill { opacity: 1; stroke: var(--text); }
+.run-line { cursor: default; pointer-events: none; }
+.run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
+.runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
+.runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
+.runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }
+.runs-menu .runs-name { font-size: 13.5px; color: var(--text); overflow-wrap: anywhere; }
+.runs-menu .runs-command { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.runs-menu .runs-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.runs-menu .tone-ok .runs-state { color: var(--c-runs-ok); }
+.runs-menu .tone-failed .runs-state { color: var(--c-runs-failed); }
+.runs-menu .tone-running .runs-state { color: var(--c-runs-running); }
+.runs-menu .runs-dirty { font-size: 11.5px; color: var(--c-runs-dirty); margin-top: 2px; }
+.runs-menu .runs-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.runs-menu .runs-action { font-size: 12px; padding: 3px 9px; border-radius: 7px; }
+.runs-menu .runs-action.danger { border-color: var(--c-runs-remove); color: var(--c-runs-remove); background: var(--c-runs-remove-bg); }
+.runs-menu .runs-action.danger:hover:not(:disabled) { background: var(--c-runs-remove); color: var(--c-runs-remove-ink); }
+.runs-menu .runs-none { margin: 4px 0 0; }
+@media (pointer: coarse) {
+  .runs-badge .runs-hit { display: inline; }
+  .runs-menu .runs-action { font-size: 14px; padding: 6px 12px; }
+}
+
 /* Found with the phone tour (scripts/phone-tour.mjs), phone only: */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   /* The top bar's chat and Console buttons: how they stand goes on a small second line instead of being cut off
@@ -3447,51 +3493,3 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .msg.run > .used-tags { align-self: flex-start; }
 .used-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
 .used-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dep, var(--c-link-line)); }
-
-/* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
-   had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
-:root {
-  --c-runs-badge: #7dd3fc; /* the badge's fill (and its outline when hollow) */
-  --c-runs-badge-ink: #0b1020; /* the count on a solid badge */
-  --c-runs-badge-running: #fcd34d; /* …while one of its commands still runs */
-  --c-runs-ok: #86efac; /* in the menu: a command that finished OK */
-  --c-runs-failed: #f87171; /* …one that failed */
-  --c-runs-running: #fcd34d; /* …one still running */
-  --c-runs-dirty: #fbbf24; /* …"plus changes not saved yet" */
-  --c-runs-remove: var(--c-danger); /* …"Remove…" */
-  --c-runs-remove-bg: var(--c-danger-bg);
-}
-.runs-badge { cursor: pointer; }
-.runs-badge .runs-hit { fill: transparent; display: none; }
-.runs-badge .pill { fill: var(--c-runs-badge); stroke: var(--c-runs-badge); stroke-width: 1.2; opacity: 0.85; }
-.runs-badge .count { font-size: 9.5px; font-weight: 600; fill: var(--c-runs-badge-ink); pointer-events: none; }
-.runs-badge.running .pill { fill: var(--c-runs-badge-running); stroke: var(--c-runs-badge-running); }
-.runs-badge.dirty .pill { fill: var(--bg); fill-opacity: 0.85; }
-.runs-badge.dirty .count { fill: var(--c-runs-badge); }
-.runs-badge.dirty.running .count { fill: var(--c-runs-badge-running); }
-.runs-badge:hover .pill, .runs-badge.open .pill { opacity: 1; stroke: var(--text); }
-.run-line { cursor: default; pointer-events: none; }
-.run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
-.runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
-.runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
-.runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
-.runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }
-.runs-menu .runs-name { font-size: 13.5px; color: var(--text); overflow-wrap: anywhere; }
-.runs-menu .runs-command { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
-.runs-menu .runs-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-.runs-menu .tone-ok .runs-state { color: var(--c-runs-ok); }
-.runs-menu .tone-failed .runs-state { color: var(--c-runs-failed); }
-.runs-menu .tone-running .runs-state { color: var(--c-runs-running); }
-.runs-menu .runs-dirty { font-size: 11.5px; color: var(--c-runs-dirty); margin-top: 2px; }
-.runs-menu .runs-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.runs-menu .runs-action { font-size: 12px; padding: 3px 9px; border-radius: 7px; }
-.runs-menu .runs-action.danger { border-color: var(--c-runs-remove); color: var(--c-runs-remove); background: var(--c-runs-remove-bg); }
-.runs-menu .runs-action.danger:hover:not(:disabled) { background: var(--c-runs-remove); color: #fff; }
-.runs-menu .runs-none { margin: 4px 0 0; }
-@media (pointer: coarse) {
-  .runs-badge .runs-hit { display: inline; }
-  .runs-menu .runs-action { font-size: 14px; padding: 6px 12px; }
-}
-@media (max-width: 640px) {
-  .runs-menu { max-height: 70dvh; }
-}
