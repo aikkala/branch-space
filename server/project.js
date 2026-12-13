@@ -1008,7 +1008,7 @@ export async function openProject(repoArg, opts = {}) {
   };
   const removeLocal = async (branch) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
-    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch) });
+    removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch), runDeps: runDeps.forget(branch) });
     return sha;
   };
   // Put back what was removed with a branch (undo).
@@ -1017,6 +1017,7 @@ export async function openProject(repoArg, opts = {}) {
     suggestions.restore(saved.ideas);
     prs.restore(saved.pr);
     chats.restore(saved.chat);
+    runDeps.restore(branch, saved.runDeps);
   };
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');

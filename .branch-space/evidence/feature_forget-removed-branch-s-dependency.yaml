@@ -1,0 +1,10 @@
+done:
+  - Removing a branch clears its saved choice of other projects' branches
+  - Undoing the removal brings the choice back
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Removing a branch forgets its dependency choice, and undo restores it.
+    done: [1, 2]
+    files: [server/project.js, server/runDeps.js, .branch-space/code/server/runDeps.js.yaml]
+    evidence:
+      - { kind: test, what: forget and restore test, test: server/runDeps.test.js, result: passes; full suite 1641 pass }
