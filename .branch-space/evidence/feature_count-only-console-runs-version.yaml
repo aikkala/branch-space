@@ -1,0 +1,31 @@
+done:
+  - The "▶ 3" badge and its menu count only runs that are in a Console tab (open or closed); jobs on a chat card are left out, also when their chat was closed or removed, and show up once moved to the Console
+  - Every entry in the menu has the Console choices (Open in Console, Close tab, Remove…); the chat-only "move" action and its explanations are gone
+  - The hollow badge for unsaved changes and the faint other-project lines still work, now from Console runs only
+  - Remove… from the badge opens the existing window worded about the command ("Remove this command?", names it, says when its Console tab holds other runs that go too, same "Also delete files" box, result message in the same words); from the Console it still says "tab"
+  - Tests and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Only runs in a Console tab are grouped under a version, so chat-card jobs no longer count in the badge or menu
+    done: [1, 3]
+    files: [web/src/commitRuns.js, web/src/App.jsx, server/commitRuns.test.js]
+    evidence:
+      - { kind: test, what: Grouping only counts tab runs, open or closed; chat jobs (open, closed or removed chat) left out; a moved job appears, test: server/commitRuns.test.js }
+  - claim: Menu entries all offer Open in Console, Close tab and Remove…; the move action and its explanations were removed
+    done: [2]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Actions are open/close/remove, no move, no noActionWords, test: server/commitRuns.test.js }
+  - claim: Remove from the badge asks "Remove this command?" with command/run wording and a note about other runs in its tab; from the Console the wording is unchanged
+    done: [4]
+    files: [web/src/RemoveTab.jsx, web/src/jobFiles.js, web/src/App.jsx, server/jobFilesView.test.js]
+    evidence:
+      - { kind: test, what: Command wording has no "tab" or "job"; dialog source keeps the tab wording for the Console, test: server/jobFilesView.test.js }
+      - { kind: command, what: Whole suite, command: npm test, result: 1663 tests pass }
+      - { kind: command, what: Rules of hooks, command: npm run lint }
+      - { kind: command, what: The page builds, command: npx vite build }
+  - claim: Code Space descriptions match the changes
+    done: [5]
+    files: [.branch-space/system.yaml, .branch-space/code/web/src/, .branch-space/evidence/feature_count-only-console-runs-version.yaml]
+    evidence:
+      - { kind: command, what: No description of this task is out of date, command: node bin/branch-space.js map status }
