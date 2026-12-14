@@ -90,11 +90,11 @@ test('Claude is told each tab with its runs, the version each ran on, and the en
     },
     { n: 2, name: null, closed: true, runs: [run({ command: 'python train.py --token=s3cret', dirty: true })] },
   ], now);
-  assert.match(note, /Tab 1 "tests": `npm test`/);
+  assert.match(note, /Job 1 "tests": `npm test`/);
   assert.match(note, /Run 1, on branch `main` at commit abc1234; the branch is at fff0000 now, started \d\d:\d\d \(approved in a chat\): FAILED with exit code 1/);
   assert.match(note, /Run 2 \(the latest\), on branch `fix` at commit fff9999, still the branch's latest, started \d\d:\d\d \(the person ran it themselves\): finished OK.*\(This is new to you\.\)/);
   assert.match(note, /The latest run's output:\n```\nall 12 passed\n```/);
-  assert.match(note, /Closed tabs .*Tab 2: `python train\.py --token=\[hidden\]`, 1 run, the latest on branch `main` at commit abc1234 plus changes not committed yet/);
+  assert.match(note, /Closed jobs .*Job 2: `python train\.py --token=\[hidden\]`, 1 run, the latest on branch `main` at commit abc1234 plus changes not committed yet/);
   assert.match(note, /Whole outputs: run 1 \(commit abc1234 plus changes\): \/d\/x\.txt/);
   assert.match(note, /cannot type to them or run them again yourself, and may only ask to\s+stop, close or remove one with a job block when the person asks for it/);
 });

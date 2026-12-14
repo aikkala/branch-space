@@ -54,11 +54,11 @@ export function runsBadge(runs = []) {
 /**
  * What one run says in the menu: { key, name, command, when, state, tone, dirty, place }. `name`: the name it was
  * given, else its tab's, else its command shortened; `state`: how it ended, or that it still runs; `place`: where it is
- * now ("Console tab 3", "Console tab 3, closed").
+ * now ("Job 3 in the Console", "Job 3 in the Console, closed").
  */
 export function runRow({ job, tab }, now = Date.now()) {
   const card = jobCard(job, job, now);
-  const place = tab ? `Console tab ${tab.n}${tab.closed ? ', closed' : ''}` : '';
+  const place = tab ? `Job ${tab.n} in the Console${tab.closed ? ', closed' : ''}` : '';
   return {
     key: job.id,
     name: job.name || tab?.name || shortCommand(job.command, 40) || 'Command',
@@ -83,9 +83,9 @@ export function runActions({ job, tab }, { jobs = [] } = {}) {
   const out = [{
     id: 'open',
     label: 'Open in Console',
-    hint: tab.closed ? 'Opens its tab again and shows it in the Console.' : 'Shows its tab in the Console.',
+    hint: tab.closed ? 'Opens the job again and shows it in the Console.' : 'Shows the job in the Console.',
   }];
-  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close tab', hint: 'Puts the tab away under Closed in the Console, where it can be opened again.' });
+  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Puts the job away under Closed in the Console, where it can be opened again.' });
   if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Asks first. Removes the command and the saved output of its runs; the files they made stay unless you choose otherwise.', danger: true });
   return out;
 }

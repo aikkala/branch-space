@@ -5,7 +5,7 @@ import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
 import { blankSecrets } from './secrets.js';
 import { takeBlocks } from './chatBlocks.js';
-import { jobActionHowTo } from './chatJobActions.js';
+import { jobActionBlock, jobActionHowTo } from './chatJobActions.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -204,29 +204,76 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, name, inConsole, type, queue, branch? }
- * (its name, whether it runs straight in the shared Console, where it runs, whether it goes in the project's queue, and
- * the branch whose code it runs on when that isn't the chat's own, from the block's first line), or null when it is
- * empty or far too long.
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch? } (its name, where
+ * it runs, and the branch whose code it runs on when that isn't the chat's own, from the block's first line), or null
+ * when it is empty or far too long. A command always runs straight away once approved, on its card in the chat: words
+ * that once sent one to the Console or the queue (```run console```, ```run queue```) are no longer heeded; a ```job
+ * block is for that (see jobBlock).
  */
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
   const branch = branchAsked(info);
-  return { command, name: consoleAsked(info), inConsole: inConsoleAsked(info), type: typeAsked(info), queue: queueAsked(info), ...(branch ? { branch } : {}) };
+  return { command, name: consoleAsked(info), type: typeAsked(info), ...(branch ? { branch } : {}) };
+}
+
+/**
+ * A ```job block Claude wrote with a command in it, for a long or heavy run: read as a run block (the same name="…",
+ * branch="…" and type="…"), marked `job`. Once approved it goes to the Console and into the project's queue.
+ */
+export function jobBlock(block) {
+  const run = runBlock(block);
+  return run ? { ...run, job: true } : null;
+}
+
+/**
+ * A ```job block, either kind: one asking to stop, close or remove a job or take one off the queue (its first line
+ * says which, see jobActionBlock: { kind: 'action', … }), or else a command to run as a job ({ kind: 'job', … }, see
+ * jobBlock). Null when it is neither.
+ */
+export function anyJobBlock(block) {
+  const action = jobActionBlock(block);
+  if (action) return { kind: 'action', ...action };
+  const job = jobBlock(block);
+  return job ? { kind: 'job', ...job } : null;
 }
 
 /** The block names Claude asks to run a command with, and how each is read (see takeBlocks in chatBlocks.js). */
 export const RUN_BLOCKS = { run: runBlock, command: runBlock };
 
+/** The block name for jobs (to run one, or to stop, close, remove or unqueue one), and how it is read. */
+export const JOB_BLOCKS = { job: anyJobBlock };
+
 /**
- * Take the commands Claude asked to run (```run blocks, one command each) out of its reply.
- * Returns { text: the reply without them, commands: [string], runs: [{ command, name, inConsole, type, queue }] }.
+ * Take the commands Claude asked to run (```run blocks, one command each, and ```job blocks with a command) out of its
+ * reply. Returns { text: the reply without them, commands: [string], runs: [{ command, name, type, job? }] }; a ```job
+ * block asking to stop or remove one stays in the text.
  */
 export function takeRuns(reply) {
-  const { text, found } = takeBlocks(reply, RUN_BLOCKS);
+  const { text, found } = takeBlocks(reply, { ...RUN_BLOCKS, job: jobBlockOnly });
   const runs = found.map((f) => f.value);
   return { text, commands: runs.map((r) => r.command), runs };
+}
+
+/**
+ * The numbers the chat's commands go by ("Command 2"), from its messages in order: each command that ran (or waits to)
+ * on its card in the chat, and each command set up to run later once it has a job, counts in turn. Jobs (sent to the
+ * Console from a ```job block) are left out: they go by their Console number. A command kept as a job later keeps its
+ * number, so the others never change theirs. Returns a Map from message id to number. (The page has the same, see
+ * commandNumbers in web/src/chatRun.js.)
+ */
+export function commandNumbers(messages = []) {
+  const numbers = new Map();
+  for (const m of messages ?? []) {
+    if ((m?.role !== 'run' && m?.role !== 'later') || !m.jobId || m.toConsole) continue;
+    numbers.set(m.id, numbers.size + 1);
+  }
+  return numbers;
+}
+
+/** A ```job block with a command to run (not one asking to stop, close, remove or unqueue a job), else null. */
+function jobBlockOnly(block) {
+  return jobActionBlock(block) ? null : jobBlock(block);
 }
 
 /**
@@ -314,43 +361,49 @@ export function runHowTo({ where = 'the project folder', env = null, code = '' }
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
     'offer a task instead. Do not run commands that delete or change the project\'s files, install software or send',
     'things to other computers unless the person asks for exactly that.',
-    'Each approved command runs as a job of its own, shown as a card in the chat with its live output (progress bars and',
-    'colours too; the pictures a command makes show in the chat). Several jobs can run side by side, and the chat stays',
-    'open meanwhile, so the person may write to you while they run. With each message the person sends you are told',
-    'every job of this chat, how it stands and the end of its output, and where its whole output is saved, which you can',
-    'read when asked (to compare two runs, say). When jobs the person approved finish within a minute, the app asks you',
-    'to reply by itself, so the person hears how they went without asking; you are not told when a longer job finishes.',
-    'To give a job a short name the',
-    'person will recognise (for example "server"), put it on the block\'s first line: ```run name="server"```. There is',
-    'also one shared Console for the whole project, beside the chat, where jobs are tabs the person can run again (on',
-    'another branch too) and keep: the person may move a job there from its card. When the person asks you to run a',
-    'command in the Console, mark the block so it goes straight there once approved: ```run console``` (or',
-    '```run console="server"``` to name its tab). You are told the Console\'s jobs with each message too.',
-    'A command runs on this chat\'s branch unless you say otherwise. When the person wants it run on another branch\'s',
-    'code (say a tool made on a feature branch, used on results from this chat), name that branch, exactly as git',
-    'names it, on the block\'s first line: ```run branch="feature/new-plots"``` (it goes with the others:',
-    '```run queue branch="feature/new-plots"```). The person approves it as usual and its card says which branch it',
-    'runs on; it runs in that branch\'s folder, and its output comes back to this chat like any other job\'s, so you can',
-    'compare it with earlier runs here. Such a command is asked about every time. Only name a branch that exists (you are',
-    'told the others with each message). The files you can read are this chat\'s branch only, so when you are not sure',
-    'how the other branch\'s script is used, say so, or first run its help (```run branch="…"``` with --help).',
-    'When a',
-    'command will open something on the person\'s screen (a window, a plot or a browser), say so in your sentence ("this',
-    'will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise type="container" for a',
-    'command that runs inside a container. The project also has one queue for heavy commands (shared by every chat and',
-    'the Console): queued commands run one at a time, in the order the person approved them, each starting by itself when',
-    'the one before it has ended (also when that failed or was stopped), so the person need not wait at the computer.',
-    'When the person asks to put commands in the queue, to run them one after another or not all at once, or when a',
-    'command is heavy (a long training run or benchmark) and others may run meanwhile, mark the block for the queue:',
-    '```run queue``` (it goes with the others: ```run queue name="train-1"``` or ```run queue console```). The person can',
-    'still choose to run it straight away instead, and to put any command in the queue. You are told what waits in the',
-    'queue, and what from it runs, with each message, so you can say how far it is.',
+    'There are two kinds of run, and the only difference between them is where they run and how long they are kept.',
+    'A ```run block is a COMMAND, for quick, simple things (a test, a short script, a look at some data): once the person',
+    'approves it, it runs straight away and stays on its card in the chat, with its live output (progress bars and',
+    'colours too; the pictures a command makes show in the chat). The chat names them Command 1, Command 2, … in order.',
+    'Several commands can run side by side, and the chat stays open meanwhile, so the person may write to you while',
+    'they run. With each message the person sends you are told every command of this chat, how it stands and the end',
+    'of its output, and where its whole output is saved, which you can read when asked (to compare two runs, say). When',
+    'commands the person approved finish within a minute, the app asks you to reply by itself, so the person hears how',
+    'they went without asking; you are not told when a longer one finishes. The person can keep a finished command as',
+    'a job ("Keep as a job" on its card), to run it again later.',
+    'A ```job block (the same as a run block, with `job` instead of `run`) is a JOB, for long or heavy runs (training a',
+    'model, a benchmark, a big data run, a server that keeps running):',
+    '\n```job name="train-1"\n<the command, for example: python train.py --epochs 50>\n```\n',
+    'once approved it goes to the project\'s one shared Console (beside the chat, for the whole project), as Job 3 say,',
+    'and into the project\'s queue: queued jobs run one at a time, in the order the person approved them, each starting',
+    'by itself when the one before it has ended (also when that failed or was stopped), so the person need not wait at',
+    'the computer and heavy runs don\'t fight over the machine. The person may still start it at once instead. In the',
+    'Console a job is kept: the person can run it again (on another branch too) and compare its runs. You are told the',
+    'Console\'s jobs and what waits in the queue with each message, so you can say how far they are.',
+    'Use a run block for quick commands and a job block for heavy or long ones. When something the person asks for looks',
+    'heavy or long (it may take more than a few minutes, or use a lot of memory, CPU or the graphics card), suggest it as',
+    'a job and say why in a sentence. Anything can be either: when the person asks for a command, or for a job, use',
+    'the kind they asked for.',
+    'To give a command or job a short name the person will recognise (for example "server"), put it on the block\'s',
+    'first line: ```run name="server"``` or ```job name="train-1"```.',
+    'A command or job runs on this chat\'s branch unless you say otherwise. When the person wants it run on another',
+    'branch\'s code (say a tool made on a feature branch, used on results from this chat), name that branch, exactly as',
+    'git names it, on the block\'s first line: ```run branch="feature/new-plots"``` (it goes with the others:',
+    '```job name="train-1" branch="feature/new-plots"```). The person approves it as usual and its card says which',
+    'branch it runs on; it runs in that branch\'s folder, and its output comes back to this chat (or the Console, for a',
+    'job) like any other, so you can compare it with earlier runs here. Such a run is asked about every time. Only name',
+    'a branch that exists (you are told the others with each message). The files you can read are this chat\'s branch',
+    'only, so when you are not sure how the other branch\'s script is used, say so, or first run its help',
+    '(```run branch="…"``` with --help).',
+    'When a command or job will open something on the person\'s screen (a window, a plot or a browser), say so in your',
+    'sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
+    'type="container" for one that runs inside a container (```job type="container"``` too).',
     'Each message also comes with a line saying how much of this computer\'s memory, CPU and graphics card is free right',
-    'now ("This computer right now: …"): look at it before proposing a heavy command, and when resources are tight (little',
-    'memory free, the CPU or graphics card already busy) say so plainly and suggest the queue or waiting for other jobs to end.',
-    'A running job can take input from its card: when a command asks a question',
-    '(continue? y/n) or sudo asks for a password, the person types the answer into the job\'s card themselves: never ask',
-    'for passwords in the chat.',
+    'now ("This computer right now: …"): look at it before proposing anything heavy, and when resources are tight (little',
+    'memory free, the CPU or graphics card already busy) say so plainly and suggest a job, which waits its turn in the',
+    'queue, or waiting for other runs to end.',
+    'A running command or job can take input from its card or Console tab: when it asks a question (continue? y/n) or',
+    'sudo asks for a password, the person types the answer there themselves: never ask for passwords in the chat.',
     jobActionHowTo(),
     ...(howEnv ? [howEnv] : []),
     ...(code ? [code] : []),

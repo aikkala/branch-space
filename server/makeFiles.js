@@ -111,7 +111,7 @@ export function makeSystemPrompt({ folders, branch = null, sha = null, helpers =
     'app for people who do not read code. They approved this request once and are not there to answer: never ask a question,',
     'make sensible choices, and say which ones matter in your last message.',
     '',
-    `You work in a scratch folder made for this job, \`${folders.scratch}\` (the current folder). In it:`,
+    `You work in a scratch folder made for this request, \`${folders.scratch}\` (the current folder). In it:`,
     `- \`project/\`: a separate copy of the person's project${branch ? `, branch \`${branch}\`` : ''}${sha ? ` at ${sha.slice(0, 7)}` : ''}. Read it and run things in it as you need. It is thrown away afterwards: nothing you change there comes back to the project, so never commit, push or branch there.`,
     '- `files/`: the finished files, and nothing else: no scripts, drafts or notes. Give them names the person will recognise. Whatever is here when you end is handed over.',
     '- `work/`: your scripts, sources and drafts. Keep what made the files here (for example the script that writes the deck): it is kept for when the person asks for a change.',

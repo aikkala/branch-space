@@ -77,7 +77,7 @@ test('a run in the list: name, command, when and how it ended, or running', () =
   assert.equal(ok.when, '1 min ago');
   assert.equal(ok.state, 'Finished OK in 10 s');
   assert.equal(ok.tone, 'ok');
-  assert.equal(ok.place, 'Console tab 3');
+  assert.equal(ok.place, 'Job 3 in the Console');
   assert.equal(ok.dirty, false);
 
   const failed = runRow({ job: job('b', { name: 'Build', status: 'failed', exitCode: 2, dirty: true }), tab: { id: 't-4', n: 4, runs: ['b'] } }, NOW);
@@ -85,11 +85,11 @@ test('a run in the list: name, command, when and how it ended, or running', () =
   assert.match(failed.state, /^Failed \(exit code 2\)/);
   assert.equal(failed.tone, 'failed');
   assert.equal(failed.dirty, true);
-  assert.equal(failed.place, 'Console tab 4');
+  assert.equal(failed.place, 'Job 4 in the Console');
 
   const running = runRow({ job: job('c', { status: 'running', endedAt: null }), tab: { ...tab, closed: true } }, NOW);
   assert.equal(running.state, 'Running');
-  assert.equal(running.place, 'Console tab 3, closed');
+  assert.equal(running.place, 'Job 3 in the Console, closed');
 });
 
 test('a finished run in an open tab can be opened, closed or removed (remove is the danger action)', () => {

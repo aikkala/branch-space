@@ -13,8 +13,8 @@ symbols:
     description: A tab's runs as the page has them, oldest first.
     fingerprint: b0feb402
   tabTitle:
-    description: "A tab's title: its number and its name, or its command shortened."
-    fingerprint: b0746f59
+    description: "A job's title in the Console: \"Job 3\" and its name, or its command shortened."
+    fingerprint: e79f83c2
   shortCommand:
     description: A command on one short line.
     fingerprint: 47fb3063
@@ -64,7 +64,7 @@ symbols:
     description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such."
     fingerprint: 443e4f2c
   movedWords:
-    description: The one line a command's card in the chat becomes once its job is in the Console, such as "Moved to the Console, tab 3", or for one sent there when approved, how it stands ("Waiting in the queue in the Console, tab 3"); one taken out of the queue before it ran, or that couldn't be started, says that instead. When the tab was closed or removed since, "(closed)" or "(removed)" follows.
+    description: "The one line a card in the chat becomes once its run is a job in the Console, such as \"Kept as Job 3 in the Console\" (a finished command kept), \"Moved to the Console as Job 3\", or for a job sent there when approved, how it stands (\"Job 3, waiting in the queue in the Console\"); one taken out of the queue before it ran, or that couldn't be started, says that instead. When the job was closed or removed since, \"(closed)\" or \"(removed)\" follows."
     fingerprint: 05195a41
   shortVersion:
     description: "A version as the person sees it: its first 7 characters."
@@ -73,8 +73,8 @@ symbols:
     description: "What became of the tab a line in the chat is about: open, closed, or removed for good. A tab only just made that hasn't reached the page yet counts as open, so a line never briefly says it was removed."
     fingerprint: f725b08d
   filesTabWords:
-    description: "The line in the chat about files Claude made that are in a Console tab, saying when that tab is closed."
-    fingerprint: c64e06fe
+    description: "The line in the chat about files Claude made that are in the Console, naming the job and saying when it is closed."
+    fingerprint: 91721ad1
   consoleWork:
     description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue.
     fingerprint: b3d69b25
@@ -82,5 +82,5 @@ symbols:
     description: 'The phone Console button''s text, such as "Console · 1 running · 2 queued", leaving out each part that is zero.'
     fingerprint: 26111dbc
   consoleWorkTitle:
-    description: The same standing in full sentences, for the phone Console button's hover text; empty when nothing runs or waits.
-    fingerprint: "33324844"
+    description: "The same standing in full sentences (jobs running in the Console, jobs waiting in the queue), for the phone Console button's hover text; empty when nothing runs or waits."
+    fingerprint: "6e288686"

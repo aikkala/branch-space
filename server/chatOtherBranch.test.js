@@ -10,7 +10,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats } from './chat.js';
-import { OTHER_BRANCH_WHY, branchAsked, busyBuildingWords, otherBranchesNote, queueAsked, runBlock, runHowTo, runReport, takeRuns } from './chatRuns.js';
+import { OTHER_BRANCH_WHY, branchAsked, busyBuildingWords, jobBlock, otherBranchesNote, queueAsked, runBlock, runHowTo, runReport, takeRuns } from './chatRuns.js';
 import { otherBranchWords, runWhere } from '../web/src/chatRun.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -80,7 +80,8 @@ test('a run block can name the branch its command runs on; other words are never
   assert.equal(branchAsked('branch="../etc"'), null);
   assert.equal(branchAsked('branch="-rf"'), null);
   assert.equal(branchAsked('branch="a..b"'), null);
-  assert.deepEqual(runBlock({ info: 'queue branch="feature/tool"', body: 'bash tool.sh\n' }), { command: 'bash tool.sh', name: null, inConsole: false, type: null, queue: true, branch: 'feature/tool' });
+  assert.deepEqual(runBlock({ info: 'queue branch="feature/tool"', body: 'bash tool.sh\n' }), { command: 'bash tool.sh', name: null, type: null, branch: 'feature/tool' });
+  assert.deepEqual(jobBlock({ info: 'name="t" branch="feature/tool"', body: 'bash tool.sh\n' }), { command: 'bash tool.sh', name: 't', type: null, branch: 'feature/tool', job: true });
   assert.equal(runBlock({ info: '', body: 'bash tool.sh' }).branch, undefined, 'no branch named: the chat\'s own');
   assert.equal(queueAsked('branch="queue"'), false, 'a branch called queue doesn\'t put it in the queue');
   const { runs } = takeRuns('Using the new tool on these results.\n\n```run branch="feature/tool"\nbash tool.sh\n```');

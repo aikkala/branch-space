@@ -131,7 +131,7 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
   assert.equal(consoleWorkLabel({ running: 0, queued: 2 }), 'Console · 2 queued');
   assert.equal(consoleWorkLabel({ running: 1, queued: 0 }), 'Console · 1 running');
   assert.equal(consoleWorkLabel({ running: 0, queued: 0 }), 'Console');
-  assert.equal(consoleWorkTitle({ running: 1, queued: 2 }), 'One job runs in the Console now, and 2 commands wait in the queue.');
-  assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One command waits in the queue.');
+  assert.equal(consoleWorkTitle({ running: 1, queued: 2 }), 'One job runs in the Console now, and 2 jobs wait in the queue.');
+  assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One job waits in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 0 }), '');
 });

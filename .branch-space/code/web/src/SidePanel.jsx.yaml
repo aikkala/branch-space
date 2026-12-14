@@ -44,5 +44,5 @@ symbols:
       Shown instead of "Continue this task" (and "Start over") on a branch whose task autopilot carries on after Claude's usage limit: says autopilot carries on there by itself at the reset time, with "Carry on now", the same as in the task list's paused note.
     fingerprint: 4ea429d2
   ConsoleSection:
-    description: "Claude's steps while building the branch, in its panel, when Claude worked on it (folding them away is remembered), and a line saying how many programs run on the branch from a chat, with a way to the overview of running programs."
-    fingerprint: c11f3339
+    description: "Claude's steps while building the branch, in its panel, when Claude worked on it (folding them away is remembered), and a line saying how many commands or jobs run on the branch from a chat or the Console, with a way to the Console."
+    fingerprint: 7aaa91b2

@@ -1069,6 +1069,10 @@ button.link:hover { background: none; }
 .modal.remove-branch { width: min(640px, 100%); }
 .remove-branch-more, .remove-branch-files { margin: 10px 0; }
 .remove-branch-more p, .remove-branch-files p { margin: 4px 0 0 24px; }
+.remove-branch-more p.remove-branch-jobs-heading { margin-left: 0; }
+.remove-branch-more p.remove-branch-jobs-heading + p { margin-left: 0; }
+.remove-branch-jobs { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.remove-branch-jobs li { margin: 2px 0; overflow-wrap: anywhere; }
 .job-files { display: flex; flex-direction: column; gap: 10px; }
 .job-files p { margin: 0; overflow-wrap: anywhere; }
 .modal .job-files label.check, .job-files .actions { margin-top: 6px; }

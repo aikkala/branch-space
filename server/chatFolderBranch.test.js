@@ -126,7 +126,7 @@ test('in the main chat with the folder on an old branch: Claude knows, the card 
     view = await until(chats, 'main', (v) => v.status === 'idle' && v.messages.filter((m) => m.role === 'run').length === 2 && !lastRun(v).checking);
     assert.equal(lastRun(view).status, 'asking');
     assert.notEqual(lastRun(view).auto, true);
-    assert.match(runsLog(dir)[1], /Job 1: `bash search.sh` \(it ran in a folder on branch `old-branch`, not on this chat's branch\)/);
+    assert.match(runsLog(dir)[1], /Command 1: `bash search.sh` \(it ran in a folder on branch `old-branch`, not on this chat's branch\)/);
     await chats.skipRun('main', lastRun(view).id);
 
     // Back on main: no warning, Claude is told it is the same, and the allowed command runs without asking.

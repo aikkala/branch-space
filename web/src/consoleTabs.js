@@ -1,6 +1,6 @@
 // The shared Console on the page (see server/consoleTabs.js and Console.jsx): one for the whole project, beside every
-// chat, made of jobs. Each tab is one job with its runs (run 1, run 2, …), each run tied to the exact version of the
-// code it ran on. These are the plain-words and list helpers for Console.jsx; they never say "commit", only "version".
+// chat, made of jobs ("Job 3"). Each tab is one job with its runs (run 1, run 2, …), each run tied to the exact version
+// of the code it ran on. These are the plain-words and list helpers for Console.jsx; they never say "commit", only "version".
 
 /** A version (a commit) as the person sees it: its first 7 characters. */
 export const shortVersion = (sha) => String(sha ?? '').slice(0, 7);
@@ -57,10 +57,10 @@ export function shortCommand(command, max = 32) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-/** A tab's title: "3 · server" (its name) or "3 · npm test" (its command, shortened). */
+/** A tab's title: "Job 3 · server" (its name) or "Job 3 · npm test" (its command, shortened). */
 export function tabTitle(t, jobs = []) {
   const last = tabRuns(t, jobs).at(-1);
-  return `${t.n} · ${t.name || shortCommand(last?.command) || 'job'}`;
+  return `Job ${t.n} · ${t.name || shortCommand(last?.command) || 'command'}`;
 }
 
 /**
@@ -155,7 +155,7 @@ export function consoleWorkLabel({ running = 0, queued = 0 } = {}) {
 export function consoleWorkTitle({ running = 0, queued = 0 } = {}) {
   const parts = [];
   if (running > 0) parts.push(running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`);
-  if (queued > 0) parts.push(queued === 1 ? 'one command waits in the queue' : `${queued} commands wait in the queue`);
+  if (queued > 0) parts.push(queued === 1 ? 'one job waits in the queue' : `${queued} jobs wait in the queue`);
   return parts.length ? `${parts.join(', and ')}.`.replace(/^./, (c) => c.toUpperCase()) : '';
 }
 
@@ -226,11 +226,12 @@ export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord
 }
 
 /**
- * The one line a command's card in the chat becomes once its job is in the Console: "Moved to the Console, tab 3"; for
- * one sent there on approving it, how it stands ("Waiting in the queue in the Console, tab 3", "Running in…", "Ran in…").
- * One taken out of the queue before its turn never ran, and says so ("Taken out of the queue, Console tab 3"), as
- * does one that couldn't be started ("Couldn't run, Console tab 3"). `state` (see tabState): a tab that was closed or
- * removed since is said after it, "Ran in the Console, tab 3 (closed)".
+ * The one line a card in the chat becomes once its run is a job in the Console: "Kept as Job 3 in the Console" (a
+ * finished command kept with "Keep as a job"), "Moved to the Console as Job 3" (one moved there before); for a job sent
+ * there on approving it, how it stands ("Job 3, waiting in the queue in the Console", "Job 3, running in the Console",
+ * "Job 3, ran in the Console"). One taken out of the queue before its turn never ran, and says so ("Job 3, taken out
+ * of the queue"), as does one that couldn't be started ("Job 3 couldn't run"). `state` (see tabState): a job that was
+ * closed or removed since is said after it, "Job 3, ran in the Console (closed)".
  */
 export function movedWords(m, state = 'open') {
   if (!m?.movedTo) return '';
@@ -241,13 +242,15 @@ const stateNote = (state) => (state === 'open' ? '' : ` (${state})`);
 
 /** Where a moved card's job is and how it stands, whatever became of its tab (see movedWords). */
 function whereWords(m) {
-  if (m.status === 'stopped' && m.startedAt == null && m.queuedAt != null) return `Taken out of the queue, Console tab ${m.tabN ?? '?'}`;
+  const job = `Job ${m.tabN ?? '?'}`;
+  if (m.status === 'stopped' && m.startedAt == null && m.queuedAt != null) return `${job}, taken out of the queue`;
   // (Failed without an exit code: it never started, as its card would say with "Could not run".)
-  if (m.status === 'failed' && m.exitCode == null) return `Couldn't run, Console tab ${m.tabN ?? '?'}`;
-  const where = !m.toConsole ? 'Moved to the Console'
-    : m.status === 'queued' ? 'Waiting in the queue in the Console'
-      : ['running', 'approved', 'asking'].includes(m.status) ? 'Running in the Console' : 'Ran in the Console';
-  return `${where}, tab ${m.tabN ?? '?'}`;
+  if (m.status === 'failed' && m.exitCode == null) return `${job} couldn't run`;
+  if (m.kept) return `Kept as ${job} in the Console`;
+  if (!m.toConsole) return `Moved to the Console as ${job}`;
+  const how = m.status === 'queued' ? 'waiting in the queue in the Console'
+    : ['running', 'approved', 'asking'].includes(m.status) ? 'running in the Console' : 'ran in the Console';
+  return `${job}, ${how}`;
 }
 
 /**
@@ -264,5 +267,5 @@ export function tabState({ id, n = null }, tabs = [], { last = null, gone = [] }
 
 /** The line about files Claude made (`name`, run `run`) that are in Console tab `tab` ({ n, closed }, or null while not known). */
 export function filesTabWords(name, run, tab = null) {
-  return `“${name}”, run ${run}, is in the Console${tab ? `, tab ${tab.n}` : ''}${stateNote(tab?.closed ? 'closed' : 'open')}`;
+  return `“${name}”, run ${run}, is in the Console${tab ? ` as Job ${tab.n}` : ''}${stateNote(tab?.closed ? 'closed' : 'open')}`;
 }

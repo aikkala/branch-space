@@ -1,16 +1,18 @@
-// Claude in the chat can ask to stop a job, close or remove a finished Console tab, or take a command off the project's
-// queue, but never does any of it itself: it writes a ```job block in its reply (one job per block), the app finds the
+// Claude in the chat can ask to stop a command or job, close or remove a finished job in the Console, or take a job off the
+// project's queue, but never does any of it itself: it writes a ```job block in its reply (one per block), the app finds the
 // job it names, shows the person a card saying exactly which job that is (its name, command, branch, where it belongs
 // and whether it runs), and acts only once the person approves it (see Chats.approveJobAction in chat.js). Claude hears
 // how it went with the person's next message.
 //
 //   ```job stop            (as the Stop button: Ctrl+C, letting it finish up)
-//   Tab 3
+//   Job 3
 //   ```
 //
-// The job is named the way Claude is told about it (see jobsNote in chatJobs.js, consoleNote in consoleTabs.js and
-// queueNote in runQueue.js): "Job 2" (a job of this chat), "Tab 3" (a Console tab), "queue 1" (the first command
-// waiting in the queue), or its name. A name that matches nothing, or more than one job, is never guessed: the card says
+// (A ```job block without one of these words on its first line is a command to run as a job instead, see anyJobBlock in
+// chatRuns.js.) The target is named the way Claude is told about it (see jobsNote in chatJobs.js, consoleNote in
+// consoleTabs.js and queueNote in runQueue.js): "Command 2" (a command on its card in this chat), "Job 3" (a job in the
+// Console; "Tab 3" still means the same, as it once was called), "queue 1" (the first one waiting in the queue), or its
+// name. A name that matches nothing, or more than one job, is never guessed: the card says
 // so and Claude is told, so it can ask the person.
 //
 // These are the pure parts: reading the block, finding its job, what stands in the way, and what Claude is told.
@@ -60,20 +62,24 @@ const unquote = (s) => {
 };
 
 /**
- * What a block's target says (`want`): a number Claude was told ({ kind: 'job' | 'tab' | 'queue', n }), as in "Job 2",
- * "Tab 3 \"server\"" or "queue 1", or else a name ({ name }), which may also be a command.
+ * What a block's target says (`want`): a number Claude was told ({ kind: 'command' | 'tab' | 'queue', n }), as in
+ * "Command 2" (a command in the chat), "Job 3 \"server\"" (a job in the Console, also "Tab 3") or "queue 1", or else a
+ * name ({ name }), which may also be the command itself.
  */
 export function targetWords(want) {
   const text = unquote(want);
-  const m = /^(job|tab|console\s+tab|queue)\s*#?\s*(\d+)\b/i.exec(text);
-  if (m) return { kind: /tab/i.test(m[1]) ? 'tab' : m[1].toLowerCase(), n: Number(m[2]) };
+  const m = /^(command|cmd|job|console\s+job|tab|console\s+tab|queue)\s*#?\s*(\d+)\b/i.exec(text);
+  if (m) {
+    const word = m[1].toLowerCase();
+    return { kind: word === 'queue' ? 'queue' : /^(command|cmd)$/.test(word) ? 'command' : 'tab', n: Number(m[2]) };
+  }
   const named = /^name\s*=\s*(.*)$/i.exec(text);
   return { name: unquote(named ? named[1] : text) };
 }
 
 /**
- * The job a block's target means, described for its card and for Claude: { kind ('job': one of this chat's, 'tab': a
- * Console tab, 'queue': a command waiting in the queue), n (its number as Claude was told it), jobId, tabId, tabN, name,
+ * The job a block's target means, described for its card and for Claude: { kind ('command': one on its card in this
+ * chat, 'tab': a job in the Console, 'queue': one waiting in the queue), n (its number as Claude was told it), jobId, tabId, tabN, name,
  * command, branch (the branch it runs on), chatBranch (the chat it came from, if any), status (of the job, or of the
  * tab's newest run), stopping, closed (a closed tab), kept (a Console tab the person chose to keep: not one Claude
  * started there), made (a tab of files Claude made, not a command), busy (a tab with a run going or waiting), place
@@ -102,15 +108,16 @@ export function describeTarget({ kind, n, job = null, tab = null, place = null }
   };
 }
 
-/** How Claude is told a target: "Job 2 (named \"server\") `npm run dev`". */
+/** How Claude is told a target: "Job 3 (named \"server\") `npm run dev`" (a Console job), "Command 2 `npm test`". */
 export function targetLabel(t) {
-  const what = t.kind === 'job' ? `Job ${t.n}` : t.kind === 'tab' ? `Tab ${t.n}` : `queue ${t.n}`;
+  const what = t.kind === 'command' ? `Command ${t.n}` : t.kind === 'tab' ? `Job ${t.n}` : `queue ${t.n}`;
   return `${what}${t.name ? ` (named "${t.name}")` : ''}${t.command ? ` \`${t.command}\`` : ''}`;
 }
 
 /**
- * Find the job `want` (a block's target, see targetWords) means for `action`, among `jobs` (this chat's jobs, oldest
- * first, so "Job 2" is the second: the views jobsNote was given), `tabs` (the Console's tabs, each { id, n, name, closed,
+ * Find the job `want` (a block's target, see targetWords) means for `action`, among `jobs` (this chat's commands, oldest
+ * first: the views jobsNote was given, each with its number `n`, else counted from 1 in order, so "Command 2" is the
+ * second), `tabs` (the Console's tabs, each { id, n, name, closed,
  * made, byClaude, busy, from, latest: its newest run's job view }) and `queue` (the jobs waiting in the queue, in order).
  * Never guesses: returns { target } (see describeTarget) for exactly one, else { why } in plain words, with the
  * candidates (`matches`, as Claude is told them) when there were several.
@@ -122,14 +129,16 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
     const i = queue.findIndex((q) => q.id === j?.id);
     return i >= 0 ? i + 1 : null;
   };
-  if (asked.kind === 'job') {
-    const j = jobs[asked.n - 1];
-    if (!j) return { why: `There is no Job ${asked.n} in this chat (${jobs.length ? `it has ${jobs.length === 1 ? 'one job' : `Jobs 1 to ${jobs.length}`}` : 'it has no jobs'}).` };
-    return { target: describeTarget({ kind: 'job', n: asked.n, job: j, place: queued(j) }) };
+  const numberOf = (j, i) => j.n ?? i + 1;
+  if (asked.kind === 'command') {
+    const j = jobs.find((x, i) => numberOf(x, i) === asked.n);
+    const have = jobs.map(numberOf);
+    if (!j) return { why: `There is no Command ${asked.n} in this chat (${have.length ? `it has ${have.length === 1 ? `Command ${have[0]}` : `Commands ${have.slice(0, -1).join(', ')} and ${have.at(-1)}`}` : 'it has no commands'}).` };
+    return { target: describeTarget({ kind: 'command', n: asked.n, job: j, place: queued(j) }) };
   }
   if (asked.kind === 'tab') {
     const t = tabs.find((x) => x.n === asked.n);
-    if (!t) return { why: `There is no Tab ${asked.n} in the Console.` };
+    if (!t) return { why: `There is no Job ${asked.n} in the Console.` };
     return { target: describeTarget({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }) };
   }
   if (asked.kind === 'queue') {
@@ -139,7 +148,7 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
   }
   // By name: this chat's jobs, the Console's tabs (closed ones only to remove them) and what waits in the queue.
   const pool = [];
-  jobs.forEach((j, i) => pool.push({ name: j.name, command: j.command, target: () => describeTarget({ kind: 'job', n: i + 1, job: j, place: queued(j) }), jobId: j.id }));
+  jobs.forEach((j, i) => pool.push({ name: j.name, command: j.command, target: () => describeTarget({ kind: 'command', n: numberOf(j, i), job: j, place: queued(j) }), jobId: j.id }));
   for (const t of tabs) {
     if (t.closed && action !== 'remove') continue;
     pool.push({ name: t.name ?? t.latest?.name, command: t.latest?.command, target: () => describeTarget({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }), jobId: t.latest?.id ?? null, tabId: t.id });
@@ -153,9 +162,9 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
   let found = pool.filter((p) => p.name && norm(p.name) === want1);
   if (!found.length) found = pool.filter((p) => p.command && norm(p.command) === want1);
   if (found.length === 1) return { target: found[0].target() };
-  if (!found.length) return { why: `No job is called "${asked.name}".` };
+  if (!found.length) return { why: `No command or job is called "${asked.name}".` };
   const matches = found.map((p) => targetLabel(p.target()));
-  return { why: `"${asked.name}" could be any of ${found.length} jobs: ${matches.join(', ')}.`, matches };
+  return { why: `"${asked.name}" could be any of ${found.length}: ${matches.join(', ')}.`, matches };
 }
 
 /**
@@ -166,16 +175,16 @@ export function actionProblem(action, t, { force = false } = {}) {
   if (!t) return 'That job isn\'t there any more.';
   const queuedNow = t.status === 'queued';
   if (action === 'stop') {
-    if (t.made) return 'This tab is files Claude is making, not a command. Stop it from the Console instead.';
+    if (t.made) return 'This is files Claude is making, not a command. Stop it from the Console instead.';
     if (queuedNow) return 'It hasn\'t started yet: it is waiting in the queue. Take it off the queue instead.';
     if (t.status !== 'running') return 'It isn\'t running: it has already ended.';
     if (t.stopping && !force) return 'It has already been asked to stop and is finishing up.';
     return null;
   }
   if (action === 'close' || action === 'remove') {
-    if (!t.tabId) return 'Its card stays in the chat: only tabs in the Console can be closed or removed.';
-    if (action === 'close' && t.closed) return 'This tab is closed already.';
-    if (action === 'remove' && t.made) return 'This tab holds files Claude made. Remove it yourself in the Console, so you are asked what to do with the files.';
+    if (!t.tabId) return 'It is a command: its card stays in the chat. Only jobs in the Console can be closed or removed.';
+    if (action === 'close' && t.closed) return 'This job is closed already.';
+    if (action === 'remove' && t.made) return 'This holds files Claude made. Remove it yourself in the Console, so you are asked what to do with the files.';
     if (queuedNow) return 'It is waiting in the queue. It must be taken off the queue first.';
     if (t.busy || t.status === 'running') return 'It is still running. It must be stopped first.';
     return null;
@@ -202,7 +211,7 @@ export function jobActionReport(messages = []) {
       const verb = verbFor(m.action, m.force);
       const what = m.target ? targetLabel(m.target) : `"${unquote(m.want)}"`;
       if (m.status === 'unclear') {
-        return `Your request to ${verb} "${unquote(m.want)}" was not shown to the person to approve: ${m.why} Ask the person which one they mean, then name it by its number (Job N, Tab N or queue N).`;
+        return `Your request to ${verb} "${unquote(m.want)}" was not shown to the person to approve: ${m.why} Ask the person which one they mean, then name it by its number (Command N, Job N or queue N).`;
       }
       if (m.status === 'skipped') return `The person chose not to ${verb} ${what}${m.note ? ` (${m.note})` : ''}.`;
       if (m.status === 'failed') return `You asked to ${verb} ${what}, but it couldn't be done: ${m.error ?? 'unknown error'}`;
@@ -217,7 +226,7 @@ export function jobActionReport(messages = []) {
 export function doneWords(action, t, { force = false } = {}) {
   const what = targetLabel(t);
   if (action === 'stop') return force ? `${what} was ended at once (force stop)` : `${what} was asked to stop, as Ctrl+C would (it may take a moment to finish up; how it ended shows with the jobs)`;
-  if (action === 'close') return `${what} was closed (the person can open it again from the Console's closed tabs)`;
+  if (action === 'close') return `${what} was closed (the person can open it again from the Console's closed jobs)`;
   if (action === 'remove') return `${what} was removed for good, with its saved output (the files it made stay)`;
   return `${what} was taken off the queue and won't run`;
 }
@@ -233,25 +242,27 @@ export function jobActionSaid(m) {
   return `(Asked to ${verb} ${what}; waiting for the person)`;
 }
 
-/** How Claude asks to stop a job, close or remove a Console tab, or take a command off the queue. */
+/** How Claude asks to stop a command or job, close or remove a finished job in the Console, or take one off the queue. */
 export function jobActionHowTo() {
   return [
-    'You can also ask to stop a job, to close or remove a finished Console tab, or to take a command that hasn\'t started',
-    'yet off the project\'s queue, but only when the person asks for that; you cannot do any of it yourself. Put one job',
-    'per block in your reply, named exactly as you are told about it: Job 2 (a job of this chat), Tab 3 (a Console tab),',
-    'queue 1 (the first command waiting in the queue), or its name:',
-    '\n```job stop\nTab 3\n```\n',
+    'You can also ask to stop a command or job, to close or remove a finished job in the Console, or to take a job that',
+    'hasn\'t started yet off the project\'s queue, but only when the person asks for that; you cannot do any of it yourself.',
+    'Use a job block whose first line says what to do, one per block, naming it exactly as you are told about it:',
+    'Command 2 (a command on its card in this chat), Job 3 (a job in the Console), queue 1 (the first one waiting in the',
+    'queue), or its name:',
+    '\n```job stop\nJob 3\n```\n',
     'The first line says what to do: `stop` asks it to stop as the Stop button does (Ctrl+C, letting it finish up);',
     '`stop force` ends it at once, without letting it finish up: use it only when the person explicitly asks for a force',
-    'stop, never on your own; `close` closes a finished Console tab (the person can open it again); `remove` removes a',
-    'finished Console tab for good, with its saved output (the files it made stay); `unqueue` takes a waiting command off',
-    'the queue, so it won\'t run. The app shows the person exactly which job you mean (its name, command, branch and',
-    'whether it runs) and does it only if they approve; you hear how it went with their next message, so do not say it',
-    'is done before then. Only Console tabs can be closed or removed (a job\'s card stays in the chat), and only once',
-    'they have ended: for one still running, ask to stop it first and then to close it, in two blocks. Console tabs you',
-    'did not start there yourself are ones the person chose to keep: close or remove one only when the person named that',
-    'tab, never as part of a general clean-up. A job of another branch may be stopped too; say which branch it is on.',
-    'If you are not sure which job the person means, or several have the same name, ask them instead of guessing; when',
-    'your block names nothing or several jobs, the app tells you so, and you should ask the person.',
+    'stop, never on your own; `close` closes a finished job in the Console (the person can open it again); `remove`',
+    'removes a finished job from the Console for good, with its saved output (the files it made stay); `unqueue` takes a',
+    'waiting job off the queue, so it won\'t run. (A job block without one of these words is a new job to run, as above.)',
+    'The app shows the person exactly which one you mean (its name, command, branch and whether it runs) and does it only',
+    'if they approve; you hear how it went with their next message, so do not say it is done before then. Only jobs in',
+    'the Console can be closed or removed (a command\'s card stays in the chat), and only once they have ended: for one',
+    'still running, ask to stop it first and then to close it, in two blocks. Jobs in the Console you did not start there',
+    'yourself are ones the person chose to keep: close or remove one only when the person named that job, never as part',
+    'of a general clean-up. One on another branch may be stopped too; say which branch it is on.',
+    'If you are not sure which one the person means, or several have the same name, ask them instead of guessing; when',
+    'your block names nothing or several, the app tells you so, and you should ask the person.',
   ].join(' ');
 }

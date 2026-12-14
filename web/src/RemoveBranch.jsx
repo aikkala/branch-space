@@ -3,23 +3,24 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { FileGroup } from './RemoveTab.jsx';
 import { commandWords, filesAndSize, leftOutWords, notRecorded, offered, othersAtWork, startTicked, ticked } from './jobFiles.js';
-import { branchTabTitle, busyTabsWords, nextPicked, removeBranchLabel, tabsBoxLabel, undoWarning } from './removeBranch.js';
+import { branchTabTitle, busyTabsWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, undoWarning } from './removeBranch.js';
 
 const w = commandWords;
 
 /**
  * Ask before removing a branch; warns when it has work that isn't in the main line yet. The commands in its chats go
- * with those chats (undo brings them back). Everything else is kept unless the person ticks it (see
- * server/branchRemoval.js): "Also remove its N Console tabs" (those holding runs of it; a tab still running a command
- * stays), and "Also delete files", the same list as the Console's Remove window (RemoveTab.jsx): the files the branch's
- * commands made and, with the tabs ticked, those their runs made, moved to the computer's bin. Left out when there are no
- * such files. `onRemove({ tabs, files })` removes it; only the names the server gave the files are sent back.
+ * with those chats, without asking (undo brings them back). Everything else is kept unless the person ticks it (see
+ * server/branchRemoval.js): each of its jobs in the Console, listed with a tick box of its own, none ticked to start with
+ * (one still running can't be ticked; one waiting in the queue is taken off it), and "Also delete files", the same list as
+ * the Console's Remove window (RemoveTab.jsx): the files the branch's commands made and those the ticked jobs' runs made,
+ * moved to the computer's bin. Left out when there are no such files. `onRemove({ tabs, files })` removes it (`tabs`: the
+ * ids of the ticked jobs); only the names the server gave the files are sent back.
  */
 export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCancel, onRemove }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [info, setInfo] = useState(null); // { tabs: [{ id, n, name, command, busy }], commands }
-  const [withTabs, setWithTabs] = useState(false);
+  const [info, setInfo] = useState(null); // { tabs: [{ id, n, name, command, busy, queued }], commands }
+  const [chosen, setChosen] = useState(() => new Set()); // the ids of the jobs ticked to go too
   const [also, setAlso] = useState(false);
   const [offer, setOffer] = useState(null);
   const [looking, setLooking] = useState(null); // (why the files couldn't be looked up)
@@ -31,34 +32,42 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
     api(`/api/branches/remove-info?${q}`).then((d) => live && setInfo(d)).catch(() => live && setInfo({ tabs: [], commands: 0 }));
     return () => { live = false; };
   }, [q]);
+  const tabs = info?.tabs ?? [];
+  // (The ticked ones that may go: a job still running stays whatever its box said.)
+  const going = tabs.filter((t) => !t.busy && chosen.has(t.id)).map((t) => t.id);
+  const goingKey = going.join(',');
   useEffect(() => {
     let live = true;
     setLooking(null);
-    api(`/api/branches/remove-files?${q}&tabs=${withTabs ? 1 : 0}`).then((res) => {
+    api(`/api/branches/remove-files?${q}&tabs=${encodeURIComponent(goingKey)}`).then((res) => {
       if (!live) return;
       setPicked((p) => (last.current ? nextPicked(last.current, p, res) : startTicked(res)));
       last.current = res;
-      setOffer({ ...res, tabs: withTabs });
+      setOffer({ ...res, tabs: goingKey });
     }).catch((err) => live && setLooking(err.message));
     return () => { live = false; };
-  }, [q, withTabs]);
+  }, [q, goingKey]);
 
-  const tabs = info?.tabs ?? [];
-  const free = tabs.filter((t) => !t.busy);
   const running = tabs.filter((t) => t.busy).map((t) => t.n);
-  const tabsGoing = withTabs ? free.length : 0;
+  const tabsGoing = going.length;
   const list = offered(offer);
   const hasFiles = list.length > 0;
   const on = also && hasFiles && !offer.bin ? ticked(list, picked) : { n: 0, bytes: 0 };
-  // (While the list is looked up again for the tab box, the files ticked may not be the ones the server will go by.)
-  const stale = on.n > 0 && offer.tabs !== withTabs;
+  // (While the list is looked up again for the jobs ticked, the files ticked may not be the ones the server will go by.)
+  const stale = on.n > 0 && offer.tabs !== goingKey;
   const warning = undoWarning({ tabs: tabsGoing, files: on.n });
+  const choose = (id, yes) => setChosen((c) => {
+    const next = new Set(c);
+    if (yes) next.add(id);
+    else next.delete(id);
+    return next;
+  });
   const close = () => !busy && onCancel();
   const remove = async () => {
     setBusy(true);
     setError(null);
     try {
-      await onRemove({ tabs: tabsGoing > 0, files: on.n ? list.filter((f) => picked.has(f.key)).map((f) => f.key) : [] });
+      await onRemove({ tabs: going, files: on.n ? list.filter((f) => picked.has(f.key)).map((f) => f.key) : [] });
     } catch (err) {
       setError(w(err.message));
       setBusy(false);
@@ -69,7 +78,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
       <h2>Remove this branch?</h2>
       <p>
         <b>{branch}</b> will disappear from the picture, along with Claude's notes and ideas for it
-        {info?.commands ? `, and its chats with the ${info.commands === 1 ? 'command' : `${info.commands} commands`} run in them` : ''}.
+        {info?.commands ? `, and its chats with the ${info.commands === 1 ? 'command' : `${info.commands} commands`} run in them and their output` : ''}.
       </p>
       {unmergedCount > 0 ? (
         <p className="warning">
@@ -81,14 +90,20 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
       )}
       {tabs.length > 0 && (
         <div className="remove-branch-more">
-          <label className="check">
-            <input type="checkbox" checked={withTabs} disabled={busy || !free.length} onChange={(e) => setWithTabs(e.target.checked)} />
-            <span>{tabsBoxLabel(tabs.length)}</span>
-          </label>
+          <p className="remove-branch-jobs-heading"><b>{jobsHeading(tabs.length)}</b></p>
           <p className="muted small">
-            {tabs.length === 1 ? 'It holds' : 'They hold'} runs of commands on this branch: {tabs.map(branchTabTitle).join(', ')}.
-            {!withTabs && ` Unticked, ${tabs.length === 1 ? 'it stays' : 'they stay'} in the Console, with a note that the branch was removed.`}
+            Tick the ones to remove too. The others stay in the Console, with a note that the branch was removed.
           </p>
+          <ul className="remove-branch-jobs">
+            {tabs.map((t) => (
+              <li key={t.id}>
+                <label className="check" title={t.command ?? undefined}>
+                  <input type="checkbox" checked={!t.busy && chosen.has(t.id)} disabled={busy || t.busy} onChange={(e) => choose(t.id, e.target.checked)} />
+                  <span>{branchTabTitle(t)}{jobLineNote(t) && <span className="muted small"> ({jobLineNote(t)})</span>}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
           {busyTabsWords(running) && <p className="warning small">{busyTabsWords(running)}</p>}
         </div>
       )}
@@ -96,7 +111,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
         <div className="job-files remove-branch-files">
           <label className="check">
             <input type="checkbox" checked={also} disabled={busy} onChange={(e) => setAlso(e.target.checked)} />
-            <span>Also delete files {withTabs ? 'its commands and the runs in those tabs' : 'its commands'} made</span>
+            <span>Also delete files {tabsGoing ? `its commands and the ticked ${tabsGoing === 1 ? 'job' : 'jobs'}` : 'its commands'} made</span>
           </label>
           {also && offer.bin && <p className="warning">{offer.bin} So no files can be deleted here; you can still remove the branch.</p>}
           {also && !offer.bin && (

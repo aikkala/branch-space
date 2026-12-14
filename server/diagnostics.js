@@ -170,7 +170,7 @@ export function buildBundle({ project = null, place = null, job = null, files = 
     if (c.diffstat) parts.push(`Files the commit changed:\n${c.diffstat}`);
     if (c.diff?.trim()) parts.push(`The changes (shortened):\n${short(c.diff, MAX_DIFF)}`);
     if (files.length) parts.push(`Copies of these files as they were in that commit can be opened: ${files.join(', ')}`);
-    parts.push(job ? `Claude's last job on this branch:\n${describeJob(job)}` : 'Claude\'s last job on this branch: none');
+    parts.push(job ? `Claude's last task on this branch:\n${describeJob(job)}` : 'Claude\'s last task on this branch: none');
   } else if (project) {
     parts.push('Where it went wrong: not about a particular branch');
   }
