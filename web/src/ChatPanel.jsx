@@ -25,6 +25,7 @@ import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './c
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
+import { TASKS_HINT } from './chatIntro.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -278,11 +279,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const showTab = (id) => onShowConsole?.(id ?? null);
   // Whether the tab a card's job went to is open, closed or removed (its line in the chat says so).
   const stateOfTab = (m) => (m.movedTo ? tabState({ id: m.movedTo, n: m.tabN }, consoleTabs, { last: consoleLast, gone: consoleGone }) : 'open');
-  // "Move to Console" on the card of a command set up to run later: it gets a tab of its own there, which then shows.
-  const moveToConsole = async (id) => {
-    const res = await api('/api/console/move', { branch: current, id });
-    showTab(res.tab?.id);
-  };
   // "Keep as a job" on a finished command's card: it becomes a job in the Console, which then shows.
   const keepAsJob = async (id) => {
     const res = await api('/api/console/keep', { branch: current, id });
@@ -365,7 +361,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : TASKS_HINT;
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
@@ -600,7 +596,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                             onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
-                              onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+                              onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'job-action' ? (
                 <JobActionMessage key={m.id ?? i} m={m} branch={current} onRun={runAction} />
               ) : m.role === 'files' ? (

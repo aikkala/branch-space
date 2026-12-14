@@ -1,0 +1,2 @@
+// The sentence added to a chat's intro line about what Claude can do there (tasks, files, the project's scripts, jobs).
+export const TASKS_HINT = ' Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished. For long or heavy runs, Claude can offer to run them as a job in the Console, where you can watch them.';

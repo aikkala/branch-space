@@ -176,7 +176,9 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
         <p className="activity"><span className="spinner" />Claude is fixing the findings from its review on the branch <b>{fix.branch}</b>.</p>
         {fix.activity && <p className="muted small rv-fix-activity">{fix.activity}</p>}
         <p className="muted small">
-          When it is done, check the result there and press <b>Send the newest changes</b> to update the PR. {showBranch}
+          {clash.fromFork
+            ? <>When it is done, you can check the result there and make a new PR from it.</>
+            : <>When it is done, check the result there and press <b>Send the newest changes</b> to update the PR.</>} {showBranch}
         </p>
         {notToPr}
       </div>
@@ -296,7 +298,9 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
       <div className="rv-clash working">
         <p className="activity"><span className="spinner" />Claude is sorting out the clash with {against} on the branch <b>{clash.branch}</b>.</p>
         <p className="muted small">
-          When it is done, check the result there and press <b>Send the newest changes</b> to update the PR. {showBranch}
+          {clash.fromFork
+            ? <>When it is done, you can check the result there and make a new PR from it.</>
+            : <>When it is done, check the result there and press <b>Send the newest changes</b> to update the PR.</>} {showBranch}
         </p>
         {notToPr}
       </div>
@@ -316,7 +320,9 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
       <div className="rv-clash fixed">
         <p>
           <b>The clash is sorted out here, but not on GitHub yet.</b> The branch <b>{clash.branch}</b> now fits with{' '}
-          {against}. Check the result there, then {canSend ? 'send it' : <>press <b>Send the newest changes</b></>} to update the PR. {showBranch}
+          {against}. {clash.fromFork
+            ? <>You can check the result there and make a new PR from it.</>
+            : <>Check the result there, then {canSend ? 'send it' : <>press <b>Send the newest changes</b></>} to update the PR.</>} {showBranch}
         </p>
         {canSend && (
           <div className="row">
@@ -345,7 +351,7 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
           <p className="muted small">
             Claude can bring the newest {against} into the PR's work and sort out the clash
             {clash.branch ? <>, on your branch <b>{clash.branch}</b></> : <>, on a new branch here made from the PR</>}. You then check
-            the result and press <b>Send the newest changes</b>; nothing is sent by itself.
+            the result{clash.fromFork ? ' and can make a new PR from it' : <> and press <b>Send the newest changes</b></>}; nothing is sent by itself.
           </p>
           {notToPr}
           <div className="row">

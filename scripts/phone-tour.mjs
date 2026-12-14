@@ -143,7 +143,12 @@ const dragPin = js(`(() => {
   send(window, 'pointerup', to);
 })()`);
 
-/** Every screen the tour takes: { name, page: 'launcher' | 'project', steps, wait }. */
+/** Opens the sample PR's review window: the PRs list, then "Review" on the PR. */
+function prReview() {
+  return [more, tap('1 PR'), tap('Review')];
+}
+
+/** Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes', steps, wait }. */
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', steps: [] },
   { name: 'launcher-end', page: 'launcher', steps: [scrollEnd] },
@@ -153,7 +158,8 @@ export const SCREENS = [
   { name: 'project-open-another', page: 'project', steps: [click('demo'), tap('Open another project')] },
   { name: 'project-uses', page: 'project', steps: [click('demo'), tap('Projects this one uses')] },
   { name: 'project-code-runs', page: 'project', steps: [click('demo'), tap('How the code runs')] },
-  { name: 'project-put-on-github', page: 'project', steps: [click('demo'), tap('Put it on GitHub')] },
+  // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
+  { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')] },
   { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')] },
   { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd] },
   { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')] },
@@ -162,6 +168,13 @@ export const SCREENS = [
   { name: 'branch-main', page: 'project', steps: [branch('main')] },
   { name: 'review', page: 'project', steps: [branch('feature/farewell'), tap('Review')], wait: 2500 },
   { name: 'review-end', page: 'project', steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500 },
+  // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
+  { name: 'github-prs', page: 'project', steps: [more, tap('1 PR')] },
+  { name: 'pr-review', page: 'project', steps: prReview(), wait: 3000 },
+  // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
+  { name: 'pr-review-claude', page: 'project', steps: [...prReview(), tap("Claude's review")], wait: 3000 },
+  { name: 'pr-review-claude-end', page: 'project', steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000 },
+  { name: 'pr-review-said', page: 'project', steps: [...prReview(), tap('What people said')], wait: 3000 },
   { name: 'chat', page: 'project', steps: [tap('Chat')] },
   { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop] },
   { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)] },
@@ -274,13 +287,93 @@ function freePort() {
   });
 }
 
-/** Stand-ins for `claude` and `gh`: the test copy can never start Claude or reach GitHub with them. */
+/**
+ * Stand-ins for `claude` and `gh`: the test copy can never start Claude or reach GitHub with them. `claude` does
+ * nothing. `gh` only answers reads about one made-up open PR (#7, from someone else's copy of the project), from the
+ * files in `gh-data/` next to it (see githubStandIn); everything else (making a PR, posting, accepting) fails.
+ */
 function writeStandIns(binDir) {
-  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(path.join(binDir, 'gh-data'), { recursive: true });
   const say = (name) => `#!/bin/sh\necho "This is the phone tour's stand-in for ${name}; it does nothing." >&2\nexit 1\n`;
-  for (const name of ['claude', 'gh']) {
-    fs.writeFileSync(path.join(binDir, name), say(name), { mode: 0o755 });
-  }
+  fs.writeFileSync(path.join(binDir, 'claude'), say('claude'), { mode: 0o755 });
+  const gh = `#!/bin/sh
+d="$(dirname "$0")/gh-data"
+case "$1 $2" in
+  "pr list") cat "$d/pr-list.json" ;;
+  "pr view") cat "$d/pr-view.json" ;;
+  "issue list") echo '[]' ;;
+  "api user") echo demo ;;
+  "api repos/"*) echo '[]' ;;
+  *) echo "This is the phone tour's stand-in for gh; it only answers reads about the sample PR." >&2; exit 1 ;;
+esac
+`;
+  fs.writeFileSync(path.join(binDir, 'gh'), gh, { mode: 0o755 });
+}
+
+/** The made-up GitHub PR's number, branch and the project's name on GitHub. */
+export const TOUR_PR = { number: 7, branch: 'ada/more-languages', owner: 'ada', github: 'demo/demo' };
+
+/**
+ * Gives the demo a stand-in GitHub: a local folder holding the main line and PR #7's code (a change to README.md
+ * that clashes with the newest change on main, as if from someone else's copy), set up so the demo's "origin" is
+ * https://github.com/demo/demo.git but really reads that folder. Writes the answers the `gh` stand-in gives.
+ * Resolves to the PR's newest commit.
+ */
+function githubStandIn({ demoPath, root, binDir, env }) {
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const bare = path.join(root, 'github-demo.git');
+  const work = path.join(root, 'github-work');
+  git(root, 'init', '--bare', '-q', '-b', 'main', bare);
+  git(demoPath, 'push', '-q', bare, 'main');
+  // The PR starts from the commit before main's newest one, and changes the end of README.md as main did.
+  git(root, 'clone', '-q', demoPath, work);
+  git(work, 'checkout', '-q', '-b', TOUR_PR.branch, 'main~1');
+  fs.appendFileSync(path.join(work, 'README.md'), '\nGreets people in Finnish, Swedish and English.\n');
+  fs.writeFileSync(path.join(work, 'languages.js'), "export const languages = { fi: 'Hei', sv: 'Hej', en: 'Hello' };\n");
+  git(work, 'add', '-A');
+  git(work, 'commit', '-q', '-m', 'Greet in more languages');
+  const sha = git(work, 'rev-parse', 'HEAD');
+  git(work, 'push', '-q', bare, `HEAD:refs/pull/${TOUR_PR.number}/head`);
+  fs.rmSync(work, { recursive: true, force: true });
+  git(demoPath, 'remote', 'add', 'origin', `https://github.com/${TOUR_PR.github}.git`);
+  git(demoPath, 'config', `url.${bare}.insteadOf`, `https://github.com/${TOUR_PR.github}.git`);
+  const url = `https://github.com/${TOUR_PR.github}/pull/${TOUR_PR.number}`;
+  const when = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+  const pr = {
+    number: TOUR_PR.number, title: 'Greet people in more languages, with a long title to see how it wraps', url,
+    body: 'This adds a small list of greetings (Finnish, Swedish, English) so `greet()` can answer in the visitor\'s language.\n\n- New file `languages.js`\n- A line in the README',
+    author: { login: TOUR_PR.owner }, state: 'OPEN', isDraft: false, isCrossRepository: true, headRepositoryOwner: { login: TOUR_PR.owner },
+    headRefName: TOUR_PR.branch, baseRefName: 'main', headRefOid: sha, reviewDecision: '', mergeable: 'CONFLICTING',
+    createdAt: when(30), updatedAt: when(5), additions: 2, deletions: 0, changedFiles: 2, labels: [],
+    statusCheckRollup: [{ conclusion: 'SUCCESS', status: 'COMPLETED' }],
+    comments: [{ author: { login: 'grace' }, body: 'Nice! Could the list live in a separate file so other languages are easy to add?', createdAt: when(20), url }],
+    reviews: [{ author: { login: 'grace' }, state: 'CHANGES_REQUESTED', body: 'The README line clashes with a newer one on main; please bring main in.', submittedAt: when(6) }],
+  };
+  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-list.json'), JSON.stringify([pr]));
+  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-view.json'), JSON.stringify(pr));
+  return sha;
+}
+
+/** Claude's (made-up) finished review of the sample PR, kept the way the app keeps its own, so the review window shows it. */
+function seedPrReview(dataDir, sha) {
+  const review = {
+    summary: 'The PR adds a small table of greetings in a new file and mentions it in the README. Nothing uses the table yet.',
+    fit: 'It sits next to greet.js and follows the same plain-module style, but greet() does not read the table, so the new file is unused.',
+    parts: [
+      { name: 'languages.js', files: ['languages.js'], change: 'A new list of greetings by language code.' },
+      { name: 'README', files: ['README.md'], change: 'One line saying the greeter speaks three languages.' },
+    ],
+    concerns: [
+      { level: 'high', title: 'The README promises something greet() does not do yet', detail: 'The README says people are greeted in three languages, but greet() still always says "Hello". Either use the table or leave the README line out.', files: ['README.md', 'greet.js'] },
+      { level: 'medium', title: 'No test for the new file', detail: 'Nothing checks that every language has a greeting. A short test next to greet.test.js would catch a missing one.', files: ['languages.js'] },
+      { level: 'low', title: 'Language codes are not explained', detail: 'The keys fi, sv and en are easy to guess but a short comment would help.', files: ['languages.js'] },
+    ],
+    questions: ['Should greet() pick the language from the name, or from a second argument?'],
+    verdict: 'changes', verdictWhy: 'The README describes behaviour the code does not have yet.',
+    comment: 'Thanks for this! Before it goes in: greet() does not use the new table yet, so the README line is ahead of the code. Could you hook it up (and add a small test)?',
+  };
+  const entry = { number: TOUR_PR.number, headSha: sha, status: 'done', startedAt: Date.now() - 600000, endedAt: Date.now() - 540000, activity: null, review, error: null };
+  fs.writeFileSync(path.join(dataDir, 'reviews.json'), JSON.stringify([entry], null, 2));
 }
 
 /** The sample history the test copy starts with: a chat, a finished and a failed piece of Claude's work. */
@@ -419,7 +512,9 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     GIT_COMMITTER_NAME: 'Demo', GIT_COMMITTER_EMAIL: 'demo@example.com',
   });
   execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), demoPath], { env, stdio: 'ignore' });
+  const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
+  seedPrReview(path.join(home, tourProjectId(demoPath)), prSha);
   const port = await freePort();
   env.PORT = String(port);
   const before = realRecords();
@@ -482,7 +577,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const opened = (await api(base, '/api/hello')).projects ?? [];
     const outside = opened.filter((o) => !String(o.path).startsWith(root));
     if (outside.length || opened[0]?.id !== id) throw new Error(`The test copy has unexpected projects open: ${opened.map((o) => o.path).join(', ')}`);
-    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, base, root, stop };
+    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, base, root, stop };
   } catch (err) {
     await stop();
     throw err;
@@ -541,7 +636,7 @@ async function main() {
         let error = null;
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : copy.projectUrl, out: file, width: size.width, height: size.height, touch: size.touch,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : copy.projectUrl, out: file, width: size.width, height: size.height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps: screen.steps, measure: MEASURE,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {

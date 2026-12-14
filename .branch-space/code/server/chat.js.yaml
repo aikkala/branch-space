@@ -525,8 +525,8 @@ symbols:
     fingerprint: 28160bbc
 
   Chats.keepAsJob:
-    description: "\"Keep as a job\" on a finished command's card: it becomes a job in the Console holding that run, kept and run again from there, and the card becomes one line naming it. Refused while it still runs, or once it is a job already."
-    fingerprint: c2bbba55
+    description: "\"Keep as a job\" on a finished command's card (also one set up to run later): it becomes a job in the Console holding that run, kept and run again from there, and the card becomes one line naming it. Refused while it still runs, or once it is a job already."
+    fingerprint: bdb3e864
   Chats.slotFor:
     description: "The slot a new job goes to: the one asked for when the project has it, else the default (the first empty one, else the one with the fewest waiting)."
     fingerprint: 8bb95cae
