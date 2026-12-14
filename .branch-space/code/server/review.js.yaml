@@ -1,6 +1,13 @@
 description: >
-  Claude's read-only reviews of PRs: it looks at how a PR fits into the project's structure and what looks risky, without changing or posting anything. Claude is told what the PR changes from the review view's summary (see reviewView.js). Also works out what a piece of work that is already merged should be compared with: the main line just before it went in.
+  Claude's read-only reviews of PRs: it looks at how a PR fits into the project's structure and what looks risky, without changing or posting anything. Claude is told what the PR changes from the review view's summary (see reviewView.js). Also what Claude is told when it fixes the findings the person ticked. Also works out what a piece of work that is already merged should be compared with: the main line just before it went in.
 symbols:
+  pickFindings:
+    description: Picks the findings of a review the person ticked, each once and in the review's order, ignoring ones that aren't there.
+    fingerprint: eb994b78
+  reviewFixPrompt:
+    description: >
+      What Claude is told when fixing the ticked findings of its review on the PR's branch: the findings, the PR's title and description for context, a note when the PR changed since the review, and to commit the fixes after the project's usual checks without sending anything to GitHub.
+    fingerprint: d7e8bd89
   fetchPr:
     description: Downloads a PR's code (and the branch it goes into) from GitHub, and says which two points the review view compares.
     fingerprint: df4ff886

@@ -1,3 +1,6 @@
 description: >
   Checks fixing a clashing PR end to end with stand-ins for GitHub and Claude: a branch is made here from a PR that
   is only on GitHub (or from someone else's copy), Claude sorts out the clash, and nothing is sent until asked.
+  Also fixing the findings ticked in Claude's review of a PR the same way: only the ticked ones and the PR's title and
+  description go to Claude, a branch here that is behind the PR takes its newest work first, and it refuses without a
+  finished review, with nothing ticked or once the PR is closed.

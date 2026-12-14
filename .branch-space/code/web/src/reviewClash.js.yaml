@@ -3,8 +3,8 @@ description: >
 symbols:
   reviewClash:
     description: >
-      Puts together GitHub's answer, the server's look at the PR's code, the PR's line in the picture and the branch here the PR is followed on, into what the clash box should say.
-    fingerprint: a59bb7c7
+      Puts together GitHub's answer, the server's look at the PR's code, the PR's line in the picture and the branch here the PR is followed on, into what the clash box should say. Claude fixing the review's findings there is not shown as sorting out the clash.
+    fingerprint: 449947ad
   prBranchHere:
     description: The branch here an open PR is followed on, if there is one.
     fingerprint: cc73b851

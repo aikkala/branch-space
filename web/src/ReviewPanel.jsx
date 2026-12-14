@@ -4,6 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { ReviewLayers, useReviewView } from './ReviewView.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 import { reviewClash } from './reviewClash.js';
+import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 
@@ -31,10 +32,26 @@ const ACTIONS = {
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** Claude's review of the PR, or a button to ask for one. */
-function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
+function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, onFix = null, onSend = null, onShowBranch, canMakePr }) {
   const thinking = entry?.status === 'thinking';
   const r = entry?.review;
   const outdated = r && entry.headSha && prHead && entry.headSha !== prHead;
+  // The findings left out of "Fix these with Claude" (positions in the list); all are ticked to start with, and again
+  // for each new review.
+  const [left, setLeft] = useState(() => new Set());
+  useEffect(() => setLeft(new Set()), [entry?.endedAt]);
+  const ticking = fix?.kind === 'ready' && !!onFix && r?.concerns.length > 0;
+  const ticked = (r?.concerns ?? []).map((_, i) => i).filter((i) => !left.has(i));
+  const toggle = (i) => setLeft((now) => {
+    const next = new Set(now);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    return next;
+  });
+  const fixBox = fix && (fix.kind !== 'ready' || ticking) && (
+    <ReviewFixBox fix={fix} ticked={ticked} onFix={onFix ? () => onFix(ticked) : null} onSend={onSend} onReview={onStart}
+                  onShowBranch={onShowBranch} canMakePr={canMakePr} />
+  );
   return (
     <section className="rv-claude">
       {!r && !thinking && (
@@ -58,6 +75,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
         <>
           {outdated && <p className="rv-outdated small">The PR has changed since this review. <button className="link" onClick={onStart} disabled={thinking}>Review again</button></p>}
           {entry.status === 'failed' && <p className="error small">The newer review didn't finish: {entry.error}</p>}
+          {fix?.kind !== 'ready' && fixBox}
           <div className={`rv-verdict ${VERDICT[r.verdict]?.cls}`}>
             <b>{VERDICT[r.verdict]?.label}</b>
             {r.verdictWhy && <span> · {r.verdictWhy}</span>}
@@ -81,8 +99,13 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
           {r.concerns.length === 0 && <p className="muted">Claude found nothing worrying.</p>}
           <ul className="rv-concerns">
             {r.concerns.map((c, i) => (
-              <li key={i} className={`level-${c.level}`}>
+              <li key={i} className={`level-${c.level}${ticking && left.has(i) ? ' left-out' : ''}`}>
                 <div className="rv-concern-top">
+                  {ticking && (
+                    <input type="checkbox" className="rv-tick" checked={!left.has(i)} onChange={() => toggle(i)}
+                           aria-label={`Have Claude fix “${c.title}”`}
+                           title={left.has(i) ? 'Left out: Claude won\'t fix this one' : 'Claude fixes this one (untick to leave it out)'} />
+                  )}
                   <span className={`rv-level level-${c.level}`}>{LEVEL_TEXT[c.level]}</span>
                   <b>{c.title}</b>
                   <button className="link rv-quote" onClick={() => onQuote(`**${c.title}**: ${c.detail}`)} title="Add this to your comment">
@@ -94,6 +117,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
               </li>
             ))}
           </ul>
+          {fix?.kind === 'ready' && fixBox}
           {r.questions.length > 0 && (
             <>
               <h4>Questions to ask</h4>
@@ -112,6 +136,129 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Having Claude fix the ticked findings of its review (see reviewFix.js for what `fix` holds): the button, then what
+ * Claude is doing, then "Send the newest changes" once the fixes wait on the branch here. Like the clash box, it works
+ * on the PR's branch here, or on a new branch made from the PR, and nothing is sent to GitHub by itself.
+ */
+function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr }) {
+  const [starting, setStarting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [warning, setWarning] = useState(false); // "the PR has changed since the review" asked before fixing
+  const [error, setError] = useState(null);
+  const go = async () => {
+    setStarting(true);
+    setError(null);
+    try {
+      await onFix();
+      setWarning(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setStarting(false);
+    }
+  };
+  const showBranch = fix.branch && onShowBranch && (
+    <button className="link" onClick={() => onShowBranch(fix.branch)}>Show the branch {fix.branch}</button>
+  );
+  const notToPr = fix.fromFork && (
+    <p className="muted small">
+      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here.
+      {canMakePr && ' Once it is fixed, you can make a new PR from the branch instead.'}
+    </p>
+  );
+  if (fix.kind === 'working') {
+    return (
+      <div className="rv-fix working">
+        <p className="activity"><span className="spinner" />Claude is fixing the findings from its review on the branch <b>{fix.branch}</b>.</p>
+        {fix.activity && <p className="muted small rv-fix-activity">{fix.activity}</p>}
+        <p className="muted small">
+          When it is done, check the result there and press <b>Send the newest changes</b> to update the PR. {showBranch}
+        </p>
+        {notToPr}
+      </div>
+    );
+  }
+  if (fix.kind === 'question') {
+    return (
+      <div className="rv-fix working">
+        <p><b>Claude has a question about the fixes.</b> Answer it in the branch's panel, and Claude carries on. {showBranch}</p>
+        {notToPr}
+      </div>
+    );
+  }
+  if (fix.kind === 'fixed') {
+    const send = async () => {
+      setSending(true);
+      try {
+        await onSend(fix.branch);
+      } finally {
+        setSending(false);
+      }
+    };
+    const canSend = !fix.fromFork && !!onSend;
+    return (
+      <div className="rv-fix fixed">
+        <p>
+          <b>The findings are fixed here, but not on GitHub yet.</b> Check the result on the branch <b>{fix.branch}</b>
+          {canSend ? ', then send it to update the PR.' : '.'} {showBranch}
+        </p>
+        {canSend && (
+          <div className="row">
+            <button className="primary" onClick={send} disabled={sending}
+                    title="Send the fixed branch to GitHub so the PR is updated">
+              {sending ? 'Sending…' : 'Send the newest changes'}
+            </button>
+          </div>
+        )}
+        {notToPr}
+      </div>
+    );
+  }
+  const last = {
+    sent: <>Claude's earlier fixes were sent to the PR.</>,
+    unfinished: <>Claude's last try at fixing these didn't finish. {showBranch}</>,
+    unchanged: <>Claude's last try changed nothing; what it said is on the branch. {showBranch}</>,
+  }[fix.last];
+  const count = ticked.length;
+  return (
+    <div className="rv-fix">
+      {last && <p className="muted small">{last}</p>}
+      <p className="muted small">
+        Claude can fix the ticked findings{fix.branch ? <> on your branch <b>{fix.branch}</b></> : <> on a new branch here made from the PR</>},
+        checking its work the way the project usually does. You then check the result
+        {fix.fromFork ? '' : <> and press <b>Send the newest changes</b></>}; nothing is sent by itself.
+      </p>
+      {notToPr}
+      {warning ? (
+        <div className="rv-fix-warn">
+          <p>
+            <b>The PR has changed since Claude reviewed it,</b> so some of these findings may already be handled. Claude
+            checks each one first and leaves alone what is already fine.
+          </p>
+          <div className="row">
+            <button className="primary" onClick={go} disabled={starting}>{starting ? 'Starting…' : 'Fix them anyway'}</button>
+            <button onClick={() => { setWarning(false); onReview(); }} disabled={starting}>Review again first</button>
+            <button className="link" onClick={() => setWarning(false)} disabled={starting}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button className="primary" onClick={fix.outdated ? () => setWarning(true) : go} disabled={starting || !count || !onFix}
+                  title={count ? `Claude fixes the ${count === 1 ? 'ticked finding' : `${count} ticked findings`} and saves the fixes on a branch here` : 'Tick at least one finding first'}>
+            {starting ? 'Starting…' : 'Fix these with Claude'}
+          </button>
+          <span className="muted small">
+            {count ? `${count} of ${fix.findings} ticked` : 'Tick at least one finding.'}
+          </span>
+          {showBranch}
+        </div>
+      )}
+      {error && <p className="error small">{error}</p>}
+    </div>
   );
 }
 
@@ -312,9 +459,10 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
  * `onTry(pr)` tries the PR in the app (when the app can, see Trying.jsx); `triedPr` is the PR the app is trying.
  * `here` is the branch here the PR is followed on, if any ({ branch, record, vsBase, head, running }, see
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
- * lets Claude sort out a clash (resolves to the branch it works on).
+ * lets Claude sort out a clash (resolves to the branch it works on). `onFixReview({ number, findings })` has Claude
+ * fix the ticked findings of its review (their positions in the list; resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onSend, canMakePr = true, parked = false }) {
+export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('steps');
@@ -359,6 +507,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
   }, [number, clashBase, clashBranch, pr.headSha, here?.head, here?.running]);
   const clash = reviewClash({ pr, check, here, lineClash });
   const entry = liveReview ?? data?.claude ?? null;
+  const fix = reviewFix({ pr, entry, here });
   const conversation = data?.conversation ?? [];
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
   const branchHere = findBranch?.(pr.branch);
@@ -422,7 +571,10 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
         <div className="rv-scroll">
           {tab === 'review' && (
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
-                          onUseDraft={(text) => { setDraft(text); setTimeout(() => textRef.current?.focus(), 0); }} />
+                          onUseDraft={(text) => { setDraft(text); setTimeout(() => textRef.current?.focus(), 0); }}
+                          fix={data ? fix : null} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
+                          onSend={onSend ? async (branch) => { await onSend(branch); load(); } : null}
+                          onShowBranch={onShowBranch} canMakePr={canMakePr} />
           )}
           {tab === 'steps' && (
             <section>
