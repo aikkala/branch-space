@@ -230,7 +230,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   for, a reminder that the two go in together (a warning once bike-fit's branch is in and this one isn't yet), and
   **Look at fix-saddle-height in bike-fit**. Merging it into that project's main line warns you while the branch it
   was made for isn't in its own project's main line yet. The mark is kept in that project's git settings, with the
-  branch, so it goes when the branch is removed.
+  branch, so it goes when the branch is removed. So that the link also travels when the branch is pushed, every
+  commit made there for the task ends with a **Branch Space tags** line, `Branch-Space-Tags: made-for=bike-fit:fix-saddle-height`
+  (Claude is told to add it; the commit Branch Space makes itself for changes Claude left unsaved has it too). Someone
+  who pulls the branch sees it in the history, and their Branch Space draws the same line, finding bike-fit among
+  their own projects by name. A PR's description says the same on the line after "Made with Branch Space":
+  `Branch Space tags: made-for=bike-fit:fix-saddle-height`, plus `uses=mujoco-cyclist:fix-saddle-height` for a PR
+  whose work needs a branch of another project that isn't its main line.
 - **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or

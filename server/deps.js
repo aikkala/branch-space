@@ -240,7 +240,7 @@ async function hasOwnWork(repo, branch) {
  * remove the copies. Returns the job's updated `deps`. `save: false` just removes them; `dropCreated` also removes
  * branches made for the job (when starting it failed).
  */
-export async function closeCopies(deps, { branch = null, save = true, dropCreated = false, message = 'WIP: uncommitted changes left by Claude' } = {}) {
+export async function closeCopies(deps, { branch = null, project = null, save = true, dropCreated = false, message = 'WIP: uncommitted changes left by Claude' } = {}) {
   const out = [];
   for (const d of deps ?? []) {
     const repo = new Repo(d.path);
@@ -275,7 +275,9 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
         }
         if (dirty.trim()) {
           await run(['add', '-A', '--', '.', ...notSaved]);
-          const { code } = await run(['commit', '--no-verify', '-m', message]);
+          // (With the Branch Space tag, like Claude's own commits there, see copiesPrompt().)
+          const text = project && branch ? `${message}\n\n${madeForTrailer(project, branch)}` : message;
+          const { code } = await run(['commit', '--no-verify', '-m', text]);
           // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
           if (code !== 0) keep = true;
         }
@@ -324,9 +326,14 @@ export function withLinks(deps, { work = null, own = null, envs = [] } = {}) {
  * instead; when none was found, it gets a general hint. A dep with `env` (how that project runs, see projectEnv.js)
  * also gets how to run its own tests in its copy with it.
  */
-export function copiesPrompt(deps, { work = null } = {}) {
+export function copiesPrompt(deps, { work = null, project = null, branch = null } = {}) {
   if (!deps?.length) return [];
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
+  // Every commit in a copy says what it was made for, so the link travels with the branch (see TAGS_TRAILER).
+  const tagLine = project && branch
+    ? `End the message of every commit you make in these copies with this line, after a blank line, exactly: \`${madeForTrailer(project, branch)}\` ` +
+      '(it tells anyone who gets that branch which project and branch the work was made for).'
+    : null;
   const linked = [];
   for (const d of deps) {
     if (d.mainLine) {
@@ -349,6 +356,7 @@ export function copiesPrompt(deps, { work = null } = {}) {
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
     linked.push(...linkLines(d, { work }));
   }
+  if (tagLine) lines.push(tagLine);
   lines.push('Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.');
   if (linked.length) {
     lines.push(
@@ -429,6 +437,65 @@ export async function depStatus(dep, { running = false, finished = false } = {})
  */
 const MADE_FOR_KEY = 'branch-space-made-for';
 
+/*
+ * "Branch Space tags": the same link, written where it travels with the work. A commit Claude makes in another
+ * project's copy ends with the line `Branch-Space-Tags: made-for=bike-fit:fix-saddle-height` (a git trailer: the
+ * project the work was for, and its branch there), so whoever pulls that branch, with or without Branch Space, can
+ * see what it belongs to. A PR's description ends with "Branch Space tags: …" the same way (see prTags()). Several
+ * tags are separated by "; " (`uses=mujoco-cyclist:fix-saddle-height` says which branch of another project a PR's
+ * work needs). Git branch names can't contain ":", so the last ":" splits a project's name from its branch.
+ */
+export const TAGS_TRAILER = 'Branch-Space-Tags';
+
+/** "made-for=bike-fit:fix-saddle-height; uses=…" for `tags`: [{ kind, name, branch }]. */
+export function tagsValue(tags) {
+  return tags.map((t) => `${t.kind}=${t.name}:${t.branch}`).join('; ');
+}
+
+/** The tags in a "Branch Space tags" value: [{ kind, name, branch }] (anything else is left out). */
+export function parseTags(value) {
+  const out = [];
+  for (const part of String(value ?? '').split(';')) {
+    const m = /^\s*([a-z-]+)=(.+)$/.exec(part.trim());
+    if (!m) continue;
+    const at = m[2].lastIndexOf(':');
+    if (at <= 0 || at === m[2].length - 1) continue;
+    out.push({ kind: m[1], name: m[2].slice(0, at).trim(), branch: m[2].slice(at + 1).trim() });
+  }
+  return out;
+}
+
+/** The commit line for work made in another project for `branch` of the project called `name`. */
+export function madeForTrailer(name, branch) {
+  return `${TAGS_TRAILER}: ${tagsValue([{ kind: 'made-for', name, branch }])}`;
+}
+
+const tagCache = new Map(); // `${repo}\0${tip}\0${main}` -> the made-for tag found in that branch's own commits, or null
+
+/**
+ * The made-for tag in a branch's own commits (those not in the main line `main`), the newest first: { name, branch }
+ * or null. `tip`/`mainTip`: their commits (a result is kept for as long as they stay the same).
+ */
+export async function madeForInCommits(repo, branch, tip, mainTip) {
+  const key = `${repo.path}\0${tip}\0${mainTip}`;
+  if (tagCache.has(key)) return tagCache.get(key);
+  const range = mainTip ? [`${mainTip}..${tip}`] : [tip, '-n', '50'];
+  const { stdout, code } = await repo.run(['log', '--format=%(trailers:key=' + TAGS_TRAILER + ',valueonly,separator=%x1f)%x1e', ...range], { allowFail: true });
+  let found = null;
+  if (code === 0) {
+    for (const entry of stdout.split('\x1e')) {
+      for (const v of entry.split('\x1f')) {
+        const tag = parseTags(v).find((t) => t.kind === 'made-for');
+        if (tag) { found = { name: tag.name, branch: tag.branch }; break; }
+      }
+      if (found) break;
+    }
+  }
+  if (tagCache.size > 2000) tagCache.clear();
+  tagCache.set(key, found);
+  return found;
+}
+
 /** The first line of a task, short, for the mark. */
 export function taskLine(prompt) {
   const line = String(prompt ?? '').split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '';
@@ -439,16 +506,33 @@ export function taskLine(prompt) {
  * Mark each branch of another project that the job made (`created`) as made for `branch` of the project in `from`
  * (this one): { path, name, branch, task }. Never fails the job.
  */
-export async function markMadeFor(deps, { from, branch, prompt }) {
+export async function markMadeFor(deps, { from, fromName = null, branch, prompt }) {
   for (const d of deps ?? []) {
     if (!d.created || !d.branch) continue;
-    const value = JSON.stringify({ path: path.resolve(from), name: path.basename(from), branch, task: taskLine(prompt) });
+    const value = JSON.stringify({ path: path.resolve(from), name: fromName || path.basename(from), branch, task: taskLine(prompt) });
     await git(['config', `branch.${d.branch}.${MADE_FOR_KEY}`, value], { cwd: d.path, allowFail: true }).catch(() => {});
   }
 }
 
-/** { [branch]: { path, name, branch, task } } for this project's branches made for a task in another project. */
-export async function madeForBranches(repo) {
+/**
+ * { [branch]: { path, name, branch, task } } for this project's branches made for a task in another project: from the
+ * marks in this project's git settings, else from the Branch Space tags in the branch's own commits (a branch pulled
+ * from elsewhere: `path` is then the folder of a project of that name on this computer, from `find(name)`, or null).
+ * `branches`: [{ name, sha }] to look through for tags; `main`: the main line's name.
+ */
+export async function madeForBranches(repo, { branches = [], main = null, find = () => null } = {}) {
+  const out = await madeForMarks(repo);
+  const mainTip = branches.find((b) => b.name === main)?.sha ?? null;
+  for (const b of branches) {
+    if (out[b.name] || b.name === main || !b.sha) continue;
+    const tag = await madeForInCommits(repo, b.name, b.sha, mainTip).catch(() => null);
+    if (tag) out[b.name] = { path: (await find(tag.name)) ?? null, name: tag.name, branch: tag.branch, task: '', fromCommits: true };
+  }
+  return out;
+}
+
+/** The marks in this project's git settings (see markMadeFor()). */
+async function madeForMarks(repo) {
   const { stdout } = await repo.run(['config', '--get-regexp', `^branch\\..*\\.${MADE_FOR_KEY}$`], { allowFail: true });
   const out = {};
   for (const line of stdout.split('\n')) {
@@ -471,6 +555,7 @@ export async function madeForBranches(repo) {
  */
 export async function madeForStatus(mark) {
   const base = { ...mark, state: 'ok', merged: false, defaultBranch: null };
+  if (!mark.path) return { ...base, state: 'unknown' };
   const repo = new Repo(mark.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();

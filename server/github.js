@@ -826,7 +826,7 @@ export class GithubOverview {
    * plus the release notes written in its steps, when they are here, so a release still finds them.
    */
   async squashTexts(n, pr) {
-    const body = String(pr.body ?? '').replace(/\n*_Made with Branch Space\._\s*$/, '').trim();
+    const body = String(pr.body ?? '').replace(/\n*_Made with Branch Space\._(\nBranch Space tags: [^\n]*)?\s*$/, '').trim();
     const clipped = body.length > 4000 ? `${body.slice(0, 4000).trimEnd()}\n[…]` : body;
     let notes = { notes: [], said: false };
     if (pr.headRefOid && pr.baseRefName) {

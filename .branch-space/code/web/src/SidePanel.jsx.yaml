@@ -48,4 +48,4 @@ symbols:
     fingerprint: c11f3339
   MadeForSection:
     description: The "Made for" part of a branch's panel, for a branch Claude made while working on a task in another project. It names that project's branch and task, says whether the two still need to go in together, and opens that branch there.
-    fingerprint: e2355877
+    fingerprint: bfe857f5

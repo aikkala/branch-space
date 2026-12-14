@@ -57,7 +57,7 @@ symbols:
     description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
     notes: >
       First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 1969a450
+    fingerprint: 8e7a6b19
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
@@ -73,7 +73,7 @@ symbols:
       "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there.
     notes: >
       Refuses the main line, a branch Claude is busy with or waiting on, and one open in another folder. The last job's record moves to the new job's earlier tasks, and "changes since" keeps counting from where the branch's work began.
-    fingerprint: 80f0b9fc
+    fingerprint: ee5b4445
   followUpLines:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9
@@ -102,7 +102,7 @@ symbols:
     description: The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs.
     notes: >
       Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it. Every job is told to keep its plan as a checklist it ticks off, for the progress bar (see server/plan.js). Every job is told how the project's code runs, never to install into the person's own environments, and to name the new packages the branch needs in its summary (see server/projectEnv.js); when the project is installed editable from the person's own folder, it is told its folder's code goes first on PYTHONPATH, or warned that Python may load the project folder's code (see server/ownImports.js). Each task (fresh, follow-up or another attempt) is told to end its last commit with a plain-language release note for people who use the app, or "none" when nothing visible changed; clash-fixing jobs keep the prepared merge message that carries the merged work's notes (see server/releaseNotes.js). A task linked to GitHub issues is told which ones it fixes (see issuePrompt). Every job is told which branch of each other project installed in the environment its commands load, from a copy it must not change (see server/runDeps.js).
-    fingerprint: "1346fc4d"
+    fingerprint: "cba734d2"
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

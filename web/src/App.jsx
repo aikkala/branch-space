@@ -1728,7 +1728,7 @@ export default function App() {
           {depDrawn.map((d, i) => {
             const gid = `dep-fade-${i}`;
             return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' || d.dep.state === 'unknown' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
                  style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
@@ -1743,7 +1743,7 @@ export default function App() {
                   {d.text.label}
                   {d.text.note && <tspan className="dep-note" dx={6}>· {d.text.note}</tspan>}
                 </text>
-                <title>{`${d.text.title}\n${d.dep.madeFor ? `Click to look at ${d.dep.branch} in ${d.dep.name}.` : `Click to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}`}</title>
+                <title>{`${d.text.title}\n${d.dep.madeFor ? (d.dep.state === 'unknown' ? 'Click to hide these lines.' : `Click to look at ${d.dep.branch} in ${d.dep.name}.`) : `Click to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}`}</title>
               </g>
             );
           })}

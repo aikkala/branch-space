@@ -1180,7 +1180,7 @@ function MadeForSection({ branch, mark, state }) {
         {mark.task && <span className="muted small"><br />{mark.task}</span>}
         <span className="muted small"><br />{t.title.split('\n').slice(1).join(' ')}</span>
       </p>
-      {mark.state !== 'missing' && (
+      {mark.state !== 'missing' && mark.state !== 'unknown' && (
         <button type="button" className="small" disabled={busy} onClick={look}>
           {mark.state === 'ok' ? `Look at ${mark.branch} in ${mark.name}` : `Open ${mark.name}`}
         </button>

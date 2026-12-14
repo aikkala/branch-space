@@ -1,6 +1,10 @@
 description: >
   Has Claude write a PR's title and description from what the branch actually changes, ready for the person to edit before it is sent.
 symbols:
+  withTagsLine:
+    description: >
+      Puts "Branch Space tags …" on the line after a PR description's "Made with Branch Space" line (or at its end), replacing one already there, so a PR says which other project's branch it was made for or needs.
+    fingerprint: e24e86a8
   askClaude:
     description: >
       Asks Claude a question without tools and gives back its reply; used for PR texts and for a task's quick model suggestion, each with its own kind of work or model.

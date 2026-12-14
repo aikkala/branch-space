@@ -228,7 +228,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
@@ -276,7 +276,7 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   // The project installed editable from the person's own folder: this folder's code goes first on PYTHONPATH (ownImports.js).
   const code = importNote(imports, { who: 'your commands here' });
   if (code) lines.push(`- ${code}`);
-  lines.push(...copiesPrompt(job.deps, { work: job.worktree }));
+  lines.push(...copiesPrompt(job.deps, { work: job.worktree, project, branch: job.branch }));
   // Other projects installed in this project's environment, on the branches chosen for this branch (see runDeps.js).
   lines.push(...runDepsPrompt(job.runDeps, job.runDepWarning));
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
@@ -322,6 +322,8 @@ export class Jobs extends EventEmitter {
     this.folderBusy = () => null;
     // The data folder of the project in a folder, where its own Branch Space settings are (set by the project), or null.
     this.ownDataDirFor = () => null;
+    // The project's name as people see it (set by the project; a clone of a web address is named after it).
+    this.projectName = () => path.basename(this.repo.path);
     // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()), without the
     // folder its tool builds its own environment in (see withoutEnvFolder()).
     this.linkedItems = (depPath) =>
@@ -539,7 +541,7 @@ export class Jobs extends EventEmitter {
     const worktree = this.worktreeFor(branch);
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
-    await markMadeFor(deps, { from: repo.path, branch, prompt: originalPrompt ?? prompt });
+    await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: originalPrompt ?? prompt });
     try {
       await repo.run(['branch', branch, baseSha]);
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
@@ -714,7 +716,7 @@ export class Jobs extends EventEmitter {
     const deps = Array.isArray(choices)
       ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [])
       : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
-    await markMadeFor(deps, { from: repo.path, branch, prompt: previous ? previous.originalPrompt ?? previous.prompt : prompt });
+    await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: previous ? previous.originalPrompt ?? previous.prompt : prompt });
     try {
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
@@ -976,7 +978,7 @@ export class Jobs extends EventEmitter {
     }
     // A project installed editable from the person's own folder loads this folder's code instead (see ownImports.js).
     const imports = this.importsOf(job);
-    const prompt = systemPrompt(job, { evidence, outputs, imports });
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: this.projectName() });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1209,9 +1211,9 @@ export class Jobs extends EventEmitter {
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
     // The other projects' copies: save what Claude left there too, and note where their branches are now.
     if (job.deps?.length) {
-      job.deps = await closeCopies(job.deps, { branch: job.branch, message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
+      job.deps = await closeCopies(job.deps, { branch: job.branch, project: this.projectName(), message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
       // (Also the branches Claude made there itself, or that its changes were put on.)
-      await markMadeFor(job.deps, { from: this.repo.path, branch: job.branch, prompt: job.originalPrompt ?? job.prompt });
+      await markMadeFor(job.deps, { from: this.repo.path, fromName: this.projectName(), branch: job.branch, prompt: job.originalPrompt ?? job.prompt });
     }
 
     const headSha = await this.repo.resolve(job.branch);

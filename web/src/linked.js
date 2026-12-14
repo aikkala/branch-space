@@ -236,7 +236,7 @@ export function depChoices(dep, { branch, openId = null } = {}) {
   const madeFor = !!dep.madeFor;
   const where = openId ? 'in a new tab' : 'in Branch Space, in a new tab';
   const choices = [];
-  if (dep.state !== 'missing') {
+  if (dep.state !== 'missing' && dep.state !== 'unknown') {
     if (!gone) choices.push({ id: 'branch', label: `Look at ${dep.branch} in ${dep.name}`, hint: `Opens ${dep.name} ${where}, with its branch ${dep.branch} picked.` });
     choices.push({ id: 'project', label: `Open ${dep.name}`, hint: `Opens ${dep.name} ${where}.` });
   }
@@ -306,7 +306,9 @@ export function madeForText(mark, { branch = 'this branch', project = 'this proj
   const title = [`Claude made ${branch} while working on ${name}'s branch ${mark.branch}${mark.task ? `: “${mark.task}”` : '.'}`];
   let note = null;
   let warn = false;
-  if (mark.state === 'missing') {
+  if (mark.state === 'unknown') {
+    title.push(`There is no project called ${name} on this computer that Branch Space knows of, so it can't say how ${mark.branch} is doing there. Open ${name} in Branch Space once to see it.`);
+  } else if (mark.state === 'missing') {
     title.push(`${name} isn't in ${mark.path} any more.`);
   } else if (mark.state === 'gone') {
     note = `${mark.branch} removed in ${name}`;

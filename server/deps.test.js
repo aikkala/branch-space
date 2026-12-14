@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { markMadeFor, madeForBranches, madeForStatus, taskLine, cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
+import { tagsValue, parseTags, madeForTrailer, markMadeFor, madeForBranches, madeForStatus, taskLine, cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
 import { execFileSync } from 'node:child_process';
 import { depText } from '../web/src/linked.js';
 
@@ -287,6 +287,48 @@ test("a branch made for a task here is marked in the other project, which can th
     assert.deepEqual(await madeForBranches(new Repo(lib)), {});
     assert.equal((await madeForStatus({ path: path.join(dir, 'nope'), name: 'nope', branch: 'x' })).state, 'missing');
     assert.equal(taskLine('x'.repeat(300)).length, 160);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Branch Space tags: written and read back; the last \":\" splits a project's name from its branch", () => {
+  assert.equal(madeForTrailer('bike-fit', 'fix/saddle'), 'Branch-Space-Tags: made-for=bike-fit:fix/saddle');
+  const v = tagsValue([{ kind: 'made-for', name: 'bike-fit', branch: 'fix/saddle' }, { kind: 'uses', name: 'my:lib', branch: 'x' }]);
+  assert.equal(v, 'made-for=bike-fit:fix/saddle; uses=my:lib:x');
+  assert.deepEqual(parseTags(v), [{ kind: 'made-for', name: 'bike-fit', branch: 'fix/saddle' }, { kind: 'uses', name: 'my:lib', branch: 'x' }]);
+  assert.deepEqual(parseTags('nonsense; made-for=nobranch:; =x:y'), []);
+});
+
+test("a branch pulled from elsewhere is known as made for another project from its commits' Branch Space tags", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const app = await makeRepo(dir, 'app');
+    const dataDir = path.join(dir, 'data');
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'fix-saddle', dataDir });
+    // Claude was told to end its commits there with the tag; one it forgot, and the one Branch Space makes itself.
+    assert.match(copiesPrompt(deps, { project: 'app', branch: 'fix-saddle' }).join('\n'), /every commit you make in these copies.*`Branch-Space-Tags: made-for=app:fix-saddle`/);
+    await git(['switch', '-q', '-c', 'fix-saddle'], { cwd: deps[0].copy });
+    await commit(deps[0].copy, 'a.py', 'a', 'Saddle maths\n\nBranch-Space-Tags: made-for=app:fix-saddle');
+    await commit(deps[0].copy, 'b.py', 'b', 'forgot the tag');
+    fs.writeFileSync(path.join(deps[0].copy, 'c.py'), 'c');
+    await closeCopies(deps, { branch: 'fix-saddle', project: 'app' });
+    const { stdout: last } = await git(['log', '-1', '--format=%B', 'fix-saddle'], { cwd: lib });
+    assert.match(last, /WIP: uncommitted changes left by Claude\n\nBranch-Space-Tags: made-for=app:fix-saddle/);
+
+    // Someone else's copy: the branch arrives without the mark in git's settings, only with its commits.
+    const other = path.join(dir, 'other');
+    await git(['clone', '-q', lib, other]);
+    await git(['branch', 'fix-saddle', 'origin/fix-saddle'], { cwd: other });
+    const repo = new Repo(other);
+    const branches = await repo.branches();
+    let marks = await madeForBranches(repo, { branches, main: 'main', find: async (n) => (n === 'app' ? app : null) });
+    assert.deepEqual(marks, { 'fix-saddle': { path: app, name: 'app', branch: 'fix-saddle', task: '', fromCommits: true } });
+    // Without a project of that name on this computer: known by name only.
+    marks = await madeForBranches(repo, { branches, main: 'main' });
+    assert.equal(marks['fix-saddle'].path, null);
+    assert.equal((await madeForStatus(marks['fix-saddle'])).state, 'unknown');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -8,7 +8,7 @@ symbols:
     fingerprint: 7f4827be
   closeCopies:
     notes: What was brought along is taken out first (a shared item only loses its link) and never saved; anything else Claude left uncommitted is then saved, so no work is lost when the copy is removed. Changes in a detached copy (such as the main line's) go on a new branch named after the task's branch, and the job's record follows it.
-    fingerprint: c06dffe5
+    fingerprint: 925fba5c
   ownFolder:
     description: >
       Says which branch another project's own folder has open and how many files there have changes that aren't saved yet (ignoring files git ignores), since Claude's copy is made from saved history only.
@@ -24,7 +24,7 @@ symbols:
   copiesPrompt:
     description: >
       The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
-    fingerprint: "cf41eee3"
+    fingerprint: "fb9e601d"
   choicesFor:
     description: >
       Which branch of each project this one uses a task gets a copy of: its own choice, or that project's main line when it made none (tasks from a chat, an idea or an issue too). Projects it said it doesn't use are left out.
@@ -32,14 +32,27 @@ symbols:
   markMadeFor:
     description: >
       Marks each branch a job made in another project, in that project's own git settings, with the project, branch and task here it was made for, so the other project's page can say so. Git drops the mark with the branch.
-    fingerprint: e4b7b23b
+    fingerprint: 4194b03d
   madeForBranches:
     description: >
-      Reads this project's "made for" marks, saying which of its branches were made for a task in another project, and for which.
-    fingerprint: ec18b6bb
+      Says which of this project's branches were made for a task in another project, and for which: from the marks in its git settings, else from the Branch Space tags in a branch's own commits (a branch pulled from someone else), finding that project on this computer by name.
+    fingerprint: 928b433a
   madeForStatus:
-    description: How the branch a marked branch was made for is doing in its own project (there, removed, or already in that project's main line), for the reminder that the two go in together.
-    fingerprint: 82cb835b
+    description: How the branch a marked branch was made for is doing in its own project (there, removed, or already in that project's main line), for the reminder that the two go in together; unknown when that project isn't on this computer.
+    fingerprint: e6589e64
+  tagsValue:
+    description: >
+      Writes Branch Space tags ("made-for=bike-fit:fix-saddle-height; uses=…"), the link between branches of two projects as it travels in commit messages and PR descriptions.
+    fingerprint: f52cf7e8
+  parseTags:
+    description: Reads Branch Space tags back.
+    fingerprint: 5866e3c3
+  madeForTrailer:
+    description: The line that ends each commit made in another project's copy for a task here, `Branch-Space-Tags made-for=…`, so the link travels with the branch.
+    fingerprint: 80e8cd30
+  madeForInCommits:
+    description: Finds the made-for tag in a branch's own commits (those not in the main line), remembering the answer while the branch and main line stay where they are.
+    fingerprint: d65dfc6a
   taskLine:
     description: The first line of a task, short, for the "made for" mark.
     fingerprint: d3f27ccf

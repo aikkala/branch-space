@@ -23,7 +23,7 @@ symbols:
   madeForText:
     description: >
       The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet.
-    fingerprint: e3b63c3c
+    fingerprint: c920ccd3
   madeForMergeWarnings:
     description: The note in "Merge these branches?" when a branch made for another project's branch goes into the main line before that branch is in its own project's main line.
     fingerprint: ac1b0ca9
