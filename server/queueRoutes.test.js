@@ -349,3 +349,146 @@ test('jobs from a chat wait in the Console in the order approved; a command alwa
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('slots: jobs in different slots run side by side, a job in the same slot waits for the one before it, and the person picks, moves and reruns into slots', { skip: !posix && 'needs a POSIX shell', timeout: 90000 }, async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-queue-slots-')));
+  const saved = { ...process.env };
+  let project;
+  let server;
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    const steps = path.join(dir, 'steps.log');
+    fs.writeFileSync(path.join(repoDir, 'step.sh'), `echo "start $1" >> "${steps}"\nsleep "\${2:-0.2}"\necho "end $1" >> "${steps}"\necho "step $1 done"\n`);
+    await git(['add', '.'], { cwd: repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+    Object.assign(process.env, { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' });
+
+    const dataDir = path.join(dir, 'data');
+    const open = () => openProject(repoDir, { dataDir, log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0 });
+    project = await open();
+    project.chats.bin = fakeClaude(dir);
+    const app = express();
+    app.use(express.json());
+    app.use('/api', (req, res, next) => project.router(req, res, next));
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const url = (u) => `http://127.0.0.1:${server.address().port}/api${u}`;
+    const post = async (u, body = {}) => {
+      const res = await fetch(url(u), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, data: await res.json() };
+    };
+    const get = async (u) => (await fetch(url(u))).json();
+    const call = async (u, body) => {
+      const { status, data } = await post(u, body);
+      assert.equal(status, 200, data.error);
+      return data;
+    };
+    const jobs = () => project.chats.jobs;
+    const chat = () => project.chats.viewOf('main');
+    const card = (id) => chat().messages.find((m) => m.id === id);
+    const job = (id) => jobs().get(card(id)?.jobId ?? id);
+    const ended = (id) => until(() => ['done', 'failed', 'stopped'].includes(job(id)?.status) && job(id));
+    const runsLog = () => fs.readFileSync(path.join(dir, 'runs.log'), 'utf8').split('=== run ').filter(Boolean);
+    const log = () => (fs.existsSync(steps) ? fs.readFileSync(steps, 'utf8').trim().split('\n') : []);
+
+    // One slot until the person chooses more: the queue as it always was.
+    assert.deepEqual(await get('/job-slots'), { slots: 1 });
+    assert.equal((await get('/state')).jobSlots ?? 1, 1);
+    assert.equal((await post('/job-slots', { slots: 0 })).status, 400);
+    assert.match((await post('/job-slots', { slots: 'many' })).data.error, /whole number from 1 to 8/);
+    assert.deepEqual(await call('/job-slots', { slots: 2 }), { slots: 2 });
+
+    // Claude suggests slot 1 for a long run and for one that needs its results, and slot 1 for a third, which the
+    // person puts in slot 2 instead (their pick on the card wins).
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), [
+      'Training first; the evaluation needs its output, so slot 1 too.',
+      '```job name="train" slot="1"\nsh step.sh A 120\n```',
+      '```job name="eval" slot="1"\nsh step.sh B 0.2\n```',
+      '```job name="plots" slot="1"\nsh step.sh C 20\n```',
+    ].join('\n\n'));
+    await call('/chat', { text: 'train, then evaluate, and make the plots', branch: 'main' });
+    const view = await until(() => {
+      const v = chat();
+      const runs = v.messages.filter((x) => x.role === 'run');
+      return v.status === 'idle' && runs.length === 3 && runs.every((m) => !m.checking) && v;
+    });
+    const [a, b, c] = view.messages.filter((m) => m.role === 'run');
+    assert.deepEqual([a.slotAsked, b.slotAsked, c.slotAsked], [1, 1, 1], 'the card knows the slot Claude suggested');
+    await call('/chat/run/approve', { branch: 'main', id: a.id, queue: true });
+    await call('/chat/run/approve', { branch: 'main', id: b.id, queue: true });
+    await call('/chat/run/approve', { branch: 'main', id: c.id, queue: true, slot: 2 });
+    assert.deepEqual([job(a.id).slot, job(b.id).slot, job(c.id).slot], [1, 1, 2]);
+    assert.equal(card(c.id).queueSlot, 2, 'its line in the chat knows its slot');
+
+    // Slots 1 and 2 run side by side; the evaluation waits in slot 1 for the training.
+    await until(() => job(a.id).status === 'running' && job(c.id).status === 'running');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(job(b.id).status, 'queued', 'a job never starts before the earlier ones in its slot have ended');
+
+    // Claude is told the slots and what runs and waits in each.
+    await call('/chat', { text: 'how far are the jobs?', branch: 'main' });
+    await until(() => chat().status === 'idle');
+    const told = runsLog().at(-1);
+    assert.match(told, /The project's job slots \(2 lines that run side by side/);
+    assert.match(told, /- Slot 1:\n {2}Running now: `sh step\.sh A 120`[^\n]*\n {2}1st waiting: `sh step\.sh B 0\.2`/);
+    assert.match(told, /- Slot 2:\n {2}Running now: `sh step\.sh C 20`/);
+    assert.match(told, /WAITING IN THE QUEUE \(slot 1, 1st waiting\)/, 'its Console job says where it waits');
+    assert.match(told, /```job slot="1"```/, 'and how to suggest a slot');
+
+    // Slot 2 frees up while the evaluation still waits behind the training: it is offered, never moved by itself.
+    jobs().stop(job(c.id).id);
+    await ended(c.id);
+    const { slotOffers } = await import('./runQueue.js');
+    const offers = slotOffers(jobs().list(), 2);
+    assert.deepEqual(offers.map((o) => [o.slot, o.job.id, o.from, o.behind.id]), [[2, job(b.id).id, 1, job(a.id).id]]);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(job(b.id).status, 'queued');
+    assert.equal(job(b.id).slot, 1);
+    // Moving it: only to one of the project's slots, and not to the one it is in.
+    assert.match((await post(`/chat-jobs/${job(b.id).id}/slot`, { slot: 5 })).data.error, /There is no slot 5: the project has 2 slots/);
+    assert.match((await post(`/chat-jobs/${job(b.id).id}/slot`, { slot: 1 })).data.error, /in slot 1 already/);
+    const moved = await call(`/chat-jobs/${job(b.id).id}/slot`, { slot: 2 });
+    assert.equal(moved.job.slot, 2);
+    await ended(b.id);
+    assert.equal(job(a.id).status, 'running', 'it ran beside the training once moved');
+    assert.ok(!log().includes('end A'), 'the training still runs');
+    assert.match((await post(`/chat-jobs/${job(b.id).id}/slot`, { slot: 1 })).data.error, /isn't waiting in the queue/);
+
+    // "Run again" goes back to the slot it ran in, through the queue.
+    const tabB = card(b.id).movedTo;
+    const again = await call(`/console/tabs/${tabB}/rerun`, {});
+    assert.equal(again.job.slot, 2);
+    assert.equal(again.job.queue, true);
+    await ended(again.job.id);
+    // …unless the person runs it straight away ("Edit and run again" → Run).
+    const straight = await call(`/console/tabs/${tabB}/rerun`, { queue: false });
+    assert.ok(!straight.job.queue);
+    await ended(straight.job.id);
+
+    // "Add to queue" in the Console: into the slot picked, or by default the first empty one, else the one with the
+    // fewest waiting.
+    const picked = await call('/console/jobs', { command: 'sh step.sh D 0.2', branch: 'main', queue: true, slot: 1 });
+    assert.equal(picked.job.slot, 1);
+    assert.equal(picked.job.status, 'queued', 'it waits for the training in slot 1');
+    const free = await call('/console/jobs', { command: 'sh step.sh E 0.2', branch: 'main', queue: true });
+    assert.equal(free.job.slot, 2, 'slot 1 runs the training, so the first empty one is slot 2');
+    await ended(free.job.id);
+    await call(`/chat-jobs/${picked.job.id}/unqueue`);
+
+    // The number of slots is kept with the project.
+    jobs().stop(job(a.id).id);
+    await ended(a.id);
+    project.close();
+    project = await open();
+    assert.equal(project.chats.slotCount, 2);
+    assert.deepEqual(await get('/job-slots'), { slots: 2 });
+  } finally {
+    project?.chats.jobs.endAll();
+    project?.close();
+    await new Promise((r) => (server ? server.close(r) : r()));
+    process.env = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

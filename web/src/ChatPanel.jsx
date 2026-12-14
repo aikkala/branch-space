@@ -121,7 +121,7 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -592,7 +592,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
+                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} slots={jobSlots} resources={resources} tabs={consoleTabs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
                             onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}

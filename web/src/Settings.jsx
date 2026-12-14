@@ -11,6 +11,7 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
+import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
 import { useShowDepLines } from './Linked.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
@@ -25,7 +26,8 @@ import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 // are kept and how many days make a chat old (also for the whole app), notifications (browser and phone alerts, for the whole app; see Notifications.jsx), using leftover Claude allowance (autopilot starting by itself in ticked projects before an allowance starts over unused, for the whole app; see Leftover.jsx), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), starting Branch Space when the person logs in to the computer (see LoginStart.jsx), the app log (what the app did lately and what went wrong, see AppLog.jsx), and
 // reporting a problem or idea. The Project tab also shows how much room the project's Branch Space data takes, with
-// "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx).
+// "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx), and how many slots the project's queue
+// of jobs has: lines that run side by side (see Slots.jsx).
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -166,6 +168,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         )}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
+        {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
         {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
         </>)}
         {tab === 'claude' && (<>

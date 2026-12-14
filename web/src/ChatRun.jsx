@@ -5,7 +5,8 @@ import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, numbered, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { queueEmpty } from './runQueue.js';
+import { queueEmpty, slotLines, startSlot } from './runQueue.js';
+import { MoveSlot, SlotPicker } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { unsavedOf } from './unsavedChanges.js';
@@ -37,8 +38,11 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * the project folder are then about that branch.
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
+ * `slots`: how many slots the project's queue has: with several, a job's card has the person pick the slot it goes into
+ * (starting on the one Claude suggested, else a free one; see Slots.jsx), beside the computer's free memory, CPU and
+ * graphics card (`resources`). `tabs`: the Console's tabs, for the names given there.
  */
-export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage }) {
+export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null, tabs = [] }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Switch the folder" was refused for the project folder's unsaved edits: their details (see UnsavedChanges.jsx),
@@ -49,6 +53,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
+  // The slot picked for a job (null: not picked yet, so the suggested or default one, worked out as the slots change).
+  const [picked, setPicked] = useState(null);
   const running = m.status === 'running';
   useEffect(() => {
     if (!running) return undefined;
@@ -60,8 +66,13 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
   const asJob = !!m.job;
   const queued = m.status === 'queued';
-  // (With nothing running or waiting in the queue, "Start now" and "Add to queue" do the same: then "Start now" comes first.)
-  const emptyQueue = queueEmpty(jobs);
+  // The slot it goes into: the person's pick, else Claude's suggestion when the project has that slot, else the default.
+  const several = slots > 1;
+  const slot = picked ?? startSlot(jobs, slots, m.slotAsked);
+  // (With nothing running or waiting in the queue, or in the slot picked, "Start now" and "Add to queue" do the same:
+  // then "Start now" comes first.)
+  const pickedLine = several ? slotLines(jobs, slots).find((l) => l.slot === slot) : null;
+  const emptyQueue = several ? !pickedLine?.running.length && !pickedLine?.waiting.length : queueEmpty(jobs);
   const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
@@ -163,9 +174,13 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {asking && !editing && asJob && (
         <span className="muted small">
-          A job, for a heavy or long run: once you approve it, it goes to the Console, where it is kept and can be run again,
-          and waits its turn in the queue, so heavy runs go one at a time. “Start now” skips the queue.
+          {several
+            ? 'A job, for a heavy or long run: once you approve it, it goes to the Console, where it is kept and can be run again, and waits its turn in the slot you pick: jobs in the same slot run one after another, different slots side by side. “Start now” skips the queue.'
+            : 'A job, for a heavy or long run: once you approve it, it goes to the Console, where it is kept and can be run again, and waits its turn in the queue, so heavy runs go one at a time. “Start now” skips the queue.'}
         </span>
+      )}
+      {asking && !editing && asJob && (
+        <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={slot} onChange={setPicked} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} />
       )}
       {asking && !editing && (
         <div className="msg-task-buttons">
@@ -177,9 +192,11 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
           {asJob ? (
             // (The queue comes first and stands out, unless nothing waits or runs in it: then both start it at once.)
             [
-              <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true })} disabled={!!busy}
-                      title="Send it to the Console as a job and put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">
-                {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
+              <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, ...(several ? { slot } : {}) })} disabled={!!busy}
+                      title={several
+                        ? `Send it to the Console as a job and put it in slot ${slot} of the project's queue: it starts by itself once the jobs before it in that slot have ended`
+                        : "Send it to the Console as a job and put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time"}>
+                {busy === 'approve-queue' ? 'Adding…' : `${several ? `Add to slot ${slot}` : 'Add to queue'}${mismatched ? ' anyway' : ''}`}
               </button>,
               <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}
                       title="Send it to the Console as a job and start it right away, beside whatever runs now">
@@ -193,7 +210,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             </button>
           )}
           {m.canAlways && !mismatched && (
-            <button className="msg-build" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true } : {}) })} disabled={!!busy}
+            <button className="msg-build" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true, ...(several ? { slot } : {}) } : {}) })} disabled={!!busy}
                     title={asJob
                       ? 'Add it to the queue as a job, and next time Claude asks for exactly this job, do the same without asking'
                       : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
@@ -220,6 +237,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {queued && (
         <div className="msg-task-buttons">
           <QueueButtons inline busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />
+          {job && <MoveSlot job={job} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
         </div>
       )}
       {isJob && !queued && (

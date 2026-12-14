@@ -205,6 +205,8 @@ export function useLiveState() {
         if (msg.type === 'chats') setSomeChats(msg.chats);
         if (msg.type === 'chatArchive') setChatArchive(msg.archive);
         if (msg.type === 'chatSettings') setState((s) => (s ? { ...s, chatSettings: msg.settings } : s));
+        // (Settings → Project → Job slots changed, here or on another page.)
+        if (msg.type === 'jobSlots') setState((s) => (s ? { ...s, jobSlots: msg.slots } : s));
         if (msg.type === 'tasks') setTasks(msg.tasks);
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));

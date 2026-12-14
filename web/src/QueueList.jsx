@@ -1,17 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import { api } from './api.js';
-import { canMove, queueOrder } from './runQueue.js';
+import { useEffect, useRef } from 'react';
+import { SlotList } from './Slots.jsx';
 
 /**
- * The project's queue as a list, opened from the top bar's "Queue" count: what runs now from it, then what waits, in the
- * order it will start. Each waiting command can be moved up or down, put first, started now or taken out (the same
- * things its card or Console tab offers). `jobs`: every job the page has; `onClose`; `toast`.
+ * The project's queue as a list, opened from the top bar's "Queue" count: for each slot (see Slots.jsx; with one slot,
+ * simply the queue) what runs now, then what waits, in the order it will start. Each waiting job can be moved up or
+ * down, put first, moved to another slot, started now or taken out (the same things its card or Console tab offers), and
+ * a free slot offers to take the next waiting job. `jobs`: every job the page has; `slots`: the project's number of
+ * slots; `tabs`: the Console's tabs (to say "Job 3"); `onShowTab(id)`: opens a job in the Console; `onClose`; `toast`.
  */
-export function QueueList({ jobs = [], onClose, toast }) {
+export function QueueList({ jobs = [], slots = 1, tabs = [], onShowTab = null, onClose, toast }) {
   const ref = useRef(null);
-  const [busy, setBusy] = useState(null);
-  const running = jobs.filter((j) => j?.queue && j.status === 'running');
-  const waiting = queueOrder(jobs);
 
   useEffect(() => {
     const away = (e) => !ref.current?.contains(e.target) && !e.target.closest?.('.queue-toggle') && onClose();
@@ -24,46 +22,14 @@ export function QueueList({ jobs = [], onClose, toast }) {
     };
   }, [onClose]);
 
-  const act = async (id, what, url, body) => {
-    setBusy(`${id}:${what}`);
-    try {
-      await api(`/api/chat-jobs/${encodeURIComponent(id)}/${url}`, body ?? {});
-    } catch (err) {
-      toast?.(err.message, 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-  const words = (j) => `${j.name ? `${j.name}: ` : ''}${j.command}`;
-  const where = (j) => (j.branch ? `on ${j.branch}` : '');
-
   return (
     <div ref={ref} className="queue-list" role="dialog" aria-label="The queue">
-      <p className="menu-heading">The queue: heavy commands that run one at a time, each starting when the one before ends.</p>
-      {!running.length && !waiting.length && <p className="menu-hint">Nothing runs or waits in the queue.</p>}
-      {running.map((j) => (
-        <div key={j.id} className="queue-row running">
-          <span className="queue-place">Running</span>
-          <span className="queue-cmd" title={words(j)}>{words(j)}<span className="menu-hint">{where(j)}</span></span>
-        </div>
-      ))}
-      {waiting.map((j, i) => (
-        <div key={j.id} className="queue-row">
-          <span className="queue-place">{i + 1}.</span>
-          <span className="queue-cmd" title={words(j)}>{words(j)}<span className="menu-hint">{where(j)}</span></span>
-          <span className="queue-buttons">
-            <button disabled={!!busy || !canMove(jobs, j.id, 'up')} onClick={() => act(j.id, 'first', 'move', { to: 'first' })}
-                    title="Put it first in line" aria-label="Put first">⤒</button>
-            <button disabled={!!busy || !canMove(jobs, j.id, 'up')} onClick={() => act(j.id, 'up', 'move', { to: 'up' })}
-                    title="Move it one place up" aria-label="Move up">↑</button>
-            <button disabled={!!busy || !canMove(jobs, j.id, 'down')} onClick={() => act(j.id, 'down', 'move', { to: 'down' })}
-                    title="Move it one place down" aria-label="Move down">↓</button>
-            <button disabled={!!busy} onClick={() => act(j.id, 'start', 'start-now')}
-                    title="Skip the queue: start it right away, beside whatever runs now.">Start now</button>
-            <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove</button>
-          </span>
-        </div>
-      ))}
+      <p className="menu-heading">
+        {slots > 1
+          ? `The queue, in ${slots} slots that run side by side: within a slot, heavy jobs run one at a time, each starting when the one before it there ends.`
+          : 'The queue: heavy commands that run one at a time, each starting when the one before ends.'}
+      </p>
+      <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={onShowTab} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-description: "The project's queue for jobs, heavy or long runs: jobs lined up (a job block Claude wrote, once the person approves it, or the person choosing \"Add to queue\" in the Console) run one at a time, in the order they were added, each starting by itself when the one before it has ended, however that went. One queue per project, shared by every chat and the Console; commands and jobs started straight away are not part of it. These are its pure parts: the order, whose turn it is, a job's place in line and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
+description: "The project's queue for jobs, heavy or long runs, made of slots: lines that run side by side (a project setting, 1 by default, kept in job-slots.json). Within a slot jobs run one at a time in the order they were added, each starting by itself when the one before it there has ended, however that went, so a job put in the same slot as another waits for its results. These are its pure parts and the setting's file: the order, whose turn it is in each slot, a job's place in its slot, the default slot for a new job, what to offer when a slot is free, and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
 symbols:
   isQueued:
     description: "Whether a job waits in the project's queue."
@@ -7,20 +7,56 @@ symbols:
     description: "Whether a job came through the queue and runs now, so the next one waits for it."
     fingerprint: f73a32b2
   queueOrder:
-    description: "The jobs waiting in the queue, in the order they were added, the next to start first."
-    fingerprint: 7be2872e
+    description: "The jobs waiting in the queue, slot by slot and within each slot in the order they were added (the next to start first); or only one slot's."
+    fingerprint: 03dcfeb7
   queueNext:
-    description: "Whose turn it is: the first job waiting in the queue, or none while a command from the queue still runs or is being started. Commands run straight away, and those started with \"Start now\", never hold it up."
-    fingerprint: 8a3d02f5
+    description: "The first job whose turn it is now (see queueStarts), or none."
+    fingerprint: 7ec4cc4e
   queuePlace:
-    description: "A job's place in the queue (1: next to start), or none when it doesn't wait there."
-    fingerprint: 34df39d4
+    description: "A job's place in its slot's line (1: next to start there), or none when it doesn't wait in the queue."
+    fingerprint: e760729f
   ordinal:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueNote:
-    description: "What Claude is told about the project's queue with each message: what from it runs now and for how long, and what waits, in order, each with where it came from (which chat, or which job in the Console), and that Claude may ask to take one off by its place when the person asks. Nothing when the queue is empty."
-    fingerprint: 4086b768
+    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off by its slot and place (\"slot 2, 1st waiting\") when the person asks."
+    fingerprint: 84f341f7
   queueMove:
-    description: "Works out the new order when a waiting command is moved up, down or first in the queue."
-    fingerprint: 7bef738c
+    description: "Works out the new order when a waiting job is moved up, down or first within its slot; the other slots are left alone."
+    fingerprint: 8adbffc3
+  slotOf:
+    description: "The slot a job is in; 1 for jobs from before there were slots."
+    fingerprint: ef3525e0
+  cleanSlotCount:
+    description: "A number of slots as the setting keeps it (a whole number from 1 to 8), or none when it isn't one."
+    fingerprint: 56244d52
+  readSlotCount:
+    description: "The project's number of slots, from its data folder; 1 when it was never chosen."
+    fingerprint: 3ce85adf
+  saveSlotCount:
+    description: "Keeps the project's number of slots, refusing in plain words a number that isn't one."
+    fingerprint: d55bf9dd
+  slotBusy:
+    description: "Whether a slot is busy: a job from it runs, or one of its waiting jobs is being started."
+    fingerprint: 5b3b17dd
+  queueStarts:
+    description: "The jobs whose turn it is now: the first one waiting in each slot where nothing runs or is being started. So a job never starts before the earlier ones in its slot have ended, and slots run side by side."
+    fingerprint: 6c12c859
+  queueSpot:
+    description: "Where a waiting job stands: its slot and its place in that slot's line."
+    fingerprint: b73458c9
+  slotLines:
+    description: "The slots to show, each with what runs and what waits there in order: those the setting has, and any higher one a job still runs or waits in after the setting was lowered (it runs what it has, but takes no new jobs)."
+    fingerprint: bd459a24
+  defaultSlot:
+    description: "The slot a new job goes to unless one is picked: the first empty one, else the one with the fewest waiting."
+    fingerprint: f939de7c
+  pickSlot:
+    description: "The slot a new job goes to: the one the person (or Claude) asked for when the project has it, else the default."
+    fingerprint: 43c3a533
+  slotOffers:
+    description: "What to offer when a slot is free while jobs wait behind a running one in another slot: the job that has waited longest at the front of a line, for each free slot. Only offered, never done by itself, since moved it no longer waits for what runs in its slot."
+    fingerprint: 32c3c0df
+  spotWords:
+    description: "Where a waiting job stands, in words: \"slot 2, 1st waiting\" with several slots, \"1st in line\" with one."
+    fingerprint: 6295fd27

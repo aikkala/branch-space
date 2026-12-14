@@ -4,17 +4,17 @@ symbols:
     description: "Reads one ```job block into what to do (from its first line: stop, stop force, close, remove or unqueue) and the one job it names. A force stop is only ever read from an explicit word on that line; a block with no action or no job named stays in the reply."
     fingerprint: e02f2b00
   targetWords:
-    description: "Reads what a block names: a number Claude was told (\"Command 2\" in this chat, \"Job 3\" in the Console, which older blocks called \"Tab 3\", \"queue 1\" in the queue) or else a name, which may also be a command."
-    fingerprint: "d7c6322a"
+    description: "Reads what a block names: a number Claude was told (\"Command 2\" in this chat, \"Job 3\" in the Console, which older blocks called \"Tab 3\"), a place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1 as before there were slots) or else a name, which may also be a command."
+    fingerprint: "3b47c37f"
   describeTarget:
-    description: "What a request means, as its card and Claude are told it: its name, command, branch, the chat or Console job it belongs to, whether it runs, waits in the queue or has ended, and whether it is a job the person chose to keep."
-    fingerprint: 4f7b59e3
+    description: "What a request means, as its card and Claude are told it: its name, command, branch, the chat or Console job it belongs to, whether it runs, waits in the queue (in which slot, at which place) or has ended, and whether it is a job the person chose to keep."
+    fingerprint: 2319ed16
   targetLabel:
-    description: "How Claude is told what a request means, with the number it knows it by (Command 2, Job 3, queue 1), its name and its command."
-    fingerprint: 91ee045e
+    description: "How Claude is told what a request means, with the name it knows it by (Command 2, Job 3, queue 1 or \"slot 2, 1st waiting\"), its name and its command."
+    fingerprint: 0301ba71
   findTarget:
-    description: "Finds the one command or job a block names among the chat's commands (by the number the chat gave each), the Console's jobs and the queue. It never guesses: a number that names nothing, or a name that matches nothing or several, is refused in plain words, with the candidates when there were several."
-    fingerprint: 70301a0c
+    description: "Finds the one command or job a block names among the chat's commands (by the number the chat gave each), the Console's jobs and the queue's slots. It never guesses: a number or place that names nothing, or a name that matches nothing or several, is refused in plain words, with the candidates when there were several."
+    fingerprint: 540ae06c
   actionProblem:
     description: "What stands in the way of a request right now, in plain words: only a running one can be stopped, only a waiting one taken off the queue, and only jobs in the Console that have ended can be closed or removed (a command's card stays in the chat; a running job must be stopped first; files Claude made are removed by the person). Checked on the card and again when the person approves."
     fingerprint: c432750c
@@ -28,5 +28,5 @@ symbols:
     description: A request as it appears in the conversation when it is told to Claude afresh.
     fingerprint: 1a274312
   jobActionHowTo:
-    description: "Tells Claude how to write a job block that stops, closes, removes or unqueues one, and its rules: only when the person asks; one per block, named as it is told about it (Command 2, Job 3, queue 1); stop is the gentle Ctrl+C and a force stop only when the person explicitly asks for one; close and remove only for jobs in the Console that have ended (stop first, then close); jobs the person chose to keep only when they named them, never in a general clean-up; and to ask instead of guessing. A job block without one of those words is a new job to run."
-    fingerprint: 403d8778
+    description: "Tells Claude how to write a job block that stops, closes, removes or unqueues one, and its rules: only when the person asks; one per block, named as it is told about it (Command 2, Job 3, a waiting one by its slot and place such as \"slot 2, 1st waiting\", or queue 1 with one slot); stop is the gentle Ctrl+C and a force stop only when the person explicitly asks for one; close and remove only for jobs in the Console that have ended (stop first, then close); jobs the person chose to keep only when they named them, never in a general clean-up; and to ask instead of guessing. A job block without one of those words is a new job to run."
+    fingerprint: f0c70d77

@@ -219,11 +219,24 @@ export function runBlock({ info, body }) {
 
 /**
  * A ```job block Claude wrote with a command in it, for a long or heavy run: read as a run block (the same name="…",
- * branch="…" and type="…"), marked `job`. Once approved it goes to the Console and into the project's queue.
+ * branch="…" and type="…"), marked `job`, with the slot Claude suggests, if any (slot="2", see slotAsked). Once approved
+ * it goes to the Console and into the project's queue, in the slot the person picks.
  */
 export function jobBlock(block) {
   const run = runBlock(block);
-  return run ? { ...run, job: true } : null;
+  if (!run) return null;
+  const slot = slotAsked(block.info);
+  return { ...run, job: true, ...(slot ? { slot } : {}) };
+}
+
+/**
+ * The slot of the project's queue a job block suggests (```job slot="2"```, see runQueue.js), as a whole number from 1,
+ * or null. Only a suggestion: the person picks the slot on the card.
+ */
+export function slotAsked(info) {
+  const m = /(?:^|\s)slot\s*=\s*(?:"\s*(\d+)\s*"|'\s*(\d+)\s*'|(\d+)(?=\s|$))/i.exec(String(info ?? ''));
+  const n = Number(m?.[1] ?? m?.[2] ?? m?.[3]);
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : null;
 }
 
 /**
@@ -380,6 +393,15 @@ export function runHowTo({ where = 'the project folder', env = null, code = '' }
     'the computer and heavy runs don\'t fight over the machine. The person may still start it at once instead. In the',
     'Console a job is kept: the person can run it again (on another branch too) and compare its runs. You are told the',
     'Console\'s jobs and what waits in the queue with each message, so you can say how far they are.',
+    'The queue can have several SLOTS (a project setting, 1 unless the person chose more): lines that run side by side.',
+    'Within a slot, jobs run one at a time, in order, and a job never starts before the earlier ones in its slot have',
+    'ended; jobs in different slots run at the same time. With each message you are told the slots and what runs or waits',
+    'in each. When the project has more than one, you may suggest a slot on the block\'s first line, with a sentence',
+    'saying why: ```job slot="1"``` (it goes with the others: ```job name="eval" slot="1"```). Put a job in the same slot',
+    'as the job whose results it needs, so it waits for them ("this needs Job 3\'s output, so slot 1"); put an independent',
+    'one in a free slot, so it runs beside the others, but only when the computer has the memory, CPU and graphics card',
+    'for both (slots limit how many jobs run at once, not how much they use). Leave it out when you have no reason to',
+    'pick one: the person is offered a free slot. It is only a suggestion: the person picks the slot when approving it.',
     'Use a run block for quick commands and a job block for heavy or long ones. When something the person asks for looks',
     'heavy or long (it may take more than a few minutes, or use a lot of memory, CPU or the graphics card), suggest it as',
     'a job and say why in a sentence. Anything can be either: when the person asks for a command, or for a job, use',

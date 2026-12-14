@@ -1,47 +1,114 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { blankSecrets } from './secrets.js';
 
-// The project's queue: jobs (heavy or long runs) that run one at a time instead of side by side. There is one per
-// project, shared by the chats and the Console. A job gets into it when the person approves a ```job block Claude wrote
-// (it then waits in a Console job of its own), or picks "Add to queue" in the Console. (Commands queued on a chat's card
-// before jobs and commands were told apart still wait and run as before.) A queued command is a
-// job (see chatJobs.js) that waits with status 'queued' (and `queue: true`) until its turn; the queue is simply those
-// jobs, in the order they were added (`queuedAt`). The first one starts once no other command from the queue is running;
-// commands run straight away ("Run now") are not part of it and never hold it up. A queued command that fails or is
-// stopped still lets the next one start. "Start now" takes one out of the line and runs it at once (it then no longer
-// holds the queue up either); "Remove from queue" takes it out without running it.
+// The project's queue: jobs (heavy or long runs) lined up instead of run side by side. There is one per project, shared
+// by the chats and the Console. It is made of slots: lines that run side by side (a project setting, 1 by default, kept in
+// job-slots.json). Within a slot, jobs run one at a time in the order they were added, so a job put in the same slot as
+// another waits for its results; a job never starts before the earlier ones in its slot have ended, however they ended.
+// A job gets into it when the person approves a ```job block Claude wrote (it then waits in a Console job of its own),
+// or picks "Add to queue" in the Console, each time into the slot they pick (by default the first empty one, else the
+// one with the fewest waiting; Claude may suggest one with slot="2"). (Commands queued on a chat's card before jobs and
+// commands were told apart still wait and run as before, in slot 1.) A queued command is a job (see chatJobs.js) that
+// waits with status 'queued' (and `queue: true`, `slot`) until its turn; the queue is simply those jobs, in the order
+// they were added (`queuedAt`). The first one of a slot starts once nothing from that slot runs; commands run straight
+// away ("Run now") are not part of it and never hold it up. "Start now" takes one out of the line and runs it at once
+// (it then no longer holds its slot up either); "Remove from queue" takes it out without running it; a waiting one can
+// be moved to another slot (to the end of that slot's line), and when a slot is free while jobs wait in another, the
+// person is offered to move the next one over (never done by itself).
 //
-// These are the pure parts: the order, whose turn it is, a command's place in the line, and what Claude is told.
+// These are the pure parts (and the setting's file): the order, whose turn it is, a job's place in its slot, the
+// default slot, what to offer, and what Claude is told.
 
 /** Whether job `j` waits in the queue. */
 export const isQueued = (j) => j?.status === 'queued';
 
-/** Whether job `j` came through the queue and runs now (so the next one waits for it). */
+/** Whether job `j` came through the queue and runs now (so the next one in its slot waits for it). */
 export const queueRunning = (j) => !!j?.queue && j.status === 'running';
 
-/** The jobs waiting in the queue, in the order they were added (the next one to start first). */
-export function queueOrder(jobs = []) {
-  return [...jobs].filter(isQueued).sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0) || String(a.id).localeCompare(String(b.id)));
+/** The most slots a project can have. */
+export const MAX_SLOTS = 8;
+
+/** The slot job `j` is in (1 for those from before there were slots). */
+export const slotOf = (j) => {
+  const n = Math.trunc(Number(j?.slot));
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+};
+
+/** A number of slots as the setting keeps it: a whole number from 1 to MAX_SLOTS, else null. */
+export function cleanSlotCount(value) {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return Number.isInteger(n) && n >= 1 && n <= MAX_SLOTS ? n : null;
 }
 
+/** The project's number of slots, kept in job-slots.json in its data folder (1 when never chosen). */
+export function readSlotCount(dataDir) {
+  try {
+    return cleanSlotCount(JSON.parse(fs.readFileSync(path.join(dataDir, SLOTS_FILE), 'utf8'))?.slots) ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** Keep the project's number of slots (refused, in plain words, when it isn't one); returns it. */
+export function saveSlotCount(dataDir, value) {
+  const n = cleanSlotCount(value);
+  if (n == null) throw new Error(`The number of slots must be a whole number from 1 to ${MAX_SLOTS}`);
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, SLOTS_FILE), JSON.stringify({ slots: n }, null, 2));
+  return n;
+}
+
+const SLOTS_FILE = 'job-slots.json';
+
 /**
- * The queued job whose turn it is now, or null: none while a command from the queue still runs, or is being started
- * (`starting`: the ids of the queued jobs being started right now, a Set; one the person started with "Start now" no
- * longer counts as from the queue, so it holds nothing up).
+ * The jobs waiting in the queue, in the order they start: by slot, and within a slot in the order they were added (the
+ * next to start first). With `slot`, only that slot's.
  */
-export function queueNext(jobs = [], starting = new Set()) {
-  if (jobs.some((j) => queueRunning(j) || (j.queue && isQueued(j) && starting.has(j.id)))) return null;
-  return queueOrder(jobs).find((j) => !starting.has(j.id)) ?? null;
+export function queueOrder(jobs = [], slot = null) {
+  return [...jobs].filter((j) => isQueued(j) && (slot == null || slotOf(j) === slot))
+    .sort((a, b) => slotOf(a) - slotOf(b) || (a.queuedAt ?? 0) - (b.queuedAt ?? 0) || String(a.id).localeCompare(String(b.id)));
 }
 
 /**
- * Where queued job `id` goes when moved: `to` is 'up' or 'down' (one place) or 'first'. Returns the new times to give
- * the waiting jobs, as [[id, queuedAt], …] (they keep the same set of times, so the order alone changes), or [] when it
- * can't move (not waiting, or already there).
+ * Whether slot `slot` is busy: a job from it runs, or one of its waiting jobs is being started (`starting`: the ids of
+ * the queued jobs being started right now; one the person started with "Start now" left its slot and holds nothing up).
+ */
+export function slotBusy(jobs = [], slot, starting = new Set()) {
+  return jobs.some((j) => slotOf(j) === slot && (queueRunning(j) || (j.queue && isQueued(j) && starting.has(j.id))));
+}
+
+/**
+ * The queued jobs whose turn it is now: in each slot where nothing from the queue runs or is being started, the first
+ * one waiting there. So within a slot jobs run one at a time, in order, and the slots run side by side.
+ */
+export function queueStarts(jobs = [], starting = new Set()) {
+  const out = [];
+  const seen = new Set();
+  for (const j of queueOrder(jobs)) {
+    const slot = slotOf(j);
+    if (seen.has(slot) || starting.has(j.id)) continue;
+    seen.add(slot);
+    if (!slotBusy(jobs, slot, starting)) out.push(j);
+  }
+  return out;
+}
+
+/** The first queued job whose turn it is now (see queueStarts), or null. */
+export function queueNext(jobs = [], starting = new Set()) {
+  return queueStarts(jobs, starting)[0] ?? null;
+}
+
+/**
+ * Where queued job `id` goes when moved within its slot: `to` is 'up' or 'down' (one place) or 'first'. Returns the new
+ * times to give that slot's waiting jobs, as [[id, queuedAt], …] (they keep the same set of times, so the order alone
+ * changes), or [] when it can't move (not waiting, or already there).
  */
 export function queueMove(jobs = [], id, to = 'up') {
-  const order = queueOrder(jobs);
+  const me = jobs.find((j) => j.id === id);
+  if (!isQueued(me)) return [];
+  const order = queueOrder(jobs, slotOf(me));
   const at = order.findIndex((j) => j.id === id);
-  if (at < 0) return [];
   const target = to === 'first' ? 0 : to === 'down' ? at + 1 : at - 1;
   if (target < 0 || target >= order.length || target === at) return [];
   const times = order.map((j) => j.queuedAt ?? 0);
@@ -52,10 +119,73 @@ export function queueMove(jobs = [], id, to = 'up') {
   return next.map((j, i) => [j.id, (prev = Math.max(times[i], prev + 1))]);
 }
 
-/** Job `id`'s place in the queue (1: next to start), or null when it doesn't wait there. */
+/** Job `id`'s place in its slot's line (1: next to start there), or null when it doesn't wait in the queue. */
 export function queuePlace(jobs = [], id) {
-  const at = queueOrder(jobs).findIndex((j) => j.id === id);
-  return at < 0 ? null : at + 1;
+  return queueSpot(jobs, id)?.place ?? null;
+}
+
+/** Where job `id` waits: { slot, place } (place 1: next to start in that slot), or null when it doesn't wait. */
+export function queueSpot(jobs = [], id) {
+  const me = jobs.find((j) => j.id === id);
+  if (!isQueued(me)) return null;
+  const slot = slotOf(me);
+  return { slot, place: queueOrder(jobs, slot).findIndex((j) => j.id === id) + 1 };
+}
+
+/**
+ * The slots to show: those the setting has (`count`), and any higher one a job still runs or waits in (the setting was
+ * lowered meanwhile: such a slot runs what it has, but takes no new jobs). Each is { slot, running: [jobs], waiting:
+ * [jobs in order], closing: above the setting }.
+ */
+export function slotLines(jobs = [], count = 1) {
+  const used = jobs.filter((j) => isQueued(j) || queueRunning(j)).map(slotOf);
+  const top = Math.max(cleanSlotCount(count) ?? 1, ...used);
+  return Array.from({ length: top }, (_, i) => {
+    const slot = i + 1;
+    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), closing: slot > (cleanSlotCount(count) ?? 1) };
+  });
+}
+
+/**
+ * The slot a new job goes to unless the person (or Claude) picks one: the first empty slot (nothing runs or waits
+ * there); when all are busy, the one with the fewest waiting (the lowest of those that tie).
+ */
+export function defaultSlot(jobs = [], count = 1) {
+  const lines = slotLines(jobs, count).filter((l) => !l.closing);
+  const empty = lines.find((l) => !l.running.length && !l.waiting.length);
+  if (empty) return empty.slot;
+  return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
+}
+
+/**
+ * The slot job `asked` goes to: `asked` when it is one of the project's slots, else the default (see defaultSlot).
+ */
+export function pickSlot(jobs = [], count = 1, asked = null) {
+  const n = cleanSlotCount(asked);
+  return n != null && n <= (cleanSlotCount(count) ?? 1) ? n : defaultSlot(jobs, count);
+}
+
+/**
+ * What to offer the person when a slot is free while jobs wait in another slot behind a job running there: for each free
+ * slot, the job that has waited longest at the front of another slot's line, to move over ({ slot: the free one, job,
+ * from: its slot now, behind: the job running in its slot }). Never done by itself: the person decides, as moving it
+ * means it no longer waits for what runs in its slot now. Each waiting job is offered for one free slot at most.
+ */
+export function slotOffers(jobs = [], count = 1) {
+  const lines = slotLines(jobs, count);
+  const free = lines.filter((l) => !l.closing && !l.running.length && !l.waiting.length).map((l) => l.slot);
+  const next = lines.filter((l) => l.running.length && l.waiting.length)
+    .map((l) => ({ job: l.waiting[0], from: l.slot, behind: l.running[0] }))
+    .sort((a, b) => (a.job.queuedAt ?? 0) - (b.job.queuedAt ?? 0) || a.from - b.from);
+  return free.slice(0, next.length).map((slot, i) => ({ slot, ...next[i] }));
+}
+
+/**
+ * Where a waiting job stands, in words for Claude and the person: "slot 2, 1st waiting" when the project has several
+ * slots (`slots`), else "1st in line" as before there were slots.
+ */
+export function spotWords({ slot = 1, place = 1 } = {}, slots = 1) {
+  return slots > 1 || slot > 1 ? `slot ${slot}, ${ordinal(place)} waiting` : `${ordinal(place)} in line`;
 }
 
 /** A place in a line in words: "1st", "2nd", "3rd", "11th", "22nd". */
@@ -81,28 +211,52 @@ const took = (ms) => {
 
 /**
  * What Claude is told with each message about the project's queue (`jobs`: every job of the project; `tabN(tabId)`: a
- * Console tab's number), so it can say how far it is: what from the queue runs now, and what waits, in order, each with
- * where it came from. '' when nothing is in the queue.
+ * Console tab's number; `slots`: the project's number of slots), so it can say how far it is and suggest a slot: with
+ * one slot, what from the queue runs now and what waits, in order (as before there were slots; '' when nothing is in
+ * it); with several, each slot with what runs and what waits there, in order, also the free ones. Each job says where it
+ * came from.
  */
-export function queueNote(jobs = [], { now = Date.now(), tabN = () => null } = {}) {
-  const running = jobs.filter(queueRunning);
-  const waiting = queueOrder(jobs);
-  if (!running.length && !waiting.length) return '';
+export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slots = 1 } = {}) {
+  const lines = slotLines(jobs, slots);
   const cmd = (j) => `\`${blankSecrets(j.command)}\``;
-  const lines = [
-    '\n\nThe project\'s queue (jobs the person lined up to run one at a time, shared by every chat and the Console:',
-    'each starts by itself when the one before it has ended, whether that went well or not; commands and jobs started',
-    'straight away are not part of it):',
+  const runningWords = (j) => `${cmd(j)} (for ${took(now - (j.startedAt ?? now))}, from ${fromWhere(j, tabN(j.tab))})`;
+  const waitingWords = (j) => `${cmd(j)} (from ${fromWhere(j, tabN(j.tab))}, added at ${clock(j.queuedAt ?? now)})`;
+  if (lines.length === 1) {
+    const [{ running, waiting }] = lines;
+    if (!running.length && !waiting.length) return '';
+    const out = [
+      '\n\nThe project\'s queue (jobs the person lined up to run one at a time, shared by every chat and the Console:',
+      'each starts by itself when the one before it has ended, whether that went well or not; commands and jobs started',
+      'straight away are not part of it):',
+    ];
+    if (running.length) for (const j of running) out.push(`\n- Running now: ${runningWords(j)}`);
+    else out.push('\n- Nothing from it runs right now.');
+    if (waiting.length) {
+      out.push(`\n- Waiting, ${waiting.length} in line:`);
+      waiting.forEach((j, i) => out.push(`\n  ${i + 1}. ${waitingWords(j)}`));
+    } else out.push('\n- Nothing else waits in it.');
+    out.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue in the Console; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
+    return out.join(' ').replace(/ \n/g, '\n');
+  }
+  const out = [
+    `\n\nThe project's job slots (${lines.length} lines that run side by side, shared by every chat and the Console: within a`,
+    'slot, jobs run one at a time in order, each starting by itself when the one before it in that slot has ended, whether',
+    'that went well or not, so a job put in the same slot as another waits for its results; commands and jobs started',
+    'straight away are not part of them):',
   ];
-  if (running.length) {
-    for (const j of running) lines.push(`\n- Running now: ${cmd(j)} (for ${took(now - (j.startedAt ?? now))}, from ${fromWhere(j, tabN(j.tab))})`);
-  } else lines.push('\n- Nothing from it runs right now.');
-  if (waiting.length) {
-    lines.push(`\n- Waiting, ${waiting.length} in line:`);
-    waiting.forEach((j, i) => lines.push(`\n  ${i + 1}. ${cmd(j)} (from ${fromWhere(j, tabN(j.tab))}, added at ${clock(j.queuedAt ?? now)})`));
-  } else lines.push('\n- Nothing else waits in it.');
-  lines.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue in the Console; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
-  return lines.join(' ').replace(/ \n/g, '\n');
+  for (const l of lines) {
+    const head = `\n- Slot ${l.slot}${l.closing ? ' (being closed: it runs what it has, but takes no new jobs)' : ''}:`;
+    if (!l.running.length && !l.waiting.length) {
+      out.push(`${head} free.`);
+      continue;
+    }
+    out.push(head);
+    if (l.running.length) for (const j of l.running) out.push(`\n  Running now: ${runningWords(j)}`);
+    else out.push('\n  Nothing runs in it right now.');
+    l.waiting.forEach((j, i) => out.push(`\n  ${ordinal(i + 1)} waiting: ${waitingWords(j)}`));
+  }
+  out.push('\nThe person can start a waiting one at once ("Start now"), move it to another slot, or take it out in the Console; when they ask you to, you can ask to take one off with a job block naming it by its slot and place (slot 2, 1st waiting).');
+  return out.join(' ').replace(/ \n/g, '\n');
 }
 
 /** A time of day for Claude ("14:05"). */

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
+import { MoveSlot, SlotPicker } from './Slots.jsx';
+import { slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
@@ -26,8 +28,10 @@ import {
 // "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
 // switch between. "+ New job" runs a command of the person's own. A job can also go in the project's queue instead
-// ("Add to queue", see server/runQueue.js; a ```job block Claude wrote goes there once approved): its tab then waits,
-// saying its place in the line, with "Start now" and "Remove from queue", until the queued jobs before it have ended.
+// ("Add to queue", see server/runQueue.js; a ```job block Claude wrote goes there once approved), into the slot the person
+// picks when the project has several (see Slots.jsx): its tab then waits, saying its slot and place in the line, with
+// "Start now", "Remove from queue" and "Move to slot…", until the queued jobs before it in its slot have ended. "Run
+// again" on a job that ran through the queue puts it back in the slot it ran in.
 // Each tab is named "Job 3" (its number), as Claude in the chats is told it. Finished tabs can be closed; closed ones are listed
 // under "Closed", from where they can be opened again or removed for good. The person can put the tabs in another order
 // (ConsoleTabRow.jsx), and "Split" shows two tabs at once, side by side or top and bottom, with one row of tabs for both
@@ -94,8 +98,10 @@ function useSplit(tabs) {
  * narrow that the Console fills it): only the active half shows, and a split is kept for when there is room again.
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
  * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
+ * `slots`: how many slots the project's queue has (a slot is picked when adding a job to the queue, see Slots.jsx), and
+ * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice.
  */
-export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat }) {
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
@@ -135,7 +141,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
            role={two ? 'group' : undefined} aria-label={two ? `${name}${active ? ' (tabs open here)' : ''}` : undefined}
            onPointerDownCapture={use} onFocusCapture={use}>
         {h.view === 'new' && (
-          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch}
+          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch} jobs={commands} slots={slots} resources={resources} tabs={tabs}
                   onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
         )}
         {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
@@ -157,7 +163,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         )}
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
-          <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage}
+          <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
                    chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
       </div>
@@ -205,7 +211,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
  * output, the answer box when it waits for one (see JobInput) and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [] }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -242,6 +248,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   };
   const rerun = (body = {}) => act('rerun', `/api/console/tabs/${encodeURIComponent(tab.id)}/rerun`, body);
   const stopping = run.status === 'running' && run.stopping;
+  // (A job that ran through the queue goes back into it when run again, in the slot it ran in, see Chats.rerun; one in a
+  // slot that has since been taken away goes to the default one.)
+  const backTo = latest?.queuedAt ? (slotOf(latest) <= slots ? slotOf(latest) : startSlot(jobs, slots)) : null;
   // (The tab outlives its branch: it can't run on it again, only on another branch.)
   const gone = branchRemoved(latest, branches);
   return (
@@ -261,6 +270,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                           onStart={() => act('start-now', `/api/chat-jobs/${encodeURIComponent(run.id)}/start-now`)}
                           onRemove={() => act('unqueue', `/api/chat-jobs/${encodeURIComponent(run.id)}/unqueue`)} />
           )}
+          {queued && <MoveSlot job={run} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
           {run.status === 'running' && !stopping && (
             <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
                     title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
@@ -275,8 +285,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                 <span className="muted small" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
               ) : (
                 <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
-                        title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
-                  {busy === 'rerun' ? 'Starting…' : 'Run again'}
+                        title={backTo
+                          ? `Run ${latest.command} again, on the latest version of ${latest.branch}. It goes back into the queue, in slot ${backTo}, where it ran, so it waits for what runs and waits there.`
+                          : `Run ${latest.command} again, on the latest version of ${latest.branch}`}>
+                  {busy === 'rerun' ? 'Starting…' : backTo && slots > 1 ? `Run again in slot ${backTo}` : 'Run again'}
                 </button>
               )}
               <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => rerun({ branch: b })} />
@@ -302,6 +314,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           hint="It runs on the latest version of the branch you pick, as the next run of this job. “Add to queue” lets it wait until the queued jobs before it have ended."
           onCancel={() => setEditing(false)}
           queueable
+          jobs={jobs}
+          slots={slots}
+          slot={backTo}
+          tabs={tabs}
+          resources={resources}
           onRun={async (body) => {
             const ok = await rerun(body);
             if (ok) setEditing(false);
@@ -337,8 +354,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       )}
       {queued ? (
         <p className="console-empty muted small">
-          It hasn't started yet: it waits in the project's queue, where heavy commands run one at a time. It starts by
-          itself, on the latest version of {run.branch}, once the queued jobs before it have ended.
+          {slotLines(jobs, slots).length > 1
+            ? <>It hasn't started yet: it waits in slot {slotOf(run)} of the project's queue, where jobs run one at a time.
+              It starts by itself, on the latest version of {run.branch}, once the jobs before it in slot {slotOf(run)} have ended.</>
+            : <>It hasn't started yet: it waits in the project's queue, where heavy commands run one at a time. It starts by
+              itself, on the latest version of {run.branch}, once the queued jobs before it have ended.</>}
         </p>
       ) : (
         <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}`}>
@@ -383,11 +403,15 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
 
 /**
  * A command and the branch to run it on, for "+ New job" and "Edit and run again": `onRun({ command, branch })` runs it
- * (resolving with something when it started, null when it didn't, its error shown by the caller). With `queueable`, an
- * "Add to queue" button puts it in the project's queue instead (`onRun({ command, branch, queue: true })`).
+ * (resolving with something when it started, null when it didn't, its error shown by the caller; "Run" sends `queue:
+ * false`). With `queueable`, an "Add to queue" button puts it in the project's queue instead (`onRun({ command, branch,
+ * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
+ * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false }) {
+function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
   const [text, setText] = useState(command);
+  // The slot "Add to queue" puts it in (with several, see Slots.jsx): `slot` (where it ran before), else the default.
+  const [into, setInto] = useState(() => startSlot(jobs, slots, slot));
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx).
   const [depChoice, setDepChoice] = useState(null);
@@ -405,7 +429,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
     if (!text.trim() || !on || sending) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, ...(queue ? { queue: true } : {}), ...(depChoice ? { deps: depChoice } : {}) });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && slots > 1 ? { slot: into } : {}), ...(depChoice ? { deps: depChoice } : {}) });
     } finally {
       setSending(false);
     }
@@ -439,13 +463,14 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
         </select>
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
+      {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
         {queueable && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
                   title="Put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">
-            {sending === 'queue' ? 'Adding…' : 'Add to queue'}
+            {sending === 'queue' ? 'Adding…' : slots > 1 ? `Add to slot ${into}` : 'Add to queue'}
           </button>
         )}
         {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={!!sending}>Cancel</button>}
@@ -455,7 +480,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
 }
 
 /** "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own. */
-function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
+function NewJob({ branches, defaultBranch, branch, onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [] }) {
   const [error, setError] = useState(null);
   return (
     <section className="console-tab console-new" aria-label="New job">
@@ -469,6 +494,10 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel }) {
         hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a job of its own. Claude can see it, and you can run it again later. “Add to queue” lets it wait until the queued jobs before it have ended, so heavy runs go one at a time."
         onCancel={onCancel}
         queueable
+        jobs={jobs}
+        slots={slots}
+        tabs={tabs}
+        resources={resources}
         onRun={async (body) => {
           setError(null);
           try {
