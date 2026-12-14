@@ -884,7 +884,8 @@ branch).
 
 `npm run phone-tour` looks at every screen the way a phone shows it, so phone layout problems can be found and checked
 without a phone. It starts a sealed-off test copy of Branch Space (its own temporary folder, a demo project, sample
-chats, tasks and jobs, a spare port, and stand-ins for Claude and GitHub that never do anything), checks that it really
+chats, tasks and jobs, a spare port, a stand-in for Claude that does nothing, and a stand-in for GitHub that knows one
+made-up open PR with a clash and a finished review by Claude, so the PR review window is checked too), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
 390×844 and 360×740 in a browser of its own (it also opens a second small project, "notes", in its own folder,
 for the peek at the next project), and stops and removes everything again. The pictures, `report.md` (what
