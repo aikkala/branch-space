@@ -22,7 +22,10 @@ export { findLinks, linkLines, namesOwnFolder };
  * folder, the one the person uses, is never switched to another branch, and tasks running side by side never get in
  * each other's way. A branch can only be open in one folder at a time, so a branch that is already open somewhere
  * (e.g. main in B's own folder) gets a copy of its latest version that isn't on the branch ("detached"); Claude is
- * told to make a branch there first if it needs to change B. When Claude is done, anything left uncommitted there is
+ * told to make a branch there first if it needs to change B. B's main line always gets a detached copy, open
+ * elsewhere or not, so nothing is ever committed straight onto it: changes Claude makes there end up on a new branch
+ * (named after the task's branch if Claude didn't make one), which the picture then shows like any branch made for
+ * the work, to be merged in B along with the branch here. When Claude is done, anything left uncommitted there is
  * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
  * picture can say when B has moved on since (see depStatus()).
  *
@@ -77,7 +80,7 @@ export async function choicesFor(choices, linked) {
     }
     const repo = new Repo(p);
     if (!(await isProject(repo))) continue;
-    const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
+    const main = await mainOf(repo);
     if (main) out.push({ path: p, branch: main });
   }
   return out;
@@ -106,6 +109,11 @@ export function unsavedFor(choice, own) {
   return used === own.open ? own.unsaved || 0 : 0;
 }
 
+/** `repo`'s main line (null when it can't be told). */
+async function mainOf(repo) {
+  return repo.defaultBranch(await repo.branches()).catch(() => null);
+}
+
 async function isProject(repo) {
   if (!fs.existsSync(repo.path)) return false;
   const { code } = await repo.run(['rev-parse', '--git-dir'], { allowFail: true });
@@ -124,12 +132,15 @@ async function freeName(repo, wanted) {
   return name;
 }
 
-/** Open a copy of `branch` of `repo` in `copy`: on the branch itself if it is free, else detached at its tip. */
-async function openCopy(repo, branch, copy) {
+/**
+ * Open a copy of `branch` of `repo` in `copy`: on the branch itself if it is free, else detached at its tip. `detach`:
+ * always detached (for that project's main line, which only the person changes, by merging into it).
+ */
+async function openCopy(repo, branch, copy, { detach = false } = {}) {
   fs.rmSync(copy, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(copy), { recursive: true });
   await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
-  const busy = (await repo.worktrees()).some((w) => w.branch === branch);
+  const busy = detach || (await repo.worktrees()).some((w) => w.branch === branch);
   if (!busy) {
     const { code } = await repo.run(['worktree', 'add', copy, branch], { allowFail: true });
     if (code === 0) return { detached: false };
@@ -175,9 +186,12 @@ export async function openCopies({ choices, branch, dataDir, bringAlongFor = nul
         throw new Error(`${name} has no branch called '${depBranch}' any more`);
       }
       const copy = path.join(folder, made.some((d) => d.name === name) ? `${name}-${made.length + 1}` : name);
-      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved };
+      // The other project's main line: never committed to directly. Its copy is always detached, so what Claude
+      // changes there goes on a new branch (see copiesPrompt() and closeCopies()), to be merged like any other.
+      const mainLine = !created && depBranch === (await mainOf(repo));
+      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved, mainLine };
       made.push(dep); // (so a new branch is removed again if the copy fails)
-      const { detached } = await openCopy(repo, depBranch, copy);
+      const { detached } = await openCopy(repo, depBranch, copy, { detach: mainLine });
       const startSha = await repo.resolve(`refs/heads/${depBranch}`);
       Object.assign(dep, { detached, startSha, seenSha: startSha, hadOwn: await hasOwnWork(repo, depBranch) });
       await bringInto(dep, bringAlongFor);
@@ -204,8 +218,9 @@ export async function reopenCopies({ deps, branch, dataDir, bringAlongFor = null
     const open = (await repo.worktrees()).find((w) => path.resolve(w.path) === path.resolve(copy));
     let detached = !!d.detached;
     const ownUnsaved = open ? d.ownUnsaved ?? 0 : unsavedFor({ branch: d.branch }, await ownFolder(d.path));
-    if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
-    const dep = { ...d, copy, detached, ownUnsaved };
+    const mainLine = !d.created && d.branch === (await mainOf(repo));
+    if (!open) ({ detached } = await openCopy(repo, d.branch, copy, { detach: mainLine }));
+    const dep = { ...d, copy, detached, ownUnsaved, mainLine };
     await bringInto(dep, bringAlongFor);
     out.push(dep);
   }
@@ -264,7 +279,7 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
           // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
           if (code !== 0) keep = true;
         }
-        if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch });
+        if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch, mainLine: false });
       }
     } finally {
       if (d.copy && !keep) {
@@ -314,7 +329,13 @@ export function copiesPrompt(deps, { work = null } = {}) {
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
   const linked = [];
   for (const d of deps) {
-    if (d.detached) {
+    if (d.mainLine) {
+      lines.push(
+        `- ${d.name}: \`${d.copy}\`, a copy of its main line \`${d.branch}\` (not on that branch itself: only the person changes ` +
+          `the main line, by merging into it). If this task needs changes to ${d.name}, make them: first run ` +
+          `\`git switch -c <a new branch name>\` in that folder (name it like this task's own branch), then commit there.`,
+      );
+    } else if (d.detached) {
       lines.push(
         `- ${d.name}: \`${d.copy}\`, a copy of its branch \`${d.branch}\` (that branch is open in another folder, so this copy is not ` +
           `on it). If this task needs changes to ${d.name}, first run \`git switch -c <a new branch name>\` in that folder, then commit there.`,

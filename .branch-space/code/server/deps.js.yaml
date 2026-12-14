@@ -4,11 +4,11 @@ symbols:
   openCopies:
     description: Makes the copies for a job, and brings into each the files and folders chosen for that project (.env, data, installed packages), never replacing what is there.
     notes: >
-      A branch already open elsewhere gets a detached copy; Claude is told to make a branch there before changing it. Each copy remembers whether the project's own folder had unsaved edits Claude won't see, for the branch's card.
-    fingerprint: d40e36ba
+      A branch already open elsewhere, and the project's main line always, gets a detached copy; Claude is told to make a branch there before changing it, so nothing is committed straight onto the other project's main line. Each copy remembers whether the project's own folder had unsaved edits Claude won't see, for the branch's card.
+    fingerprint: 7f4827be
   closeCopies:
-    notes: What was brought along is taken out first (a shared item only loses its link) and never saved; anything else Claude left uncommitted is then saved, so no work is lost when the copy is removed.
-    fingerprint: 2157bcdc
+    notes: What was brought along is taken out first (a shared item only loses its link) and never saved; anything else Claude left uncommitted is then saved, so no work is lost when the copy is removed. Changes in a detached copy (such as the main line's) go on a new branch named after the task's branch, and the job's record follows it.
+    fingerprint: c06dffe5
   ownFolder:
     description: >
       Says which branch another project's own folder has open and how many files there have changes that aren't saved yet (ignoring files git ignores), since Claude's copy is made from saved history only.
@@ -24,11 +24,11 @@ symbols:
   copiesPrompt:
     description: >
       The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead; a general hint when none was found.
-    fingerprint: "36374899"
+    fingerprint: "cf41eee3"
   choicesFor:
     description: >
       Which branch of each project this one uses a task gets a copy of: its own choice, or that project's main line when it made none (tasks from a chat, an idea or an issue too). Projects it said it doesn't use are left out.
-    fingerprint: 45566dfe
+    fingerprint: 4f4ddf77
   depStatus:
     description: >
       How the branch of another project that a branch here used is doing now, for the branch's side panel and its line: moved on, merged, removed or missing, and the exact version the work used. Also says whether that branch is the other project's main line and whether the branch here is finished (already in this project's main line), so the page can stay quiet about normal changes.

@@ -223,6 +223,37 @@ test('which branches here are finished: their work is in the main line already',
   assert.deepEqual([...finishedHere([], 'main')], []);
 });
 
+test("the other project's main line is never committed to directly: Claude's changes there go on a new branch", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    // lib's own folder is on another branch, so main is free: the copy is still not on main itself.
+    await git(['switch', '-q', '-c', 'elsewhere'], { cwd: lib });
+    const dataDir = path.join(dir, 'data');
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'feature/x', dataDir });
+    assert.equal(deps[0].detached, true);
+    assert.equal(deps[0].mainLine, true);
+    assert.equal(await head(deps[0].copy), '', 'not on main');
+    assert.match(copiesPrompt(deps).join('\n'), /copy of its main line `main`.*git switch -c/);
+
+    // Claude committed there without making a branch first: the work goes on a new branch named after the task's.
+    await commit(deps[0].copy, 'saddle.py', 'x = 1', 'saddle');
+    const [after] = await closeCopies(deps, { branch: 'feature/x' });
+    assert.equal(after.branch, 'feature/x');
+    assert.equal(after.created, true);
+    assert.equal(after.from, 'main');
+    assert.equal(after.mainLine, false);
+    const files = async (ref) => (await git(['ls-tree', '--name-only', ref], { cwd: lib })).stdout.split('\n').filter(Boolean);
+    assert.deepEqual(await files('feature/x'), ['README.md', 'saddle.py']);
+    assert.deepEqual(await files('main'), ['README.md'], 'main is untouched');
+    const status = await depStatus(after);
+    assert.equal(status.mainLine, false);
+    assert.equal(status.unmerged, true, 'to be merged in lib too, so the picture draws its line and merging warns');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("Claude is told where the copies are, and Python loads them first", () => {
   const dir = tmp();
   try {
