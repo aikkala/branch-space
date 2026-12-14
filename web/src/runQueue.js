@@ -1,6 +1,6 @@
-// The project's queue on the page (see server/runQueue.js): heavy commands lined up to run one at a time, each starting
-// by itself when the one before it has ended. A queued command is a job with status 'queued'; the page works out its
-// place in the line from every job it has, and says it in plain words on the command's card or Console tab.
+// The project's queue on the page (see server/runQueue.js): jobs (heavy or long runs) lined up to run one at a time, each
+// starting by itself when the one before it has ended. A queued job has status 'queued'; the page works out its place in
+// the line from every job it has, and says it in plain words in the Console (or on an older command card queued there).
 
 /** The jobs waiting in the queue, the next to start first. */
 export function queueOrder(jobs = []) {
@@ -29,8 +29,8 @@ export function queueWords(jobs = [], id) {
   const place = queuePlace(jobs, id);
   if (!place) return '';
   const busy = jobs.some((j) => j?.queue && j.status === 'running');
-  if (place === 1) return `Waiting: next in line. ${busy ? 'It starts by itself when the queued command running now ends.' : 'It is about to start.'}`;
-  return `Waiting: ${ordinal(place)} in line. It starts by itself when the queued commands before it have ended.`;
+  if (place === 1) return `Waiting: next in line. ${busy ? 'It starts by itself when the queued job running now ends.' : 'It is about to start.'}`;
+  return `Waiting: ${ordinal(place)} in line. It starts by itself when the queued jobs before it have ended.`;
 }
 
 /** How many commands wait in the queue, and whether one from it runs: { waiting, running }. */

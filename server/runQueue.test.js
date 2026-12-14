@@ -1,6 +1,6 @@
 // Run with: npm test
-// The project's queue for heavy commands (see server/runQueue.js): how a run block asks for it (```run queue```), the
-// order queued commands run in, whose turn it is (one at a time; commands run straight away don't count), a command's
+// The project's queue for jobs, heavy or long runs (see server/runQueue.js): how Claude asks for it (a ```job block; a
+// ```run block is a command that always runs straight away), the order queued jobs run in, whose turn it is (one at a time; commands run straight away don't count), a command's
 // place in the line, what Claude is told, and the jobs that wait in it (ChatJobs.enqueue, begin, unqueue).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,21 +15,21 @@ import { queueWords, queuePlace as pagePlace, ordinal as pageOrdinal } from '../
 
 const posix = process.platform !== 'win32';
 
-test('a run block asks for the queue with the word queue, next to its other options', () => {
+test('a job block goes in the queue; a run block is a command that runs straight away, whatever older words it has', () => {
   const { runs, text } = takeRuns([
     'Training both, one after the other.',
-    '```run queue\npython train.py --size small\n```',
-    '```run queue name="big run" console\npython train.py --size big\n```',
-    '```run type="desktop" queue\npython plot.py\n```',
+    '```job\npython train.py --size small\n```',
+    '```job name="big run" type="container"\npython train.py --size big\n```',
+    '```run queue\npython plot.py\n```',
     '```run name="queue test"\npython check.py\n```',
     '```run\npython quick.py\n```',
   ].join('\n\n'));
   assert.equal(text.trim(), 'Training both, one after the other.');
-  assert.deepEqual(runs.map((r) => r.queue), [true, true, true, false, false]);
-  assert.deepEqual(runs[1], { command: 'python train.py --size big', name: 'big run', inConsole: true, type: null, queue: true });
-  assert.equal(runs[2].type, 'desktop');
+  assert.deepEqual(runs.map((r) => !!r.job), [true, true, false, false, false]);
+  assert.deepEqual(runs.map((r) => r.queue), [undefined, undefined, undefined, undefined, undefined], 'a block never says "queue" itself any more');
+  assert.deepEqual(runs[1], { command: 'python train.py --size big', name: 'big run', type: 'container', job: true });
   assert.equal(runs[3].name, 'queue test', 'a name holding the word is only a name');
-  // Other spellings and places.
+  // (How the word was read in older blocks, still used to read saved chats.)
   assert.equal(queueAsked('QUEUE'), true);
   assert.equal(queueAsked('queued name=x'), true);
   assert.equal(queueAsked('console="queue"'), false);
@@ -40,13 +40,19 @@ test('a run block asks for the queue with the word queue, next to its other opti
   assert.equal(queueAsked(null), false);
 });
 
-test('Claude is told how to put commands in the queue, and when', () => {
+test('Claude is told to use a run block for quick commands and a job block for heavy or long ones, which wait in the queue', () => {
   const how = runHowTo();
-  assert.match(how, /```run queue```/);
-  assert.match(how, /one at a time/);
-  assert.match(how, /put commands in the queue, to run them one after another/);
-  assert.match(how, /```run queue name="train-1"```/);
-  assert.match(how, /still choose to run it straight away/);
+  assert.match(how, /A ```run block is a COMMAND, for quick, simple things/);
+  assert.match(how, /runs straight away and stays on its card in the chat/);
+  assert.match(how, /A ```job block .* is a JOB, for long or heavy runs/);
+  assert.match(how, /```job name="train-1"\n/);
+  assert.match(how, /goes to the project's one shared Console .* and into the project's queue: queued jobs run one at a time/);
+  assert.match(how, /The person may still start it at once instead/);
+  assert.match(how, /Use a run block for quick commands and a job block for heavy or long ones/);
+  assert.match(how, /suggest it as\s+a job and say why/);
+  assert.match(how, /Anything can be either: when the person asks for a command, or for a job, use\s+the kind they asked for/);
+  assert.match(how, /"Keep as a job" on its card/);
+  assert.doesNotMatch(how, /```run queue|```run console/);
 });
 
 const job = (id, over = {}) => ({ id, command: `cmd ${id}`, branch: 'main', status: 'queued', queue: true, queuedAt: 0, ...over });
@@ -89,8 +95,8 @@ test('places in the line in words', () => {
   // The page works the place out the same way, and says it plainly on the card.
   const jobs = [job('a', { queuedAt: 10 }), job('b', { queuedAt: 20 }), { id: 'r', status: 'running', queue: true, command: 'x' }];
   assert.equal(pagePlace(jobs, 'b'), 2);
-  assert.equal(queueWords(jobs, 'a'), 'Waiting: next in line. It starts by itself when the queued command running now ends.');
-  assert.equal(queueWords(jobs, 'b'), 'Waiting: 2nd in line. It starts by itself when the queued commands before it have ended.');
+  assert.equal(queueWords(jobs, 'a'), 'Waiting: next in line. It starts by itself when the queued job running now ends.');
+  assert.equal(queueWords(jobs, 'b'), 'Waiting: 2nd in line. It starts by itself when the queued jobs before it have ended.');
   assert.equal(queueWords([job('a')], 'a'), 'Waiting: next in line. It is about to start.');
   assert.equal(queueWords([], 'a'), '');
 });
@@ -107,7 +113,7 @@ test('Claude is told what runs from the queue and what waits, in order', () => {
   const note = queueNote(jobs, { now, tabN: (t) => (t === 't-1' ? 4 : null) });
   assert.match(note, /The project's queue/);
   assert.match(note, /Running now: `python train\.py --size small` \(for 5 min, from the chat about `main`\)/);
-  assert.match(note, /Waiting, 2 in line:\n {2}1\. `python eval\.py` \(from the chat about `feature\/x`, added at 14:28\)\n {2}2\. `python train\.py --size big` \(from Console tab 4/);
+  assert.match(note, /Waiting, 2 in line:\n {2}1\. `python eval\.py` \(from the chat about `feature\/x`, added at 14:28\)\n {2}2\. `python train\.py --size big` \(from Job 4 in the Console/);
   const idle = queueNote([jobs[2]], { now });
   assert.match(idle, /Nothing from it runs right now/);
   assert.match(queueNote([jobs[0]], { now }), /Nothing else waits in it/);
@@ -115,7 +121,7 @@ test('Claude is told what runs from the queue and what waits, in order', () => {
   assert.equal(jobState({ status: 'queued', place: 2 }), 'WAITING IN THE QUEUE (2nd in line), not started yet');
   assert.equal(jobState({ status: 'stopped', queuedAt: 1, note: 'taken out of the queue' }), 'was taken out of the queue before it started (taken out of the queue)');
   const told = jobsNote([{ ...jobs[2], place: 1 }], now);
-  assert.match(told, /Job 1: `python eval\.py`, added to the queue 14:28: WAITING IN THE QUEUE \(1st in line\)/);
+  assert.match(told, /Command 1: `python eval\.py`, added to the queue 14:28: WAITING IN THE QUEUE \(1st in line\)/);
   assert.doesNotMatch(told, /It printed nothing/);
   const tabs = consoleNote([{ id: 't-1', n: 4, closed: false, runs: [{ ...jobs[1], place: 2, text: '' }] }], now);
   assert.match(tabs, /Run 1 \(the latest\), on branch `main`, added to the queue 14:29 \(the person ran it themselves\): WAITING IN THE QUEUE \(2nd in line\)/);
@@ -196,11 +202,11 @@ test('a queued command\'s card and Console tab say plainly that it waits its tur
   ];
   const m = { role: 'run', id: 'm2', jobId: 'j2', status: 'queued', queuedAt: 20, command: 'evaluate' };
   assert.deepEqual(jobCard(m, jobs[2], 100, jobs), {
-    label: 'Approved, in the queue:', state: 'Waiting: 2nd in line. It starts by itself when the queued commands before it have ended.', tone: 'queued',
+    label: 'Approved, in the queue:', state: 'Waiting: 2nd in line. It starts by itself when the queued jobs before it have ended.', tone: 'queued',
   });
   assert.equal(runCard({ ...m, jobId: 'gone' }, 100, jobs).state, 'Waiting for its turn in the queue.');
   // The Console's tab shows the job itself the same way.
-  assert.equal(jobCard(jobs[1], jobs[1], 100, jobs).state, 'Waiting: next in line. It starts by itself when the queued command running now ends.');
+  assert.equal(jobCard(jobs[1], jobs[1], 100, jobs).state, 'Waiting: next in line. It starts by itself when the queued job running now ends.');
   // Taken out of the queue: it says it never ran.
   assert.deepEqual(jobCard({ ...m, status: 'stopped', note: 'taken out of the queue', startedAt: undefined }, null, 100), {
     label: 'Not run:', state: 'Taken out of the queue before its turn.', tone: 'off',

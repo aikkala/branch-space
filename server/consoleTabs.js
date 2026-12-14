@@ -458,7 +458,7 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const queued = j.queue ? ', from the queue' : '';
     return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
   };
-  const title = (t) => `Tab ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``;
+  const title = (t) => `Job ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``;
   const eachOpen = open.map((t) => {
     const runs = t.runs;
     const shown = runs.slice(-NOTE_RUNS);
@@ -478,13 +478,13 @@ export function consoleNote(tabs = [], now = Date.now()) {
     return `${title(t)}, ${t.runs.length} ${t.runs.length === 1 ? 'run' : 'runs'}, the latest ${versionNote(last, last.head) || 'on an unknown version'}: ${jobState(last, now)}. Whole outputs: ${files.join('; ')}.`;
   });
   return [
-    '(The shared Console: one for the whole project, beside every chat, with jobs from all branches and chats. Each tab',
-    'is one job, with its runs: the person can run it again, on the latest version of its own branch or of another (to',
-    'check a fix, say), and change the command first. Each run says the version of the code it ran on. The person moved',
-    'these jobs there from a chat, typed them there themselves, or you started them there for them (those say so); the',
-    'others are tabs the person chose to keep. You cannot type to them or run them again yourself, and may only ask to',
+    '(The shared Console: one for the whole project, beside every chat, with jobs from all branches and chats, named Job 1,',
+    'Job 2, …. Each job has its runs: the person can run it again, on the latest version of its own branch or of another (to',
+    'check a fix, say), and change the command first. Each run says the version of the code it ran on. The person kept',
+    'these jobs from a chat\'s commands, typed them there themselves, or approved a job block of yours (those say you',
+    'started them); the others are jobs the person chose to keep. You cannot type to them or run them again yourself, and may only ask to',
     'stop, close or remove one with a job block when the person asks for it, but you can read any run\'s whole output',
     'from the file named with the Read tool, for example to compare the run before a fix with the run after it. This is how each stands at the moment',
-    `of this message; you are not told when one changes.\n\n${eachOpen.join('\n\n')}${eachClosed.length ? `${eachOpen.length ? '\n\n' : ''}Closed tabs (the person closed them; their output can still be read): ${eachClosed.join(' ')}` : ''})\n`,
+    `of this message; you are not told when one changes.\n\n${eachOpen.join('\n\n')}${eachClosed.length ? `${eachOpen.length ? '\n\n' : ''}Closed jobs (the person closed them; their output can still be read): ${eachClosed.join(' ')}` : ''})\n`,
   ].join(' ');
 }

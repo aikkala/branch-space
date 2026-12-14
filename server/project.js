@@ -1026,13 +1026,16 @@ export async function openProject(repoArg, opts = {}) {
     chats.restore(saved.chat);
     runDeps.restore(branch, saved.runDeps);
   };
-  // Its window first asks what else may go (see branchRemoval.js): the Console tabs with runs of it, and the files its
-  // commands made (`tabs=1`: also those of its tabs' runs), as the Console's own Remove window offers them.
+  // Its window first asks what else may go (see branchRemoval.js): its jobs in the Console, each ticked or not, and the
+  // files its commands made (`tabs=<id>,<id>`: also those of the ticked jobs' runs), as the Console's own Remove window
+  // offers them.
   const removal = { chats, consoleTabs };
+  const tabIds = (v) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(String).filter(Boolean);
   router.get('/branches/remove-info', wrap(async (req, res) => res.json(removalInfo(removal, String(req.query.branch ?? '')))));
-  router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: req.query.tabs === '1' }))));
-  // `tabs`: also remove its Console tabs; `files`: which of the files remove-files offered go to the bin first. Neither
-  // comes back with undo; the commands in its chats do (they go with the chats, see Chats.forget).
+  router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: tabIds(req.query.tabs) }))));
+  // `tabs`: the ids of its jobs in the Console to remove too (the others stay); `files`: which of the files remove-files
+  // offered go to the bin first. Neither comes back with undo; the commands in its chats do (they go with the chats,
+  // see Chats.forget).
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const defaultBranch = await repo.defaultBranch(await repo.branches());
@@ -1040,7 +1043,7 @@ export async function openProject(repoArg, opts = {}) {
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const files = Array.isArray(req.body.files) ? req.body.files : [];
-    const done = await removeBranchWith(removal, branch, { tabs: !!req.body.tabs, files }, removeLocal);
+    const done = await removeBranchWith(removal, branch, { tabs: req.body.tabs === true ? true : tabIds(req.body.tabs), files }, removeLocal);
     broadcast({ type: 'graph' });
     res.json({ branch, ...done });
   }));
@@ -1451,10 +1454,18 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // ---- the shared Console: jobs as tabs, each with its runs (see consoleTabs.js) ---------------------------------
-  // "Move to Console" on a job's card in the chat about `branch` (`id`: the command's card): it gets a tab of its own.
+  // "Move to Console" on the card of a command set up to run later in the chat about `branch` (`id`: its card): it gets
+  // a tab of its own.
   router.post('/console/move', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const tab = chats.moveToConsole(branch, String(req.body.id ?? ''));
+    res.json({ tab, chat: chats.viewOf(branch) });
+  }));
+  // "Keep as a job" on a finished command's card in the chat about `branch` (`id`: its card): it becomes a job in the
+  // Console, kept and run again from there.
+  router.post('/console/keep', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const tab = chats.keepAsJob(branch, String(req.body.id ?? ''));
     res.json({ tab, chat: chats.viewOf(branch) });
   }));
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).

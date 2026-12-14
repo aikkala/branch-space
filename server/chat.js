@@ -8,13 +8,13 @@ import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
+import { AllowedCommands, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, JOB_BLOCKS, commandNumbers, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { resourcesLine } from './resources.js';
 import { queueMove, queueNext, queueNote, queueOrder, queuePlace } from './runQueue.js';
-import { JOB_ACTION_BLOCKS, actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
+import { actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
 import { Deliverables } from './deliverables.js';
@@ -61,7 +61,7 @@ export const GATHER_MS = 2000;
 /** What Claude is told in place of the person's message when it replies by itself after commands finished. */
 export const AUTO_REPLY_TEXT =
   '(This is not a message from the person. The commands you asked to run that the person approved have just finished ' +
-  '(see the jobs above marked as new to you), and Branch Space asked you to reply by itself so the person hears how it went ' +
+  '(see the commands above marked as new to you), and Branch Space asked you to reply by itself so the person hears how it went ' +
   'without having to ask. Tell them briefly what happened and what it means, and what you suggest doing next, if anything. ' +
   'If another command should run, ask for it with a run block as usual: the person approves it first.)';
 
@@ -1832,7 +1832,7 @@ export class Chats extends EventEmitter {
     const { text: replyText, found } = takeBlocks(reply, {
       ...LATER_BLOCKS,
       ...(runs ? RUN_BLOCKS : {}),
-      ...(runs ? JOB_ACTION_BLOCKS : {}),
+      ...(runs ? JOB_BLOCKS : {}),
       ...MAKE_BLOCKS,
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
@@ -1841,7 +1841,9 @@ export class Chats extends EventEmitter {
     });
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
     const laters = of(...Object.keys(LATER_BLOCKS));
-    const runBlocks = of(...Object.keys(RUN_BLOCKS));
+    // (A ```job block is either a job to run or a request to stop, close, remove or unqueue one, see anyJobBlock.)
+    const jobBlocks = of(...Object.keys(JOB_BLOCKS));
+    const runBlocks = found.filter((f) => Object.hasOwn(RUN_BLOCKS, f.name) || (Object.hasOwn(JOB_BLOCKS, f.name) && f.value.kind === 'job')).map((f) => f.value);
     const commands = runBlocks.map((r) => r.command);
     const projectIssues = of('project-issue');
     const issues = of('issue');
@@ -1858,7 +1860,7 @@ export class Chats extends EventEmitter {
     const runMessages = runBlocks.map((r) => ({ ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
     const laterMessages = [];
     for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
-    const actionMessages = of(...Object.keys(JOB_ACTION_BLOCKS)).map((a) => this.jobActionMessage(branch, a));
+    const actionMessages = jobBlocks.filter((b) => b.kind === 'action').map((a) => this.jobActionMessage(branch, a));
     const added = [
       ...taskMessages,
       ...runMessages,
@@ -2068,14 +2070,17 @@ export class Chats extends EventEmitter {
 
   /**
    * The chat message for a command Claude asked to run: it waits for the person (or runs, if always allowed). `name`:
-   * what Claude called it; `inConsole`: Claude asked for it to run straight in the Console (as a tab of its own, once
-   * approved); `type`: where Claude said it runs, else guessed from the command, so the card can say it uses the desktop;
-   * `queue`: Claude marked it for the project's queue, so the card offers "Add to queue" first (see queueRun);
-   * `branch` (as `on`): another branch whose code it runs on, kept as `runOn` (see runBranchOf).
+   * what Claude called it; `type`: where Claude said it runs, else guessed from the command, so the card can say it uses
+   * the desktop; `branch` (as `on`): another branch whose code it runs on, kept as `runOn` (see runBranchOf). `job`: it
+   * came from a ```job block, so once approved it goes to the Console (`toConsole`) and into the project's queue
+   * (`queue`, see queueRun), unless the person starts it at once; a plain command (```run) runs on its card straight away.
+   * (`inConsole` and `queue` on their own are what older run blocks asked for: they are kept only for saved chats.)
    */
-  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, branch: on = null } = {}) {
+  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, job = false, branch: on = null } = {}) {
     const kind = type ?? consoleTypeOf(command);
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(inConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queue ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}) };
+    const toConsole = job || inConsole;
+    const queued = job || queue;
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(job ? { job: true } : {}), ...(toConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queued ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}) };
   }
 
   /**
@@ -2398,16 +2403,22 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * The person approved a command (`always`: and wants that exact command to run without asking from now on). It runs
-   * now ("Run now"), or with `queue` ("Add to queue") waits in the project's queue for its turn (see queueRun).
-   * `inConsole` is the card's "In the Console" tick box (true or false; null leaves what Claude asked for): when ticked,
-   * the job goes straight to a Console tab of its own, as one Claude ran there with ```run console```.
+   * The person approved a command (`always`: and wants that exact command to run without asking from now on). A
+   * command (```run) runs now ("Run now"), on its card. A job (```job) goes to a Console job of its own: with `queue`
+   * ("Add to queue") it waits in the project's queue for its turn (see queueRun), else it starts at once ("Start now").
+   * (`inConsole`: true or false sends an older card's job to the Console or not; null leaves it. Plain commands never
+   * go to the Console or the queue from here: once finished, "Keep as a job" makes one a job, see keepAsJob.)
    */
   async approveRun(branch, id, { always = false, queue = false, inConsole = null } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    if (m.job) inConsole = true;
+    else if (!m.toConsole && !m.queue) {
+      queue = false;
+      inConsole = null;
+    }
     const on = this.runBranchOf(branch, m);
     // (It would run in the folder Claude is building in.)
     if (await this.liveWork(on)) throw new Error(busyBuildingWords(branch, on));
@@ -2874,6 +2885,24 @@ export class Chats extends EventEmitter {
   }
 
   /**
+   * "Keep as a job" on the card of the finished command `id` in `branch`'s chat: it becomes a job in the Console (a tab
+   * of its own holding the run it made, kept and run again from there), and the card becomes one line naming that job.
+   * Only once it has ended: a command runs to its end on its card. Returns the tab.
+   */
+  keepAsJob(branch, id) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.movedTo) throw new Error('That command is a job in the Console already');
+    const j = m.jobId ? this.jobs.get(m.jobId) : null;
+    if (!j) throw new Error('That command hasn\'t run, so there is nothing to keep');
+    if (j.status === 'running' || j.status === 'queued') throw new Error('It is still running. Once it has finished, it can be kept as a job.');
+    const tab = this.moveToConsole(branch, id);
+    this.patchRun(branch, id, { kept: true });
+    this.save();
+    return tab;
+  }
+
+  /**
    * Run `command` in the Console, in `branch`'s folder (the project's folder for the main line, `defaultBranch`), on
    * the version that folder has: as a new tab, or as the next run of tab `tab`. Started by the person (`source`
    * 'person': they typed or confirmed it, so it isn't asked about). With `queue` it waits in the project's queue
@@ -3164,6 +3193,8 @@ export class Chats extends EventEmitter {
     const list = this.jobs.forChat(this.chats.get(branch)?.id);
     const all = list.some((j) => j.status === 'queued') ? this.jobs.list() : [];
     const runs = this.runs(branch);
+    // (The number each command goes by in the chat, "Command 2", see commandNumbers.)
+    const numbers = commandNumbers(this.chats.get(branch)?.messages ?? []);
     // (Each job's branch's commit now: a job may have run on another branch than the chat's, see runBranchOf.)
     const heads = new Map();
     for (const b of new Set(list.map((j) => j.branch).filter(Boolean))) heads.set(b, await this.repo.resolve(b).catch(() => null));
@@ -3174,6 +3205,7 @@ export class Chats extends EventEmitter {
       return {
         ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id),
         suggested: m?.suggested ?? null, auto: !!m?.auto, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
+        ...(numbers.has(j.runId ?? j.laterId) ? { n: numbers.get(j.runId ?? j.laterId) } : {}),
       };
     });
   }
@@ -3317,9 +3349,12 @@ export class Chats extends EventEmitter {
     if (wait === 'work' && !(await this.isWorking(branch))) {
       return cannot('Claude isn\'t working on this branch right now, so there is no work to wait for.');
     }
-    if (wait === 'command') {
-      const run = newRuns.at(-1) ?? this.runs(branch).filter((m) => ['asking', 'approved', 'running'].includes(m.status)).at(-1);
-      if (!run) return cannot('No command is running or waiting in this chat, so there is nothing to wait for.');
+    if (wait === 'command' || wait === 'job') {
+      // (`wait: command` waits for the latest command of the chat, `wait: job` for the latest job asked for in it.)
+      const job = wait === 'job';
+      const kind = (m) => !!m.job === job;
+      const run = newRuns.filter(kind).at(-1) ?? this.runs(branch).filter((m) => kind(m) && ['asking', 'approved', 'queued', 'running'].includes(m.status)).at(-1);
+      if (!run) return cannot(job ? 'No job from this chat is running or waiting, so there is nothing to wait for.' : 'No command is running or waiting in this chat, so there is nothing to wait for.');
       return { ...base, afterRun: run.id, afterCommand: run.command };
     }
     return base;
@@ -3437,7 +3472,7 @@ export class Chats extends EventEmitter {
         const current = this.chats.get(branch).messages.find((x) => x.role === 'later' && x.id === m.id);
         if (current?.status !== 'waiting') continue;
         // (The command it waits for may have been in a chat closed since: its job still says how it went.)
-        const run = m.wait === 'command' ? this.runs(branch).find((r) => r.id === m.afterRun) ?? this.jobs.byRun(m.afterRun) : null;
+        const run = m.wait === 'command' || m.wait === 'job' ? this.runs(branch).find((r) => r.id === m.afterRun) ?? this.jobs.byRun(m.afterRun) : null;
         const check = laterCheck(current, { work, run, busy, now, settle: this.settleMs });
         if (check.go) {
           // (Marked as running at once, so a second look doesn't start it twice.)

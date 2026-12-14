@@ -1,8 +1,9 @@
 import { blankSecrets } from './secrets.js';
 
-// The project's queue: heavy commands that run one at a time instead of side by side. There is one per project, shared
-// by the chats and the Console. A command gets into it when Claude marks its run block (```run queue```) and the person
-// approves it, or when the person picks "Add to queue" (on a command's card, or in the Console). A queued command is a
+// The project's queue: jobs (heavy or long runs) that run one at a time instead of side by side. There is one per
+// project, shared by the chats and the Console. A job gets into it when the person approves a ```job block Claude wrote
+// (it then waits in a Console job of its own), or picks "Add to queue" in the Console. (Commands queued on a chat's card
+// before jobs and commands were told apart still wait and run as before.) A queued command is a
 // job (see chatJobs.js) that waits with status 'queued' (and `queue: true`) until its turn; the queue is simply those
 // jobs, in the order they were added (`queuedAt`). The first one starts once no other command from the queue is running;
 // commands run straight away ("Run now") are not part of it and never hold it up. A queued command that fails or is
@@ -67,7 +68,7 @@ export function ordinal(n) {
 
 /** Where a queued job came from, for Claude: its Console tab, or the chat it was approved in. */
 function fromWhere(j, tabN = null) {
-  if (j.tab) return tabN ? `Console tab ${tabN}` : 'the Console';
+  if (j.tab) return tabN ? `Job ${tabN} in the Console` : 'the Console';
   const branch = j.chat?.branch ?? j.branch;
   return branch ? `the chat about \`${branch}\`` : 'a chat';
 }
@@ -89,9 +90,9 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null } = {
   if (!running.length && !waiting.length) return '';
   const cmd = (j) => `\`${blankSecrets(j.command)}\``;
   const lines = [
-    '\n\nThe project\'s queue (commands the person lined up to run one at a time, shared by every chat and the Console:',
-    'each starts by itself when the one before it has ended, whether that went well or not; commands run straight away',
-    'are not part of it):',
+    '\n\nThe project\'s queue (jobs the person lined up to run one at a time, shared by every chat and the Console:',
+    'each starts by itself when the one before it has ended, whether that went well or not; commands and jobs started',
+    'straight away are not part of it):',
   ];
   if (running.length) {
     for (const j of running) lines.push(`\n- Running now: ${cmd(j)} (for ${took(now - (j.startedAt ?? now))}, from ${fromWhere(j, tabN(j.tab))})`);
@@ -100,7 +101,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null } = {
     lines.push(`\n- Waiting, ${waiting.length} in line:`);
     waiting.forEach((j, i) => lines.push(`\n  ${i + 1}. ${cmd(j)} (from ${fromWhere(j, tabN(j.tab))}, added at ${clock(j.queuedAt ?? now)})`));
   } else lines.push('\n- Nothing else waits in it.');
-  lines.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue from its card or Console tab; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
+  lines.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue in the Console; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
   return lines.join(' ').replace(/ \n/g, '\n');
 }
 

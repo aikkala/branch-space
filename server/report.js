@@ -134,7 +134,7 @@ export function reportPrompt(messages, { repo = ISSUES_REPO, version = null, wri
       background,
       'BACKGROUND END',
       ...(filesDir ? [`Copies of the files that commit changed, as they were in it, are in the folder ${filesDir} (the same paths as in the project). You may open them to understand what went wrong; they are the person's own files, so never copy their contents into the issue beyond a line or two that shows the problem.`] : []),
-      'Use them to make the issue precise: quote exact error text, and use the commits, the changes and what Claude\'s last job on the branch said to describe the steps. Don\'t ask the person for things the details already answer. Ignore details that have nothing to do with what the person describes.',
+      'Use them to make the issue precise: quote exact error text, and use the commits, the changes and what Claude\'s last task on the branch said to describe the steps. Don\'t ask the person for things the details already answer. Ignore details that have nothing to do with what the person describes.',
       `In the issue, put what you took from these details at the very end (after any "${CAUSE_HEADING}" section), in a section that starts with the line "${DETAILS_HEADING}" (short facts and exact error text, in a code block where it helps), so the person can check it. Leave out anything private: the names of the person's own projects, branches and files (say "the project" or "a branch" instead), people's names, email addresses, paths in their folders and anything that looks like a password or key. If none of the details help, leave the section out.`,
       '',
     ] : []),

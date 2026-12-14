@@ -1,8 +1,9 @@
 // Run with: npm test
 // Removing a branch (server/branchRemoval.js, Chats.forget, ChatJobs.setAside): the commands on its chats' cards go with
-// its chats and come back with undo (and go for good once undo can't happen any more); its Console tabs and the files its
-// commands made are kept unless the person ticks them, a tab still running a command always stays; and the words of its
-// window (web/src/removeBranch.js) and the Console's note on a tab whose branch was removed.
+// its chats without asking and come back with undo (and go for good once undo can't happen any more); its jobs in the
+// Console go only when the person ticks each one (none to start with; a job still running always stays, one waiting in
+// the queue is taken off it), and the files its commands made only when ticked; and the words of its window
+// (web/src/removeBranch.js) and the Console's note on a job whose branch was removed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { Repo } from './repo.js';
 import { branchTabs, cardJobs, removalFiles, removalInfo, removeBranchWith } from './branchRemoval.js';
-import { busyTabsWords, nextPicked, removeBranchLabel, removedNote, tabsBoxLabel, undoWarning, branchTabTitle } from '../web/src/removeBranch.js';
+import { busyTabsWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, removedNote, undoWarning, branchTabTitle } from '../web/src/removeBranch.js';
 import { BRANCH_REMOVED, branchRemoved, versionWords } from '../web/src/consoleTabs.js';
 
 const posix = process.platform !== 'win32';
@@ -77,7 +78,7 @@ test('removing a branch takes the commands on its chats\' cards along; undo brin
     someJobs(s);
     assert.deepEqual(cardJobs(s.chats, 'feature/x'), ['k2', 'k1'], 'the cards of its open and closed chats, not the one moved to the Console');
     const info = removalInfo(s.parts, 'feature/x');
-    assert.deepEqual(info.tabs.map((t) => [t.id, t.command, t.busy]), [['t1', 'echo k3', false], ['t2', 'echo k5', false]], 'tabs with a run of it; main\'s tab isn\'t one');
+    assert.deepEqual(info.tabs.map((t) => [t.id, t.command, t.busy, t.queued]), [['t1', 'echo k3', false, false], ['t2', 'echo k5', false, false]], 'jobs with a run of it; main\'s isn\'t one');
     assert.equal(info.commands, 2);
 
     const gone = [];
@@ -144,18 +145,23 @@ test('a command still running on a removed branch\'s card is stopped, set aside 
   }
 });
 
-test('ticked, its Console tabs go too (for good); a tab still running a command stays', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+test('only the jobs ticked go too (for good); one still running stays; one waiting in the queue is taken off it and goes', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
   const s = setUp();
   try {
     someJobs(s);
     const live = s.jobs.start({ command: 'sleep 30', folder: s.repo, branch: 'feature/x', tab: 't4', source: 'person' });
     s.tabs.open({ id: 't4', jobId: live.id });
-    assert.deepEqual(branchTabs(s.tabs, 'feature/x').map((t) => [t.id, t.busy]), [['t1', false], ['t2', false], ['t4', true]]);
-    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: true }, s.removeLocal);
-    assert.deepEqual(res.tabs, { removed: ['t1', 't2'], kept: 1 });
-    assert.deepEqual(s.tabs.list().map((t) => t.id), ['t3', 't4'], 'main\'s tab and the running one stay');
+    const waiting = s.jobs.enqueue({ command: 'python train.py', branch: 'feature/x', tab: 't5', source: 'person' });
+    s.tabs.open({ id: 't5', jobId: waiting.id });
+    assert.deepEqual(branchTabs(s.tabs, 'feature/x').map((t) => [t.id, t.busy, t.queued]), [['t1', false, false], ['t2', false, false], ['t4', true, false], ['t5', true, true]]);
+    assert.deepEqual(removalInfo(s.parts, 'feature/x').tabs.map((t) => [t.id, t.busy, t.queued]), [['t1', false, false], ['t2', false, false], ['t4', true, false], ['t5', false, true]], 'the window may offer the waiting one, not the running one');
+    // t1, the running t4 and the waiting t5 ticked; t2 not.
+    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: ['t1', 't4', 't5'] }, s.removeLocal);
+    assert.deepEqual(res.tabs, { removed: ['t1', 't5'], kept: 1 });
+    assert.deepEqual(s.tabs.list().map((t) => t.id), ['t2', 't3', 't4'], 'the unticked job, main\'s and the running one stay');
     assert.equal(s.jobs.get('k3'), null, 'with their runs');
-    assert.equal(s.jobs.get('k5'), null);
+    assert.equal(s.jobs.get(waiting.id), null, 'the waiting one left the queue and went');
+    assert.ok(s.jobs.get('k5'), 'the unticked job\'s run stays');
     for (let i = 0; i < 500 && s.jobs.get(live.id).status === 'running'; i++) await new Promise((r) => setTimeout(r, 20));
     assert.equal(s.jobs.get(live.id).status, 'stopped', 'removing the branch stops the running command');
     assert.ok(s.tabs.get('t4'), 'its tab stays all the same');
@@ -190,8 +196,9 @@ test('"Also delete files": the files its commands made, and its tabs\' runs\' on
     made(s, 'k6', ['main.csv']);
     const cards = await removalFiles(s.parts, 'feature/x');
     assert.deepEqual(pathsOf(cards), ['card-2.csv', 'card.csv'], 'its chats\' commands\' files');
-    const withTabs = await removalFiles(s.parts, 'feature/x', { tabs: true });
-    assert.deepEqual(pathsOf(withTabs), ['card-2.csv', 'card.csv', 'tab.csv'], 'and its tabs\' runs\', never another branch\'s');
+    const withTabs = await removalFiles(s.parts, 'feature/x', { tabs: ['t2'] });
+    assert.deepEqual(pathsOf(withTabs), ['card-2.csv', 'card.csv', 'tab.csv'], 'and the ticked job\'s runs\', never another branch\'s');
+    assert.deepEqual(pathsOf(await removalFiles(s.parts, 'feature/x', { tabs: ['t1'] })), ['card-2.csv', 'card.csv'], 'only the ticked jobs count');
 
     // A file of a tab's run, without the tabs ticked, is refused, and nothing at all is done.
     let removed = false;
@@ -199,7 +206,7 @@ test('"Also delete files": the files its commands made, and its tabs\' runs\' on
     assert.equal(removed, false, 'the branch stays');
     assert.deepEqual(s.binned(), []);
 
-    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: true, files: keysOf(withTabs, 'card.csv', 'tab.csv') }, s.removeLocal);
+    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: ['t1', 't2'], files: keysOf(withTabs, 'card.csv', 'tab.csv') }, s.removeLocal);
     assert.deepEqual(res.files.moved.map((f) => f.path).sort(), ['card.csv', 'tab.csv']);
     assert.deepEqual(s.binned(), ['card.csv', 'tab.csv'], 'to the bin, where they can be taken back from');
     for (const p of ['card-2.csv', 'main.csv']) assert.ok(fs.existsSync(path.join(s.repo, p)), `${p} wasn't ticked: it stays`);
@@ -214,7 +221,7 @@ test('nothing ticked: no file is touched', { skip: !linux && 'the bin of a Linux
   try {
     someJobs(s);
     made(s, 'k1', ['card.csv']);
-    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: false, files: [] }, s.removeLocal);
+    const res = await removeBranchWith(s.parts, 'feature/x', { tabs: [], files: [] }, s.removeLocal);
     assert.equal(res.files, null);
     assert.ok(fs.existsSync(path.join(s.repo, 'card.csv')));
     assert.deepEqual(s.binned(), []);
@@ -224,28 +231,31 @@ test('nothing ticked: no file is touched', { skip: !linux && 'the bin of a Linux
 });
 
 test('the remove-branch window says what goes, what stays, and what undo can\'t bring back', () => {
-  assert.equal(tabsBoxLabel(1), 'Also remove its Console tab');
-  assert.equal(tabsBoxLabel(3), 'Also remove its 3 Console tabs');
-  assert.equal(branchTabTitle({ n: 3, name: null, command: 'npm test -- --watch everything please now' }), '3 · npm test -- --watch everything …');
-  assert.equal(branchTabTitle({ n: 4, name: 'server', command: 'npm start' }), '4 · server');
+  assert.equal(jobsHeading(1), 'Its job in the Console');
+  assert.equal(jobsHeading(3), 'Its 3 jobs in the Console');
+  assert.equal(branchTabTitle({ n: 3, name: null, command: 'npm test -- --watch everything please now' }), 'Job 3 · npm test -- --watch everything …');
+  assert.equal(branchTabTitle({ n: 4, name: 'server', command: 'npm start' }), 'Job 4 · server');
+  assert.equal(jobLineNote({ busy: true }), 'still running: it stays');
+  assert.equal(jobLineNote({ queued: true }), 'waiting in the queue');
+  assert.equal(jobLineNote({}), '');
   assert.equal(busyTabsWords([]), null);
-  assert.match(busyTabsWords([4]), /^Tab 4 is still running a command, so it stays: removing the branch stops the command, but not its tab\. To remove it too, stop it in the Console first\.$/);
-  assert.match(busyTabsWords([4, 7]), /^Tabs 4 and 7 are still running a command, so they stay/);
+  assert.match(busyTabsWords([4]), /^Job 4 is still running, so it stays: removing the branch stops it, but keeps it in the Console\. To remove it too, stop it in the Console first\.$/);
+  assert.match(busyTabsWords([4, 7]), /^Jobs 4 and 7 are still running, so they stay/);
   assert.equal(undoWarning({}), null, 'nothing ticked: the usual undo note');
-  assert.equal(undoWarning({ tabs: 2 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed Console tabs.');
+  assert.equal(undoWarning({ tabs: 2 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed jobs.');
   assert.equal(undoWarning({ files: 1 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the deleted file.');
-  assert.equal(undoWarning({ tabs: 1, files: 3 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed Console tab or the deleted files.');
+  assert.equal(undoWarning({ tabs: 1, files: 3 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed job or the deleted files.');
   assert.equal(removeBranchLabel({}), 'Remove branch');
-  assert.equal(removeBranchLabel({ tabs: 2 }), 'Remove branch and 2 tabs');
+  assert.equal(removeBranchLabel({ tabs: 2 }), 'Remove branch and 2 jobs');
   assert.equal(removeBranchLabel({ files: 1 }), 'Remove branch and delete 1 file');
-  assert.equal(removeBranchLabel({ tabs: 1, files: 3 }), 'Remove branch, 1 tab and delete 3 files');
+  assert.equal(removeBranchLabel({ tabs: 1, files: 3 }), 'Remove branch, 1 job and delete 3 files');
   const after = removedNote('feature/x', { tabs: { removed: ['t1', 't2'], kept: 1 }, files: { moved: [{ path: 'a', size: 1500 }], kept: [{ path: 'b.csv', why: 'busy' }], gone: 0 } });
-  assert.equal(after.text, 'Removed feature/x and 2 Console tabs; 1 file, 1.5 KB moved to your computer\'s bin. A tab still running a command stays in the Console.');
+  assert.equal(after.text, 'Removed feature/x and 2 jobs from the Console; 1 file, 1.5 KB moved to your computer\'s bin. A job still running stays in the Console.');
   assert.equal(after.warn, '1 file couldn\'t be deleted and was kept: b.csv (a command or Claude started working in its folder).');
   assert.deepEqual(removedNote('feature/x', { tabs: { removed: [], kept: 0 }, files: null }), { text: 'Removed feature/x.', warn: null });
-  for (const text of [after.text, after.warn, busyTabsWords([1, 2]), undoWarning({ tabs: 1, files: 1 })]) assert.doesNotMatch(text, /\bjobs?\b|commit/i, 'plain words');
+  for (const text of [after.text, after.warn, busyTabsWords([1, 2]), undoWarning({ tabs: 1, files: 1 })]) assert.doesNotMatch(text, /\btabs?\b|commit/i, 'plain words');
 
-  // Ticking the tab box looks the files up again: what was ticked stays ticked, the new ones start as usual.
+  // Ticking a job looks the files up again: what was ticked stays ticked, the new ones start as usual.
   const before = { made: [{ key: 'a' }, { key: 'b' }], appeared: [{ key: 'c' }] };
   const offer = { made: [{ key: 'a' }, { key: 'b' }, { key: 'd' }], appeared: [{ key: 'c' }, { key: 'e' }] };
   assert.deepEqual([...nextPicked(before, new Set(['a', 'c']), offer)].sort(), ['a', 'c', 'd'], 'b was unticked and stays so; d is new and made by a command');
@@ -306,12 +316,12 @@ test('through the project\'s routes: remove asks first what else may go, undo br
     tabs.open({ id: 'td', jobId: 'done-tab' });
 
     const info = await call('/branches/remove-info?branch=feature%2Fx');
-    assert.deepEqual(info, { tabs: [{ id: 'tx', n: 1, name: null, command: 'echo in-tab', busy: false }], commands: 1 });
-    const files = await call('/branches/remove-files?branch=feature%2Fx&tabs=1');
+    assert.deepEqual(info, { tabs: [{ id: 'tx', n: 1, name: null, command: 'echo in-tab', busy: false, queued: false }], commands: 1 });
+    const files = await call('/branches/remove-files?branch=feature%2Fx&tabs=tx');
     assert.deepEqual([files.made, files.appeared], [[], []], 'these made no files: the window leaves the box out');
 
-    // Removed with its tab; undo brings back the branch and its chat's command, not the tab.
-    const res = await call('/branches/remove', { branch: 'feature/x', tabs: true });
+    // Removed with its ticked job; undo brings back the branch and its chat's command, not the job.
+    const res = await call('/branches/remove', { branch: 'feature/x', tabs: ['tx'] });
     assert.deepEqual(res.tabs, { removed: ['tx'], kept: 0 });
     assert.equal(jobs.get('card'), null);
     assert.equal(tabs.get('tx'), null);

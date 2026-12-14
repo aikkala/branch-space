@@ -21,7 +21,7 @@ import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, chatRunsWhere } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
@@ -271,15 +271,21 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
-  // (An approved command runs as a job, shown in its card here.)
+  // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
+  const numbers = commandNumbers(messages);
   const runAction = onRun ? (action, body) => onRun(current, action, body) : null;
   // A tab of the Console, in its own window (a job's line in the chat was clicked, or it was just moved there).
   const showTab = (id) => onShowConsole?.(id ?? null);
   // Whether the tab a card's job went to is open, closed or removed (its line in the chat says so).
   const stateOfTab = (m) => (m.movedTo ? tabState({ id: m.movedTo, n: m.tabN }, consoleTabs, { last: consoleLast, gone: consoleGone }) : 'open');
-  // "Move to Console" on a job's card: it gets a tab of its own there, which then shows.
+  // "Move to Console" on the card of a command set up to run later: it gets a tab of its own there, which then shows.
   const moveToConsole = async (id) => {
     const res = await api('/api/console/move', { branch: current, id });
+    showTab(res.tab?.id);
+  };
+  // "Keep as a job" on a finished command's card: it becomes a job in the Console, which then shows.
+  const keepAsJob = async (id) => {
+    const res = await api('/api/console/keep', { branch: current, id });
     showTab(res.tab?.id);
   };
   // A web page a job made: it opens in the Console window.
@@ -590,8 +596,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
-                            onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
+                            onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
                               onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />

@@ -240,14 +240,14 @@ export function jobsNote(jobs = [], now = Date.now()) {
   const older = jobs.slice(0, -NOTE_JOBS);
   const latest = jobs.slice(-NOTE_JOBS);
   const each = latest.map((j, i) => {
-    const n = older.length + i + 1;
+    const n = j.n ?? older.length + i + 1;
     const limits = j.status === 'running' ? { lines: RUNNING_LINES, chars: RUNNING_CHARS } : j.fresh ? { lines: FRESH_LINES, chars: FRESH_CHARS } : { lines: SEEN_LINES, chars: SEEN_CHARS };
     const so = outputSoFar(j.text, limits);
     const name = j.name ? ` (named "${j.name}")` : '';
     const version = versionNote(j, j.head);
-    if (j.status === 'queued') return `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, added to the queue ${clock(j.queuedAt ?? now)}: ${jobState(j, now)}.`;
+    if (j.status === 'queued') return `Command ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, added to the queue ${clock(j.queuedAt ?? now)}: ${jobState(j, now)}.`;
     const queued = j.queue ? ', from the queue' : '';
-    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}${queued}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    const head = `Command ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}${queued}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
     const file = j.file ? ` Its full output (${so.total} ${so.total === 1 ? 'line' : 'lines'}) is in ${j.file}.` : '';
     if (!so.text) return `${head}${file} ${j.status === 'running' ? 'It has printed nothing yet.' : 'It printed nothing.'}`;
     const which = so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output${j.status === 'running' ? ' so far' : ''}:` : `Its output${j.status === 'running' ? ' so far' : ''}:`;
@@ -255,15 +255,15 @@ export function jobsNote(jobs = [], now = Date.now()) {
   });
   const earlier = older.slice(-NOTE_OLDER).map((j) => `\`${blankSecrets(j.command)}\` (${clock(j.startedAt ?? j.queuedAt ?? now)}): ${jobState(j, now)}${j.file ? `; full output in ${j.file}` : ''}`);
   return [
-    '(The jobs of this chat: each command the person approved runs as a job, shown as a card in the chat with its live',
+    '(The commands of this chat: each command the person approved runs on its own card in the chat, with its live',
     'output. This is how each stands at the moment of this message, oldest first; you are not told when one changes, only with',
     'the person\'s next message (or, when one the person approved finishes within a minute, in a reply you are asked for by',
     'itself). A running one may still print more, so judge from its output so far whether it looks healthy',
-    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running job from its card;',
+    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running command from its card;',
     'nothing they type is ever shown to you or kept in its output (not even the terminal\'s echo of it), so an answer they gave',
-    'shows only in what the job did next. Each job\'s whole output is saved in the file named: read it with the',
-    'Read tool when you need more than the end shown here, for example to compare two jobs. Do not ask to run a job again',
-    `while it still runs.\n\n${older.length ? `Earlier jobs: ${earlier.join('; ')}${older.length > NOTE_OLDER ? '; and older ones' : ''}.\n\n` : ''}${each.join('\n\n')})\n`,
+    'shows only in what the command did next. Each command\'s whole output is saved in the file named: read it with the',
+    'Read tool when you need more than the end shown here, for example to compare two runs. Do not ask to run a command again',
+    `while it still runs.\n\n${older.length ? `Earlier commands: ${earlier.join('; ')}${older.length > NOTE_OLDER ? '; and older ones' : ''}.\n\n` : ''}${each.join('\n\n')})\n`,
   ].join(' ');
 }
 
