@@ -26,7 +26,7 @@ import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
-import { Reviews, fetchPr, mergeInto } from './review.js';
+import { Reviews, fetchPr, mergeInto, pickFindings, reviewFixPrompt } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText } from './prText.js';
 import { GithubSquashes, followedHere } from './githubSquashes.js';
@@ -502,6 +502,8 @@ export async function openProject(repoArg, opts = {}) {
       // The number of the newest tab there has been: one up to it that isn't in the list was removed (see tabState on the page).
       consoleLast: consoleTabs.lastN,
       chatSettings: chats.settings,
+      // How many slots the project's queue has: lines of jobs that run side by side (see runQueue.js).
+      jobSlots: chats.slotCount,
       prs: prs.list(),
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
@@ -1026,13 +1028,16 @@ export async function openProject(repoArg, opts = {}) {
     chats.restore(saved.chat);
     runDeps.restore(branch, saved.runDeps);
   };
-  // Its window first asks what else may go (see branchRemoval.js): the Console tabs with runs of it, and the files its
-  // commands made (`tabs=1`: also those of its tabs' runs), as the Console's own Remove window offers them.
+  // Its window first asks what else may go (see branchRemoval.js): its jobs in the Console, each ticked or not, and the
+  // files its commands made (`tabs=<id>,<id>`: also those of the ticked jobs' runs), as the Console's own Remove window
+  // offers them.
   const removal = { chats, consoleTabs };
+  const tabIds = (v) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(String).filter(Boolean);
   router.get('/branches/remove-info', wrap(async (req, res) => res.json(removalInfo(removal, String(req.query.branch ?? '')))));
-  router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: req.query.tabs === '1' }))));
-  // `tabs`: also remove its Console tabs; `files`: which of the files remove-files offered go to the bin first. Neither
-  // comes back with undo; the commands in its chats do (they go with the chats, see Chats.forget).
+  router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: tabIds(req.query.tabs) }))));
+  // `tabs`: the ids of its jobs in the Console to remove too (the others stay); `files`: which of the files remove-files
+  // offered go to the bin first. Neither comes back with undo; the commands in its chats do (they go with the chats,
+  // see Chats.forget).
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const defaultBranch = await repo.defaultBranch(await repo.branches());
@@ -1040,7 +1045,7 @@ export async function openProject(repoArg, opts = {}) {
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const files = Array.isArray(req.body.files) ? req.body.files : [];
-    const done = await removeBranchWith(removal, branch, { tabs: !!req.body.tabs, files }, removeLocal);
+    const done = await removeBranchWith(removal, branch, { tabs: req.body.tabs === true ? true : tabIds(req.body.tabs), files }, removeLocal);
     broadcast({ type: 'graph' });
     res.json({ branch, ...done });
   }));
@@ -1236,7 +1241,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, slot: req.body.slot ?? null }) });
   }));
 
   // "Switch the folder to <branch> and run": the project folder (on another branch than the chat) is moved to the
@@ -1338,6 +1343,11 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job: chats.moveInQueue(req.params.id, to) });
   }));
   router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
+  // "Move to another slot" on a waiting job (see runQueue.js): to the end of that slot's line.
+  router.post('/chat-jobs/:id/slot', wrap(async (req, res) => res.json({ job: chats.moveToSlot(req.params.id, req.body?.slot) })));
+  // Settings → Project → "Job slots": how many lines of the queue run side by side (1 by default).
+  router.get('/job-slots', (_req, res) => res.json({ slots: chats.slotCount }));
+  router.post('/job-slots', wrap(async (req, res) => res.json({ slots: chats.setSlotCount(req.body?.slots) })));
   // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
   // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
   // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
@@ -1451,23 +1461,31 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // ---- the shared Console: jobs as tabs, each with its runs (see consoleTabs.js) ---------------------------------
-  // "Move to Console" on a job's card in the chat about `branch` (`id`: the command's card): it gets a tab of its own.
+  // "Move to Console" on the card of a command set up to run later in the chat about `branch` (`id`: its card): it gets
+  // a tab of its own.
   router.post('/console/move', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const tab = chats.moveToConsole(branch, String(req.body.id ?? ''));
     res.json({ tab, chat: chats.viewOf(branch) });
   }));
+  // "Keep as a job" on a finished command's card in the chat about `branch` (`id`: its card): it becomes a job in the
+  // Console, kept and run again from there.
+  router.post('/console/keep', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const tab = chats.keepAsJob(branch, String(req.body.id ?? ''));
+    res.json({ tab, chat: chats.viewOf(branch) });
+  }));
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
   router.post('/console/jobs', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
   }));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
   }));
 
   // ---- which branch of each other project commands run against (see runDeps.js) ---------------------------------
@@ -2359,6 +2377,72 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, job, made, fromFork: !!prs.get(branch)?.fromFork });
   }));
 
+  // Claude fixes the findings the person ticked in Claude's review of PR `number` (`findings`: their positions in the
+  // review's list), on the PR's branch here, or, when that isn't here yet (the PR was made elsewhere, such as in a
+  // cloud session, or in someone else's copy), on a branch made here from the PR's work on GitHub, like fix-clash.
+  // A branch here that is only behind the PR on GitHub takes its newest version first, so Claude works on what the PR
+  // has now. Claude gets the ticked findings with the PR's title and description, fixes them and commits; nothing is
+  // sent by itself: afterwards "Send the newest changes" updates the PR. Answers { branch, job, made, fromFork }.
+  router.post('/prs/:number/fix-review', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    if (!Number.isInteger(number) || number <= 0) throw new Error('That is not a PR number');
+    refuseWhileUpdating();
+    const entry = reviews.get(number);
+    if (entry?.status === 'thinking') throw new Error(`Claude is still reviewing PR #${number}. Wait for the review to finish first.`);
+    if (!entry?.review) throw new Error(`Claude hasn't reviewed PR #${number} yet, so there is nothing to fix`);
+    const findings = pickFindings(entry.review, req.body?.findings);
+    if (!findings.length) throw new Error('Tick at least one finding for Claude to fix');
+    const { pr } = await githubOverview.prForReview(number);
+    if (pr.state !== 'open') throw new Error(`PR #${number} is no longer open, so there is nothing to fix`);
+    let branch = await prBranchHere(number);
+    let made = false;
+    if (branch) {
+      if (jobs.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'. Wait for it to finish first.`);
+      // Newer work on the PR (sent from another copy, or a cloud session): take it when the branch here is only behind.
+      const refs = await fetchPr(repo, number, { base: pr.base, branch: pr.branch }).catch(() => null);
+      const prSha = refs && (await repo.resolve(refs.head).catch(() => null));
+      const localSha = await repo.resolve(`refs/heads/${branch}`);
+      const open = (await repo.worktrees()).some((w) => w.branch === branch);
+      if (prSha && prSha !== localSha && !open && (await repo.isAncestor(localSha, prSha))) {
+        await repo.run(['update-ref', `refs/heads/${branch}`, prSha, localSha]);
+        // The PR on GitHub has exactly this now: nothing is waiting to be sent.
+        const record = prs.get(branch);
+        if (record && record.headSha !== prSha) {
+          const next = { ...record, headSha: prSha };
+          delete next.sendError;
+          prs.set(branch, next);
+        }
+        log.log(`branch-space: brought ${branch} up to date with PR #${number} before fixing its review's findings`);
+      }
+    } else {
+      if (!pr.base) throw new Error(`GitHub didn't say which branch PR #${number} goes into`);
+      const before = new Set((await repo.branches()).map((b) => b.name));
+      branch = await branchForPr(pr);
+      made = !before.has(branch);
+    }
+    const outdated = !!(entry.headSha && pr.headSha && entry.headSha !== pr.headSha);
+    let job;
+    try {
+      const mainBranch = await repo.defaultBranch(await repo.branches());
+      job = await jobs.workOn({
+        branch,
+        mainBranch,
+        purpose: 'review-fix',
+        prompt: reviewFixPrompt({ pr, findings, branch, outdated }),
+        ...(await mapFor(branch)),
+      });
+    } catch (err) {
+      // Couldn't start: don't leave a half-made branch behind.
+      if (made) {
+        prs.forget(branch);
+        await repo.run(['branch', '-D', branch], { allowFail: true });
+      }
+      throw err;
+    }
+    broadcast({ type: 'graph' });
+    res.json({ branch, job, made, fromFork: !!prs.get(branch)?.fromFork });
+  }));
+
   // Does PR `number` clash with the branch it goes into? Works out from its code downloaded from GitHub (like the
   // review view): { number, status: 'clean' | 'conflict' | 'merged', files, unrelated, against, branchHere }.
   // `branchHere` is the branch here the PR is followed on, if any.
@@ -2960,6 +3044,7 @@ export async function openProject(repoArg, opts = {}) {
   consoleTabs.on('order', (order) => broadcast({ type: 'consoleOrder', order }));
   // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
   chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
+  chats.on('jobSlots', (slots) => broadcast({ type: 'jobSlots', slots }));
   chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
   chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
   // The files Claude makes: a run started, what Claude is doing now, how it ended; or they were removed for good.

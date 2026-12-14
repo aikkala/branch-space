@@ -73,7 +73,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
       )}
       {running > 0 && (
         <p className="muted small side-consoles-running">
-          {running === 1 ? 'A job runs' : `${running} jobs run`} on this branch, from a chat or the Console.{' '}
+          {running === 1 ? 'A command or job runs' : `${running} commands or jobs run`} on this branch, from a chat or the Console.{' '}
           {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>Show the Console</button>}
         </p>
       )}

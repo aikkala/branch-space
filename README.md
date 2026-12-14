@@ -348,8 +348,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   where it stopped, and is told what you talked about in the chat. Earlier questions and their answers stay readable
   in the chat (and the side panel). Work started with **New branch** can ask too. Conflict fixes never stop to ask.
 - **Remove branch…** (bottom of the side panel) deletes a branch you don't want, for example one made by mistake.
-  It asks first, and warns if the branch has changes that aren't in the default branch yet. Afterwards an **Undo**
-  button appears for a few seconds. The default branch, branches Claude is still working on, and branches open in
+  It asks first, and warns if the branch has changes that aren't in the default branch yet. Its chats and their
+  commands go with it; its jobs in the Console are listed with a tick box each, none ticked, and only the ones you tick
+  go too. Afterwards an **Undo** button appears for a few seconds (it brings back the branch and its chats, not removed
+  jobs). The default branch, branches Claude is still working on, and branches open in
   a folder of your own can't be removed.
 - **Roll a branch back**: click an older commit dot, then **Roll *branch* back to here…** (works for main too). It
   shows which later commits would be undone and which files change, then either takes those commits off the branch
@@ -369,25 +371,41 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   be built (a feature, a fix, a change), Claude offers to put it on the task list; say yes, or simply ask ("add a
   task for this"), and Claude writes it up as a short, self-contained task and puts it straight on the task list,
   starting from the branch the chat is about. The chat shows what was added.
-- **Run scripts from the chat**: say "run position_search.py" and Claude asks to run it: the chat shows the exact
-  command with **Run now**, **Add to queue**, **Always allow this one** and **Skip**, and nothing runs until you choose. Once
-  approved, the command runs as a **job**: its card in the chat shows the command, then its live output (not folded
+- **Run scripts from the chat**: there are two kinds of run, and the only difference is where they run and how long
+  they are kept. A **command** is for quick, simple things: say "run position_search.py" and Claude asks to run it: the
+  chat shows the exact command with **Run now**, **Always allow this one** and **Skip**, and nothing runs until you
+  choose. A **job** is for long or heavy runs (training, a benchmark): Claude suggests one when something looks heavy, or
+  when you ask for a job; once approved it goes to the Console (see below) as "Job 3" and waits its turn in the
+  project's queue (**Start now** on its card skips the queue). Anything can be either: ask for a command or a job and
+  Claude uses that. Once approved, a command runs straight away on its card in the chat, called "Command 2": the card
+  shows the command, then its live output (not folded
   away; colours and progress bars show as in a terminal, as each job runs in a terminal of its own behind the scenes),
   whether it is still running, finished OK or failed (with its exit code), and a **Stop** button. Pictures (PNG, JPG,
   SVG, GIF) it makes in the project show on its card, and web pages it makes open in the Console's window. Several jobs can
   run side by side, and the chat stays open meanwhile: you can keep talking, and with every message you send Claude is
   told each of the chat's jobs, how it stands and the end of its output (Claude isn't interrupted when a job finishes:
   ask it, for example "how did the tests go?"). Each job's whole output is saved with it, so Claude can read all of it
-  when asked, for example to compare two runs. **Add to queue** puts a heavy command in the project's queue instead
-  of running it at once: queued commands (from every chat and the Console, where **+ New job** and **Edit and run
-  again** offer it too) run one at a time, in the order you added them, each starting by itself when the one before it
-  has ended, whether that went well or not, so you can line up five long runs and walk away. While it waits, its card
-  says its place ("Waiting: 2nd in line") with **Start now** (skip the queue) and **Remove from queue**. Commands run
-  with **Run now** are not part of the queue and never hold it up. Ask Claude to "put these in the queue" or "run them
-  one after another" and it marks its commands for the queue, so **Add to queue** comes first on their cards; Claude
-  is told what waits in the queue with every message, so you can ask how far it is. Waiting commands keep waiting
-  across a restart of Branch Space. **Move to Console** on a card moves the job into the shared Console
-  (see below), where it can be run again, also on another branch. The output is tall, and you can drag its bottom
+  when asked, for example to compare two runs. Jobs go in the project's queue: queued jobs (from every chat and the
+  Console, where **+ New job** and **Edit and run again** offer **Add to queue** too) run one at a time, in the order
+  you added them, each starting by itself when the one before it has ended, whether that went well or not, so you can
+  line up five long runs and walk away. While one waits, the Console says its place ("Waiting: 2nd in line") with
+  **Start now** (skip the queue) and **Remove from queue**. Commands are not part of the queue and never hold it up.
+  Claude is told what waits in the queue with every message, so you can ask how far it is. Waiting jobs keep waiting
+  across a restart of Branch Space.
+  The queue can have several **slots** (Settings → Project → **Job slots**, 1 by default): lines that run side by
+  side. Within a slot jobs still run one at a time, in order, and a job never starts before the earlier ones in its
+  slot have ended, so put job B in the same slot as job A when B needs A's results, and an unrelated job in another
+  slot to run beside them. When you approve a job (or add one in the Console) you pick its slot: a free one is picked
+  for you, else the one with the fewest waiting, and Claude may suggest one ("this needs Job 1's output, so slot 1"),
+  but your pick wins. The computer's free memory, CPU and graphics card show beside the choice, since slots limit how
+  many jobs run at once, not how much they use. A waiting job can be moved to another slot (**Move to slot…**), and
+  when a slot frees up while jobs wait elsewhere, the Console offers to move the next one over; it never does so by
+  itself. **Run again** on a job puts it back in the slot it ran in. The Console shows how each slot stands, with
+  **Show the slots** for what runs and waits in each, and Claude is told the slots with every message (it names a
+  waiting job as "slot 2, 1st waiting"). Once a command has finished, **Keep as a job** on its card makes it a job in the
+  shared Console (see below), where it is kept and can be run again, also on another branch. When a branch is removed,
+  its commands go with its chats (undo brings them back); its jobs are listed with a tick box each, none ticked, and
+  only those you tick go. The output is tall, and you can drag its bottom
   edge to make it taller or shorter (double-click the edge for the usual height). **Stop** and the other buttons sit
   above the output, so they stay in one place however much it prints. When a running job waits for you to type
   something ("continue? y/n"), an answer box appears on its card with the question, ready to type in; at other times a
@@ -407,14 +425,15 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   next to **Chat with Claude**, opens and closes it, and the Console can be open with the chat closed or the other way
   round. Like the other windows it can be moved, resized, folded away and made to fill the page, and it remembers where
   you put it; until then it sits beside the chat when the chat is open, so it doesn't cover it. Clicking a job's line in
-  a chat, **Move to Console**, a job asking for a password and a web page a job made all bring the window up on the
+  a chat, **Keep as a job**, a job asking for a password and a web page a job made all bring the window up on the
   right tab. On a phone or a narrow screen it fills the screen, with **Back to chat** to go back. It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
   three ways:
-  - **Move to Console** on a job's card in a chat: the job (still running, or finished) moves into a tab with its
-    command, live output and how it ended, and the card becomes one line, "Moved to the Console, tab 3", that opens
-    that tab when clicked. Once the tab is closed the line says "(closed)", with **Open again**; once it is removed
-    for good it says "(removed)". Point at the command on that line to read all of it, or click it to unfold it.
-  - Ask Claude to "run it in the console": once you approve the command it goes straight to a tab of its own.
+  - **Keep as a job** on a finished command's card in a chat: it becomes a job with its command, output and how it
+    ended, and the card becomes one line, "Kept as Job 3 in the Console", that opens it when clicked. Once the job is
+    closed the line says "(closed)", with **Open again**; once it is removed for good it says "(removed)". Point at the
+    command on that line to read all of it, or click it to unfold it.
+  - Ask Claude for a job (or let it suggest one for something heavy): once you approve it, it goes straight to a job of
+    its own, waiting in the queue or started at once.
   - **+ New job**: type a command of your own and pick the branch it runs on (the chat's branch by default). It runs
     straight away, without the approval step.
 
@@ -495,8 +514,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     don't pick stay on the computer.
 - **Run a command once some work has finished**: say "when the render is done, turn the computer off", "when this
   branch's work is finished, push it" or "when everything is done, send me an email". Claude puts a card in the chat
-  with the exact command and what it waits for: Claude's work on the branch, the command run from the chat, or
-  everything in every open project (after a quiet minute). Press **Yes, run it then** once; Branch Space then runs
+  with the exact command and what it waits for: Claude's task on the branch, the command run from the chat, the job
+  asked for in the chat (however long it waits in the queue first), or everything in every open project (after a quiet
+  minute). Press **Yes, run it then** once; Branch Space then runs
   exactly that command by itself when the time comes, without Claude and with nobody needed at the computer. It
   can be cancelled until then, it keeps waiting if the app restarts, and if the work is stopped instead of finishing
   (or, when asked, didn't go well) it isn't run.
@@ -875,7 +895,8 @@ branch).
 
 `npm run phone-tour` looks at every screen the way a phone shows it, so phone layout problems can be found and checked
 without a phone. It starts a sealed-off test copy of Branch Space (its own temporary folder, a demo project, sample
-chats, tasks and jobs, a spare port, and stand-ins for Claude and GitHub that never do anything), checks that it really
+chats, tasks and jobs, a spare port, a stand-in for Claude that does nothing, and a stand-in for GitHub that knows one
+made-up open PR with a clash and a finished review by Claude, so the PR review window is checked too), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
 390×844 and 360×740 in a browser of its own (it also opens a second small project, "notes", in its own folder,
 for the peek at the next project), and stops and removes everything again. The pictures, `report.md` (what

@@ -11,13 +11,17 @@ const MAX_COMMAND = 2000;
 /** How long nothing may run anywhere before "everything is done" counts (work often starts again right away). */
 export const SETTLE_MS = 60_000;
 
-/** The words Claude may use for what to wait for, made into work, command or everything (null when it can't be told). */
+/**
+ * The words Claude may use for what to wait for, made into work (Claude's task on the branch), command (the latest
+ * command of the chat), job (the latest job asked for in the chat) or everything (null when it can't be told).
+ */
 export function waitKind(text) {
   const t = String(text ?? '').trim().toLowerCase();
   if (!t) return null;
   if (/\b(everything|all|every)\b/.test(t)) return 'everything';
+  if (/\bjobs?\b/.test(t)) return 'job';
   if (/\b(command|script|run|render)\b/.test(t)) return 'command';
-  if (/\b(work|build|branch|claude|job|task)\b/.test(t)) return 'work';
+  if (/\b(work|build|branch|claude|task)\b/.test(t)) return 'work';
   return null;
 }
 
@@ -25,7 +29,7 @@ const yes = (text) => /^(yes|y|true|on|1)\b/i.test(String(text ?? '').trim());
 
 /**
  * A ```when-done block Claude wrote, read into { command, wait, onlyIfOk }, or null when it has no usable command.
- * Each block has `wait: work | command | everything`, optionally `only if it worked: yes`, and `run: <the command>` (a
+ * Each block has `wait: work | command | job | everything`, optionally `only if it worked: yes`, and `run: <the command>` (a
  * block without a `run:` line uses its other lines as the command); `wait` is null when the block didn't say what to
  * wait for in a way the app understands.
  */
@@ -77,16 +81,18 @@ const PLATFORM = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' };
 export function laterHowTo({ working = false, building = false, platform = process.platform } = {}) {
   return [
     'You can also set up a command that Branch Space runs by itself later, once some running work has finished, for',
-    'example to turn the computer off when a long command is done, to push the branch when the work on it is finished,',
+    'example to turn the computer off when a long job is done, to push the branch when the work on it is finished,',
     'or to send an email when everything is done. Only do this when the person asks for it. Put it in this block in',
     'your reply, one command per block:',
-    '\n```when-done\nwait: <work, command or everything>\nonly if it worked: <yes or no>\nrun: <the command, on one line>\n```\n',
-    '`wait: work` waits until Claude\'s work on this branch has finished',
+    '\n```when-done\nwait: <work, command, job or everything>\nonly if it worked: <yes or no>\nrun: <the command, on one line>\n```\n',
+    '`wait: work` waits until Claude\'s task on this branch has finished',
     working ? '(Claude is working on it right now).' : '(only possible while Claude is working on this branch, which it is not right now).',
     '`wait: command` waits for the latest command run from this chat (put its run block before this one in the same',
     'reply if it hasn\'t been asked for yet).',
+    '`wait: job` waits for the latest job asked for in this chat, however long it waits in the queue first (put its job',
+    'block before this one in the same reply if it hasn\'t been asked for yet).',
     '`wait: everything` waits until nothing at all is running in Branch Space any more, in any open project (Claude\'s',
-    'work, commands, reviews), for a minute.',
+    'work, commands, jobs, reviews), for a minute.',
     'With `only if it worked: yes` it runs only if that work ended well (no effect for everything). If the work is',
     'stopped instead of finishing, the command is not run.',
     building ? 'You cannot run commands now, but you can set one up like this: it runs only after the work has finished.' : '',
@@ -120,13 +126,15 @@ export function laterCheck(m, { work = null, run = null, busy = 0, now = Date.no
     if (work === 'stopped' || work === 'interrupted') return { cancel: 'Claude\'s work was stopped before it finished' };
     return { cancel: 'Claude\'s work on this branch isn\'t there any more' };
   }
-  if (m.wait === 'command') {
-    if (!run) return { cancel: 'the command it waited for isn\'t in the chat any more' };
-    if (['asking', 'approved', 'running'].includes(run.status)) return { wait: true, idleSince: null };
+  if (m.wait === 'command' || m.wait === 'job') {
+    const what = m.wait === 'job' ? 'job' : 'command';
+    if (!run) return { cancel: `the ${what} it waited for isn't in the chat any more` };
+    if (['asking', 'approved', 'queued', 'running'].includes(run.status)) return { wait: true, idleSince: null };
     if (run.status === 'done') return { go: true };
-    if (run.status === 'failed') return ended(false, 'the command it waited for ended with a problem');
-    if (run.status === 'skipped') return { cancel: 'the command it waited for was not run' };
-    return { cancel: 'the command it waited for was stopped before it finished' };
+    if (run.status === 'failed') return ended(false, `the ${what} it waited for ended with a problem`);
+    if (run.status === 'skipped') return { cancel: `the ${what} it waited for was not run` };
+    if (run.status === 'stopped' && run.startedAt == null && run.queuedAt != null) return { cancel: `the ${what} it waited for was taken out of the queue before it ran` };
+    return { cancel: `the ${what} it waited for was stopped before it finished` };
   }
   if (m.wait === 'everything') {
     if (busy > 0) return { wait: true, idleSince: null };
@@ -139,7 +147,7 @@ export function laterCheck(m, { work = null, run = null, busy = 0, now = Date.no
 
 /** What Claude is told, in the conversation so far, about a command it set up to run later. */
 export function laterSaid(m) {
-  const when = { work: "Claude's work on this branch finished", command: 'the command finished', everything: 'everything was done' }[m.wait] ?? 'some work finished';
+  const when = { work: "Claude's task on this branch finished", command: 'the command finished', job: 'the job finished', everything: 'everything was done' }[m.wait] ?? 'some work finished';
   const how = {
     asking: 'the person has not approved it yet',
     waiting: 'the person approved it and it is waiting',

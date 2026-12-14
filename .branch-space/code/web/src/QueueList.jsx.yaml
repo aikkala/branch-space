@@ -1,6 +1,5 @@
-description: >
-  The list opened from the top bar's queue count: what runs from the queue now and what waits, in order, with buttons to move each waiting command up, down or first, start it now or remove it.
+description: "The list opened from the top bar's queue count: for each slot (with one slot, simply the queue) what runs now and what waits, in order, with buttons to move each waiting job up, down or first, move it to another slot, start it now or remove it, and the offer to move a waiting job to a free slot."
 symbols:
   QueueList:
-    description: "The queue's list under the top bar's queue count, where waiting commands can be reordered, started now or removed."
-    fingerprint: 037e549d
+    description: "The queue's list under the top bar's queue count, slot by slot, where waiting jobs can be reordered, moved to another slot, started now or removed."
+    fingerprint: 1741dd8b

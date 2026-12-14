@@ -21,10 +21,11 @@ import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
-import { autoReplyWhy, autoReplyWords, chatRunsWhere } from './chatRun.js';
+import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './chatRun.js';
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
+import { TASKS_HINT } from './chatIntro.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -120,7 +121,7 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
+export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -271,15 +272,16 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
 
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
-  // (An approved command runs as a job, shown in its card here.)
+  // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
+  const numbers = commandNumbers(messages);
   const runAction = onRun ? (action, body) => onRun(current, action, body) : null;
   // A tab of the Console, in its own window (a job's line in the chat was clicked, or it was just moved there).
   const showTab = (id) => onShowConsole?.(id ?? null);
   // Whether the tab a card's job went to is open, closed or removed (its line in the chat says so).
   const stateOfTab = (m) => (m.movedTo ? tabState({ id: m.movedTo, n: m.tabN }, consoleTabs, { last: consoleLast, gone: consoleGone }) : 'open');
-  // "Move to Console" on a job's card: it gets a tab of its own there, which then shows.
-  const moveToConsole = async (id) => {
-    const res = await api('/api/console/move', { branch: current, id });
+  // "Keep as a job" on a finished command's card: it becomes a job in the Console, which then shows.
+  const keepAsJob = async (id) => {
+    const res = await api('/api/console/keep', { branch: current, id });
     showTab(res.tab?.id);
   };
   // A web page a job made: it opens in the Console window.
@@ -359,7 +361,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : TASKS_HINT;
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
@@ -590,11 +592,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
-                            onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} slots={jobSlots} resources={resources} tabs={consoleTabs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
+                            onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
-                              onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+                              onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'job-action' ? (
                 <JobActionMessage key={m.id ?? i} m={m} branch={current} onRun={runAction} />
               ) : m.role === 'files' ? (

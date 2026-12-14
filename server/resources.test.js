@@ -84,7 +84,7 @@ test('the line Claude in the chat is told says how much is free, in plain words'
 });
 
 test("Claude's instructions tell it to look at the line before a heavy command", () => {
-  assert.match(runHowTo(), /This computer right now.*before proposing a heavy command.*suggest the queue or waiting/s);
+  assert.match(runHowTo(), /This computer right now.*before proposing anything heavy.*suggest a job, which waits its turn in the\s+queue, or waiting/s);
 });
 
 test("the Console's strip: memory used, CPU and the graphics card, and a warning when memory is low", () => {

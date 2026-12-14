@@ -1,24 +1,27 @@
-description: >
-  The words and choices of the window that asks before a branch is removed (RemoveBranch.jsx), kept apart so they can be tested. They say "command" and "run", never "job" or "commit".
+description: "The words and choices of the window that asks before a branch is removed (RemoveBranch.jsx), kept apart so they can be tested. They say \"command\" for what ran on a chat's card, \"job\" for what is kept in the Console, and \"run\" for each time it ran; never \"commit\"."
 symbols:
   branchTabTitle:
-    description: A Console tab as the window lists it, its number and its name or latest command.
-    fingerprint: "89480855"
-  tabsBoxLabel:
-    description: The box that also removes the branch's Console tabs, with how many.
-    fingerprint: 1dad945e
+    description: "One of the branch's jobs as the window lists it, \"Job 3\" and its name or latest command."
+    fingerprint: "41998165"
   busyTabsWords:
-    description: Says which tabs still run a command and so stay, and that stopping them in the Console first lets them go too.
-    fingerprint: 8bfde404
+    description: "Says which jobs still run and so stay, and that stopping them in the Console first lets them go too."
+    fingerprint: dbe4680d
   undoWarning:
-    description: The warning, once tabs or files are ticked, that undoing the removal brings back the branch and its chats but not those.
-    fingerprint: c8ea632f
+    description: "The warning, once jobs or files are ticked, that undoing the removal brings back the branch and its chats but not those."
+    fingerprint: 3ec34900
   removeBranchLabel:
-    description: What the remove button says, with how many tabs and files go too.
-    fingerprint: 0779ea2a
+    description: "What the remove button says, with how many jobs and files go too."
+    fingerprint: bf968f1d
   nextPicked:
-    description: Which files stay ticked when the list is looked up again after the tab box changes - those ticked before, and new ones as they start.
+    description: "Which files stay ticked when the list is looked up again after the ticked jobs change - those ticked before, and new ones as they start."
     fingerprint: e58de929
   removedNote:
-    description: The message after the branch went - what went with it, files moved to the bin, tabs that stayed - and a warning naming files that couldn't be deleted.
-    fingerprint: "94389845"
+    description: "The message after the branch went - how many jobs went with it, files moved to the bin, jobs that stayed because they still ran - and a warning naming files that couldn't be deleted."
+    fingerprint: "2d1d3ce5"
+
+  jobsHeading:
+    description: "The heading over the branch's jobs in the Console, with how many."
+    fingerprint: d6b7f524
+  jobLineNote:
+    description: "What a job's line adds after its title: that it still runs (and stays) or waits in the queue."
+    fingerprint: 0943cd61

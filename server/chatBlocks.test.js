@@ -18,7 +18,8 @@ async function parts(reply) {
     taskModels: () => null,
     taskEditMessage: (branch, e) => ({ role: 'task-edit', ...e }),
     taskMessage: async (branch, t) => ({ role: 'task', ...t }),
-    runMessage: (branch, command, turn, { name, inConsole, type }) => ({ role: 'run', command, name, inConsole, type }),
+    runMessage: (branch, command, turn, { name, job, type }) => ({ role: 'run', command, name, ...(job ? { job } : {}), type }),
+    jobActionMessage: (branch, a) => ({ role: 'job-action', action: a.action, want: a.want }),
     laterMessage: async (branch, later) => ({ role: 'later', ...later }),
     projectIssueMessage: (branch, it) => ({ role: 'project-issue', ...it }),
   };
@@ -135,7 +136,8 @@ test('backticks in the middle of a line never open or close a block', () => {
 
 test('a block closes only with at least as many backticks as opened it, and may be indented', () => {
   const { runs, text } = takeRuns(`Try:\n  ${F}run console="tests"\n  npm test\n  ${F}\nok`);
-  assert.deepEqual(runs, [{ command: 'npm test', name: 'tests', inConsole: true, type: null, queue: false }]);
+  // (A command always runs on its card: an older "console" word only names it.)
+  assert.deepEqual(runs, [{ command: 'npm test', name: 'tests', type: null }]);
   assert.equal(text, 'Try:\n\nok');
   const long = takeTasks(`\`\`\`\`\`task\nTitle: T\nbody\n\`\`\`\`\nmore body\n\`\`\`\`\`\nafter`);
   assert.equal(long.tasks[0].prompt, 'body\n````\nmore body');
@@ -206,7 +208,7 @@ test('several blocks of different kinds in one reply are all found, in order, as
   const all = await parts(reply);
   assert.deepEqual(all.commands, ['npm test']);
   assert.deepEqual(all.added.map((m) => m.role), ['task-edit', 'task', 'run', 'later', 'issue', 'project-issue']);
-  assert.deepEqual(all.added.find((m) => m.role === 'run'), { role: 'run', command: 'npm test', name: 'tests', inConsole: true, type: null });
+  assert.deepEqual(all.added.find((m) => m.role === 'run'), { role: 'run', command: 'npm test', name: 'tests', type: null });
   assert.deepEqual(all.added.find((m) => m.role === 'later'), { role: 'later', command: 'notify-send done', wait: 'command', onlyIfOk: false });
   assert.deepEqual(all.added.find((m) => m.role === 'task-edit'), { role: 'task-edit', id: '2', title: 'Renamed', prompt: '' });
   assert.equal(all.added.find((m) => m.role === 'project-issue').project, 'other');
@@ -232,4 +234,33 @@ test('the reply is split into lines and blocks with their names and details', ()
   const { text, found } = takeBlocks(`a\n${F}x\n1\n${F}\n${F}y\n2\n${F}`, { x: (b) => b.body });
   assert.deepEqual(found, [{ name: 'x', value: '1' }]);
   assert.equal(text, `a\n\n${F}y\n2\n${F}`);
+});
+
+test('a job block with a command is a job to run; one whose first line says stop, close, remove or unqueue asks about one', async () => {
+  const reply = [
+    'This is heavy, so as a job:',
+    `${F}job name="train-1" type="container"`,
+    'python train.py --epochs 50',
+    F,
+    'And the old one can stop:',
+    `${F}job stop`,
+    'Job 3',
+    F,
+    'A quick check:',
+    `${F}run`,
+    'npm test',
+    F,
+  ].join('\n');
+  const all = await parts(reply);
+  assert.deepEqual(all.commands, ['python train.py --epochs 50', 'npm test']);
+  assert.deepEqual(all.added.filter((m) => m.role === 'run'), [
+    { role: 'run', command: 'python train.py --epochs 50', name: 'train-1', job: true, type: 'container' },
+    { role: 'run', command: 'npm test', name: null, type: null },
+  ]);
+  assert.deepEqual(all.added.filter((m) => m.role === 'job-action'), [{ role: 'job-action', action: 'stop', want: 'Job 3' }]);
+  assert.equal(all.replyText, 'This is heavy, so as a job:\n\nAnd the old one can stop:\n\nA quick check:');
+  // takeRuns finds the job's command and leaves the request to stop one alone.
+  const { runs, text } = takeRuns(reply);
+  assert.deepEqual(runs.map((r) => [r.command, !!r.job]), [['python train.py --epochs 50', true], ['npm test', false]]);
+  assert.match(text, /```job stop\nJob 3\n```/);
 });

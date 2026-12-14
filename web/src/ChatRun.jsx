@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { codeWarning, folderWarning, jobCard, laterCard, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { codeWarning, folderWarning, jobCard, laterCard, numbered, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { queueEmpty } from './runQueue.js';
+import { queueEmpty, slotLines, startSlot } from './runQueue.js';
+import { MoveSlot, SlotPicker } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { unsavedOf } from './unsavedChanges.js';
@@ -13,32 +14,35 @@ import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 
 /**
- * A command Claude asked to run, as a card in the chat. Nothing runs until the person presses "Run now" (or "Add to queue") or "Always
- * allow this one" (that exact command then runs without asking next time); "Skip" doesn't run it. When the project
- * folder is on another branch than the chat, the card warns about it and offers "Run anyway" or "Cancel" instead
- * (an always allowed command then asks too), and, when it runs in the project folder, "Switch the folder to <branch>
- * and run" (the folder stays switched; when that isn't safe the card says why and the other choices stay). Once approved it runs as a job (see server/chatJobs.js): the card then
- * shows its live output right here, not folded, with how it stands (running, finished OK, failed with its exit code),
- * an answer box when it seems to wait for one (a password too, never shown; see JobInput) and a Stop button above the
- * output. Stop works
- * like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends it at once.
- * The output can also be opened in a bigger window, and "Move to Console" (`onMove(id)`) moves the job into a tab of
- * the shared Console: the card then becomes one line saying which tab, which opens it (`onShowTab(tabId)`), or that the
- * tab was closed or removed since (`tabState`, see tabState in consoleTabs.js). A command
- * Claude ran straight in the Console shows the same line. (A command from before jobs shows the output it kept.)
- * Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits for them.
- * A command Claude asked to run on another branch's code (`m.runOn`) says so on its card, before and after it runs, and a branch picker beside Edit (`branches`) changes the branch before it runs;
- * its warnings and choices about the project folder are then about that branch.
- * The person runs it now ("Run now") or puts it in the project's queue ("Add to queue", see server/runQueue.js), where it
- * waits until the queued commands before it have ended; when Claude marked it for the queue, that choice comes first (unless the queue is empty: then "Run now" stands out, as usual).
- * While it waits, the card says its place in the line, with "Start now" (skip the queue), "Remove from queue" and
- * "Move to Console" (it keeps its place in the line and waits in a Console tab instead). The "In the Console" tick box
- * beside the approve buttons (ticked already when Claude marked the command for the Console) sends the job straight to
- * a Console tab of its own instead of this card, whether it runs now or goes in the queue.
+ * A command Claude asked to run, as a card in the chat. There are two kinds (see server/chatRuns.js):
+ * - a command (a ```run block), for quick things: nothing runs until the person presses "Run now" or "Always allow this
+ *   one" (that exact command then runs without asking next time); "Skip" doesn't run it. Once approved it runs straight
+ *   away as a job of its own behind the scenes (see server/chatJobs.js), and stays on this card: its live output right
+ *   here, not folded, with how it stands (running, finished OK, failed with its exit code), an answer box when it seems
+ *   to wait for one (a password too, never shown; see JobInput) and a Stop button above the output. The card is called
+ *   "Command 2" (`n`, as Claude is told it). Once it has finished, "Keep as a job" (`onKeep(id)`) makes it a job in the
+ *   Console, where it is kept and can be run again: the card then becomes one line naming that job, which opens it
+ *   (`onShowTab(tabId)`), or says it was closed or removed since (`tabState`, see tabState in consoleTabs.js);
+ * - a job (a ```job block, `m.job`), for heavy or long runs: once approved it goes to the Console as a job of its own
+ *   and into the project's queue ("Add to queue", see server/runQueue.js), where it waits until the queued jobs before
+ *   it have ended, or starts at once ("Start now"); the card is then that same one line.
+ * Stop works like Ctrl+C in a terminal: the command may take its time to finish up, and a Force stop button then ends
+ * it at once. The output can also be opened in a bigger window. (A command from before jobs shows the output it kept; one
+ * queued on its card before commands and jobs were told apart says its place in the line, with "Start now" and "Remove
+ * from queue".) When the project folder is on another branch than the chat, the card warns about it and offers "Run
+ * anyway" or "Cancel" instead (an always allowed command then asks too), and, when it runs in the project folder,
+ * "Switch the folder to <branch> and run" (the folder stays switched; when that isn't safe the card says why and the
+ * other choices stay). Before it runs, "Edit" lets the person change the command (see CommandText); it then still waits
+ * for them. A command Claude asked to run on another branch's code (`m.runOn`) says so on its card, before and after it
+ * runs, and a branch picker beside Edit (`branches`) changes the branch before it runs; its warnings and choices about
+ * the project folder are then about that branch.
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
+ * `slots`: how many slots the project's queue has: with several, a job's card has the person pick the slot it goes into
+ * (starting on the one Claude suggested, else a free one; see Slots.jsx), beside the computer's free memory, CPU and
+ * graphics card (`resources`). `tabs`: the Console's tabs, for the names given there.
  */
-export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onMove, tabState = 'open', onShowTab, onPage }) {
+export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null, tabs = [] }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Switch the folder" was refused for the project folder's unsaved edits: their details (see UnsavedChanges.jsx),
@@ -48,9 +52,9 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
   const [folded, setFolded] = useState(true);
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
-  // "In the Console": approving sends the job straight to a Console tab (ticked already when Claude marked it so).
-  const [inConsole, setInConsole] = useState(!!m.toConsole);
   const [now, setNow] = useState(Date.now());
+  // The slot picked for a job (null: not picked yet, so the suggested or default one, worked out as the slots change).
+  const [picked, setPicked] = useState(null);
   const running = m.status === 'running';
   useEffect(() => {
     if (!running) return undefined;
@@ -59,9 +63,16 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
   }, [running]);
 
   const isJob = !!m.jobId;
+  // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
+  const asJob = !!m.job;
   const queued = m.status === 'queued';
-  // (With nothing running or waiting in the queue, "Run now" and "Add to queue" do the same, so Claude's queue suggestion changes nothing.)
-  const emptyQueue = queueEmpty(jobs);
+  // The slot it goes into: the person's pick, else Claude's suggestion when the project has that slot, else the default.
+  const several = slots > 1;
+  const slot = picked ?? startSlot(jobs, slots, m.slotAsked);
+  // (With nothing running or waiting in the queue, or in the slot picked, "Start now" and "Add to queue" do the same:
+  // then "Start now" comes first.)
+  const pickedLine = several ? slotLines(jobs, slots).find((l) => l.slot === slot) : null;
+  const emptyQueue = several ? !pickedLine?.running.length && !pickedLine?.waiting.length : queueEmpty(jobs);
   const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
@@ -81,7 +92,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
   // From the "unsaved changes" window: keep or throw away the edits, then switch the folder and run (errors stay in it).
   const switchResolving = async (how, stamp) => {
     try {
-      await onRun?.('switch', { id: m.id, inConsole, unsaved: { how, stamp } });
+      await onRun?.('switch', { id: m.id, unsaved: { how, stamp } });
     } catch (err) {
       const info = unsavedOf(err);
       if (info) setUnsaved(info);
@@ -126,7 +137,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
 
   return (
     <div className={`msg run ${card.tone}`} data-msg={m.id}>
-      <span className="msg-run-label">{card.label}</span>
+      <span className="msg-run-label">{numbered(card.label, n)}</span>
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
@@ -161,31 +172,47 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
           {card.state}
         </span>
       )}
-      {asking && !editing && m.queue && (
-        <span className="muted small">Claude suggests adding it to the queue, so it runs by itself after the queued commands before it, one at a time.</span>
+      {asking && !editing && asJob && (
+        <span className="muted small">
+          {several
+            ? 'A job, for a heavy or long run: once you approve it, it goes to the Console, where it is kept and can be run again, and waits its turn in the slot you pick: jobs in the same slot run one after another, different slots side by side. “Start now” skips the queue.'
+            : 'A job, for a heavy or long run: once you approve it, it goes to the Console, where it is kept and can be run again, and waits its turn in the queue, so heavy runs go one at a time. “Start now” skips the queue.'}
+        </span>
+      )}
+      {asking && !editing && asJob && (
+        <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={slot} onChange={setPicked} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} />
       )}
       {asking && !editing && (
         <div className="msg-task-buttons">
-          {/* (Whichever Claude suggested comes first and stands out; the person can always pick the other.) */}
           {switching && (
-            <button className="msg-build primary" onClick={() => act('switch', { inConsole })} disabled={!!busy} title={switching.title}>
+            <button className="msg-build primary" onClick={() => act('switch')} disabled={!!busy} title={switching.title}>
               {busy === 'switch' ? 'Switching…' : switching.label}
             </button>
           )}
-          {[
-            <button key="now" className={`msg-build${(m.queue && !emptyQueue) || switching ? '' : ' primary'}`} onClick={() => act('approve', { inConsole })} disabled={!!busy}
+          {asJob ? (
+            // (The queue comes first and stands out, unless nothing waits or runs in it: then both start it at once.)
+            [
+              <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, ...(several ? { slot } : {}) })} disabled={!!busy}
+                      title={several
+                        ? `Send it to the Console as a job and put it in slot ${slot} of the project's queue: it starts by itself once the jobs before it in that slot have ended`
+                        : "Send it to the Console as a job and put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time"}>
+                {busy === 'approve-queue' ? 'Adding…' : `${several ? `Add to slot ${slot}` : 'Add to queue'}${mismatched ? ' anyway' : ''}`}
+              </button>,
+              <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}
+                      title="Send it to the Console as a job and start it right away, beside whatever runs now">
+                {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
+              </button>,
+            ][emptyQueue ? 'reverse' : 'slice']()
+          ) : (
+            <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
                     title={mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}>
               {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
-            </button>,
-            <button key="queue" className={`msg-build${m.queue && !emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, inConsole })} disabled={!!busy}
-                    title="Put it in the project's queue: it starts by itself once the queued commands before it have ended, one at a time, so heavy commands don't run side by side">
-              {busy === 'approve-queue' ? 'Adding…' : mismatched ? 'Add to queue anyway' : 'Add to queue'}
-            </button>,
-          ][m.queue && !emptyQueue ? 'reverse' : 'slice']()}
+            </button>
+          )}
           {m.canAlways && !mismatched && (
-            <button className="msg-build" onClick={() => act('approve', { always: true, queue: !!m.queue, inConsole })} disabled={!!busy}
-                    title={m.queue
-                      ? 'Add it to the queue, and next time Claude asks for exactly this command, do the same without asking'
+            <button className="msg-build" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true, ...(several ? { slot } : {}) } : {}) })} disabled={!!busy}
+                    title={asJob
+                      ? 'Add it to the queue as a job, and next time Claude asks for exactly this job, do the same without asking'
                       : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
               Always allow this one
             </button>
@@ -199,11 +226,6 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
             </select>
           )}
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy} title="Don't run it">{mismatched ? 'Cancel' : 'Skip'}</button>
-          <label className="msg-run-in-console small"
-                 title="Run it (or queue it) in a tab of its own in the Console beside the chat, instead of on this card">
-            <input type="checkbox" checked={inConsole} onChange={(e) => setInConsole(e.target.checked)} disabled={!!busy} />
-            In the Console
-          </label>
         </div>
       )}
       {asking && !editing && switching && <span className="muted small">{switching.hint}</span>}
@@ -215,8 +237,7 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
       {queued && (
         <div className="msg-task-buttons">
           <QueueButtons inline busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />
-          {/* (It keeps its place in the queue, and waits in its Console tab instead.) */}
-          {onMove && isJob && <MoveButton onMove={() => onMove(m.id)} queued />}
+          {job && <MoveSlot job={job} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
         </div>
       )}
       {isJob && !queued && (
@@ -225,7 +246,8 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
           <div className="msg-run-output-head">
             <span className="msg-run-output-buttons">
               {stopButtons('msg-build')}
-              {onMove && <MoveButton onMove={() => onMove(m.id)} />}
+              {/* (Once it has finished: it becomes a job in the Console, kept and run again from there.) */}
+              {onKeep && ['done', 'failed', 'stopped'].includes(m.status) && <KeepButton onKeep={() => onKeep(m.id)} />}
             </span>
             <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
           </div>
@@ -280,12 +302,12 @@ export function RunMessage({ m, job = null, jobs = [], branch, defaultBranch, br
  * once ("Yes, run it then"); Branch Space then waits and runs exactly that command at the time, with no Claude and
  * nobody needed at the computer. Until then it can be cancelled; once it runs its output shows in the card, with
  * Stop (and then Force stop). It runs as a job (see server/chatJobs.js): its card shows the live output and takes typed
- * answers as a command's card does, and it can be moved to the Console (`onMove`, `onShowTab` as for RunMessage).
+ * answers as a command's card does, and once finished it can be kept as a job (`onKeep`, `onShowTab` as for RunMessage).
  * Before it is approved, "Edit" lets the person change the command (see CommandText). `job`: its job as the page has
  * it. `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
  * 'later-force').
  */
-export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMove, tabState = 'open', onShowTab, onPage }) {
+export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKeep, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -319,6 +341,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
     <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
             title="End the command right away, without letting it finish up">Force stop</button>
   ));
+  const keepable = !!onKeep && ['done', 'failed', 'stopped'].includes(m.status);
   return (
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
@@ -359,11 +382,11 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       )}
       {m.jobId && (
         <div className="job-card">
-          {(laterStop || onMove) && (
+          {(laterStop || keepable) && (
             <div className="msg-run-output-head">
               <span className="msg-run-output-buttons">
                 {laterStop}
-                {onMove && <MoveButton onMove={() => onMove(m.id)} />}
+                {keepable && <KeepButton onKeep={() => onKeep(m.id)} />}
               </span>
             </div>
           )}
@@ -501,30 +524,27 @@ function typeWhen(m) {
 }
 
 /**
- * "Move to Console": the job gets a tab of its own in the shared Console, where it can be run again (on another branch
- * too) and kept; the card becomes one line saying which tab. One waiting in the queue (`queued`) keeps its place in
- * the line and waits in its tab instead.
+ * "Keep as a job" on a finished command's card: it becomes a job in the Console (a tab of its own, holding this run),
+ * where it is kept and can be run again, also on another branch; the card becomes one line naming that job.
  */
-function MoveButton({ onMove, queued = false }) {
+function KeepButton({ onKeep }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   return (
     <>
       <button className="msg-build" disabled={busy}
-              title={queued
-                ? 'Put this command in a tab of the Console beside the chat. It keeps its place in the queue and runs there when its turn comes.'
-                : 'Put this job in a tab of the Console beside the chat, where you can run it again (also on another branch) and keep it'}
+              title="Make this a job in the Console beside the chat, where it is kept and you can run it again (also on another branch)"
               onClick={async () => {
                 setBusy(true);
                 setError(null);
                 try {
-                  await onMove();
+                  await onKeep();
                 } catch (err) {
                   setError(err.message);
                   setBusy(false);
                 }
               }}>
-        {busy ? 'Moving…' : 'Move to Console'}
+        {busy ? 'Keeping…' : 'Keep as a job'}
       </button>
       {error && <span className="error small">{error}</span>}
     </>
@@ -538,7 +558,7 @@ function MoveButton({ onMove, queued = false }) {
 function MovedLine({ m, state, onShowTab }) {
   return (
     <div className="msg run moved" data-msg={m.id}>
-      <TabLink words={movedWords(m, state)} state={state} tabId={m.movedTo} onShowTab={onShowTab} title="Show this job's tab in the Console" />
+      <TabLink words={movedWords(m, state)} state={state} tabId={m.movedTo} onShowTab={onShowTab} title="Show this job in the Console" />
       <FoldedCommand command={m.command} />
     </div>
   );

@@ -151,12 +151,12 @@ test('Claude is told each of the chat\'s jobs: command, how it stands, the end o
     { command: 'python train.py --token=abc123secret', name: 'training', status: 'running', startedAt: now - 30_000, text: 'epoch 1\nepoch 2\n', file: '/data/chat-jobs/text/b.txt' },
     { command: 'make build', status: 'failed', exitCode: 2, startedAt: now - 20_000, endedAt: now - 5000, text: 'error: no rule\n', file: '/data/chat-jobs/text/c.txt', fresh: true, suggested: 'make', auto: false },
   ], now);
-  assert.match(note, /Job 1: `npm test`, started \d\d:\d\d: finished OK \(exit code 0\) after 1 min\./);
+  assert.match(note, /Command 1: `npm test`, started \d\d:\d\d: finished OK \(exit code 0\) after 1 min\./);
   assert.match(note, new RegExp(`The last ${SEEN_LINES} lines of its output:\\n\`\`\`\\nline 26\\n`), 'one Claude heard of already: only its very end');
   assert.match(note, /Its full output \(40 lines\) is in \/data\/chat-jobs\/text\/a\.txt/);
-  assert.match(note, /Job 2 \(named "training"\): `python train\.py --token=\[hidden\]`, started \d\d:\d\d: STILL RUNNING \(for 30 s\)/, 'secrets in the command are blanked');
+  assert.match(note, /Command 2 \(named "training"\): `python train\.py --token=\[hidden\]`, started \d\d:\d\d: STILL RUNNING \(for 30 s\)/, 'secrets in the command are blanked');
   assert.match(note, /Its output so far:\n```\nepoch 1\nepoch 2\n```/);
-  assert.match(note, /Job 3: `make build` \(the person changed it from your `make`\), started \d\d:\d\d: FAILED with exit code 2 after 15 s\. \(This is new to you\.\)/);
+  assert.match(note, /Command 3: `make build` \(the person changed it from your `make`\), started \d\d:\d\d: FAILED with exit code 2 after 15 s\. \(This is new to you\.\)/);
   assert.match(note, /you are not told when one changes, only with\s+the person's next message/);
   assert.match(note, /read it with the Read tool/);
   assert.equal(jobsNote([]), '');
@@ -166,9 +166,9 @@ test('Claude is told each of the chat\'s jobs: command, how it stands, the end o
   // Many jobs: the latest in full, older ones a line each.
   const lots = Array.from({ length: 15 }, (_, i) => ({ command: `echo ${i + 1}`, status: 'done', exitCode: 0, startedAt: now, endedAt: now, text: `${i + 1}\n` }));
   const short = jobsNote(lots, now);
-  assert.match(short, /Earlier jobs: `echo 1` \(\d\d:\d\d\): finished OK/);
-  assert.match(short, /Job 4: `echo 4`/);
-  assert.doesNotMatch(short, /Job 3:/);
+  assert.match(short, /Earlier commands: `echo 1` \(\d\d:\d\d\): finished OK/);
+  assert.match(short, /Command 4: `echo 4`/);
+  assert.doesNotMatch(short, /Command 3:/);
 });
 
 test('a job runs in a terminal of its own: colours and progress bars come through, its whole output is saved, and so is how it ended', { skip: !posix || noPty ? 'needs a pseudo-terminal' : false, timeout: 20000 }, async () => {

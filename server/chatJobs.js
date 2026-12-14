@@ -6,7 +6,7 @@ import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
 import { JobFiles, overlaps } from './jobFiles.js';
-import { ordinal } from './runQueue.js';
+import { cleanSlotCount, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 import { usedNote } from './runDeps.js';
 
@@ -83,14 +83,15 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
 // approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
-// (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there. A job waiting
+// (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there (or to the slot it
+// was last moved to); `slot`: the slot of the queue it waits or ran in (1 when missing). A job waiting
 // there has status 'queued' and hasn't started: no folder, version or start time yet.)
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
 // ownImports.js; its card and Claude are told.)
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
@@ -189,7 +190,7 @@ const clock = (t) => {
 
 /** How a job stands, in words for Claude. */
 export function jobState(j, now = Date.now()) {
-  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${ordinal(j.place)} in line)` : ''}, not started yet`;
+  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${spotWords({ slot: j.slot ?? 1, place: j.place }, j.slots ?? 1)})` : ''}, not started yet`;
   if (j.queuedAt && !j.startedAt && j.status === 'stopped') return `was taken out of the queue before it started${j.note ? ` (${j.note})` : ''}`;
   const time = took((j.endedAt ?? now) - (j.startedAt ?? now));
   if (j.status === 'running') {
@@ -240,14 +241,14 @@ export function jobsNote(jobs = [], now = Date.now()) {
   const older = jobs.slice(0, -NOTE_JOBS);
   const latest = jobs.slice(-NOTE_JOBS);
   const each = latest.map((j, i) => {
-    const n = older.length + i + 1;
+    const n = j.n ?? older.length + i + 1;
     const limits = j.status === 'running' ? { lines: RUNNING_LINES, chars: RUNNING_CHARS } : j.fresh ? { lines: FRESH_LINES, chars: FRESH_CHARS } : { lines: SEEN_LINES, chars: SEEN_CHARS };
     const so = outputSoFar(j.text, limits);
     const name = j.name ? ` (named "${j.name}")` : '';
     const version = versionNote(j, j.head);
-    if (j.status === 'queued') return `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, added to the queue ${clock(j.queuedAt ?? now)}: ${jobState(j, now)}.`;
+    if (j.status === 'queued') return `Command ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}, added to the queue ${clock(j.queuedAt ?? now)}: ${jobState(j, now)}.`;
     const queued = j.queue ? ', from the queue' : '';
-    const head = `Job ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}${queued}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    const head = `Command ${n}${name}: \`${blankSecrets(j.command)}\`${jobAside(j)}${version ? ` (${version})` : ''}, started ${clock(j.startedAt ?? now)}${queued}: ${jobState(j, now)}.${j.fresh ? ' (This is new to you.)' : ''}`;
     const file = j.file ? ` Its full output (${so.total} ${so.total === 1 ? 'line' : 'lines'}) is in ${j.file}.` : '';
     if (!so.text) return `${head}${file} ${j.status === 'running' ? 'It has printed nothing yet.' : 'It printed nothing.'}`;
     const which = so.cut ? `The last ${so.shown} ${so.shown === 1 ? 'line' : 'lines'} of its output${j.status === 'running' ? ' so far' : ''}:` : `Its output${j.status === 'running' ? ' so far' : ''}:`;
@@ -255,15 +256,15 @@ export function jobsNote(jobs = [], now = Date.now()) {
   });
   const earlier = older.slice(-NOTE_OLDER).map((j) => `\`${blankSecrets(j.command)}\` (${clock(j.startedAt ?? j.queuedAt ?? now)}): ${jobState(j, now)}${j.file ? `; full output in ${j.file}` : ''}`);
   return [
-    '(The jobs of this chat: each command the person approved runs as a job, shown as a card in the chat with its live',
+    '(The commands of this chat: each command the person approved runs on its own card in the chat, with its live',
     'output. This is how each stands at the moment of this message, oldest first; you are not told when one changes, only with',
     'the person\'s next message (or, when one the person approved finishes within a minute, in a reply you are asked for by',
     'itself). A running one may still print more, so judge from its output so far whether it looks healthy',
-    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running job from its card;',
+    '(errors, warnings, numbers going wrong, no progress) when asked. The person can type to a running command from its card;',
     'nothing they type is ever shown to you or kept in its output (not even the terminal\'s echo of it), so an answer they gave',
-    'shows only in what the job did next. Each job\'s whole output is saved in the file named: read it with the',
-    'Read tool when you need more than the end shown here, for example to compare two jobs. Do not ask to run a job again',
-    `while it still runs.\n\n${older.length ? `Earlier jobs: ${earlier.join('; ')}${older.length > NOTE_OLDER ? '; and older ones' : ''}.\n\n` : ''}${each.join('\n\n')})\n`,
+    'shows only in what the command did next. Each command\'s whole output is saved in the file named: read it with the',
+    'Read tool when you need more than the end shown here, for example to compare two runs. Do not ask to run a command again',
+    `while it still runs.\n\n${older.length ? `Earlier commands: ${earlier.join('; ')}${older.length > NOTE_OLDER ? '; and older ones' : ''}.\n\n` : ''}${each.join('\n\n')})\n`,
   ].join(' ');
 }
 
@@ -490,13 +491,13 @@ export class ChatJobs extends EventEmitter {
   }
 
   /**
-   * Put `command` in the project's queue (see runQueue.js): a job that waits, with status 'queued', until its turn
-   * comes (see Chats.kickQueue), when `begin` starts it. Takes what `start` takes, except where and on what it runs:
+   * Put `command` in the project's queue (see runQueue.js), in slot `slot` (1 by default): a job that waits, with status
+   * 'queued', until its turn comes (see Chats.kickQueue), when `begin` starts it. Takes what `start` takes, except where and on what it runs:
    * that is only known when it starts. Returns its view.
    */
   enqueue(opts) {
     const j = this.make(opts);
-    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now() });
+    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now(), slot: cleanSlotCount(opts?.slot) ?? 1 });
     this.items.set(j.id, j);
     this.save();
     this.emit('job', this.view(j));
@@ -542,6 +543,17 @@ export class ChatJobs extends EventEmitter {
     const j = this.items.get(id);
     if (!j || j.status !== 'queued') return;
     j.queuedAt = at;
+    this.save();
+    this.emit('job', this.view(j));
+  }
+
+  /**
+   * Move queued job `id` to slot `slot`, with the time `at` in that slot's line (the end of it, see Chats.moveToSlot).
+   */
+  setSlot(id, slot, at) {
+    const j = this.items.get(id);
+    if (!j || j.status !== 'queued') return;
+    Object.assign(j, { slot, queuedAt: at });
     this.save();
     this.emit('job', this.view(j));
   }

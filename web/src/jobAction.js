@@ -1,22 +1,47 @@
-// What a card looks like when Claude asks (in a ```job block, see server/chatJobActions.js) to stop a job, close or
-// remove a Console tab, or take a command off the queue: plain words naming exactly which job it means (its name,
-// command, branch and where it belongs, and whether it runs), what would happen, and anything in the way.
+// What a card looks like when Claude asks (in a ```job block, see server/chatJobActions.js) to stop a command or job,
+// close or remove a job in the Console, take one off the queue, or move a waiting one to another slot: plain words naming exactly which it means (its name,
+// command, branch and where it belongs, and whether it runs), what would happen, and anything in the way. A chat's
+// commands go by "Command 2", the Console's jobs by "Job 3".
 
+// (`label` names the target, see targetName: "Claude asks to stop Job 3:"; `m` is the request.)
 const WHAT = {
-  stop: { label: 'Claude asks to stop this job:', yes: 'Stop it', doing: 'Stopping…' },
-  force: { label: 'Claude asks to force stop this job:', yes: 'Force stop it', doing: 'Stopping…' },
-  close: { label: 'Claude asks to close this Console tab:', yes: 'Close it', doing: 'Closing…' },
-  remove: { label: 'Claude asks to remove this Console tab for good:', yes: 'Remove it', doing: 'Removing…' },
-  unqueue: { label: 'Claude asks to take this off the queue:', yes: 'Take it off', doing: 'Taking it off…' },
+  stop: { label: (x) => `Claude asks to stop ${x}:`, yes: 'Stop it', doing: 'Stopping…' },
+  force: { label: (x) => `Claude asks to force stop ${x}:`, yes: 'Force stop it', doing: 'Stopping…' },
+  close: { label: (x) => `Claude asks to close ${x} in the Console:`, yes: 'Close it', doing: 'Closing…' },
+  remove: { label: (x) => `Claude asks to remove ${x} from the Console for good:`, yes: 'Remove it', doing: 'Removing…' },
+  unqueue: { label: (x) => `Claude asks to take ${x} off the queue:`, yes: 'Take it off', doing: 'Taking it off…' },
+  move: { label: (x, m) => `Claude asks to move ${x} to ${m?.to ? `slot ${m.to}` : 'another slot'}:`, yes: 'Move it', doing: 'Moving…' },
 };
+
+/**
+ * The target `t` by the name the person sees: "Job 3" (in the Console), "Command 2" (in this chat), one waiting in the
+ * queue by its place ("the 2nd job waiting in slot 1"), or "this job".
+ */
+export function targetName(t) {
+  if (t?.tabN != null) return `Job ${t.tabN}`;
+  if ((t?.kind === 'command' || t?.kind === 'job') && t.n) return `Command ${t.n}`;
+  if (t?.kind === 'queue' && t.n) return `the ${ordinal(t.n)} job waiting in ${multiSlot(t) ? `slot ${t.slot ?? 1}` : 'the queue'}`;
+  return t?.kind === 'command' ? 'this command' : 'this job';
+}
 
 /** Which of WHAT request `m` is. */
 const kindOf = (m) => (m?.action === 'stop' && m.force ? 'force' : WHAT[m?.action] ? m.action : 'stop');
 
 /** What the request asks for, in a few words ("stop", "force stop", …), for sentences. */
 export function actionVerb(m) {
+  if (kindOf(m) === 'move') return m?.to ? `move to slot ${m.to}` : 'move to another slot';
   return { stop: 'stop', force: 'force stop', close: 'close', remove: 'remove', unqueue: 'take off the queue' }[kindOf(m)];
 }
+
+/** Request `m` done to `what`, for sentences: "stop “server”", "move “slot 1, 3rd waiting” to slot 2". */
+const askedFor = (m, what) => {
+  if (kindOf(m) === 'move') return `move ${what} to ${m?.to ? `slot ${m.to}` : 'another slot'}`;
+  if (kindOf(m) === 'unqueue') return `take ${what} off the queue`;
+  return `${actionVerb(m)} ${what}`;
+};
+
+/** Whether the project of target `t` has several slots (or `t` waits in a slot past the first), so slots are named. */
+const multiSlot = (t) => (t?.slots ?? 1) > 1 || (t?.slot ?? 1) > 1;
 
 /** A place in a line in words: "1st", "2nd", "3rd", "11th". */
 const ordinal = (n) => {
@@ -25,12 +50,12 @@ const ordinal = (n) => {
   return `${n}${s}`;
 };
 
-/** Where the job `t` (the request's target) belongs, in plain words: this chat, a Console tab or the queue. */
+/** Where the target `t` belongs, in plain words: a command of this chat, a job in the Console, or the queue. */
 export function targetWhere(t, chatBranch = null) {
   if (!t) return '';
   const from = t.chatBranch && t.chatBranch !== chatBranch ? ` (it came from the chat about ${t.chatBranch})` : '';
-  if (t.tabN != null) return `Console tab ${t.tabN}${t.closed ? ', closed' : ''}${from}.`;
-  if (t.kind === 'job' && (!t.chatBranch || t.chatBranch === chatBranch)) return 'A job of this chat.';
+  if (t.tabN != null) return `Job ${t.tabN} in the Console${t.closed ? ', closed' : ''}${from}.`;
+  if ((t.kind === 'command' || t.kind === 'job') && (!t.chatBranch || t.chatBranch === chatBranch)) return `${t.n ? `Command ${t.n}` : 'A command'} of this chat.`;
   if (t.chatBranch) return `From the chat about ${t.chatBranch}.`;
   return 'In the Console.';
 }
@@ -39,7 +64,7 @@ export function targetWhere(t, chatBranch = null) {
 export function targetState(t) {
   if (!t) return '';
   if (t.made) return t.busy ? 'Claude is still making these files.' : 'Files Claude made.';
-  if (t.status === 'queued') return `Waiting in the queue${t.place ? `, ${ordinal(t.place)} in line` : ''}; not started yet.`;
+  if (t.status === 'queued') return `Waiting in ${multiSlot(t) ? `slot ${t.slot ?? 1}` : 'the queue'}${t.place ? `, ${ordinal(t.place)} in line` : ''}; not started yet.`;
   if (t.status === 'running') return t.stopping ? 'Running, asked to stop already and finishing up.' : 'Running now.';
   if (t.status === 'done') return 'Finished.';
   if (t.status === 'failed') return 'Ended with a problem.';
@@ -57,15 +82,16 @@ export function jobActionCard(m, chatBranch = null) {
   const what = WHAT[kindOf(m)];
   const t = m?.target ?? null;
   const other = !!t?.branch && !!chatBranch && t.branch !== chatBranch;
-  const branch = t?.branch ? (other ? `This job is on another branch: ${t.branch}.` : `On branch ${t.branch}.`) : '';
+  const branch = t?.branch ? (other ? `This is on another branch: ${t.branch}.` : `On branch ${t.branch}.`) : '';
   const notes = [];
   if (m?.force) notes.push('Force stop: it is ended at once, without letting it finish up or save its work. Claude asks for this only because you asked for a force stop.');
-  if ((m?.action === 'close' || m?.action === 'remove') && t?.kept) notes.push('You chose to keep this tab in the Console. Say yes only if you meant this tab.');
+  if ((m?.action === 'close' || m?.action === 'remove') && t?.kept) notes.push('You chose to keep this job in the Console. Say yes only if you meant this one.');
   if (m?.action === 'remove' && t) notes.push('Its saved output goes with it; the files it made stay.');
-  const base = { label: what.label, name: t?.name ?? null, command: t?.command ?? null, where: targetWhere(t, chatBranch), branch, other, state: m?.status === 'asking' ? targetState(t) : '', notes, problem: null, result: '', yes: what.yes, doing: what.doing, tone: 'asking' };
+  if (m?.action === 'move' && t && m.to) notes.push(`It goes to the end of slot ${m.to}'s line, and no longer waits for what runs in slot ${t.slot ?? 1} now. Say yes only if it doesn't need the results of a job before it there.`);
+  const base = { label: what.label(targetName(t), m), name: t?.name ?? null, command: t?.command ?? null, where: targetWhere(t, chatBranch), branch, other, state: m?.status === 'asking' ? targetState(t) : '', notes, problem: null, result: '', yes: what.yes, doing: what.doing, tone: 'asking' };
   switch (m?.status) {
     case 'asking':
-      return { ...base, problem: m.gone ? 'That job isn\'t there any more.' : m.problem ?? null };
+      return { ...base, problem: m.gone ? 'It isn\'t there any more.' : m.problem ?? null };
     case 'done':
       return { ...base, label: 'Done:', notes: [], result: doneText(m), tone: 'ok' };
     case 'skipped':
@@ -75,7 +101,7 @@ export function jobActionCard(m, chatBranch = null) {
     case 'unclear':
       return {
         ...base,
-        label: `Claude asked to ${actionVerb(m)} “${String(m.want ?? '').replace(/^\s*["'`“”]+|["'`“”]+\s*$/g, '')}”, but it isn't clear which job that is:`,
+        label: `Claude asked to ${askedFor(m, `“${String(m.want ?? '').replace(/^\s*["'`“”]+|["'`“”]+\s*$/g, '')}”`)}, but it isn't clear which one that is:`,
         notes: [],
         result: `${m.why ?? ''} Nothing was done. Claude hears this with your next message, so it can ask you which one you mean.`.trim(),
         tone: 'off',
@@ -88,10 +114,11 @@ export function jobActionCard(m, chatBranch = null) {
 /** What was done, once the person said yes. */
 function doneText(m) {
   switch (kindOf(m)) {
-    case 'stop': return 'Asked it to stop, as the Stop button does. Its card or tab shows when it has finished up.';
+    case 'stop': return 'Asked it to stop, as the Stop button does. Its card or Console job shows when it has finished up.';
     case 'force': return 'Ended it at once.';
-    case 'close': return 'Closed the tab. You can open it again from the Console\'s closed tabs.';
-    case 'remove': return 'Removed the tab for good. The files it made are still there.';
+    case 'close': return 'Closed the job. You can open it again from the Console\'s closed jobs.';
+    case 'remove': return 'Removed the job from the Console for good. The files it made are still there.';
+    case 'move': return `Moved it to the end of slot ${m.to}'s line.`;
     default: return 'Taken off the queue. It won\'t run.';
   }
 }

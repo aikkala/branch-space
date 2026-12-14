@@ -122,7 +122,7 @@ test('a quick command gets one reply by itself, told as with a message, and mark
     assert.equal(view.messages.filter((m) => m.role === 'user').length, 1, 'no message of the person\'s was made up');
     const told = runsLog(dir)[1];
     assert.ok(told.includes(AUTO_REPLY_TEXT), 'Claude is told why it replies');
-    assert.match(told, /Job 1: `bash quick\.sh`[^\n]*finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
+    assert.match(told, /Command 1: `bash quick\.sh`[^\n]*finished OK \(exit code 0\) after \d+ s\. \(This is new to you\.\)/);
     assert.match(told, /quick done/);
     assert.match(told, /Its full output \(1 line\) is in \S+\.txt/);
     assert.equal(chats.jobs.get(runsOf(view)[0].jobId).told, true);
@@ -173,8 +173,8 @@ test('commands of one reply that finish close together get one reply by itself f
     await sleep(800);
     assert.equal(runsLog(dir).length, 2, 'one reply, not one each');
     const told = runsLog(dir)[1];
-    assert.match(told, /Job 1: `bash quick\.sh`[^\n]*This is new to you/);
-    assert.match(told, /Job 2: `bash wait\.sh`[^\n]*finished OK[^\n]*This is new to you/);
+    assert.match(told, /Command 1: `bash quick\.sh`[^\n]*This is new to you/);
+    assert.match(told, /Command 2: `bash wait\.sh`[^\n]*finished OK[^\n]*This is new to you/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

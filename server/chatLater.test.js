@@ -87,6 +87,11 @@ test('when-done blocks are taken out of a reply, with what to wait for', () => {
   assert.deepEqual(takeLaters('```run\nnpm test\n```').laters, [], 'run blocks are not taken');
   assert.equal(waitKind("this branch's work"), 'work');
   assert.equal(waitKind('when everything is done'), 'everything');
+  // "job" is a run in the Console now; Claude's work on the branch is its task.
+  assert.equal(waitKind('job'), 'job');
+  assert.equal(waitKind('the training job'), 'job');
+  assert.equal(waitKind('task'), 'work');
+  assert.equal(takeLaters('```when-done\nwait: job\nrun: poweroff\n```').laters[0].wait, 'job');
 });
 
 test('a waiting command starts once its work ends by itself, and never when it was stopped', () => {
@@ -108,6 +113,15 @@ test('a waiting command starts once its work ends by itself, and never when it w
   assert.match(laterCheck(m('command'), { run: { status: 'skipped' } }).cancel, /not run/);
   assert.match(laterCheck(m('command'), { run: null }).cancel, /isn't in the chat/);
 
+  // A job: it may wait in the queue a long time first, and may be taken out of it before it ever runs.
+  assert.equal(laterCheck(m('job'), { run: { status: 'queued' } }).wait, true);
+  assert.equal(laterCheck(m('job'), { run: { status: 'running' } }).wait, true);
+  assert.deepEqual(laterCheck(m('job'), { run: { status: 'done' } }), { go: true });
+  assert.match(laterCheck(m('job', { onlyIfOk: true }), { run: { status: 'failed' } }).cancel, /the job it waited for ended with a problem/);
+  assert.match(laterCheck(m('job'), { run: { status: 'stopped', queuedAt: 5 } }).cancel, /taken out of the queue before it ran/);
+  assert.match(laterCheck(m('job'), { run: { status: 'stopped', queuedAt: 5, startedAt: 9 } }).cancel, /the job it waited for was stopped/);
+  assert.match(laterCheck(m('job'), { run: null }).cancel, /the job it waited for isn't in the chat/);
+
   // Everything: only after a minute (here 1000 ms) with nothing running anywhere.
   assert.deepEqual(laterCheck(m('everything'), { busy: 2, now: 0, settle: 1000 }), { wait: true, idleSince: null });
   assert.deepEqual(laterCheck(m('everything'), { busy: 0, now: 50, settle: 1000 }), { wait: true, idleSince: 50 });
@@ -118,7 +132,8 @@ test('a waiting command starts once its work ends by itself, and never when it w
 
 test('Claude is told how to set up a command for later, in the chat and in the side chat while it builds', () => {
   const prompt = chatSystemPrompt({ branch: 'main', defaultBranch: 'main' });
-  assert.match(prompt, /```when-done\nwait: <work, command or everything>/);
+  assert.match(prompt, /```when-done\nwait: <work, command, job or everything>/);
+  assert.match(prompt, /`wait: job` waits for the latest job asked for in this chat/);
   assert.match(prompt, /Only do this when the person asks for it/);
   assert.match(prompt, /which it is not right now/);
   assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', working: true }), /Claude is working on it right now/);
@@ -315,4 +330,25 @@ test('the card says plainly what it waits for and what happened', () => {
   assert.equal(laterCard({ status: 'done', startedAt: 0, endedAt: 3000 }).state, 'Finished in 3 s.');
   assert.equal(laterCard({ status: 'cancelled', note: 'you cancelled it' }).state, 'You cancelled it.');
   assert.equal(laterCard({ status: 'failed', exitCode: null, error: 'Nope' }).tone, 'failed');
+});
+
+test('wait: job waits for the latest job asked for in the chat; wait: command for the latest command', async () => {
+  const runs = [
+    { id: 'c1', role: 'run', command: 'npm test', status: 'running' },
+    { id: 'j1', role: 'run', command: 'python train.py', status: 'queued', job: true },
+    { id: 'c2', role: 'run', command: 'ls', status: 'done' },
+  ];
+  const fake = { plannedRunFolder: async () => null, runWhereOf: () => 'copy', runs: () => runs, isWorking: async () => false };
+  const later = (wait, opts) => Chats.prototype.laterMessage.call(fake, 'main', { command: 'poweroff', wait }, opts);
+  const job = await later('job');
+  assert.deepEqual([job.status, job.afterRun, job.afterCommand], ['asking', 'j1', 'python train.py'], 'a job waiting in the queue counts');
+  assert.equal((await later('command')).afterRun, 'c1', 'the latest command not yet ended, never a job');
+  // One asked for in the same reply comes first.
+  const same = await later('job', { newRuns: [{ id: 'j2', command: 'python eval.py', job: true }, { id: 'c3', command: 'ls' }] });
+  assert.equal(same.afterRun, 'j2');
+  // No job at all: it can't be set up, and says so.
+  runs.splice(1, 1);
+  const none = await later('job');
+  assert.equal(none.status, 'failed');
+  assert.match(none.error, /No job from this chat is running or waiting/);
 });
