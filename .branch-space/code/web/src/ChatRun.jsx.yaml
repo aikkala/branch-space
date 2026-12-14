@@ -8,7 +8,7 @@ symbols:
     fingerprint: 201b53d3
   LaterMessage:
     description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and once it has finished it can be kept as a job in the Console like any command. Like a command card, it warns when the branch's commands may use the code from the project folder instead of the branch's, and tags the other projects it ran with."
-    fingerprint: ef9d5cc7
+    fingerprint: beb44118
   CommandText:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
