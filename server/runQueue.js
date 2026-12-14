@@ -255,7 +255,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slot
     else out.push('\n  Nothing runs in it right now.');
     l.waiting.forEach((j, i) => out.push(`\n  ${ordinal(i + 1)} waiting: ${waitingWords(j)}`));
   }
-  out.push('\nThe person can start a waiting one at once ("Start now"), move it to another slot, or take it out in the Console; when they ask you to, you can ask to take one off with a job block naming it by its slot and place (slot 2, 1st waiting).');
+  out.push('\nThe person can start a waiting one at once ("Start now"), move it to another slot, or take it out in the Console; when they ask you to, you can ask to take one off, or to move it to another slot, with a job block naming it by its slot and place (slot 2, 1st waiting).');
   return out.join(' ').replace(/ \n/g, '\n');
 }
 

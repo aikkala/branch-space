@@ -1,11 +1,15 @@
-// Claude in the chat can ask to stop a command or job, close or remove a finished job in the Console, or take a job off the
-// project's queue, but never does any of it itself: it writes a ```job block in its reply (one per block), the app finds the
+// Claude in the chat can ask to stop a command or job, close or remove a finished job in the Console, take a job off the
+// project's queue or move a waiting one to another slot, but never does any of it itself: it writes a ```job block in its reply (one per block), the app finds the
 // job it names, shows the person a card saying exactly which job that is (its name, command, branch, where it belongs
 // and whether it runs), and acts only once the person approves it (see Chats.approveJobAction in chat.js). Claude hears
 // how it went with the person's next message.
 //
 //   ```job stop            (as the Stop button: Ctrl+C, letting it finish up)
 //   Job 3
+//   ```
+//
+//   ```job move to slot 2  (as "Move to another slot": to the end of slot 2's line)
+//   slot 1, 2nd waiting
 //   ```
 //
 // (A ```job block without one of these words on its first line is a command to run as a job instead, see anyJobBlock in
@@ -20,10 +24,29 @@
 import { slotOf, spotWords } from './runQueue.js';
 
 /** What a ```job block can ask for. */
-export const ACTIONS = ['stop', 'close', 'remove', 'unqueue'];
+export const ACTIONS = ['stop', 'close', 'remove', 'unqueue', 'move'];
 
 // Other words Claude may use for them.
-const ALIASES = { stop: 'stop', interrupt: 'stop', close: 'close', remove: 'remove', delete: 'remove', unqueue: 'unqueue', dequeue: 'unqueue' };
+const ALIASES = { stop: 'stop', interrupt: 'stop', close: 'close', remove: 'remove', delete: 'remove', unqueue: 'unqueue', dequeue: 'unqueue', move: 'move' };
+
+// A slot number as Claude writes it: "2", "#2", "slot 2", "\"2\"".
+const SLOT_N = String.raw`["']?\s*(?:slot\s*)?#?\s*(\d{1,3})\b`;
+
+/**
+ * The slot a move block asks for (`info`: its first line; `lines`: its body's lines, the first naming the job), as
+ * { to, want }: from "to slot 2" (or to=2, slot=2) on the first line, a later line "to slot 2", or the end of the
+ * target's own line ("slot 1, 2nd waiting to slot 2", "… -> slot 2"), which `want` is then without. `to` is null when it
+ * says none.
+ */
+function moveTo(info, lines) {
+  const plain = String(info ?? '').replace(/\b(?:name|target|job|tab)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/gi, ' ');
+  const head = new RegExp(String.raw`\b(?:to(?:[-_]?slot)?|slot)\s*[=:]?\s*${SLOT_N}`, 'i').exec(plain);
+  const first = lines[0] ?? '';
+  const tail = new RegExp(String.raw`^(.*?\S)\s*(?:->|→|=>|\bto\b|\binto\b)\s*${SLOT_N}\s*\.?\s*$`, 'i').exec(first);
+  const later = lines.slice(1).map((l) => new RegExp(String.raw`^(?:to|into)\s*[=:]?\s*${SLOT_N}\s*\.?\s*$`, 'i').exec(l)).find(Boolean);
+  const n = Number(tail?.[2] ?? later?.[1] ?? head?.[1]);
+  return { to: Number.isInteger(n) && n >= 1 ? n : null, want: tail ? tail[1] : first };
+}
 
 /** The longest target a block may name. */
 const MAX_TARGET = 200;
@@ -31,7 +54,8 @@ const MAX_TARGET = 200;
 /**
  * A ```job block Claude wrote, read into { action, force, want }: what to do (see ACTIONS, from the block's first
  * line), whether a stop is a force stop (```job stop force```; only for stop), and the job it names (`want`, its body's
- * first line, or name="…" on the first line). Null when it says no action or names nothing (it then stays in the reply).
+ * first line, or name="…" on the first line). A move also has `to`: the slot to move it to (see moveTo; null when the
+ * block says none, so the card can say so). Null when it says no action or names nothing (it then stays in the reply).
  */
 export function jobActionBlock({ info, body }) {
   const words = String(info ?? '').replace(/"[^"]*"|'[^']*'/g, ' ').toLowerCase().split(/[\s,]+/).filter(Boolean);
@@ -39,15 +63,18 @@ export function jobActionBlock({ info, body }) {
   for (const w of words) {
     if (w === 'force-stop' || w === 'force_stop') action ??= 'stop';
     else if (/^(off-queue|take-off-queue)$/.test(w)) action ??= 'unqueue';
+    else if (/^(move-to-slot|move_to_slot|move-slot|move_slot|move-to)$/.test(w)) action ??= 'move';
     else if (Object.hasOwn(ALIASES, w)) action ??= ALIASES[w];
   }
   if (!action) return null;
   const force = action === 'stop' && words.some((w) => w === 'force' || w === 'force-stop' || w === 'force_stop' || w === '--force');
   const named = /\b(?:name|target|job|tab)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
-  const line = String(body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const lines = String(body ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const move = action === 'move' ? moveTo(info, lines) : null;
+  const line = move ? move.want : lines[0] ?? '';
   const want = (line || (named?.[1] ?? named?.[2] ?? named?.[3] ?? '')).replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
   if (!want || want.length > MAX_TARGET) return null;
-  return { action, force, want };
+  return move ? { action, force, want, to: move.to } : { action, force, want };
 }
 
 /** The block names Claude asks with, and how each is read (see takeBlocks in chatBlocks.js). */
@@ -189,10 +216,11 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
 }
 
 /**
- * What stands in the way of doing `action` (with `force`) to target `t` right now, in plain words for the person (and
+ * What stands in the way of doing `action` (with `force`; for a move, `to`: the slot to move it to, and `slots`: how
+ * many the project has now, else as the target was told) to target `t` right now, in plain words for the person (and
  * Claude), or null when nothing does. Checked when the card is shown and again when the person approves it.
  */
-export function actionProblem(action, t, { force = false } = {}) {
+export function actionProblem(action, t, { force = false, to = null, slots = null } = {}) {
   if (!t) return 'That job isn\'t there any more.';
   const queuedNow = t.status === 'queued';
   if (action === 'stop') {
@@ -215,11 +243,27 @@ export function actionProblem(action, t, { force = false } = {}) {
     if (t.status === 'running') return 'It has already started, so it is no longer waiting in the queue. Stop it instead.';
     return 'It isn\'t waiting in the queue.';
   }
+  if (action === 'move') {
+    if (!queuedNow) return t.status === 'running' ? 'It has already started, so it can\'t be moved to another slot any more.' : 'It isn\'t waiting in the queue, so there is nothing to move.';
+    const count = slots ?? t.slots ?? 1;
+    if (!to) return 'It doesn\'t say which slot to move it to.';
+    if (to > count) return `There is no slot ${to}: the project has ${count === 1 ? '1 slot' : `${count} slots`}. More can be added in Settings → Project → Job slots.`;
+    if (to === (t.slot ?? 1)) return `It is in slot ${to} already.`;
+    return null;
+  }
   return 'Branch Space doesn\'t know how to do that.';
 }
 
-/** What `action` is, in words for Claude ("stop", "force stop", …). */
-const verbFor = (action, force = false) => (action === 'stop' ? (force ? 'force stop' : 'stop') : action === 'unqueue' ? 'take off the queue' : action);
+/**
+ * Request `m` ({ action, force, to }) done to `what`, in words for Claude: "stop Job 3", "force stop Job 3", "take queue 1
+ * off the queue", "move slot 1, 2nd waiting to slot 2", …
+ */
+const asked = ({ action, force = false, to = null }, what) => {
+  if (action === 'stop') return `${force ? 'force stop' : 'stop'} ${what}`;
+  if (action === 'unqueue') return `take ${what} off the queue`;
+  if (action === 'move') return `move ${what} to ${to ? `slot ${to}` : 'another slot'}`;
+  return `${action} ${what}`;
+};
 
 /**
  * What Claude is told, with the person's next message, about the ```job blocks it wrote that it hasn't heard about
@@ -229,23 +273,23 @@ const verbFor = (action, force = false) => (action === 'stop' ? (force ? 'force 
 export function jobActionReport(messages = []) {
   return messages
     .map((m) => {
-      const verb = verbFor(m.action, m.force);
       const what = m.target ? targetLabel(m.target) : `"${unquote(m.want)}"`;
       if (m.status === 'unclear') {
-        return `Your request to ${verb} "${unquote(m.want)}" was not shown to the person to approve: ${m.why} Ask the person which one they mean, then name it by its number (Command N, Job N or queue N).`;
+        return `Your request to ${asked(m, `"${unquote(m.want)}"`)} was not shown to the person to approve: ${m.why} Ask the person which one they mean, then name it by its number (Command N, Job N, or its place in the queue as you are told it).`;
       }
-      if (m.status === 'skipped') return `The person chose not to ${verb} ${what}${m.note ? ` (${m.note})` : ''}.`;
-      if (m.status === 'failed') return `You asked to ${verb} ${what}, but it couldn't be done: ${m.error ?? 'unknown error'}`;
-      if (m.status === 'done') return `The person approved it: ${m.result ?? `${verb} ${what}`}.`;
+      if (m.status === 'skipped') return `The person chose not to ${asked(m, what)}${m.note ? ` (${m.note})` : ''}.`;
+      if (m.status === 'failed') return `You asked to ${asked(m, what)}, but it couldn't be done: ${m.error ?? 'unknown error'}`;
+      if (m.status === 'done') return `The person approved it: ${m.result ?? asked(m, what)}.`;
       return '';
     })
     .filter(Boolean)
     .join(' ');
 }
 
-/** What was done, in words for Claude, once the person approved `action` on target `t`. */
-export function doneWords(action, t, { force = false } = {}) {
+/** What was done, in words for Claude, once the person approved `action` on target `t` (a move: to slot `to`). */
+export function doneWords(action, t, { force = false, to = null } = {}) {
   const what = targetLabel(t);
+  if (action === 'move') return `${what} was moved from slot ${t.slot ?? 1} to slot ${to}, at the end of that slot's line (it no longer waits for what runs in slot ${t.slot ?? 1})`;
   if (action === 'stop') return force ? `${what} was ended at once (force stop)` : `${what} was asked to stop, as Ctrl+C would (it may take a moment to finish up; how it ended shows with the jobs)`;
   if (action === 'close') return `${what} was closed (the person can open it again from the Console's closed jobs)`;
   if (action === 'remove') return `${what} was removed for good, with its saved output (the files it made stay)`;
@@ -254,20 +298,23 @@ export function doneWords(action, t, { force = false } = {}) {
 
 /** A ```job block message in the conversation as told to Claude afresh (see turnPrompt in chat.js). */
 export function jobActionSaid(m) {
-  const verb = verbFor(m.action, m.force);
   const what = m.target ? targetLabel(m.target) : `"${unquote(m.want)}"`;
-  if (m.status === 'unclear') return `(Asked to ${verb} "${unquote(m.want)}", but ${m.why})`;
-  if (m.status === 'skipped') return `(Asked to ${verb} ${what}; the person chose not to)`;
-  if (m.status === 'done') return `(Asked to ${verb} ${what}: ${m.result ?? 'done'})`;
-  if (m.status === 'failed') return `(Asked to ${verb} ${what}: it couldn't be done)`;
-  return `(Asked to ${verb} ${what}; waiting for the person)`;
+  if (m.status === 'unclear') return `(Asked to ${asked(m, `"${unquote(m.want)}"`)}, but ${m.why})`;
+  if (m.status === 'skipped') return `(Asked to ${asked(m, what)}; the person chose not to)`;
+  if (m.status === 'done') return `(Asked to ${asked(m, what)}: ${m.result ?? 'done'})`;
+  if (m.status === 'failed') return `(Asked to ${asked(m, what)}: it couldn't be done)`;
+  return `(Asked to ${asked(m, what)}; waiting for the person)`;
 }
 
-/** How Claude asks to stop a command or job, close or remove a finished job in the Console, or take one off the queue. */
+/**
+ * How Claude asks to stop a command or job, close or remove a finished job in the Console, take one off the queue, or
+ * move a waiting one to another slot.
+ */
 export function jobActionHowTo() {
   return [
-    'You can also ask to stop a command or job, to close or remove a finished job in the Console, or to take a job that',
-    'hasn\'t started yet off the project\'s queue, but only when the person asks for that; you cannot do any of it yourself.',
+    'You can also ask to stop a command or job, to close or remove a finished job in the Console, to take a job that',
+    'hasn\'t started yet off the project\'s queue, or to move such a waiting job to another slot, but only when the person',
+    'asks for that; you cannot do any of it yourself.',
     'Use a job block whose first line says what to do, one per block, naming it exactly as you are told about it:',
     'Command 2 (a command on its card in this chat), Job 3 (a job in the Console), a place in the queue as you are told it',
     '(slot 2, 1st waiting: the first one waiting in slot 2; with one slot, queue 1 is the first one waiting), or its name:',
@@ -276,7 +323,11 @@ export function jobActionHowTo() {
     '`stop force` ends it at once, without letting it finish up: use it only when the person explicitly asks for a force',
     'stop, never on your own; `close` closes a finished job in the Console (the person can open it again); `remove`',
     'removes a finished job from the Console for good, with its saved output (the files it made stay); `unqueue` takes a',
-    'waiting job off the queue, so it won\'t run. (A job block without one of these words is a new job to run, as above.)',
+    'waiting job off the queue, so it won\'t run; `move to slot 2` moves a waiting job to slot 2, to the end of that',
+    'slot\'s line (only to a slot the project has; it then no longer waits for what runs in its old slot, so do not move',
+    'one that needs the results of a job before it there):',
+    '\n```job move to slot 2\nslot 1, 2nd waiting\n```\n',
+    '(A job block without one of these words is a new job to run, as above.)',
     'The app shows the person exactly which one you mean (its name, command, branch and whether it runs) and does it only',
     'if they approve; you hear how it went with their next message, so do not say it is done before then. Only jobs in',
     'the Console can be closed or removed (a command\'s card stays in the chat), and only once they have ended: for one',

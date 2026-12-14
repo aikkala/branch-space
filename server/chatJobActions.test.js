@@ -14,8 +14,9 @@ import { Chats } from './chat.js';
 import { takeBlocks } from './chatBlocks.js';
 import { runHowTo } from './chatRuns.js';
 import { consoleNote } from './consoleTabs.js';
-import { JOB_ACTION_BLOCKS, actionProblem, describeTarget, findTarget, jobActionBlock, jobActionHowTo, jobActionReport, targetWords } from './chatJobActions.js';
+import { JOB_ACTION_BLOCKS, actionProblem, describeTarget, doneWords, findTarget, jobActionBlock, jobActionHowTo, jobActionReport, jobActionSaid, targetWords } from './chatJobActions.js';
 import { jobActionCard } from '../web/src/jobAction.js';
+import { queueNote } from './runQueue.js';
 
 const posix = process.platform !== 'win32';
 const block = (info, body) => jobActionBlock({ info, body });
@@ -211,11 +212,84 @@ test('Claude is told how to ask, the rules, and what came of each request', () =
   assert.match(told, /The person approved it: Command 1 `x` was asked to stop\./);
   assert.match(told, /The person chose not to close Job 2 `y`\./);
   assert.match(told, /Your request to stop "web" was not shown to the person to approve: No command or job is called "web"\. Ask the person which one they mean/);
-  assert.match(told, /name it by its number \(Command N, Job N or queue N\)/);
+  assert.match(told, /name it by its number \(Command N, Job N, or its place in the queue as you are told it\)/);
   // A job Claude started itself is marked; the others are the person's.
   const note = consoleNote([{ n: 1, name: null, byClaude: true, closed: false, runs: [{ command: 'npm test', status: 'done', branch: 'main' }] }]);
   assert.match(note, /Job 1 \(you started it here\): `npm test`/);
   assert.match(note, /the\s+others are jobs the person chose to keep/);
+});
+
+// ---- moving a waiting job to another slot ----------------------------------------------------------------------------
+
+test('a move block names the waiting job and the slot to move it to', () => {
+  const move = (want, to) => ({ action: 'move', force: false, want, to });
+  assert.deepEqual(block('move to slot 2', 'slot 1, 2nd waiting'), move('slot 1, 2nd waiting', 2));
+  assert.deepEqual(block('move slot=3', 'Job 4'), move('Job 4', 3));
+  assert.deepEqual(block('move to=2', 'queue 1'), move('queue 1', 2));
+  assert.deepEqual(block('move-to-slot 2', 'train'), move('train', 2));
+  // As the person may say it: "move slot 1, 2nd waiting to slot 2", all on the line naming it.
+  assert.deepEqual(block('move', 'slot 1, 2nd waiting to slot 2'), move('slot 1, 2nd waiting', 2));
+  assert.deepEqual(block('move', 'Command 3 -> slot 4'), move('Command 3', 4));
+  assert.deepEqual(block('move', 'slot 1, 2nd waiting\nto slot 2'), move('slot 1, 2nd waiting', 2));
+  assert.deepEqual(block('move to slot 2 name="slot 1, 1st waiting"', ''), move('slot 1, 1st waiting', 2));
+  // No slot said: still a request (not a command to run), which the card shows can't be done.
+  assert.deepEqual(block('move', 'slot 1, 2nd waiting'), move('slot 1, 2nd waiting', null));
+  assert.equal(block('move to slot 2', ''), null);
+  // The other requests don't get a slot.
+  assert.deepEqual(block('unqueue slot=2', 'queue 1'), { action: 'unqueue', force: false, want: 'queue 1' });
+});
+
+/** A project with two slots: slot 1 runs one job, with two waiting behind it; slot 2 is free. */
+const slotLists = () => {
+  const r = job('r', { queue: true, slot: 1, status: 'running', name: 'train' });
+  const w1 = job('w1', { status: 'queued', queue: true, slot: 1, queuedAt: 1, name: 'eval' });
+  const w2 = job('w2', { status: 'queued', queue: true, slot: 1, queuedAt: 2, name: 'plots', chat: { id: 'c1', branch: 'main' } });
+  return { jobs: [r], tabs: [], queue: [w1, w2], slots: 2 };
+};
+
+test('only a waiting job can be moved, and only to another slot the project has', () => {
+  const l = slotLists();
+  const second = findTarget('slot 1, 2nd waiting', { ...l, action: 'move' }).target;
+  assert.deepEqual([second.jobId, second.slot, second.place, second.slots], ['w2', 1, 2, 2]);
+  assert.equal(actionProblem('move', second, { to: 2 }), null);
+  assert.equal(actionProblem('move', second, { to: 1 }), 'It is in slot 1 already.');
+  assert.match(actionProblem('move', second, { to: 3 }), /There is no slot 3: the project has 2 slots\. More can be added in Settings → Project → Job slots/);
+  assert.match(actionProblem('move', second, { to: 2, slots: 1 }), /There is no slot 2: the project has 1 slot/, 'the project\'s slots as they are now');
+  assert.equal(actionProblem('move', second, { to: null }), 'It doesn\'t say which slot to move it to.');
+  assert.match(actionProblem('move', findTarget('Command 1', l).target, { to: 2 }), /already started, so it can't be moved/);
+  assert.match(actionProblem('move', { ...second, status: 'stopped' }, { to: 2 }), /isn't waiting in the queue/);
+});
+
+test('the move card says where it goes and that it no longer waits for its old slot; Claude hears how it went', () => {
+  const l = slotLists();
+  const target = findTarget('slot 1, 2nd waiting', { ...l, action: 'move' }).target;
+  const card = jobActionCard({ action: 'move', to: 2, status: 'asking', target }, 'main');
+  assert.equal(card.label, 'Claude asks to move the 2nd job waiting in slot 1 to slot 2:');
+  assert.equal(card.name, 'plots');
+  assert.equal(card.state, 'Waiting in slot 1, 2nd in line; not started yet.');
+  assert.match(card.notes.join(' '), /It goes to the end of slot 2's line, and no longer waits for what runs in slot 1 now/);
+  assert.equal(card.yes, 'Move it');
+  const done = jobActionCard({ action: 'move', to: 2, status: 'done', target }, 'main');
+  assert.equal(done.result, 'Moved it to the end of slot 2\'s line.');
+  const unclear = jobActionCard({ action: 'move', to: 2, status: 'unclear', want: 'slot 1, 5th waiting', why: 'Nothing is waiting at place 5 in slot 1.' }, 'main');
+  assert.equal(unclear.label, 'Claude asked to move “slot 1, 5th waiting” to slot 2, but it isn\'t clear which one that is:');
+  // With one slot, a waiting job is named by its place in the queue, as before.
+  const one = findTarget('queue 1', lists()).target;
+  assert.equal(jobActionCard({ action: 'unqueue', status: 'asking', target: one }, 'main').label, 'Claude asks to take the 1st job waiting in the queue off the queue:');
+  assert.equal(jobActionCard({ action: 'unqueue', status: 'asking', target: one }, 'main').state, 'Waiting in the queue, 1st in line; not started yet.');
+  // What Claude is told.
+  const result = doneWords('move', target, { to: 2 });
+  assert.equal(result, 'slot 1, 2nd waiting (named "plots") `cmd w2` was moved from slot 1 to slot 2, at the end of that slot\'s line (it no longer waits for what runs in slot 1)');
+  assert.equal(jobActionReport([{ action: 'move', to: 2, status: 'done', target, result }]), `The person approved it: ${result}.`);
+  assert.match(jobActionReport([{ action: 'move', to: 2, status: 'skipped', target }]), /The person chose not to move slot 1, 2nd waiting \(named "plots"\) `cmd w2` to slot 2\./);
+  assert.match(jobActionReport([{ action: 'move', to: 9, status: 'unclear', want: 'slot 1, 5th waiting', why: 'Nothing is waiting at place 5 in slot 1.' }]), /Your request to move "slot 1, 5th waiting" to slot 9 was not shown/);
+  assert.equal(jobActionSaid({ action: 'move', to: 2, status: 'asking', target }), '(Asked to move slot 1, 2nd waiting (named "plots") `cmd w2` to slot 2; waiting for the person)');
+  // Claude's instructions explain the block, and the queue note points to it.
+  const how = jobActionHowTo();
+  assert.match(how, /`move to slot 2` moves a waiting job to slot 2, to the end of that\s+slot's line/);
+  assert.match(how, /```job move to slot 2\nslot 1, 2nd waiting\n```/);
+  assert.match(how, /do not move\s+one that needs the results of a job before it there/);
+  assert.match(queueNote([...l.jobs, ...l.queue], { slots: 2 }), /ask to take one off, or to move it to another slot, with a job block/);
 });
 
 // ---- in a real chat ----------------------------------------------------------------------------------------------
@@ -433,6 +507,65 @@ test('in the chat: a running Console tab of another branch is named, can only be
     assert.equal(chats.jobs.get(q1.id).status, 'running');
     assert.ok(fs.existsSync(work));
   } finally {
+    for (const j of chats.jobs.list()) if (j.status === 'running') chats.jobs.force(j.id);
+    await new Promise((r) => setTimeout(r, 300));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('in the chat: a move waits for the person, then puts the waiting job at the end of the other slot, where it starts', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const { dir, chats } = await setup();
+  try {
+    chats.setSlotCount(2);
+    // Slot 1 runs one job with two waiting behind it; slot 2 runs one with nothing waiting.
+    const run = (name, slot) => chats.consoleRun({ command: 'bash long.sh', branch: 'main', defaultBranch: 'main', name, queue: true, slot });
+    const { job: a } = await run('a', 1);
+    const { job: b } = await run('b', 2);
+    const { job: c } = await run('c', 1);
+    const { job: d } = await run('d', 1);
+    await until(() => chats.jobs.get(a.id).status === 'running' && chats.jobs.get(b.id).status === 'running');
+    assert.deepEqual([c, d].map((j) => [chats.jobs.get(j.id).status, chats.jobs.get(j.id).slot]), [['queued', 1], ['queued', 1]]);
+
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), [
+      'Moving the second one over.',
+      '```job move to slot 2\nslot 1, 2nd waiting\n```',
+      '```job move\nslot 1, 1st waiting to slot 5\n```',
+      '```job move\nslot 1, 7th waiting to slot 2\n```',
+    ].join('\n'));
+    await chats.send('move slot 1, 2nd waiting to slot 2', 'main', { defaultBranch: 'main' });
+    await until(() => idle(chats) && actionsOf(chats.viewOf('main')).length === 3);
+    const [move, tooFar, unclear] = actionsOf(chats.viewOf('main'));
+    // Nothing happens before the person says yes.
+    assert.equal(move.status, 'asking');
+    assert.equal(move.to, 2);
+    assert.equal(move.target.jobId, d.id);
+    assert.equal(move.problem, null);
+    assert.equal(chats.jobs.get(d.id).slot, 1);
+    // A slot the project doesn't have can't be approved; a place that names nothing is never guessed.
+    assert.match(tooFar.problem, /There is no slot 5: the project has 2 slots/);
+    assert.throws(() => chats.approveJobAction('main', tooFar.id), /There is no slot 5/);
+    assert.equal(unclear.status, 'unclear');
+    assert.match(unclear.why, /Nothing is waiting at place 7 in slot 1/);
+
+    chats.approveJobAction('main', move.id);
+    assert.equal(chats.jobs.get(d.id).slot, 2);
+    assert.equal(chats.jobs.get(d.id).status, 'queued', 'it waits for what runs in slot 2 now');
+    assert.equal(chats.jobs.get(c.id).slot, 1);
+    const done = actionsOf(chats.viewOf('main'))[0];
+    assert.equal(done.status, 'done');
+    assert.equal(jobActionCard(done, 'main').result, 'Moved it to the end of slot 2\'s line.');
+    // Once slot 2's job ends, the moved one starts there, while slot 1 still waits.
+    chats.jobs.force(b.id);
+    await until(() => chats.jobs.get(d.id).status === 'running');
+    assert.equal(chats.jobs.get(c.id).status, 'queued');
+    // Claude hears it with the next message.
+    await chats.send('thanks', 'main', { defaultBranch: 'main' });
+    await until(() => idle(chats) && runsLog(dir).length === 2);
+    assert.match(runsLog(dir)[1], /The person approved it: slot 1, 2nd waiting \(named "d"\) `bash long\.sh` was moved from slot 1 to slot 2/);
+  } finally {
+    // (What still waits is taken off first, so ending the running ones doesn't start it.)
+    for (const j of chats.jobs.list()) if (j.status === 'queued') chats.jobs.unqueue(j.id);
     for (const j of chats.jobs.list()) if (j.status === 'running') chats.jobs.force(j.id);
     await new Promise((r) => setTimeout(r, 300));
     fs.rmSync(dir, { recursive: true, force: true });
