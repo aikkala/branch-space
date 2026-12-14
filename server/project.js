@@ -34,6 +34,7 @@ import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches,
 import { compareWithRemote, sendBranch } from './publish.js';
 import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
+import { removalFiles, removalInfo, removeBranchWith } from './branchRemoval.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
@@ -975,10 +976,7 @@ export async function openProject(repoArg, opts = {}) {
       await repo.restoreBranch(branch, sha).catch(() => {});
       if (saved) {
         removed.delete(branch);
-        jobs.restore(saved.job);
-        suggestions.restore(saved.ideas);
-        prs.restore(saved.pr);
-        chats.restore(saved.chat);
+        restoreRemoved(branch, saved);
       }
       broadcast({ type: 'graph' });
       throw err;
@@ -1014,6 +1012,9 @@ export async function openProject(repoArg, opts = {}) {
   };
   const removeLocal = async (branch) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
+    // (An earlier removal of a branch of the same name can't be undone any more: what its chats' commands left goes now.)
+    const earlier = removed.get(branch);
+    if (earlier) chats.forgetForGood(earlier.chat);
     removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch), runDeps: runDeps.forget(branch) });
     return sha;
   };
@@ -1025,15 +1026,23 @@ export async function openProject(repoArg, opts = {}) {
     chats.restore(saved.chat);
     runDeps.restore(branch, saved.runDeps);
   };
+  // Its window first asks what else may go (see branchRemoval.js): the Console tabs with runs of it, and the files its
+  // commands made (`tabs=1`: also those of its tabs' runs), as the Console's own Remove window offers them.
+  const removal = { chats, consoleTabs };
+  router.get('/branches/remove-info', wrap(async (req, res) => res.json(removalInfo(removal, String(req.query.branch ?? '')))));
+  router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: req.query.tabs === '1' }))));
+  // `tabs`: also remove its Console tabs; `files`: which of the files remove-files offered go to the bin first. Neither
+  // comes back with undo; the commands in its chats do (they go with the chats, see Chats.forget).
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
-    const sha = await removeLocal(branch);
+    const files = Array.isArray(req.body.files) ? req.body.files : [];
+    const done = await removeBranchWith(removal, branch, { tabs: !!req.body.tabs, files }, removeLocal);
     broadcast({ type: 'graph' });
-    res.json({ branch, sha });
+    res.json({ branch, ...done });
   }));
 
   // "Get the newest version from GitHub": a branch here that is only behind its copy on GitHub (for example after a
@@ -2115,8 +2124,9 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- disk use (see server/diskUse.js) -------------------------------------------------------------------------
   // Settings → Project → Disk use: how much room the project's data folder takes, and what "Clean up" would free.
-  // What Clean up picks: the logs and evidence of branches that are finished (all in the main line) or removed; never
-  // of the main line, of a branch still in progress, or of one something is going on in right now.
+  // What Clean up picks: the logs and evidence of branches that are finished (all in the main line) or removed, and the
+  // results kept from a removed branch's runs; never of the main line, of a branch still in progress, or of one
+  // something is going on in right now.
   const cleanupPlan = async () => {
     const [items, merged, branches, remoteBranches] = await Promise.all([
       cleanableItems(dataDir), findMergedNow(), repo.branches(), repo.remoteBranches(),
@@ -2177,7 +2187,7 @@ export async function openProject(repoArg, opts = {}) {
     const copies = await removeTestCopies(HOME_STATE);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
-    log.log(`branch-space: cleaned up ${done.removed.length} logs and evidence folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 

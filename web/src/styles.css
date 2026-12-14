@@ -1016,6 +1016,7 @@ button.link:hover { background: none; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
 .console-version b { color: var(--c-console-you); font-weight: 600; }
+.console-version .console-branch-gone { color: var(--muted); font-style: italic; }
 .console-version button.link.console-run-chat { color: var(--c-console-chat-link); }
 /* The message a Console run's link leads to: outlined for a moment, then back as it was. */
 .chat-messages .msg-found { animation: msg-found 2.4s ease-out; }
@@ -1065,6 +1066,9 @@ button.link:hover { background: none; }
 .console-closed-remove, .console-closed-remove-all { color: var(--c-danger); }
 /* "Remove this tab?": the files its runs made (RemoveTab.jsx), in two groups with a tick each. */
 .modal.remove-tab { width: min(640px, 100%); }
+.modal.remove-branch { width: min(640px, 100%); }
+.remove-branch-more, .remove-branch-files { margin: 10px 0; }
+.remove-branch-more p, .remove-branch-files p { margin: 4px 0 0 24px; }
 .job-files { display: flex; flex-direction: column; gap: 10px; }
 .job-files p { margin: 0; overflow-wrap: anywhere; }
 .modal .job-files label.check, .job-files .actions { margin-top: 6px; }
@@ -3439,7 +3443,6 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .runs-menu .runs-action { font-size: 12px; padding: 3px 9px; border-radius: 7px; }
 .runs-menu .runs-action.danger { border-color: var(--c-runs-remove); color: var(--c-runs-remove); background: var(--c-runs-remove-bg); }
 .runs-menu .runs-action.danger:hover:not(:disabled) { background: var(--c-runs-remove); color: var(--c-runs-remove-ink); }
-.runs-menu .runs-none { margin: 4px 0 0; }
 @media (pointer: coarse) {
   .runs-badge .runs-hit { display: inline; }
   .runs-menu .runs-action { font-size: 14px; padding: 6px 12px; }

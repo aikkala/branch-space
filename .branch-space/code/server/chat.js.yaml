@@ -213,14 +213,17 @@ symbols:
     description: "Deletes the chats of branches that are no longer there, both the current one and the closed ones, when Branch Space notices branches went and once when the project opens. Never the main line's, nor one where Claude is replying, a job runs on the branch, or a command set up to run later runs."
     fingerprint: "37437384"
   Chats.forget:
-    description: "Drops a removed branch's chat and its closed chats, returning them so undoing the removal can bring them back. Jobs still running on the branch, in a chat or the Console, are ended."
-    fingerprint: 1ee07757
+    description: "Drops a removed branch's chat and its closed chats, with the commands still shown as cards in them (set aside, not deleted; those moved to the Console stay there), returning them so undoing the removal can bring them back. Jobs still running on the branch, in a chat or the Console, are ended."
+    fingerprint: 173ecc44
   Chats.dropChat:
     description: "Stops Claude replying in a branch's chat and drops it with its folders, first keeping the results its commands left in its run folder. Jobs still running go on, and then the folder they run in stays."
     fingerprint: ea8c37e7
   Chats.restore:
-    description: "Puts back a branch's chat and closed chats dropped when the branch was removed, when the removal is undone; commands that were running there show as stopped."
-    fingerprint: fa2295d2
+    description: "Puts back a branch's chat and closed chats dropped when the branch was removed, when the removal is undone, with the commands on their cards; commands that were running there show as stopped."
+    fingerprint: 78e09b51
+  Chats.forgetForGood:
+    description: "A branch removal can't be undone any more (a branch of the same name was removed again): the commands its chats' cards had, set aside until then, go for good with their saved output."
+    fingerprint: 2178719f
   Chats.askQuestion:
     description: Puts the question Claude stopped its work to ask into its branch's chat, with its pictures; the same question is only added once.
     fingerprint: 7244b9f8

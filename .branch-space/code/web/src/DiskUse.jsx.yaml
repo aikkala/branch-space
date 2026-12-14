@@ -1,6 +1,6 @@
 description: >
-  Settings → Project → "Disk use": how much room this project's Branch Space data takes, shown as a total and a bar per group, measured when Settings opens ("Measuring…" meanwhile), with "Clean up" for the logs and evidence of finished or removed branches.
+  Settings → Project → "Disk use": how much room this project's Branch Space data takes, shown as a total and a bar per group, measured when Settings opens ("Measuring…" meanwhile), with "Clean up" for the logs and evidence of finished or removed branches and the results kept from removed branches' runs.
 symbols:
   DiskUseSection:
-    description: The Disk use card. Clean up first shows what it frees (branch logs and evidence, old Console tab output, leftover test copy folders) and for how many branches (and, unfolded, which ones), asks for confirmation, then shows how much was freed and the new sizes.
-    fingerprint: c3e266f3
+    description: The Disk use card. Clean up first shows what it frees (branch logs and evidence, removed branches' kept results with their size, old Console tab output, leftover test copy folders) and for how many branches (and, unfolded, which ones), asks for confirmation, then shows how much was freed and the new sizes.
+    fingerprint: 7268c6fd

@@ -1453,8 +1453,9 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Drop the conversation about `branch` and its closed chats (the branch was removed). Returns them, for undo
-   * (see restore).
+   * Drop the conversation about `branch` and its closed chats (the branch was removed), with the jobs still shown as
+   * cards in them (those moved to the Console stay there; see ChatJobs.setAside). Returns them, for undo (see restore;
+   * `jobs`: the ids of those jobs, set aside until then).
    */
   forget(branch) {
     const chat = this.chats.get(branch);
@@ -1463,12 +1464,18 @@ export class Chats extends EventEmitter {
       this.archive = this.archive.filter((c) => c.branch !== branch);
       this.saveArchive();
     }
+    const jobs = this.jobs.setAside([chat?.id, ...closedChats.map((c) => c.id)]);
     // (The branch is gone: so are the jobs still running for it, in its folders.)
     this.jobs.endFor(branch);
-    if (!chat) return closedChats.length ? { branch, messages: [], closedChats, onlyClosed: true } : null;
+    if (!chat) return closedChats.length || jobs.length ? { branch, messages: [], closedChats, jobs, onlyClosed: true } : null;
     this.dropChat(branch);
     this.save();
-    return { ...chat, closedChats };
+    return { ...chat, closedChats, jobs };
+  }
+
+  /** The removal a forget() was for can't be undone any more: the jobs it set aside go for good. */
+  forgetForGood(saved) {
+    this.jobs.dropAside(saved?.jobs ?? []);
   }
 
   /**
@@ -1487,7 +1494,8 @@ export class Chats extends EventEmitter {
   /** Put back a conversation, and its closed chats, dropped with forget(). */
   restore(saved) {
     if (!saved) return;
-    const { closedChats = [], onlyClosed = false, ...chat } = saved;
+    const { closedChats = [], onlyClosed = false, jobs = [], ...chat } = saved;
+    this.jobs.bringBack(jobs);
     if (closedChats.length) {
       const ids = new Set(this.archive.map((c) => c.id));
       this.archive = [...this.archive, ...closedChats.filter((c) => !ids.has(c.id))]

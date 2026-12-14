@@ -13,6 +13,16 @@ function runsName(ns, only) {
   return `${ns.length > 1 ? 'Runs' : 'Run'} ${list}`;
 }
 
+/**
+ * The same sentence for the window opened from a version's badge in the picture (see CommitRuns.jsx): there the person
+ * clicked a command, not a tab, so it says "command" for the thing (never "tab" or "job"); each time it ran stays "run".
+ */
+export function commandWords(text) {
+  return String(text ?? '')
+    .replace(/\bjobs\b/g, 'commands').replace(/\bjob\b/g, 'command').replace(/\bJob\b/g, 'Command')
+    .replace(/\btab\b/g, 'command').replace(/\bTab\b/g, 'Command');
+}
+
 /** All files the server offers (see offer in server/jobFiles.js), those made by the job first. */
 export const offered = (offer) => [...(offer?.made ?? []), ...(offer?.appeared ?? [])];
 

@@ -1,0 +1,21 @@
+description: >
+  What else goes when the person removes a branch. The commands on its chats' cards always go with its chats (set aside so undo brings them back); its Console tabs and the files its commands made go only when the person ticks them in the remove window, and undo brings neither back. "Clear merged branches" never takes them.
+symbols:
+  branchTabs:
+    description: The Console tabs holding a run of a branch (not those with files Claude made), each saying whether a run of it still goes.
+    fingerprint: a07e016c
+  cardJobs:
+    description: The commands still shown as cards in a branch's open and closed chats, not moved to the Console.
+    fingerprint: 8fbfc3b2
+  removalInfo:
+    description: What the remove window shows first - the branch's Console tabs (name, latest command, still running or not) and how many commands its chats hold.
+    fingerprint: 6bdac490
+  fileRuns:
+    description: The runs whose files "Also delete files" covers - the branch's chat-card commands, and with the tabs ticked the runs of its tabs that may go.
+    fingerprint: ecf75a00
+  removalFiles:
+    description: The files "Also delete files" offers, found and grouped as the Console's own Remove window finds them.
+    fingerprint: ac834ba9
+  removeBranchWith:
+    description: Removes a branch with what was ticked - the ticked files go to the computer's bin first (or nothing at all happens if they can't), then the branch, then its Console tabs, leaving those still running a command.
+    fingerprint: a2052871

@@ -3,7 +3,7 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: 69c27f41
+    fingerprint: 9bfef70d
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js)."
     fingerprint: a618561c
@@ -27,7 +27,7 @@ symbols:
     fingerprint: 0c93d3e1
   ChatJobs.finish:
     description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures and other files it made (also pictures it saved outside its folder, in the project's main folder or where it or its output said), a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
-    fingerprint: c5ac0a95
+    fingerprint: 93db8d8e
   ChatJobs.output:
     description: "The end of a job's output as its terminal showed it, for its card, with how much it had printed by then so live output can follow on."
     fingerprint: 6694976e
@@ -46,6 +46,25 @@ symbols:
   ChatJobs.endChat:
     description: "A chat was removed for good: its running jobs are ended, those waiting in the queue taken out of it, and its jobs go, with their saved output, once they have."
     fingerprint: 8158fb24
+  ChatJobs.setAside:
+    description: "A branch was removed: the jobs on its chats' cards (open and closed chats, not those moved to the Console) leave the list like endChat's, but are kept aside with their saved output so undoing the removal can bring them back. Running and queued ones are ended first and set aside once they have."
+    notes: The jobs set aside are saved too, and the next start drops them for good, since the removal can't be undone after a restart.
+    fingerprint: d33c4197
+  ChatJobs.moveAside:
+    description: "Moves one finished job marked to be set aside out of the list into the aside one; the page hears it went."
+    fingerprint: e7080f1a
+  ChatJobs.settle:
+    description: "A job has just ended: it goes now if its chat was removed, or is set aside if its branch was."
+    fingerprint: fe18f150
+  ChatJobs.bringBack:
+    description: "Undoing a branch removal: the jobs set aside with it are back in the list, on their chats' cards."
+    fingerprint: 4e10f4fb
+  ChatJobs.dropAside:
+    description: "The jobs set aside with a branch removal can't come back any more: they go for good, with their saved output (one still ending goes once it has)."
+    fingerprint: e7e52be3
+  ChatJobs.dropFiles:
+    description: "Deletes a job's saved output and the record of the files it made; never the files themselves."
+    fingerprint: 31806e1b
   ChatJobs.tidy:
     description: "Forgets finished jobs beyond the newest few hundred or older than a month, with their saved output; running jobs and those waiting in the queue stay."
     fingerprint: c81e880b
@@ -90,7 +109,7 @@ symbols:
     fingerprint: 028554d3
   ChatJobs.unqueue:
     description: "Takes a job out of the queue without running it (the person removed it, its chat or branch went, or it couldn't be started), so it ends and its card or tab says why."
-    fingerprint: dfaab666
+    fingerprint: c141b2f7
   ChatJobs.queued:
     description: "The jobs waiting in the queue."
     fingerprint: 5e4de76e
