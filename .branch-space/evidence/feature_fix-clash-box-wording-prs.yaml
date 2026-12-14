@@ -1,0 +1,8 @@
+done:
+  - For PRs from someone else's copy, the clash box no longer mentions the missing "Send the newest changes" button
+claims:
+  - claim: The clash box says the result can be checked on the branch and made into a new PR when the PR is from someone else's copy
+    done: [1]
+    files: [web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: command, what: Page builds and lint passes, command: "npm run lint && npx vite build" }

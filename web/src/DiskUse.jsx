@@ -4,7 +4,8 @@ import { cleanupDetail, cleanupSentence, formatBytes, sharePercent } from './dis
 
 // Settings → Project → "Disk use": how much room this project's Branch Space data takes on this computer, in a few
 // plain groups, and "Clean up", which removes Claude's work logs and the evidence kept for branches that are finished
-// or removed, after showing what it frees and asking first (see server/diskUse.js). Measured when Settings opens.
+// or removed, and the results kept from a removed branch's runs, after showing what it frees and asking first (see
+// server/diskUse.js). Measured when Settings opens.
 export function DiskUseSection({ Section }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -36,6 +37,7 @@ export function DiskUseSection({ Section }) {
   };
   const plan = data?.cleanup ?? null;
   const sentence = cleanupSentence(plan);
+  const records = plan?.recordBranches ?? plan?.branches?.length ?? 0;
   return (
     <Section title="Disk use" scope="On this computer">
       <p className="muted setting-note">
@@ -63,20 +65,23 @@ export function DiskUseSection({ Section }) {
           <p className="muted">
             {sentence
               ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
-              : 'Nothing to clean up: all logs and evidence belong to work still in progress or to the main line, no Console tab was closed long ago, and no test copy folders are left over.'}
+              : 'Nothing to clean up: all logs, evidence and kept results belong to work still in progress or to the main line, no Console tab was closed long ago, and no test copy folders are left over.'}
           </p>
           <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
-                  title="Removes Claude's work logs, the evidence of finished or removed branches and the output of long-closed Console tabs, after asking">Clean up…</button>
+                  title="Removes Claude's work logs, the evidence of finished or removed branches, the results kept from removed branches' runs and the output of long-closed Console tabs, after asking">Clean up…</button>
         </div>
       )}
       {asking && sentence && (
         <div className="disk-use-confirm" role="alertdialog" aria-label="Clean up?">
           <p><strong>{sentence}?</strong></p>
           <p className="muted small">
-            {plan.branches.length > 0 && <>This removes what Claude did step by step on {plan.branches.length === 1 ? 'that branch' : 'those branches'} and
-            the pictures and files kept as evidence of {plan.branches.length === 1 ? 'its' : 'their'} checks. The work itself, the
+            {records > 0 && <>This removes what Claude did step by step on {records === 1 ? 'that branch' : 'those branches'} and
+            the pictures and files kept as evidence of {records === 1 ? 'its' : 'their'} checks. The work itself, the
             summaries and the main line are not touched, and nothing of a branch still in progress or one Claude is working
             on is removed. </>}
+            {plan.results?.branches > 0 && <>It also deletes the files kept in Branch Space&apos;s own folder from the runs of
+            {plan.results.branches === 1 ? ' a removed branch' : ` ${plan.results.branches} removed branches`} ({formatBytes(plan.results.bytes)}): what
+            their commands and Claude left in their folders. They are deleted, not moved to the computer&apos;s bin. </>}
             {plan.jobOutputs?.tabs > 0 && <>It also removes those Console tabs from the list of closed tabs, with everything the
             jobs in them printed (tabs closed more than two weeks ago; open tabs and running jobs are kept). </>}
             {plan.testCopies?.count > 0 && <>It also removes the folders old test copies left in Branch Space's own folder (~/.branch-space/test-copies), shared by all your projects. </>}
@@ -88,7 +93,7 @@ export function DiskUseSection({ Section }) {
           {showWhich && (
             <ul className="disk-use-which small">
               {plan.branches.map((b) => (
-                <li key={b.name}>{b.name} <span className="muted">({b.why === 'finished' ? 'in the main line' : 'removed'}, {formatBytes(b.bytes)})</span></li>
+                <li key={b.name}>{b.name} <span className="muted">({b.why === 'finished' ? 'in the main line' : 'removed'}, {formatBytes(b.bytes)}{b.results != null ? `, of which ${formatBytes(b.results)} kept results` : ''})</span></li>
               ))}
             </ul>
           )}

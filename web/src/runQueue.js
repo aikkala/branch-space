@@ -1,16 +1,32 @@
-// The project's queue on the page (see server/runQueue.js): heavy commands lined up to run one at a time, each starting
-// by itself when the one before it has ended. A queued command is a job with status 'queued'; the page works out its
-// place in the line from every job it has, and says it in plain words on the command's card or Console tab.
+// The project's queue on the page (see server/runQueue.js): jobs (heavy or long runs) lined up in slots, lines that run
+// side by side (a project setting, 1 by default). Within a slot jobs run one at a time, in order, each starting by itself
+// when the one before it there has ended. A queued job has status 'queued' and a `slot`; the page works out its place
+// in its slot's line from every job it has, and says it in plain words in the Console (or on an older command card
+// queued there). These are the same rules as the server's (the tests check both agree).
 
-/** The jobs waiting in the queue, the next to start first. */
-export function queueOrder(jobs = []) {
-  return jobs.filter((j) => j?.status === 'queued').sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0) || String(a.id).localeCompare(String(b.id)));
+/** The slot job `j` is in (1 for those from before there were slots). */
+export const slotOf = (j) => {
+  const n = Math.trunc(Number(j?.slot));
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+};
+
+/** Whether job `j` came through the queue and runs now. */
+const queueRunning = (j) => !!j?.queue && j?.status === 'running';
+
+/** A number of slots, as the project's setting has it (1 when unknown). */
+const countOf = (n) => (Number.isInteger(n) && n >= 1 ? n : 1);
+
+/** The jobs waiting in the queue, by slot and in the order they start there (with `slot`, only that slot's). */
+export function queueOrder(jobs = [], slot = null) {
+  return jobs.filter((j) => j?.status === 'queued' && (slot == null || slotOf(j) === slot))
+    .sort((a, b) => slotOf(a) - slotOf(b) || (a.queuedAt ?? 0) - (b.queuedAt ?? 0) || String(a.id).localeCompare(String(b.id)));
 }
 
-/** Job `id`'s place in the queue (1: next to start), or null when it doesn't wait there. */
+/** Job `id`'s place in its slot's line (1: next to start there), or null when it doesn't wait in the queue. */
 export function queuePlace(jobs = [], id) {
-  const at = queueOrder(jobs).findIndex((j) => j.id === id);
-  return at < 0 ? null : at + 1;
+  const me = jobs.find((j) => j?.id === id);
+  if (me?.status !== 'queued') return null;
+  return queueOrder(jobs, slotOf(me)).findIndex((j) => j.id === id) + 1;
 }
 
 /** A place in a line in words: "1st", "2nd", "3rd", "11th". */
@@ -22,32 +38,117 @@ export function ordinal(n) {
 }
 
 /**
- * How a queued job `id` stands, for its card or tab: "Waiting: 2nd in line. …", or '' when it doesn't wait in the queue
- * (`jobs`: every job the page has).
+ * The slots to show (`count`: the project's setting): each { slot, running: [jobs], waiting: [jobs in order], closing:
+ * above the setting (it was lowered: such a slot runs what it has, but takes no new jobs) }.
  */
-export function queueWords(jobs = [], id) {
+export function slotLines(jobs = [], count = 1) {
+  const n = countOf(count);
+  const used = jobs.filter((j) => j?.status === 'queued' || queueRunning(j)).map(slotOf);
+  const top = Math.max(n, ...used);
+  return Array.from({ length: top }, (_, i) => {
+    const slot = i + 1;
+    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), closing: slot > n };
+  });
+}
+
+/** The slot a new job goes to by default: the first empty one, else the one with the fewest waiting (the lowest of ties). */
+export function defaultSlot(jobs = [], count = 1) {
+  const lines = slotLines(jobs, count).filter((l) => !l.closing);
+  const empty = lines.find((l) => !l.running.length && !l.waiting.length);
+  if (empty) return empty.slot;
+  return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
+}
+
+/** The slot the picker starts on: `suggested` (Claude's) when it is one of the project's slots, else the default. */
+export function startSlot(jobs = [], count = 1, suggested = null) {
+  const n = Math.trunc(Number(suggested));
+  return n >= 1 && n <= countOf(count) ? n : defaultSlot(jobs, count);
+}
+
+/**
+ * What to offer when a slot is free while jobs wait in another slot behind a job running there: for each free slot,
+ * the job that has waited longest at the front of another slot's line ({ slot, job, from, behind }). Never done by
+ * itself: moved, the job no longer waits for what runs in its slot now.
+ */
+export function slotOffers(jobs = [], count = 1) {
+  const lines = slotLines(jobs, count);
+  const free = lines.filter((l) => !l.closing && !l.running.length && !l.waiting.length).map((l) => l.slot);
+  const next = lines.filter((l) => l.running.length && l.waiting.length)
+    .map((l) => ({ job: l.waiting[0], from: l.slot, behind: l.running[0] }))
+    .sort((a, b) => (a.job.queuedAt ?? 0) - (b.job.queuedAt ?? 0) || a.from - b.from);
+  return free.slice(0, next.length).map((slot, i) => ({ slot, ...next[i] }));
+}
+
+/** A job's name for the slot lists: its name, else its Console tab's (`tabs`: the Console's tabs), else its command. */
+export const jobName = (j, tabs = []) => j?.name || (j?.tab ? tabs.find((t) => t.id === j.tab)?.name : null) || j?.command || 'a job';
+
+/**
+ * How a slot stands, in a few words for a picker or the Console's strip: "free", "running “train”, 2 waiting" (`tabs`:
+ * the Console's tabs, for the names given there).
+ */
+export function slotState(line, tabs = []) {
+  if (!line.running.length && !line.waiting.length) return 'free';
+  const parts = [];
+  if (line.running.length) parts.push(`running “${jobName(line.running[0], tabs)}”`);
+  if (line.waiting.length) parts.push(`${line.waiting.length} waiting`);
+  return parts.join(', ');
+}
+
+/**
+ * The choices of a slot picker (`count`: the project's slots; the ones being closed can't be picked): [{ slot, label }],
+ * such as "Slot 1: running “train”, 1 waiting" and "Slot 2: free".
+ */
+export function slotChoices(jobs = [], count = 1, tabs = []) {
+  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l, tabs)}` }));
+}
+
+/**
+ * What picking slot `slot` for a new job means, in a sentence: it starts at once (free) or waits for what runs and waits
+ * there.
+ */
+export function slotPickWords(jobs = [], slot) {
+  const line = slotLines(jobs, slot).find((l) => l.slot === slot);
+  if (!line || (!line.running.length && !line.waiting.length)) return `Slot ${slot} is free, so it starts right away.`;
+  const before = line.running.length + line.waiting.length;
+  return `It waits in slot ${slot} until the ${before === 1 ? 'job' : `${before} jobs`} before it there ${before === 1 ? 'has' : 'have'} ended, so it can use ${before === 1 ? 'its' : 'their'} results.`;
+}
+
+/** How many slots the jobs use or the setting has, whichever is more (`count`: the setting, when known). */
+const slotsIn = (jobs, count) => (count ? slotLines(jobs, count).length : Math.max(1, ...jobs.filter((j) => j?.status === 'queued' || queueRunning(j)).map(slotOf)));
+
+/**
+ * How a queued job `id` stands, for its card or tab: "Waiting: 2nd in line. …" (with several slots, "Waiting in slot 2:
+ * …"), or '' when it doesn't wait in the queue (`jobs`: every job the page has; `count`: the project's slots, when known).
+ */
+export function queueWords(jobs = [], id, count = null) {
   const place = queuePlace(jobs, id);
   if (!place) return '';
-  const busy = jobs.some((j) => j?.queue && j.status === 'running');
-  if (place === 1) return `Waiting: next in line. ${busy ? 'It starts by itself when the queued command running now ends.' : 'It is about to start.'}`;
-  return `Waiting: ${ordinal(place)} in line. It starts by itself when the queued commands before it have ended.`;
+  const slot = slotOf(jobs.find((j) => j?.id === id));
+  const several = slotsIn(jobs, count) > 1;
+  const busy = jobs.some((j) => queueRunning(j) && slotOf(j) === slot);
+  const head = several ? `Waiting in slot ${slot}` : 'Waiting';
+  const where = several ? ` in slot ${slot}` : '';
+  if (place === 1) return `${head}: next in line. ${busy ? `It starts by itself when the queued job running now${where} ends.` : 'It is about to start.'}`;
+  return `${head}: ${ordinal(place)} in line. It starts by itself when the queued jobs before it${where} have ended.`;
 }
 
 /** How many commands wait in the queue, and whether one from it runs: { waiting, running }. */
 export function queueCount(jobs = []) {
-  return { waiting: queueOrder(jobs).length, running: jobs.some((j) => j?.queue && j.status === 'running') };
+  return { waiting: queueOrder(jobs).length, running: jobs.some(queueRunning) };
 }
 
-/** Whether queued job `id` can move `to` ('up', 'down' or 'first') in the line. */
+/** Whether queued job `id` can move `to` ('up', 'down' or 'first') in its slot's line. */
 export function canMove(jobs = [], id, to) {
-  const at = queueOrder(jobs).findIndex((j) => j.id === id);
-  if (at < 0) return false;
-  return to === 'down' ? at < queueOrder(jobs).length - 1 : at > 0;
+  const me = jobs.find((j) => j?.id === id);
+  if (me?.status !== 'queued') return false;
+  const line = queueOrder(jobs, slotOf(me));
+  const at = line.findIndex((j) => j.id === id);
+  return to === 'down' ? at < line.length - 1 : at > 0;
 }
 
 /** Whether the queue is empty: no queued command runs or waits in it (`jobs`: every job the page has). */
 export function queueEmpty(jobs = []) {
-  return !jobs.some((j) => j?.queue && j.status === 'running') && queueOrder(jobs).length === 0;
+  return !jobs.some(queueRunning) && queueOrder(jobs).length === 0;
 }
 
 /** The queue's count for the top bar: "Queue: 3 waiting", or '' when nothing waits (a running one shows in the Console). */

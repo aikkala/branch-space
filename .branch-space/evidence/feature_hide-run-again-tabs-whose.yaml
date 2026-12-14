@@ -1,0 +1,10 @@
+done:
+  - A Console tab whose branch was removed no longer shows "Run again" on that branch
+  - It says why, and still offers "Run again on…" another branch
+claims:
+  - claim: A tab from a removed branch hides "Run again", explains, and "Edit and run again" starts on the main line instead
+    done: [1, 2]
+    files: [web/src/Console.jsx]
+    evidence:
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build", result: passed }
+      - { kind: text, what: Not covered by an automated or visual test; UI-only change using the existing branchRemoved check }

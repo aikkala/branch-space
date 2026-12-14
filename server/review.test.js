@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { parseReview, reviewPrompt, Reviews, fetchPr, prRef } from './review.js';
+import { parseReview, reviewPrompt, Reviews, fetchPr, prRef, pickFindings, reviewFixPrompt } from './review.js';
 import { GithubOverview, prConversation, reviewError } from './github.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -31,6 +31,22 @@ test("reads Claude's review, also when it is wrapped in prose, and cleans it up"
   assert.equal(r.comment, 'Please add tests.');
   assert.equal(parseReview('{"summary":"ok","verdict":"maybe"}').verdict, 'comment');
   assert.throws(() => parseReview('I could not review this.'), /did not reply with a review/);
+});
+
+test("picks the ticked findings once each, in the review's order, and asks Claude to fix only those", () => {
+  const review = { concerns: [{ level: 'high', title: 'A', detail: 'a', files: ['x.js'] }, { level: 'low', title: 'B', detail: '', files: [] }, { level: 'medium', title: 'C', detail: 'c', files: [] }] };
+  assert.deepEqual(pickFindings(review, [2, '0', 0, 9, -1, 'x']).map((c) => c.title), ['A', 'C']);
+  assert.deepEqual(pickFindings(review, null), []);
+  assert.deepEqual(pickFindings(null, [0]), []);
+  const prompt = reviewFixPrompt({ pr: { number: 5, title: 'Add X', body: 'Why X\nmatters' }, findings: pickFindings(review, [0, 2]), branch: 'add-x' });
+  assert.match(prompt, /pull request #5 "Add X"/);
+  assert.match(prompt, /`add-x`/);
+  assert.match(prompt, /> Why X\n> matters/, 'the description is quoted, as context');
+  assert.match(prompt, /1\. \[Serious\] A\n {3}a\n {3}Files: x\.js/);
+  assert.match(prompt, /2\. \[Worth a look\] C/);
+  assert.doesNotMatch(prompt, /\] B/);
+  assert.doesNotMatch(prompt, /already be handled/);
+  assert.match(reviewFixPrompt({ pr: { number: 5 }, findings: [review.concerns[1]], branch: 'b', outdated: true }), /no description[\s\S]*may already be handled/);
 });
 
 test('the review request includes the PR, what it touches and what reviewers said', () => {

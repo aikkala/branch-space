@@ -22,7 +22,7 @@ export function cantSendTo(pr) {
  * - `pr`: the PR as the review view has it ({ state, base, mergeable, headSha, fromFork }).
  * - `check`: the server's look at the PR's code (GET /prs/:number/clash: { status, files, against, unrelated }).
  * - `here`: the branch here the PR is followed on, if any: { branch, record (its PR record), vsBase
- *   (state.prVsBase[branch]), head (its newest commit), running (Claude works on it) }.
+ *   (state.prVsBase[branch]), head (its newest commit), running (Claude works on it), job (the latest job there) }.
  * - `lineClash`: the PR's dashed line in the picture is drawn as clashing.
  * Resolves to { kind, files, against, branch, unrelated, fromFork }, where kind is
  * 'clash' (it can't go in as it is), 'working' (Claude is sorting it out on `branch`) or
@@ -39,7 +39,8 @@ export function reviewClash({ pr, check, here, lineClash = false } = {}) {
   const out = { files: files ?? [], against, branch: here?.branch ?? null, unrelated: !!check?.unrelated, fromFork };
 
   if (here?.branch) {
-    if (here.running) return { ...out, kind: 'working' };
+    // Claude fixing the findings of its review there is not sorting out the clash (see reviewFix.js).
+    if (here.running) return here.job?.purpose === 'review-fix' ? null : { ...out, kind: 'working' };
     if (here.vsBase?.status === 'conflict') return { ...out, kind: 'clash' };
     // The branch here no longer clashes but has changes GitHub doesn't have yet: the fix waits to be sent.
     const unsent = here.head && here.record?.headSha && here.head !== here.record.headSha;

@@ -1,0 +1,53 @@
+done:
+  - In the "Claude's review" tab, a finished review shows a "Fix these with Claude" button
+  - Each finding has a tick, all ticked to start with, and only the ticked findings go to Claude
+  - Pressing it uses the PR's branch here, or first brings the PR's branch here from GitHub (also for PRs made elsewhere, such as a cloud session), then starts Claude on it with the ticked findings and the PR's title and description; Claude fixes and commits following the project's usual checks
+  - While and after Claude works, the tab shows what Claude is doing, a "Show the branch" link, then "Send the newest changes"; nothing goes to GitHub before that button
+  - When the PR has new work since the review, it warns first that some findings may already be handled, and still lets the person go ahead
+  - A PR from someone else's copy says, in the clash flow's words, that the fix stays on a branch here and a new PR can be made from it
+  - Server tests next to the clash-fix tests, and the Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A new server request has Claude fix the ticked findings of its review of a PR, on the PR's branch here or on one brought here from GitHub first, sending nothing to GitHub by itself
+    done: [2, 3, 4, 6]
+    files: [server/project.js, server/jobs.js, server/review.js]
+    evidence:
+      - kind: test
+        what: Fixing the findings end to end with stand-ins for GitHub and Claude (PR only on GitHub, branch here behind the PR, PR from someone else's copy, refusals)
+        test: server/fixclash.test.js
+        result: 7 of 7 pass; only the ticked findings and the PR's title and description reach Claude, the fix is committed on the branch, GitHub's copy is unchanged until "Send the newest changes"
+      - kind: test
+        what: Picking the ticked findings and what Claude is told
+        test: server/review.test.js
+        result: passes
+      - kind: command
+        what: The fix-review tests
+        command: node --test server/fixclash.test.js
+        expect: "pass 7"
+  - claim: The review tab shows a tick on each finding and the "Fix these with Claude" box, which warns first when the PR changed since the review and then follows Claude's work up to "Send the newest changes"
+    done: [1, 2, 4, 5, 6]
+    files: [web/src/ReviewPanel.jsx, web/src/reviewFix.js, web/src/reviewClash.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - kind: test
+        what: What the fix box says in each state, and the clash box staying quiet while Claude fixes the findings
+        test: [server/reviewFix.test.js, server/reviewClash.test.js]
+        result: all pass
+      - { kind: picture, what: A finished review with ticks and the button, file: review-fix-ready.png }
+      - { kind: picture, what: One finding unticked and the warning that the PR changed since the review, file: review-fix-outdated-warning.png }
+      - { kind: picture, what: Claude working on the fixes, with what it is doing and Show the branch, file: review-fix-working.png }
+      - { kind: picture, what: Fixes waiting on the branch with Send the newest changes, file: review-fix-fixed.png }
+      - { kind: picture, what: A PR from someone else's copy, file: review-fix-fork.png }
+      - kind: text
+        what: How the pictures were made
+        text: The real review window (ReviewPanel) rendered in a throwaway page with sample data and a stand-in for the server's answers, screenshotted with scripts/screenshot.mjs; no Branch Space server was started. The page's source is kept in the branch's results folder as review-fix-screenshot-page.jsx.
+      - kind: command
+        what: Lint and build of the page
+        command: npm run lint && npx vite build
+  - claim: The Code Space descriptions cover the new and changed code
+    done: [7]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_fix-pr-s-review-findings.yaml]
+    evidence:
+      - kind: command
+        what: None of the descriptions of this work is reported as out of date
+        command: "! node bin/branch-space.js map status 2>&1 | grep -E 'review|jobs.js|project.js#|App.jsx'"
+        result: Only six descriptions this work doesn't touch are listed (ChatPanel, Console, Dialogs, Launcher, Releases, chatHistory)

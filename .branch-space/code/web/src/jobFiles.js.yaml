@@ -42,3 +42,6 @@ symbols:
   madeRemovedWords:
     description: "How removing files Claude made went, in sentences, as removedWords says it for a tab."
     fingerprint: "78138457"
+  commandWords:
+    description: "Turns a sentence of the \"Remove this tab?\" window into the wording for the window opened from a version's badge in the picture, where it is about a command: \"tab\" and \"job\" become \"command\"."
+    fingerprint: cd6c5e5d

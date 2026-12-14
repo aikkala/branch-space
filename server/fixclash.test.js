@@ -68,17 +68,22 @@ if [ "$1" = pr ] && [ "$2" = view ]; then cat '${path.join(dir, 'pr.json')}'; ex
 echo '[]'
 `, { mode: 0o755 });
 
-  // Stand-in for Claude: asked to sort out the clash, it keeps both lines and finishes the merge.
+  // Stand-in for Claude: asked to sort out the clash, it keeps both lines and finishes the merge. Asked to fix a
+  // review's findings, it writes fixed.txt and commits it. What it was asked is kept in prompts.txt.
   const claude = path.join(dir, 'fake-claude.sh');
   fs.writeFileSync(claude, `#!/bin/sh
-cat >/dev/null
+input=$(cat)
+printf '%s\\n' "$input" >> '${path.join(dir, 'prompts.txt')}'
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   printf 'from main\\nfrom PR\\n' > a.txt
   git add -A && git commit -q -m "Sort out the clash"
+elif printf '%s' "$input" | grep -q 'from a review of pull request'; then
+  echo fixed > fixed.txt
+  git add -A && git commit -q -m "Fix the review's findings"
 fi
 echo '{"type":"result","result":"done"}'
 `, { mode: 0o755 });
-  return { repoDir, bare, prSha, gh, claude };
+  return { dir, repoDir, bare, prSha, gh, claude };
 }
 
 async function withProject(opts, fn) {
@@ -173,5 +178,130 @@ test('fixing a PR that is no longer open says so and makes nothing', async () =>
     assert.notEqual(fix.status, 200);
     assert.match(fix.data.error, /no longer open/);
     assert.equal((await git(['rev-parse', '-q', '--verify', 'refs/heads/greeting'], { cwd: repoDir, allowFail: true })).code, 1);
+  });
+});
+
+// ---- fixing the findings from Claude's review -----------------------------------------------------------------
+
+const FINDINGS = [
+  { level: 'high', title: 'The greeting is never saved', detail: 'It is lost on restart.', files: ['a.txt'] },
+  { level: 'low', title: 'A nitpick about wording', detail: 'Say hi instead.', files: [] },
+  { level: 'medium', title: 'No test for the greeting', detail: 'Add one.', files: ['a.test.js'] },
+];
+
+/** Claude's finished review of PR #13, made at version `headSha`, as the review window has it. */
+function reviewed(project, headSha, extra = {}) {
+  project.reviews.entries.set(13, {
+    number: 13, headSha, status: 'done', startedAt: Date.now(), endedAt: Date.now(), activity: null, error: null,
+    review: { summary: 'Changes the greeting', fit: '', parts: [], concerns: FINDINGS, questions: [], verdict: 'changes', verdictWhy: '', comment: '' },
+    ...extra,
+  });
+}
+
+function describePr(dir, patch) {
+  const file = path.join(dir, 'pr.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...patch }));
+}
+
+test("the ticked findings of Claude's review of a PR that is only on GitHub are fixed on a branch here, and sent only when asked", async () => {
+  await withProject({ prBranch: 'greeting' }, async ({ dir, repoDir, bare, prSha, project, call }) => {
+    describePr(dir, { body: 'Make the greeting friendlier.' });
+    reviewed(project, prSha);
+    const fix = await call('/prs/13/fix-review', { findings: [0, 2] });
+    assert.equal(fix.status, 200, fix.data.error);
+    assert.equal(fix.data.branch, 'greeting', "the branch here gets the PR's own branch name");
+    assert.equal(fix.data.made, true);
+    assert.equal(fix.data.fromFork, false);
+    assert.equal(fix.data.job.purpose, 'review-fix', 'the page can tell this work is fixing the review');
+    assert.equal(project.prs.get('greeting').headSha, prSha, 'followed as the PR, from the version on GitHub');
+
+    await until(() => project.jobs.list().greeting?.status === 'done');
+    const asked = fs.readFileSync(path.join(dir, 'prompts.txt'), 'utf8');
+    assert.match(asked, /pull request #13 "Change the greeting"/, "Claude is told the PR's title");
+    assert.match(asked, /Make the greeting friendlier\./, "…and its description");
+    assert.match(asked, /\[Serious\] The greeting is never saved/);
+    assert.match(asked, /\[Worth a look\] No test for the greeting/);
+    assert.doesNotMatch(asked, /nitpick/, 'a finding left unticked is not sent to Claude');
+    assert.doesNotMatch(asked, /changed since this review/, 'the review is of the newest version');
+    assert.match(asked, /Do not push/);
+
+    assert.equal((await git(['show', 'greeting:fixed.txt'], { cwd: repoDir })).stdout, 'fixed\n', 'the fix is committed on the branch');
+    // Nothing was sent by itself.
+    assert.equal((await git(['rev-parse', 'refs/heads/greeting'], { cwd: bare })).stdout.trim(), prSha);
+    const sent = await call('/prs/update', { branch: 'greeting' });
+    assert.equal(sent.status, 200, sent.data.error);
+    const local = (await git(['rev-parse', 'refs/heads/greeting'], { cwd: repoDir })).stdout.trim();
+    assert.equal((await git(['rev-parse', 'refs/heads/greeting'], { cwd: bare })).stdout.trim(), local, 'sent to the PR on asking');
+  });
+});
+
+test('a branch here that is behind the PR (newer work made elsewhere) takes the newest first, and Claude is told the review is older', async () => {
+  await withProject({ prBranch: 'greeting' }, async ({ dir, repoDir, bare, prSha, project, call }) => {
+    // The PR's branch is here already, followed as the PR…
+    reviewed(project, prSha);
+    await git(['branch', 'greeting', prSha], { cwd: repoDir });
+    project.prs.adopt('greeting', { url: 'https://github.com/owner/project/pull/13', number: 13, title: 'Change the greeting', base: 'main', headSha: prSha, headBranch: 'greeting' });
+    // …and then more work was sent to the PR from somewhere else (a cloud session, say).
+    const other = path.join(dir, 'other');
+    await git(['clone', '-q', '-b', 'greeting', bare, other]);
+    const newer = await commit(other, 'b.txt', 'more\n', 'More work from elsewhere');
+    await git(['push', '-q', 'origin', 'greeting', `greeting:refs/pull/13/head`], { cwd: other });
+    describePr(dir, { headRefOid: newer });
+
+    const fix = await call('/prs/13/fix-review', { findings: [1] });
+    assert.equal(fix.status, 200, fix.data.error);
+    assert.equal(fix.data.branch, 'greeting');
+    assert.equal(fix.data.made, false, 'the branch here is used');
+    assert.equal(fix.data.job.startSha, newer, 'Claude starts from the newest version of the PR');
+    assert.equal(project.prs.get('greeting').headSha, newer, 'nothing waits to be sent before Claude starts');
+    await until(() => project.jobs.list().greeting?.status === 'done');
+    const asked = fs.readFileSync(path.join(dir, 'prompts.txt'), 'utf8');
+    assert.match(asked, /nitpick/);
+    assert.match(asked, /changed since this review was made, so some of these may already be handled/);
+    assert.equal((await git(['show', 'greeting:b.txt'], { cwd: repoDir })).stdout, 'more\n');
+    assert.equal((await git(['show', 'greeting:fixed.txt'], { cwd: repoDir })).stdout, 'fixed\n');
+  });
+});
+
+test("the findings of a PR from someone else's copy are fixed on a branch here, but can't be sent to it", async () => {
+  await withProject({ prBranch: 'main', fromFork: true }, async ({ repoDir, prSha, project, call }) => {
+    reviewed(project, prSha);
+    const fix = await call('/prs/13/fix-review', { findings: [0] });
+    assert.equal(fix.status, 200, fix.data.error);
+    assert.equal(fix.data.branch, 'pr-13-main', "the main line here keeps its name; the PR's work gets its own branch");
+    assert.equal(fix.data.fromFork, true);
+    await until(() => project.jobs.list()['pr-13-main']?.status === 'done');
+    assert.equal((await git(['show', 'pr-13-main:fixed.txt'], { cwd: repoDir })).stdout, 'fixed\n');
+    assert.equal((await git(['rev-parse', '-q', '--verify', 'main:fixed.txt'], { cwd: repoDir, allowFail: true })).code, 1, 'the main line is left alone');
+    const sent = await call('/prs/update', { branch: 'pr-13-main' });
+    assert.equal(sent.status, 400);
+    assert.match(sent.data.error, /someone else's copy.*make a new PR from this branch instead/s);
+  });
+});
+
+test('fixing the findings says why it can\'t, and makes nothing, without a finished review, with nothing ticked, or once the PR is closed', async () => {
+  await withProject({ prBranch: 'greeting' }, async ({ dir, repoDir, prSha, project, call }) => {
+    const noBranch = async () => (await git(['rev-parse', '-q', '--verify', 'refs/heads/greeting'], { cwd: repoDir, allowFail: true })).code === 1;
+
+    let fix = await call('/prs/13/fix-review', { findings: [0] });
+    assert.notEqual(fix.status, 200);
+    assert.match(fix.data.error, /hasn't reviewed PR #13 yet/);
+
+    reviewed(project, prSha, { status: 'thinking' });
+    fix = await call('/prs/13/fix-review', { findings: [0] });
+    assert.match(fix.data.error, /still reviewing/);
+
+    reviewed(project, prSha);
+    for (const findings of [[], [7], undefined]) {
+      fix = await call('/prs/13/fix-review', { findings });
+      assert.notEqual(fix.status, 200);
+      assert.match(fix.data.error, /Tick at least one finding/);
+    }
+
+    describePr(dir, { state: 'CLOSED' });
+    fix = await call('/prs/13/fix-review', { findings: [0] });
+    assert.match(fix.data.error, /no longer open/);
+    assert.ok(await noBranch(), 'no branch was made');
+    assert.equal(project.jobs.list().greeting, undefined, 'Claude was not started');
   });
 });

@@ -40,6 +40,24 @@ export function chatRunsWhere(branch, defaultBranch, checkout) {
   return checkout?.branch === branch ? 'Commands run in your project folder' : "Commands run in this branch's own copy";
 }
 
+/**
+ * The numbers the chat's commands go by ("Command 2", as Claude is told them), from its messages in order: each command
+ * that ran (or waits to) on its card, and each command set up to run later once it has a job, counts in turn; jobs sent to
+ * the Console go by their Console number instead. A command kept as a job keeps its number. Returns a Map from message
+ * id to number. (The same as commandNumbers in server/chatRuns.js.)
+ */
+export function commandNumbers(messages = []) {
+  const numbers = new Map();
+  for (const m of messages ?? []) {
+    if ((m?.role !== 'run' && m?.role !== 'later') || !m.jobId || m.toConsole) continue;
+    numbers.set(m.id, numbers.size + 1);
+  }
+  return numbers;
+}
+
+/** A card's heading with its number in front, once it has one: "Command 2 · Ran:". */
+export const numbered = (label, n = null) => (n ? `Command ${n} · ${label}` : label);
+
 /** How long something took, e.g. "8 s", "2 min 5 s". */
 export function duration(ms) {
   const s = Math.max(0, Math.round((ms ?? 0) / 1000));
@@ -58,6 +76,7 @@ export function runCard(m, now = Date.now(), jobs = []) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
   switch (m.status) {
     case 'asking':
+      if (m.job) return { label: 'Claude wants to run this as a job:', state: m.checking ? 'Getting ready…' : '', tone: 'asking' };
       return { label: 'Claude wants to run:', state: m.checking ? 'Getting ready…' : '', tone: 'asking' };
     case 'approved':
       return { label: 'Will run:', state: 'Waits for the command before it to finish.', tone: 'asking' };
@@ -149,6 +168,7 @@ export function autoReplyWhy(auto) {
 export function laterWaitWords(m) {
   if (m.wait === 'work') return "Claude's work on this branch has finished";
   if (m.wait === 'command') return m.afterCommand ? `the command ${m.afterCommand} has finished` : 'the command above has finished';
+  if (m.wait === 'job') return m.afterCommand ? `the job ${m.afterCommand} has finished` : 'the job above has finished';
   if (m.wait === 'everything') return 'nothing is running in Branch Space any more, in any open project';
   return 'some work has finished';
 }

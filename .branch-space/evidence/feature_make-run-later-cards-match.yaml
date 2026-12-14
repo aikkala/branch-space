@@ -1,0 +1,13 @@
+done:
+  - A run-later card no longer offers "Move to Console"
+  - Once it has finished (done, failed or stopped) it offers "Keep as a job", like a command card
+  - The server accepts keeping such a card and turns it into a one-line job link
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Run-later cards offer "Keep as a job" once finished instead of "Move to Console"
+    done: [1, 2, 3]
+    files: [web/src/ChatRun.jsx, web/src/ChatPanel.jsx, server/chat.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Card wording checks, test: server/consoleLook.test.js }
+      - { kind: command, what: Whole suite passes, command: "npm test 2>&1 | grep -E '^ℹ fail 0'", expect: "fail 0" }
+      - { kind: text, what: Lint and build, text: "lint clean, vite build ok; no browser check and no new server test for the later-card keep path (the code path mirrors command cards)" }

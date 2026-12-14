@@ -96,7 +96,7 @@ test('buildBundle describes the place chosen, cleaned and short', () => {
   assert.match(text, /Files the commit changed:\n app\.js \| 2 \+-/);
   assert.match(text, /The changes \(shortened\):\n\+const key/);
   assert.match(text, /can be opened: app\.js/);
-  assert.match(text, /Claude's last job on this branch:\n- failed/);
+  assert.match(text, /Claude's last task on this branch:\n- failed/);
   assert.match(text, /Tests failed in ~\/work: y+…/);
   assert.doesNotMatch(text, /alice|ghp_/);
   assert.doesNotMatch(text, /Recent errors/);
@@ -156,7 +156,7 @@ test('gatherDetails describes the chosen commit and copies the text files it cha
     assert.match(got.text, /Where it went wrong: branch feature\/x, commit \w{7} \([^)]+\): Add a/);
     assert.match(got.text, /Recent commits on the branch \(newest first\):\n- \w{7} [^\n]*Change app, remove a\n- \w{7} [^\n]*Add a {2}<- the one chosen/);
     assert.match(got.text, /\+export const a = 1;/);
-    assert.match(got.text, /Claude's last job on this branch:\n- done\n- Its final message or error:\n {4}All done/);
+    assert.match(got.text, /Claude's last task on this branch:\n- done\n- Its final message or error:\n {4}All done/);
     assert.deepEqual(got.files, ['src/a.js']); // the picture is left out
     assert.ok(got.dir.startsWith(tmpRoot));
     assert.equal(fs.readFileSync(path.join(got.dir, 'src', 'a.js'), 'utf8'), 'export const a = 1;\n');

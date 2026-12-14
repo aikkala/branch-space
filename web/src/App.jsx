@@ -8,7 +8,9 @@ import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, unsavedOf } from './unsavedChanges.js';
-import { NewBranchDialog, ConflictDialog, RemoveBranchDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { RemoveBranchDialog } from './RemoveBranch.jsx';
+import { removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
@@ -60,13 +62,13 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns, tabTitle } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
-import { runsByCommit, runsDeps } from './commitRuns.js';
+import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
@@ -917,11 +919,14 @@ export default function App() {
   }, [autopilotNote, toast, state]);
 
   // ---- removing a branch -------------------------------------------------
-  const removeBranch = async (branch) => {
-    await api('/api/branches/remove', { branch });
+  // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
+  const removeBranch = async (branch, also = {}) => {
+    const res = await api('/api/branches/remove', { branch, ...also });
     setRemoving(null);
     if (selected === branch) setSelected(null);
-    toast(`Removed ${branch}`, 'ok', { label: 'Undo', run: () => restoreBranch(branch) });
+    const note = removedNote(branch, res);
+    toast(note.text, 'ok', { label: 'Undo', run: () => restoreBranch(branch) });
+    if (note.warn) toast(note.warn, 'warn');
     refresh();
   };
 
@@ -1103,6 +1108,21 @@ export default function App() {
       res.fromFork
         ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fix can't be sent to it from here"}.`
         : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
+      'ok',
+    );
+    refresh();
+    return res.branch;
+  };
+
+  // Claude fixes the findings ticked in its review of PR `number` (`findings`: their positions in the review's list),
+  // on the PR's branch here, or on one made here from the PR's work on GitHub (see /prs/:number/fix-review). Nothing is
+  // sent to GitHub until "Send the newest changes". Resolves to the branch it works on.
+  const fixReviewFindings = async ({ number, findings }) => {
+    const res = await api(`/api/prs/${number}/fix-review`, { findings });
+    toast(
+      res.fromFork
+        ? `Claude is fixing the findings on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fixes can't be sent to it from here"}.`
+        : `Claude is fixing the findings on ${res.branch}${res.made ? `, made from PR #${number}` : ''}`,
       'ok',
     );
     refresh();
@@ -1413,7 +1433,7 @@ export default function App() {
     const origin = forkOrigin(touch, i, stageH);
     return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
   });
-  // The commands that ran on each version drawn (chat jobs and the Console's runs): a badge on its dot (see
+  // The commands that ran on each version drawn (only the runs in a Console tab): a badge on its dot (see
   // CommitRuns.jsx). While one is pointed at or its menu is open, faint lines come in from the other projects those
   // runs used, in each project's own colour, like the lines to the branches above (only when those are shown at all).
   const runsBy = runsByCommit(state.chatJobs ?? [], state.consoleTabs ?? []);
@@ -1471,6 +1491,7 @@ export default function App() {
     vsBase: state.prVsBase?.[reviewBranch] ?? null,
     head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
     running: state.jobs[reviewBranch]?.status === 'running',
+    job: state.jobs[reviewBranch] ?? null,
   };
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
@@ -1614,13 +1635,13 @@ export default function App() {
           {!phone && queueText && (
             <span className="queue-wrap">
               {queueButton}
-              {queueOpen && <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />}
+              {queueOpen && <QueueList jobs={state?.chatJobs ?? []} slots={state?.jobSlots ?? 1} tabs={state?.consoleTabs ?? []} onShowTab={showConsoleTab} toast={toast} onClose={() => setQueueOpen(false)} />}
             </span>
           )}
           {/* On a phone the queue's button is in "More"; its list opens under the bar. */}
           {phone && queueOpen && queueText && (
             <span className="queue-wrap phone-queue">
-              <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />
+              <QueueList jobs={state?.chatJobs ?? []} slots={state?.jobSlots ?? 1} tabs={state?.consoleTabs ?? []} onShowTab={showConsoleTab} toast={toast} onClose={() => setQueueOpen(false)} />
             </span>
           )}
         </div>
@@ -2248,6 +2269,7 @@ export default function App() {
           here={reviewHere}
           lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
+          onFixReview={fixReviewFindings}
           onSend={updatePr}
           canMakePr={offersPr(state)}
         />
@@ -2274,8 +2296,8 @@ export default function App() {
       })()}
       {runsMenu && runsBy.has(runsMenu.sha) && (
         <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
-                  chats={state.chats ?? {}} archive={state.chatArchive ?? []} onClose={closeRunsMenu} onShowTab={showConsoleTab}
-                  onRemove={(tab) => setRemovingTab({ tab, title: tabTitle(tab, state.chatJobs ?? []), runs: tabRuns(tab, state.chatJobs ?? []).length, closeFirst: !tab.closed })} />
+                  onClose={closeRunsMenu} onShowTab={showConsoleTab}
+                  onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
       )}
       {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
       {depMenu && (() => {
@@ -2319,6 +2341,8 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         chatJobs={state.chatJobs ?? []}
+        jobSlots={state.jobSlots ?? 1}
+        resources={resources}
         made={state.made ?? []}
         consoleTabs={state.consoleTabs ?? []}
         consoleLast={state.consoleLast}
@@ -2370,6 +2394,7 @@ export default function App() {
           archive={state.chatArchive ?? []}
           onShowChat={showRunChat}
           resources={resources}
+          slots={state.jobSlots ?? 1}
         />
       )}
 
@@ -2503,7 +2528,7 @@ export default function App() {
           defaultBranch={state.defaultBranch}
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
           onCancel={() => setRemoving(null)}
-          onRemove={() => removeBranch(removing)}
+          onRemove={(also) => removeBranch(removing, also)}
         />
       )}
       {clearingMerged && state.merged && (

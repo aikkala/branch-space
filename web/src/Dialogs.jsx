@@ -168,42 +168,6 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
   );
 }
 
-/** Ask before removing a branch; warns when it has work that isn't in the main line yet. */
-export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCancel, onRemove }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const remove = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onRemove();
-    } catch (err) {
-      setError(err.message);
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal onCancel={onCancel}>
-      <h2>Remove this branch?</h2>
-      <p><b>{branch}</b> will disappear from the picture, along with Claude's notes and ideas for it.</p>
-      {unmergedCount > 0 ? (
-        <p className="warning">
-          It has {unmergedCount === 1 ? '1 change' : `${unmergedCount} changes`} that {unmergedCount === 1 ? 'is' : 'are'} not
-          in <b>{defaultBranch}</b> yet. {unmergedCount === 1 ? 'It' : 'They'} will be thrown away.
-        </p>
-      ) : (
-        <p className="muted">Everything on it is already in <b>{defaultBranch}</b>, so nothing is lost.</p>
-      )}
-      <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>
-      {error && <div className="error">{error}</div>}
-      <div className="actions">
-        <button onClick={onCancel}>Cancel</button>
-        <button className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : 'Remove branch'}</button>
-      </div>
-    </Modal>
-  );
-}
-
 /**
  * "Clear merged branches": pick which of the branches whose work is already in the main line to remove, here and
  * on GitHub. Branches here are ticked to start with; ones on GitHub (GitHub) are not, because removing them
@@ -287,7 +251,10 @@ export function ClearMergedDialog({ merged, remoteLabel, remoteRefills, onCancel
           on {remoteLabel}. Tick {comesBack.length === 1 ? 'it' : 'them'} under “On {remoteLabel}” too to remove {comesBack.length === 1 ? 'it' : 'them'} for good.
         </p>
       )}
-      <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>
+      <p className="muted small">
+        Their Console tabs and the files their commands made are kept. To remove those too, remove a branch on its own.
+        You can undo this for a short while from the message that appears afterwards.
+      </p>
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>

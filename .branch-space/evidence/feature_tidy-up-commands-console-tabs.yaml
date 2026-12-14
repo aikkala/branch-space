@@ -1,0 +1,53 @@
+done:
+  - Removing a branch also drops the commands on its chats' cards (open and closed chats, not Console tabs), and undoing the removal (Undo after removing one, or after "Clear merged branches") brings them back
+  - The remove-branch window shows how many Console tabs hold runs of the branch, with an unticked "Also remove its N Console tabs"; a tab still running a command stays and the window says so
+  - The window has one unticked "Also delete files" box with the same file list as the Console's Remove window, covering the branch's chat-card commands and, with the tabs ticked, those tabs' runs; files are deleted only when ticked, and the box is left out when there are no files
+  - When something is ticked the window says undo won't bring back the removed tabs or deleted files; "Clear merged branches" never removes tabs or files and its window says so
+  - A Console tab kept from a removed branch says "its branch was removed", and stops saying it once the branch is brought back
+  - Settings → Clean up offers the results folder of removed branches (their commands' kept files), showing the size and asking first
+  - Tests for the removal, the undo, the tab choice and the file choice; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The commands on a removed branch's chat cards leave with its chats, are kept aside so undo brings them back, and go for good once undo can't happen any more (the same name removed again, or the app restarted)
+    done: [1]
+    files: [server/chatJobs.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Removal, undo, running command set aside, dropped after restart, test: server/branchRemoval.test.js }
+      - { kind: command, what: The removal tests pass, command: "node --test server/branchRemoval.test.js", expect: "fail 0" }
+  - claim: The server asks what else may go (the branch's Console tabs and the files its commands made) and removes the branch with exactly what was ticked, files first to the bin, never tabs still running a command
+    done: [2, 3]
+    files: [server/branchRemoval.js, server/project.js]
+    evidence:
+      - { kind: test, what: Tab choice (a running tab stays) and file choice (only ticked files, tabs' runs only with the tabs), test: server/branchRemoval.test.js }
+      - { kind: test, what: Through the real routes - remove with tabs, undo brings back commands but not the tab, Clear merged keeps tabs, test: server/branchRemoval.test.js }
+  - claim: The remove-branch window shows the tab box, the "Also delete files" box reusing the Console's file list, the warning that undo won't bring those back, and Clear merged says it keeps tabs and files
+    done: [2, 3, 4]
+    files: [web/src/RemoveBranch.jsx, web/src/removeBranch.js, web/src/RemoveTab.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The window with a Console tab of the branch, nothing ticked, file: remove-branch-window.png }
+      - { kind: picture, what: The same on a phone, file: remove-branch-window-phone.png }
+      - { kind: picture, what: The tab box ticked, the undo warning and the button saying what goes, file: remove-branch-tabs-ticked.png }
+      - { kind: test, what: The window's words (labels, running tabs, undo warning, message afterwards, files kept ticked when looked up again), test: server/branchRemoval.test.js }
+      - { kind: text, what: Not pictured, text: "The \"Also delete files\" box itself is not in a picture: the sample data has no command with a record of the files it made. Its logic is the Console's own and is covered by the file-choice tests." }
+  - claim: A Console tab whose run's branch was removed says "its branch was removed" beside its version (also in the closed tabs list), and the note goes when the branch is back
+    done: [5]
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: A kept tab saying its branch was removed, file: console-tab-branch-removed.png }
+      - { kind: test, what: The note shows only while the branch is missing, test: server/branchRemoval.test.js }
+  - claim: Clean up in Settings did not offer removed branches' results folders; it now does, with their size, after asking, and never a finished or open branch's
+    done: [6]
+    files: [server/diskUse.js, server/diskUse.test.js, server/project.js, web/src/diskUse.js, web/src/DiskUse.jsx]
+    evidence:
+      - { kind: test, what: Picks only removed branches' results, says the size, deletes them, test: server/diskUse.test.js }
+      - { kind: command, what: Disk use tests pass, command: "node --test server/diskUse.test.js server/diskUse-routes.test.js server/testCopiesLeftover.test.js", expect: "fail 0" }
+  - claim: The phone tour's sample data has a command and Console tab on a branch and a tab from a removed branch, with screens for the ticked window and the Console note
+    done: [2, 5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour tests pass, command: "node --test server/phoneSweep.test.js", expect: "fail 0" }
+  - claim: Code Space descriptions describe the new and changed code
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "All 1673 tests pass, including the new ones; lint and the page build are clean" }

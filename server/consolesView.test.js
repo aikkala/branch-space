@@ -102,8 +102,8 @@ test('tabs: their runs as a history, titles, which is on show, and live updates'
     { id: 't3', n: 3, name: null, runs: ['j3'], closed: true, closedAt: 9 },
   ];
   assert.deepEqual(tabRuns(tabs[0], jobs).map((j) => j.id), ['j1', 'j2'], 'oldest first; runs not kept are left out');
-  assert.equal(tabTitle(tabs[0], jobs), '1 · npm test -- --grep parser');
-  assert.equal(tabTitle(tabs[1], jobs), '2 · training');
+  assert.equal(tabTitle(tabs[0], jobs), 'Job 1 · npm test -- --grep parser');
+  assert.equal(tabTitle(tabs[1], jobs), 'Job 2 · training');
   assert.equal(shortCommand('a'.repeat(50), 10), `${'a'.repeat(9)}…`);
   assert.equal(shortCommand('first line\nsecond'), 'first line');
   assert.deepEqual(openTabs(tabs).map((t) => t.id), ['t1']);
@@ -184,42 +184,45 @@ test('"Re-run on…" offers the job\'s own branch first, then the main line, the
 });
 
 test('a chat card whose job is in the Console becomes one line naming its tab', () => {
-  assert.equal(movedWords({ movedTo: 't1', tabN: 3, status: 'running' }), 'Moved to the Console, tab 3');
-  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'running' }), 'Running in the Console, tab 4');
-  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'done' }), 'Ran in the Console, tab 4');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 3, status: 'running' }), 'Moved to the Console as Job 3');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'running' }), 'Job 4, running in the Console');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 4, toConsole: true, status: 'done' }), 'Job 4, ran in the Console');
   // One sent to the Console when it was added to the queue says it waits there, not that it ran.
-  assert.equal(movedWords({ movedTo: 't1', tabN: 5, toConsole: true, status: 'queued' }), 'Waiting in the queue in the Console, tab 5');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 5, toConsole: true, status: 'queued' }), 'Job 5, waiting in the queue in the Console');
   // One moved while it waited in the queue reads as any moved job.
-  assert.equal(movedWords({ movedTo: 't1', tabN: 6, status: 'queued' }), 'Moved to the Console, tab 6');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 6, status: 'queued' }), 'Moved to the Console as Job 6');
   // Taken out of the queue before its turn: it never ran, whether it was sent to the Console or moved there.
   const removed = { movedTo: 't1', tabN: 7, status: 'stopped', queuedAt: 1, note: 'taken out of the queue' };
-  assert.equal(movedWords({ ...removed, toConsole: true }), 'Taken out of the queue, Console tab 7');
-  assert.equal(movedWords(removed), 'Taken out of the queue, Console tab 7');
+  assert.equal(movedWords({ ...removed, toConsole: true }), 'Job 7, taken out of the queue');
+  assert.equal(movedWords(removed), 'Job 7, taken out of the queue');
   // One that started and was then stopped did run.
-  assert.equal(movedWords({ ...removed, toConsole: true, startedAt: 2 }), 'Ran in the Console, tab 7');
+  assert.equal(movedWords({ ...removed, toConsole: true, startedAt: 2 }), 'Job 7, ran in the Console');
   // One that couldn't be started (it has no exit code) says so, whether it was sent to the Console or moved there.
   const unstarted = { movedTo: 't1', tabN: 8, status: 'failed', queuedAt: 1, error: 'Claude was working on main' };
-  assert.equal(movedWords({ ...unstarted, toConsole: true }), 'Couldn\'t run, Console tab 8');
-  assert.equal(movedWords({ ...unstarted, exitCode: null }), 'Couldn\'t run, Console tab 8');
+  assert.equal(movedWords({ ...unstarted, toConsole: true }), 'Job 8 couldn\'t run');
+  assert.equal(movedWords({ ...unstarted, exitCode: null }), 'Job 8 couldn\'t run');
   // One that ran and ended with a problem did run.
-  assert.equal(movedWords({ ...unstarted, toConsole: true, startedAt: 2, exitCode: 1, error: null }), 'Ran in the Console, tab 8');
+  assert.equal(movedWords({ ...unstarted, toConsole: true, startedAt: 2, exitCode: 1, error: null }), 'Job 8, ran in the Console');
   assert.equal(movedWords({ status: 'done' }), '');
+  // A finished command kept with "Keep as a job" says so.
+  assert.equal(movedWords({ movedTo: 't1', tabN: 9, status: 'done', kept: true }), 'Kept as Job 9 in the Console');
+  assert.equal(movedWords({ movedTo: 't1', tabN: 9, status: 'done', kept: true }, 'closed'), 'Kept as Job 9 in the Console (closed)');
 });
 
 test('the line says when its tab was closed or removed, after the words it had', () => {
   const ran = { movedTo: 't1', tabN: 3, toConsole: true, status: 'done', exitCode: 0 };
-  assert.equal(movedWords(ran, 'open'), 'Ran in the Console, tab 3');
-  assert.equal(movedWords(ran, 'closed'), 'Ran in the Console, tab 3 (closed)');
-  assert.equal(movedWords(ran, 'removed'), 'Ran in the Console, tab 3 (removed)');
+  assert.equal(movedWords(ran, 'open'), 'Job 3, ran in the Console');
+  assert.equal(movedWords(ran, 'closed'), 'Job 3, ran in the Console (closed)');
+  assert.equal(movedWords(ran, 'removed'), 'Job 3, ran in the Console (removed)');
   const moved = { movedTo: 't1', tabN: 3, status: 'done', exitCode: 0 };
-  assert.equal(movedWords(moved, 'closed'), 'Moved to the Console, tab 3 (closed)');
-  assert.equal(movedWords(moved, 'removed'), 'Moved to the Console, tab 3 (removed)');
-  assert.equal(movedWords({ ...moved, status: 'stopped', queuedAt: 1 }, 'closed'), 'Taken out of the queue, Console tab 3 (closed)');
-  assert.equal(movedWords({ ...moved, status: 'failed', exitCode: null }, 'removed'), 'Couldn\'t run, Console tab 3 (removed)');
+  assert.equal(movedWords(moved, 'closed'), 'Moved to the Console as Job 3 (closed)');
+  assert.equal(movedWords(moved, 'removed'), 'Moved to the Console as Job 3 (removed)');
+  assert.equal(movedWords({ ...moved, status: 'stopped', queuedAt: 1 }, 'closed'), 'Job 3, taken out of the queue (closed)');
+  assert.equal(movedWords({ ...moved, status: 'failed', exitCode: null }, 'removed'), 'Job 3 couldn\'t run (removed)');
   assert.equal(movedWords({ status: 'done' }, 'removed'), '');
   // Files Claude made: the line about their tab.
-  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: false }), '“Deck”, run 2, is in the Console, tab 4');
-  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: true }), '“Deck”, run 2, is in the Console, tab 4 (closed)');
+  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: false }), '“Deck”, run 2, is in the Console as Job 4');
+  assert.equal(filesTabWords('Deck', 2, { n: 4, closed: true }), '“Deck”, run 2, is in the Console as Job 4 (closed)');
   assert.equal(filesTabWords('Deck', 2), '“Deck”, run 2, is in the Console');
 });
 
@@ -261,10 +264,10 @@ test('the line on the page: a link while open, "Open again" once closed, only wo
     for (const [Card, role] of [[RunMessage, 'run'], [LaterMessage, 'later']]) {
       const m = { id: 'm1', role, command, movedTo: 't1', tabN: 3, status: 'done', exitCode: 0, toConsole: true };
       const html = (tabState) => renderToStaticMarkup(createElement(Card, { m, tabState }));
-      assert.match(html('open'), /<button[^>]*>Ran in the Console, tab 3<\/button>/);
+      assert.match(html('open'), /<button[^>]*>Job 3, ran in the Console<\/button>/);
       assert.doesNotMatch(html('open'), /Open again/);
-      assert.match(html('closed'), /<span[^>]*>Ran in the Console, tab 3 \(closed\)<\/span><button[^>]*>Open again<\/button>/);
-      assert.match(html('removed'), /<span[^>]*>Ran in the Console, tab 3 \(removed\)<\/span>/);
+      assert.match(html('closed'), /<span[^>]*>Job 3, ran in the Console \(closed\)<\/span><button[^>]*>Open again<\/button>/);
+      assert.match(html('removed'), /<span[^>]*>Job 3, ran in the Console \(removed\)<\/span>/);
       assert.doesNotMatch(html('removed'), /<button/);
       for (const state of ['open', 'closed', 'removed']) {
         assert.ok(html(state).includes(`title="${command}"`), 'all of it on pointing at it');
@@ -273,8 +276,8 @@ test('the line on the page: a link while open, "Open again" once closed, only wo
     }
     const made = { id: 'd1', name: 'Deck', tab: 't4', runs: [{ n: 1, status: 'done' }] };
     const files = (props) => renderToStaticMarkup(createElement(FilesMessage, { m: { id: 'm2', role: 'files', status: 'started', made: 'd1', run: 1 }, made, ...props }));
-    assert.match(files({ tab: { n: 4, closed: false } }), /<button[^>]*>“Deck”, run 1, is in the Console, tab 4<\/button>/);
-    assert.match(files({ tab: { n: 4, closed: true } }), /tab 4 \(closed\)<\/span><button[^>]*>Open again<\/button>/);
+    assert.match(files({ tab: { n: 4, closed: false } }), /<button[^>]*>“Deck”, run 1, is in the Console as Job 4<\/button>/);
+    assert.match(files({ tab: { n: 4, closed: true } }), /Job 4 \(closed\)<\/span><button[^>]*>Open again<\/button>/);
     assert.match(files({ made: null }), /was removed from Branch Space/);
   } finally {
     await server.close();

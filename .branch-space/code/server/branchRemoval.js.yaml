@@ -1,0 +1,20 @@
+description: "What else goes when the person removes a branch. Its commands (those on its chats' cards) and their saved output always go with its chats, without asking (set aside so undo brings them back); its jobs in the Console go only when the person ticks each one in the remove window (none are ticked to start with; one still running stays, one waiting in the queue is taken off it), and the files its commands made only when ticked. Undo brings back neither the jobs nor the files. \"Clear merged branches\" never takes them."
+symbols:
+  branchTabs:
+    description: "The branch's jobs in the Console (tabs holding a run of it, not those with files Claude made), each saying whether a run of it still goes and whether it only waits in the queue."
+    fingerprint: 09fa7416
+  cardJobs:
+    description: The commands still shown as cards in a branch's open and closed chats, not moved to the Console.
+    fingerprint: 8fbfc3b2
+  removalInfo:
+    description: "What the remove window shows first - the branch's jobs in the Console (number, name, latest command, still running or only waiting in the queue) and how many commands its chats hold."
+    fingerprint: 6fdb4ba9
+  fileRuns:
+    description: "The runs whose files \"Also delete files\" covers - the branch's chat-card commands, and the runs of the jobs the person ticked that may go."
+    fingerprint: cbea9177
+  removalFiles:
+    description: The files "Also delete files" offers, found and grouped as the Console's own Remove window finds them.
+    fingerprint: 432dea2a
+  removeBranchWith:
+    description: "Removes a branch with what was ticked - the ticked files go to the computer's bin first (or nothing at all happens if they can't), then the branch, then only the jobs the person ticked (one waiting in the queue is taken off it first; one that was running stays). The rest of its jobs are kept."
+    fingerprint: 34bc45be

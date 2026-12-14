@@ -24,7 +24,7 @@ symbols:
       - Fold away older history so the main line fades in from the left, showing more each time that faded start is clicked
       - Draw a flag for each release (such as v1.4) on its commit; clicking a flag shows that commit and its release notes, from where a release can be fixed on a new branch (the new-branch window, started from that release)
       - Draw the dashed line for each open PR, its badge on a clear spot of the line and on top of everything (prBadges.js), in red with "clashes" on it when the PR clashes with where it goes in; a branch here that is only behind GitHub's copy shows no clash from its older version, and can get the newest version from its panel
-      - Put a small badge ("▶ 3") on each version that commands ran on (chat jobs and Console runs), hollow when one ran with changes not saved yet; clicking it opens its list (CommitRuns.jsx), from which a Console tab is shown, closed or removed (through the usual "Remove this tab?" window) or a chat's job moved to the Console; while the badge is pointed at or its list is open, faint lines come in from the other projects those runs used, in each project's colour (only when lines from other projects are shown)
+      - Put a small badge ("▶ 3") on each version that commands ran on (only runs in a Console tab count, open or closed; a job still on a chat card is left out until it is moved to the Console), hollow when one ran with changes not saved yet; clicking it opens its list (CommitRuns.jsx), from which a Console tab is shown, closed or removed (through the "Remove this command?" window); while the badge is pointed at or its list is open, faint lines come in from the other projects those runs used, in each project's colour (only when lines from other projects are shown)
       - Hide a single PR's dashed line when it is clicked and "Hide this line" is picked (with Undo), and forget hidden lines whose PR is no longer open
       - Let Claude fix a clashing PR from its review or the remote branch's panel, on its branch here or on one made from the PR
       - For a project on GitHub, one "Check GitHub now" button also gets the latest branches from the shared copy; other shared copies keep their own "Get latest" button
@@ -33,7 +33,7 @@ symbols:
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
       - Move the project folder when its pin is dragged onto a commit (with Undo); when unsaved edits there stop the move, open the "unsaved changes" window (UnsavedChanges.jsx) instead of an error, and after keeping or throwing them away there move as usual, saying where kept edits went
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "4362d0ab"
+    fingerprint: "7b44db05"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

@@ -42,7 +42,7 @@ test('its Console tab is named, marked and counted like any other, and the newes
   const tab = { id: 't1', n: 3, name: null, made: 'm1', runs: ['m1:1', 'm1:2'], closed: false };
   const jobs = madeRuns([d]);
   assert.equal(tabRuns(tab, jobs).length, 2);
-  assert.equal(tabTitle(tab, jobs), '3 · Q4 deck');
+  assert.equal(tabTitle(tab, jobs), 'Job 3 · Q4 deck');
   assert.equal(tabBusy(tab, jobs), true);
   assert.equal(consoleRunning([tab], jobs), 1);
   assert.equal(isMaking(d), true);

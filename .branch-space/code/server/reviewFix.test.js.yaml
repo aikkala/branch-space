@@ -1,0 +1,2 @@
+description: >
+  Checks what the review window's "Fix these with Claude" box says as the fix goes along (ready, working, a question, waiting to be sent, sent), the warning when the PR changed since the review, PRs from someone else's copy, and that the clash box stays quiet meanwhile.

@@ -1,10 +1,8 @@
-description: >
-  Commands the chat sets up to run by themselves once some running work has finished ("when the render is done, turn the computer off", "when this branch's work is finished, push it", "when everything is done, send me an email"). Claude writes a when-done block in its reply, the person approves it once, and from then on Branch Space alone runs exactly that command when the time comes, with no Claude and nobody needed at the computer.
+description: "Commands the chat sets up to run by themselves once some running work has finished (\"when the training job is done, turn the computer off\", \"when this branch's task is finished, push it\", \"when everything is done, send me an email\"). Claude writes a when-done block in its reply, the person approves it once, and from then on Branch Space alone runs exactly that command when the time comes, with no Claude and nobody needed at the computer."
 symbols:
   waitKind:
-    description: >
-      Turns the words Claude used for what to wait for into one of those kinds, or nothing when it can't be told, so it is never guessed.
-    fingerprint: 21b38b6e
+    description: "Turns the words Claude used for what to wait for into one of the kinds (Claude's task on the branch, the latest command, the latest job, or everything), or nothing when it can't be told, so it is never guessed."
+    fingerprint: fa599c07
   laterBlock:
     description: Reads one when-done block into its command, what it waits for and whether it runs only if that work went well; a block without a usable command stays in the reply.
     fingerprint: 9b439222
@@ -13,18 +11,16 @@ symbols:
       Takes the when-done blocks Claude wrote out of its reply, with the command, what it waits for and whether it should run only if that work went well.
     fingerprint: 2fd69054
   laterHowTo:
-    description: >
-      Tells Claude how to set up a command for later, only when the person asks, what each kind of waiting means, and that the command must work on its own because it runs without Claude or anybody at the computer.
-    fingerprint: bb769920
+    description: "Tells Claude how to set up a command for later, only when the person asks, what each kind of waiting means (work: Claude's task on the branch; command: the latest command of the chat; job: the latest job asked for in it, however long it waits in the queue; everything), and that the command must work on its own because it runs without Claude or anybody at the computer."
+    fingerprint: 0af1810a
   laterLive:
     description: >
       Whether a queued command can still change (waiting for approval, waiting for its work, or running).
     fingerprint: 6445cd3a
   laterCheck:
-    description: >
-      Decides whether a waiting command should start now, keep waiting, or never run. It runs once its work ends by itself; if the work was stopped, skipped or gone, or (when asked) didn't go well, it is not run. "Everything" counts only after a quiet minute.
-    fingerprint: 044afc79
+    description: "Decides whether a waiting command should start now, keep waiting, or never run. It runs once what it waits for ends by itself (a job may first wait in the queue); if that was stopped, skipped, taken out of the queue or gone, or (when asked) didn't go well, it is not run. \"Everything\" counts only after a quiet minute."
+    fingerprint: a36d74c7
   laterSaid:
     description: >
       How a queued command is described to Claude in the conversation so far, with how it ended and what the person changed it from, if they did.
-    fingerprint: 71dd31a3
+    fingerprint: eebe1039

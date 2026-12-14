@@ -1,0 +1,20 @@
+description: "The slots of the project's queue on the page: lines of jobs that run side by side (a project setting, 1 by default), within each of which jobs run one at a time, in order, so a job put in the same slot as another waits for its results. The slot picker used when approving a job or adding one in the Console, with the computer's free memory, CPU and graphics card beside it; the list of every slot with what runs and waits there; the Console's strip saying how each slot stands; the offer to move a waiting job to a free slot (never done by itself); and the setting in Settings → Project."
+symbols:
+  SlotPicker:
+    description: "Picks which slot a job goes into, each choice saying how that slot stands, with what picking it means, Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. Not shown with one slot."
+    fingerprint: 3bdeaf32
+  MoveSlot:
+    description: "\"Move to slot…\" for a waiting job: moves it to the end of another slot's line, so it no longer waits for what was before it in its slot."
+    fingerprint: 895aaa9b
+  SlotOffers:
+    description: "Offers to move a waiting job to a free slot, saying it would then start without waiting for the job running in its slot, with \"Move it\" and \"Not now\". Nothing moves until the person says so."
+    fingerprint: 82d41255
+  SlotList:
+    description: "Every slot with what runs and what waits there, in order: each waiting job can be moved up or down in its slot, put first, moved to another slot, started now or taken out, and a job's name opens it in the Console. With one slot it reads as the queue always did."
+    fingerprint: f9ed60e1
+  SlotStrip:
+    description: "The Console's strip about the slots: how each one stands in a line, any offer to move a waiting job to a free slot, and \"Show the slots\", with which the Console shows the full list in place of its jobs."
+    fingerprint: ff6099d1
+  SlotsSection:
+    description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use."
+    fingerprint: 49cf0368

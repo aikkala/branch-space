@@ -1,0 +1,18 @@
+done:
+  - The chat's intro line says long or heavy runs can go to the Console as jobs
+  - The existing wording (task list, files, project's scripts) is kept
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat's intro line mentions that long or heavy runs can go to the Console as jobs
+    done: [1, 2]
+    files: [web/src/chatIntro.js, web/src/ChatPanel.jsx, server/chatIntro.test.js, .branch-space/code/web/src/chatIntro.js.yaml]
+    evidence:
+      - { kind: test, what: Intro sentence tests, test: server/chatIntro.test.js }
+      - { kind: command, what: Intro sentence check, command: "node -e \"import('./web/src/chatIntro.js').then(m=>{if(!/job in the Console/.test(m.TASKS_HINT))process.exit(1)})\"" }
+      - { kind: text, what: Sentence as shown, text: "Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project's scripts (it asks you first), now or by itself once some work has finished. For long or heavy runs, Claude can offer to run them as a job in the Console, where you can watch them." }
+  - claim: Project builds, tests and lint pass with the change
+    done: [1]
+    files: [web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: command, what: Build the page, command: "npx vite build" }
+      - { kind: test, what: Full test suite, test: server/chatIntro.test.js }
