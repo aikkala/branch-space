@@ -279,11 +279,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const showTab = (id) => onShowConsole?.(id ?? null);
   // Whether the tab a card's job went to is open, closed or removed (its line in the chat says so).
   const stateOfTab = (m) => (m.movedTo ? tabState({ id: m.movedTo, n: m.tabN }, consoleTabs, { last: consoleLast, gone: consoleGone }) : 'open');
-  // "Move to Console" on the card of a command set up to run later: it gets a tab of its own there, which then shows.
-  const moveToConsole = async (id) => {
-    const res = await api('/api/console/move', { branch: current, id });
-    showTab(res.tab?.id);
-  };
   // "Keep as a job" on a finished command's card: it becomes a job in the Console, which then shows.
   const keepAsJob = async (id) => {
     const res = await api('/api/console/keep', { branch: current, id });
@@ -601,7 +596,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                             onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}
-                              onMove={moveToConsole} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
+                              onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'job-action' ? (
                 <JobActionMessage key={m.id ?? i} m={m} branch={current} onRun={runAction} />
               ) : m.role === 'files' ? (

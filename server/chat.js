@@ -2885,19 +2885,20 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * "Keep as a job" on the card of the finished command `id` in `branch`'s chat: it becomes a job in the Console (a tab
+   * "Keep as a job" on the card of the finished command (or one set up to run later) `id` in `branch`'s chat: it becomes a job in the Console (a tab
    * of its own holding the run it made, kept and run again from there), and the card becomes one line naming that job.
    * Only once it has ended: a command runs to its end on its card. Returns the tab.
    */
   keepAsJob(branch, id) {
-    const m = this.runs(branch).find((r) => r.id === id);
+    const m = this.runs(branch).find((r) => r.id === id) ?? (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'later' && x.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.movedTo) throw new Error('That command is a job in the Console already');
     const j = m.jobId ? this.jobs.get(m.jobId) : null;
     if (!j) throw new Error('That command hasn\'t run, so there is nothing to keep');
     if (j.status === 'running' || j.status === 'queued') throw new Error('It is still running. Once it has finished, it can be kept as a job.');
     const tab = this.moveToConsole(branch, id);
-    this.patchRun(branch, id, { kept: true });
+    if (m.role === 'run') this.patchRun(branch, id, { kept: true });
+    else this.patchLater(branch, id, { kept: true });
     this.save();
     return tab;
   }

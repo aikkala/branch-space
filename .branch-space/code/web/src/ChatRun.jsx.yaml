@@ -7,7 +7,7 @@ symbols:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
   LaterMessage:
-    description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and can be moved to the Console like any other. Like a command card, it warns when the branch's commands may use the code from the project folder instead of the branch's, and tags the other projects it ran with."
+    description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and once it has finished it can be kept as a job in the Console like any command. Like a command card, it warns when the branch's commands may use the code from the project folder instead of the branch's, and tags the other projects it ran with."
     fingerprint: ef9d5cc7
   CommandText:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
@@ -24,9 +24,6 @@ symbols:
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400
-  MoveButton:
-    description: "\"Move to Console\" on the card of a command set up to run by itself later: its job gets a place of its own in the Console."
-    fingerprint: eff7710b
   MovedLine:
     description: "What a card becomes once its run is a job in the Console: one line naming the job (\"Kept as Job 3 in the Console\", \"Job 3, waiting in the queue in the Console\"), which opens it, or says it was closed (with \"Open again\") or removed since, with the command as it was run from the chat. A Console run's link back to its chat leads here."
     fingerprint: 62f60e8d

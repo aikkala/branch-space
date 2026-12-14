@@ -46,7 +46,7 @@ test('the top bar has a Console button beside "Chat with Claude" that opens and 
   assert.doesNotMatch(show, /openChat/);
   assert.match(app, /onShowConsole=\{showConsoleTab\}/);
   assert.match(app, /onPage=\{showConsolePage\}/);
-  // The chat hands "Move to Console", a job's line and web pages to the page.
+  // The chat hands "Keep as a job", a job's line and web pages to the page.
   assert.match(chat, /showTab\(res\.tab\?\.id\)/);
   assert.match(chat, /const showTab = \(id\) => onShowConsole\?\.\(/);
   assert.match(chat, /const openPage = \(p\) => onPage\?\.\(/);
@@ -57,7 +57,7 @@ test('a tab offers Run again, Run again on…, Edit and run again and Close; run
   assert.doesNotMatch(panel, /Re-run/);
   assert.match(panel, /<JobInput job=\{run\} \/>/, 'a running job can still be typed to');
   assert.match(panel, /\/stop`/);
-  assert.match(card, /Move to Console/);
+  assert.match(card, /Keep as a job/);
   assert.match(card, /<MovedLine m=\{m\} state=\{tabState\} onShowTab=\{onShowTab\} \/>/);
 });
 

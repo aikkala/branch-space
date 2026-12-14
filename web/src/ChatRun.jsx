@@ -284,12 +284,12 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
  * once ("Yes, run it then"); Branch Space then waits and runs exactly that command at the time, with no Claude and
  * nobody needed at the computer. Until then it can be cancelled; once it runs its output shows in the card, with
  * Stop (and then Force stop). It runs as a job (see server/chatJobs.js): its card shows the live output and takes typed
- * answers as a command's card does, and it can be moved to the Console (`onMove`, `onShowTab` as for RunMessage).
+ * answers as a command's card does, and once finished it can be kept as a job (`onKeep`, `onShowTab` as for RunMessage).
  * Before it is approved, "Edit" lets the person change the command (see CommandText). `job`: its job as the page has
  * it. `onRun(action, body)` talks to the server ('later-approve', 'later-edit', 'later-cancel', 'later-stop',
  * 'later-force').
  */
-export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMove, tabState = 'open', onShowTab, onPage }) {
+export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKeep, tabState = 'open', onShowTab, onPage }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [folded, setFolded] = useState(true);
@@ -323,6 +323,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
     <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
             title="End the command right away, without letting it finish up">Force stop</button>
   ));
+  const keepable = !!onKeep && ['done', 'failed', 'stopped'].includes(m.status);
   return (
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
@@ -363,11 +364,11 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onMo
       )}
       {m.jobId && (
         <div className="job-card">
-          {(laterStop || onMove) && (
+          {(laterStop || keepable) && (
             <div className="msg-run-output-head">
               <span className="msg-run-output-buttons">
                 {laterStop}
-                {onMove && <MoveButton onMove={() => onMove(m.id)} />}
+                {keepable && <KeepButton onKeep={() => onKeep(m.id)} />}
               </span>
             </div>
           )}
@@ -502,34 +503,6 @@ function typeWhen(m) {
   if (['asking', 'approved', 'waiting', 'queued'].includes(m.status)) return 'will';
   if (m.status === 'running') return 'now';
   return ['done', 'failed', 'stopped'].includes(m.status) ? 'was' : '';
-}
-
-/**
- * "Move to Console" on the card of a command set up to run later: its job gets a tab of its own in the shared Console,
- * where it can be run again (on another branch too) and kept; the card becomes one line naming that job.
- */
-function MoveButton({ onMove }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  return (
-    <>
-      <button className="msg-build" disabled={busy}
-              title="Make this a job in the Console beside the chat, where you can run it again (also on another branch) and keep it"
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await onMove();
-                } catch (err) {
-                  setError(err.message);
-                  setBusy(false);
-                }
-              }}>
-        {busy ? 'Moving…' : 'Move to Console'}
-      </button>
-      {error && <span className="error small">{error}</span>}
-    </>
-  );
 }
 
 /**
