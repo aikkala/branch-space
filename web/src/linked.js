@@ -303,10 +303,14 @@ export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };
 export function madeForText(mark, { branch = 'this branch', project = 'this project', merged = false } = {}) {
   const { name } = mark;
   const theirMain = mark.defaultBranch ?? 'main line';
+  // (The branch here counts as in once the server says so too, e.g. a PR accepted on GitHub.)
+  const hereIn = merged || !!mark.finishedHere;
   const title = [`Claude made ${branch} while working on ${name}'s branch ${mark.branch}${mark.task ? `: “${mark.task}”` : '.'}`];
   let note = null;
   let warn = false;
-  if (mark.state === 'unknown') {
+  if (mark.state === 'unknown' && mark.several) {
+    title.push(`More than one project on this computer is called ${name}, so Branch Space can't tell which one ${mark.branch} belongs to.`);
+  } else if (mark.state === 'unknown') {
     title.push(`There is no project called ${name} on this computer that Branch Space knows of, so it can't say how ${mark.branch} is doing there. Open ${name} in Branch Space once to see it.`);
   } else if (mark.state === 'missing') {
     title.push(`${name} isn't in ${mark.path} any more.`);
@@ -316,7 +320,7 @@ export function madeForText(mark, { branch = 'this branch', project = 'this proj
   } else if (mark.merged) {
     note = `in ${name}'s ${theirMain}`;
     title.push(`${mark.branch} is in ${name}'s ${theirMain} now.`);
-    if (!merged) {
+    if (!hereIn) {
       warn = true;
       note = `in ${name}'s ${theirMain}: merge this too`;
       title.push(`${name} may now expect these changes: merge ${branch} into ${project}'s main line too, so the two stay in step.`);
@@ -324,7 +328,7 @@ export function madeForText(mark, { branch = 'this branch', project = 'this proj
   } else {
     title.push(`The two go in together: merge ${mark.branch} in ${name} along with ${branch} here.`);
   }
-  const done = merged && !!mark.merged;
+  const done = hereIn && !!mark.merged;
   return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, line: `for ${name}: ${mark.branch}`, note, warn, done, title: title.join('\n') };
 }
 
@@ -343,10 +347,15 @@ export function madeForMergeWarnings(source, target, { madeFor = {}, defaultBran
 
 /**
  * `depStatus` with each branch made for another project's branch (`madeFor`, see above) added as one more entry of
- * that branch, marked `madeFor: true`, so the picture draws its line like the others (see depLines()).
+ * that branch, marked `madeFor: true`, so the picture draws its line like the others (see depLines()). Once both are
+ * in their main lines (`finishedHere` from the server, or `mergedHere(branch)`), there is nothing left to do together,
+ * so that line is left out; the side panel still says what the branch was made for.
  */
-export function withMadeFor(depStatus = {}, madeFor = {}) {
+export function withMadeFor(depStatus = {}, madeFor = {}, { mergedHere = () => false } = {}) {
   const out = { ...depStatus };
-  for (const [branch, mark] of Object.entries(madeFor ?? {})) out[branch] = [...(out[branch] ?? []), { ...mark, madeFor: true }];
+  for (const [branch, mark] of Object.entries(madeFor ?? {})) {
+    if (mark.merged && (mark.finishedHere || mergedHere(branch))) continue;
+    out[branch] = [...(out[branch] ?? []), { ...mark, madeFor: true }];
+  }
   return out;
 }

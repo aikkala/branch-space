@@ -267,6 +267,22 @@ export async function closeCopies(deps, { branch = null, project = null, save = 
         let onBranch = head.trim() || null;
         const { stdout: dirty } = await run(['status', '--porcelain', '--', '.', ...notSaved]);
         const { stdout: sha } = await run(['rev-parse', 'HEAD']);
+        // Claude switched this copy onto the other project's main line itself (it was free): that line is never
+        // changed here. What Claude did there goes on a new branch, and the main line goes back to where it was
+        // (only when nothing but Claude's commits here moved it, which is so while this copy had it open).
+        if (d.mainLine && onBranch === d.branch) {
+          const tip = sha.trim();
+          if (dirty.trim() || (tip && tip !== d.startSha)) {
+            const name = await freeName(repo, branch ?? `${d.branch}-changes`);
+            await run(['switch', '-c', name]);
+            onBranch = name;
+            if (tip && d.startSha && tip !== d.startSha && (await repo.isAncestor(d.startSha, tip))) {
+              await repo.run(['update-ref', '-m', 'Branch Space: main line put back', `refs/heads/${d.branch}`, d.startSha, tip], { allowFail: true });
+            }
+          } else {
+            onBranch = null; // nothing changed: the main line is as it was
+          }
+        }
         // Claude changed it without being on a branch: put that on a new branch so it isn't lost.
         if (!onBranch && (dirty.trim() || (sha.trim() && sha.trim() !== d.startSha))) {
           const name = await freeName(repo, branch ?? d.branch);
@@ -447,9 +463,33 @@ const MADE_FOR_KEY = 'branch-space-made-for';
  */
 export const TAGS_TRAILER = 'Branch-Space-Tags';
 
+/*
+ * The tags name this project and branches of it in the other project's history and in PR descriptions, which may be
+ * public on GitHub. A project can turn them off (Settings → Project → Branch Space tags), kept in its own git settings;
+ * the "made for" marks in the other project's git settings stay on this computer and are kept either way.
+ */
+const TAGS_OFF_KEY = 'branchspace.tags';
+
+/** Whether this project writes Branch Space tags into commits and PRs (on unless turned off). */
+export async function tagsOn(repo) {
+  const { stdout } = await repo.run(['config', '--get', TAGS_OFF_KEY], { allowFail: true });
+  return stdout.trim() !== 'off';
+}
+
+/** Turn Branch Space tags on or off for this project. */
+export async function setTagsOn(repo, on) {
+  if (on) await repo.run(['config', '--unset', TAGS_OFF_KEY], { allowFail: true });
+  else await repo.run(['config', TAGS_OFF_KEY, 'off']);
+}
+
+// Characters that would break a tag ("; " between tags, "=" after the kind, ":" before the branch, "%" itself and
+// line breaks) are written as %XX in names and branches, so any project or branch name reads back as it was.
+const tagPart = (s) => String(s).replace(/[%;=:\r\n]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+const fromTagPart = (s) => s.replace(/%(25|3B|3D|3A|0D|0A)/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
 /** "made-for=bike-fit:fix-saddle-height; uses=…" for `tags`: [{ kind, name, branch }]. */
 export function tagsValue(tags) {
-  return tags.map((t) => `${t.kind}=${t.name}:${t.branch}`).join('; ');
+  return tags.map((t) => `${t.kind}=${tagPart(t.name)}:${tagPart(t.branch)}`).join('; ');
 }
 
 /** The tags in a "Branch Space tags" value: [{ kind, name, branch }] (anything else is left out). */
@@ -460,7 +500,7 @@ export function parseTags(value) {
     if (!m) continue;
     const at = m[2].lastIndexOf(':');
     if (at <= 0 || at === m[2].length - 1) continue;
-    out.push({ kind: m[1], name: m[2].slice(0, at).trim(), branch: m[2].slice(at + 1).trim() });
+    out.push({ kind: m[1], name: fromTagPart(m[2].slice(0, at).trim()), branch: fromTagPart(m[2].slice(at + 1).trim()) });
   }
   return out;
 }
@@ -470,28 +510,48 @@ export function madeForTrailer(name, branch) {
   return `${TAGS_TRAILER}: ${tagsValue([{ kind: 'made-for', name, branch }])}`;
 }
 
-const tagCache = new Map(); // `${repo}\0${tip}\0${main}` -> the made-for tag found in that branch's own commits, or null
+const tagCache = new Map(); // repo, main line's tip and every branch's tip -> what madeForInCommits() found
+const MAX_TAGGED = 50; // tagged commits looked at, at most (each needs its own "which branches have it" question)
 
 /**
- * The made-for tag in a branch's own commits (those not in the main line `main`), the newest first: { name, branch }
- * or null. `tip`/`mainTip`: their commits (a result is kept for as long as they stay the same).
+ * The made-for tags in the branches' own commits (those not in the main line): { [branch]: { name, branch } }, the
+ * newest tag each branch has. `branches`: [{ name, sha }]; `mainTip`: the main line's commit. One search through the
+ * history of all of them together, which finds nothing (and costs little) in a project with no such commits; only
+ * the few commits that do have a tag are then matched to the branches that have them. A result is kept for as long
+ * as no branch and not the main line moved.
  */
-export async function madeForInCommits(repo, branch, tip, mainTip) {
-  const key = `${repo.path}\0${tip}\0${mainTip}`;
+export async function madeForInCommits(repo, branches, mainTip) {
+  const look = branches.filter((b) => b.sha && b.sha !== mainTip);
+  if (!look.length) return {};
+  const key = [repo.path, mainTip ?? '', ...look.map((b) => `${b.name}\0${b.sha}`).sort()].join('\n');
   if (tagCache.has(key)) return tagCache.get(key);
-  const range = mainTip ? [`${mainTip}..${tip}`] : [tip, '-n', '50'];
-  const { stdout, code } = await repo.run(['log', '--format=%(trailers:key=' + TAGS_TRAILER + ',valueonly,separator=%x1f)%x1e', ...range], { allowFail: true });
-  let found = null;
+  const range = [...new Set(look.map((b) => b.sha))];
+  if (mainTip) range.push('--not', mainTip);
+  else range.unshift('-n', '500');
+  const { stdout, code } = await repo.run(
+    ['log', '--topo-order', `--grep=^${TAGS_TRAILER}:`, `--format=%H%x1f%(trailers:key=${TAGS_TRAILER},valueonly,separator=%x1f)%x1e`, ...range],
+    { allowFail: true },
+  );
+  const found = {};
   if (code === 0) {
+    const wanted = new Set(look.map((b) => b.name));
+    let asked = 0;
+    // Newest first (later commits always before the ones they build on): each branch gets the newest tag it has.
     for (const entry of stdout.split('\x1e')) {
-      for (const v of entry.split('\x1f')) {
-        const tag = parseTags(v).find((t) => t.kind === 'made-for');
-        if (tag) { found = { name: tag.name, branch: tag.branch }; break; }
+      if (!wanted.size || asked >= MAX_TAGGED) break;
+      const [sha, ...values] = entry.trim().split('\x1f');
+      const tag = values.flatMap((v) => parseTags(v)).find((t) => t.kind === 'made-for');
+      if (!sha || !tag) continue;
+      asked++;
+      const { stdout: have } = await repo.run(['for-each-ref', '--format=%(refname)', `--contains=${sha}`, 'refs/heads/'], { allowFail: true });
+      for (const name of have.split('\n').map((s) => s.trim().replace(/^refs\/heads\//, ''))) {
+        if (!wanted.has(name)) continue;
+        found[name] = { name: tag.name, branch: tag.branch };
+        wanted.delete(name);
       }
-      if (found) break;
     }
   }
-  if (tagCache.size > 2000) tagCache.clear();
+  if (tagCache.size > 200) tagCache.clear();
   tagCache.set(key, found);
   return found;
 }
@@ -517,18 +577,71 @@ export async function markMadeFor(deps, { from, fromName = null, branch, prompt 
 /**
  * { [branch]: { path, name, branch, task } } for this project's branches made for a task in another project: from the
  * marks in this project's git settings, else from the Branch Space tags in the branch's own commits (a branch pulled
- * from elsewhere: `path` is then the folder of a project of that name on this computer, from `find(name)`, or null).
- * `branches`: [{ name, sha }] to look through for tags; `main`: the main line's name.
+ * from elsewhere: `path` is then the folder of a project of that name on this computer, from `find(name)`, or null;
+ * `find` may also answer { path, several } as projectNamed() does). `branches`: [{ name, sha }] to look through for
+ * tags; `main`: the main line's name.
  */
 export async function madeForBranches(repo, { branches = [], main = null, find = () => null } = {}) {
   const out = await madeForMarks(repo);
   const mainTip = branches.find((b) => b.name === main)?.sha ?? null;
-  for (const b of branches) {
-    if (out[b.name] || b.name === main || !b.sha) continue;
-    const tag = await madeForInCommits(repo, b.name, b.sha, mainTip).catch(() => null);
-    if (tag) out[b.name] = { path: (await find(tag.name)) ?? null, name: tag.name, branch: tag.branch, task: '', fromCommits: true };
+  const look = branches.filter((b) => !out[b.name] && b.name !== main && b.sha);
+  const tags = await madeForInCommits(repo, look, mainTip).catch(() => ({}));
+  for (const [b, tag] of Object.entries(tags)) {
+    const found = await find(tag.name);
+    const where = found && typeof found === 'object' ? found : { path: found ?? null };
+    out[b] = { path: where.path ?? null, name: tag.name, branch: tag.branch, task: '', fromCommits: true, ...(where.several ? { several: true } : {}) };
   }
   return out;
+}
+
+/**
+ * The folder of the project called `name` (from a Branch Space tag, which names it only) among `candidates`
+ * ([{ name, path }]: the projects on this computer Branch Space knows of): { path, several }. When more than one
+ * has that name, the one that uses this project (`usesHere(path)`, see links.js) is taken if it is the only such
+ * one; otherwise `path` is null and `several` true, so nothing is linked to the wrong project.
+ */
+export async function projectNamed(name, candidates = [], usesHere = () => false) {
+  const paths = [...new Set(candidates.filter((c) => c?.name === name && c.path).map((c) => path.resolve(c.path)))];
+  if (paths.length <= 1) return { path: paths[0] ?? null, several: false };
+  const users = [];
+  for (const p of paths) if (await usesHere(p)) users.push(p);
+  return users.length === 1 ? { path: users[0], several: false } : { path: null, several: true };
+}
+
+/**
+ * The branches here made for a task in another project, for the page: { [branch]: { path, name, branch, task, state,
+ * merged, defaultBranch, openId, finishedHere } }, only for the branches in `names`. `finished`: the branches here
+ * whose work is in this project's main line already (see finishedHere()), so the page can stay quiet once both are
+ * in; `openIdFor(path)`: that project's id when it is open in Branch Space. See madeForBranches() for the rest.
+ */
+export async function madeForState(repo, { names = [], branches = [], main = null, find = () => null, finished = new Set(), openIdFor = () => null } = {}) {
+  const marks = await madeForBranches(repo, { branches, main, find });
+  const out = {};
+  await Promise.all(
+    Object.entries(marks)
+      .filter(([b]) => names.includes(b))
+      .map(async ([b, mark]) => {
+        const status = await madeForStatus(mark).catch(() => ({ ...mark, state: 'missing', merged: false, defaultBranch: null }));
+        out[b] = { ...status, openId: mark.path ? openIdFor(mark.path) ?? null : null, finishedHere: finished.has(b) };
+      }),
+  );
+  return out;
+}
+
+/**
+ * The Branch Space tags for a PR of `branch` ("made-for=…; uses=…", '' for none): the other project's branch it was
+ * made for, and the branches of other projects its work needs (`deps`: the job's, see openCopies(); ones made or
+ * picked for it, not their main lines).
+ */
+export async function prTagsFor(repo, { branch, main = null, deps = [] } = {}) {
+  const tags = [];
+  const branches = (await repo.branches()).filter((b) => b.name === branch || b.name === main);
+  const mark = (await madeForBranches(repo, { branches, main }))[branch];
+  if (mark) tags.push({ kind: 'made-for', name: mark.name, branch: mark.branch });
+  for (const d of deps ?? []) {
+    if (d.created || d.mainLine === false) tags.push({ kind: 'uses', name: d.name, branch: d.branch });
+  }
+  return tagsValue(tags);
 }
 
 /** The marks in this project's git settings (see markMadeFor()). */

@@ -324,6 +324,9 @@ export class Jobs extends EventEmitter {
     this.ownDataDirFor = () => null;
     // The project's name as people see it (set by the project; a clone of a web address is named after it).
     this.projectName = () => path.basename(this.repo.path);
+    // Whether Branch Space tags go into commits made in other projects' copies (set by the project from its setting,
+    // see tagsOn() in deps.js).
+    this.tagsOn = true;
     // What to bring into the copy of another project this one uses (see deps.js and linkedBringAlong()), without the
     // folder its tool builds its own environment in (see withoutEnvFolder()).
     this.linkedItems = (depPath) =>
@@ -980,7 +983,9 @@ export class Jobs extends EventEmitter {
     }
     // A project installed editable from the person's own folder loads this folder's code instead (see ownImports.js).
     const imports = this.importsOf(job);
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: this.projectName() });
+    // (The project's name for the Branch Space tag in commits made in other projects' copies, unless turned off.)
+    const tagAs = this.tagsOn ? this.projectName() : null;
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1213,7 +1218,8 @@ export class Jobs extends EventEmitter {
     await this.repo.run(['worktree', 'remove', '--force', job.worktree], { allowFail: true });
     // The other projects' copies: save what Claude left there too, and note where their branches are now.
     if (job.deps?.length) {
-      job.deps = await closeCopies(job.deps, { branch: job.branch, project: this.projectName(), message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
+      const tagAs = this.tagsOn ? this.projectName() : null;
+      job.deps = await closeCopies(job.deps, { branch: job.branch, project: tagAs, message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
       // (Also the branches Claude made there itself, or that its changes were put on.)
       await markMadeFor(job.deps, { from: this.repo.path, fromName: this.projectName(), branch: job.branch, prompt: job.originalPrompt ?? job.prompt });
     }

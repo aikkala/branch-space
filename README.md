@@ -236,7 +236,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   who pulls the branch sees it in the history, and their Branch Space draws the same line, finding bike-fit among
   their own projects by name. A PR's description says the same on the line after "Made with Branch Space":
   `Branch Space tags: made-for=bike-fit:fix-saddle-height`, plus `uses=mujoco-cyclist:fix-saddle-height` for a PR
-  whose work needs a branch of another project that isn't its main line.
+  whose work needs a branch of another project that isn't its main line. These lines name the project and its
+  branches where others may see them (the other project's history, GitHub); **Settings → Project → Branch Space tags**
+  turns them off for a project (the link is still remembered on this computer). When two projects on this computer
+  have the name a tag gives, the one that uses this project is taken; if that doesn't settle it, the branch's panel
+  says it can't tell which. Once both branches are in their main lines, the "made for" line leaves the picture (the
+  side panel still says what the branch was made for). Should Claude switch a copy onto the other project's main line
+  anyway, what it did there is moved to a new branch and the main line is put back where it was.
 - **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or

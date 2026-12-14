@@ -1408,9 +1408,10 @@ export default function App() {
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
     // Each project gets its own colour (the same one on the side panel, see depColour).
-    const paths = Object.values(withMadeFor(state.depStatus, state.madeFor)).flat().map((d) => d.path);
-    // (And a line for each branch here made for another project's branch, see madeForText.)
-    const drawn = !showDepLines ? [] : depLines(lines, withMadeFor(state.depStatus, state.madeFor)).map((d) => ({
+    // (And a line for each branch here made for another project's branch, see madeForText, until both are in.)
+    const withMarks = withMadeFor(state.depStatus, state.madeFor, { mergedHere: (b) => state.vsDefault?.[b]?.status === 'merged' });
+    const paths = Object.values(withMarks).flat().map((d) => d.path);
+    const drawn = !showDepLines ? [] : depLines(lines, withMarks).map((d) => ({
       ...d,
       colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { tagsValue, parseTags, madeForTrailer, markMadeFor, madeForBranches, madeForStatus, taskLine, cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
+import { tagsValue, parseTags, madeForTrailer, markMadeFor, madeForBranches, madeForStatus, madeForInCommits, madeForState, prTagsFor, projectNamed, tagsOn, setTagsOn, taskLine, cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
 import { execFileSync } from 'node:child_process';
 import { depText } from '../web/src/linked.js';
 
@@ -295,9 +295,11 @@ test("a branch made for a task here is marked in the other project, which can th
 test("Branch Space tags: written and read back; the last \":\" splits a project's name from its branch", () => {
   assert.equal(madeForTrailer('bike-fit', 'fix/saddle'), 'Branch-Space-Tags: made-for=bike-fit:fix/saddle');
   const v = tagsValue([{ kind: 'made-for', name: 'bike-fit', branch: 'fix/saddle' }, { kind: 'uses', name: 'my:lib', branch: 'x' }]);
-  assert.equal(v, 'made-for=bike-fit:fix/saddle; uses=my:lib:x');
+  assert.equal(v, 'made-for=bike-fit:fix/saddle; uses=my%3Alib:x');
   assert.deepEqual(parseTags(v), [{ kind: 'made-for', name: 'bike-fit', branch: 'fix/saddle' }, { kind: 'uses', name: 'my:lib', branch: 'x' }]);
   assert.deepEqual(parseTags('nonsense; made-for=nobranch:; =x:y'), []);
+  // (Written before names were escaped: the last ":" still splits them.)
+  assert.deepEqual(parseTags('uses=my:lib:x'), [{ kind: 'uses', name: 'my:lib', branch: 'x' }]);
 });
 
 test("a branch pulled from elsewhere is known as made for another project from its commits' Branch Space tags", async () => {
@@ -846,6 +848,190 @@ test('with an editable install of the real folder, Python run with the copies fi
     assert.equal(run({}), 'real');
     assert.equal(run(copiesEnv(deps, {})), 'copy');
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("names with ';', '=', ':' or '%' in them survive a Branch Space tag", () => {
+  const odd = [{ kind: 'made-for', name: 'a;b=c:d%e', branch: 'fix;x=y' }, { kind: 'uses', name: 'plain', branch: 'p%3B' }];
+  const v = tagsValue(odd);
+  assert.equal(v.split('; ').length, 2, 'still two tags');
+  assert.deepEqual(parseTags(v), odd);
+  assert.deepEqual(parseTags(madeForTrailer('x\ny', 'b').replace(/^Branch-Space-Tags: /, '')), [{ kind: 'made-for', name: 'x\ny', branch: 'b' }]);
+});
+
+test("the made-for tags of all branches are found with one search, the newest tag each branch has", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const repo = new Repo(lib);
+    // Many branches with no tags at all: nothing found, and only one search through history.
+    for (let i = 0; i < 30; i++) {
+      await git(['switch', '-q', '-c', `plain-${i}`, 'main'], { cwd: lib });
+      await commit(lib, `p${i}.txt`, 'p');
+    }
+    await git(['switch', '-q', 'main'], { cwd: lib });
+    let calls = 0;
+    const counting = { path: repo.path, run: (args, o) => { calls++; return repo.run(args, o); } };
+    let branches = await repo.branches();
+    const mainTip = branches.find((b) => b.name === 'main').sha;
+    assert.deepEqual(await madeForInCommits(counting, branches, mainTip), {});
+    assert.equal(calls, 1, 'one git search for 30 branches');
+    assert.deepEqual(await madeForInCommits(counting, branches, mainTip), {});
+    assert.equal(calls, 1, 'kept while nothing moved');
+
+    // Two tagged branches, one built on the other: each gets its own newest tag; a tag already in main counts for none.
+    await commit(lib, 'm.txt', 'm', 'in main\n\nBranch-Space-Tags: made-for=old:done');
+    await git(['switch', '-q', '-c', 'first', 'main'], { cwd: lib });
+    await commit(lib, 'a.txt', 'a', 'a\n\nBranch-Space-Tags: made-for=app:one');
+    await git(['switch', '-q', '-c', 'second'], { cwd: lib });
+    await commit(lib, 'b.txt', 'b', 'b\n\nBranch-Space-Tags: made-for=app:two');
+    await commit(lib, 'c.txt', 'c', 'no tag');
+    await git(['switch', '-q', 'main'], { cwd: lib });
+    branches = await repo.branches();
+    calls = 0;
+    const found = await madeForInCommits(counting, branches, branches.find((b) => b.name === 'main').sha);
+    assert.deepEqual(found, { first: { name: 'app', branch: 'one' }, second: { name: 'app', branch: 'two' } });
+    assert.ok(calls <= 3, `one search plus one question per tagged commit (${calls})`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a project known by name only: one of that name, the one that uses this project, or none when it can't tell", async () => {
+  const list = [{ name: 'app', path: '/a/app' }, { name: 'lib', path: '/a/lib' }, { name: 'app', path: '/a/app/' }];
+  assert.deepEqual(await projectNamed('app', list), { path: '/a/app', several: false }, 'the same folder twice is one');
+  assert.deepEqual(await projectNamed('nope', list), { path: null, several: false });
+  const two = [...list, { name: 'app', path: '/b/app' }];
+  assert.deepEqual(await projectNamed('app', two), { path: null, several: true });
+  assert.deepEqual(await projectNamed('app', two, (p) => p === '/b/app'), { path: '/b/app', several: false });
+  assert.deepEqual(await projectNamed('app', two, () => true), { path: null, several: true }, 'both use it: still unsure');
+});
+
+test("the page's 'made for' state and a PR's tag line are put together from the marks, tags and the job's copies", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const app = await makeRepo(dir, 'app');
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'fix-saddle', dataDir: path.join(dir, 'data') });
+    await commit(deps[0].copy, 'saddle.py', 'x = 1', 'saddle');
+    const closed = await closeCopies(deps, { branch: 'fix-saddle', project: 'app' });
+    await markMadeFor(closed, { from: app, fromName: 'app', branch: 'fix-saddle', prompt: 'Fix the saddle' });
+    await git(['switch', '-q', '-c', 'fix-saddle'], { cwd: app });
+    await commit(app, 'use.py', 'import lib');
+    await git(['switch', '-q', 'main'], { cwd: app });
+
+    const repo = new Repo(lib);
+    const branches = await repo.branches();
+    const names = branches.map((b) => b.name);
+    let st = await madeForState(repo, { names, branches, main: 'main', openIdFor: (p) => (p === path.resolve(app) ? 'app-id' : null) });
+    assert.deepEqual(Object.keys(st), ['fix-saddle']);
+    assert.equal(st['fix-saddle'].state, 'ok');
+    assert.equal(st['fix-saddle'].openId, 'app-id');
+    assert.equal(st['fix-saddle'].finishedHere, false);
+    assert.equal(st['fix-saddle'].task, 'Fix the saddle');
+    st = await madeForState(repo, { names, branches, main: 'main', finished: new Set(['fix-saddle']) });
+    assert.equal(st['fix-saddle'].finishedHere, true);
+    assert.deepEqual(await madeForState(repo, { names: ['main'], branches, main: 'main' }), {}, 'only branches still here');
+
+    // lib's PR for fix-saddle says what it was made for; app's PR says which branch of lib its work needs.
+    assert.equal(await prTagsFor(repo, { branch: 'fix-saddle', main: 'main' }), 'made-for=app:fix-saddle');
+    assert.equal(await prTagsFor(new Repo(app), { branch: 'fix-saddle', main: 'main', deps: closed }), 'uses=lib:fix-saddle');
+    assert.equal(await prTagsFor(new Repo(app), { branch: 'fix-saddle', main: 'main', deps: [{ name: 'lib', branch: 'main', mainLine: true }] }), '', 'the main line is not worth a tag');
+
+    // The setting: on unless turned off, kept in the project's git settings.
+    assert.equal(await tagsOn(repo), true);
+    await setTagsOn(repo, false);
+    assert.equal(await tagsOn(repo), false);
+    await setTagsOn(repo, true);
+    assert.equal(await tagsOn(repo), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Claude switching the main-line copy onto the main line itself: its work goes on a new branch, the main line is put back", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    await git(['switch', '-q', '-c', 'elsewhere'], { cwd: lib }); // main is free, so Claude can switch onto it
+    const startMain = (await git(['rev-parse', 'main'], { cwd: lib })).stdout.trim();
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'feature/x', dataDir: path.join(dir, 'data') });
+    const copy = deps[0].copy;
+    await git(['switch', '-q', 'main'], { cwd: copy });
+    await commit(copy, 'one.py', '1', 'committed on main');
+    fs.writeFileSync(path.join(copy, 'two.py'), '2'); // and left unsaved
+    const [after] = await closeCopies(deps, { branch: 'feature/x', project: 'app' });
+    assert.equal(after.branch, 'feature/x');
+    assert.equal(after.created, true);
+    assert.equal(after.mainLine, false);
+    assert.equal((await git(['rev-parse', 'main'], { cwd: lib })).stdout.trim(), startMain, 'main is where it was');
+    const files = (await git(['ls-tree', '--name-only', 'feature/x'], { cwd: lib })).stdout.split('\n').filter(Boolean);
+    assert.deepEqual(files, ['README.md', 'one.py', 'two.py']);
+    assert.match((await git(['log', '-1', '--format=%B', 'feature/x'], { cwd: lib })).stdout, /Branch-Space-Tags: made-for=app:feature\/x/);
+
+    // On the main line but nothing changed: nothing is made.
+    const again = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'feature/y', dataDir: path.join(dir, 'data') });
+    await git(['switch', '-q', 'main'], { cwd: again[0].copy });
+    const [same] = await closeCopies(again, { branch: 'feature/y' });
+    assert.equal(same.branch, 'main');
+    assert.equal(await new Repo(lib).branchExists('feature/y'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a finished job saves Claude's unsaved work in the other project with the tag, unless the project turned tags off", async () => {
+  const dir = tmp();
+  const before = process.env.CLAUDE_BIN;
+  const fake = path.join(dir, 'fake-claude.sh');
+  // Leaves an unsaved file in the copy of lib (the first folder on PYTHONPATH) and notes what it was told.
+  fs.writeFileSync(
+    fake,
+    `#!/bin/sh
+cat > /dev/null
+echo "args: $*" >> "${dir}/runs.log"
+echo changed > "\${PYTHONPATH%%:*}/left.txt"
+echo '{"type":"result","result":"All done"}'
+`,
+    { mode: 0o755 },
+  );
+  process.env.CLAUDE_BIN = fake;
+  try {
+    const app = await makeRepo(dir, 'app');
+    const lib = await makeRepo(dir, 'lib');
+    const jobs = new Jobs(new Repo(app), path.join(dir, 'data'));
+    jobs.projectName = () => 'bike-fit';
+    const run = async (branch) => {
+      const done = new Promise((resolve) => {
+        const on = (j) => {
+          if (j.branch === branch && j.status !== 'running') {
+            jobs.off('job', on);
+            resolve(j);
+          }
+        };
+        jobs.on('job', on);
+      });
+      await jobs.start({ branch, base: 'main', prompt: 'Fit the bike', deps: [{ path: lib, create: true, from: 'main' }] });
+      return done;
+    };
+    let job = await run('feature/on');
+    assert.equal(job.status, 'done', job.summary);
+    assert.match((await git(['log', '-1', '--format=%B', 'feature/on'], { cwd: lib })).stdout, /\n\nBranch-Space-Tags: made-for=bike-fit:feature\/on\s*$/);
+    assert.match(fs.readFileSync(path.join(dir, 'runs.log'), 'utf8'), /Branch-Space-Tags: made-for=bike-fit:feature\/on/, 'Claude is told to add it');
+    // The mark in lib's own git settings: lib's page shows what the branch was made for.
+    assert.equal((await madeForBranches(new Repo(lib)))['feature/on'].name, 'bike-fit');
+
+    fs.rmSync(path.join(dir, 'runs.log'));
+    jobs.tagsOn = false;
+    job = await run('feature/off');
+    assert.equal(job.status, 'done', job.summary);
+    assert.doesNotMatch((await git(['log', '-1', '--format=%B', 'feature/off'], { cwd: lib })).stdout, /Branch-Space-Tags/);
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, 'runs.log'), 'utf8'), /Branch-Space-Tags/);
+    assert.equal((await madeForBranches(new Repo(lib)))['feature/off'].name, 'bike-fit', 'the local mark is kept either way');
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

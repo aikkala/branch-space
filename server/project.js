@@ -39,7 +39,7 @@ import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
-import { cleanChoices, choicesFor, depStatus, finishedHere, madeForBranches, madeForStatus, ownFolder, tagsValue } from './deps.js';
+import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
@@ -275,6 +275,7 @@ export async function openProject(repoArg, opts = {}) {
   const ownDataDirFor = (p) => openProjectAt(p)?.dataDir ?? path.join(HOME_STATE, projectId(path.resolve(p)));
   jobs.ownDataDirFor = ownDataDirFor;
   jobs.projectName = () => name;
+  jobs.tagsOn = await tagsOn(repo).catch(() => true);
   const timers = [];
   const clients = new Set();
   let closed = false;
@@ -319,45 +320,26 @@ export async function openProject(repoArg, opts = {}) {
   };
 
   /**
-   * The branches here made for a task in another project (see markMadeFor() in deps.js): { [branch]: { path, name,
-   * branch, task, state, merged, defaultBranch, openId } }, only for branches that are still here.
+   * The branches here made for a task in another project (see madeForState() in deps.js), only for branches that are
+   * still here. `finished`: the branches here already in the main line.
    */
-  const madeForState = async (names, { branches = [], main = null } = {}) => {
-    // A branch pulled from elsewhere knows the other project by name only (from its commits' Branch Space tags):
-    // the project of that name open here, else one on the start screen's list.
+  const madeForHere = async (names, { branches = [], main = null, finished = new Set() } = {}) => {
+    // A branch pulled from elsewhere knows the other project by name only (from its commits' Branch Space tags): a
+    // project of that name open here or on the start screen's list; when there are several, the one that uses this
+    // project, else none (see projectNamed()).
     const find = async (projectName) => {
-      const open = otherProjects().map((p) => projectById(p.id)).find((p) => p?.name === projectName && p.path);
-      if (open) return open.path;
-      const recent = (await recentProjects().catch(() => [])).find((p) => p.name === projectName && p.exists);
-      return recent?.path ?? null;
+      const candidates = [
+        ...otherProjects().map((p) => projectById(p.id)).filter(Boolean).map((p) => ({ name: p.name, path: p.path })),
+        ...(await recentProjects().catch(() => [])).filter((p) => p.exists).map((p) => ({ name: p.name, path: p.path })),
+      ];
+      return projectNamed(projectName, candidates, (p) => new Links(ownDataDirFor(p), p).has(repo.path));
     };
-    const marks = await madeForBranches(repo, { branches, main, find });
-    const out = {};
-    await Promise.all(
-      Object.entries(marks)
-        .filter(([b]) => names.includes(b))
-        .map(async ([b, mark]) => {
-          const status = await madeForStatus(mark).catch(() => ({ ...mark, state: 'missing', merged: false, defaultBranch: null }));
-          out[b] = { ...status, openId: mark.path ? openProjectAt(mark.path)?.id ?? null : null };
-        }),
-    );
-    return out;
+    return madeForState(repo, { names, branches, main, find, finished, openIdFor: (p) => openProjectAt(p)?.id ?? null });
   };
 
-  /**
-   * The Branch Space tags for a PR of `branch`: the other project's branch it was made for, and the branches of other
-   * projects its work needs (ones made or picked for it, not their main lines). '' when there are none.
-   */
-  const prTags = async (branch, defaultBranch) => {
-    const tags = [];
-    const branches = await repo.branches();
-    const mark = (await madeForBranches(repo, { branches: branches.filter((b) => b.name === branch || b.name === defaultBranch), main: defaultBranch }))[branch];
-    if (mark) tags.push({ kind: 'made-for', name: mark.name, branch: mark.branch });
-    for (const d of jobs.list()[branch]?.deps ?? []) {
-      if (d.created || d.mainLine === false) tags.push({ kind: 'uses', name: d.name, branch: d.branch });
-    }
-    return tagsValue(tags);
-  };
+  /** The Branch Space tags for a PR of `branch` (see prTagsFor() in deps.js); '' when there are none or they are off. */
+  const prTags = async (branch, defaultBranch) =>
+    (await tagsOn(repo)) ? prTagsFor(repo, { branch, main: defaultBranch, deps: jobs.list()[branch]?.deps ?? [] }) : '';
 
   /** How much work is going on in this project right now (Claude's work, ideas, reviews, commands; not chat replies). */
   const workCount = () =>
@@ -508,6 +490,8 @@ export async function openProject(repoArg, opts = {}) {
     const releases = await listReleases(repo).catch(() => []);
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
+    // The branches here whose work is in the main line already (what they used from other projects is done with).
+    const finished = finishedHere(branches, defaultBranch, vsDefault, merged);
     res.json({
       // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one).
       mergeMethod: await repo.mergeMethod(),
@@ -555,9 +539,11 @@ export async function openProject(repoArg, opts = {}) {
       prVsBase,
       merged,
       links: await linkedState(),
-      depStatus: await depsState(branches.map((b) => b.name), finishedHere(branches, defaultBranch, vsDefault, merged)).catch(() => ({})),
+      depStatus: await depsState(branches.map((b) => b.name), finished).catch(() => ({})),
       // This project's branches made for a task in another project ("Made for bike-fit · fix-saddle-height").
-      madeFor: await madeForState(branches.map((b) => b.name), { branches, main: defaultBranch }).catch(() => ({})),
+      madeFor: await madeForHere(branches.map((b) => b.name), { branches, main: defaultBranch, finished }).catch(() => ({})),
+      // Whether Branch Space tags go into commits and PRs (Settings → Project).
+      branchSpaceTags: jobs.tagsOn,
       // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       ...(await appState()),
@@ -646,6 +632,15 @@ export async function openProject(repoArg, opts = {}) {
     }
     return squashes.add({ branch: await ownName(source), head: result.head, commit: result.after, into: target, base: result.before, steps: lastSquashSteps.get(source) ?? null, also });
   };
+
+  // Settings → "Branch Space tags": whether commits made in other projects' copies and PR descriptions say which
+  // project and branch the work was made for (see tagsOn() in deps.js).
+  router.post('/branch-space-tags', wrap(async (req, res) => {
+    await setTagsOn(repo, req.body?.on !== false);
+    jobs.tagsOn = await tagsOn(repo);
+    broadcast({ type: 'graph' });
+    res.json({ ok: true, branchSpaceTags: jobs.tagsOn });
+  }));
 
   // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one step).
   router.post('/merge-method', wrap(async (req, res) => {

@@ -371,3 +371,23 @@ test('a branch made for another project gets its own line from space, with a men
   assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide'], 'no "doesn\'t use it" for a made-for line');
   assert.equal(madeForText({ ...mark, merged: true }, { merged: true }).done, true);
 });
+
+test("a made-for line goes once both branches are in their main lines; the side panel still says what it was for", () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
+  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
+  const count = (m, opts) => depLines(lines, withMadeFor({}, { 'fix-saddle': m }, opts)).length;
+  assert.equal(count(mark), 1, 'neither in yet');
+  assert.equal(count({ ...mark, merged: true }), 1, 'theirs in, this one not: still worth a line (it warns)');
+  assert.equal(count({ ...mark, finishedHere: true }), 1, 'this one in, theirs not');
+  assert.equal(count({ ...mark, merged: true, finishedHere: true }), 0, 'both in: no line');
+  assert.equal(count({ ...mark, merged: true }, { mergedHere: (b) => b === 'fix-saddle' }), 0);
+  // The server's "finished here" (e.g. a PR accepted on GitHub) counts like a merge seen on the page.
+  const t = madeForText({ ...mark, merged: true, finishedHere: true });
+  assert.deepEqual([t.warn, t.done], [false, true]);
+});
+
+test("a branch whose tags name a project that two projects on this computer are called says so", () => {
+  const t = madeForText({ path: null, name: 'app', branch: 'fix', task: '', state: 'unknown', several: true, merged: false });
+  assert.match(t.title, /More than one project on this computer is called app/);
+  assert.doesNotMatch(t.title, /There is no project called/);
+});
