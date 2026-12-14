@@ -146,7 +146,8 @@ export function depDrawsLine(dep) {
 }
 
 /**
- * One faint line per branch here and project it used (only the uses worth a line, see depDrawsLine()). `lines`: the layout's lines ({ name, remote, tip: { x, y } });
+ * One faint line per branch here and project it used (only the uses worth a line, see depDrawsLine()); also one for
+ * each branch here made for another project's branch (entries with `madeFor`, see withMadeFor()), always drawn. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
  * `depStatus`: see above. Returns [{ key, branch, tip, dep, slot, group, groups }]: `slot` is the dep's place among
  * the branch's own (so two lines to one branch don't overlap); lines for the same branch of the same project share
  * a `group` (0, 1, …), so they come from the same place in space; `groups` is how many there are.
@@ -156,7 +157,7 @@ export function depLines(lines, depStatus = {}) {
   const groups = [];
   for (const l of lines) {
     if (!l.name || l.remote || !l.tip) continue;
-    (depStatus[l.name] ?? []).filter(depDrawsLine).forEach((dep, slot) => {
+    (depStatus[l.name] ?? []).filter((d) => d.madeFor || depDrawsLine(d)).forEach((dep, slot) => {
       const key = `${dep.path}\u0000${dep.branch}`;
       let group = groups.indexOf(key);
       if (group < 0) group = groups.push(key) - 1;
@@ -232,6 +233,7 @@ export function depWordsAt(geo, slot = 0, top = 72) {
  */
 export function depChoices(dep, { branch, openId = null } = {}) {
   const gone = dep.state === 'gone' || dep.state === 'missing';
+  const madeFor = !!dep.madeFor;
   const where = openId ? 'in a new tab' : 'in Branch Space, in a new tab';
   const choices = [];
   if (dep.state !== 'missing') {
@@ -241,16 +243,16 @@ export function depChoices(dep, { branch, openId = null } = {}) {
   choices.push({
     id: 'hide',
     label: 'Hide these lines',
-    hint: 'Stops drawing the lines from the projects this one uses. You can turn them back on in Settings, under Project.',
+    hint: 'Stops drawing the lines from other projects. You can turn them back on in Settings, under Project.',
   });
-  if (dep.state !== 'in-use') {
+  if (!madeFor && dep.state !== 'in-use') {
     choices.push({
       id: 'unuse',
       label: `${branch} doesn't use ${dep.name}`,
       hint: `Takes this line away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
     });
   }
-  return { heading: `${branch} used ${dep.name}'s branch ${dep.branch}`, choices };
+  return { heading: madeFor ? `${branch} was made for ${dep.name}'s branch ${dep.branch}` : `${branch} used ${dep.name}'s branch ${dep.branch}`, choices };
 }
 
 /** The address of another project's page with one of its branches picked (see branchToShow). */
@@ -320,7 +322,8 @@ export function madeForText(mark, { branch = 'this branch', project = 'this proj
   } else {
     title.push(`The two go in together: merge ${mark.branch} in ${name} along with ${branch} here.`);
   }
-  return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, note, warn, title: title.join('\n') };
+  const done = merged && !!mark.merged;
+  return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, line: `for ${name}: ${mark.branch}`, note, warn, done, title: title.join('\n') };
 }
 
 /**
@@ -334,4 +337,14 @@ export function madeForMergeWarnings(source, target, { madeFor = {}, defaultBran
     `${source} was made for ${m.name}'s branch ${m.branch}, which isn't in ${m.name}'s ${m.defaultBranch ?? 'main line'} yet. ` +
       `Merge that one in ${m.name} too, so the two projects stay in step.`,
   ];
+}
+
+/**
+ * `depStatus` with each branch made for another project's branch (`madeFor`, see above) added as one more entry of
+ * that branch, marked `madeFor: true`, so the picture draws its line like the others (see depLines()).
+ */
+export function withMadeFor(depStatus = {}, madeFor = {}) {
+  const out = { ...depStatus };
+  for (const [branch, mark] of Object.entries(madeFor ?? {})) out[branch] = [...(out[branch] ?? []), { ...mark, madeFor: true }];
+  return out;
 }

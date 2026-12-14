@@ -225,7 +225,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   use** that project after all, which takes the line away. Merging such a branch into the main line warns you if its
   branch of the other project isn't in that project's main line yet, so the two don't get out of step.
   The other way round, a branch Claude made in the other project for a task here says so on that project's own page:
-  **made for bike-fit** beside its name, and under **Made for** in its side panel the branch and task it was made
+  a faint line drifts in from space to it, with `for bike-fit: fix-saddle-height` beside it (clicking it offers to
+  look at that branch in bike-fit; with the lines turned off, **made for bike-fit** shows beside its name), and under **Made for** in its side panel the branch and task it was made
   for, a reminder that the two go in together (a warning once bike-fit's branch is in and this one isn't yet), and
   **Look at fix-saddle-height in bike-fit**. Merging it into that project's main line warns you while the branch it
   was made for isn't in its own project's main line yet. The mark is kept in that project's git settings, with the

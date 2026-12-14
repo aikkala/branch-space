@@ -35,7 +35,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
-import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -1388,13 +1388,16 @@ export default function App() {
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
     // Each project gets its own colour (the same one on the side panel, see depColour).
-    const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
-    const drawn = !showDepLines ? [] : depLines(lines, state.depStatus).map((d) => ({
+    const paths = Object.values(withMadeFor(state.depStatus, state.madeFor)).flat().map((d) => d.path);
+    // (And a line for each branch here made for another project's branch, see madeForText.)
+    const drawn = !showDepLines ? [] : depLines(lines, withMadeFor(state.depStatus, state.madeFor)).map((d) => ({
       ...d,
       colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
-      text: depText(d.dep, { branch: d.branch, project: state.repo.name }),
-      openId: state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
+      text: d.dep.madeFor
+        ? (({ line, ...t }) => ({ ...t, label: line }))(madeForText(d.dep, { branch: d.branch, project: state.repo.name, merged: state.vsDefault?.[d.branch]?.status === 'merged' }))
+        : depText(d.dep, { branch: d.branch, project: state.repo.name }),
+      openId: d.dep.madeFor ? d.dep.openId ?? null : state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
     }));
     const origins = [];
     for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
@@ -1740,7 +1743,7 @@ export default function App() {
                   {d.text.label}
                   {d.text.note && <tspan className="dep-note" dx={6}>· {d.text.note}</tspan>}
                 </text>
-                <title>{`${d.text.title}\nClick to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}</title>
+                <title>{`${d.text.title}\n${d.dep.madeFor ? `Click to look at ${d.dep.branch} in ${d.dep.name}.` : `Click to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}`}</title>
               </g>
             );
           })}
@@ -2005,7 +2008,8 @@ export default function App() {
                       {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
                         <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
                       )}
-                      {!l.remote && state.madeFor?.[l.name] && (() => {
+                      {/* (Said by its line from space instead, when those are drawn.) */}
+                      {!l.remote && !showDepLines && state.madeFor?.[l.name] && (() => {
                         const t = madeForText(state.madeFor[l.name], { branch: l.name, project: state.repo.name, merged: state.vsDefault?.[l.name]?.status === 'merged' });
                         return <tspan className={`made-for-tag${t.warn ? ' warn' : ''}`} dx={8}>{t.tag}<title>{t.title}</title></tspan>;
                       })()}

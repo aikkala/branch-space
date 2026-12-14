@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { madeForText, madeForMergeWarnings, depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { withMadeFor, madeForText, madeForMergeWarnings, depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -357,4 +357,17 @@ test('a branch made for another project says what for, and reminds that the two 
   assert.deepEqual(madeForMergeWarnings('fix-saddle', 'other', { madeFor, defaultBranch: 'main' }), []);
   assert.deepEqual(madeForMergeWarnings('fix-saddle', 'main', { madeFor: { 'fix-saddle': { ...mark, merged: true } }, defaultBranch: 'main' }), []);
   assert.deepEqual(madeForMergeWarnings('nothing', 'main', { madeFor, defaultBranch: 'main' }), []);
+});
+
+test('a branch made for another project gets its own line from space, with a menu to look at that branch', () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
+  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
+  const drawn = depLines(lines, withMadeFor({}, { 'fix-saddle': mark }));
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0].dep.madeFor, true);
+  assert.equal(madeForText(mark).line, 'for bike-fit: fix-saddle');
+  const menu = depChoices(drawn[0].dep, { branch: 'fix-saddle' });
+  assert.equal(menu.heading, "fix-saddle was made for bike-fit's branch fix-saddle");
+  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide'], 'no "doesn\'t use it" for a made-for line');
+  assert.equal(madeForText({ ...mark, merged: true }, { merged: true }).done, true);
 });
