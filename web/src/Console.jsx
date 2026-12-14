@@ -241,6 +241,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   };
   const rerun = (body = {}) => act('rerun', `/api/console/tabs/${encodeURIComponent(tab.id)}/rerun`, body);
   const stopping = run.status === 'running' && run.stopping;
+  // (The tab outlives its branch: it can't run on it again, only on another branch.)
+  const gone = branchRemoved(latest, branches);
   return (
     <section className={`console-tab${expanded ? ' expanded' : ''}`} aria-label={`Console tab ${tab.n}`}>
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
@@ -268,10 +270,14 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {!running && (
             <>
-              <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
-                      title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
-                {busy === 'rerun' ? 'Starting…' : 'Run again'}
-              </button>
+              {gone ? (
+                <span className="muted small" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
+              ) : (
+                <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
+                        title={`Run ${latest.command} again, on the latest version of ${latest.branch}`}>
+                  {busy === 'rerun' ? 'Starting…' : 'Run again'}
+                </button>
+              )}
               <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => rerun({ branch: b })} />
               <button className={`msg-build${editing ? ' active' : ''}`} disabled={!!busy} onClick={() => setEditing((e) => !e)} aria-expanded={editing}
                       title="Change the command (and the branch), then run it">Edit and run again…</button>
@@ -288,7 +294,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {editing && !running && (
         <CommandForm
           command={latest.command}
-          branch={latest.branch}
+          branch={gone ? defaultBranch : latest.branch}
           branches={branches}
           defaultBranch={defaultBranch}
           submit="Run"
