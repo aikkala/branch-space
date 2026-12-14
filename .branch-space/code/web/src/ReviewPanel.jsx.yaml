@@ -3,8 +3,8 @@ description: >
 symbols:
   ReviewPanel:
     description: >
-      The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it; Claude's review tab can likewise have Claude fix the review's ticked findings. While Code Space shows the PR from it, it stays hidden but as it was. In the customised copy of Branch Space it never advises making a new PR.
-    fingerprint: fdad1143
+      The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it; Claude's review tab can likewise have Claude fix the review's ticked findings. While Code Space shows the PR from it, it stays hidden but as it was. On a phone the clash box and the comment box fold down to one line each (the comment box opens by itself when something is added to it), so Claude's review can be read. In the customised copy of Branch Space it never advises making a new PR.
+    fingerprint: 499b36a5
   ClaudeReview:
     description: >
       Claude's review of the PR in the "Claude's review" tab, or a button to ask for one. Once a review has finished, each finding has a tick (all ticked to start with, again for each new review) choosing which ones "Fix these with Claude" sends.

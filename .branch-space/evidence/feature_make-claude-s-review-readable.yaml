@@ -1,0 +1,12 @@
+done:
+  - On a phone, the clash box and the comment box in the PR window can be folded away to one line
+  - They start folded, so Claude's review tab gets the room; the comment box opens when something is added to it
+  - Wide screens look as before
+tests: { run: "npm test", setup: "npm install" }
+claims:
+  - claim: On phones the PR window's clash and comment boxes fold to one line each and open again on a tap
+    done: [1, 2, 3]
+    files: [web/src/ReviewPanel.jsx, web/src/styles.css, .branch-space/code/web/src/ReviewPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint passes, command: "npm run lint" }
+      - { kind: text, what: Whole test suite and the build pass; not looked at in a real phone-sized browser, text: "1700 tests pass, vite build ok" }

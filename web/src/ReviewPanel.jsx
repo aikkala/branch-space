@@ -7,6 +7,7 @@ import { reviewClash } from './reviewClash.js';
 import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
+import { usePhone } from './Window.jsx';
 
 /**
  * Reviewing a PR here: the review view step by step (what was asked, what changed in the design, where to look
@@ -392,6 +393,23 @@ function Conversation({ pr, items }) {
   );
 }
 
+/**
+ * On a phone a box that would eat the screen folds down to one line (`summary`) that opens it again; elsewhere the
+ * box shows as it is. The content stays mounted while folded, so nothing typed or half-confirmed is lost.
+ */
+function Foldable({ phone, open, onToggle, summary, className = '', children }) {
+  if (!phone) return children;
+  return (
+    <div className={`rv-fold ${open ? 'open' : 'folded'} ${className}`}>
+      <button className="rv-fold-bar" aria-expanded={open} onClick={onToggle}>
+        <span className="rv-fold-text">{summary}</span>
+        <span className="rv-fold-act">{open ? 'Fold away' : 'Open'}</span>
+      </button>
+      <div className="rv-fold-body" hidden={!open}>{children}</div>
+    </div>
+  );
+}
+
 /** Write a comment and post it, approve, ask for changes, or accept the PR, each after an "are you sure?". */
 function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRef }) {
   const [confirm, setConfirm] = useState(null); // the action waiting for "yes"
@@ -474,6 +492,11 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
   const [tab, setTab] = useState('steps');
   const [draft, setDraft] = useState('');
   const textRef = useRef(null);
+  // On a phone the clash box and the comment box fold away so the tabs get the screen; the clash box starts folded,
+  // the comment box too (it opens by itself when something is added to the comment).
+  const phone = usePhone();
+  const [clashOpen, setClashOpen] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
 
   const load = useCallback(() => {
     setError(null);
@@ -525,6 +548,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
 
   const addToDraft = (text) => {
     setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${text}` : text));
+    setReplyOpen(true);
     setTimeout(() => textRef.current?.focus(), 0);
   };
   const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
@@ -560,9 +584,12 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
         </p>
         {error && <p className="error small">{error}</p>}
         {clash && (
-          <ClashBox clash={clash} onShowBranch={onShowBranch} canMakePr={canMakePr}
-                    onSend={onSend && clash.branch ? async () => { await onSend(clash.branch); load(); } : null}
-                    onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
+          <Foldable phone={phone} open={clashOpen} onToggle={() => setClashOpen((o) => !o)} className="clash"
+                    summary={clash.kind === 'working' ? 'Claude is sorting out a clash…' : clash.kind === 'fixed' ? 'The clash is sorted out here, not sent yet' : 'This PR clashes with where it goes in'}>
+            <ClashBox clash={clash} onShowBranch={onShowBranch} canMakePr={canMakePr}
+                      onSend={onSend && clash.branch ? async () => { await onSend(clash.branch); load(); } : null}
+                      onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
+          </Foldable>
         )}
 
         <div className="rv-tabs" role="tablist">
@@ -577,7 +604,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
         <div className="rv-scroll">
           {tab === 'review' && (
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
-                          onUseDraft={(text) => { setDraft(text); setTimeout(() => textRef.current?.focus(), 0); }}
+                          onUseDraft={(text) => { setDraft(text); setReplyOpen(true); setTimeout(() => textRef.current?.focus(), 0); }}
                           fix={data ? fix : null} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
                           onSend={onSend ? async (branch) => { await onSend(branch); load(); } : null}
                           onShowBranch={onShowBranch} canMakePr={canMakePr} />
@@ -594,8 +621,11 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
           {tab === 'talk' && (data ? <Conversation pr={pr} items={conversation} /> : <p className="muted">Asking GitHub…</p>)}
         </div>
 
-        <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
-               base={pr.base} join={joinFor?.({ branch: pr.branch ?? hint?.branch, base: pr.base ?? hint?.base }) ?? null} onPost={postReview} textRef={textRef} />
+        <Foldable phone={phone} open={replyOpen} onToggle={() => setReplyOpen((o) => !o)} className="reply"
+                  summary={draft.trim() ? 'Your comment (written, not posted yet)' : 'Comment, approve or accept'}>
+          <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
+                 base={pr.base} join={joinFor?.({ branch: pr.branch ?? hint?.branch, base: pr.base ?? hint?.base }) ?? null} onPost={postReview} textRef={textRef} />
+        </Foldable>
     </Modal>
   );
 }
