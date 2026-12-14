@@ -8,11 +8,11 @@ symbols:
     description: What a version's badge shows ("▶ 3"), how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that version.
     fingerprint: dd742f57
   runRow:
-    description: One run in the list, in plain words - its name, its command shortened, when it started, how it ended or that it still runs, where it is now, and whether it had changes not saved yet.
-    fingerprint: 9d1405ae
+    description: "One run in the list, in plain words - its name, its command shortened, when it started, how it ended or that it still runs, which job in the Console it is in now (\"Job 3 in the Console\"), and whether it had changes not saved yet."
+    fingerprint: efd382f0
   runActions:
-    description: What the list offers for a run, which is always in a Console tab - open it in the Console, close the tab once its runs finished, or remove the command (asking first).
-    fingerprint: 2f94bcfe
+    description: "What the list offers for a run, which is always a job in the Console - open it in the Console, close the job once its runs finished, or remove it (asking first)."
+    fingerprint: 532aa812
   runsDeps:
     description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
     fingerprint: 534f51ae

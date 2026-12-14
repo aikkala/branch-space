@@ -72,8 +72,8 @@ symbols:
     description: "Takes what the person typed out of a job's output as it comes: a short answer's echo once (so the same letters elsewhere stay), every copy of a password or anything long; an end that may be the start of it is held back until more comes."
     fingerprint: f9beacac
   jobsNote:
-    description: "What Claude is told with each message about the chat's jobs: each one's command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older jobs a line each. It says Claude hears of them with each message, or by itself after quick ones, and warns when a job may have used the project folder's code instead of its branch's."
-    fingerprint: 2b0e9f4b
+    description: "What Claude is told with each message about the chat's commands, each by the number the chat gave it (\"Command 2\"): its command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older ones a line each. It says Claude hears of them with each message, or by itself after quick ones, and warns when one may still print more."
+    fingerprint: 5010b0a7
   jobState:
     description: "How a job stands, in words for Claude: waiting in the queue (and its place in line), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 7b8e295f

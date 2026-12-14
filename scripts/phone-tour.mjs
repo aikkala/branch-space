@@ -168,6 +168,10 @@ export const SCREENS = [
   { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')] },
   { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd] },
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')] },
+  // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
+  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)] },
+  // A finished command's card, with "Keep as a job".
+  { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)] },
   { name: 'console', page: 'project', steps: [tap('Console')] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')] },
   { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')] },
@@ -199,7 +203,8 @@ export const SCREENS = [
   { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')] },
   { name: 'remove-branch', page: 'project', steps: [branch('feature/formal'), tap('Remove branch')] },
   { name: 'console-branch-removed', page: 'project', steps: [tap('Console'), tap('python plot_greetings')] },
-  { name: 'remove-branch-with-tabs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Also remove its Console tab')] },
+  // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
+  { name: 'remove-branch-with-jobs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')] },
   { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')] },
   { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')] },
   { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')] },
@@ -287,6 +292,8 @@ function seedProject(dataDir) {
       text: 'Sure. Here is what I would do:\n\n1. Add `farewell(name)` in a new file, **farewell.js**.\n2. Add a test for it next to the greeting test.\n3. Run the tests.\n\n```js\nexport function farewell(name) {\n  return `Goodbye, ${name}`;\n}\n```\n\nFirst, let me run the tests as they are now, to see they pass before the change.',
     },
     { role: 'run', id: 'tour-run-1', command: 'npm test', status: 'asking', checking: false, output: '', branch: 'main', at: at(48), turn: 'tour-turn-1', canAlways: true, why: null, mismatch: null, codeWarning: null, where: 'project' },
+    { role: 'claude', text: 'Training the greeting model takes a while, so I suggest it as a job: it waits its turn in the queue.', branch: 'main', at: at(47) },
+    { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, canAlways: false, why: 'It is asked about every time in the tour.', mismatch: null, codeWarning: null, where: 'project' },
     { role: 'claude', text: 'The tests pass. I have put the farewell function on the task list so it can be built on a branch of its own.', branch: 'main', at: at(40) },
     { role: 'task', taskId: '1', title: 'Add a farewell function', prompt: 'Add farewell(name) next to greet(name), with a test.', text: 'Added the task "Add a farewell function" to the task list', branch: 'main', at: at(40) },
     { role: 'user', text: 'Also write up an issue about the greeting being too plain, with a really long title so we can see how it wraps on a small screen.', branch: 'main', at: at(30) },

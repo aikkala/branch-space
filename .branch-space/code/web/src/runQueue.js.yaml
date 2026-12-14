@@ -11,8 +11,8 @@ symbols:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueWords:
-    description: "How a queued command stands on its card or Console tab, in plain words: \"Waiting: 2nd in line\", and when it will start."
-    fingerprint: 78609d75
+    description: "How a queued job stands in the Console, in plain words: \"Waiting: 2nd in line\", and when it will start."
+    fingerprint: fe06ba55
   queueCount:
     description: "How many commands wait in the queue, and whether one from it runs."
     fingerprint: 6d83d6f8

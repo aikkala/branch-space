@@ -1,0 +1,84 @@
+done:
+  - A ```run block is a command - once approved it always runs straight away and stays on its card in the chat; the card has no "Move to Console", "Add to queue" or "In the Console"
+  - A finished command's card has "Keep as a job", which turns it into a job in the Console that can be kept and run again
+  - A new ```job block (name, branch, type as for run) goes to the Console and into the project's queue once approved; its card may still start it at once ("Start now")
+  - Today's Console tabs and queued commands are jobs, and saved data keeps working
+  - Removing a branch takes its commands and their saved output along without asking (as before), and lists its jobs with tick boxes, none ticked; only ticked jobs go
+  - Names - chat cards are "Command 2", Console runs "Job 3"; the ```job stop/close/remove/unqueue block uses these names; "task" means Claude building a branch in what people and Claude read
+  - Claude is told to use run for quick commands and job for heavy or long ones, to suggest a job when something looks heavy, to use either when asked, and when-done has "wait - job"
+  - Tests, the phone tour's screens and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude's run blocks are commands that run at once on their card, and a new job block is read as a job with the same name, branch and type options, told apart from a job block that stops or removes one
+    done: [1, 3]
+    files: [server/chatRuns.js, server/chat.js, server/chatBlocks.test.js, server/chatOtherBranch.test.js, server/chatRuns.test.js]
+    evidence:
+      - { kind: test, what: Block reading, both kinds of job block in one reply, test: server/chatBlocks.test.js }
+      - { kind: test, what: A run block with older queue/console words is a plain command; a job block goes to the queue, test: server/runQueue.test.js }
+      - { kind: test, what: A job block can name another branch, test: server/chatOtherBranch.test.js }
+  - claim: Once approved, a command runs straight away on its card even if an older page asks for the queue or the Console, while a job goes to its own Console job and waits in the queue in the order approved (or starts at once with "Start now")
+    done: [1, 3, 4]
+    files: [server/chat.js, server/runQueue.js, server/queueRoutes.test.js, server/consoleRoutes.test.js]
+    evidence:
+      - { kind: test, what: Jobs from a chat wait in the Console in order; a command always runs on its card, test: server/queueRoutes.test.js }
+      - { kind: test, what: A job started at once gets its own named Console job, test: server/consoleRoutes.test.js }
+      - { kind: command, what: The queue and Console route tests, command: "node --test server/queueRoutes.test.js server/consoleRoutes.test.js", expect: "fail 0" }
+  - claim: The chat card offers only "Run now" for a command and "Add to queue" / "Start now" for a job, and once a command has finished, "Keep as a job" makes it a job in the Console (refused while it still runs); the card then becomes one line naming the job
+    done: [1, 2]
+    files: [web/src/ChatRun.jsx, web/src/ChatPanel.jsx, web/src/chatRun.js, web/src/consoleTabs.js, server/project.js, server/chatCommandsJobs.test.js, server/consolesView.test.js, server/madeView.test.js]
+    workflow: [check-fix-in-console, chat-command-job]
+    evidence:
+      - { kind: test, what: Card buttons for commands and jobs, rendered, test: server/chatCommandsJobs.test.js }
+      - { kind: test, what: Keep as a job through the project's routes, test: server/queueRoutes.test.js }
+      - { kind: test, what: The one line a kept or sent card becomes, test: server/consolesView.test.js }
+      - { kind: picture, what: A job's approval card in the chat, file: job-card.png }
+      - { kind: picture, what: A finished command (Command 1) with Keep as a job, file: command-done-keep-as-job.png }
+  - claim: Existing saved data keeps working - Console tabs are shown and named as jobs, an older card queued in the chat still says its place with Start now and Remove from queue, and older "Tab 3" names in a job block still find the Console job
+    done: [4, 6]
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, web/src/runQueue.js, web/src/commitRuns.js, server/commitRuns.test.js, server/touch.test.js]
+    evidence:
+      - { kind: test, what: Tab titles and Console words, test: server/consolesView.test.js }
+      - { kind: test, what: "\"Tab 3\" still means Job 3", test: server/chatJobActions.test.js }
+      - { kind: test, what: The version badge's list names the job, test: server/commitRuns.test.js }
+      - { kind: picture, what: The Console on a phone with Job 4 and Job 5, file: console-job-names.png }
+  - claim: Removing a branch still takes its commands along without asking, and now lists its jobs with a tick box each, none ticked; only ticked ones go (a running one stays, a waiting one is taken off the queue first), and the files offered follow the ticked jobs
+    done: [5]
+    files: [server/branchRemoval.js, server/project.js, web/src/RemoveBranch.jsx, web/src/removeBranch.js, web/src/styles.css, server/branchRemoval.test.js]
+    evidence:
+      - { kind: test, what: Only the ticked jobs go; words of the window, test: server/branchRemoval.test.js }
+      - { kind: command, what: The branch removal tests, command: "node --test server/branchRemoval.test.js", expect: "fail 0" }
+      - { kind: picture, what: The removal window with its job unticked, file: remove-branch-jobs-unticked.png }
+      - { kind: picture, what: The same job ticked, file: remove-branch-jobs-ticked.png }
+  - claim: Claude is told chat cards as "Command N" (a fixed number, kept when one is kept as a job) and Console runs as "Job N", and the stop/close/remove/unqueue block finds them by those names; its approval card names them the same way
+    done: [6]
+    files: [server/chatJobActions.js, server/chatJobs.js, server/consoleTabs.js, server/runQueue.js, web/src/jobAction.js, server/chatJobActions.test.js, server/chatJobs.test.js, server/consoleTabs.test.js, server/chatAutoReply.test.js, server/chatFolderBranch.test.js, server/chatRunEdit.test.js]
+    evidence:
+      - { kind: test, what: Finding Command 2 / Job 3 / queue 1, and the card's words, test: server/chatJobActions.test.js }
+      - { kind: test, what: What Claude is told about the chat's commands, test: server/chatJobs.test.js }
+      - { kind: test, what: What Claude is told about the Console's jobs, test: server/consoleTabs.test.js }
+  - claim: Claude's instructions say when to use a run block and when a job block, to suggest a job for heavy runs and use either when asked, and a when-done block can wait for the latest job
+    done: [7]
+    files: [server/chatRuns.js, server/chatLater.js, server/chat.js, server/runQueue.test.js, server/resources.test.js, server/chatLater.test.js]
+    evidence:
+      - { kind: test, what: The run/job instructions, test: server/runQueue.test.js }
+      - { kind: test, what: "wait - job waits for the latest job, also in the queue", test: server/chatLater.test.js }
+  - claim: Text people and Claude read calls Claude's branch work a task, not a job (issue reports, the when-done instructions, the side panel's line about running commands and jobs)
+    done: [6]
+    files: [server/diagnostics.js, server/report.js, server/makeFiles.js, web/src/SidePanel.jsx, server/diagnostics.test.js]
+    evidence:
+      - { kind: test, what: "Claude's last task on this branch", test: server/diagnostics.test.js }
+      - { kind: text, what: Search for leftover wording, text: "Searched server/ and web/src for user-facing strings calling Claude's branch work a job; the remaining uses of job now mean Console runs (internal code names such as server/jobs.js stay)." }
+  - claim: The phone tour has the new screens, and the README and Code Space descriptions describe commands and jobs
+    done: [8]
+    files: [scripts/phone-tour.mjs, README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Phone tour of the changed screens, command: "npm run phone-tour -- --out /tmp/tour-check --sizes 390x844 --only chat-job-card,chat-command-done,remove-branch", expect: "remove-branch-with-jobs 390x844: ok" }
+      - { kind: test, what: The tour's screen list, test: server/phoneSweep.test.js }
+      - { kind: command, what: Descriptions checked and confirmed, command: "node bin/branch-space.js map status", result: "Only four entries in files this task did not touch are left as possibly out of date" }
+  - claim: The whole suite, lint and build pass
+    done: [8]
+    files: []
+    evidence:
+      - { kind: command, what: All tests, command: "npm test", expect: "fail 0", result: "1690 tests, all pass" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }

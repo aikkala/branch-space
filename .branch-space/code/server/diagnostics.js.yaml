@@ -1,5 +1,5 @@
 description: >
-  What "Report an issue" lets Claude look at for a problem, once the person agrees: the branch and commit they chose as where it went wrong (that branch's recent commits, what the commit changed and a copy of the files it changed), Claude's last job on that branch, the computer and the version. Kept short and cleaned of private details.
+  What "Report an issue" lets Claude look at for a problem, once the person agrees: the branch and commit they chose as where it went wrong (that branch's recent commits, what the commit changed and a copy of the files it changed), Claude's last task on that branch, the computer and the version. Kept short and cleaned of private details.
 symbols:
   cleanDetails:
     description: Takes private details out of text before Claude sees it, turning home-folder paths into ~ and removing email addresses and anything that looks like a password, token or key.
@@ -18,7 +18,7 @@ symbols:
     fingerprint: b3567197
   buildBundle:
     description: Puts what was found together as short plain text for Claude, cleaned and capped at a few thousand characters.
-    fingerprint: 08b7c225
+    fingerprint: c50d187f
   gatherDetails:
     description: Everything for one report after a yes, the text for Claude and the temporary folder with the commit's files.
     notes: Whoever asked removes the folder when it is no longer needed (see IssueReports.forget).

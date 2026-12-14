@@ -11,7 +11,7 @@ symbols:
     fingerprint: 9cd7829e
   makeSystemPrompt:
     description: "Standing instructions for the Claude that makes the files: where to work, not to install software on the computer, to check the result by looking at it within a few rounds, and to say honestly what wasn't checked or isn't right."
-    fingerprint: c7408fdf
+    fingerprint: 9e04a42e
   makePrompt:
     description: "What that Claude is asked in one run: something new, a change (from an earlier run when the person went back), or going on after a run that stopped; with the history when its conversation can't be picked up."
     fingerprint: a930b635
