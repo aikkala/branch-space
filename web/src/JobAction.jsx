@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { jobActionCard } from './jobAction.js';
 
 /**
- * Claude asked (in a ```job block) to stop a job, close or remove a Console tab, or take a command off the queue. The
+ * Claude asked (in a ```job block) to stop a job, close or remove a Console tab, take a command off the queue, or move a
+ * waiting one to another slot. The
  * card names exactly which job it means (its name, command, where it belongs and its branch, and whether it runs) and
  * nothing happens until the person says yes; a force stop and a tab the person chose to keep are said plainly. While
  * something stands in the way (say, a tab still running that must be stopped before it is closed) it can't be approved.

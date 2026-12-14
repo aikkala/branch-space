@@ -2588,6 +2588,8 @@ export class Chats extends EventEmitter {
   setSlotCount(n) {
     this.slotCount = saveSlotCount(this.dataDir, n);
     this.emit('jobSlots', this.slotCount);
+    // (A card asking to move a job to a slot the project now has, or no longer has, says so.)
+    this.actionTargetsChanged();
     this.kickQueue();
     return this.slotCount;
   }
@@ -3266,7 +3268,7 @@ export class Chats extends EventEmitter {
 
   // ---- stopping, closing or taking a job off the queue when Claude asks (```job blocks, see chatJobActions.js) ----
 
-  /** The requests to stop, close or take a job off the queue in `branch`'s chat. */
+  /** The requests to stop, close, take a job off the queue or move it to another slot in `branch`'s chat. */
   jobActions(branch) {
     return (this.chats.get(branch)?.messages ?? []).filter((m) => m.role === 'job-action');
   }
@@ -3292,11 +3294,11 @@ export class Chats extends EventEmitter {
    * or by name. It waits for the person's approval; a name that matches nothing or several jobs is never guessed: the
    * card says so ('unclear') and Claude hears it with the next message, so it can ask.
    */
-  jobActionMessage(branch, { action, force = false, want }) {
+  jobActionMessage(branch, { action, force = false, want, to = null }) {
     const told = this.toldJobs.get(branch);
     const jobs = told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id);
     const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()), slots: this.slotCount });
-    const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), want, branch, at: Date.now() };
+    const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), ...(action === 'move' ? { to } : {}), want, branch, at: Date.now() };
     if (!found.target) return { ...base, status: 'unclear', why: found.why, ...(found.matches ? { matches: found.matches } : {}), reported: false };
     return { ...base, status: 'asking', target: found.target };
   }
@@ -3321,7 +3323,12 @@ export class Chats extends EventEmitter {
   /** Request `m`, still waiting for the person, with its job as it stands now and what stands in the way, if anything. */
   liveAction(m) {
     const now = this.actionTarget(m);
-    return { ...m, target: now ?? m.target, gone: !now, problem: actionProblem(m.action, now, { force: !!m.force }) };
+    return { ...m, target: now ?? m.target, gone: !now, problem: actionProblem(m.action, now, this.actionOptions(m)) };
+  }
+
+  /** What request `m` asks for besides its action and target (see actionProblem): a force stop, the slot to move to. */
+  actionOptions(m) {
+    return { force: !!m.force, to: m.to ?? null, slots: this.slotCount };
   }
 
   /** A job or Console tab changed: the cards asking to stop, close or take one off the queue show it. */
@@ -3334,7 +3341,8 @@ export class Chats extends EventEmitter {
   /**
    * The person approved request `id` in `branch`'s chat: it is done now, as the buttons would do it. Stop is Ctrl+C
    * (ChatJobs.stop), unless Claude asked for a force stop (shown on the card); close and remove only take Console tabs
-   * that have ended (remove keeps the files their runs made); unqueue takes a waiting command off the queue. Refused,
+   * that have ended (remove keeps the files their runs made); unqueue takes a waiting command off the queue; move puts a
+   * waiting one at the end of another slot's line, as "Move to another slot" does (see moveToSlot). Refused,
    * in plain words, when it can't be done now (the card stays, so it can be tried again once, say, the job has stopped).
    */
   approveJobAction(branch, id) {
@@ -3342,7 +3350,7 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That request isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That request was already dealt with');
     const t = this.actionTarget(m);
-    const problem = actionProblem(m.action, t, { force: !!m.force });
+    const problem = actionProblem(m.action, t, this.actionOptions(m));
     if (problem) throw new Error(problem);
     if (m.action === 'stop') {
       if (m.force) this.jobs.force(t.jobId);
@@ -3354,8 +3362,10 @@ export class Chats extends EventEmitter {
       this.console.remove(t.tabId);
     } else if (m.action === 'unqueue') {
       this.unqueue(t.jobId);
+    } else if (m.action === 'move') {
+      this.moveToSlot(t.jobId, m.to);
     }
-    this.patchAction(branch, id, { status: 'done', target: t, result: doneWords(m.action, t, { force: !!m.force }), doneAt: Date.now(), reported: false });
+    this.patchAction(branch, id, { status: 'done', target: t, result: doneWords(m.action, t, this.actionOptions(m)), doneAt: Date.now(), reported: false });
     this.save();
     return this.viewOf(branch);
   }

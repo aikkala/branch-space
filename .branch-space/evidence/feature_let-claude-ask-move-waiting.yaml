@@ -1,0 +1,55 @@
+done:
+  - Claude in the chat can write a request to move a job that waits in the queue to another slot, naming the job as it is told about it (for example "slot 1, 2nd waiting") and the slot to move it to
+  - Nothing moves until the person approves a card that says which job, where it waits now, which slot it would go to, and that it then no longer waits for what runs in its old slot
+  - A move that can't be done (the job has started, it is in that slot already, the project has no such slot, no slot was said) is shown on the card and can't be approved; a job that can't be found is never guessed
+  - Once approved, the job goes to the end of the other slot's line, as the Console's "Move to another slot" does, and starts there when its turn comes
+  - Claude's instructions and the queue note explain the move request, and Claude hears how it went with the next message
+  - Tests cover it, the full checks pass, and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job block with "move" is read with the job it names and the slot to move it to (said on the first line, on a later line, or as "slot 1, 2nd waiting to slot 2"), and what stands in the way of a move is worked out in plain words
+    done: [1, 3]
+    files: [server/chatJobActions.js, server/chatJobActions.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: "Reading move blocks, and refusing a started job, the same slot, a missing slot or no slot", test: server/chatJobActions.test.js }
+      - kind: command
+        what: The job-request tests pass
+        command: node --test server/chatJobActions.test.js
+        expect: "fail 0"
+        result: 19 tests pass (5 of them new)
+  - claim: In a real chat, a move waits for the person's approval, is then done as "Move to another slot" does, and the moved job starts in its new slot when that slot is free; Claude is told the result
+    done: [2, 3, 4, 5]
+    files: [server/chat.js, server/chatJobActions.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: "Real chat with two slots and real jobs: move waits, a slot the project lacks can't be approved, an unknown place is unclear, the approved move starts in slot 2 once its job ends, Claude hears it", test: server/chatJobActions.test.js }
+      - kind: text
+        what: Tried in the project's sealed-off test copy (temporary home, demo project, three slots, stand-in for Claude that replied with a move request)
+        text: The chat asked "move slot 1, 1st waiting to slot 3". The card named Job 5 "Next in line", said it waits in slot 1, 1st in line, and warned that it would no longer wait for slot 1. After pressing "Move it" the job was in slot 3, ran there at once (slot 3 was free) and the card said "Moved it to the end of slot 3's line."
+      - { kind: picture, what: The move card waiting for approval, file: move-card.png }
+      - { kind: picture, what: The same card on a phone-sized screen, file: move-card-phone.png }
+      - { kind: picture, what: After pressing Move it, file: move-done.png }
+  - claim: The card shows a move in plain words (which job, where it waits now in which slot, which slot it goes to, the warning about no longer waiting for its old slot), and a waiting job without a number is named by its place
+    done: [2]
+    files: [web/src/jobAction.js, web/src/JobAction.jsx]
+    evidence:
+      - { kind: test, what: "Card words for a move: label, state, warning, button, done and unclear", test: server/chatJobActions.test.js }
+      - { kind: command, what: Lint (rules of hooks) passes, command: npm run lint }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+  - claim: Claude's instructions and the queue note explain the move request and its rule, and the whole test suite still passes
+    done: [5, 6]
+    files: [server/chatJobActions.js, server/runQueue.js]
+    evidence:
+      - { kind: test, what: "Instructions include the move block and the warning; the queue note mentions moving", test: server/chatJobActions.test.js }
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: "fail 0"
+        result: 1704 tests pass
+  - claim: Code Space descriptions cover the new and changed code
+    done: [6]
+    files: [.branch-space/code/, .branch-space/evidence/feature_let-claude-ask-move-waiting.yaml]
+    workflow: describe-as-you-go
+    evidence:
+      - { kind: command, what: None of the changed descriptions is listed as out of date, command: node bin/branch-space.js map status }

@@ -305,7 +305,7 @@ symbols:
     description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
     fingerprint: "0067aae1"
   Chats.jobActions:
-    description: The requests Claude made in a chat to stop a job, close or remove a Console tab, or take a command off the queue.
+    description: The requests Claude made in a chat to stop a job, close or remove a Console tab, take a command off the queue or move a waiting one to another slot.
     fingerprint: 7ec5f945
   Chats.patchAction:
     description: Changes one such request in a chat, telling the page unless asked not to.
@@ -314,20 +314,23 @@ symbols:
     description: The Console's tabs as a request's job is looked for among them, each with its newest run and whether something still runs there.
     fingerprint: 6de50c9a
   Chats.jobActionMessage:
-    description: "The chat message for a request Claude wrote in a ```job block: the job it names, found by the number Claude was told (\"Job 2\", \"Tab 3\"), by its slot and place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1) or by name, waiting for the person's approval. A name that matches nothing or several jobs is never guessed: the card says so and Claude hears it with the next message."
-    fingerprint: af49c55f
+    description: "The chat message for a request Claude wrote in a ```job block: the job it names, found by the number Claude was told (\"Job 2\", \"Tab 3\"), by its slot and place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1) or by name, waiting for the person's approval (a move also keeps the slot to move it to). A name that matches nothing or several jobs is never guessed: the card says so and Claude hears it with the next message."
+    fingerprint: 4d4d6b66
   Chats.actionTarget:
     description: "The job a request names, as it stands now (running, stopped, closed, or where it waits in the queue), or nothing when it has gone."
     fingerprint: ca96d2be
+  Chats.actionOptions:
+    description: "What a request asks for besides what to do and to which job: a force stop, and for a move the slot to move it to, checked against the project's slots as they are now."
+    fingerprint: 0276624c
   Chats.liveAction:
     description: A request still waiting for the person, with its job as it stands now and whatever stands in the way, so the card can't be approved while, say, a tab to close still runs.
-    fingerprint: 05ade96c
+    fingerprint: fc5c9cd4
   Chats.actionTargetsChanged:
     description: A job or Console tab changed, so every chat with a request still waiting shows its job as it stands now.
     fingerprint: 02fea0c9
   Chats.approveJobAction:
-    description: "The person approved a request: it is done as the buttons would do it. Stop is the gentle Ctrl+C unless Claude asked for a force stop; close and remove take only Console tabs that have ended (remove keeps the files their runs made); a waiting command leaves the queue. Refused in plain words when something stands in the way, so it can be tried again later."
-    fingerprint: 785df81e
+    description: "The person approved a request: it is done as the buttons would do it. Stop is the gentle Ctrl+C unless Claude asked for a force stop; close and remove take only Console tabs that have ended (remove keeps the files their runs made); a waiting command leaves the queue, or moves to the end of another slot's line as \"Move to another slot\" does. Refused in plain words when something stands in the way, so it can be tried again later."
+    fingerprint: 8749f106
   Chats.skipJobAction:
     description: The person said no to a request, so the job is left as it is and Claude hears so.
     fingerprint: 05050b04
@@ -531,8 +534,8 @@ symbols:
     description: "The slot a new job goes to: the one asked for when the project has it, else the default (the first empty one, else the one with the fewest waiting)."
     fingerprint: 8bb95cae
   Chats.setSlotCount:
-    description: "Settings → the number of slots of the project's queue. Lowering it never moves a job: a slot above the new number runs what it has, but takes no new jobs."
-    fingerprint: 08edfc92
+    description: "Settings → the number of slots of the project's queue. Lowering it never moves a job: a slot above the new number runs what it has, but takes no new jobs. Cards asking to move a job to a slot show at once whether that slot is still there."
+    fingerprint: 92f2064b
   Chats.moveToSlot:
     description: "\"Move to another slot\" on a waiting job: it goes to the end of that slot's line, so it waits for what runs and waits there and no longer for what was before it in its old slot, and starts at once when that slot is free. Only to one of the project's slots."
     fingerprint: 4fb50021
