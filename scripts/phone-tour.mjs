@@ -176,6 +176,9 @@ export const SCREENS = [
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')] },
   { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')] },
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')] },
+  // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')] },
+  { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')] },
   { name: 'tasks', page: 'project', steps: [tap('Tasks')] },
   { name: 'tasks-end', page: 'project', steps: [tap('Tasks'), scrollEnd] },
   { name: 'task-open', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function')] },
@@ -292,8 +295,8 @@ function seedProject(dataDir) {
       text: 'Sure. Here is what I would do:\n\n1. Add `farewell(name)` in a new file, **farewell.js**.\n2. Add a test for it next to the greeting test.\n3. Run the tests.\n\n```js\nexport function farewell(name) {\n  return `Goodbye, ${name}`;\n}\n```\n\nFirst, let me run the tests as they are now, to see they pass before the change.',
     },
     { role: 'run', id: 'tour-run-1', command: 'npm test', status: 'asking', checking: false, output: '', branch: 'main', at: at(48), turn: 'tour-turn-1', canAlways: true, why: null, mismatch: null, codeWarning: null, where: 'project' },
-    { role: 'claude', text: 'Training the greeting model takes a while, so I suggest it as a job: it waits its turn in the queue.', branch: 'main', at: at(47) },
-    { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, canAlways: false, why: 'It is asked about every time in the tour.', mismatch: null, codeWarning: null, where: 'project' },
+    { role: 'claude', text: 'Training the greeting model takes a while, so I suggest it as a job: it waits its turn in the queue. Slot 1, as it needs the slow job\'s results.', branch: 'main', at: at(47) },
+    { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, slotAsked: 1, canAlways: false, why: 'It is asked about every time in the tour.', mismatch: null, codeWarning: null, where: 'project' },
     { role: 'claude', text: 'The tests pass. I have put the farewell function on the task list so it can be built on a branch of its own.', branch: 'main', at: at(40) },
     { role: 'task', taskId: '1', title: 'Add a farewell function', prompt: 'Add farewell(name) next to greet(name), with a test.', text: 'Added the task "Add a farewell function" to the task list', branch: 'main', at: at(40) },
     { role: 'user', text: 'Also write up an issue about the greeting being too plain, with a really long title so we can see how it wraps on a small screen.', branch: 'main', at: at(30) },
@@ -459,10 +462,13 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/tasks', { base: 'main', title: 'Translate the greeting', prompt: 'Greet in Finnish when asked.', draft: true });
     // The chat's command card: run it for real (npm test in the demo project), so it shows a finished job.
     await api(p, '/chat/run/approve', { branch: 'main', id: 'tour-run-1' }).catch((err) => log(`Couldn't run the chat's command: ${err.message}`));
-    // The Console: a finished job with output, one still running, and one waiting in the queue behind it.
+    // The Console: a finished job with output, and the queue in three slots: one still running in slot 1 with one
+    // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered).
+    await api(p, '/job-slots', { slots: 3 });
     await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output' });
-    await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Slow job', queue: true });
-    await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true });
+    await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Slow job', queue: true, slot: 1 });
+    await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true, slot: 1 });
+    await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.

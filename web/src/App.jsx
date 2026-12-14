@@ -1632,13 +1632,13 @@ export default function App() {
           {!phone && queueText && (
             <span className="queue-wrap">
               {queueButton}
-              {queueOpen && <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />}
+              {queueOpen && <QueueList jobs={state?.chatJobs ?? []} slots={state?.jobSlots ?? 1} tabs={state?.consoleTabs ?? []} onShowTab={showConsoleTab} toast={toast} onClose={() => setQueueOpen(false)} />}
             </span>
           )}
           {/* On a phone the queue's button is in "More"; its list opens under the bar. */}
           {phone && queueOpen && queueText && (
             <span className="queue-wrap phone-queue">
-              <QueueList jobs={state?.chatJobs ?? []} toast={toast} onClose={() => setQueueOpen(false)} />
+              <QueueList jobs={state?.chatJobs ?? []} slots={state?.jobSlots ?? 1} tabs={state?.consoleTabs ?? []} onShowTab={showConsoleTab} toast={toast} onClose={() => setQueueOpen(false)} />
             </span>
           )}
         </div>
@@ -2333,6 +2333,8 @@ export default function App() {
         onResend={resendChat}
         onRun={chatRun}
         chatJobs={state.chatJobs ?? []}
+        jobSlots={state.jobSlots ?? 1}
+        resources={resources}
         made={state.made ?? []}
         consoleTabs={state.consoleTabs ?? []}
         consoleLast={state.consoleLast}
@@ -2384,6 +2386,7 @@ export default function App() {
           archive={state.chatArchive ?? []}
           onShowChat={showRunChat}
           resources={resources}
+          slots={state.jobSlots ?? 1}
         />
       )}
 

@@ -3417,6 +3417,29 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-buttons { flex: none; display: flex; gap: 4px; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
+/* The slots of the queue (Slots.jsx): lines of jobs that run side by side. Each slot's heading in the lists, the
+   picker on a job's card and in the Console's forms, the Console's strip saying how each slot stands, and the offer to
+   move a waiting job to a free slot. */
+:root, [data-theme] { --c-slot-busy: var(--c-chat-run-queued); --c-slot-offer-bg: rgba(196, 181, 253, 0.10); }
+.slot-list { display: flex; flex-direction: column; gap: 4px; }
+.slot-line + .slot-line { border-top: 1px solid var(--border); padding-top: 4px; }
+.slot-line.closing { opacity: 0.8; }
+.slot-head { margin: 2px 8px; font-weight: 600; }
+.slot-move { font-size: 12px; padding: 1px 4px; max-width: 11em; }
+.slot-picker { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
+.slot-picker select { max-width: 100%; }
+.slot-picker .console-resources { margin: 2px 0 0; }
+.slot-strip { margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.slot-strip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
+.slot-chip { white-space: nowrap; }
+.slot-chip.busy { color: var(--c-slot-busy); }
+.slot-strip .slot-list { max-height: 40vh; overflow: auto; }
+.slot-offers { display: flex; flex-direction: column; gap: 4px; }
+.slot-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px;
+  border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
+.slot-offer > .small { flex: 1 1 260px; min-width: 0; }
+.queue-list button.link.queue-cmd { text-align: left; color: inherit; padding: 0; }
+
 /* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
    had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
 :root {

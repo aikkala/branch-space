@@ -3,6 +3,7 @@ import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
 import { Resources } from './Resources.jsx';
+import { SlotStrip } from './Slots.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -58,8 +59,10 @@ function measureChat() {
  * (what runs there goes on).
  * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  * `resources`: the computer's memory, CPU and graphics card right now, shown as a strip (see Resources.jsx).
+ * `slots`: how many slots the project's queue has; under the computer's strip, a strip says how each slot stands, with
+ * the full list of what runs and waits in each and any offer to move a waiting job to a free slot (see Slots.jsx).
  */
-export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null }) {
+export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1 }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
@@ -125,9 +128,10 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
       <Resources resources={resources} />
+      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={(id) => onLook?.(id)} />
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
-                       chats={chats} archive={archive} onShowChat={onShowChat} />
+                       chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} />
     </Window>
   );
 }
