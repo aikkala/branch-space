@@ -38,7 +38,7 @@ import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
-import { cleanChoices, choicesFor, depStatus, finishedHere, ownFolder } from './deps.js';
+import { cleanChoices, choicesFor, depStatus, finishedHere, madeForBranches, madeForStatus, ownFolder } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
@@ -316,6 +316,24 @@ export async function openProject(repoArg, opts = {}) {
     return out;
   };
 
+  /**
+   * The branches here made for a task in another project (see markMadeFor() in deps.js): { [branch]: { path, name,
+   * branch, task, state, merged, defaultBranch, openId } }, only for branches that are still here.
+   */
+  const madeForState = async (names) => {
+    const marks = await madeForBranches(repo);
+    const out = {};
+    await Promise.all(
+      Object.entries(marks)
+        .filter(([b]) => names.includes(b))
+        .map(async ([b, mark]) => {
+          const status = await madeForStatus(mark).catch(() => ({ ...mark, state: 'missing', merged: false, defaultBranch: null }));
+          out[b] = { ...status, openId: openProjectAt(mark.path)?.id ?? null };
+        }),
+    );
+    return out;
+  };
+
   /** How much work is going on in this project right now (Claude's work, ideas, reviews, commands; not chat replies). */
   const workCount = () =>
     Object.values(jobs.list()).filter((j) => j.status === 'running').length +
@@ -511,6 +529,8 @@ export async function openProject(repoArg, opts = {}) {
       merged,
       links: await linkedState(),
       depStatus: await depsState(branches.map((b) => b.name), finishedHere(branches, defaultBranch, vsDefault, merged)).catch(() => ({})),
+      // This project's branches made for a task in another project ("Made for bike-fit · fix-saddle-height").
+      madeFor: await madeForState(branches.map((b) => b.name)).catch(() => ({})),
       // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       ...(await appState()),

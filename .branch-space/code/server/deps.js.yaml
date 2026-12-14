@@ -29,6 +29,20 @@ symbols:
     description: >
       Which branch of each project this one uses a task gets a copy of: its own choice, or that project's main line when it made none (tasks from a chat, an idea or an issue too). Projects it said it doesn't use are left out.
     fingerprint: 4f4ddf77
+  markMadeFor:
+    description: >
+      Marks each branch a job made in another project, in that project's own git settings, with the project, branch and task here it was made for, so the other project's page can say so. Git drops the mark with the branch.
+    fingerprint: e4b7b23b
+  madeForBranches:
+    description: >
+      Reads this project's "made for" marks, saying which of its branches were made for a task in another project, and for which.
+    fingerprint: ec18b6bb
+  madeForStatus:
+    description: How the branch a marked branch was made for is doing in its own project (there, removed, or already in that project's main line), for the reminder that the two go in together.
+    fingerprint: 82cb835b
+  taskLine:
+    description: The first line of a task, short, for the "made for" mark.
+    fingerprint: d3f27ccf
   depStatus:
     description: >
       How the branch of another project that a branch here used is doing now, for the branch's side panel and its line: moved on, merged, removed or missing, and the exact version the work used. Also says whether that branch is the other project's main line and whether the branch here is finished (already in this project's main line), so the page can stay quiet about normal changes.

@@ -422,6 +422,67 @@ export async function depStatus(dep, { running = false, finished = false } = {})
   return { ...base, state: 'ok' };
 }
 
+/*
+ * "Made for": a branch of B that a task here made (or that Claude's changes there were put on) is marked in B's own
+ * git settings (`branch.<name>.branch-space-made-for`, which git drops with the branch), so B's own page can say
+ * which project and branch it was made for, and remind the person that the two go in together.
+ */
+const MADE_FOR_KEY = 'branch-space-made-for';
+
+/** The first line of a task, short, for the mark. */
+export function taskLine(prompt) {
+  const line = String(prompt ?? '').split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '';
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line;
+}
+
+/**
+ * Mark each branch of another project that the job made (`created`) as made for `branch` of the project in `from`
+ * (this one): { path, name, branch, task }. Never fails the job.
+ */
+export async function markMadeFor(deps, { from, branch, prompt }) {
+  for (const d of deps ?? []) {
+    if (!d.created || !d.branch) continue;
+    const value = JSON.stringify({ path: path.resolve(from), name: path.basename(from), branch, task: taskLine(prompt) });
+    await git(['config', `branch.${d.branch}.${MADE_FOR_KEY}`, value], { cwd: d.path, allowFail: true }).catch(() => {});
+  }
+}
+
+/** { [branch]: { path, name, branch, task } } for this project's branches made for a task in another project. */
+export async function madeForBranches(repo) {
+  const { stdout } = await repo.run(['config', '--get-regexp', `^branch\\..*\\.${MADE_FOR_KEY}$`], { allowFail: true });
+  const out = {};
+  for (const line of stdout.split('\n')) {
+    const m = new RegExp(`^branch\\.(.+)\\.${MADE_FOR_KEY} (.+)$`).exec(line.trim());
+    if (!m) continue;
+    try {
+      const v = JSON.parse(m[2]);
+      if (v && typeof v.path === 'string' && typeof v.branch === 'string') out[m[1]] = { path: v.path, name: v.name || path.basename(v.path), branch: v.branch, task: v.task ?? '' };
+    } catch {
+      /* not one of ours */
+    }
+  }
+  return out;
+}
+
+/**
+ * How the branch a branch here was made for is doing, in its own project: { ...mark, state, merged, defaultBranch }.
+ * state: 'ok', 'gone' (that branch was removed) or 'missing' (that project's folder is gone). `merged`: that branch
+ * is in its project's main line already.
+ */
+export async function madeForStatus(mark) {
+  const base = { ...mark, state: 'ok', merged: false, defaultBranch: null };
+  const repo = new Repo(mark.path);
+  if (!(await isProject(repo))) return { ...base, state: 'missing' };
+  const branches = await repo.branches();
+  const main = await repo.defaultBranch(branches).catch(() => null);
+  base.defaultBranch = main;
+  const tip = branches.find((b) => b.name === mark.branch)?.sha;
+  if (!tip) return { ...base, state: 'gone' };
+  const mainTip = branches.find((b) => b.name === main)?.sha;
+  base.merged = !!mainTip && (await repo.isAncestor(tip, mainTip));
+  return base;
+}
+
 /**
  * The branches here whose work is in this project's main line already, so what they used from other projects is
  * finished with (see depStatus()). `branches`: [{ name, sha }]; `vsDefault`: each branch's merge check against the

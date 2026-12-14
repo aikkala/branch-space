@@ -224,6 +224,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the work used, in a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't
   use** that project after all, which takes the line away. Merging such a branch into the main line warns you if its
   branch of the other project isn't in that project's main line yet, so the two don't get out of step.
+  The other way round, a branch Claude made in the other project for a task here says so on that project's own page:
+  **made for bike-fit** beside its name, and under **Made for** in its side panel the branch and task it was made
+  for, a reminder that the two go in together (a warning once bike-fit's branch is in and this one isn't yet), and
+  **Look at fix-saddle-height in bike-fit**. Merging it into that project's main line warns you while the branch it
+  was made for isn't in its own project's main line yet. The mark is kept in that project's git settings, with the
+  branch, so it goes when the branch is removed.
 - **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or

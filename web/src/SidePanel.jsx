@@ -10,7 +10,8 @@ import { Markdown } from './Markdown.jsx';
 import { firstLinePlain } from './markdown.js';
 import { AttachedFiles } from './Attachments.jsx';
 import { questionPictureFiles } from './chatQuestion.js';
-import { depText, depColour } from './linked.js';
+import { depText, depColour, madeForText } from './linked.js';
+import { openOtherProject } from './Linked.jsx';
 import { BranchRunDeps, RunDepsLine } from './RunDeps.jsx';
 import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
@@ -341,6 +342,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
         <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
       )}
+
+      {state.madeFor?.[branch] && <MadeForSection branch={branch} mark={state.madeFor[branch]} state={state} />}
 
       {(state.depStatus?.[branch] ?? []).length > 0 && (
         <section className="side-deps">
@@ -1144,6 +1147,45 @@ function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * "Made for bike-fit · fix-saddle-height": a branch here that Claude made while working on a task in another project
+ * (see madeForText() in linked.js), with that task, how that branch is doing and a way to look at it there.
+ */
+function MadeForSection({ branch, mark, state }) {
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const merged = state.vsDefault?.[branch]?.status === 'merged';
+  const t = madeForText(mark, { branch, project: state.repo?.name, merged });
+  const look = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await openOtherProject({ path: mark.path, openId: mark.openId, branch: mark.state === 'ok' ? mark.branch : null });
+    } catch (err) {
+      setError(`Couldn't open ${mark.name}: ${err.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="side-made-for">
+      <h3>Made for</h3>
+      <p className="dep-row" title={t.title}>
+        <span className="dep-name">{t.label}</span>
+        {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
+        {mark.task && <span className="muted small"><br />{mark.task}</span>}
+        <span className="muted small"><br />{t.title.split('\n').slice(1).join(' ')}</span>
+      </p>
+      {mark.state !== 'missing' && (
+        <button type="button" className="small" disabled={busy} onClick={look}>
+          {mark.state === 'ok' ? `Look at ${mark.branch} in ${mark.name}` : `Open ${mark.name}`}
+        </button>
+      )}
+      {error && <p className="problem small">{error}</p>}
     </section>
   );
 }

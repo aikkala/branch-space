@@ -159,6 +159,25 @@ export function LinkSuggestion({ project, linkedKey, onLinked }) {
 }
 
 /**
+ * Open another project's page in a new tab (with `branch` picked, if given), opening the project in Branch Space
+ * first if it isn't open (`openId`: its id when it is). Throws when it can't be opened.
+ */
+export async function openOtherProject({ path, openId = null, branch = null }) {
+  // The new tab is opened right away (browsers block tabs opened later), then sent to the project's page.
+  const tab = window.open('', '_blank');
+  if (tab) tab.opener = null;
+  try {
+    const id = openId ?? (await api('/api/projects/open', { target: path })).opened.id;
+    const page = branch ? branchPage(projectPage(id), branch) : projectPage(id);
+    if (tab) tab.location.href = page;
+    else window.open(page, '_blank', 'noopener');
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}
+
+/**
  * The little menu shown when a faint line from another project is clicked: look at that project (on the branch the
  * work here used) in a new tab, or say this branch doesn't use it after all (the line goes). `at`: where it was
  * clicked, in page coordinates. Projects that aren't open in Branch Space yet are opened first.
@@ -199,18 +218,11 @@ export function DepLineMenu({ dep, branch, openId, at, onClose, onChanged }) {
       }
       return;
     }
-    // The new tab is opened right away (browsers block tabs opened later), then sent to the project's page.
-    const tab = window.open('', '_blank');
-    if (tab) tab.opener = null;
     setBusy(true);
     try {
-      const id2 = openId ?? (await api('/api/projects/open', { target: dep.path })).opened.id;
-      const page = id === 'branch' ? branchPage(projectPage(id2), dep.branch) : projectPage(id2);
-      if (tab) tab.location.href = page;
-      else window.open(page, '_blank', 'noopener');
+      await openOtherProject({ path: dep.path, openId, branch: id === 'branch' ? dep.branch : null });
       onClose();
     } catch (err) {
-      tab?.close();
       setError(`Couldn't open ${dep.name}: ${err.message}`);
       setBusy(false);
     }

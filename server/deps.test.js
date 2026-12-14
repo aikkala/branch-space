@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs } from './jobs.js';
-import { cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
+import { markMadeFor, madeForBranches, madeForStatus, taskLine, cleanChoices, choicesFor, openCopies, closeCopies, reopenCopies, depStatus, finishedHere, copiesPrompt, copiesEnv, dropUnused, ownFolder, unsavedFor, withLinks, findLinks, namesOwnFolder } from './deps.js';
 import { execFileSync } from 'node:child_process';
 import { depText } from '../web/src/linked.js';
 
@@ -249,6 +249,44 @@ test("the other project's main line is never committed to directly: Claude's cha
     const status = await depStatus(after);
     assert.equal(status.mainLine, false);
     assert.equal(status.unmerged, true, 'to be merged in lib too, so the picture draws its line and merging warns');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a branch made for a task here is marked in the other project, which can then say what it was made for", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    const app = await makeRepo(dir, 'app');
+    const dataDir = path.join(dir, 'data');
+    const deps = await openCopies({ choices: [{ path: lib, branch: 'main' }], branch: 'fix-saddle', dataDir });
+    await commit(deps[0].copy, 'saddle.py', 'x = 1', 'saddle');
+    const closed = await closeCopies(deps, { branch: 'fix-saddle' });
+    await markMadeFor(closed, { from: app, branch: 'fix-saddle', prompt: '## Fix the saddle height\n\nMore words.' });
+    const marks = await madeForBranches(new Repo(lib));
+    assert.deepEqual(marks, { 'fix-saddle': { path: path.resolve(app), name: 'app', branch: 'fix-saddle', task: 'Fix the saddle height' } });
+
+    // The branch in app it was made for: not there yet, then waiting, then in app's main line.
+    assert.equal((await madeForStatus(marks['fix-saddle'])).state, 'gone');
+    await git(['switch', '-q', '-c', 'fix-saddle'], { cwd: app });
+    await commit(app, 'use.py', 'import lib');
+    let st = await madeForStatus(marks['fix-saddle']);
+    assert.equal(st.state, 'ok');
+    assert.equal(st.merged, false);
+    assert.equal(st.defaultBranch, 'main');
+    await git(['switch', '-q', 'main'], { cwd: app });
+    await git(['merge', '-q', '--ff-only', 'fix-saddle'], { cwd: app });
+    st = await madeForStatus(marks['fix-saddle']);
+    assert.equal(st.merged, true);
+
+    // Using a branch without making one marks nothing; removing the branch takes its mark with it.
+    await markMadeFor([{ path: lib, branch: 'main', created: false }], { from: app, branch: 'other', prompt: 'x' });
+    assert.deepEqual(Object.keys(await madeForBranches(new Repo(lib))), ['fix-saddle']);
+    await git(['branch', '-D', 'fix-saddle'], { cwd: lib });
+    assert.deepEqual(await madeForBranches(new Repo(lib)), {});
+    assert.equal((await madeForStatus({ path: path.join(dir, 'nope'), name: 'nope', branch: 'x' })).state, 'missing');
+    assert.equal(taskLine('x'.repeat(300)).length, 160);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

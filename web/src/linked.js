@@ -286,3 +286,52 @@ export function saveShowDepLines(projectId, on) {
 }
 
 export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };
+
+/*
+ * "Made for": the other way round. A branch here that a task in another project made (see markMadeFor() in
+ * server/deps.js) says which project and branch it was made for, so the person knows why it is here and that the two
+ * go in together. `mark`: { path, name, branch, task, state, merged, defaultBranch, openId } (state's `madeFor`).
+ */
+
+/**
+ * The words for a branch here made for a task in another project: { tag, label, note, warn, title }. `tag` is the
+ * short one beside the branch's name in the picture ("made for bike-fit"); `label` the side panel's
+ * ("bike-fit · fix-saddle-height"). `merged`: the branch here is in this project's main line already.
+ */
+export function madeForText(mark, { branch = 'this branch', project = 'this project', merged = false } = {}) {
+  const { name } = mark;
+  const theirMain = mark.defaultBranch ?? 'main line';
+  const title = [`Claude made ${branch} while working on ${name}'s branch ${mark.branch}${mark.task ? `: “${mark.task}”` : '.'}`];
+  let note = null;
+  let warn = false;
+  if (mark.state === 'missing') {
+    title.push(`${name} isn't in ${mark.path} any more.`);
+  } else if (mark.state === 'gone') {
+    note = `${mark.branch} removed in ${name}`;
+    title.push(`${name} has no branch called ${mark.branch} any more.`);
+  } else if (mark.merged) {
+    note = `in ${name}'s ${theirMain}`;
+    title.push(`${mark.branch} is in ${name}'s ${theirMain} now.`);
+    if (!merged) {
+      warn = true;
+      note = `in ${name}'s ${theirMain}: merge this too`;
+      title.push(`${name} may now expect these changes: merge ${branch} into ${project}'s main line too, so the two stay in step.`);
+    }
+  } else {
+    title.push(`The two go in together: merge ${mark.branch} in ${name} along with ${branch} here.`);
+  }
+  return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, note, warn, title: title.join('\n') };
+}
+
+/**
+ * Warnings for "Merge these branches?" for a branch made for another project's branch that isn't in that project's
+ * main line yet. Only when merging into this project's main line (`defaultBranch`).
+ */
+export function madeForMergeWarnings(source, target, { madeFor = {}, defaultBranch } = {}) {
+  const m = madeFor[source];
+  if (target !== defaultBranch || !m || m.state !== 'ok' || m.merged) return [];
+  return [
+    `${source} was made for ${m.name}'s branch ${m.branch}, which isn't in ${m.name}'s ${m.defaultBranch ?? 'main line'} yet. ` +
+      `Merge that one in ${m.name} too, so the two projects stay in step.`,
+  ];
+}

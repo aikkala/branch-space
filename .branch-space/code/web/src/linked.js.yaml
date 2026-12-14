@@ -17,6 +17,13 @@ symbols:
     description: >
       Whether a branch's use of another project gets a line in the picture: only when it used a branch there other than that project's main line, or when something needs a look. Using the main line, as most tasks do, shows only in the side panel.
     fingerprint: a74fc038
+  madeForText:
+    description: >
+      The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet.
+    fingerprint: f027f03f
+  madeForMergeWarnings:
+    description: The note in "Merge these branches?" when a branch made for another project's branch goes into the main line before that branch is in its own project's main line.
+    fingerprint: ac1b0ca9
   depText:
     description: |
       The words in a branch's side panel and beside its line for one other project its work used: which branch and at which version, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.

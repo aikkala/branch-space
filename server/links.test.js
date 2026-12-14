@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { madeForText, madeForMergeWarnings, depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -332,4 +332,29 @@ test("the new-task form and the branch's card say when the other project's own f
 
 test('lines to linked projects are shown unless turned off', () => {
   assert.equal(loadShowDepLines('bike-1'), true);
+});
+
+test('a branch made for another project says what for, and reminds that the two go in together', () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'Fix the saddle height', state: 'ok', merged: false, defaultBranch: 'main' };
+  let t = madeForText(mark, { branch: 'fix-saddle', project: 'cyclist' });
+  assert.equal(t.tag, 'made for bike-fit');
+  assert.equal(t.label, 'bike-fit · fix-saddle');
+  assert.equal(t.warn, false);
+  assert.match(t.title, /Claude made fix-saddle while working on bike-fit's branch fix-saddle: “Fix the saddle height”/);
+  assert.match(t.title, /The two go in together/);
+  // bike-fit's branch went in first: this one should follow.
+  t = madeForText({ ...mark, merged: true }, { branch: 'fix-saddle', project: 'cyclist' });
+  assert.equal(t.warn, true);
+  assert.match(t.note, /merge this too/);
+  // Both in: nothing to do.
+  t = madeForText({ ...mark, merged: true }, { branch: 'fix-saddle', project: 'cyclist', merged: true });
+  assert.equal(t.warn, false);
+  assert.equal(t.note, "in bike-fit's main");
+  assert.equal(madeForText({ ...mark, state: 'gone' }).note, 'fix-saddle removed in bike-fit');
+
+  const madeFor = { 'fix-saddle': mark };
+  assert.match(madeForMergeWarnings('fix-saddle', 'main', { madeFor, defaultBranch: 'main' })[0], /made for bike-fit's branch fix-saddle, which isn't in bike-fit's main yet/);
+  assert.deepEqual(madeForMergeWarnings('fix-saddle', 'other', { madeFor, defaultBranch: 'main' }), []);
+  assert.deepEqual(madeForMergeWarnings('fix-saddle', 'main', { madeFor: { 'fix-saddle': { ...mark, merged: true } }, defaultBranch: 'main' }), []);
+  assert.deepEqual(madeForMergeWarnings('nothing', 'main', { madeFor, defaultBranch: 'main' }), []);
 });

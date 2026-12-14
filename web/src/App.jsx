@@ -35,7 +35,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
-import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -2005,6 +2005,10 @@ export default function App() {
                       {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
                         <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
                       )}
+                      {!l.remote && state.madeFor?.[l.name] && (() => {
+                        const t = madeForText(state.madeFor[l.name], { branch: l.name, project: state.repo.name, merged: state.vsDefault?.[l.name]?.status === 'merged' });
+                        return <tspan className={`made-for-tag${t.warn ? ' warn' : ''}`} dx={8}>{t.tag}<title>{t.title}</title></tspan>;
+                      })()}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -2752,7 +2756,10 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** Plain-language notes shown in "Merge these branches?" about things that are easy to overlook. */
 function mergeWarnings(source, target, state) {
-  const out = [...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch })];
+  const out = [
+    ...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch }),
+    ...madeForMergeWarnings(source, target, { madeFor: state.madeFor, defaultBranch: state.defaultBranch }),
+  ];
   const job = state.jobs?.[source];
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
   const pkgs = job && target === state.defaultBranch ? newPackages(job.summary) : null;

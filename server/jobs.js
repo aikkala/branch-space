@@ -7,7 +7,7 @@ import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
 import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
-import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder } from './deps.js';
+import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt } from './runDeps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
@@ -539,6 +539,7 @@ export class Jobs extends EventEmitter {
     const worktree = this.worktreeFor(branch);
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
+    await markMadeFor(deps, { from: repo.path, branch, prompt: originalPrompt ?? prompt });
     try {
       await repo.run(['branch', branch, baseSha]);
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
@@ -713,6 +714,7 @@ export class Jobs extends EventEmitter {
     const deps = Array.isArray(choices)
       ? (choices.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [])
       : await reopenCopies({ deps: previous?.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
+    await markMadeFor(deps, { from: repo.path, branch, prompt: previous ? previous.originalPrompt ?? previous.prompt : prompt });
     try {
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
@@ -1208,6 +1210,8 @@ export class Jobs extends EventEmitter {
     // The other projects' copies: save what Claude left there too, and note where their branches are now.
     if (job.deps?.length) {
       job.deps = await closeCopies(job.deps, { branch: job.branch, message: `WIP: uncommitted changes left by Claude\n\nTask on ${job.branch}: ${job.prompt.slice(0, 300)}` });
+      // (Also the branches Claude made there itself, or that its changes were put on.)
+      await markMadeFor(job.deps, { from: this.repo.path, branch: job.branch, prompt: job.originalPrompt ?? job.prompt });
     }
 
     const headSha = await this.repo.resolve(job.branch);
