@@ -1,5 +1,7 @@
-// Projects this one uses ("this project uses project B"): each branch whose work used B shows which branch of B it
-// worked with, on its card and as a faint line drifting in from space to that branch (see server/deps.js for what
+// Projects this one uses ("this project uses project B"): each branch whose work used B says which branch of B it
+// used (and at which version) in its side panel. A faint line drifting in from space to that branch is drawn only
+// when that is worth seeing in the picture: B's branch is not its main line (work spread over both projects, which
+// has to go in together), or something needs a look (see depDrawsLine()) (see server/deps.js for what
 // the server sends as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
 
 const changes = (n) => (n === 1 ? '1 new change' : `${n} new changes`);
@@ -36,12 +38,14 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
   const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
   const done = !!dep.finished && dep.state !== 'in-use';
   const theirMain = dep.defaultBranch ?? 'main line';
+  // The exact version used (where B's branch was when Claude last worked with it).
+  const at = dep.sha ? `, as it was at version ${dep.sha.slice(0, 7)}` : '';
   const title = [
     dep.created
-      ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and worked with it.`
+      ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and used it${at}.`
       : mainLine
-        ? `The task on ${branch} worked straight on ${name}'s main line (${dep.branch}).`
-        : `The task on ${branch} worked with ${name}'s branch ${dep.branch}.`,
+        ? `The task on ${branch} used ${name}'s main line (${dep.branch})${at}.`
+        : `The task on ${branch} used ${name}'s branch ${dep.branch}${at}.`,
     `Claude had its own copy of ${name} for it, so ${name}'s own folder was left as it was.`,
   ];
   if (done) title.push(`${branch} is in ${project}'s main line now, so its work with ${name} is finished.`);
@@ -124,13 +128,25 @@ export function depMergeWarnings(source, target, { depStatus = {}, defaultBranch
     .filter((d) => d.unmerged && d.state !== 'gone' && d.state !== 'missing')
     .map(
       (d) =>
-        `${source} works with ${d.name}'s branch ${d.branch}, which isn't in ${d.name}'s ${d.defaultBranch ?? 'main line'} yet. ` +
+        `${source} uses ${d.name}'s branch ${d.branch}, which isn't in ${d.name}'s ${d.defaultBranch ?? 'main line'} yet. ` +
         `Merge that one in ${d.name} too, or ${target} here may expect changes ${d.name}'s ${d.defaultBranch ?? 'main line'} doesn't have.`,
     );
 }
 
 /**
- * One faint line per branch here and project it used. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
+ * Whether the use of another project's branch gets a line in the picture: when it isn't that project's main line
+ * (the work goes with a branch there, which has to be merged too), or when the words for it warn or point something
+ * out (see depText()). Using the main line, as most tasks do, shows only in the branch's side panel.
+ */
+export function depDrawsLine(dep) {
+  const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
+  if (!mainLine) return true;
+  const { warn, notice } = depText(dep);
+  return warn || !!notice;
+}
+
+/**
+ * One faint line per branch here and project it used (only the uses worth a line, see depDrawsLine()). `lines`: the layout's lines ({ name, remote, tip: { x, y } });
  * `depStatus`: see above. Returns [{ key, branch, tip, dep, slot, group, groups }]: `slot` is the dep's place among
  * the branch's own (so two lines to one branch don't overlap); lines for the same branch of the same project share
  * a `group` (0, 1, …), so they come from the same place in space; `groups` is how many there are.
@@ -140,7 +156,7 @@ export function depLines(lines, depStatus = {}) {
   const groups = [];
   for (const l of lines) {
     if (!l.name || l.remote || !l.tip) continue;
-    (depStatus[l.name] ?? []).forEach((dep, slot) => {
+    (depStatus[l.name] ?? []).filter(depDrawsLine).forEach((dep, slot) => {
       const key = `${dep.path}\u0000${dep.branch}`;
       let group = groups.indexOf(key);
       if (group < 0) group = groups.push(key) - 1;
@@ -225,7 +241,7 @@ export function depChoices(dep, { branch, openId = null } = {}) {
   choices.push({
     id: 'hide',
     label: 'Hide these lines',
-    hint: 'Stops drawing the lines to linked projects. You can turn them back on in Settings, under Project.',
+    hint: 'Stops drawing the lines from the projects this one uses. You can turn them back on in Settings, under Project.',
   });
   if (dep.state !== 'in-use') {
     choices.push({
@@ -234,7 +250,7 @@ export function depChoices(dep, { branch, openId = null } = {}) {
       hint: `Takes this line away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
     });
   }
-  return { heading: `${branch} worked with ${dep.name}'s branch ${dep.branch}`, choices };
+  return { heading: `${branch} used ${dep.name}'s branch ${dep.branch}`, choices };
 }
 
 /** The address of another project's page with one of its branches picked (see branchToShow). */

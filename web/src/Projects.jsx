@@ -107,7 +107,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCo
                   setOpen(false);
                   onLinks();
                 }}
-                title="Pick other projects this one depends on (for example one in a folder next to it); tasks then choose which branch of each to work with"
+                title="Pick other projects this one uses (for example one in a folder next to it); tasks then use the main line of each, unless you pick another branch"
               >
                 Projects this one uses{linkedCount > 0 ? ` (${linkedCount})` : ''}…
               </button>

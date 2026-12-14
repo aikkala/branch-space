@@ -58,9 +58,9 @@ export function LinkedProjectsDialog({ project, onClose, onSaved }) {
     <Modal onCancel={busy ? () => {} : onClose}>
       <h2>Projects {project} uses</h2>
       <p className="muted">
-        Tick the projects that {project} depends on, for example one in a folder next to it. New tasks then ask which
-        branch of each to work with, and Claude gets its own copy of it for every task, so your own folder of it
-        stays as it is. Each branch shows which one it used.
+        Tick the projects that {project} uses, for example one in a folder next to it. New tasks then use the main
+        line of each, unless you pick another branch or say a task doesn't use it, and Claude gets its own copy of it
+        for every task, so your own folder of it stays as it is. Each branch says which one it used.
       </p>
       {!options && !error && <p className="muted">Loading…</p>}
       {options && options.length === 0 && (
@@ -89,9 +89,9 @@ export function LinkedProjectsDialog({ project, onClose, onSaved }) {
 }
 
 /**
- * "This project seems to use bike-fit (it's installed here from its folder). Link it?": a quiet card at the top of
+ * "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?": a quiet card at the top of
  * the picture, for another project on the start screen's list that is installed here straight from its folder but
- * isn't one of "Projects this one uses" yet (see server/linkSuggest.js). "Link it" adds it; "Not now" means it isn't
+ * isn't one of "Projects this one uses" yet (see server/linkSuggest.js). "Add it" adds it; "Not now" means it isn't
  * suggested here again. One at a time; nothing is linked without the button. `linkedKey`: changes when the linked
  * projects change (the list is asked for again then); `onLinked()`: after one was added.
  */
@@ -145,11 +145,11 @@ export function LinkSuggestion({ project, linkedKey, onLinked }) {
       <span className="link-suggest-text" title={s.where ? `Found in ${s.where}` : undefined}>{s.text}</span>
       <span className="link-suggest-actions">
         <button type="button" className="primary small" disabled={!!busy} onClick={() => answer('accept')}
-                title={`Add ${s.name} to the projects ${project} uses. Tasks then ask which branch of it to work with.`}>
-          {busy === 'accept' ? 'Linking…' : 'Link it'}
+                title={`Add ${s.name} to the projects ${project} uses. Tasks then use its main line, unless you pick another branch.`}>
+          {busy === 'accept' ? 'Adding…' : 'Add it'}
         </button>
         <button type="button" className="small" disabled={!!busy} onClick={() => answer('dismiss')}
-                title={`Don't suggest ${s.name} for ${project} again. You can still link it from the project menu.`}>
+                title={`Don't suggest ${s.name} for ${project} again. You can still add it under "Projects this one uses" in the project menu.`}>
           Not now
         </button>
       </span>

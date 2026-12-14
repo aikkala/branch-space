@@ -158,10 +158,10 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
                           onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
         )}
         {project?.repo?.path && (
-          <SettingsSection title="Linked projects" scope="Saved in this browser, for this project">
+          <SettingsSection title="Projects this one uses" scope="Saved in this browser, for this project">
             <SettingSwitch checked={showDepLines} onChange={setShowDepLines}
-                           title="Show lines to linked projects"
-                           hint="Faint lines drift in from space to each branch whose work used another project. When off, the lines and their words are gone from the picture; the branch cards and side panel still say which branch was used." />
+                           title="Show lines from the projects this one uses"
+                           hint="Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used." />
           </SettingsSection>
         )}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}

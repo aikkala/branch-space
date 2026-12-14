@@ -7,8 +7,8 @@ symbols:
     description: Why the project seems to be used, in plain words, for one way of installing it ("it's installed here from its folder").
     fingerprint: 3bbcd518
   suggestionText:
-    description: The sentence the page shows, "This project seems to use bike-fit (…). Link it?".
-    fingerprint: c515029b
+    description: The sentence the page shows, "This project seems to use bike-fit (…). Add it to the projects it uses?".
+    fingerprint: c4b2ca79
   pickSuggestions:
     description: Turns what was found into one suggestion per other project, leaving out ones already linked, turned down, gone from their folder or not on the start screen's list.
     fingerprint: d2a0b8d3

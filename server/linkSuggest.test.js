@@ -42,9 +42,9 @@ test('the reason is said in plain words for each way of installing', () => {
   assert.equal(whyWords({ kind: 'something-new' }), 'it points at its folder');
   assert.equal(
     suggestionText({ name: 'bike-fit', why: "it's installed here from its folder" }),
-    "This project seems to use bike-fit (it's installed here from its folder). Link it?",
+    "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?",
   );
-  assert.equal(suggestionText({ name: 'lib', why: 'x' }, 'app'), 'app seems to use lib (x). Link it?');
+  assert.equal(suggestionText({ name: 'lib', why: 'x' }, 'app'), 'app seems to use lib (x). Add it to the projects it uses?');
 });
 
 test('suggestions: only projects on the list, not linked, not turned down, one each with the best reason', () => {
@@ -59,7 +59,7 @@ test('suggestions: only projects on the list, not linked, not turned down, one e
   const found = [
     { dep: '/w/bike-fit', kind: 'node-link', where: '/w/app/node_modules/bike-fit' },
     { dep: '/w/bike-fit', kind: 'python-editable', where: '/w/app/.venv/x.pth',
-      text: "This project seems to use bike-fit (it's installed here from its folder). Link it?" },
+      text: "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?" },
     { dep: '/w/linked-one', kind: 'python-editable' },
     { dep: '/w/said-no', kind: 'node-file' },
     { dep: '/w/gone', kind: 'python-editable' },
@@ -69,7 +69,7 @@ test('suggestions: only projects on the list, not linked, not turned down, one e
   const out = pickSuggestions(found, { candidates, linked: ['/w/linked-one'], dismissed: ['/w/said-no'], self: '/w/app' });
   assert.deepEqual(out, [
     { path: '/w/bike-fit', name: 'bike-fit', kind: 'python-editable', why: "it's installed here from its folder", where: '/w/app/.venv/x.pth',
-      text: "This project seems to use bike-fit (it's installed here from its folder). Link it?" },
+      text: "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?" },
   ]);
   // Nothing found: nothing to suggest (nothing is guessed).
   assert.deepEqual(pickSuggestions([], { candidates }), []);
@@ -143,7 +143,7 @@ test('"Not now" is remembered for the project, also after a restart', () => {
   }
 });
 
-test('the page asks, links only when "Link it" is pressed, and "Not now" sticks', async () => {
+test('the page asks, adds it only when "Add it" is pressed, and "Not now" sticks', async () => {
   const dir = tmp('branch-space-link-suggest-routes-');
   process.env.BRANCH_SPACE_HOME = path.join(dir, 'home');
   const { openProject } = await import('./project.js');

@@ -4,7 +4,7 @@ import { findLinks } from './depLinks.js';
 import { envFolders } from './projectEnv.js';
 
 /**
- * "This project seems to use bike-fit (it's installed here from its folder). Link it?"
+ * "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?"
  *
  * When another project on the start screen's list is installed into this project straight from its own folder (an
  * editable Python install, a "file:" dependency, npm link, a path dependency in pyproject.toml, Cargo.toml or go.mod;
@@ -47,9 +47,9 @@ export function whyWords(link) {
   }
 }
 
-/** The sentence shown to the person for one suggestion: "This project seems to use bike-fit (…). Link it?" */
+/** The sentence shown to the person for one suggestion: "This project seems to use bike-fit (…). Add it to the projects it uses?" */
 export function suggestionText(s, project = 'This project') {
-  return `${project} seems to use ${s.name} (${s.why}). Link it?`;
+  return `${project} seems to use ${s.name} (${s.why}). Add it to the projects it uses?`;
 }
 
 /**

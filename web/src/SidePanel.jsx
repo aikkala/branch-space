@@ -344,7 +344,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
       {(state.depStatus?.[branch] ?? []).length > 0 && (
         <section className="side-deps">
-          <h3>Other projects it works with</h3>
+          <h3>Uses</h3>
           {state.depStatus[branch].map((dep) => {
             const t = depText(dep, { branch, project: state.repo?.name });
             return (

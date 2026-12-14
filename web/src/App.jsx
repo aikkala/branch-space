@@ -2054,7 +2054,7 @@ export default function App() {
             })}
           </g>
         </svg>
-        {/* "This project seems to use bike-fit … Link it?" (see server/linkSuggest.js). */}
+        {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>

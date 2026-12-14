@@ -3,7 +3,7 @@ description: >
 symbols:
   SettingsDialog:
     description: The Settings window, split into four tabs (Look, Project when a project is open, Claude, App) and laid out as separate cards, with a card per theme (clicking one switches to it straight away), the switches for other people's suggested changes and for open PRs' lines on the map (with a note and "Show them again" when single PR lines are hidden), the Main line choice, how finished branches join the main line (keep all steps or combine into one), the project's choice of whether autopilot carries on by itself after Claude's usage limit resets, the "Bring along into branch copies" section, the project's Disk use with Clean up (see DiskUse.jsx), the Notifications section, the "Use leftover Claude allowance" section, the Claude models section, the Chats section, the App updates section when the app can update itself (it can start the update too; in a test copy started with --home it is greyed out, saying these are only available in the main Branch Space), the "Start at login" switch (see LoginStart.jsx), the App log button and the "Report an issue" button, whose windows take Settings' place until closed.
-    fingerprint: "460329ed"
+    fingerprint: "7c134c41"
   useTheme:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb

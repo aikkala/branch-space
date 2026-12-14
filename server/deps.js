@@ -11,8 +11,8 @@ export { findLinks, linkLines, namesOwnFolder };
 /**
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
  *
- * When a task is made, the person picks, for each project this one uses, which branch of it the task works against:
- * an existing branch or a new branch made from one (for tasks that change B too; it gets the
+ * When a task is made, the person picks, for each project this one uses, which branch of it the task works against
+ * (its main line unless they pick another): an existing branch or a new branch made from one (for tasks that change B too; it gets the
  * task's own branch name when the task starts). The choice is kept on the task as `deps`:
  *   [{ path, branch }]                   an existing branch of the project in folder `path`
  *   [{ path, from, create: true }]       a new branch, made from `from`
@@ -62,14 +62,23 @@ export function cleanChoices(raw, linked) {
 }
 
 /**
- * The choices for the linked projects a task uses: only the ones it made a choice for. A project it said nothing about
- * (a task added from a chat, an idea or an issue) is not used, and neither are ones it said it doesn't use.
+ * The choices for the projects this one uses, for a task: the ones it made a choice for, and for a project it said
+ * nothing about (a task added from a chat, an idea or an issue) that project's main line. Ticking a project as one
+ * this one uses means tasks usually need it, so they get it unless they said they don't use it (`skip`). A project
+ * whose folder can't be found, or that has no main line, is left out of the ones the task said nothing about.
  */
 export async function choicesFor(choices, linked) {
   const out = [];
   for (const p of linked) {
     const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
-    if (own && !own.skip) out.push(own);
+    if (own) {
+      if (!own.skip) out.push(own);
+      continue;
+    }
+    const repo = new Repo(p);
+    if (!(await isProject(repo))) continue;
+    const main = await repo.defaultBranch(await repo.branches()).catch(() => null);
+    if (main) out.push({ path: p, branch: main });
   }
   return out;
 }
@@ -356,7 +365,8 @@ export function copiesEnv(deps, env = process.env) {
 
 /**
  * How the branch of another project that a job used is doing now, for the branch's card:
- * { path, name, branch, from, created, state, newCommits, unmerged, defaultBranch }
+ * { path, name, branch, from, created, state, newCommits, unmerged, defaultBranch, sha }
+ * `sha`: where that branch was when Claude last worked with it (the exact version the work used).
  * state: 'ok', 'moved' (`newCommits` new since the task started, or since Claude last finished), 'merged' (its work
  * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
  * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
@@ -368,7 +378,7 @@ export function copiesEnv(deps, env = process.env) {
  * work is done and the card need not say the other project moved on (see depText() in web/src/linked.js).
  */
 export async function depStatus(dep, { running = false, finished = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, mainLine: false, finished: !!finished && !running, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, mainLine: false, finished: !!finished && !running, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0, sha: dep.seenSha ?? dep.startSha ?? null };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();
