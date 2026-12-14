@@ -3541,3 +3541,12 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .msg.run > .used-tags { align-self: flex-start; }
 .used-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
 .used-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dep, var(--c-link-line)); }
+
+/* Phone: the PR window's clash and comment boxes fold down to one line so the tabs get the screen. */
+.rv-fold { margin: 6px 0 0; }
+.rv-fold-bar { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 8px 12px; }
+.rv-fold.clash .rv-fold-bar { border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
+.rv-fold-act { color: var(--muted); font-size: 12px; flex: none; }
+.rv-fold-body[hidden] { display: none; }
+.rv-fold-body { max-height: 45vh; overflow-y: auto; }
+.rv-fold .rv-reply { margin-top: 0; border-top: 0; padding-top: 6px; }
