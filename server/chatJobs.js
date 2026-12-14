@@ -6,7 +6,7 @@ import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
 import { JobFiles, overlaps } from './jobFiles.js';
-import { ordinal } from './runQueue.js';
+import { cleanSlotCount, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 import { usedNote } from './runDeps.js';
 
@@ -83,14 +83,15 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
 // approved in a chat, or one set up there to run later: `laterId`) or 'person' (typed or re-run in the Console).)
-// (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there. A job waiting
+// (`queue`: it came through the project's queue, see runQueue.js; `queuedAt`: when it was added there (or to the slot it
+// was last moved to); `slot`: the slot of the queue it waits or ran in (1 when missing). A job waiting
 // there has status 'queued' and hasn't started: no folder, version or start time yet.)
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
 // ownImports.js; its card and Claude are told.)
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt',
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
@@ -189,7 +190,7 @@ const clock = (t) => {
 
 /** How a job stands, in words for Claude. */
 export function jobState(j, now = Date.now()) {
-  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${ordinal(j.place)} in line)` : ''}, not started yet`;
+  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${spotWords({ slot: j.slot ?? 1, place: j.place }, j.slots ?? 1)})` : ''}, not started yet`;
   if (j.queuedAt && !j.startedAt && j.status === 'stopped') return `was taken out of the queue before it started${j.note ? ` (${j.note})` : ''}`;
   const time = took((j.endedAt ?? now) - (j.startedAt ?? now));
   if (j.status === 'running') {
@@ -490,13 +491,13 @@ export class ChatJobs extends EventEmitter {
   }
 
   /**
-   * Put `command` in the project's queue (see runQueue.js): a job that waits, with status 'queued', until its turn
-   * comes (see Chats.kickQueue), when `begin` starts it. Takes what `start` takes, except where and on what it runs:
+   * Put `command` in the project's queue (see runQueue.js), in slot `slot` (1 by default): a job that waits, with status
+   * 'queued', until its turn comes (see Chats.kickQueue), when `begin` starts it. Takes what `start` takes, except where and on what it runs:
    * that is only known when it starts. Returns its view.
    */
   enqueue(opts) {
     const j = this.make(opts);
-    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now() });
+    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now(), slot: cleanSlotCount(opts?.slot) ?? 1 });
     this.items.set(j.id, j);
     this.save();
     this.emit('job', this.view(j));
@@ -542,6 +543,17 @@ export class ChatJobs extends EventEmitter {
     const j = this.items.get(id);
     if (!j || j.status !== 'queued') return;
     j.queuedAt = at;
+    this.save();
+    this.emit('job', this.view(j));
+  }
+
+  /**
+   * Move queued job `id` to slot `slot`, with the time `at` in that slot's line (the end of it, see Chats.moveToSlot).
+   */
+  setSlot(id, slot, at) {
+    const j = this.items.get(id);
+    if (!j || j.status !== 'queued') return;
+    Object.assign(j, { slot, queuedAt: at });
     this.save();
     this.emit('job', this.view(j));
   }

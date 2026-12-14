@@ -11,11 +11,13 @@
 // (A ```job block without one of these words on its first line is a command to run as a job instead, see anyJobBlock in
 // chatRuns.js.) The target is named the way Claude is told about it (see jobsNote in chatJobs.js, consoleNote in
 // consoleTabs.js and queueNote in runQueue.js): "Command 2" (a command on its card in this chat), "Job 3" (a job in the
-// Console; "Tab 3" still means the same, as it once was called), "queue 1" (the first one waiting in the queue), or its
-// name. A name that matches nothing, or more than one job, is never guessed: the card says
+// Console; "Tab 3" still means the same, as it once was called), "slot 2, 1st waiting" (the first one waiting in slot 2
+// of the queue; "queue 1" is the first one waiting in slot 1, as before there were slots), or its name. A name that matches nothing, or more than one job, is never guessed: the card says
 // so and Claude is told, so it can ask the person.
 //
 // These are the pure parts: reading the block, finding its job, what stands in the way, and what Claude is told.
+
+import { slotOf, spotWords } from './runQueue.js';
 
 /** What a ```job block can ask for. */
 export const ACTIONS = ['stop', 'close', 'remove', 'unqueue'];
@@ -62,16 +64,24 @@ const unquote = (s) => {
 };
 
 /**
- * What a block's target says (`want`): a number Claude was told ({ kind: 'command' | 'tab' | 'queue', n }), as in
- * "Command 2" (a command in the chat), "Job 3 \"server\"" (a job in the Console, also "Tab 3") or "queue 1", or else a
- * name ({ name }), which may also be the command itself.
+ * What a block's target says (`want`): a number Claude was told ({ kind: 'command' | 'tab', n }), as in "Command 2" (a
+ * command in the chat) or "Job 3 \"server\"" (a job in the Console, also "Tab 3"); a place in the queue ({ kind:
+ * 'queue', slot, n }), as in "slot 2, 1st waiting" (or "queue 1": slot 1, as before there were slots); or else a name
+ * ({ name }), which may also be the command itself.
  */
 export function targetWords(want) {
   const text = unquote(want);
+  // "slot 2, 1st waiting", "slot 2 waiting 1", "slot 2 #1", "slot 2: 1" (the place in that slot's line).
+  const s = /^slot\s*#?\s*(\d+)\s*[,:;-]?\s*(?:(?:place|number|no\.?)\s*)?(?:#?\s*(\d+)(?:st|nd|rd|th)?(?:\s+(?:waiting|in\s+line|place))?|(?:waiting|in\s+line|place)\s*#?\s*(\d+))\b/i.exec(text);
+  if (s) return { kind: 'queue', slot: Number(s[1]), n: Number(s[2] ?? s[3]) };
+  // "slot 2, next" or "slot 2, next waiting": its first waiting one.
+  const next = /^slot\s*#?\s*(\d+)\s*[,:;-]?\s*(?:the\s+)?next(?:\s+(?:waiting|in\s+line))?\s*$/i.exec(text);
+  if (next) return { kind: 'queue', slot: Number(next[1]), n: 1 };
   const m = /^(command|cmd|job|console\s+job|tab|console\s+tab|queue)\s*#?\s*(\d+)\b/i.exec(text);
   if (m) {
     const word = m[1].toLowerCase();
-    return { kind: word === 'queue' ? 'queue' : /^(command|cmd)$/.test(word) ? 'command' : 'tab', n: Number(m[2]) };
+    if (word === 'queue') return { kind: 'queue', slot: 1, n: Number(m[2]) };
+    return { kind: /^(command|cmd)$/.test(word) ? 'command' : 'tab', n: Number(m[2]) };
   }
   const named = /^name\s*=\s*(.*)$/i.exec(text);
   return { name: unquote(named ? named[1] : text) };
@@ -83,9 +93,9 @@ export function targetWords(want) {
  * command, branch (the branch it runs on), chatBranch (the chat it came from, if any), status (of the job, or of the
  * tab's newest run), stopping, closed (a closed tab), kept (a Console tab the person chose to keep: not one Claude
  * started there), made (a tab of files Claude made, not a command), busy (a tab with a run going or waiting), place
- * (in the queue) }.
+ * and slot (where it waits in the queue: its place in that slot's line), slots (how many the project has) }.
  */
-export function describeTarget({ kind, n, job = null, tab = null, place = null }) {
+export function describeTarget({ kind, n, job = null, tab = null, place = null, slot = null, slots = 1 }) {
   const j = job ?? null;
   const status = j?.status ?? (tab?.made ? (tab.busy ? 'running' : 'done') : null);
   return {
@@ -105,12 +115,17 @@ export function describeTarget({ kind, n, job = null, tab = null, place = null }
     made: !!tab?.made,
     busy: tab ? !!tab.busy || ['running', 'queued'].includes(status) : ['running', 'queued'].includes(status),
     place: place ?? null,
+    slot: place ? slot ?? j?.slot ?? 1 : null,
+    slots,
   };
 }
 
+/** A place in the queue as Claude is told it: "queue 2" with one slot, "slot 2, 1st waiting" with several. */
+const queueLabel = (t) => ((t.slots ?? 1) > 1 || (t.slot ?? 1) > 1 ? spotWords({ slot: t.slot ?? 1, place: t.n }, t.slots ?? 1) : `queue ${t.n}`);
+
 /** How Claude is told a target: "Job 3 (named \"server\") `npm run dev`" (a Console job), "Command 2 `npm test`". */
 export function targetLabel(t) {
-  const what = t.kind === 'command' ? `Command ${t.n}` : t.kind === 'tab' ? `Job ${t.n}` : `queue ${t.n}`;
+  const what = t.kind === 'command' ? `Command ${t.n}` : t.kind === 'tab' ? `Job ${t.n}` : queueLabel(t);
   return `${what}${t.name ? ` (named "${t.name}")` : ''}${t.command ? ` \`${t.command}\`` : ''}`;
 }
 
@@ -118,44 +133,50 @@ export function targetLabel(t) {
  * Find the job `want` (a block's target, see targetWords) means for `action`, among `jobs` (this chat's commands, oldest
  * first: the views jobsNote was given, each with its number `n`, else counted from 1 in order, so "Command 2" is the
  * second), `tabs` (the Console's tabs, each { id, n, name, closed,
- * made, byClaude, busy, from, latest: its newest run's job view }) and `queue` (the jobs waiting in the queue, in order).
+ * made, byClaude, busy, from, latest: its newest run's job view }) and `queue` (the jobs waiting in the queue, in order,
+ * each with its slot; `slots`: how many slots the project has).
  * Never guesses: returns { target } (see describeTarget) for exactly one, else { why } in plain words, with the
  * candidates (`matches`, as Claude is told them) when there were several.
  */
-export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue = [] } = {}) {
+export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue = [], slots = 1 } = {}) {
   const asked = targetWords(want);
   const tabOf = (j) => (j?.tab ? tabs.find((t) => t.id === j.tab) ?? null : null);
+  const inSlot = (s) => queue.filter((q) => slotOf(q) === s);
   const queued = (j) => {
-    const i = queue.findIndex((q) => q.id === j?.id);
-    return i >= 0 ? i + 1 : null;
+    const q = queue.find((x) => x.id === j?.id);
+    if (!q) return null;
+    return inSlot(slotOf(q)).indexOf(q) + 1;
   };
+  const describe = (o) => describeTarget({ ...o, slots, slot: o.place ? slotOf(queue.find((q) => q.id === o.job?.id) ?? o.job) : null });
   const numberOf = (j, i) => j.n ?? i + 1;
   if (asked.kind === 'command') {
     const j = jobs.find((x, i) => numberOf(x, i) === asked.n);
     const have = jobs.map(numberOf);
     if (!j) return { why: `There is no Command ${asked.n} in this chat (${have.length ? `it has ${have.length === 1 ? `Command ${have[0]}` : `Commands ${have.slice(0, -1).join(', ')} and ${have.at(-1)}`}` : 'it has no commands'}).` };
-    return { target: describeTarget({ kind: 'command', n: asked.n, job: j, place: queued(j) }) };
+    return { target: describe({ kind: 'command', n: asked.n, job: j, place: queued(j) }) };
   }
   if (asked.kind === 'tab') {
     const t = tabs.find((x) => x.n === asked.n);
     if (!t) return { why: `There is no Job ${asked.n} in the Console.` };
-    return { target: describeTarget({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }) };
+    return { target: describe({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }) };
   }
   if (asked.kind === 'queue') {
-    const j = queue[asked.n - 1];
-    if (!j) return { why: `Nothing is waiting at place ${asked.n} in the queue (${queue.length ? `${queue.length} ${queue.length === 1 ? 'command waits' : 'commands wait'}` : 'it is empty'}).` };
-    return { target: describeTarget({ kind: 'queue', n: asked.n, job: j, tab: tabOf(j), place: asked.n }) };
+    const line = inSlot(asked.slot);
+    const j = line[asked.n - 1];
+    const where = slots > 1 || asked.slot > 1 ? `in slot ${asked.slot}` : 'in the queue';
+    if (!j) return { why: `Nothing is waiting at place ${asked.n} ${where} (${line.length ? `${line.length} ${line.length === 1 ? 'job waits' : 'jobs wait'} there` : asked.slot > slots ? `the project has ${slots === 1 ? '1 slot' : `${slots} slots`}` : 'nothing waits there'}).` };
+    return { target: describe({ kind: 'queue', n: asked.n, job: j, tab: tabOf(j), place: asked.n }) };
   }
   // By name: this chat's jobs, the Console's tabs (closed ones only to remove them) and what waits in the queue.
   const pool = [];
-  jobs.forEach((j, i) => pool.push({ name: j.name, command: j.command, target: () => describeTarget({ kind: 'command', n: numberOf(j, i), job: j, place: queued(j) }), jobId: j.id }));
+  jobs.forEach((j, i) => pool.push({ name: j.name, command: j.command, target: () => describe({ kind: 'command', n: numberOf(j, i), job: j, place: queued(j) }), jobId: j.id }));
   for (const t of tabs) {
     if (t.closed && action !== 'remove') continue;
-    pool.push({ name: t.name ?? t.latest?.name, command: t.latest?.command, target: () => describeTarget({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }), jobId: t.latest?.id ?? null, tabId: t.id });
+    pool.push({ name: t.name ?? t.latest?.name, command: t.latest?.command, target: () => describe({ kind: 'tab', n: t.n, job: t.latest, tab: t, place: queued(t.latest) }), jobId: t.latest?.id ?? null, tabId: t.id });
   }
-  queue.forEach((j, i) => {
+  queue.forEach((j) => {
     if (pool.some((p) => p.jobId && p.jobId === j.id) || (j.tab && pool.some((p) => p.tabId === j.tab))) return;
-    pool.push({ name: j.name, command: j.command, target: () => describeTarget({ kind: 'queue', n: i + 1, job: j, tab: tabOf(j), place: i + 1 }), jobId: j.id });
+    pool.push({ name: j.name, command: j.command, target: () => describe({ kind: 'queue', n: queued(j), job: j, tab: tabOf(j), place: queued(j) }), jobId: j.id });
   });
   const want1 = norm(asked.name);
   if (!want1) return { why: 'It doesn\'t say which job.' };
@@ -248,8 +269,8 @@ export function jobActionHowTo() {
     'You can also ask to stop a command or job, to close or remove a finished job in the Console, or to take a job that',
     'hasn\'t started yet off the project\'s queue, but only when the person asks for that; you cannot do any of it yourself.',
     'Use a job block whose first line says what to do, one per block, naming it exactly as you are told about it:',
-    'Command 2 (a command on its card in this chat), Job 3 (a job in the Console), queue 1 (the first one waiting in the',
-    'queue), or its name:',
+    'Command 2 (a command on its card in this chat), Job 3 (a job in the Console), a place in the queue as you are told it',
+    '(slot 2, 1st waiting: the first one waiting in slot 2; with one slot, queue 1 is the first one waiting), or its name:',
     '\n```job stop\nJob 3\n```\n',
     'The first line says what to do: `stop` asks it to stop as the Stop button does (Ctrl+C, letting it finish up);',
     '`stop force` ends it at once, without letting it finish up: use it only when the person explicitly asks for a force',

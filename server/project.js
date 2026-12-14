@@ -502,6 +502,8 @@ export async function openProject(repoArg, opts = {}) {
       // The number of the newest tab there has been: one up to it that isn't in the list was removed (see tabState on the page).
       consoleLast: consoleTabs.lastN,
       chatSettings: chats.settings,
+      // How many slots the project's queue has: lines of jobs that run side by side (see runQueue.js).
+      jobSlots: chats.slotCount,
       prs: prs.list(),
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
@@ -1239,7 +1241,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, slot: req.body.slot ?? null }) });
   }));
 
   // "Switch the folder to <branch> and run": the project folder (on another branch than the chat) is moved to the
@@ -1341,6 +1343,11 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ job: chats.moveInQueue(req.params.id, to) });
   }));
   router.post('/chat-jobs/:id/unqueue', wrap(async (req, res) => res.json({ job: chats.unqueue(req.params.id) })));
+  // "Move to another slot" on a waiting job (see runQueue.js): to the end of that slot's line.
+  router.post('/chat-jobs/:id/slot', wrap(async (req, res) => res.json({ job: chats.moveToSlot(req.params.id, req.body?.slot) })));
+  // Settings → Project → "Job slots": how many lines of the queue run side by side (1 by default).
+  router.get('/job-slots', (_req, res) => res.json({ slots: chats.slotCount }));
+  router.post('/job-slots', wrap(async (req, res) => res.json({ slots: chats.setSlotCount(req.body?.slots) })));
   // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
   // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
   // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
@@ -1471,14 +1478,14 @@ export async function openProject(repoArg, opts = {}) {
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
   router.post('/console/jobs', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
   }));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps) }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
   }));
 
   // ---- which branch of each other project commands run against (see runDeps.js) ---------------------------------
@@ -3037,6 +3044,7 @@ export async function openProject(repoArg, opts = {}) {
   consoleTabs.on('order', (order) => broadcast({ type: 'consoleOrder', order }));
   // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
   chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
+  chats.on('jobSlots', (slots) => broadcast({ type: 'jobSlots', slots }));
   chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
   chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
   // The files Claude makes: a run started, what Claude is doing now, how it ended; or they were removed for good.

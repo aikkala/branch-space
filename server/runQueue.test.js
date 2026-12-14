@@ -250,3 +250,195 @@ test('queueMove: moving a waiting job changes only the order and keeps the set o
   assert.equal(queueEmpty([{ id: 'r', status: 'running', queue: true }]), false);
   assert.equal(queueEmpty([{ id: 'a', status: 'queued', queuedAt: 1 }]), false);
 });
+
+// ---- slots: lines of the queue that run side by side (see runQueue.js) --------------------------------------------
+
+const inSlot = (id, slot, over = {}) => job(id, { slot, ...over });
+
+test('slots: each slot runs one job at a time, in order, and the slots run side by side', async () => {
+  const { queueStarts, slotOf, slotBusy, queueSpot } = await import('./runQueue.js');
+  assert.equal(slotOf({}), 1, 'jobs from before there were slots are in slot 1');
+  assert.equal(slotOf({ slot: 3 }), 3);
+  assert.equal(slotOf({ slot: 0 }), 1);
+  const jobs = [inSlot('a', 1, { queuedAt: 10 }), inSlot('b', 1, { queuedAt: 20 }), inSlot('c', 2, { queuedAt: 30 }), inSlot('d', 2, { queuedAt: 40 })];
+  // Nothing runs: the first of each slot starts.
+  assert.deepEqual(queueStarts(jobs).map((j) => j.id), ['a', 'c']);
+  assert.equal(queueNext(jobs).id, 'a');
+  // Slot 1 busy: only slot 2's first starts; b waits for a, however long it takes.
+  const aRuns = [{ ...jobs[0], status: 'running' }, ...jobs.slice(1)];
+  assert.equal(slotBusy(aRuns, 1), true);
+  assert.deepEqual(queueStarts(aRuns).map((j) => j.id), ['c']);
+  // Both busy: nothing starts.
+  const both = [aRuns[0], aRuns[1], { ...jobs[2], status: 'running' }, jobs[3]];
+  assert.deepEqual(queueStarts(both), []);
+  // One being started holds its slot too.
+  assert.deepEqual(queueStarts(jobs, new Set(['a'])).map((j) => j.id), ['c']);
+  // A job never starts before the earlier ones in its slot have ended, whether they finished, failed or were stopped.
+  for (const status of ['done', 'failed', 'stopped']) {
+    assert.deepEqual(queueStarts([{ ...both[0], status }, both[1], both[2], both[3]]).map((j) => j.id), ['b'], `after one that ${status}`);
+  }
+  // Places are counted within the slot.
+  assert.deepEqual(queueSpot(jobs, 'd'), { slot: 2, place: 2 });
+  assert.equal(queuePlace(jobs, 'b'), 2);
+  assert.equal(queueSpot(jobs, 'x'), null);
+  // The order goes slot by slot.
+  assert.deepEqual(queueOrder(jobs).map((j) => j.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(queueOrder(jobs, 2).map((j) => j.id), ['c', 'd']);
+});
+
+test('slots: a new job goes to the first empty slot, else the one with the fewest waiting; a pick or a suggestion wins if it is a slot', async () => {
+  const { defaultSlot, pickSlot } = await import('./runQueue.js');
+  const page = await import('../web/src/runQueue.js');
+  const cases = [
+    [[], 3, 1],
+    [[inSlot('a', 1, { status: 'running' })], 3, 2],
+    [[inSlot('a', 1, { status: 'running' }), inSlot('b', 2)], 3, 3],
+    [[inSlot('a', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 2, { status: 'running' })], 2, 2],
+    [[inSlot('a', 1, { status: 'running' }), inSlot('c', 2, { status: 'running' })], 2, 1],
+    [[inSlot('a', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 2, { status: 'running' }), inSlot('d', 2)], 2, 1],
+    [[inSlot('a', 1, { status: 'running' })], 1, 1],
+  ];
+  for (const [jobs, count, want] of cases) {
+    assert.equal(defaultSlot(jobs, count), want, JSON.stringify([jobs.map((j) => [j.id, j.slot, j.status]), count]));
+    assert.equal(page.defaultSlot(jobs, count), want, 'the page picks the same');
+  }
+  const busy = [inSlot('a', 1, { status: 'running' })];
+  assert.equal(pickSlot(busy, 3, 1), 1, 'the person\'s (or Claude\'s) slot wins');
+  assert.equal(pickSlot(busy, 3, '3'), 3);
+  assert.equal(pickSlot(busy, 3, 4), 2, 'not one of the slots: the default');
+  assert.equal(pickSlot(busy, 3, null), 2);
+  assert.equal(page.startSlot(busy, 3, 1), 1, 'the card starts on Claude\'s suggestion');
+  assert.equal(page.startSlot(busy, 3, 9), 2);
+});
+
+test('slots: a slot above the setting runs what it has but takes no new jobs; the setting is kept with the project', async () => {
+  const { slotLines, defaultSlot, readSlotCount, saveSlotCount, cleanSlotCount } = await import('./runQueue.js');
+  const jobs = [inSlot('a', 3, { status: 'running' }), inSlot('b', 3)];
+  const lines = slotLines(jobs, 2);
+  assert.deepEqual(lines.map((l) => [l.slot, l.running.length, l.waiting.length, l.closing]), [[1, 0, 0, false], [2, 0, 0, false], [3, 1, 1, true]]);
+  assert.equal(defaultSlot(jobs, 2), 1);
+  assert.deepEqual(queueNext([{ ...jobs[0], status: 'done' }, jobs[1]])?.id, 'b', 'what waits there still runs');
+  assert.deepEqual([cleanSlotCount(1), cleanSlotCount('4'), cleanSlotCount(8), cleanSlotCount(0), cleanSlotCount(9), cleanSlotCount(1.5), cleanSlotCount('x')], [1, 4, 8, null, null, null, null]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-slots-'));
+  try {
+    assert.equal(readSlotCount(dir), 1, 'one slot until the person picks more');
+    assert.equal(saveSlotCount(dir, 3), 3);
+    assert.equal(readSlotCount(dir), 3);
+    assert.throws(() => saveSlotCount(dir, 0), /whole number from 1 to 8/);
+    assert.equal(readSlotCount(dir), 3);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('slots: when a slot is free while jobs wait behind a running one elsewhere, moving the next one over is offered', async () => {
+  const { slotOffers } = await import('./runQueue.js');
+  const page = await import('../web/src/runQueue.js');
+  const jobs = [
+    inSlot('a', 1, { status: 'running' }), inSlot('b', 1, { queuedAt: 20 }), inSlot('c', 1, { queuedAt: 30 }),
+    inSlot('d', 2, { status: 'running' }), inSlot('e', 2, { queuedAt: 10 }),
+  ];
+  // Nothing free: nothing offered.
+  assert.deepEqual(slotOffers(jobs, 2), []);
+  // Slot 3 free: the job that waited longest at the front of a line (e from slot 2) is offered for it.
+  const three = slotOffers(jobs, 3);
+  assert.deepEqual(three.map((o) => [o.slot, o.job.id, o.from, o.behind.id]), [[3, 'e', 2, 'd']]);
+  assert.deepEqual(page.slotOffers(jobs, 3).map((o) => [o.slot, o.job.id]), [[3, 'e']], 'the page offers the same');
+  // Two free slots: each front-of-line job once.
+  assert.deepEqual(slotOffers(jobs, 4).map((o) => [o.slot, o.job.id]), [[3, 'e'], [4, 'b']]);
+  // A line whose slot runs nothing is about to start by itself: nothing to offer for it.
+  assert.deepEqual(slotOffers([inSlot('b', 1)], 2), []);
+  // A slot being closed is never offered.
+  assert.deepEqual(slotOffers([inSlot('a', 1, { status: 'running' }), inSlot('b', 1)], 1), []);
+});
+
+test('slots: moving a waiting job up or down stays within its slot', async () => {
+  const { queueMove } = await import('./runQueue.js');
+  const { canMove } = await import('../web/src/runQueue.js');
+  const jobs = [inSlot('a', 1, { queuedAt: 10 }), inSlot('b', 2, { queuedAt: 15 }), inSlot('c', 1, { queuedAt: 20 })];
+  const moves = queueMove(jobs, 'c', 'first');
+  assert.deepEqual(moves.map(([id]) => id).sort(), ['a', 'c'], 'the other slot is left alone');
+  assert.deepEqual(queueMove(jobs, 'b', 'up'), [], 'alone in its slot');
+  assert.equal(canMove(jobs, 'b', 'up'), false);
+  assert.equal(canMove(jobs, 'c', 'up'), true);
+  assert.equal(canMove(jobs, 'a', 'down'), true);
+});
+
+test('slots: Claude is told every slot, what runs and what waits in each, and can name a waiting job by slot and place', async () => {
+  const { spotWords } = await import('./runQueue.js');
+  const { findTarget, targetWords, targetLabel } = await import('./chatJobActions.js');
+  const { slotAsked } = await import('./chatRuns.js');
+  const now = new Date(2026, 11, 10, 14, 30).getTime();
+  const jobs = [
+    inSlot('r', 1, { command: 'python train.py', status: 'running', startedAt: now - 10 * 60_000, chat: { branch: 'main' } }),
+    inSlot('w', 1, { command: 'python eval.py', queuedAt: now - 60_000, chat: { branch: 'main' }, name: 'eval' }),
+    inSlot('p', 2, { command: 'python plots.py', queuedAt: now - 30_000, tab: 't-2' }),
+  ];
+  // With one slot nothing changes: an empty queue says nothing, and the old wording stays.
+  assert.equal(queueNote([], { slots: 1 }), '');
+  assert.match(queueNote(jobs.slice(0, 2), { now, slots: 1 }), /The project's queue[\s\S]*Waiting, 1 in line/);
+  // With several, every slot is told, free ones too.
+  assert.match(queueNote([], { now, slots: 2 }), /The project's job slots \(2 lines[\s\S]*- Slot 1: free\.\n- Slot 2: free\./);
+  const note = queueNote(jobs, { now, slots: 3, tabN: (t) => (t === 't-2' ? 7 : null) });
+  assert.match(note, /within a\s+slot, jobs run one at a time in order[\s\S]*so a job put in the same slot as another waits for its results/);
+  assert.match(note, /- Slot 1:\n {2}Running now: `python train\.py` \(for 10 min, from the chat about `main`\)\n {2}1st waiting: `python eval\.py` \(from the chat about `main`, added at 14:29\)/);
+  assert.match(note, /- Slot 2:\n {2}Nothing runs in it right now\.\n {2}1st waiting: `python plots\.py` \(from Job 7 in the Console, added at 14:29\)/);
+  assert.match(note, /- Slot 3: free\./);
+  assert.match(note, /naming it by its slot and place \(slot 2, 1st waiting\)/);
+  // A job's place in words: as before with one slot, with its slot with several.
+  assert.equal(spotWords({ slot: 1, place: 2 }, 1), '2nd in line');
+  assert.equal(spotWords({ slot: 2, place: 1 }, 2), 'slot 2, 1st waiting');
+  assert.equal(jobState({ status: 'queued', place: 1, slot: 2, slots: 2 }), 'WAITING IN THE QUEUE (slot 2, 1st waiting), not started yet');
+  assert.equal(jobState({ status: 'queued', place: 2 }), 'WAITING IN THE QUEUE (2nd in line), not started yet');
+  // Claude's suggestion in a job block.
+  assert.equal(slotAsked('slot="2"'), 2);
+  assert.equal(slotAsked("name=\"eval\" slot='1'"), 1);
+  assert.equal(slotAsked('slot=3 type="desktop"'), 3);
+  assert.equal(slotAsked('name="slot=2"'.replace(/"[^"]*"/, '"x"')), null);
+  assert.equal(slotAsked('slot="two"'), null);
+  assert.equal(slotAsked('slot="0"'), null);
+  assert.equal(slotAsked(''), null);
+  const { runs } = takeRuns('Needs the training\'s output, so slot 1.\n\n```job name="eval" slot="1"\npython eval.py\n```\n\n```job\npython other.py\n```');
+  assert.equal(runs[0].slot, 1);
+  assert.equal(runs[1].slot, undefined);
+  assert.match(runHowTo(), /you may suggest a slot on the block's first line[\s\S]*```job slot="1"```/);
+  assert.match(runHowTo(), /Put a job in the same slot\s+as the job whose results it needs/);
+  assert.match(runHowTo(), /the person picks the slot when approving it/);
+  // Naming a waiting job in a job-actions block: by slot and place.
+  for (const words of ['slot 2, 1st waiting', 'slot 2 waiting 1', 'Slot 2: 1', 'slot 2 #1', 'slot 2, next']) {
+    assert.deepEqual(targetWords(words), { kind: 'queue', slot: 2, n: 1 }, words);
+  }
+  assert.deepEqual(targetWords('slot 1, 2nd waiting'), { kind: 'queue', slot: 1, n: 2 });
+  const queue = queueOrder(jobs);
+  const found = findTarget('slot 2, 1st waiting', { action: 'unqueue', queue, slots: 3 });
+  assert.equal(found.target.jobId, 'p');
+  assert.equal(targetLabel(found.target), 'slot 2, 1st waiting `python plots.py`');
+  assert.equal(findTarget('queue 1', { action: 'unqueue', queue, slots: 3 }).target.jobId, 'w', 'queue 1 is slot 1\'s first, as before');
+  assert.match(findTarget('slot 2, 2nd waiting', { action: 'unqueue', queue, slots: 3 }).why, /Nothing is waiting at place 2 in slot 2 \(1 job waits there\)/);
+  assert.match(findTarget('slot 5, 1st waiting', { action: 'unqueue', queue, slots: 3 }).why, /the project has 3 slots/);
+  // By name, a waiting job is described by its slot and place too.
+  const byName = findTarget('eval', { action: 'unqueue', queue, slots: 3 });
+  assert.deepEqual([byName.target.slot, byName.target.place], [1, 1]);
+});
+
+test('slots: a waiting job\'s card and Console tab say which slot it waits in', async () => {
+  const { jobCard } = await import('../web/src/chatRun.js');
+  const { slotChoices, slotPickWords, slotLines, slotState } = await import('../web/src/runQueue.js');
+  const jobs = [
+    inSlot('r', 1, { status: 'running', name: 'train' }), inSlot('w', 1, { queuedAt: 20 }),
+    inSlot('x', 2, { queuedAt: 30 }),
+  ];
+  assert.equal(queueWords(jobs, 'w'), 'Waiting in slot 1: next in line. It starts by itself when the queued job running now in slot 1 ends.');
+  assert.equal(queueWords(jobs, 'x'), 'Waiting in slot 2: next in line. It is about to start.');
+  assert.equal(queueWords([job('a'), job('b', { queuedAt: 5 })], 'b'), 'Waiting: 2nd in line. It starts by itself when the queued jobs before it have ended.', 'one slot: as before');
+  assert.equal(queueWords([job('a')], 'a', 2), 'Waiting in slot 1: next in line. It is about to start.', 'the project has two slots');
+  assert.match(jobCard(jobs[1], jobs[1], 0, jobs).state, /^Waiting in slot 1: next in line/);
+  // The picker's choices and what picking one means.
+  assert.deepEqual(slotChoices(jobs, 3), [
+    { slot: 1, label: 'Slot 1: running “train”, 1 waiting' }, { slot: 2, label: 'Slot 2: 1 waiting' }, { slot: 3, label: 'Slot 3: free' },
+  ]);
+  assert.equal(slotPickWords(jobs, 3), 'Slot 3 is free, so it starts right away.');
+  assert.equal(slotPickWords(jobs, 1), 'It waits in slot 1 until the 2 jobs before it there have ended, so it can use their results.');
+  assert.equal(slotPickWords(jobs, 2), 'It waits in slot 2 until the job before it there has ended, so it can use its results.');
+  assert.equal(slotState(slotLines([], 1)[0]), 'free');
+});

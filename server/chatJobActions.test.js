@@ -62,7 +62,7 @@ test('the target is read as a number Claude was told, or else a name', () => {
   assert.deepEqual(targetWords('job #3'), { kind: 'tab', n: 3 });
   assert.deepEqual(targetWords('Tab 3 "tests"'), { kind: 'tab', n: 3 });
   assert.deepEqual(targetWords('Console tab 3'), { kind: 'tab', n: 3 });
-  assert.deepEqual(targetWords('queue 1'), { kind: 'queue', n: 1 });
+  assert.deepEqual(targetWords('queue 1'), { kind: 'queue', slot: 1, n: 1 }, 'queue 1: slot 1, as before there were slots');
   assert.deepEqual(targetWords('"dev server"'), { name: 'dev server' });
   assert.deepEqual(targetWords('name="dev server"'), { name: 'dev server' });
   assert.deepEqual(targetWords('`npm test`'), { name: 'npm test' });
@@ -107,7 +107,7 @@ test('a number that names nothing is refused, saying what there is', () => {
   const l = lists();
   assert.match(findTarget('Command 7', l).why, /There is no Command 7 in this chat \(it has Commands 1 and 2\)/);
   assert.match(findTarget('Job 9', l).why, /There is no Job 9 in the Console/);
-  assert.match(findTarget('queue 3', l).why, /Nothing is waiting at place 3 in the queue \(1 command waits\)/);
+  assert.match(findTarget('queue 3', l).why, /Nothing is waiting at place 3 in the queue \(1 job waits there\)/);
   assert.equal(findTarget('Command 7', l).target, undefined);
 });
 
@@ -198,7 +198,7 @@ test('Claude is told how to ask, the rules, and what came of each request', () =
   const how = runHowTo();
   assert.ok(how.includes(jobActionHowTo()));
   assert.match(how, /```job stop\nJob 3\n```/);
-  assert.match(how, /Command 2 \(a command on its card in this chat\), Job 3 \(a job in the Console\), queue 1/);
+  assert.match(how, /Command 2 \(a command on its card in this chat\), Job 3 \(a job in the Console\), a place in the queue as you are told it\s+\(slot 2, 1st waiting/);
   assert.match(how, /`stop force` ends it at once.*only when the person explicitly asks for a force\s+stop/);
   assert.match(how, /ask to stop it first and then to close it/);
   assert.match(how, /close or remove one only when the person named that\s+job, never as part\s+of a general clean-up/);
