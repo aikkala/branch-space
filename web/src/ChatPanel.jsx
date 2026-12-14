@@ -25,6 +25,7 @@ import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './c
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
+import { TASKS_HINT } from './chatIntro.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -365,7 +366,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       : job && !messages.length
         ? 'Claude built this branch. Your first message continues that conversation, so Claude remembers what it did. Claude can look at the branch but won\'t change anything here.'
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
-  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : ' Ask Claude to add a task and it goes on the task list, to make you a file such as a slide deck or a report, or to run one of the project\'s scripts (it asks you first), now or by itself once some work has finished.';
+  const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : TASKS_HINT;
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
   const history = chatHistory({ chats, archive, branches, current });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
