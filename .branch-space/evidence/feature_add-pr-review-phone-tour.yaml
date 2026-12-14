@@ -1,0 +1,19 @@
+done:
+  - The phone tour's GitHub stand-in knows one sample open PR (with a clash and comments), so the PRs list and the PR review window open in the tour
+  - Claude's review of that PR is made up and kept like the app's own, so the review tab and its fix box are shown
+  - The tour screenshots these new screens at phone sizes and the rest of the tour still works
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The tour has a stand-in GitHub with a sample PR #7 (clashing with main, two comments) and a finished sample review by Claude
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml, README.md]
+    evidence:
+      - { kind: picture, what: The PRs list with the sample PR, file: tour2/pr-review-390x844.png }
+      - { kind: picture, what: The review window with the clash box, file: tour2/pr-review-claude-390x844.png }
+  - claim: New screens github-prs, pr-review, pr-review-claude, pr-review-claude-end and pr-review-said are taken at phone sizes, and Put it on GitHub is now taken on the "notes" project
+    done: [3]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: Tour screen list test, test: server/phoneSweep.test.js }
+      - { kind: command, what: Run the new screens, command: "npm run phone-tour -- --only pr-review --out /tmp/pr-tour", expect: "pr-review-said 390x844: ok" }
+      - { kind: text, what: Full tour run, text: "All screens reached at both sizes after moving Put it on GitHub to notes (before the move, that screen failed since the demo had a GitHub address). Finding: Claude's review tab shows only a thin strip on a phone because the clash box and comment box fill the window." }
