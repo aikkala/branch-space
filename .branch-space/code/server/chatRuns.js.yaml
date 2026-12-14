@@ -28,8 +28,8 @@ symbols:
     description: The words that tell Claude the person changed a command it suggested before it ran, and from what.
     fingerprint: 1d4a3655
   runHowTo:
-    description: "Tells Claude how to ask to run something, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that there are two kinds, differing only in where they run and how long they are kept: a run block is a command for quick things, which runs straight away on its card in the chat (Command 1, 2, …) and can be kept as a job once finished, and a job block is a job for heavy or long runs, which goes to the shared Console (Job 3) and into the project's queue, one at a time, unless the person starts it at once; to use a run block for quick commands and a job block for heavy or long ones, to suggest a job when something looks heavy, and to use whichever the person asks for; that it hears every command of the chat and the Console's jobs and queue with each message, is asked to reply by itself when commands finish within a minute, and may read their whole output; how to name one, run it on another branch's code (branch=\"…\") or mark it type=\"desktop\" or type=\"container\"; to look at the line about the computer's memory, CPU and graphics card before proposing anything heavy, and when it is tight to say so and suggest a job or waiting; that the person types answers and passwords into the card or Console job, never in the chat; and how to ask to stop, close, remove or unqueue one (see jobActionHowTo in server/chatJobActions.js). When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js), and in a branch's copy whether Python loads the branch's own code (see importNote in server/ownImports.js)."
-    fingerprint: fdd7b10f
+    description: "Tells Claude how to ask to run something, and to run only scripts and commands that already exist, never writing new scripts, passing code inline or changing files first; that there are two kinds, differing only in where they run and how long they are kept: a run block is a command for quick things, which runs straight away on its card in the chat (Command 1, 2, …) and can be kept as a job once finished, and a job block is a job for heavy or long runs, which goes to the shared Console (Job 3) and into the project's queue, one at a time, unless the person starts it at once; that the queue may have several slots, lines that run side by side, within each of which jobs run one at a time in order, and that it may suggest one (slot=\"1\") with a sentence why: the same slot as a job whose results it needs, a free one for an independent job only when the computer has room for both, the person picking the slot in the end; to use a run block for quick commands and a job block for heavy or long ones, to suggest a job when something looks heavy, and to use whichever the person asks for; that it hears every command of the chat and the Console's jobs and queue with each message, is asked to reply by itself when commands finish within a minute, and may read their whole output; how to name one, run it on another branch's code (branch=\"…\") or mark it type=\"desktop\" or type=\"container\"; to look at the line about the computer's memory, CPU and graphics card before proposing anything heavy, and when it is tight to say so and suggest a job or waiting; that the person types answers and passwords into the card or Console job, never in the chat; and how to ask to stop, close, remove or unqueue one (see jobActionHowTo in server/chatJobActions.js). When the project's environment is known, it also says how to run things that way (see chatEnvNote in server/projectEnv.js), and in a branch's copy whether Python loads the branch's own code (see importNote in server/ownImports.js)."
+    fingerprint: c5976a72
   folderHead:
     description: Which branch (or bare commit) a folder has open, or nothing when it isn't a git folder.
     fingerprint: ac3f849d
@@ -90,11 +90,14 @@ symbols:
     fingerprint: 1e537d74
 
   jobBlock:
-    description: "Reads a job block with a command in it the same way as a run block, marked as a job: once approved it goes to the Console and the project's queue."
-    fingerprint: 410e02b0
+    description: "Reads a job block with a command in it the same way as a run block, marked as a job, with the slot Claude suggests (slot=\"2\"), if any: once approved it goes to the Console and the project's queue, in the slot the person picks."
+    fingerprint: 7fde2170
   anyJobBlock:
     description: "Tells the two kinds of job block apart: one whose first line says stop, close, remove or unqueue asks about a job (see jobActionBlock in chatJobActions.js); any other is a command to run as a job."
     fingerprint: f0defef8
   commandNumbers:
     description: "The numbers the chat's commands go by (\"Command 2\"), in the order of its messages: each command that ran on its card counts, jobs sent to the Console don't, and a command kept as a job keeps its number so the others never change theirs. The page numbers them the same way."
     fingerprint: 0a534cb0
+  slotAsked:
+    description: "The slot of the queue a job block suggests (slot=\"2\"), or none. Only a suggestion: the person picks the slot on the card."
+    fingerprint: ff1d11fd

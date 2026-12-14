@@ -3,7 +3,7 @@ import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
 import { Resources } from './Resources.jsx';
-import { SlotStrip } from './Slots.jsx';
+import { SlotList, SlotStrip } from './Slots.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -65,6 +65,8 @@ function measureChat() {
 export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1 }) {
   const phone = usePhone();
   const narrow = useNarrow();
+  // The full list of the queue's slots, shown in place of the jobs (which keep running, only hidden meanwhile).
+  const [slotsOpen, setSlotsOpen] = useState(false);
   const [chat, setChat] = useState(null);
   const [below, setBelow] = useState(null); // where the top bar ends, for a narrow page
   const [live, setLive] = useState(null); // where the chat is while it is being dragged or resized
@@ -114,7 +116,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
     : narrow && !phone && below ? { top: below + 8 } : undefined;
   return (
-    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
+    <Window as="aside" className={`console-win${small ? ' narrow' : ''}${slotsOpen ? ' slots-open' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>
@@ -128,7 +130,15 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
       <Resources resources={resources} />
-      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={(id) => onLook?.(id)} />
+      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} onToggle={() => setSlotsOpen((o) => !o)} />
+      {slotsOpen && (
+        <div className="slot-pane" role="region" aria-label="The queue's slots">
+          <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={(id) => {
+            setSlotsOpen(false);
+            onLook?.(id);
+          }} />
+        </div>
+      )}
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
                        chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} />

@@ -40,9 +40,9 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  * `slots`: how many slots the project's queue has: with several, a job's card has the person pick the slot it goes into
  * (starting on the one Claude suggested, else a free one; see Slots.jsx), beside the computer's free memory, CPU and
- * graphics card (`resources`).
+ * graphics card (`resources`). `tabs`: the Console's tabs, for the names given there.
  */
-export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null }) {
+export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null, tabs = [] }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Switch the folder" was refused for the project folder's unsaved edits: their details (see UnsavedChanges.jsx),
@@ -180,7 +180,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
         </span>
       )}
       {asking && !editing && asJob && (
-        <SlotPicker jobs={jobs} slots={slots} value={slot} onChange={setPicked} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} />
+        <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={slot} onChange={setPicked} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} />
       )}
       {asking && !editing && (
         <div className="msg-task-buttons">
@@ -237,7 +237,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {queued && (
         <div className="msg-task-buttons">
           <QueueButtons inline busy={busy} onStart={() => act('start-now')} onRemove={() => act('unqueue')} />
-          {job && <MoveSlot job={job} jobs={jobs} slots={slots} disabled={!!busy} onError={setError} />}
+          {job && <MoveSlot job={job} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
         </div>
       )}
       {isJob && !queued && (

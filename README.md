@@ -391,7 +391,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   line up five long runs and walk away. While one waits, the Console says its place ("Waiting: 2nd in line") with
   **Start now** (skip the queue) and **Remove from queue**. Commands are not part of the queue and never hold it up.
   Claude is told what waits in the queue with every message, so you can ask how far it is. Waiting jobs keep waiting
-  across a restart of Branch Space. Once a command has finished, **Keep as a job** on its card makes it a job in the
+  across a restart of Branch Space.
+  The queue can have several **slots** (Settings → Project → **Job slots**, 1 by default): lines that run side by
+  side. Within a slot jobs still run one at a time, in order, and a job never starts before the earlier ones in its
+  slot have ended, so put job B in the same slot as job A when B needs A's results, and an unrelated job in another
+  slot to run beside them. When you approve a job (or add one in the Console) you pick its slot: a free one is picked
+  for you, else the one with the fewest waiting, and Claude may suggest one ("this needs Job 1's output, so slot 1"),
+  but your pick wins. The computer's free memory, CPU and graphics card show beside the choice, since slots limit how
+  many jobs run at once, not how much they use. A waiting job can be moved to another slot (**Move to slot…**), and
+  when a slot frees up while jobs wait elsewhere, the Console offers to move the next one over; it never does so by
+  itself. **Run again** on a job puts it back in the slot it ran in. The Console shows how each slot stands, with
+  **Show the slots** for what runs and waits in each, and Claude is told the slots with every message (it names a
+  waiting job as "slot 2, 1st waiting"). Once a command has finished, **Keep as a job** on its card makes it a job in the
   shared Console (see below), where it is kept and can be run again, also on another branch. When a branch is removed,
   its commands go with its chats (undo brings them back); its jobs are listed with a tick box each, none ticked, and
   only those you tick go. The output is tall, and you can drag its bottom

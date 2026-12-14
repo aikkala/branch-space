@@ -3429,16 +3429,21 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .slot-picker { display: flex; flex-direction: column; gap: 3px; margin: 4px 0; }
 .slot-picker select { max-width: 100%; }
 .slot-picker .console-resources { margin: 2px 0 0; }
-.slot-strip { margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.slot-strip { flex: none; margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .slot-strip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
 .slot-chip { white-space: nowrap; }
 .slot-chip.busy { color: var(--c-slot-busy); }
-.slot-strip .slot-list { max-height: 40vh; overflow: auto; }
+.slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
 .slot-offers { display: flex; flex-direction: column; gap: 4px; }
 .slot-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px;
   border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
 .slot-offer > .small { flex: 1 1 260px; min-width: 0; }
-.queue-list button.link.queue-cmd { text-align: left; color: inherit; padding: 0; }
+.slot-list .menu-hint { display: block; font-size: 11.5px; color: var(--muted); }
+.slot-list .queue-cmd { padding-left: 1px; }
+.slot-list button.link.queue-cmd { text-align: left; font-size: 13px; color: inherit; text-decoration: none; padding: 0 0 0 1px; }
+.slot-list button.link.queue-cmd:hover { text-decoration: underline; }
+.slot-list .queue-buttons { flex-wrap: wrap; justify-content: flex-end; }
 
 /* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
    had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
@@ -3507,6 +3512,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .queue-cmd { flex: 1 1 60%; }
   .queue-buttons { flex: 1 1 100%; justify-content: flex-end; }
   .queue-buttons button { min-width: 44px; font-size: 13px; padding: 2px 10px; }
+  .queue-buttons button, .slot-offer button { white-space: nowrap; }
+  .slot-list .slot-move { flex: 1 1 9em; max-width: none; min-height: 32px; font-size: 13px; padding: 2px 6px; }
+  .console-tab .slot-move { min-height: 36px; font-size: 14px; padding: 2px 8px; }
   /* "Start over from" in a branch's panel: the button over the branch picker, which gets the fields' own look (it
      was squeezed beside the button in the browser's grey). */
   .restart-row { flex-direction: column; }

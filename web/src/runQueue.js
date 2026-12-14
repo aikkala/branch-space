@@ -79,14 +79,17 @@ export function slotOffers(jobs = [], count = 1) {
   return free.slice(0, next.length).map((slot, i) => ({ slot, ...next[i] }));
 }
 
-/** A job's name for the slot lists: its name, else its command. */
-export const jobName = (j) => j?.name || j?.command || 'a job';
+/** A job's name for the slot lists: its name, else its Console tab's (`tabs`: the Console's tabs), else its command. */
+export const jobName = (j, tabs = []) => j?.name || (j?.tab ? tabs.find((t) => t.id === j.tab)?.name : null) || j?.command || 'a job';
 
-/** How a slot stands, in a few words for a picker or the Console's strip: "free", "running “train”, 2 waiting". */
-export function slotState(line) {
+/**
+ * How a slot stands, in a few words for a picker or the Console's strip: "free", "running “train”, 2 waiting" (`tabs`:
+ * the Console's tabs, for the names given there).
+ */
+export function slotState(line, tabs = []) {
   if (!line.running.length && !line.waiting.length) return 'free';
   const parts = [];
-  if (line.running.length) parts.push(`running “${jobName(line.running[0])}”`);
+  if (line.running.length) parts.push(`running “${jobName(line.running[0], tabs)}”`);
   if (line.waiting.length) parts.push(`${line.waiting.length} waiting`);
   return parts.join(', ');
 }
@@ -95,8 +98,8 @@ export function slotState(line) {
  * The choices of a slot picker (`count`: the project's slots; the ones being closed can't be picked): [{ slot, label }],
  * such as "Slot 1: running “train”, 1 waiting" and "Slot 2: free".
  */
-export function slotChoices(jobs = [], count = 1) {
-  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l)}` }));
+export function slotChoices(jobs = [], count = 1, tabs = []) {
+  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l, tabs)}` }));
 }
 
 /**

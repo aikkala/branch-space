@@ -596,7 +596,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             )}
             {messages.map((m, i) =>
               m.role === 'run' ? (
-                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} slots={jobSlots} resources={resources} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
+                <RunMessage key={m.id ?? i} m={m} n={numbers.get(m.id) ?? null} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} jobs={chatJobs} slots={jobSlots} resources={resources} tabs={consoleTabs} branch={current} defaultBranch={defaultBranch} branches={branches} onRun={runAction}
                             onKeep={keepAsJob} tabState={stateOfTab(m)} onShowTab={showTab} onPage={openPage} />
               ) : m.role === 'later' ? (
                 <LaterMessage key={m.id ?? i} m={m} job={m.jobId ? chatJobs.find((j) => j.id === m.jobId) ?? null : null} branch={current} defaultBranch={defaultBranch} onRun={runAction}

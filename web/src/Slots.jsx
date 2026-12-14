@@ -23,11 +23,11 @@ const tabWords = (j, tabs = []) => {
 /**
  * The slot picker: which slot a job goes into (`value`, `onChange(slot)`), its choices saying how each slot stands, what
  * picking it means, Claude's suggestion (`suggested`, when it made one) and the computer's free memory, CPU and graphics
- * card (`resources`). Nothing is shown with one slot (`slots`).
+ * card (`resources`). Nothing is shown with one slot (`slots`). `tabs`: the Console's tabs, for the names given there.
  */
-export function SlotPicker({ jobs = [], slots = 1, value, onChange, suggested = null, resources = null, disabled = false }) {
+export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, suggested = null, resources = null, disabled = false }) {
   if (!(slots > 1)) return null;
-  const choices = slotChoices(jobs, slots);
+  const choices = slotChoices(jobs, slots, tabs);
   return (
     <div className="slot-picker">
       <label className="small">
@@ -51,11 +51,11 @@ export function SlotPicker({ jobs = [], slots = 1, value, onChange, suggested = 
  * "Move to slot…" for waiting job `job`: picks another of the project's slots (`slots`) and moves it to the end of that
  * slot's line. `onError(message)`.
  */
-export function MoveSlot({ job, jobs = [], slots = 1, onError, disabled = false }) {
+export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabled = false }) {
   const [busy, setBusy] = useState(false);
   if (!(slots > 1) || job?.status !== 'queued') return null;
   const here = slotOf(job);
-  const others = slotChoices(jobs, slots).filter((c) => c.slot !== here);
+  const others = slotChoices(jobs, slots, tabs).filter((c) => c.slot !== here);
   if (!others.length) return null;
   const move = async (slot) => {
     setBusy(true);
@@ -99,12 +99,12 @@ export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
   return (
     <div className="slot-offers">
       {offers.map((o) => {
-        const name = tabWords(o.job, tabs) ? `${tabWords(o.job, tabs)} (“${jobName(o.job)}”)` : `“${jobName(o.job)}”`;
+        const name = tabWords(o.job, tabs) ? `${tabWords(o.job, tabs)} (“${jobName(o.job, tabs)}”)` : `“${jobName(o.job, tabs)}”`;
         return (
           <div key={`${o.job.id}:${o.slot}`} className="slot-offer" role="status">
             <span className="small">
               Slot {o.slot} is free. Move {name}, next in slot {o.from}, there? It would start right away, without waiting
-              for “{jobName(o.behind)}” to end, so only do it if it doesn't need that job's results.
+              for “{jobName(o.behind, tabs)}” to end, so only do it if it doesn't need that job's results.
             </span>
             <span className="queue-buttons">
               <button className="primary" disabled={busy === o.job.id} onClick={() => move(o)}>{busy === o.job.id ? 'Moving…' : `Move it to slot ${o.slot}`}</button>
@@ -137,7 +137,10 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
       setBusy(null);
     }
   };
-  const words = (j) => `${j.name ? `${j.name}: ` : ''}${j.command}`;
+  const words = (j) => {
+    const name = jobName(j, tabs);
+    return name !== j.command ? `${name}: ${j.command}` : j.command;
+  };
   const where = (j) => [tabWords(j, tabs), j.branch ? `on ${j.branch}` : ''].filter(Boolean).join(' · ');
   const nameOf = (j) => (onShowTab && j.tab
     ? <button type="button" className="link queue-cmd" title={`${words(j)}\nShow it in the Console`} onClick={() => onShowTab(j.tab)}>{words(j)}<span className="menu-hint">{where(j)}</span></button>
@@ -172,7 +175,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
                         title="Move it one place up" aria-label="Move up">↑</button>
                 <button disabled={!!busy || !canMove(jobs, j.id, 'down')} onClick={() => act(j.id, 'down', 'move', { to: 'down' })}
                         title="Move it one place down" aria-label="Move down">↓</button>
-                <MoveSlot job={j} jobs={jobs} slots={slots} disabled={!!busy} onError={(m) => toast?.(m, 'error')} />
+                <MoveSlot job={j} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={(m) => toast?.(m, 'error')} />
                 <button disabled={!!busy} onClick={() => act(j.id, 'start', 'start-now')}
                         title="Skip the queue: start it right away, beside whatever runs now.">Start now</button>
                 <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove</button>
@@ -187,11 +190,11 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 
 /**
  * The Console's strip about the slots, under the computer's memory and CPU: how each slot stands ("Slot 1: running
- * “train”, 1 waiting · Slot 2: free"), any offer to move a waiting job to a free slot, and "Show the slots", which opens
- * the full list (see SlotList). Shown when the project has several slots, or something runs or waits in the queue.
+ * “train”, 1 waiting · Slot 2: free"), any offer to move a waiting job to a free slot, and "Show the slots" (`open`,
+ * `onToggle()`), with which the Console shows the full list (see SlotList) in place of its jobs. Shown when the project
+ * has several slots, or something runs or waits in the queue.
  */
-export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, onShowTab }) {
-  const [open, setOpen] = useState(false);
+export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false, onToggle }) {
   const lines = slotLines(jobs, slots);
   const used = lines.some((l) => l.running.length || l.waiting.length);
   if (lines.length < 2 && !used) return null;
@@ -199,13 +202,13 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, onShowTab })
     <div className="slot-strip">
       <div className="slot-strip-line small">
         {lines.length > 1
-          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}: {slotState(l)}</span>)
-          : <span className="slot-chip busy">Queue: {slotState(lines[0])}</span>}
-        <button type="button" className="link small" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          {open ? 'Hide' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
+          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}: {slotState(l, tabs)}</span>)
+          : <span className="slot-chip busy">Queue: {slotState(lines[0], tabs)}</span>}
+        <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
+          {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
         </button>
       </div>
-      {open ? <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={onShowTab} /> : <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}
+      {!open && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}
     </div>
   );
 }

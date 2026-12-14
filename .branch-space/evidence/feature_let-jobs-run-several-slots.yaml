@@ -1,0 +1,66 @@
+done:
+  - The project's queue is made of slots, lines that run side by side; within a slot jobs run one at a time, in order, and a job never starts before the earlier ones in its slot have ended (finished, failed or stopped)
+  - A project setting sets the number of slots, 1 by default, and with 1 the queue works as before (the old queue is slot 1)
+  - When approving a job (and when adding one in the Console) the person picks a slot; by default the first empty one, else the one with the fewest waiting; Claude may suggest one with slot="N", but the person's pick wins
+  - A waiting job can be moved to another slot, and when a slot frees up while another still has jobs waiting, moving the next one over is offered, never done by itself
+  - Run again on a job goes back to the slot it ran in
+  - The Console shows each slot clearly (what runs and what waits, in order), and the computer's free memory, CPU and graphics card show when picking a slot
+  - Claude in the chat is told the slots and what runs or waits in each with every message; its instructions cover the slot option and naming a waiting job by slot ("slot 2, 1st waiting")
+  - Tests next to runQueue.test.js and the queue route tests; phone tour screens, README and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The queue has slots that run side by side, each running its jobs one at a time in order, so a job in the same slot as another always waits for it to end, however it ended
+    done: [1]
+    files: [server/runQueue.js, server/chat.js, server/chatJobs.js]
+    evidence:
+      - { kind: test, what: Slot rules (whose turn it is in each slot), test: server/runQueue.test.js }
+      - { kind: test, what: Two slots through the app's own routes, test: server/queueRoutes.test.js, result: "Two jobs in different slots ran at once; the one in the same slot as the long training stayed waiting until it was moved" }
+  - claim: Settings → Project → Job slots sets how many slots the project has (1 to 8), kept with the project; 1 by default, and with 1 everything reads and runs as the old single queue
+    done: [2]
+    files: [server/runQueue.js, server/project.js, server/chat.js, web/src/Slots.jsx, web/src/Settings.jsx, web/src/api.js]
+    evidence:
+      - { kind: test, what: Setting saved, refused when out of range, kept across a restart, test: [server/runQueue.test.js, server/queueRoutes.test.js] }
+      - { kind: test, what: The earlier single-queue tests still pass unchanged in behaviour, test: server/runQueue.test.js }
+      - { kind: picture, what: The Job slots setting on a phone, file: settings-job-slots.png }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1698 tests, all pass" }
+  - claim: Approving a job or adding one in the Console puts it in the slot the person picks, starting on Claude's suggestion (slot="N") or else the first empty slot, else the one with the fewest waiting; the person's pick on the card wins, and the computer's free memory, CPU and graphics card show beside the picker
+    done: [3, 6]
+    files: [server/chatRuns.js, server/chat.js, server/project.js, web/src/ChatRun.jsx, web/src/ChatPanel.jsx, web/src/Console.jsx, web/src/Slots.jsx, web/src/runQueue.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Default slot and picks (server and page agree), test: server/runQueue.test.js }
+      - { kind: test, what: Claude suggests slot 1 for all three; the person puts the third in slot 2 and it runs beside the first, test: server/queueRoutes.test.js }
+      - { kind: picture, what: A job's approval card with the slot picker, Claude's suggestion and the memory line, file: approval-card-slot-picker.png }
+      - { kind: picture, what: New job in the Console on a phone with its slot picker, file: phone-new-job-slot.png }
+  - claim: A waiting job can be moved to another slot, and a free slot offers to take the next waiting job (with a plain note that it then won't wait for the running one), never moving it by itself
+    done: [4]
+    files: [server/runQueue.js, server/chat.js, server/chatJobs.js, server/project.js, web/src/Slots.jsx, web/src/QueueList.jsx, web/src/Console.jsx, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: Offers (which job, which slot) and that nothing moves by itself; moving refused for a slot that doesn't exist or the same one, test: [server/runQueue.test.js, server/queueRoutes.test.js] }
+      - { kind: picture, what: The Console's slot list with the offer to move Job 5 to free slot 3, file: console-slots.png }
+      - { kind: picture, what: The queue list on a phone, slot by slot, file: phone-queue-slots.png }
+  - claim: Run again on a job that ran through the queue puts it back into the slot it ran in (Edit and run again → Run still runs it straight away)
+    done: [5]
+    files: [server/chat.js, server/project.js, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Rerun of a slot-2 job goes back to slot 2 through the queue; queue false runs it at once, test: server/queueRoutes.test.js }
+  - claim: The Console shows how each slot stands in a strip, with "Show the slots" listing what runs and waits in each in order (in place of the jobs, so it fits on a phone), and a waiting job's tab and card say which slot it waits in
+    done: [6]
+    files: [web/src/ConsoleWindow.jsx, web/src/Slots.jsx, web/src/Console.jsx, web/src/chatRun.js, web/src/runQueue.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The Console's slot strip and list on a desktop, file: console-slots.png }
+      - { kind: picture, what: The same on a 360 px phone, file: phone-console-slots.png }
+      - { kind: picture, what: A waiting job's Console tab saying its slot, with Move to slot…, file: console-waiting-job.png }
+      - { kind: test, what: Waiting words name the slot, test: server/runQueue.test.js }
+  - claim: Claude is told every slot and what runs or waits in each with every message, may suggest a slot in its job block, and names a waiting job as "slot 2, 1st waiting" in a job-actions block ("queue 1" still means slot 1's first)
+    done: [7]
+    files: [server/runQueue.js, server/chatRuns.js, server/chatJobActions.js, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: What Claude is told, the instructions and slot naming, test: [server/runQueue.test.js, server/chatJobActions.test.js] }
+      - { kind: test, what: "Claude's actual input in the route test lists Slot 1 (running, 1st waiting) and Slot 2", test: server/queueRoutes.test.js }
+  - claim: The phone tour's sample data uses three slots and has two new screens (the slot list and a waiting job), and the README, system map and Code Space descriptions describe slots
+    done: [8]
+    files: [scripts/phone-tour.mjs, README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_let-jobs-run-several-slots.yaml]
+    evidence:
+      - { kind: text, what: Phone tour of the slot screens, text: "npm run phone-tour -- --only chat-job-card,console,console-slots,console-waiting,console-new-job,queue,settings-project (and again with --desktop)", result: "Every screen ok at 390x844, 360x740 and 1400x1000; the pictures above are from it, the full set is in the branch's results folder (phone-tour/, desktop-tour/)" }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }

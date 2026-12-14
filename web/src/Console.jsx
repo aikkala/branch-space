@@ -141,7 +141,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
            role={two ? 'group' : undefined} aria-label={two ? `${name}${active ? ' (tabs open here)' : ''}` : undefined}
            onPointerDownCapture={use} onFocusCapture={use}>
         {h.view === 'new' && (
-          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch} jobs={commands} slots={slots} resources={resources}
+          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch} jobs={commands} slots={slots} resources={resources} tabs={tabs}
                   onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
         )}
         {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
@@ -163,7 +163,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         )}
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
-          <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources}
+          <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
                    chats={chats} archive={archive} onShowChat={onShowChat} />
         )}
       </div>
@@ -211,7 +211,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
  * output, the answer box when it waits for one (see JobInput) and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [] }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -270,7 +270,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                           onStart={() => act('start-now', `/api/chat-jobs/${encodeURIComponent(run.id)}/start-now`)}
                           onRemove={() => act('unqueue', `/api/chat-jobs/${encodeURIComponent(run.id)}/unqueue`)} />
           )}
-          {queued && <MoveSlot job={run} jobs={jobs} slots={slots} disabled={!!busy} onError={setError} />}
+          {queued && <MoveSlot job={run} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
           {run.status === 'running' && !stopping && (
             <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
                     title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
@@ -317,6 +317,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           jobs={jobs}
           slots={slots}
           slot={backTo}
+          tabs={tabs}
           resources={resources}
           onRun={async (body) => {
             const ok = await rerun(body);
@@ -407,7 +408,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null }) {
+function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
   const [text, setText] = useState(command);
   // The slot "Add to queue" puts it in (with several, see Slots.jsx): `slot` (where it ran before), else the default.
   const [into, setInto] = useState(() => startSlot(jobs, slots, slot));
@@ -462,7 +463,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
         </select>
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
-      {queueable && <SlotPicker jobs={jobs} slots={slots} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
+      {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
@@ -479,7 +480,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
 }
 
 /** "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own. */
-function NewJob({ branches, defaultBranch, branch, onStarted, onCancel, jobs = [], slots = 1, resources = null }) {
+function NewJob({ branches, defaultBranch, branch, onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [] }) {
   const [error, setError] = useState(null);
   return (
     <section className="console-tab console-new" aria-label="New job">
@@ -495,6 +496,7 @@ function NewJob({ branches, defaultBranch, branch, onStarted, onCancel, jobs = [
         queueable
         jobs={jobs}
         slots={slots}
+        tabs={tabs}
         resources={resources}
         onRun={async (body) => {
           setError(null);
