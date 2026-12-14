@@ -14,8 +14,10 @@ symbols:
     fingerprint: 8ada16f9
   githubStandIn:
     description: Gives the demo a stand-in GitHub (a local folder with the main line and the sample PR's code) and writes the answers the gh stand-in gives, so the PRs list and the PR review window have something to show.
+    fingerprint: 745319fa
   seedPrReview:
     description: Writes Claude's made-up finished review of the sample PR where the app keeps its own, so the review tab and the fix box can be screenshotted.
+    fingerprint: e9a3f342
   report:
     description: The report of each screenshot, whether it was reached, scrolls sideways, has things sticking out of the screen or buttons too small for a finger.
     fingerprint: d537163e
