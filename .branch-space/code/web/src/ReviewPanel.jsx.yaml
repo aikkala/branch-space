@@ -1,10 +1,18 @@
 description: >
-  The review window for one PR: the review view step by step (from what was asked down to the changed lines), Claude's review and what people said, plus writing a comment, approving or accepting it. It can also try the PR in the app.
+  The review window for one PR: the review view step by step (from what was asked down to the changed lines), Claude's review and what people said, plus writing a comment, approving or accepting it. It can also try the PR in the app, and have Claude fix the findings ticked in its review.
 symbols:
   ReviewPanel:
     description: >
-      The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it. While Code Space shows the PR from it, it stays hidden but as it was. In the customised copy of Branch Space it never advises making a new PR.
-    fingerprint: 1ccc5618
+      The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it; Claude's review tab can likewise have Claude fix the review's ticked findings. While Code Space shows the PR from it, it stays hidden but as it was. In the customised copy of Branch Space it never advises making a new PR.
+    fingerprint: fdad1143
+  ClaudeReview:
+    description: >
+      Claude's review of the PR in the "Claude's review" tab, or a button to ask for one. Once a review has finished, each finding has a tick (all ticked to start with, again for each new review) choosing which ones "Fix these with Claude" sends.
+    fingerprint: c9efcbc1
+  ReviewFixBox:
+    description: >
+      The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead.
+    fingerprint: c08fb059
   ClashBox:
     description: >
       The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there.

@@ -1,2 +1,2 @@
 description: >
-  Checks reviewing a pull request with Claude (who is told what the PR changes, from the review view), and posting comments, reviews and acceptances through GitHub.
+  Checks reviewing a pull request with Claude (who is told what the PR changes, from the review view), and posting comments, reviews and acceptances through GitHub. Also what Claude is told when fixing the findings the person ticked.

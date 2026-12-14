@@ -26,7 +26,7 @@ import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
 import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
-import { Reviews, fetchPr, mergeInto } from './review.js';
+import { Reviews, fetchPr, mergeInto, pickFindings, reviewFixPrompt } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText } from './prText.js';
 import { GithubSquashes, followedHere } from './githubSquashes.js';
@@ -2347,6 +2347,72 @@ export async function openProject(repoArg, opts = {}) {
     let job;
     try {
       job = await catchUpPrBranch(branch);
+    } catch (err) {
+      // Couldn't start: don't leave a half-made branch behind.
+      if (made) {
+        prs.forget(branch);
+        await repo.run(['branch', '-D', branch], { allowFail: true });
+      }
+      throw err;
+    }
+    broadcast({ type: 'graph' });
+    res.json({ branch, job, made, fromFork: !!prs.get(branch)?.fromFork });
+  }));
+
+  // Claude fixes the findings the person ticked in Claude's review of PR `number` (`findings`: their positions in the
+  // review's list), on the PR's branch here, or, when that isn't here yet (the PR was made elsewhere, such as in a
+  // cloud session, or in someone else's copy), on a branch made here from the PR's work on GitHub, like fix-clash.
+  // A branch here that is only behind the PR on GitHub takes its newest version first, so Claude works on what the PR
+  // has now. Claude gets the ticked findings with the PR's title and description, fixes them and commits; nothing is
+  // sent by itself: afterwards "Send the newest changes" updates the PR. Answers { branch, job, made, fromFork }.
+  router.post('/prs/:number/fix-review', wrap(async (req, res) => {
+    const number = Number(req.params.number);
+    if (!Number.isInteger(number) || number <= 0) throw new Error('That is not a PR number');
+    refuseWhileUpdating();
+    const entry = reviews.get(number);
+    if (entry?.status === 'thinking') throw new Error(`Claude is still reviewing PR #${number}. Wait for the review to finish first.`);
+    if (!entry?.review) throw new Error(`Claude hasn't reviewed PR #${number} yet, so there is nothing to fix`);
+    const findings = pickFindings(entry.review, req.body?.findings);
+    if (!findings.length) throw new Error('Tick at least one finding for Claude to fix');
+    const { pr } = await githubOverview.prForReview(number);
+    if (pr.state !== 'open') throw new Error(`PR #${number} is no longer open, so there is nothing to fix`);
+    let branch = await prBranchHere(number);
+    let made = false;
+    if (branch) {
+      if (jobs.isRunning(branch)) throw new Error(`Claude is already working on '${branch}'. Wait for it to finish first.`);
+      // Newer work on the PR (sent from another copy, or a cloud session): take it when the branch here is only behind.
+      const refs = await fetchPr(repo, number, { base: pr.base, branch: pr.branch }).catch(() => null);
+      const prSha = refs && (await repo.resolve(refs.head).catch(() => null));
+      const localSha = await repo.resolve(`refs/heads/${branch}`);
+      const open = (await repo.worktrees()).some((w) => w.branch === branch);
+      if (prSha && prSha !== localSha && !open && (await repo.isAncestor(localSha, prSha))) {
+        await repo.run(['update-ref', `refs/heads/${branch}`, prSha, localSha]);
+        // The PR on GitHub has exactly this now: nothing is waiting to be sent.
+        const record = prs.get(branch);
+        if (record && record.headSha !== prSha) {
+          const next = { ...record, headSha: prSha };
+          delete next.sendError;
+          prs.set(branch, next);
+        }
+        log.log(`branch-space: brought ${branch} up to date with PR #${number} before fixing its review's findings`);
+      }
+    } else {
+      if (!pr.base) throw new Error(`GitHub didn't say which branch PR #${number} goes into`);
+      const before = new Set((await repo.branches()).map((b) => b.name));
+      branch = await branchForPr(pr);
+      made = !before.has(branch);
+    }
+    const outdated = !!(entry.headSha && pr.headSha && entry.headSha !== pr.headSha);
+    let job;
+    try {
+      const mainBranch = await repo.defaultBranch(await repo.branches());
+      job = await jobs.workOn({
+        branch,
+        mainBranch,
+        purpose: 'review-fix',
+        prompt: reviewFixPrompt({ pr, findings, branch, outdated }),
+        ...(await mapFor(branch)),
+      });
     } catch (err) {
       // Couldn't start: don't leave a half-made branch behind.
       if (made) {

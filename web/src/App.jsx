@@ -1114,6 +1114,21 @@ export default function App() {
     return res.branch;
   };
 
+  // Claude fixes the findings ticked in its review of PR `number` (`findings`: their positions in the review's list),
+  // on the PR's branch here, or on one made here from the PR's work on GitHub (see /prs/:number/fix-review). Nothing is
+  // sent to GitHub until "Send the newest changes". Resolves to the branch it works on.
+  const fixReviewFindings = async ({ number, findings }) => {
+    const res = await api(`/api/prs/${number}/fix-review`, { findings });
+    toast(
+      res.fromFork
+        ? `Claude is fixing the findings on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fixes can't be sent to it from here"}.`
+        : `Claude is fixing the findings on ${res.branch}${res.made ? `, made from PR #${number}` : ''}`,
+      'ok',
+    );
+    refresh();
+    return res.branch;
+  };
+
   const checkPrs = async () => {
     try {
       const { changed } = await api('/api/prs/check', {});
@@ -1473,6 +1488,7 @@ export default function App() {
     vsBase: state.prVsBase?.[reviewBranch] ?? null,
     head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
     running: state.jobs[reviewBranch]?.status === 'running',
+    job: state.jobs[reviewBranch] ?? null,
   };
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
@@ -2245,6 +2261,7 @@ export default function App() {
           here={reviewHere}
           lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
           onFixClash={fixPrClash}
+          onFixReview={fixReviewFindings}
           onSend={updatePr}
           canMakePr={offersPr(state)}
         />

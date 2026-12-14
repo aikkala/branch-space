@@ -24,6 +24,7 @@ symbols:
       - Check GitHub on request in one go (download the latest branches, which for a downloaded project is its full "get latest", and ask about the PRs), saying separately which part failed
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
       - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
+      - Have Claude fix the findings ticked in its review of a PR, on the PR's branch here (first taking the PR's newest work when the branch here is only behind it) or on one made here from the PR, with nothing sent to GitHub until "Send the newest changes"
       - Lay out a branch's or PR's review view, step by step; a branch already merged into the main line (with no task of its own, like an autopilot branch) is compared with the main line just before it went in, and its review button is greyed out with a reason when no merge shows what it brought
       - Send a task added here by mistake to another open project, and take in tasks sent here (they start from the main line, with copies of their files)
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
@@ -32,4 +33,4 @@ symbols:
       - "Keep the shared Console (consoleTabs.js): move a job there from its chat, start the person's own jobs on the branch they pick, re-run a tab's job on the latest version of a branch (with its command changed, if asked), close and reopen tabs, send their live updates and serve the pictures and pages jobs made; a chat where a job still runs is removed only once the person agreed to stop it"
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: 5b5b56d9
+    fingerprint: 23936a90

@@ -1972,6 +1972,16 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-quote { margin-left: auto; font-size: 12px; }
 .rv-questions .rv-quote { margin-left: 6px; }
 .rv-files { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; }
+/* "Fix these with Claude" under the review's findings (ReviewFixBox), with a tick on each finding */
+.modal input.rv-tick, .rv-tick { width: 15px; height: 15px; margin: 0; padding: 0; flex: none; align-self: center; accent-color: var(--c-primary); cursor: pointer; }
+.rv-concerns li.left-out { opacity: 0.55; }
+.rv-fix { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-primary-border); background: var(--c-rl-card); }
+.rv-fix p { margin: 4px 0; line-height: 1.5; }
+.rv-fix .row { align-items: center; gap: 12px; flex-wrap: wrap; }
+.rv-fix.working { border-left-color: var(--c-warning); background: var(--c-warning-bg); }
+.rv-fix.fixed { border-left-color: var(--c-rv-ok); background: var(--c-rv-ok-bg); }
+.rv-fix-activity { font-style: italic; }
+.rv-fix-warn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
 .rv-files code { font-size: 11.5px; color: var(--muted); }
 .rv-claude-actions { margin-top: 14px; }
 .rv-conversation { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
