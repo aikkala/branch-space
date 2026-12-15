@@ -100,7 +100,7 @@ function useTopBarBottom() {
  * stands and a line to type to it while it runs (see JobCard.jsx); `chatJobs` are every job. A job's card can be moved
  * to the shared Console (one for the whole project, in a window of its own: see ConsoleWindow.jsx), where the person
  * also runs jobs of their own and runs jobs again: `onShowConsole(tab)` brings that window up on the job's tab (after
- * "Move to Console", or when the line it leaves in the chat is clicked), and `onPage(page)` shows a web page a job made
+ * "Keep as a job", or when the line it leaves in the chat is clicked), and `onPage(page)` shows a web page a job made
  * there. Claude is told the chat's jobs and the Console's, with the end of their output, with each message (the server
  * does that, whether or not the Console window is open). "Earlier chats" marks the chats where a program still runs, and removing one asks first. One Claude set up to run by itself once some
  * work has finished is a card the person approves once; Branch Space then runs it at the time, without Claude.
