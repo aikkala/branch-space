@@ -1,0 +1,52 @@
+done:
+  - "--look has the real claude -p (read-only, on the screenshot folder only) look at every screenshot and note what looks wrong; its notes appear in report.md and index.html beside each picture; it is optional and the test copy keeps its stand-in"
+  - "New in-page checks: button labels on two lines, button rows broken in two (with a way to mark rows meant to stack), overlaps (incl. sticky/fixed bars), clipped or shortened text, things below the bottom edge, and step checks that report a screen as not reached when what it should show is missing"
+  - Desktop sizes 1280x800 and 1920x1080 (with a mouse) are taken by default, --phone-only for a quick run, all checks run there (not the small-tap check), and desktop-only screens such as the Console beside the chat are in the tour
+  - Each run is compared with the last run (or --compare <folder>); changed pictures are listed with how much changed and shown old and new side by side
+  - Screens where people type are also taken at phone sizes 300px shorter with the input focused, checking the input and its button are still visible
+  - report.md stays readable (short capped lists per screenshot, a summary and the findings seen on many screenshots); README and help text updated; Code Space descriptions updated
+  - The tour was run on the current app and the new checks tuned so they don't flood the report with false alarms
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The tour's options, its list of screenshots (phone and desktop sizes, keyboard-open shots, desktop-only screens), the remembered last run, the picture comparison, Claude's look and the report are covered by tests, including real-browser test pages with layout problems made on purpose and a tidy page that must stay quiet.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/tourChecks.test.js, server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: Tour tests, test: [server/tourChecks.test.js, server/phoneSweep.test.js], result: "all pass (10 + phone sweep tests)" }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1766 tests, all pass" }
+  - claim: The in-page checks find wrapped button labels, broken button rows, overlaps, clipped and shortened text, things below the bottom edge, missing screens and keyboard problems, and run at every size (the small-tap check only on touch screens).
+    done: [2, 3, 5]
+    files: [scripts/tour-measure.mjs, .branch-space/code/scripts/tour-measure.mjs.yaml]
+    evidence:
+      - { kind: test, what: Test page with each kind of problem, test: server/tourChecks.test.js }
+      - { kind: picture, what: "A real catch at desktop size: the Build this task? buttons' labels wrap onto two lines", file: desktop-task-buttons-wrap.png }
+      - { kind: picture, what: "Keyboard-open shot: the new task's Add button is pushed out of sight", file: keyboard-open-new-task.png }
+  - claim: The tour takes phone and desktop sizes by default (342 screenshots of 86 screens), with --phone-only for a quick run, keyboard-open shots for the typing screens, and desktop-only screens (Console and branch panel beside the chat).
+    done: [3, 5]
+    files: [scripts/phone-tour.mjs, package.json]
+    evidence:
+      - { kind: file, what: Report of a full run on the current app, file: full-run-report.md, result: "every screen reached at every size; no 'didn't reach it'" }
+  - claim: Each run is compared with the last one or a named folder, with how much changed and old and new side by side, and live memory/CPU numbers are steadied so unchanged screens compare as the same.
+    done: [4]
+    files: [scripts/tour-images.mjs, scripts/phone-tour.mjs, .branch-space/code/scripts/tour-images.mjs.yaml]
+    evidence:
+      - { kind: test, what: Comparison tests, test: server/tourChecks.test.js }
+      - { kind: picture, what: Changes marked in red (from before the live numbers were steadied), file: comparison-marked-changes.png }
+      - { kind: text, what: Two runs of the same app, text: "After steadying the live numbers, re-taking the chat and Console screens compared with the run before reported 0 pictures changed (only the App log's own changing content still differs between runs)." }
+  - claim: --look runs the real claude read-only on the screenshot folder after the test copy has stopped, and its notes appear in report.md and index.html beside each picture.
+    done: [1]
+    files: [scripts/tour-look.mjs, .branch-space/code/scripts/tour-look.mjs.yaml]
+    evidence:
+      - { kind: picture, what: index.html with Claude's notes beside each screenshot, file: look-gallery.png }
+      - { kind: file, what: report.md of a --look run on two screens, file: look-report.md }
+  - claim: "After running the tour on the current app the checks were tuned: links inside a sentence and rows meant to wrap (phone window buttons, reviewer chips, the bring-along picker) are no longer reported as broken rows, cutting that finding from 75 screenshots to 40 real ones."
+    done: [2, 7]
+    files: [scripts/tour-measure.mjs, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Tidy page with links in a sentence stays quiet (fails without the fix), test: server/tourChecks.test.js }
+      - { kind: file, what: Report after tuning, file: full-run-report.md }
+  - claim: README, the tour's help text and the Code Space descriptions describe the new options and checks.
+    done: [6]
+    files: [README.md, .branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_make-phone-tour-catch-more.yaml]
+    evidence:
+      - { kind: command, what: Code Space descriptions up to date for the tour, command: "node bin/branch-space.js map status" }

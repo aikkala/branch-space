@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  parseTourArgs, tourJobs, shotFile, SCREENS, STACK_OK, report, gallery, findings, lastRun, rememberRun, KEYBOARD_HEIGHT,
+  parseTourArgs, tourJobs, shotFile, SCREENS, STACK_OK, report, gallery, findings, lastRun, rememberRun, KEYBOARD_HEIGHT, steadyLive,
 } from '../scripts/phone-tour.mjs';
 import { measureScript, PROBLEM_KINDS } from '../scripts/tour-measure.mjs';
 import { decodePng, encodePng, comparePictures, compareRuns, describeChange } from '../scripts/tour-images.mjs';
@@ -233,4 +233,18 @@ test('the checks stay quiet on a tidy page, also under a dialog and with a menu 
   assert.equal(found.sideways, false);
   // Under the dialog the text box is covered: with the keyboard open that is reported, as it can't be typed in.
   assert.ok(found.keyboard.some((k) => /covered/.test(k)));
+});
+
+test("the computer's live memory and CPU use are written the same way every time, so they don't count as changes", { skip: !browser && 'no Chrome or Chromium here' }, async () => {
+  const dir = tmp('steady');
+  try {
+    fs.writeFileSync(path.join(dir, 'page.html'), '<!doctype html><p>Memory 12.7 of 15.2 GB used · CPU 64% · GPU 3.1 of 8 GB</p><p>RTX: 3.1 of 8 GB used, 40% busy</p><p>Job 12 · 4.5 s</p>');
+    let text = null;
+    await screenshot({ url: pathToFileURL(path.join(dir, 'page.html')).href, out: path.join(dir, 'shot.png'), width: 400, height: 300, wait: 50, timeout: 30000, steps: [], measure: `(() => { ${steadyLive}; return document.body.innerText; })()` }, { log: () => {}, onMeasure: (v) => (text = v) });
+    assert.match(text, /Memory 5\.0 of 15\.2 GB used · CPU 25% · GPU 0\.4 of 8 GB/);
+    assert.match(text, /RTX: 0\.4 of 8 GB used, 25% busy/);
+    assert.match(text, /Job 12 · 4\.5 s/, 'other numbers are left alone');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

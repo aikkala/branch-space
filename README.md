@@ -936,7 +936,8 @@ Just before each picture the page is checked for:
   bar that can't be scrolled away (dialogs, menus and pop-ups are meant to sit on top and don't count);
 - text cut off by its box, and text shortened with "…" (listed apart, as that is often on purpose);
 - button labels on two or more lines, and rows of buttons broken onto two rows (a row meant to stack can be marked
-  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour);
+  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour; links inside a sentence flow
+  with its words and are not counted);
 - buttons too small for a finger (phone sizes only);
 - whether the screen shows what it should: each screen in the tour's list says what must be on it, and is reported
   as not reached when that is missing;
@@ -944,7 +945,8 @@ Just before each picture the page is checked for:
 
 Each run is compared with the tour's last full run (remembered in its own folder in the system's temporary folder,
 never in a project) or with the folder given by `--compare`: changed pictures are listed with roughly how much and
-where they changed, and shown before and after, with the changes marked in red. `--look` afterwards has Claude (the
+where they changed, and shown before and after, with the changes marked in red. The computer's live memory and CPU
+use, which the Console and job cards show, are written the same way in every picture so they don't count as changes. `--look` afterwards has Claude (the
 real `claude -p`, read-only, on the screenshot folder only) look at every picture and note what looks wrong
 (overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
 usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.

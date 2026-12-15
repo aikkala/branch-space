@@ -181,6 +181,9 @@ const more = js(`(() => { const b = [...document.querySelectorAll('button')].fin
 // Write the test copy's temporary folder (a new random name each run) the same way every time, keeping its length, so
 // the comparison with an earlier run doesn't count it as a change. Runs in the page just before the checks.
 export const steadyNames = (from, to) => `(() => { const from = ${JSON.stringify(from)}, to = ${JSON.stringify(to)}; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(from)) n.nodeValue = n.nodeValue.split(from).join(to); document.querySelectorAll('input, textarea').forEach((el) => { if (el.value.includes(from)) el.value = el.value.split(from).join(to); }); })()`;
+// Write the computer's live memory, CPU and GPU use (which change from moment to moment, and with them where a line
+// wraps) the same way every time, so the comparison with an earlier run doesn't count them as changes.
+export const steadyLive = `(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const v = n.nodeValue.replace(/Memory [\\d.]+ of/g, 'Memory 5.0 of').replace(/CPU \\d+%/g, 'CPU 25%').replace(/GPU [\\d.]+ of/g, 'GPU 0.4 of').replace(/: [\\d.]+ of ([\\d.]+ GB used), \\d+% busy/g, ': 0.4 of $1, 25% busy'); if (v !== n.nodeValue) n.nodeValue = v; } })()`;
 // Give the text box the focus, as tapping it does (for the shots with the on-screen keyboard open).
 export const focusInput = (selector) => js(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector.replace(/^css:/, ''))})].find((e) => e.getClientRects().length); if (!el) throw new Error('No text box to type in'); el.focus(); el.scrollIntoView({ block: 'nearest' }); })()`);
 // Scroll every scrolling part of the page to its end (to see the bottom of a long sheet).
@@ -767,12 +770,15 @@ async function main() {
         const height = size.keyboard ? size.height - KEYBOARD_HEIGHT : size.height;
         let found = null;
         let error = null;
-        const steps = [...screen.steps, ...(size.keyboard ? [focusInput(screen.typing.input)] : [])];
+        // The live numbers are steadied before each step too, so a step that scrolls (to a card, to the middle) lands
+        // on the same place as with the steadied text in the picture.
+        const steps = [...screen.steps, ...(size.keyboard ? [focusInput(screen.typing.input)] : [])]
+          .map((s) => (s.eval ? { eval: `${steadyLive}; ${s.eval}` } : s));
         try {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
-            measure: `(() => { ${steady}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
+            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];

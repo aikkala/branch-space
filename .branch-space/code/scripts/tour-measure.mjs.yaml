@@ -5,7 +5,7 @@ notes: >
 symbols:
   measurePage:
     description: Runs in the page and returns what it found, each kind of problem as a short capped list, plus what the screen should show but doesn't.
-    fingerprint: 7a493a87
+    fingerprint: 8061ebfc
   measureScript:
     description: The JavaScript text the tour hands screenshot.mjs to run in the page, with the options for that screenshot.
     fingerprint: bb075d21
