@@ -1,19 +1,34 @@
 #!/usr/bin/env node
-// The phone tour: start a sealed-off test copy of Branch Space with a demo project, take phone-sized screenshots of
-// every screen and panel it can reach, and shut everything down again.
+// The phone tour: start a sealed-off test copy of Branch Space with a demo project, take screenshots of every screen
+// and panel it can reach at phone and desktop sizes, check each for layout problems, and shut everything down again.
 //
-//   node scripts/phone-tour.mjs [--out <folder>] [--sizes 390x844,360x740] [--only <name,…>] [--desktop]
-//                               [--mouse] [--serve] [--list] [--app <folder>]
+//   node scripts/phone-tour.mjs [--out <folder>] [--sizes 390x844,360x740] [--desktop-sizes 1280x800,1920x1080]
+//                               [--phone-only] [--only <name,…>] [--mouse] [--compare <folder> | --no-compare]
+//                               [--look [--look-model <model>]] [--serve] [--list] [--app <folder>]
 //
-// --out      where the screenshots and report.md go (default: phone-tour-<date> in the system's temporary folder)
-// --sizes    the phone sizes, width x height (default 390x844 and 360x740)
-// --only     just the screens whose names start with one of these (see --list)
-// --desktop  also take every screen at 1400x1000 with a mouse, to check the desktop layout didn't change
-// --mouse    take the --sizes with a mouse instead of a phone's touch screen
-// --serve    start the test copy, fill it with the sample data and wait (Ctrl-C ends it), to look around by hand
-// --list     print the screens' names and stop
-// --app      run the server and page of another copy of Branch Space (for example an export of main, with its page
-//            built), to compare before and after a change; by default this copy
+// --out           where the screenshots, report.md and index.html go (default: phone-tour-<date> in the system's
+//                 temporary folder)
+// --sizes         the phone sizes, width x height, taken as a phone's touch screen (default 390x844 and 360x740)
+// --desktop-sizes the desktop sizes, taken with a mouse (default 1280x800 and 1920x1080)
+// --phone-only    only the phone sizes (a quicker run)
+// --only          just the screens whose names start with one of these (see --list)
+// --mouse         take the phone sizes with a mouse instead of a touch screen
+// --compare       compare each screenshot with the same one in an earlier run's folder, and show what changed. By
+//                 default the tour compares with its own last run (remembered in its folder in the system's temporary
+//                 folder, never in a project); --no-compare skips that
+// --look          afterwards, have Claude (the real `claude -p`, read-only) look at every screenshot and say what
+//                 looks wrong; this uses your Claude usage, so it is off unless asked for. --look-model picks the model
+// --serve         start the test copy, fill it with the sample data and wait (Ctrl-C ends it), to look around by hand
+// --list          print the screens' names and stop
+// --app           run the server and page of another copy of Branch Space (for example an export of main, with its page
+//                 built), to compare before and after a change; by default this copy
+//
+// Each screenshot is checked in the page just before it is taken (see tour-measure.mjs): sideways scrolling, things
+// sticking out of the screen at the sides or the bottom, things on top of each other, text cut off, button labels on
+// two lines, rows of buttons broken in two, buttons too small for a finger (phone sizes only), and whether the screen
+// shows what it should (else it is reported as not reached). Screens where people type are also taken at the phone
+// sizes with the screen 300px shorter, as with the on-screen keyboard open, and the input and its button must still
+// show. A row of buttons that is meant to stack can be marked with a data-tour-stack attribute (or added to STACK_OK).
 //
 // The page is served from dist/: run `npx vite build` first (the tour builds it when dist/ is missing).
 //
@@ -25,7 +40,8 @@
 // temporary folder and the demo project. Only after that check does it open a second small project ("notes", another
 // demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project. Screenshots
 // are taken with scripts/screenshot.mjs (a headless browser of its own). At the end the server and everything it
-// started are stopped and the temporary folders removed.
+// started are stopped and the temporary folders removed. Only --look uses the real `claude`, after the test copy has
+// stopped, on the screenshot folder alone.
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -35,13 +51,33 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenshot } from './screenshot.mjs';
+import { measureScript, PROBLEM_KINDS } from './tour-measure.mjs';
+import { compareRuns, describeChange } from './tour-images.mjs';
+import { lookAtScreenshots } from './tour-look.mjs';
 
 const ownAppDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REAL_HOME = os.homedir();
 
-/** The command line as { out, sizes: [{ width, height }], only, desktop, serve, list }; throws on mistakes. */
+export const PHONE_SIZES = [{ width: 390, height: 844 }, { width: 360, height: 740 }];
+export const DESKTOP_SIZES = [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }];
+// How much shorter the screen is with the on-screen keyboard open.
+export const KEYBOARD_HEIGHT = 300;
+
+const parseSizes = (text) => text.split(',').map((s) => {
+  const m = /^(\d+)x(\d+)$/.exec(s.trim());
+  if (!m) throw new Error(`A size looks like 390x844, got "${s}"`);
+  return { width: Number(m[1]), height: Number(m[2]) };
+});
+
+/**
+ * The command line as { out, sizes, desktopSizes, phoneOnly, only, mouse, compare, noCompare, look, lookModel, serve,
+ * list, app }; throws on mistakes.
+ */
 export function parseTourArgs(argv) {
-  const opts = { out: null, sizes: [{ width: 390, height: 844 }, { width: 360, height: 740 }], only: [], desktop: false, mouse: false, serve: false, list: false, app: ownAppDir };
+  const opts = {
+    out: null, sizes: PHONE_SIZES, desktopSizes: DESKTOP_SIZES, phoneOnly: false, only: [], mouse: false,
+    compare: null, noCompare: false, look: false, lookModel: null, serve: false, list: false, app: ownAppDir,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -50,21 +86,64 @@ export function parseTourArgs(argv) {
       return v;
     };
     if (a === '--out') opts.out = value();
-    else if (a === '--sizes') {
-      opts.sizes = value().split(',').map((s) => {
-        const m = /^(\d+)x(\d+)$/.exec(s.trim());
-        if (!m) throw new Error(`A size looks like 390x844, got "${s}"`);
-        return { width: Number(m[1]), height: Number(m[2]) };
-      });
-    } else if (a === '--only') opts.only = value().split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a === '--desktop') opts.desktop = true;
+    else if (a === '--sizes') opts.sizes = parseSizes(value());
+    else if (a === '--desktop-sizes') opts.desktopSizes = parseSizes(value());
+    else if (a === '--phone-only') opts.phoneOnly = true;
+    else if (a === '--desktop') { /* desktop sizes are taken by default now; kept so older command lines still work */ }
+    else if (a === '--only') opts.only = value().split(',').map((s) => s.trim()).filter(Boolean);
     else if (a === '--mouse') opts.mouse = true;
+    else if (a === '--compare') opts.compare = path.resolve(value());
+    else if (a === '--no-compare') opts.noCompare = true;
+    else if (a === '--look') opts.look = true;
+    else if (a === '--look-model') { opts.look = true; opts.lookModel = value(); }
     else if (a === '--serve') opts.serve = true;
     else if (a === '--list') opts.list = true;
     else if (a === '--app') opts.app = path.resolve(value());
     else throw new Error(`Unknown option ${a}`);
   }
+  if (opts.compare && opts.noCompare) throw new Error('--compare and --no-compare go against each other');
   return opts;
+}
+
+/**
+ * Every screenshot to take: each screen at each size ({ screen, size: { width, height, touch, phone, keyboard } }),
+ * leaving out screens that only exist on the other kind of screen, plus the screens where people type once more at
+ * each phone size with the on-screen keyboard open.
+ */
+export function tourJobs(screens, opts) {
+  const sizes = [
+    ...opts.sizes.map((s) => ({ ...s, touch: !opts.mouse, phone: true })),
+    ...(opts.phoneOnly ? [] : opts.desktopSizes.map((s) => ({ ...s, touch: false, phone: false }))),
+  ];
+  const fits = (screen, size) => !screen.only || (screen.only === 'phone') === size.phone;
+  const jobs = sizes.flatMap((size) => screens.filter((s) => fits(s, size)).map((screen) => ({ screen, size })));
+  const keyboard = sizes.filter((s) => s.phone).flatMap((size) => screens.filter((s) => s.typing && fits(s, size))
+    .map((screen) => ({ screen, size: { ...size, keyboard: true } })));
+  return [...jobs, ...keyboard];
+}
+
+/** The picture's file name for a job: <screen>-<width>x<height>.png, with "-keyboard" for the keyboard-open shots. */
+export function shotFile(screen, size) {
+  return `${screen.name}${size.keyboard ? '-keyboard' : ''}-${size.width}x${size.height}.png`;
+}
+
+// The tour's own folder in the system's temporary folder: it remembers the last run's pictures there (never in a project).
+export const TOUR_STATE = path.join(os.tmpdir(), 'branch-space-phone-tour');
+
+/** The folder of the last run (to compare with), or null when there was none or it is gone. */
+export function lastRun(stateDir = TOUR_STATE) {
+  try {
+    const { out } = JSON.parse(fs.readFileSync(path.join(stateDir, 'last-run.json'), 'utf8'));
+    return out && fs.existsSync(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember `out` as the last run's folder. */
+export function rememberRun(out, stateDir = TOUR_STATE) {
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(path.join(stateDir, 'last-run.json'), JSON.stringify({ out, at: new Date().toISOString() }));
 }
 
 /** Branch Space's id for the project in `repoPath` (the same as projectId in server/project.js). */
@@ -97,8 +176,13 @@ const js = (code) => ({ eval: code });
 const press = (selector) => js(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length); if (!el) throw new Error('Nothing matches ${selector.replace(/'/g, '')}'); if (el.click) { el.scrollIntoView({ block: 'center' }); el.click(); } else el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 // Press the first visible button whose text contains `text` (for labels with icons or counts around them).
 const tap = (text) => js(`(() => { const want = ${JSON.stringify(text.toLowerCase())}; const all = [...document.querySelectorAll('button, a, summary, [role=button], [role=tab], [role=menuitem], label')].filter((e) => e.getClientRects().length); const text = (e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/^[^a-z0-9]+/i, '').toLowerCase(); const el = all.find((e) => text(e).startsWith(want)) || all.find((e) => text(e).includes(want)); if (!el) throw new Error('Nothing to press with ' + want); el.scrollIntoView({ block: 'center' }); el.click(); })()`);
-// Open the "More" menu of the phone top bar.
-const more = click('More');
+// Open the "More ▾" menu of the top bar, when there is one (on a wide screen everything may fit in the bar itself).
+const more = js(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.getClientRects().length && /^more\\b/i.test((e.innerText || '').trim())); if (b) b.click(); })()`);
+// Write the test copy's temporary folder (a new random name each run) the same way every time, keeping its length, so
+// the comparison with an earlier run doesn't count it as a change. Runs in the page just before the checks.
+export const steadyNames = (from, to) => `(() => { const from = ${JSON.stringify(from)}, to = ${JSON.stringify(to)}; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(from)) n.nodeValue = n.nodeValue.split(from).join(to); document.querySelectorAll('input, textarea').forEach((el) => { if (el.value.includes(from)) el.value = el.value.split(from).join(to); }); })()`;
+// Give the text box the focus, as tapping it does (for the shots with the on-screen keyboard open).
+export const focusInput = (selector) => js(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector.replace(/^css:/, ''))})].find((e) => e.getClientRects().length); if (!el) throw new Error('No text box to type in'); el.focus(); el.scrollIntoView({ block: 'nearest' }); })()`);
 // Scroll every scrolling part of the page to its end (to see the bottom of a long sheet).
 const scrollEnd = js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight; })`);
 // Scroll every scrolling part of the page to its start.
@@ -148,132 +232,145 @@ function prReview() {
   return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
 }
 
-/** Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes', steps, wait }. */
+// Where people type: the text box and its send or save button, for the shots with the on-screen keyboard open.
+const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' };
+const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
+
+/**
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes', steps, wait, shows, typing, only }.
+ * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
+ * reached. `typing`: { input, button } where people type there, so it is also taken with the on-screen keyboard open.
+ * `only`: 'phone' or 'desktop' for screens that only exist on one of them.
+ */
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', steps: [] },
-  { name: 'launcher-end', page: 'launcher', steps: [scrollEnd] },
-  { name: 'main', page: 'project', steps: [] },
-  { name: 'more', page: 'project', steps: [more] },
-  { name: 'project-menu', page: 'project', steps: [click('demo')] },
-  { name: 'project-open-another', page: 'project', steps: [click('demo'), tap('Open another project')] },
-  { name: 'project-uses', page: 'project', steps: [click('demo'), tap('Projects this one uses')] },
-  { name: 'project-code-runs', page: 'project', steps: [click('demo'), tap('How the code runs')] },
+  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on'] },
+  { name: 'launcher-end', page: 'launcher', steps: [scrollEnd], shows: ['Make a new, empty project'] },
+  { name: 'main', page: 'project', steps: [], shows: ['css:svg.graph'] },
+  // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
+  { name: 'more', page: 'project', steps: [more], shows: ['Check GitHub now'], only: 'phone' },
+  { name: 'project-menu', page: 'project', steps: [click('demo')], shows: ['Open another project'] },
+  { name: 'project-open-another', page: 'project', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
+  { name: 'project-uses', page: 'project', steps: [click('demo'), tap('Projects this one uses')], shows: ['Projects demo uses'] },
+  { name: 'project-code-runs', page: 'project', steps: [click('demo'), tap('How the code runs')], shows: ['Say which Python environment'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
-  { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')] },
-  { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')] },
-  { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd] },
-  { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')] },
-  { name: 'branch-failed-end', page: 'project', steps: [branch('feature/excited'), scrollEnd] },
-  { name: 'branch-plain', page: 'project', steps: [branch('feature/formal')] },
-  { name: 'branch-main', page: 'project', steps: [branch('main')] },
-  { name: 'review', page: 'project', steps: [branch('feature/farewell'), tap('Review')], wait: 2500 },
-  { name: 'review-end', page: 'project', steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500 },
+  { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
+  { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add more work to this branch'] },
+  { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')], shows: ['feature/excited', 'Add more work to this branch'] },
+  { name: 'branch-failed-end', page: 'project', steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-plain', page: 'project', steps: [branch('feature/formal')], shows: ['feature/formal', 'Add more work to this branch'] },
+  { name: 'branch-main', page: 'project', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
+  { name: 'review', page: 'project', steps: [branch('feature/farewell'), tap('Review')], wait: 2500, shows: ['What was asked'] },
+  { name: 'review-end', page: 'project', steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500, shows: ['css:.backdrop'] },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', steps: [more, tap('2 PRs')] },
+  { name: 'github-prs', page: 'project', steps: [more, tap('2 PRs')], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
-  { name: 'pr-line-picture', page: 'project', steps: [], wait: 1500 },
-  { name: 'pr-line-badge', page: 'project', steps: [branch('feature/farewell')], wait: 1500 },
-  { name: 'pr-review', page: 'project', steps: prReview(), wait: 3000 },
+  { name: 'pr-line-picture', page: 'project', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
+  { name: 'pr-line-badge', page: 'project', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
+  { name: 'pr-review', page: 'project', steps: prReview(), wait: 3000, shows: ['What people said'] },
   // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
-  { name: 'pr-review-claude', page: 'project', steps: [...prReview(), tap("Claude's review")], wait: 3000 },
-  { name: 'pr-review-claude-end', page: 'project', steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000 },
-  { name: 'pr-review-said', page: 'project', steps: [...prReview(), tap('What people said')], wait: 3000 },
-  { name: 'chat', page: 'project', steps: [tap('Chat')] },
-  { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop] },
-  { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)] },
-  { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')] },
-  { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd] },
-  { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')] },
+  { name: 'pr-review-claude', page: 'project', steps: [...prReview(), tap("Claude's review")], wait: 3000, shows: ['Needs changes first'] },
+  { name: 'pr-review-claude-end', page: 'project', steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000, shows: ['Fix these with Claude'] },
+  { name: 'pr-review-said', page: 'project', steps: [...prReview(), tap('What people said')], wait: 3000, shows: ['Could the list live in a separate file'] },
+  { name: 'chat', page: 'project', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
+  { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
+  { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
+  { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')], shows: ['Closed chats'] },
+  { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd], shows: ['last message'] },
+  // On a desktop the chat's introduction is always shown, so there is nothing to unfold.
+  { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
-  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)] },
+  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job'] },
   // A finished command's card, with "Keep as a job".
-  { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)] },
-  { name: 'console', page: 'project', steps: [tap('Console')] },
-  { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')] },
-  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')] },
-  { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')] },
+  { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
+  { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch'] },
+  { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
+  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')], shows: ['sleep 600'] },
+  { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
+    typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')] },
-  { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')] },
-  { name: 'tasks', page: 'project', steps: [tap('Tasks')] },
-  { name: 'tasks-end', page: 'project', steps: [tap('Tasks'), scrollEnd] },
-  { name: 'task-open', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function')] },
-  { name: 'new-task', page: 'project', steps: [tap('New task')] },
-  { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd] },
-  { name: 'queue', page: 'project', steps: [more, tap('Queue:')] },
-  { name: 'codespace', page: 'project', steps: [more, tap('Code Space')], wait: 3000 },
-  { name: 'settings', page: 'project', steps: settings() },
-  { name: 'settings-look', page: 'project', steps: settings('Look') },
-  { name: 'settings-project', page: 'project', steps: settings('Project') },
-  { name: 'settings-project-end', page: 'project', steps: [...settings('Project'), scrollEnd] },
-  { name: 'settings-claude', page: 'project', steps: settings('Claude') },
-  { name: 'settings-claude-end', page: 'project', steps: [...settings('Claude'), scrollEnd] },
-  { name: 'settings-app', page: 'project', steps: settings('App') },
-  { name: 'settings-app-end', page: 'project', steps: [...settings('App'), scrollEnd] },
-  { name: 'app-log', page: 'project', steps: [...settings('App'), tap('Show the app log')] },
-  { name: 'report-issue', page: 'project', steps: [...settings('App'), tap('Report an issue')] },
-  { name: 'report-issue-write', page: 'project', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')] },
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3'] },
+  { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
+  // On a desktop the chat and the Console sit side by side.
+  { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
+  { name: 'chat-console-output', page: 'project', steps: [tap('Chat'), tap('Console'), tap('Long output')], shows: ['css:.chat-input textarea', 'of a long output'], only: 'desktop' },
+  // …and the branch panel beside the chat.
+  { name: 'chat-branch', page: 'project', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add more work to this branch'], only: 'desktop' },
+  { name: 'tasks', page: 'project', steps: [tap('Tasks')], shows: ['Up next'] },
+  { name: 'tasks-end', page: 'project', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks'] },
+  { name: 'task-open', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?'] },
+  { name: 'task-edit', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function'), tap('Edit')], shows: ['Edit this task'],
+    typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
+  { name: 'new-task', page: 'project', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
+  { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
+  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 3 slots'] },
+  { name: 'codespace', page: 'project', steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
+  { name: 'settings', page: 'project', steps: settings(), shows: ['Theme'] },
+  { name: 'settings-look', page: 'project', steps: settings('Look'), shows: ['Theme'] },
+  { name: 'settings-project', page: 'project', steps: settings('Project'), shows: ['Saved for this project'] },
+  { name: 'settings-project-end', page: 'project', steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
+  { name: 'settings-claude', page: 'project', steps: settings('Claude'), shows: ['Claude models'] },
+  { name: 'settings-claude-end', page: 'project', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
+  { name: 'settings-app', page: 'project', steps: settings('App'), shows: ['Notifications'] },
+  { name: 'settings-app-end', page: 'project', steps: [...settings('App'), scrollEnd], shows: ['App log'] },
+  { name: 'app-log', page: 'project', steps: [...settings('App'), tap('Show the app log')], shows: ['What Branch Space itself did lately'] },
+  { name: 'report-issue', page: 'project', steps: [...settings('App'), tap('Report an issue')], shows: ['Tell the people who make Branch Space'] },
+  { name: 'report-issue-write', page: 'project', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like'],
+    typing: { input: 'css:.backdrop textarea' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
-  { name: 'commit', page: 'project', steps: [press('svg circle.commit')] },
+  { name: 'commit', page: 'project', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
-  { name: 'commit-runs', page: 'project', steps: [press('svg g.runs-badge')] },
-  { name: 'new-branch', page: 'project', steps: [branch('feature/formal'), tap('New branch from here')] },
-  { name: 'add-more-work', page: 'project', steps: [branch('feature/formal'), tap('Add more work to this branch')] },
-  { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')] },
-  { name: 'remove-branch', page: 'project', steps: [branch('feature/formal'), tap('Remove branch')] },
-  { name: 'console-branch-removed', page: 'project', steps: [tap('Console'), tap('python plot_greetings')] },
+  { name: 'commit-runs', page: 'project', steps: [press('svg g.runs-badge')], shows: ['commands ran on version'] },
+  { name: 'new-branch', page: 'project', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
+  { name: 'add-more-work', page: 'project', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
+  // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
+  { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')], shows: ['Create a PR instead?'], only: 'phone' },
+  { name: 'remove-branch', page: 'project', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
+  { name: 'console-branch-removed', page: 'project', steps: [tap('Console'), tap('python plot_greetings')], shows: ['plot_greetings'] },
   // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
-  { name: 'remove-branch-with-jobs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')] },
-  { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')] },
-  { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')] },
-  { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')] },
-  { name: 'unsaved-changes', page: 'project', steps: [dragPin], wait: 2000 },
-  { name: 'unsaved-changes-discard', page: 'project', steps: [dragPin, tap('Discard changes')], wait: 1000 },
-  { name: 'unsaved-changes-diff', page: 'project', steps: [dragPin, tap('README.md')], wait: 2000 },
-  { name: 'diff', page: 'project', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500 },
-  { name: 'chat-issue-check', page: 'project', steps: [tap('Chat'), tap('Check and send')] },
-  { name: 'chat-output-window', page: 'project', steps: [tap('Chat'), scrollTop, tap('Bigger view')] },
-  { name: 'tasks-autopilot', page: 'project', steps: [tap('Tasks'), tap('Autopilot')] },
-  { name: 'new-task-model', page: 'project', steps: [tap('New task'), click('change')] },
-  { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000 },
-  { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')] },
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer')] },
-  { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')] },
-  { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')] },
+  { name: 'remove-branch-with-jobs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
+  { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')], shows: ['This sends feature/formal to the project on GitHub'] },
+  { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')], shows: ['css:.model-pick'] },
+  { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
+  { name: 'unsaved-changes', page: 'project', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
+  { name: 'unsaved-changes-discard', page: 'project', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
+  { name: 'unsaved-changes-diff', page: 'project', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
+  { name: 'diff', page: 'project', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
+  { name: 'chat-issue-check', page: 'project', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain'] },
+  { name: 'chat-output-window', page: 'project', steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
+  { name: 'tasks-autopilot', page: 'project', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
+  { name: 'new-task-model', page: 'project', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
+  // On a desktop the key and summary are always shown in Code Space.
+  { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
+  { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
+  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer')], shows: ['Choose a folder'] },
+  { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
+  { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
-  { name: 'peek-next-project', page: 'project', steps: [pushToNext(0.6)], wait: 400 },
+  { name: 'peek-next-project', page: 'project', steps: [pushToNext(0.6)], wait: 400, shows: ['css:.project-peek.below'] },
   // …and all the way: "notes" opens, its picture sliding in from below.
-  { name: 'peek-opened', page: 'project', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500 },
+  { name: 'peek-opened', page: 'project', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500, shows: ['css:svg.graph'] },
 ];
 
-// Run in the page just before each screenshot: what looks broken on a phone (see report.md).
-const MEASURE = `(() => {
-  const W = innerWidth, H = innerHeight;
-  const doc = document.scrollingElement || document.documentElement;
-  const visible = (el) => { const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; };
-  const name = (el) => (el.getAttribute('aria-label') || el.title || el.innerText || el.className || el.tagName).toString().replace(/\\s+/g, ' ').trim().slice(0, 50);
-  // Inside something that scrolls or clips sideways, sticking out is fine.
-  const clipped = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== 'visible') { const r = p.getBoundingClientRect(); return r.left >= -1 && r.right <= W + 1; } } return false; };
-  const off = [], small = [];
-  for (const el of document.body.querySelectorAll('*')) {
-    if (el.closest('svg') || !el.getClientRects().length || !visible(el)) continue;
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > H) continue;
-    // Partly on the screen and partly off it (wholly off it is out of sight on purpose, like the top bar behind Code Space).
-    if ((r.right > W + 1 || r.left < -1) && r.right > 0 && r.left < W && !clipped(el) && el.children.length === 0) off.push(name(el) + ' [' + Math.round(r.left) + '…' + Math.round(r.right) + ']');
-    // Links inside running text, and boxes inside a bigger label that takes the tap, are fine as they are.
-    const inText = el.matches('a') && getComputedStyle(el).display === 'inline';
-    const label = el.closest('label');
-    const bigLabel = label && label !== el && label.getBoundingClientRect().height >= 28;
-    // A button whose ::after reaches around it (button.link on a touch screen) takes taps there too.
-    const after = getComputedStyle(el, '::after');
-    const grow = (a, b) => (after.position === 'absolute' && after.content !== 'none' ? -(parseFloat(a) || 0) - (parseFloat(b) || 0) : 0);
-    const hw = r.width + grow(after.left, after.right), hh = r.height + grow(after.top, after.bottom);
-    if (el.matches('button, a[href], [role=button], [role=tab], input[type=checkbox], input[type=radio], select') && !el.disabled && !inText && !bigLabel && (hw < 28 || hh < 28) && r.right > 0 && r.left < W)
-      small.push(name(el) + ' ' + Math.round(hw) + '×' + Math.round(hh));
-  }
-  return { sideways: doc.scrollWidth > W + 1, pageWidth: doc.scrollWidth, off: [...new Set(off)].slice(0, 12), small: [...new Set(small)].slice(0, 12) };
-})()`;
+// Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
+// In the app a row can also be marked with a data-tour-stack attribute.
+export const STACK_OK = [
+  // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
+  '.console-win-head',
+  // The queue's buttons for a waiting job: the arrows and slot on one row, "Start now" and "Remove" under them.
+  '.queue-buttons',
+  // The review's numbered steps: small chips that flow onto as many rows as they need.
+  '.rl-steps',
+  // Code Space's top bar on a phone: its buttons on two rows on purpose.
+  '.cs-topbar',
+];
+
+/** One screenshot's outcome in a few words, for the tour's log. */
+export function shortStatus(r) {
+  if (r.error) return `couldn't reach it (${r.error})`;
+  const parts = [r.sideways && 'SCROLLS SIDEWAYS', ...PROBLEM_KINDS.map(([k]) => r[k]?.length && `${r[k].length} ${k}`)].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'ok';
+}
 
 // ---- the sealed-off test copy -------------------------------------------------------------------------------------
 
@@ -639,65 +736,181 @@ async function main() {
     }
     const out = path.resolve(opts.out ?? path.join(os.tmpdir(), `phone-tour-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}`));
     fs.mkdirSync(out, { recursive: true });
-    const sizes = [...opts.sizes.map((s) => ({ ...s, touch: !opts.mouse })), ...(opts.desktop ? [{ width: 1400, height: 1000, touch: false }] : [])];
-    const jobs = sizes.flatMap((size) => screens.map((screen) => ({ size, screen })));
+    // The earlier run to compare with: the one named, or else the tour's own last run. When it is this same folder,
+    // its pictures are moved aside first (to previous-run/), as this run overwrites them.
+    let earlier = opts.noCompare ? null : opts.compare ?? lastRun();
+    if (earlier && path.resolve(earlier) === out) {
+      const aside = path.join(out, 'previous-run');
+      fs.rmSync(aside, { recursive: true, force: true });
+      fs.mkdirSync(aside);
+      for (const f of fs.readdirSync(out)) if (f.endsWith('.png')) fs.renameSync(path.join(out, f), path.join(aside, f));
+      earlier = aside;
+    }
+    if (opts.compare && !fs.existsSync(opts.compare)) throw new Error(`There is no folder ${opts.compare} to compare with.`);
+    for (const d of ['before', 'changes']) fs.rmSync(path.join(out, d), { recursive: true, force: true });
+    const jobs = tourJobs(screens, opts);
+    const steady = steadyNames(path.basename(copy.root), path.basename(copy.root).replace(/[^-]+$/, (t) => '0'.repeat(t.length)));
+    log(`Taking ${jobs.length} screenshots${opts.phoneOnly ? ' (phone sizes only)' : ''}…`);
     const rows = new Array(jobs.length);
     let next = 0;
     // A few browsers at a time (each its own, see screenshot.mjs).
     const worker = async () => {
       for (let i = next++; i < jobs.length; i = next++) {
         const { size, screen } = jobs[i];
-        const file = path.join(out, `${screen.name}-${size.width}x${size.height}.png`);
+        const file = path.join(out, shotFile(screen, size));
+        const height = size.keyboard ? size.height - KEYBOARD_HEIGHT : size.height;
         let found = null;
         let error = null;
+        const steps = [...screen.steps, ...(size.keyboard ? [focusInput(screen.typing.input)] : [])];
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : copy.projectUrl, out: file, width: size.width, height: size.height, touch: size.touch,
-            wait: screen.wait ?? 1200, timeout: 60000, steps: screen.steps, measure: MEASURE,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
+            wait: screen.wait ?? 1200, timeout: 60000, steps,
+            measure: `(() => { ${steady}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];
         }
-        rows[i] = { screen: screen.name, size: `${size.width}x${size.height}`, file: path.basename(file), error, ...found };
-        log(`${screen.name} ${size.width}x${size.height}: ${error ? `couldn't reach it (${error})` : found?.sideways ? 'SCROLLS SIDEWAYS' : found?.off?.length ? `${found.off.length} things off-screen` : 'ok'}`);
+        if (!error && found?.missing?.length) error = `it didn't show what it should (${found.missing.join('; ')})`;
+        rows[i] = { screen: screen.name, size: `${size.width}x${size.height}`, touch: size.touch, phone: size.phone, keyboardOpen: !!size.keyboard, file: path.basename(file), shot: fs.existsSync(file), error, ...found };
+        log(`${screen.name} ${size.width}x${size.height}${size.keyboard ? ' (keyboard open)' : ''}: ${shortStatus(rows[i])}`);
       }
     };
-    await Promise.all(Array.from({ length: 4 }, worker));
-    fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
-    fs.writeFileSync(path.join(out, 'report.md'), report(rows));
-    fs.writeFileSync(path.join(out, 'index.html'), gallery(rows));
+    await Promise.all(Array.from({ length: 6 }, worker));
+    let gone = [];
+    if (earlier) {
+      gone = compareRuns(rows, { out, earlier });
+      if (opts.only.length || opts.phoneOnly) gone = []; // a partial run leaves pictures out on purpose
+      log(`Compared with the earlier run in ${earlier}: ${rows.filter((r) => r.change?.status === 'changed' || r.change?.status === 'size').length} pictures changed.`);
+    }
+    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look };
+    const write = () => {
+      fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
+      fs.writeFileSync(path.join(out, 'report.md'), report(rows, meta));
+      fs.writeFileSync(path.join(out, 'index.html'), gallery(rows, meta));
+    };
+    write();
+    if (!opts.only.length) rememberRun(out);
+    await finish();
+    if (opts.look) {
+      log('Claude is looking at the screenshots (this uses your Claude usage)…');
+      await lookAtScreenshots(rows.filter((r) => r.shot), { folder: out, model: opts.lookModel, log });
+      write();
+    }
     log(`\nScreenshots, report.md and index.html (all of them on one page) are in ${out}`);
   } finally {
     await finish();
   }
 }
 
-/** report.md: per screenshot, whether it was reached, scrolls sideways, has things off-screen or small tap targets. */
-export function report(rows) {
-  const lines = ['# Phone tour', '', 'Each screen at each size. "Off-screen": things that stick out of the screen sideways; "small": buttons smaller than 28 px (a finger needs about 44).', ''];
-  lines.push('| Screen | Size | Picture | Sideways scroll | Off-screen | Small tap targets |', '| --- | --- | --- | --- | --- | --- |');
-  for (const r of rows) {
-    const cell = (a) => (a?.length ? a.join('; ').replace(/\|/g, '/') : '–');
-    lines.push(r.error
-      ? `| ${r.screen} | ${r.size} | – | couldn't reach it: ${r.error.replace(/\|/g, '/')} | | |`
-      : `| ${r.screen} | ${r.size} | ${r.file} | ${r.sideways ? `yes (${r.pageWidth}px)` : 'no'} | ${cell(r.off)} | ${cell(r.small)} |`);
+/**
+ * What was found on one screenshot, as [label, [items]] pairs in the report's order (empty when all is well): not
+ * reached, sideways scrolling, each kind of problem from tour-measure.mjs, the change since the earlier run, and what
+ * Claude saw (--look).
+ */
+export function findings(r) {
+  const out = [];
+  if (r.error) out.push(["Didn't reach it", [r.error]]);
+  if (r.sideways) out.push(['Scrolls sideways', [`the page is ${r.pageWidth}px wide`]]);
+  for (const [kind, label] of PROBLEM_KINDS) if (r[kind]?.length) out.push([label, r[kind]]);
+  if (r.change && r.change.status !== 'same') out.push(['Since the earlier run', [describeChange(r.change)]]);
+  if (r.look?.error) out.push(["Claude couldn't look", [r.look.error]]);
+  else if (r.look?.length) out.push(['Claude saw', r.look]);
+  return out;
+}
+
+const sizeLabel = (r) => `${r.size}${r.keyboardOpen ? ', keyboard open' : ''}${r.phone === false ? ' (desktop)' : ''}`;
+
+/** report.md: a summary, then per screen and size a short list of each kind of problem found. */
+export function report(rows, meta = {}) {
+  const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
+  const screens = [...new Set(rows.map((r) => r.screen))];
+  const sizes = [...new Set(rows.filter((r) => !r.keyboardOpen).map((r) => r.size))];
+  const lines = ['# Phone tour', ''];
+  lines.push(`${rows.length} screenshots of ${screens.length} screens at ${sizes.join(', ')}${rows.some((r) => r.keyboardOpen) ? ', and the screens where people type once more with the on-screen keyboard open (300px shorter)' : ''}.`);
+  lines.push(meta.earlier ? `Compared with the earlier run in ${meta.earlier}.` : 'Not compared with an earlier run.');
+  if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
+  lines.push('', '## Summary', '');
+  const count = (test) => rows.filter(test);
+  const summary = [
+    ["Didn't reach it", count((r) => r.error)],
+    ['Scrolls sideways', count((r) => r.sideways)],
+    ...PROBLEM_KINDS.map(([k, label]) => [label, count((r) => r[k]?.length)]),
+    ['Changed since the earlier run', count((r) => r.change?.status === 'changed' || r.change?.status === 'size')],
+    ['New since the earlier run', count((r) => r.change?.status === 'new')],
+    ['Claude saw something', count((r) => Array.isArray(r.look) && r.look.length)],
+  ];
+  for (const [label, list] of summary) {
+    if (!list.length) continue;
+    const names = list.map((r) => `${r.screen} ${r.size}${r.keyboardOpen ? ' (keyboard)' : ''}`);
+    lines.push(`- **${label}**: ${list.length} (${md(names.slice(0, 8).join(', '))}${names.length > 8 ? `, and ${names.length - 8} more` : ''})`);
+  }
+  if (meta.gone?.length) lines.push(`- **In the earlier run but not in this one**: ${md(meta.gone.join(', '))}`);
+  // The same thing found on many screenshots (a row that breaks wherever the chat is open, say) is one thing to fix.
+  const seen = new Map();
+  for (const r of rows) for (const [label, items] of findings(r)) {
+    if (label === "Didn't reach it" || label === 'Since the earlier run' || label.startsWith('Claude')) continue;
+    for (const item of items) {
+      const key = `${label}: ${item}`;
+      seen.set(key, [...(seen.get(key) ?? []), `${r.screen} ${r.size}${r.keyboardOpen ? ' (keyboard)' : ''}`]);
+    }
+  }
+  const common = [...seen].filter(([, on]) => on.length >= 3).sort((a, b) => b[1].length - a[1].length);
+  if (common.length) {
+    lines.push('', '## Seen on many screenshots', '', 'The same finding on three or more screenshots, most often first (likely one thing to fix):', '');
+    for (const [key, on] of common.slice(0, 15)) lines.push(`- ${md(key)} — on ${on.length} (${md(on.slice(0, 4).join(', '))}${on.length > 4 ? ', …' : ''})`);
+    if (common.length > 15) lines.push(`- and ${common.length - 15} more`);
+  }
+  if (summary.every(([, l]) => !l.length) && !meta.gone?.length) lines.push('- Nothing found.');
+  lines.push('', 'What the kinds mean: "Sticks out sideways" and "Cut off at the bottom": partly off the screen (or out of a pane that',
+    'does not scroll); "On top of each other": buttons or text drawn over one another, or hidden under a bar that does not',
+    'scroll away; "Text cut off": clipped by its box; "Text shortened with “…”": often on purpose, worth a look where the',
+    'whole text matters; "Button labels on two lines" and "Button rows broken in two": out of room; "Too small to tap":',
+    'smaller than 28px (a finger needs about 44; phone sizes only); "With the keyboard open": the text box or its button out',
+    'of sight with the screen 300px shorter; "Didn\'t reach it": a tap on the way failed, or the screen did not show what it',
+    'should. Each list stops at 12.', '', '## Screens');
+  for (const screen of screens) {
+    lines.push('', `### ${screen}`, '');
+    for (const r of rows.filter((x) => x.screen === screen)) {
+      const found = findings(r);
+      const pic = r.shot ? ` · ${r.file}` : '';
+      lines.push(`- **${sizeLabel(r)}**${pic}${found.length ? '' : ': ok'}`);
+      for (const [label, items] of found) lines.push(`  - ${label}: ${md(items.join('; '))}`);
+    }
   }
   return `${lines.join('\n')}\n`;
 }
 
-/** index.html: every screen's screenshots side by side, one row per screen, with what report.md says about each. */
-export function gallery(rows) {
+/**
+ * index.html: every screen's screenshots side by side, one row per screen, with what report.md says beside each; a
+ * changed picture also shows the earlier one and the changes marked in red.
+ */
+export function gallery(rows, meta = {}) {
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const screens = [...new Set(rows.map((r) => r.screen))];
+  const width = (r) => (r.phone === false ? 640 : Number(r.size.split('x')[0]));
+  const img = (src, r, title) => `<a href="${esc(src)}" target="_blank"><img src="${esc(src)}" loading="lazy" style="width:${width(r)}px" title="${esc(title)}"></a>`;
   const cell = (r) => {
-    const notes = r.error ? [`couldn't reach it: ${r.error}`] : [r.sideways && `scrolls sideways (${r.pageWidth}px)`, r.off?.length && `off-screen: ${r.off.join('; ')}`, r.small?.length && `small: ${r.small.join('; ')}`].filter(Boolean);
-    return `<figure><figcaption>${esc(r.size)}${notes.map((n) => `<br><em>${esc(n)}</em>`).join('')}</figcaption>${r.error ? '' : `<img src="${esc(r.file)}" loading="lazy">`}</figure>`;
+    const found = findings(r);
+    const notes = found.map(([label, items]) => `<li><b>${esc(label)}:</b> ${items.map(esc).join('; ')}</li>`).join('');
+    const changed = r.change && (r.change.status === 'changed' || r.change.status === 'size');
+    const pics = !r.shot ? '' : changed
+      ? `<div class="cmp"><div><small>earlier</small>${img(r.change.before, r, 'The earlier run')}</div><div><small>now</small>${img(r.file, r, 'This run')}</div>${r.change.marks ? `<div><small>what changed (red)</small>${img(r.change.marks, r, 'Changed pixels in red')}</div>` : ''}</div>`
+      : img(r.file, r, r.file);
+    return `<figure class="${found.length ? 'bad' : 'ok'}"><figcaption><b>${esc(sizeLabel(r))}</b>${found.length ? `<ul>${notes}</ul>` : ' · ok'}</figcaption>${pics}</figure>`;
   };
+  const head = [meta.earlier ? `Compared with ${esc(meta.earlier)}.` : 'Not compared with an earlier run.', meta.gone?.length ? `Gone since then: ${esc(meta.gone.join(', '))}.` : ''].join(' ');
   return `<!doctype html><meta charset="utf-8"><title>Phone tour</title>
 <style>body{background:#222;color:#ddd;font:14px sans-serif;margin:16px}section{margin-bottom:28px}h2{font-size:16px}
-div{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:420px}img{display:block;border:1px solid #555}em{color:#f9a}</style>
+section>div{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:100%}figcaption{max-width:640px;margin-bottom:4px}
+figcaption ul{margin:4px 0;padding-left:18px}li{color:#f9a}li b{color:#fcc}img{display:block;border:1px solid #555;max-width:100%}
+.cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}</style>
 <h1>Phone tour</h1>
-${screens.map((s) => `<section><h2>${esc(s)}</h2><div>${rows.filter((r) => r.screen === s).map(cell).join('')}</div></section>`).join('\n')}
+<p>${head} <label><input type="checkbox" onchange="document.body.classList.toggle('only-bad', this.checked)"> Only show pictures with something to look at</label></p>
+${screens.map((s) => {
+    const shots = rows.filter((r) => r.screen === s);
+    return `<section class="${shots.some((r) => findings(r).length) ? 'bad' : 'ok'}"><h2>${esc(s)}</h2><div>${shots.map(cell).join('')}</div></section>`;
+  }).join('\n')}
 `;
 }
 

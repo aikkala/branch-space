@@ -1,0 +1,18 @@
+description: >
+  The phone tour's comparison with an earlier run: reads two screenshots, tells how much of the picture changed and where, and keeps the earlier picture and one with the changes marked in red next to the new one. No packages: Node's own zlib does the work.
+symbols:
+  decodePng:
+    description: Reads a PNG picture (as Chrome saves them) into its pixels.
+    fingerprint: 44c07390
+  encodePng:
+    description: Writes pixels as a PNG picture, for the picture with the changes marked.
+    fingerprint: 1877cb23
+  comparePictures:
+    description: How two pictures of the same size differ, ignoring tiny colour shifts, with where the changes are and a picture marking them.
+    fingerprint: f48df89c
+  compareRuns:
+    description: Compares each screenshot of a run with the one of the same name in an earlier run's folder, keeps the earlier and the marked pictures of changed ones, and says which earlier pictures this run no longer has.
+    fingerprint: 724c787e
+  describeChange:
+    description: A change in plain words, such as "about 3% of the picture changed" and where.
+    fingerprint: 7a934d39

@@ -920,12 +920,42 @@ without a phone. It starts a sealed-off test copy of Branch Space (its own tempo
 chats, tasks and jobs, a spare port, a stand-in for Claude that does nothing, and a stand-in for GitHub that knows one
 made-up open PR with a clash and a finished review by Claude, so the PR review window is checked too), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
-390×844 and 360×740 in a browser of its own (it also opens a second small project, "notes", in its own folder,
-for the peek at the next project), and stops and removes everything again. The pictures, `report.md` (what
-scrolls sideways, sticks out of the screen or is too small to tap) and `index.html` (all of them on one page) go to
-the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`, `--only chat,console`,
-`--desktop` (also at 1400×1000 with a mouse), `--app <folder>` (another copy of Branch Space with its page built,
-for before/after), `--serve` (keep the test copy running to look around by hand), `--list` (the screens).
+the phone sizes 390×844 and 360×740 (as a touch screen) and the desktop sizes 1280×800 and 1920×1080 (with a mouse)
+in a browser of its own (it also opens a second small project, "notes", in its own folder, for the peek at the next
+project), and stops and removes everything again. Screens only a desktop has (the Console beside the chat, the
+branch panel beside the chat) are taken at the desktop sizes only, and phone-only ones (the "More" menu) at the phone
+sizes only. Screens where people type (the chat box, a new task, editing a task, a new job in the Console, a new
+branch, writing an issue) are also taken at the phone sizes with the screen 300px shorter and the text box focused,
+as with the on-screen keyboard open.
+
+Just before each picture the page is checked for:
+
+- sideways scrolling, and things partly off the left, right or bottom edge of the screen (or of a pane that doesn't
+  scroll);
+- things on top of each other: buttons, text boxes or text drawn over one another, or hidden under a sticky or fixed
+  bar that can't be scrolled away (dialogs, menus and pop-ups are meant to sit on top and don't count);
+- text cut off by its box, and text shortened with "…" (listed apart, as that is often on purpose);
+- button labels on two or more lines, and rows of buttons broken onto two rows (a row meant to stack can be marked
+  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour);
+- buttons too small for a finger (phone sizes only);
+- whether the screen shows what it should: each screen in the tour's list says what must be on it, and is reported
+  as not reached when that is missing;
+- with the keyboard open: whether the text box and its send or save button are still in sight.
+
+Each run is compared with the tour's last full run (remembered in its own folder in the system's temporary folder,
+never in a project) or with the folder given by `--compare`: changed pictures are listed with roughly how much and
+where they changed, and shown before and after, with the changes marked in red. `--look` afterwards has Claude (the
+real `claude -p`, read-only, on the screenshot folder only) look at every picture and note what looks wrong
+(overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
+usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.
+
+The pictures, `report.md` (a summary, then per screen and size a short list of each kind of problem) and
+`index.html` (all of them on one page, the findings beside each picture, with a switch to show only the ones with
+something to look at) go to the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`,
+`--desktop-sizes 1280x800,1920x1080`, `--phone-only` (a quicker run without the desktop sizes), `--only chat,console`,
+`--mouse` (the phone sizes with a mouse), `--compare <folder>` or `--no-compare`, `--look` (and `--look-model
+<model>`), `--app <folder>` (another copy of Branch Space with its page built, for before/after), `--serve` (keep the
+test copy running to look around by hand), `--list` (the screens).
 
 ### Running from a remote address
 

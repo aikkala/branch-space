@@ -91,11 +91,11 @@ test('the phone sweep\'s styles are phone-only, apart from touch tap areas and o
 });
 
 test('the phone tour reads its command line', () => {
-  const o = parseTourArgs(['--out', 'shots', '--sizes', '390x844,360x740', '--only', 'chat,console', '--desktop']);
+  const o = parseTourArgs(['--out', 'shots', '--sizes', '390x844,360x740', '--only', 'chat,console', '--phone-only']);
   assert.equal(o.out, 'shots');
   assert.deepEqual(o.sizes, [{ width: 390, height: 844 }, { width: 360, height: 740 }]);
   assert.deepEqual(o.only, ['chat', 'console']);
-  assert.equal(o.desktop, true);
+  assert.equal(o.phoneOnly, true);
   assert.deepEqual(parseTourArgs([]).sizes, [{ width: 390, height: 844 }, { width: 360, height: 740 }]);
   assert.throws(() => parseTourArgs(['--sizes', 'big']), /390x844/);
   assert.throws(() => parseTourArgs(['--port', '3001']), /Unknown option/);
@@ -135,17 +135,17 @@ test('the phone tour covers every screen the task named, and its report says wha
   }
   assert.equal(new Set(names).size, names.length, 'each screen has its own name');
   const md = report([
-    { screen: 'chat', size: '390x844', file: 'chat-390x844.png', sideways: false, off: [], small: ['Edit 25×44'] },
+    { screen: 'chat', size: '390x844', file: 'chat-390x844.png', shot: true, sideways: false, off: [], small: ['Edit 25×44'] },
     { screen: 'queue', size: '360x740', error: 'Nothing to click' },
   ]);
-  assert.match(md, /\| chat \| 390x844 \| chat-390x844\.png \| no \| – \| Edit 25×44 \|/);
-  assert.match(md, /\| queue \| 360x740 \| – \| couldn't reach it: Nothing to click/);
+  assert.match(md, /### chat\n\n- \*\*390x844\*\* · chat-390x844\.png\n {2}- Too small to tap: Edit 25×44/);
+  assert.match(md, /### queue\n\n- \*\*360x740\*\*\n {2}- Didn't reach it: Nothing to click/);
   const page = gallery([
-    { screen: 'chat', size: '390x844', file: 'chat-390x844.png', sideways: false, off: [], small: [] },
-    { screen: 'chat', size: '360x740', file: 'chat-360x740.png', sideways: true, pageWidth: 420, off: ['<b>'], small: [] },
+    { screen: 'chat', size: '390x844', file: 'chat-390x844.png', shot: true, sideways: false, off: [], small: [] },
+    { screen: 'chat', size: '360x740', file: 'chat-360x740.png', shot: true, sideways: true, pageWidth: 420, off: ['<b>'], small: [] },
   ]);
   assert.match(page, /<h2>chat<\/h2>/);
   assert.match(page, /src="chat-360x740\.png"/);
-  assert.match(page, /scrolls sideways \(420px\)/);
+  assert.match(page, /Scrolls sideways:<\/b> the page is 420px wide/);
   assert.match(page, /&lt;b&gt;/);
 });
