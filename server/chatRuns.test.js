@@ -418,6 +418,61 @@ test('a job started from a chat that was closed can still be stopped, and reopen
   }
 });
 
+test('commands and jobs still waiting when their chat is closed keep waiting: reopened, they can still be approved or skipped, and Claude hears only then', async () => {
+  const { dir, work } = setup();
+  let chats;
+  try {
+    const repoDir = await makeRepo(dir);
+    fs.writeFileSync(path.join(work, 'wait.sh'), `echo started\nwhile [ ! -e "${dir}/go" ]; do sleep 0.05; done\necho finished\n`);
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Three things:\n```run\nbash wait.sh\n```\n```run\npython3 position_search.py\n```\n```job\nbash slow.sh\n```');
+    chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work });
+    await chats.send('run them', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && v.messages.filter((m) => m.role === 'run').length === 3 && v.messages.every((m) => !m.checking));
+    const chatId = view.id;
+    const [first, second, job] = view.messages.filter((m) => m.role === 'run');
+    assert.equal(job.job, true);
+    // The first runs; the second is approved but waits for it; the job still waits for the person.
+    await chats.approveRun('main', first.id);
+    await until(chats, 'main', (v) => v.messages.find((m) => m.id === first.id).status === 'running');
+    await chats.approveRun('main', second.id);
+    assert.equal(chats.viewOf('main').messages.find((m) => m.id === second.id).status, 'approved');
+
+    chats.reset('main');
+    const closed = chats.archive.find((c) => c.id === chatId);
+    assert.equal(closed.messages.find((m) => m.id === job.id).status, 'asking', 'closing the chat doesn\'t skip it');
+    // The first one ends while the chat is closed: the second doesn't start by itself.
+    fs.writeFileSync(path.join(dir, 'go'), '');
+    await untilJob(chats, closed.messages.find((m) => m.id === first.id).jobId, (j) => j.status === 'done');
+    await new Promise((r) => setTimeout(r, 200));
+
+    chats.reopen(chatId);
+    view = chats.viewOf('main');
+    const again = view.messages.find((m) => m.id === second.id);
+    const waiting = view.messages.find((m) => m.id === job.id);
+    assert.equal(again.status, 'asking', 'one approved that hadn\'t started is asked about again');
+    assert.equal(again.earlier, true, 'it says it was asked in an earlier session');
+    assert.equal(again.jobId, undefined, 'nothing ran');
+    assert.equal(waiting.status, 'asking');
+    assert.equal(waiting.earlier, true);
+    assert.equal(view.messages.some((m) => m.status === 'skipped'), false, 'nothing was skipped');
+
+    // The person decides now: the job is skipped, the command runs. Claude hears of both only with the next message.
+    await chats.skipRun('main', job.id);
+    await chats.approveRun('main', second.id);
+    await until(chats, 'main', (v) => v.messages.find((m) => m.id === second.id).status === 'done');
+    const before = runsLog(dir).length;
+    await chats.send('and?', 'main');
+    await until(chats, 'main', (v) => idle(v) && v.messages.at(-1).text === 'reply 2');
+    const told = runsLog(dir)[before];
+    assert.match(told, /The person chose not to run `bash slow\.sh`/);
+    assert.match(told, /python3 position_search\.py/);
+    assert.doesNotMatch(told, /closed first/);
+  } finally {
+    chats?.jobs.endAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('jobs from two replies run side by side; each message tells Claude every job of the chat, and what is new', async () => {
   const { dir, work } = setup();
   let chats;

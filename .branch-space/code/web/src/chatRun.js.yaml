@@ -2,11 +2,17 @@ description: >
   The plain words on a command card in the chat, also for one set up to run by itself later: where the command runs, how long it has run and how it ended.
 symbols:
   runWhere:
-    description: "Says on a command card where it runs, your project folder or a branch's own copy (this branch's, or the other branch Claude named for it), as the server found it (else by whether it runs on the main line)."
+    description: "Says where a command runs, your project folder or a branch's own copy (the hover text of a command card's \"Runs on\" line, and a line on a card set up to run later) (this branch's, or the other branch Claude named for it), as the server found it (else by whether it runs on the main line)."
     fingerprint: 21d884ef
-  otherBranchWords:
-    description: "The line on a command card that runs on another branch's code than the chat's: before it runs, which branch and that its output comes back to this chat; afterwards, where it ran."
-    fingerprint: 31056e6e
+  runOnLine:
+    description: "The one line on a command card saying which branch's code it runs on: always while it waits for the person (\"Runs on\", where the card puts the branch picker), adding that the output comes back to this chat only when that isn't the chat's branch; afterwards, only for another branch (\"Ran on\", or \"Meant to run on\" for one that never ran)."
+    fingerprint: 19ff80a9
+  askedWhy:
+    description: "Why a command is asked about every time, for the hover text of its card's main button, or nothing when it can be always allowed."
+    fingerprint: 8976d70f
+  earlierNote:
+    description: "\"Asked in an earlier session\" for a command, job or job request still waiting from before its chat was closed and reopened, else nothing."
+    fingerprint: b3e3cc76
   chatRunsWhere:
     description: The line under a branch chat's heading saying where its commands run, this branch's own copy or your project folder (when the folder has that branch open); empty for the main line's chat.
     fingerprint: ae59aa74

@@ -156,20 +156,20 @@ symbols:
     description: The chat card for an issue Claude drafted, naming the other open project it is for so the "New issue" window opens with it chosen. A project that isn't open is kept by name for the window to say so; an issue for this project gets no card when it isn't on GitHub.
     fingerprint: 8a801100
   Chats.reset:
-    description: "Starts a new conversation about a branch; the old one is kept among the closed chats, and a job still running from it goes on there, and its short topic title is written again to cover what it ended up being about. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished."
-    fingerprint: 30b4841d
+    description: "Starts a new conversation about a branch; the old one is kept among the closed chats, and a job still running from it goes on there, and its short topic title is written again to cover what it ended up being about. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished; commands and jobs still waiting for the person's OK stay waiting in the old one, for when it is reopened."
+    fingerprint: b89bb621
   Chats.closeOlderThan:
     description: "Closes for good the chats about other branches not used for a while (only the branches named, when the page names them: those in the \"Branches\" group of Earlier chats); those where a program still runs are left unless the person said to stop them."
-    fingerprint: 1433f369
+    fingerprint: c43b5e12
   Chats.closeChat:
     description: "The × by another branch's chat: deletes it for good with its jobs, after asking while one of them still runs (then it is stopped). Jobs moved to the Console stay there."
-    fingerprint: ef29922a
+    fingerprint: c5bf5531
   Chats.whyNotClose:
     description: "Says why a chat can't be closed from \"Earlier chats\" right now (Claude replying, a command set up to run later still waiting or running, or a question waiting for an answer), or nothing when it can. A job still running doesn't stop it (see Chats.checkRunning)."
     fingerprint: f51bf03b
   Chats.reopen:
-    description: "Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; its jobs still running show as running, those that ended meanwhile show how, and requests that waited for the person are skipped. The branch's current conversation is closed in its place, its commands waiting to run later coming along."
-    fingerprint: 8d75b64c
+    description: "Brings a closed conversation back as its branch's chat, so Claude carries on where it left off; its jobs still running show as running, those that ended meanwhile show how, and commands, jobs and job requests that waited for the person still wait, marked as asked in an earlier session (one still being looked at is looked at again). The branch's current conversation is closed in its place, its commands waiting to run later coming along."
+    fingerprint: 716a6ee3
   Chats.archiveView:
     description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, their short topic title (or none yet) and the first thing the person asked (shown until there is one), the last thing said (as a preview) and how many messages they have. Old chats without a title are never named here.
     fingerprint: 3bb98251
@@ -302,8 +302,8 @@ symbols:
     description: "Starts an approved command as a job with the project's environment and the other projects' branches its card showed (see server/runDeps.js), recording the version it runs on and what it ran with, in the folder of the branch it runs on (the chat's own, or the one Claude named with ```run branch=\"…\"```); either way it stays a job of the chat it was asked in, so its output comes back there. A job (from a job block) started at once gets a Console job of its own, marked as started by Claude, and its card becomes the one line naming it."
     fingerprint: 9254b322
   Chats.dropPendingRuns:
-    description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the chat goes on without them, for example when the person writes a new message instead; when the chat is closed, also those approved but waiting for the command before them."
-    fingerprint: "0067aae1"
+    description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the person writes a new message instead. Closing the chat doesn't skip them: they wait there until it is reopened."
+    fingerprint: "d7029529"
   Chats.jobActions:
     description: The requests Claude made in a chat to stop a job, close or remove a Console tab, take a command off the queue, or move a waiting one to another slot or up, down or to the front of its line.
     fingerprint: 7ec5f945
@@ -383,8 +383,8 @@ symbols:
     description: "How many commands run right now: jobs of the chats and the Console, and those set up to run later whose folder is still being made ready. Counted as work, so the app doesn't restart under them."
     fingerprint: 9d2201a0
   Chats.settledRun:
-    description: "A command message from a closed chat as it is when the chat comes back: still running if its job runs, still waiting in the queue if it does, how it ended if it ended meanwhile, skipped if it was still waiting for the person."
-    fingerprint: 728c4813
+    description: "A command message from a closed chat as it is when the chat comes back: still running if its job runs, still waiting in the queue if it does, how it ended if it ended meanwhile, and still waiting for the person if it was (also one approved that hadn't started yet, which is asked about again), marked as asked in an earlier session, so it can still be approved, edited or skipped and Claude hears how it went only then."
+    fingerprint: a9a4f108
   Chats.findLaterOrNull:
     description: "The queued command with a given id in a branch's chat, or nothing."
     fingerprint: 8aed8741

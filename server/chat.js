@@ -1274,7 +1274,8 @@ export class Chats extends EventEmitter {
    */
   reset(branch) {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
+    // (Commands and job requests still waiting for the person stay waiting in the closed chat: reopened, they can still be
+    // approved, edited or skipped there, and Claude hears how they went only once the person decides.)
     // A question Claude still waits on comes along into the new chat, so it can be answered there, and so do the
     // commands set up to run later that haven't finished yet: they go on there.
     const waiting = this.waitingQuestion(branch);
@@ -1322,7 +1323,6 @@ export class Chats extends EventEmitter {
     const why = await this.whyNotClose(branch);
     if (why) throw new Error(why);
     this.checkRunning(chat.id, { stop });
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.dropChat(branch);
     this.endChat(chat.id);
     this.save();
@@ -1347,7 +1347,6 @@ export class Chats extends EventEmitter {
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       if (await this.whyNotClose(branch)) continue;
       if (!stop && this.chatBusy(chat.id).total) continue;
-      this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
       this.dropChat(branch);
       this.endChat(chat.id);
       closed.push(branch);
@@ -1374,14 +1373,14 @@ export class Chats extends EventEmitter {
     const { closedAt, ...saved } = this.archive[at];
     const { branch } = saved;
     if (this.isThinking(branch)) throw new Error('Claude is replying in the chat about this branch. Wait for it to finish, or stop it first.');
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.archive.splice(at, 1);
     const waiting = this.waitingQuestion(branch);
     const laters = this.takeLiveLaters(branch);
     const closed = this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, id, status: 'idle', activity: null };
-    // A job of this chat still running is still running here; a command waiting for the person is skipped.
-    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
+    // A job of this chat still running is still running here; a command or job request waiting for the person still
+    // waits, marked as asked in an earlier session (see settledRun).
+    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, earlier: true } : m));
     chat.messages = chat.messages.map((m) => (laterLive(m) ? { ...m, status: 'cancelled', note: 'the chat was closed first' } : m));
     // Those set up to run later in the chat that was on show keep waiting in this one.
     chat.messages = [...chat.messages, ...laters];
@@ -1393,6 +1392,8 @@ export class Chats extends EventEmitter {
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+    // (One that was still being looked at when its chat was closed is looked at again now.)
+    if (chat.messages.some((m) => m.role === 'run' && m.status === 'asking' && m.checking)) this.nextRun(branch).catch(() => {});
     // (The chat that was on show went among the closed ones: its title is brought up to date, as with "New chat".)
     this.nameChat(closed);
     return branch;
@@ -2324,10 +2325,19 @@ export class Chats extends EventEmitter {
 
   /**
    * A command message from a chat that was closed, as it is now: one whose job still runs stays running,
-   * one that ended meanwhile says how (when the closed chat didn't hear it), one waiting for the person is skipped.
+   * one that ended meanwhile says how (when the closed chat didn't hear it). One waiting for the person still waits
+   * (`earlier`: asked in an earlier session), as does one approved that hadn't started (it waited for the command before
+   * it): it is asked about again, so the person can still approve, edit or skip it, and Claude hears only then.
    */
   settledRun(m) {
-    if (m.status === 'asking' || m.status === 'approved') return { ...m, status: 'skipped', checking: false, note: 'the chat was closed first', reported: false };
+    if (m.status === 'approved' && m.jobId) {
+      const j = this.jobs.get(m.jobId);
+      if (j) return { ...m, ...this.jobFields(j), reported: true };
+    }
+    if (m.status === 'asking' || m.status === 'approved') {
+      const { auto, always, starting, ...rest } = m;
+      return { ...rest, status: 'asking', earlier: true };
+    }
     // (One waiting in the queue keeps its place there, as a running one goes on running.)
     if (m.status === 'queued') {
       const j = m.jobId ? this.jobs.get(m.jobId) : null;
@@ -2344,12 +2354,12 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Commands still waiting for the person become skipped (the chat goes on without them). `approved`: also those
-   * approved but waiting for the command before them (the chat is being closed).
+   * Commands still waiting for the person become skipped (the person wrote a new message instead, so the chat goes on
+   * without them). Closing the chat doesn't: those wait there until it is reopened (see settledRun).
    */
-  dropPendingRuns(branch, note = 'the chat went on without it', { approved = false } = {}) {
+  dropPendingRuns(branch, note = 'the chat went on without it') {
     for (const m of this.runs(branch)) {
-      if (m.status === 'asking' || (approved && m.status === 'approved')) this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
+      if (m.status === 'asking') this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
     }
     // (Likewise a request to stop, close or take a job off the queue that the person didn't approve.)
     for (const m of this.jobActions(branch)) {

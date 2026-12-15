@@ -1,0 +1,100 @@
+done:
+  - Closing a chat no longer skips its waiting command, job and job-request cards; reopened, they still wait (with "Asked in an earlier session") and can be approved, edited or skipped, and Claude hears the outcome only once the person decides
+  - The "Asked every time" line is gone; its reason is in the hover text of the main run button
+  - The long "A job, for a heavy or long run" paragraph is gone; the hover text of the queue/slot choice and "Start now" covers it, and the README has a short "Jobs and the queue" section
+  - The buttons come in groups (main choice, then Edit / Always allow, then a quieter Skip at the right end) that wrap as wholes, Skip never alone on a row; the branch picker is as tall as the buttons; colours in CSS variables
+  - The branch is said once, "Runs on [branch picker]", with "output comes back to this chat" only for another branch; yellow warnings only for real problems; "Ran on" afterwards
+  - With several slots the card shows a row per slot (what runs and waits, dots for each), clicked to add the job there; Claude's pick highlighted (a missing slot said plainly), paused queue shown, free memory/CPU/graphics card nearby; "Start now" separate; "Always allow" still puts it in a slot; one slot keeps "Add to queue"; MoveSlot kept for waiting jobs
+  - Checked at phone and desktop widths in the phone tour for a command and for a job with one and with several slots
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Waiting commands, jobs and job requests stay waiting when their chat is closed (New chat, reopening another, closing it), and come back waiting and marked as asked in an earlier session when it is reopened; one approved that hadn't started is asked about again; Claude only hears once the person decides
+    done: [1]
+    files: [server/chat.js, server/chatRuns.test.js, server/chatJobActions.test.js]
+    evidence:
+      - kind: "test"
+        what: "Closed and reopened chat keeps its waiting command and job; approving and skipping still work and Claude hears only then"
+        test: "server/chatRuns.test.js"
+        result: "passes"
+      - kind: "test"
+        what: "A waiting job request survives closing and reopening and can still be approved"
+        test: "server/chatJobActions.test.js"
+        result: "passes"
+  - claim: The card shows "Asked in an earlier session" on such cards (commands, jobs and job requests), and the "Asked every time" reason moved into the run button's hover text
+    done: [1, 2]
+    files: [web/src/chatRun.js, web/src/JobAction.jsx, server/chatRunCard.test.js]
+    evidence:
+      - kind: "test"
+        what: "The note and the hover reason"
+        test: "server/chatRunCard.test.js"
+        result: "passes"
+      - kind: "test"
+        what: "Rendered cards (command, job request) with the note and no \"Asked every time\" line"
+        test: "server/chatCommandsJobs.test.js"
+        result: "passes"
+      - kind: "picture"
+        what: "Command on another branch asked in an earlier session (phone)"
+        file: "chat-command-other-branch-360x740.png"
+  - claim: The card is reworked - one "Runs on [branch]" line, grouped buttons with a quieter Skip at the end, the branch picker as tall as the buttons, no long job paragraph (hover texts cover it), and with several slots a row per slot to click, with Claude's pick, a paused queue and the computer's resources shown
+    done: [2, 3, 4, 5, 6]
+    files: [web/src/ChatRun.jsx, web/src/Slots.jsx, web/src/chatRun.js, web/src/styles.css, server/chatCommandsJobs.test.js, server/chatOtherBranch.test.js]
+    evidence:
+      - kind: "test"
+        what: "Rendered card - branch said once, button groups in order, slot rows with dots and Claude's pick, missing slot and paused queue said, \"anyway\" wording, single slot keeps \"Add to queue\", hover texts"
+        test: "server/chatCommandsJobs.test.js"
+        result: "passes"
+      - kind: "test"
+        what: "Which branch line shows before and after running"
+        test: "server/chatOtherBranch.test.js"
+        result: "passes"
+      - kind: "text"
+        what: "Picker and button heights measured in the test copy"
+        text: "desktop - picker 26px, Run now / Edit / Skip 26px; phone - picker 44px, buttons 44px"
+      - kind: "picture"
+        what: "Job with three slots (two busy, one free), phone"
+        file: "chat-job-card-slots-360x740.png"
+      - kind: "picture"
+        what: "Job with three slots, desktop"
+        file: "chat-job-card-slots-1280x800.png"
+      - kind: "picture"
+        what: "Job with the queue paused and a suggested slot that isn't there, desktop"
+        file: "chat-job-card-paused-1280x800.png"
+      - kind: "picture"
+        what: "Job with the queue paused, phone"
+        file: "chat-job-card-paused-360x740.png"
+      - kind: "picture"
+        what: "Job with a single slot, phone"
+        file: "chat-job-card-one-slot-360x740.png"
+      - kind: "picture"
+        what: "Job with a single slot, desktop"
+        file: "chat-job-card-one-slot-1280x800.png"
+      - kind: "picture"
+        what: "Command on another branch, desktop"
+        file: "chat-command-other-branch-1280x800.png"
+  - claim: README explains commands versus jobs, the queue and slots in a short "Jobs and the queue" section, and the existing text about picking slots and closed chats is brought up to date; the Settings note on slots says the card shows them
+    done: [3, 6]
+    files: [README.md]
+    evidence:
+      - kind: "command"
+        what: "The new README section"
+        command: "grep -n '^## Jobs and the queue' README.md"
+        expect: "Jobs and the queue"
+  - claim: The phone tour gets a third sample project with one slot, chats asking for a job in "notes" and "solo", a waiting command on another branch, and screens for each card; the start-screen screen scrolls to what it checks now that the list is longer
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: "file"
+        what: "Phone tour report (all 94 screens at 4 sizes; the new card screens have no findings of their own)"
+        file: "phone-tour-report.md"
+      - kind: "command"
+        what: "The new screens are in the tour"
+        command: "node scripts/phone-tour.mjs --list"
+        expect: "chat-job-card-one-slot"
+  - claim: Code Space descriptions are updated for everything changed
+    done: [1, 2, 3, 4, 5, 6, 7]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - kind: "command"
+        what: "Only an unrelated description is listed as possibly out of date"
+        command: "node bin/branch-space.js map status"
+        result: "only web/src/ReportIssue.jsx#ReportIssueDialog (not touched here)"
