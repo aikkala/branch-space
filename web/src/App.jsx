@@ -74,6 +74,8 @@ import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
+import { goingInList } from './prCatchUp.js';
+import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
 
 // (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
 const NO_LINKS = [];
@@ -245,7 +247,15 @@ export default function App() {
   const issueCreated = (result) => {
     if (result?.overview) githubOverview.set(result.overview);
   };
-  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
+  // PRs whose Accept was just pressed ([{ number, branch, base, title, settled }]): their lines start "going in" at
+  // once. Once GitHub has said yes (`settled`), the server's own entry (state.prCatchUps) takes over at the next redraw.
+  const [accepting, setAccepting] = useState([]);
+  useEffect(() => {
+    setAccepting((a) => (a.some((x) => x.settled) ? a.filter((x) => !x.settled) : a));
+  }, [state]);
+  // The PRs being brought into their main line right now: their dashed lines fade and pulse toward it (see prCatchUp.js).
+  const goingIn = useMemo(() => goingInList({ catchUps: state?.prCatchUps, accepting }), [state?.prCatchUps, accepting]);
+  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList, goingIn }), [state?.prs, githubPrList, goingIn]);
   // Lines hidden one by one whose PR isn't open any more are forgotten (once GitHub's list is known), so a closed PR
   // doesn't stay counted as hidden in Settings.
   useEffect(() => {
@@ -705,6 +715,34 @@ export default function App() {
   };
 
   // After a PR was accepted: when GitHub didn't allow the way picked for it, say how it went in instead.
+  // Accept PR `info.number` with `call` (the request to the server): its line shows it going in from the press on,
+  // and the server brings the main line here up to date right after (see runCatchUp in server/project.js).
+  const acceptingPr = async (info, call) => {
+    setAccepting((a) => [...a.filter((x) => x.number !== info.number), { ...info, settled: false }]);
+    try {
+      const res = await call();
+      setAccepting((a) => a.map((x) => (x.number === info.number ? { ...x, settled: true } : x)));
+      refresh();
+      return res;
+    } catch (err) {
+      setAccepting((a) => a.filter((x) => x.number !== info.number));
+      throw err;
+    }
+  };
+  // The note's "Try again" (the same catch-up) and putting the note away.
+  const retryCatchUp = async (entry) => {
+    try {
+      await api(`/api/prs/${entry.number}/catch-up`, { base: entry.base, branch: entry.branch, title: entry.title });
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const dismissCatchUp = async (entry) => {
+    await api(`/api/prs/${entry.number}/catch-up/dismiss`, {}).catch(() => {});
+    refresh();
+  };
+
   const acceptedNote = (res) => {
     if (res?.wanted === 'squash' && res.how !== 'squash') {
       toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
@@ -1499,6 +1537,7 @@ export default function App() {
     lines,
     prs: state.prs,
     githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
+    goingIn,
     prVsBase: state.prVsBase,
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
@@ -1931,7 +1970,7 @@ export default function App() {
 
             {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
             {proposed.map((p) => (
-              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
+              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
                  onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
@@ -2107,7 +2146,7 @@ export default function App() {
               const mark = prMarks.get(p);
               const row = badge ? badgeRow(badge, mark?.short ?? null, !!mark?.busy) : null;
               return (
-                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''}`}
+                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''}`}
                    onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
                    onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                   {badge && (
@@ -2136,6 +2175,12 @@ export default function App() {
         </svg>
         {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
+        {/* "Bringing PR #25 into your main line…", and what to do when it can't simply catch up (see prCatchUp.js). */}
+        <PrCatchUpNotes entries={[...goingIn.map((g) => ({ ...g, state: 'going' })), ...(state.prCatchUps ?? []).filter((c) => c.state !== 'going')]}
+                        defaultBranch={state.defaultBranch}
+                        onRetry={retryCatchUp} onDismiss={dismissCatchUp}
+                        onBringIn={(entry) => mergeOrAsk(`origin/${entry.base}`, entry.base)}
+                        onShow={(entry) => setSelected(entry.base)} />
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
@@ -2283,7 +2328,8 @@ export default function App() {
           claudeMark={(pr) => claudeMarkFor(pr.number, pr.branch)}
           joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
           onAccept={async (pr, { method } = {}) => {
-            const res = await api(`/api/prs/${pr.number}/accept`, method ? { method } : {});
+            const res = await acceptingPr({ number: pr.number, branch: pr.branch ?? null, base: pr.base ?? null, title: pr.title ?? null },
+              () => api(`/api/prs/${pr.number}/accept`, method ? { method } : {}));
             acceptedNote(res);
             githubOverview.refresh();
           }}
@@ -2312,6 +2358,7 @@ export default function App() {
             setGithubOpen(false);
             setSelected(name);
           }}
+          onAccepting={acceptingPr}
           onPosted={(res) => {
             acceptedNote(res);
             githubOverview.refresh();

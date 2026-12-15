@@ -1,0 +1,7 @@
+description: >
+  The small notes at the bottom of the picture after a PR is accepted here, one per PR, with the buttons that go with each (bring GitHub's changes in, show the main line here, try again, put the note away).
+symbols:
+  PrCatchUpNotes:
+    description: >
+      Shows one note for each PR being brought into the main line here, or that couldn't simply be; with reduced motion only the note, nothing moving.
+    fingerprint: 5f151ea5

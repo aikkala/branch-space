@@ -14,7 +14,7 @@ symbols:
       - Read the issues and PRs a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: 51eb0fd1
+    fingerprint: de7aef1b
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
@@ -49,10 +49,10 @@ symbols:
     description: "The note given to Claude in the chat with a message about the project's PRs, next to the issues note: the PRs mentioned in full and the newest open ones by number and title, saying how many there are. When they couldn't be read it says so and tells Claude not to claim a PR is missing nor fetch it from the web."
     fingerprint: cad881e2
   GithubOverview.acceptPr:
-    description: Accepts a PR on GitHub the chosen way first (keep all steps or combine into one), falling back to the other ways GitHub allows, and reports the combined step so Branch Space can remember it.
+    description: Accepts a PR on GitHub the chosen way first (keep all steps or combine into one), falling back to the other ways GitHub allows, and reports the combined step so Branch Space can remember it, and the PR's branch and the branch it went into, so the main line here can catch up right away.
     notes: >
       A combined PR gets one message (the PR's title and description plus the release notes of its steps) instead of GitHub's list of every old step.
-    fingerprint: eb7607c3
+    fingerprint: c36caaec
   GithubOverview.squashTexts:
     description: The single message a PR combined into one step gets.
     fingerprint: a39621e2
