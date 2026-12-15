@@ -17,3 +17,5 @@ symbols:
   forgetRecentProject:
     description: Takes a project off the recently opened list, for the little x on the start screen; the folder itself is left alone.
     fingerprint: 5bbb9d75
+  defaultCloneParent:
+    description: The folder the "download a project" chooser starts in: next to the newest recent project whose folder still exists, else the home folder. A missing folder is never the starting place.

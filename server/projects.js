@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { git } from './git.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl } from './remote.js';
-import { homeFrom } from './home.js';
+import { guardTestHome } from './home.js';
 
 /**
  * Helpers for the start screen: which projects were opened recently, browsing folders, checking that git and
@@ -14,7 +14,7 @@ import { homeFrom } from './home.js';
 const HOME = os.homedir();
 // Branch Space's own folder: ~/.branch-space, or the one chosen with `branch-space --home <folder>` (see home.js).
 // Everything the app saves goes in it; other modules take it from here.
-export const STATE_DIR = homeFrom(process.env, HOME);
+export const STATE_DIR = guardTestHome(process.env, HOME);
 const RECENT_FILE = path.join(STATE_DIR, 'recent.json');
 const MIN_GIT = [2, 38];
 
@@ -231,10 +231,16 @@ async function githubPrefersSsh() {
   return /successfully authenticated/i.test(ssh.stderr + ssh.stdout);
 }
 
-/** Where a clone goes by default: next to the most recently opened project, else in the home folder. */
+/** Where a clone goes by default: next to the most recently opened project whose folder still exists, else in the home folder. */
 export function defaultCloneParent() {
-  const last = readRecent()[0]?.path;
-  return last ? path.dirname(last) : HOME;
+  for (const { path: p } of readRecent()) {
+    const parent = path.dirname(p);
+    // A project whose folder is gone (or whose parent is) can't be where the folder chooser starts.
+    try {
+      if (fs.statSync(p).isDirectory()) return parent;
+    } catch { /* gone: try the next */ }
+  }
+  return HOME;
 }
 
 export { repoNameFromUrl };
