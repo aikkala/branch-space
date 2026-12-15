@@ -24,7 +24,9 @@ subsystems:
       the Settings switch that has the computer start Branch Space when the person logs in (Linux and Mac; not Windows yet).
       Also `scripts/screenshot.mjs`, the helper jobs use to take screenshots of a test server in a headless browser of
       its own (never the person's own browser), and `scripts/phone-tour.mjs` ("run the phone tour"), which screenshots
-      every screen at phone sizes in a sealed-off test copy with sample data, to find and check phone layout problems.
+      every screen at phone and desktop sizes in a sealed-off test copy with sample data, checks each for layout problems
+      (`tour-measure.mjs`), compares them with the last run (`tour-images.mjs`) and, when asked, has Claude look at them
+      (`tour-look.mjs`), to find and check layout problems.
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js,
       web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
       server/appLog.js, server/howItEnded.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
