@@ -150,6 +150,8 @@ export function measurePage(opts = {}) {
     if (!flexRow && !inlineRow) continue;
     const kids = [...p.children].filter((c) => rowButton(c) && c.getClientRects().length && shown(c) && !/absolute|fixed/.test(css(c).position) && (flexRow || /^inline/.test(css(c).display)));
     if (kids.length < 2 || marked(p, 'data-tour-stack') || stackOk.some((s) => p.matches(s))) continue;
+    // Links and buttons inside a sentence ("Its line: Hide this line · Hide all") flow with the words, like any text.
+    if ([...p.childNodes].some((n) => n.nodeType === 3 && /[a-z0-9]/i.test(n.nodeValue))) continue;
     const pr = p.getBoundingClientRect();
     if (pr.bottom < 0 || pr.top > H || pr.right < 0 || pr.left > W) continue;
     const boxes = kids.map((c) => c.getBoundingClientRect()).sort((a, b) => a.top - b.top);

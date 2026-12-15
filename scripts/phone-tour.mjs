@@ -363,6 +363,12 @@ export const STACK_OK = [
   '.rl-steps',
   // Code Space's top bar on a phone: its buttons on two rows on purpose.
   '.cs-topbar',
+  // A window's buttons at the bottom on a phone: they grow and wrap into full-width rows on purpose (styles.css).
+  '.modal .actions',
+  // The review's "Reviewed by" chips: one per person, flowing onto as many rows as they need.
+  '.rv-by',
+  // Settings → Project → bring along: the file picker takes a row of its own on purpose, the typed place and "Add" under it.
+  '.bring-along-add',
 ];
 
 /** One screenshot's outcome in a few words, for the tour's log. */

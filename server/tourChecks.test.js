@@ -223,6 +223,7 @@ test('the checks stay quiet on a tidy page, also under a dialog and with a menu 
     <main style="padding:8px"><h1 style="margin:0 0 8px">A tidy page</h1><p>Some text that wraps onto several lines in its paragraph, which is fine for text.</p>
       <div style="display:flex;gap:8px"><button>Save</button><button>Cancel</button></div>
       <div style="display:flex;flex-direction:column;gap:4px;width:200px"><button>One under</button><button>The other</button></div>
+      <p style="width:300px">Its line in the picture: <button style="display:inline;border:0;background:none;padding:0;font:inherit">Hide it</button><br>or <button style="display:inline;border:0;background:none;padding:0;font:inherit">Hide all</button></p>
       <details><summary>More about it</summary><p>Folded away text that sits where other things are.</p></details><p>After the fold.</p>
       <textarea id="box" style="width:300px"></textarea><button id="send">Send</button></main>
     <div style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9;display:flex;align-items:center;justify-content:center">
