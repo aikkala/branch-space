@@ -21,7 +21,19 @@ test('a finished review can be fixed: on a new branch, or on the branch here', (
   assert.deepEqual(reviewFix({ pr, entry }), { kind: 'ready', branch: null, fromFork: false, outdated: false, findings: 2, activity: null, last: null });
   const here = { branch: 'greeting', record, head: 'aaa', running: false, job: null };
   assert.equal(reviewFix({ pr, entry, here }).branch, 'greeting');
-  assert.equal(reviewFix({ pr, entry, here: { ...here, job: { status: 'running', purpose: undefined } } }).kind, 'ready', "other work there isn't the fix");
+  assert.equal(reviewFix({ pr, entry, here: { ...here, job: { status: 'done', purpose: undefined } } }).kind, 'ready', 'finished other work does not stop it');
+});
+
+test("while Claude sorts out a clash (or waits with a question about it), the fix can't be started", () => {
+  const here = { branch: 'greeting', record, head: 'aaa', running: true, job: { status: 'running', purpose: undefined, activity: 'Merging' } };
+  const busy = reviewFix({ pr, entry, here });
+  assert.equal(busy.kind, 'blocked');
+  assert.equal(busy.waiting, false);
+  assert.equal(busy.branch, 'greeting');
+  const asking = reviewFix({ pr, entry, here: { ...here, running: false, job: { status: 'question', purpose: undefined } } });
+  assert.equal(asking.kind, 'blocked');
+  assert.equal(asking.waiting, true);
+  assert.equal(reviewFix({ pr, entry, here: { ...here, running: false, job: { status: 'failed' } } }).kind, 'ready');
 });
 
 test('warns when the PR has newer work than the version Claude reviewed', () => {

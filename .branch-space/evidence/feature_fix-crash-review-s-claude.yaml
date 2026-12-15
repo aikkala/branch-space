@@ -1,0 +1,32 @@
+done:
+  - The review tab no longer blanks while Claude fixes the findings
+  - npm run lint reports undefined names in web/src and passes
+  - The fix box is turned off, with a plain explanation, while a clash fix is running or waiting on a question
+  - Only one "Send the newest changes" button shows when the clash fix and the findings fix are on the same branch
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The working state of the fix box uses fix.fromFork instead of the undefined clash
+    done: [1]
+    files: [web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+  - claim: Lint now flags undefined names (no-undef) with browser globals known, without a new dependency
+    done: [2]
+    files: [eslint.config.js]
+    evidence:
+      - { kind: text, what: Putting the old slip back gave "'clash' is not defined" from eslint; npm run lint passes now }
+  - claim: The fix box is blocked while other work runs or asks a question on the branch
+    done: [3]
+    files: [web/src/reviewFix.js, server/reviewFix.test.js]
+    evidence:
+      - { kind: test, what: reviewFix tests, test: server/reviewFix.test.js }
+  - claim: One send button only when both boxes are fixed on the same branch
+    done: [4]
+    files: [web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: text, what: Not covered by an automated test; checked by reading and a successful build }
+  - claim: Code Space descriptions updated
+    done: [3, 4]
+    files: [.branch-space/code/web/src/]
+    evidence:
+      - { kind: command, what: map status, command: "node bin/branch-space.js map status" }
