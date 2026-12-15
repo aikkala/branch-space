@@ -739,6 +739,13 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel section { margin-top: 20px; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+/* The branch panel's groups (see branchPanelOrder.js): what needs you now, checking the work, building more. */
+.panel .side-group { margin-top: 14px; }
+.panel .side-group:empty { display: none; }
+/* Claude's task in the branch panel, folded to about four lines until "Show all" (the bottom fades out). */
+.task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
+.task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
+.task-text-more { margin-top: 2px; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
 .console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .consoles-toggle.busy { border-color: var(--c-console-win-running); }

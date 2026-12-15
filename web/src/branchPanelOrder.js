@@ -1,0 +1,29 @@
+// The order of the parts of a branch's panel (SidePanel in SidePanel.jsx), top to bottom.
+//
+// A branch Claude worked on reads as a story: what needs the person now, what was asked and what Claude did, checking
+// the work, sending it in, building more on it, then the details and "Remove branch…" at the very bottom. The main line
+// and branches without a Claude task have nothing to tell for the first parts, so "＋ New branch from here" stays first
+// (and primary) right under the name, followed by the main line's own pieces (its copy on GitHub, releases, a fix
+// branch's steps) and then the rest in the same order.
+
+/**
+ * The panel's parts, top to bottom:
+ * - `header`: the branch's name, its status and the "newer copy on GitHub" notice
+ * - `newBranch`: "＋ New branch from here" as the primary button (only without a Claude task)
+ * - `now`: what needs the person or is happening now: Claude's question, its progress and Stop, the "unfinished" note
+ * - `task`: what was asked and what Claude did
+ * - `check`: Try it, Review, and the chat about the work
+ * - `mainLine`: the main line's copy on GitHub and releases, and a fix branch's steps
+ * - `sendIn`: the PR and "Into main"
+ * - `buildMore`: a new branch from here (an ordinary button when there is a task), more work, suggesting, Code Space
+ * - `details`: Claude's steps, kept outputs, what the branch was made for, what it uses, recent changes
+ * - `remove`: "Remove branch…"
+ */
+export function branchPanelOrder({ task = false } = {}) {
+  return task
+    ? ['header', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove']
+    : ['header', 'newBranch', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove'];
+}
+
+/** About how many lines of the task's text show before "Show all". */
+export const TASK_TEXT_LINES = 4;

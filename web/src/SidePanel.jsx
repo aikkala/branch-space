@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { builtWith } from './taskModel.js';
 import { ContinueWithModel } from './ModelPick.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
@@ -29,6 +29,7 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
+import { branchPanelOrder, TASK_TEXT_LINES } from './branchPanelOrder.js';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -142,256 +143,333 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     />
   );
 
+  const running = job?.status === 'running';
+  const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
+  const newBranchButton = (primary) => (
+    <button className={primary ? 'primary wide' : 'wide'} onClick={() => onNewBranch(branch)}
+            title="Give Claude something new to build on a new branch, starting with everything on this one">
+      ＋ New branch from here
+    </button>
+  );
+
+  // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
+  const parts = {
+    header: (
+      <>
+        <h2 className="branch-name">{branch}</h2>
+        <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
+        {newer && onGetNewest && (
+          <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
+                         busy={running} onGetNewest={onGetNewest} />
+        )}
+      </>
+    ),
+
+    newBranch: newBranchButton(true),
+
+    // What needs the person, or is happening, now.
+    now: job && (
+      <div className="side-group side-now">
+        {/* The question is answered in the branch's chat, where it can be talked over first. */}
+        {job.status === 'question' && (
+          <div className="question-box">
+            <div className="question-text"><Markdown text={job.question || 'Claude stopped to ask you something.'} /></div>
+            <AttachedFiles attachments={questionPictureFiles(branch, job.questionPictures)} className="question-pictures" />
+            <p className="muted small">
+              What Claude did so far is kept. Answer in this branch's chat, where you can also ask Claude about the
+              question first. Once you answer, it carries on from where it stopped.
+            </p>
+            <button className="primary wide" onClick={() => onChat(branch)} title="Open this branch's chat at Claude's question">
+              Answer in the chat
+            </button>
+          </div>
+        )}
+        {running && <PlanProgress job={job} />}
+        {running && <p className="activity"><span className="spinner" />{job.activity}</p>}
+        {running && <StopTask key={job.id} branch={branch} onStop={onStop} />}
+        {unfinishedWork(job) && (
+          <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
+        )}
+      </div>
+    ),
+
+    // What was asked and what Claude did.
+    task: job && (
+      <section className="side-task">
+        <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+        {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
+        <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
+                     note={!state.repo?.github ? null : vs?.status === 'merged'
+                       ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
+                       : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
+        {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
+        <TaskText key={job.id} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
+        {job.status === 'skipped' && (
+          <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
+        )}
+        {newPackages(job.summary) && (
+          <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
+            <b>New packages this branch needs:</b> {newPackages(job.summary)}
+          </p>
+        )}
+        {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
+        {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
+        {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
+        {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
+        {canContinue(job) && !held && (
+          <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
+                        current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
+        )}
+        {canRestart(job) && !held && (
+          <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
+        )}
+        <EarlierQuestions questions={job.questions} branch={branch} />
+        {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
+          <p className="muted small">
+            {job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}
+          </p>
+        )}
+        {job.attempts?.length > 0 && (!job.resumeSession || job.resumed === false) && (
+          <p className="muted small">Claude's earlier conversation couldn't be picked up, so it was given the task again and asked to finish what's already here.</p>
+        )}
+        {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
+        {job.earlier?.length > 0 && <EarlierTasks tasks={job.earlier} />}
+        {job.continuedFrom && (
+          <p className="muted small">
+            Continues an earlier attempt on{' '}
+            {state.branches?.some((b) => b.name === job.continuedFrom) ? (
+              <button type="button" className="link" onClick={() => onSelectBranch(job.continuedFrom)}>{job.continuedFrom}</button>
+            ) : (
+              <>{job.continuedFrom} (since removed)</>
+            )}
+          </p>
+        )}
+        {/* Which branch of each other project installed in the environment Claude's commands used (see server/runDeps.js). */}
+        <RunDepsLine deps={job.runDeps} what="task" ran={!running} />
+        {job.runDepWarning && <p className="msg-run-warning small">{job.runDepWarning}</p>}
+        <p className="muted small">
+          from {job.base} · {duration(job)}
+          {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
+          {builtWith(job) && ` · ${builtWith(job)}`}
+          {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
+        </p>
+      </section>
+    ),
+
+    // Checking the work: trying it, reviewing it, and asking Claude about it.
+    check: (
+      <div className="side-group side-check">
+        <TryButton branch={branch} state={state} running={running} onTry={onTry} />
+        {!isDefault && <ReviewButton branch={branch} details={details} onReviewBranch={onReviewBranch} />}
+        {job && !running && (
+          <button
+            className="wide"
+            onClick={() => onChat(branch)}
+            title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
+          >
+            {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
+          </button>
+        )}
+      </div>
+    ),
+
+    // The main line's own pieces, and a fix branch's steps to get the fix out.
+    mainLine: (
+      <>
+        {isDefault && state.defaultVsShared && !state.customisation?.isCustomisation && (
+          <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
+        )}
+        {isDefault && <MainLineReleases branch={branch} state={state} />}
+        {state.fixes?.[branch] && <FixBranchSection branch={branch} release={state.fixes[branch]} state={state} busy={running} />}
+      </>
+    ),
+
+    // Sending the work in: its PR (on GitHub first, as the way in there) and merging into the main line.
+    sendIn: (
+      <>
+        {onGitHub && proposal}
+        <PrLineChoice link={prLink} prLine={prLine} />
+        {!isDefault && vs && !running && (
+          <section>
+            <h3>Into {state.defaultBranch}</h3>
+            {state.mergedInto?.[branch]?.length > 0 && (
+              <p>
+                Everything here is already in{' '}
+                {state.mergedInto[branch].map((n, i) => (
+                  <span key={n}>{i > 0 && ', '}<b>{n}</b></span>
+                ))}
+                {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
+              </p>
+            )}
+            {vs.status === 'clean' && !viaPr && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
+            {/* On touch screens dragging a dot is fiddly, so a button does the same (asking first, like a drop). */}
+            {vs.status === 'clean' && onMerge && (
+              <button className="wide touch-only" onClick={() => onMerge(branch, state.defaultBranch)}>
+                Merge into {state.defaultBranch}
+              </button>
+            )}
+            {vs.status === 'clean' && viaPr && (
+              <>
+                <p>
+                  Can be merged cleanly. This project takes in changes on GitHub, so it goes in through a PR (above) rather
+                  than being merged here.
+                </p>
+                <p className="muted small">
+                  To merge it here anyway, drag this branch's end-dot onto <b>{state.defaultBranch}</b>.
+                  {!askBeforeMerging && (
+                    <>
+                      {' '}You chose not to be asked first.{' '}
+                      <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
+                    </>
+                  )}
+                </p>
+              </>
+            )}
+            {vs.status === 'merged' && !vs.combined && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
+            {vs.status === 'merged' && vs.combined && (
+              <p>
+                Everything here went into <b>{state.defaultBranch}</b> as one combined step
+                (<code>{vs.combined.slice(0, 7)}</code>, marked with this branch's name). Its own steps below stay as they were.
+              </p>
+            )}
+            {vs.status === 'conflict' && vs.unrelated && (
+              <p>Can't be merged into <b>{state.defaultBranch}</b>: the two have no history in common.</p>
+            )}
+            {vs.status === 'conflict' && !vs.unrelated && (
+              <>
+                <p>
+                  {vs.unresolved
+                    ? <>Can't be merged yet: clashes from earlier were never fully sorted out in:</>
+                    : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
+                </p>
+                <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
+                {prOffersClashFix(branch, state)
+                  ? <p className="muted small">Fix this through the PR above, so the PR can be accepted.</p>
+                  : <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>}
+              </>
+            )}
+          </section>
+        )}
+        {!onGitHub && proposal}
+      </>
+    ),
+
+    // Building more from here.
+    buildMore: (
+      <div className="side-group side-build">
+        {job && newBranchButton(false)}
+        {canKeepWorking(branch, state) && (
+          <button className="wide" onClick={() => onKeepWorking(branch)}
+                  title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
+            ＋ Add more work to this branch
+          </button>
+        )}
+        <SuggestBranch branch={branch} state={state} running={running} suggest={suggest} />
+        {onCodeSpace && (
+          <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
+                  title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+            ✦ View in Code Space
+          </button>
+        )}
+      </div>
+    ),
+
+    details: (
+      <>
+        {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
+        {local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />}
+
+        {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
+          <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
+        )}
+
+        {state.madeFor?.[branch] && <MadeForSection branch={branch} mark={state.madeFor[branch]} state={state} />}
+
+        {(state.depStatus?.[branch] ?? []).length > 0 && (
+          <section className="side-deps">
+            <h3>Uses</h3>
+            {state.depStatus[branch].map((dep) => {
+              const t = depText(dep, { branch, project: state.repo?.name });
+              return (
+                <p key={dep.path} className={`dep-row ${t.done ? 'done' : ''}`} title={t.title}>
+                  <span className="dep-name" style={{ '--dep-text': `var(--c-dep-${depColour(dep.path, state.links, Object.values(state.depStatus).flat().map((d) => d.path))}-text)` }}>{t.label}</span>
+                  {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
+                  <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>
+                  {t.notice && <span className="dep-unsaved small"><br />{t.notice}</span>}
+                </p>
+              );
+            })}
+          </section>
+        )}
+
+        {/* For every command on this branch: which branch of each other project installed in the environment it uses. */}
+        {local && <BranchRunDeps branch={branch} />}
+
+        {details && (
+          <section>
+            <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
+            {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
+            <ul className="commits">
+              {details.commits.map((c) => (
+                <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </>
+    ),
+
+    remove: !isDefault && (
+      <section className="remove-branch">
+        <button
+          className="danger wide"
+          onClick={() => onRemove(branch)}
+          disabled={running}
+          title={running ? 'Wait for Claude to finish this branch first' : 'Remove this branch (asks first; it can be undone for a short while)'}
+        >
+          Remove branch…
+        </button>
+      </section>
+    ),
+  };
+
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={branch} onClose={onClose}>
-      <h2 className="branch-name">{branch}</h2>
-      <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
-
-      <button className="primary wide" onClick={() => onNewBranch(branch)}
-              title="Give Claude something new to build on a new branch, starting with everything on this one">
-        ＋ New branch from here
-      </button>
-      {canKeepWorking(branch, state) && (
-        <button className="wide" onClick={() => onKeepWorking(branch)}
-                title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
-          ＋ Add more work to this branch
-        </button>
-      )}
-      {job && job.status !== 'running' && (
-        <button
-          className="wide"
-          onClick={() => onChat(branch)}
-          title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
-        >
-          {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
-        </button>
-      )}
-      {onCodeSpace && (
-        <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
-                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
-          ✦ View in Code Space
-        </button>
-      )}
-
-      {newer && onGetNewest && (
-        <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
-                       busy={job?.status === 'running'} onGetNewest={onGetNewest} />
-      )}
-
-      <TryButton branch={branch} state={state} running={job?.status === 'running'} onTry={onTry} />
-      <SuggestBranch branch={branch} state={state} running={job?.status === 'running'} suggest={suggest} />
-
-      {onGitHub && proposal}
-      <PrLineChoice link={prLink} prLine={prLine} />
-      {!isDefault && vs && job?.status !== 'running' && (
-        <section>
-          <h3>Into {state.defaultBranch}</h3>
-          {state.mergedInto?.[branch]?.length > 0 && (
-            <p>
-              Everything here is already in{' '}
-              {state.mergedInto[branch].map((n, i) => (
-                <span key={n}>{i > 0 && ', '}<b>{n}</b></span>
-              ))}
-              {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
-            </p>
-          )}
-          {vs.status === 'clean' && !viaPr && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
-          {/* On touch screens dragging a dot is fiddly, so a button does the same (asking first, like a drop). */}
-          {vs.status === 'clean' && onMerge && (
-            <button className="wide touch-only" onClick={() => onMerge(branch, state.defaultBranch)}>
-              Merge into {state.defaultBranch}
-            </button>
-          )}
-          {vs.status === 'clean' && viaPr && (
-            <>
-              <p>
-                Can be merged cleanly. This project takes in changes on GitHub, so it goes in through a PR (above) rather
-                than being merged here.
-              </p>
-              <p className="muted small">
-                To merge it here anyway, drag this branch's end-dot onto <b>{state.defaultBranch}</b>.
-                {!askBeforeMerging && (
-                  <>
-                    {' '}You chose not to be asked first.{' '}
-                    <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
-                  </>
-                )}
-              </p>
-            </>
-          )}
-          {vs.status === 'merged' && !vs.combined && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
-          {vs.status === 'merged' && vs.combined && (
-            <p>
-              Everything here went into <b>{state.defaultBranch}</b> as one combined step
-              (<code>{vs.combined.slice(0, 7)}</code>, marked with this branch's name). Its own steps below stay as they were.
-            </p>
-          )}
-          {vs.status === 'conflict' && vs.unrelated && (
-            <p>Can't be merged into <b>{state.defaultBranch}</b>: the two have no history in common.</p>
-          )}
-          {vs.status === 'conflict' && !vs.unrelated && (
-            <>
-              <p>
-                {vs.unresolved
-                  ? <>Can't be merged yet: clashes from earlier were never fully sorted out in:</>
-                  : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
-              </p>
-              <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
-              {prOffersClashFix(branch, state)
-                ? <p className="muted small">Fix this through the PR above, so the PR can be accepted.</p>
-                : <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>}
-            </>
-          )}
-        </section>
-      )}
-
-      {isDefault && state.defaultVsShared && !state.customisation?.isCustomisation && (
-        <SharedCopy branch={branch} cmp={state.defaultVsShared} sending={sendingMain} onSend={onSendMain} />
-      )}
-
-      {isDefault && <MainLineReleases branch={branch} state={state} />}
-      {state.fixes?.[branch] && <FixBranchSection branch={branch} release={state.fixes[branch]} state={state} busy={!!job && job.status === 'running'} />}
-
-      {!onGitHub && proposal}
-
-      {job && (
-        <section>
-          <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{(() => { const n = state.tasks?.tasks?.find((t) => t.branch === branch)?.id; return n != null ? <> <span className="task-id" title="The task's number on the task list">#{n}</span></> : null; })()} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
-          {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
-          <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
-                       note={!state.repo?.github ? null : vs?.status === 'merged'
-                         ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
-                         : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
-          {unfinishedWork(job) && (
-            <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
-          )}
-          {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
-          <blockquote className="md-box"><Markdown text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} /></blockquote>
-          {/* The question is answered in the branch's chat, where it can be talked over first. */}
-          {job.status === 'question' && (
-            <div className="question-box">
-              <div className="question-text"><Markdown text={job.question || 'Claude stopped to ask you something.'} /></div>
-              <AttachedFiles attachments={questionPictureFiles(branch, job.questionPictures)} className="question-pictures" />
-              <p className="muted small">
-                What Claude did so far is kept. Answer in this branch's chat, where you can also ask Claude about the
-                question first. Once you answer, it carries on from where it stopped.
-              </p>
-              <button className="primary wide" onClick={() => onChat(branch)} title="Open this branch's chat at Claude's question">
-                Answer in the chat
-              </button>
-            </div>
-          )}
-          <EarlierQuestions questions={job.questions} branch={branch} />
-          {job.status === 'skipped' && (
-            <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
-          )}
-          {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
-            <p className="muted small">
-              {job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}
-            </p>
-          )}
-          {job.attempts?.length > 0 && (!job.resumeSession || job.resumed === false) && (
-            <p className="muted small">Claude's earlier conversation couldn't be picked up, so it was given the task again and asked to finish what's already here.</p>
-          )}
-          {job.status === 'running' && <PlanProgress job={job} />}
-          {job.status === 'running' && <p className="activity"><span className="spinner" />{job.activity}</p>}
-          {/* Which branch of each other project installed in the environment Claude's commands used (see server/runDeps.js). */}
-          <RunDepsLine deps={job.runDeps} what="task" ran={job.status !== 'running'} />
-          {job.runDepWarning && <p className="msg-run-warning small">{job.runDepWarning}</p>}
-          {job.status === 'running' && <StopTask key={job.id} branch={branch} onStop={onStop} />}
-          {newPackages(job.summary) && (
-            <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
-              <b>New packages this branch needs:</b> {newPackages(job.summary)}
-            </p>
-          )}
-          {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
-          {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
-          {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
-          {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
-          {canContinue(job) && !held && (
-            <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
-                          current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
-          )}
-          {canRestart(job) && !held && (
-            <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
-          )}
-          {job.attempts?.length > 0 && <EarlierAttempts attempts={job.attempts} />}
-          {job.earlier?.length > 0 && <EarlierTasks tasks={job.earlier} />}
-          {job.continuedFrom && (
-            <p className="muted small">
-              Continues an earlier attempt on{' '}
-              {state.branches?.some((b) => b.name === job.continuedFrom) ? (
-                <button type="button" className="link" onClick={() => onSelectBranch(job.continuedFrom)}>{job.continuedFrom}</button>
-              ) : (
-                <>{job.continuedFrom} (since removed)</>
-              )}
-            </p>
-          )}
-          <p className="muted small">
-            from {job.base} · {duration(job)}
-            {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
-            {builtWith(job) && ` · ${builtWith(job)}`}
-            {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
-          </p>
-        </section>
-      )}
-
-      {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
-      {local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />}
-
-      {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
-        <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
-      )}
-
-      {state.madeFor?.[branch] && <MadeForSection branch={branch} mark={state.madeFor[branch]} state={state} />}
-
-      {(state.depStatus?.[branch] ?? []).length > 0 && (
-        <section className="side-deps">
-          <h3>Uses</h3>
-          {state.depStatus[branch].map((dep) => {
-            const t = depText(dep, { branch, project: state.repo?.name });
-            return (
-              <p key={dep.path} className={`dep-row ${t.done ? 'done' : ''}`} title={t.title}>
-                <span className="dep-name" style={{ '--dep-text': `var(--c-dep-${depColour(dep.path, state.links, Object.values(state.depStatus).flat().map((d) => d.path))}-text)` }}>{t.label}</span>
-                {t.note && <span className={t.warn ? 'dep-warn' : 'muted'}> · {t.note}</span>}
-                <span className="muted small"><br />{t.title.split('\n').slice(0, 1).join('')}</span>
-                {t.notice && <span className="dep-unsaved small"><br />{t.notice}</span>}
-              </p>
-            );
-          })}
-        </section>
-      )}
-
-      {/* For every command on this branch: which branch of each other project installed in the environment it uses. */}
-      {local && <BranchRunDeps branch={branch} />}
-
-      {!isDefault && <ReviewButton branch={branch} details={details} onReviewBranch={onReviewBranch} />}
-
-      {details && (
-        <section>
-          <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
-          {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
-          <ul className="commits">
-            {details.commits.map((c) => (
-              <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!isDefault && (
-        <section className="remove-branch">
-          <button
-            className="danger wide"
-            onClick={() => onRemove(branch)}
-            disabled={job?.status === 'running'}
-            title={job?.status === 'running' ? 'Wait for Claude to finish this branch first' : 'Remove this branch (asks first; it can be undone for a short while)'}
-          >
-            Remove branch…
-          </button>
-        </section>
-      )}
+      {branchPanelOrder({ task: !!job }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
     </Window>
+  );
+}
+
+/**
+ * The text of Claude's task, folded to about TASK_TEXT_LINES lines when it is longer, with "Show all" to unfold it
+ * (and "Show less" to fold it again). Whether it is longer is measured, so the panel's width counts.
+ */
+function TaskText({ text }) {
+  const ref = useRef(null);
+  const [all, setAll] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || all) return undefined;
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [text, all]);
+  return (
+    <>
+      <blockquote ref={ref} className={`md-box task-text${all ? '' : ' folded'}${long && !all ? ' cut' : ''}`}
+                  style={{ '--task-lines': TASK_TEXT_LINES }}>
+        <Markdown text={text} />
+      </blockquote>
+      {long && (
+        <button type="button" className="link small task-text-more" aria-expanded={all} onClick={() => setAll((a) => !a)}>
+          {all ? 'Show less' : 'Show all'}
+        </button>
+      )}
+    </>
   );
 }
 
