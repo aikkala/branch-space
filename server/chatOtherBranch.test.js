@@ -11,7 +11,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats } from './chat.js';
 import { OTHER_BRANCH_WHY, branchAsked, busyBuildingWords, jobBlock, otherBranchesNote, queueAsked, runBlock, runHowTo, runReport, takeRuns } from './chatRuns.js';
-import { otherBranchWords, runWhere } from '../web/src/chatRun.js';
+import { runOnLine, runWhere } from '../web/src/chatRun.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -105,10 +105,16 @@ test('Claude is told how to run a command on another branch, and which branches 
 
 test('the card says which branch the command runs on, in plain words, before and after', () => {
   const m = { status: 'asking', runOn: 'feature/tool' };
-  assert.equal(otherBranchWords(m, 'main'), "On another branch: this runs on feature/tool's code, not on this chat's branch (main). Its output comes back to this chat.");
-  assert.equal(otherBranchWords({ ...m, status: 'done' }, 'main'), "Ran on feature/tool's code, not on this chat's branch (main).");
-  assert.equal(otherBranchWords({ ...m, status: 'skipped' }, 'main'), "Meant to run on feature/tool, not on this chat's branch (main).");
-  assert.equal(otherBranchWords({ status: 'asking' }, 'main'), '', 'the chat\'s own branch: nothing to add');
+  // One line, "Runs on [branch]", saying the output comes back here only when it isn't the chat's branch.
+  assert.deepEqual(runOnLine(m, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat' });
+  assert.deepEqual(runOnLine({ status: 'asking' }, 'main'), { lead: 'Runs on', on: 'main', back: '' }, 'the chat\'s own branch: said once, nothing to add');
+  assert.deepEqual(runOnLine({ status: 'asking', runOn: 'main' }, 'main'), { lead: 'Runs on', on: 'main', back: '' });
+  assert.deepEqual(runOnLine({ ...m, status: 'queued' }, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat' });
+  assert.deepEqual(runOnLine({ ...m, status: 'running' }, 'main'), { lead: 'Running on', on: 'feature/tool', back: 'output comes back to this chat' });
+  // Afterwards it still says plainly where it ran, or was meant to.
+  assert.deepEqual(runOnLine({ ...m, status: 'done' }, 'main'), { lead: 'Ran on', on: 'feature/tool', back: '' });
+  assert.deepEqual(runOnLine({ ...m, status: 'skipped' }, 'main'), { lead: 'Meant to run on', on: 'feature/tool', back: '' });
+  assert.equal(runOnLine({ status: 'done' }, 'main'), null, 'one that ran on the chat\'s own branch needs no line');
   assert.equal(runWhere(m, 'main', 'main'), "Runs in feature/tool's own copy.");
   assert.equal(runWhere({ ...m, runOn: 'main' }, 'feature/tool', 'main'), 'Runs in your project folder.', 'the main line runs in the project folder');
   assert.equal(busyBuildingWords('main', 'feature/tool'), 'Claude is working on feature/tool right now, the branch this command runs on. It can run there once Claude has finished.');

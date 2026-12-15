@@ -5,8 +5,9 @@ import { canMove, jobName, slotChoices, slotLines, slotOf, slotOffers, slotPickW
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
-// for its results. Here: the picker used when approving a job or adding one in the Console (with the computer's free
-// memory, CPU and graphics card beside it, as slots limit how many jobs run, not how much they use), the list of every
+// for its results. Here: the slots shown right on a job's card in the chat, a row each to click (SlotChoice), and the
+// picker used when adding a job in the Console (each with the computer's free memory, CPU and graphics card beside it,
+// as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
 // how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), the setting
 // itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together).
@@ -48,9 +49,19 @@ export function QueuePause({ toast, small = false }) {
   );
 }
 
-/** While the queue is paused, a plain notice saying so (nothing when it isn't). */
-export function QueuePausedNotice({ className = '' }) {
+/**
+ * While the queue is paused, a plain notice saying so (nothing when it isn't). `short`: one line for a job's card in the
+ * chat, before it is added.
+ */
+export function QueuePausedNotice({ className = '', short = false }) {
   if (!useQueuePaused()) return null;
+  if (short) {
+    return (
+      <p className={`queue-paused-note small${className ? ` ${className}` : ''}`} role="status">
+        Queue paused: a job added now waits until you resume it. “Start now” still starts it right away.
+      </p>
+    );
+  }
   return (
     <p className={`queue-paused-note small${className ? ` ${className}` : ''}`} role="status">
       Queue paused: nothing new starts until you resume it. Jobs already running go on to the end, and “Start now” still
@@ -69,8 +80,8 @@ const tabWords = (j, tabs = []) => {
 };
 
 /**
- * The slot picker: which slot a job goes into (`value`, `onChange(slot)`), its choices saying how each slot stands, what
- * picking it means, Claude's suggestion (`suggested`, when it made one) and the computer's free memory, CPU and graphics
+ * The slot picker of the Console's forms (a job's card in the chat shows the slots instead, see SlotChoice): which slot
+ * a job goes into (`value`, `onChange(slot)`), its choices saying how each slot stands, what picking it means, Claude's suggestion (`suggested`, when it made one) and the computer's free memory, CPU and graphics
  * card (`resources`). Nothing is shown with one slot (`slots`). `tabs`: the Console's tabs, for the names given there.
  */
 export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, suggested = null, resources = null, disabled = false }) {
@@ -91,6 +102,55 @@ export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, s
         {suggested && suggested <= slots && <> Claude suggested slot {suggested}{suggested === value ? '.' : '; you picked another.'}</>}
         {suggested && suggested > slots && <> Claude suggested slot {suggested}, but there are only {slots}.</>}
       </span>
+      <Resources resources={resources} />
+    </div>
+  );
+}
+
+/** How many waiting jobs a slot's row shows as dots before "+N". */
+const DOTS = 5;
+
+/**
+ * The slots of the project's queue, right on a job's card in the chat before it is approved (with more than one slot):
+ * one row per slot saying what is in it ("Slot 1 — running “train-1”, 2 waiting", "Slot 3 — free"), with a dot for the
+ * job running there and one for each waiting, so busy and free slots are told apart at a glance. Clicking a row adds the
+ * job to that slot (`onPick(slot)`: the approve action; `anyway`: the project folder is on another branch, so the rows
+ * say "anyway"; `busySlot`: the slot it is being added to). The slot Claude suggested (`suggested`) is marked, or, when
+ * there is no such slot, said plainly. Under them, whether the queue is paused and the computer's free memory, CPU and
+ * graphics card (`resources`). `tabs`: the Console's tabs, for the names given there.
+ */
+export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null }) {
+  const paused = useQueuePaused();
+  const lines = slotLines(jobs, slots).filter((l) => !l.closing);
+  const wish = Math.trunc(Number(suggested)) || null;
+  const missing = wish && !lines.some((l) => l.slot === wish);
+  return (
+    <div className="slot-choice" role="group" aria-label="Pick the slot to add it to">
+      <span className="slot-choice-head small">Add it to a slot{anyway ? ' anyway' : ''}:</span>
+      {lines.map((l) => {
+        const free = !l.running.length && !l.waiting.length;
+        const picked = wish === l.slot;
+        const state = slotState(l, tabs, paused);
+        const extra = l.waiting.length > DOTS ? l.waiting.length - DOTS : 0;
+        return (
+          <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${picked ? ' suggested' : ''}`} disabled={disabled}
+                  onClick={() => onPick?.(l.slot)} aria-label={`Add it to slot ${l.slot}: ${state}${picked ? ' (Claude suggested this slot)' : ''}`}
+                  title={`Add it to slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} It goes to the Console as a job, where it is kept and can be run again later. Jobs in the same slot run one after another; different slots run side by side.`}>
+            <span className="slot-row-name">Slot {l.slot}</span>
+            <span className="slot-row-dots" aria-hidden="true">
+              {free && <span className="slot-dot empty" />}
+              {l.running.map((j) => <span key={j.id} className="slot-dot running" />)}
+              {l.waiting.slice(0, DOTS).map((j) => <span key={j.id} className={`slot-dot waiting${paused ? ' paused' : ''}`} />)}
+              {extra > 0 && <span className="slot-dot-more">+{extra}</span>}
+            </span>
+            <span className="slot-row-state">{state}</span>
+            {picked && <span className="slot-row-tag">Claude's pick</span>}
+            <span className="slot-row-add">{busySlot === l.slot ? 'Adding…' : `Add here${anyway ? ' anyway' : ''}`}</span>
+          </button>
+        );
+      })}
+      {missing && <span className="muted small">Claude suggested slot {wish}, but the project has only {lines.length}.</span>}
+      <QueuePausedNotice short />
       <Resources resources={resources} />
     </div>
   );
@@ -304,7 +364,7 @@ export function SlotsSection({ Section }) {
       <p className="muted setting-note">
         Jobs (heavy or long runs) wait in the project's queue. With more than one slot, that many run side by side; within
         a slot they still run one at a time, in order, so a job you put in the same slot as another waits for its
-        results. When you approve a job you pick its slot (a free one is picked for you). Slots limit how many jobs run
+        results. When Claude asks to run a job, its card shows the slots: click one to add the job there. Slots limit how many jobs run
         at once, not how much memory they use, so look at the computer's free memory before running heavy jobs together.
       </p>
       {slots != null && (

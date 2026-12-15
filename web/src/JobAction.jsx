@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { jobActionCard } from './jobAction.js';
+import { earlierNote } from './chatRun.js';
 
 /**
  * Claude asked (in a ```job block) to stop a job, close or remove a Console tab, take a command off the queue, or move a
@@ -7,6 +8,7 @@ import { jobActionCard } from './jobAction.js';
  * card names exactly which job it means (its name, command, where it belongs and its branch, and whether it runs) and
  * nothing happens until the person says yes; a force stop and a tab the person chose to keep are said plainly. While
  * something stands in the way (say, a tab still running that must be stopped before it is closed) it can't be approved.
+ * One still waiting from before its chat was closed and reopened says so ("Asked in an earlier session").
  * `onRun(action, body)`: 'action-approve' or 'action-skip' with { id }; `branch`: the chat's branch.
  */
 export function JobActionMessage({ m, branch, onRun }) {
@@ -37,6 +39,7 @@ export function JobActionMessage({ m, branch, onRun }) {
       {m.status !== 'unclear' && <span className="msg-run-where small">{[card.where, card.other ? '' : card.branch].filter(Boolean).join(' ')}</span>}
       {m.status !== 'unclear' && card.other && <span className="msg-run-warning small">{card.branch}</span>}
       {card.state && <span className="msg-run-state small">{card.state}</span>}
+      {earlierNote(m) && <span className="muted small msg-run-earlier" title="This was waiting for you when the chat was closed. Nothing has been done yet: you can still say yes or no.">{earlierNote(m)}</span>}
       {asking && card.notes.map((n) => (
         <span key={n} className={m.force && n.startsWith('Force stop') ? 'job-action-force small' : 'msg-run-warning small'}>{n}</span>
       ))}

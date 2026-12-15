@@ -15,18 +15,37 @@ export function runWhere(m, branch, defaultBranch) {
 }
 
 /**
- * The line on a command card that runs on another branch's code than the chat's (`m.runOn`, which Claude named on its
- * run block; `branch`: the chat's), in plain words, or '' for one on the chat's own branch. Before it runs it says
- * where it will run and that the output comes back here; afterwards, where it ran.
+ * The one line on a command card saying which branch's code it runs on (`m.runOn`, which Claude named on its run block,
+ * else the chat's `branch`), or null when there is nothing to say. While it waits for the person it always shows, as
+ * "Runs on [branch]" (the card puts the branch picker there), adding that the output comes back to this chat only when
+ * that branch isn't the chat's. Afterwards it shows only for another branch than the chat's: "Runs on", "Running on",
+ * "Ran on" or, for one that never ran, "Meant to run on". Returns { lead, on, back } (`back`: '' or the words about
+ * the output).
  */
-export function otherBranchWords(m, branch) {
-  const on = m?.runOn;
-  if (!on || on === branch) return '';
-  const before = m.status === 'asking' || m.status === 'approved' || m.status === 'queued';
-  const chat = branch ? `this chat's branch (${branch})` : "this chat's branch";
-  if (before) return `On another branch: this runs on ${on}'s code, not on ${chat}. Its output comes back to this chat.`;
-  if (m.status === 'skipped' || (m.status === 'failed' && m.exitCode == null)) return `Meant to run on ${on}, not on ${chat}.`;
-  return `Ran on ${on}'s code, not on ${chat}.`;
+export function runOnLine(m, branch) {
+  const on = m?.runOn || branch || '';
+  const other = !!m?.runOn && m.runOn !== branch;
+  const back = other ? 'output comes back to this chat' : '';
+  const status = m?.status;
+  if (status === 'asking') return { lead: 'Runs on', on, back };
+  if (!other) return null;
+  if (status === 'approved' || status === 'queued') return { lead: 'Runs on', on, back };
+  if (status === 'running') return { lead: 'Running on', on, back };
+  if (status === 'skipped' || (status === 'failed' && m.exitCode == null)) return { lead: 'Meant to run on', on, back: '' };
+  return { lead: 'Ran on', on, back: '' };
+}
+
+/**
+ * What pointing at the main button of a waiting command card adds: why it is asked about every time (`m.why`, when it
+ * can't be always allowed), or ''.
+ */
+export function askedWhy(m) {
+  return !m?.canAlways && m?.why ? `\n\nAsked about every time: ${m.why}` : '';
+}
+
+/** The small note on a card still waiting from before its chat was closed and reopened (`m.earlier`), or ''. */
+export function earlierNote(m) {
+  return m?.earlier && m.status === 'asking' ? 'Asked in an earlier session' : '';
 }
 
 /**
