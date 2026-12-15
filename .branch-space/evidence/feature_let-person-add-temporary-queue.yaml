@@ -1,0 +1,54 @@
+done:
+  - On a job's card, after the slots, a "+ New slot" row adds the job to a new temporary slot numbered after the last one (with 3 slots, slot 4), which starts it right away; more than one can be added (5, 6, …); it sits right above the computer's free memory/CPU/graphics card note
+  - The slot setting stays as it was, the usual number of slots
+  - Temporary slots work like normal ones while they exist (jobs added behind them, moved into them), and show in the Console and the queue with a small "temporary" mark
+  - A temporary slot goes away once it and every temporary slot after it are empty; usual slots are never renumbered and no waiting job changes slot by itself
+  - Temporary slots survive a restart while jobs still wait in them
+  - Pausing the queue also pauses temporary slots
+  - Claude cannot make a slot; its suggestions and move requests may only name slots there are, and it is told which are temporary
+  - README's "Jobs and the queue" mentions temporary slots and suggests raising the setting for someone who adds them often
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The queue rules know temporary slots - numbered after the last one, there only while a job runs or waits in it or in a temporary slot above it, never the default for new jobs, never offered as a free slot, at most 16 slots at once
+    done: [1, 2, 4]
+    files: [server/runQueue.js, web/src/runQueue.js, server/chatJobs.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: Rules for making, using and removing temporary slots (server and page agree), test: server/runQueue.test.js }
+      - { kind: command, what: Queue rule tests, command: "node --test server/runQueue.test.js", expect: "fail 0" }
+  - claim: Approving a job with "+ New slot" puts it in a new slot that starts at once; others can be added behind it or moved into it; a pause holds it; it survives a restart while jobs wait; it goes away once empty; a slot that has gone is refused in plain words
+    done: [1, 2, 3, 4, 5, 6]
+    files: [server/chat.js, server/temporarySlots.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: Temporary slots through the app's own routes, test: server/temporarySlots.test.js }
+      - { kind: command, what: Route test for temporary slots, command: "node --test server/temporarySlots.test.js", expect: "pass 1" }
+  - claim: Claude is told which slots are temporary and that only the person adds a slot; its slot suggestion and move requests are checked against the slots there are now
+    done: [7]
+    files: [server/runQueue.js, server/chatRuns.js, server/chatJobActions.js, server/chat.js]
+    evidence:
+      - { kind: test, what: What Claude is told, and its slot 3 suggestion not followed when there is no slot 3, test: [server/runQueue.test.js, server/temporarySlots.test.js] }
+  - claim: The job card shows the "+ New slot" row after the slots (a "+ New slot" button beside "Add to queue" when the single slot is busy), temporary slots marked "temporary" on the card, in the Console's strip and slot list, the move picker and the top bar's queue list
+    done: [1, 3]
+    files: [web/src/Slots.jsx, web/src/ChatRun.jsx, web/src/QueueList.jsx, web/src/styles.css, server/chatCommandsJobs.test.js, server/runQueue.test.js]
+    notes: The top bar's queue list on a phone now scrolls when it is longer than the screen (with temporary slots it can be).
+    evidence:
+      - { kind: test, what: The card's rows, the new slot row and the temporary mark, test: server/chatCommandsJobs.test.js }
+  - claim: The phone tour shows the chooser with a temporary slot and "+ New slot" at phone and desktop sizes
+    done: [1, 3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: The chooser on a phone with a temporary slot 4 and "+ New slot" (slot 5) above the memory note, file: chat-job-card-slots-390x844.png, result: "Rows for slots 1-4 (slot 4 marked temporary), then a dashed \"+ New slot\" row, then Memory/CPU/GPU" }
+      - { kind: picture, what: The chooser on a small phone, file: chat-job-card-slots-360x740.png }
+      - { kind: picture, what: The chooser on a desktop, file: chat-job-card-slots-1280x800.png }
+      - { kind: picture, what: A single busy slot - "+ New slot" beside "Add to queue" and "Start now", file: chat-job-card-one-slot-390x844.png }
+      - { kind: picture, what: Paused queue - the new slot row says it waits until the queue is resumed, file: chat-job-card-paused-390x844.png }
+      - { kind: picture, what: The Console's slot list with the temporary mark, file: console-slots-390x844.png }
+      - { kind: picture, what: The top bar's queue list counting the temporary slot, now scrolling on a small phone, file: queue-360x740.png }
+      - { kind: command, what: The phone tour's slot screens, command: "npm run phone-tour -- --out /tmp/tour-slots --only queue,console-slots,chat-job-card --no-compare", result: "All screens reached at 390x844, 360x740, 1280x800 and 1920x1080; the remaining notes (shortened job names, the chat footer's buttons on desktop) were there before this change" }
+  - claim: README and Code Space descriptions explain temporary slots
+    done: [8]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: README mentions it, command: "grep -c 'New slot' README.md", expect: "1" }
+      - { kind: text, what: Code Space descriptions, text: "Updated or added for every changed function (runQueue, chat.js Chats.slotsNow/newSlot/personSlot and others, Slots.jsx, ChatRun.jsx, QueueList.jsx); map status lists only web/src/ReportIssue.jsx#ReportIssueDialog, which this work did not touch" }

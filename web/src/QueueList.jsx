@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { SlotList } from './Slots.jsx';
+import { slotLines } from './runQueue.js';
 
 /**
  * The project's queue as a list, opened from the top bar's "Queue" count: for each slot (see Slots.jsx; with one slot,
  * simply the queue) what runs now, then what waits, in the order it will start. Each waiting job can be moved up or
  * down, put first, moved to another slot, started now or taken out (the same things its card or Console tab offers), and
- * a free slot offers to take the next waiting job. `jobs`: every job the page has; `slots`: the project's number of
- * slots; `tabs`: the Console's tabs (to say "Job 3"); `onShowTab(id)`: opens a job in the Console; `onClose`; `toast`.
+ * a free slot offers to take the next waiting job. Temporary slots (added for now with "+ New slot") are counted and
+ * marked. `jobs`: every job the page has; `slots`: the project's number of slots (its setting); `tabs`: the Console's tabs (to say "Job 3"); `onShowTab(id)`: opens a job in the Console; `onClose`; `toast`.
  */
 export function QueueList({ jobs = [], slots = 1, tabs = [], onShowTab = null, onClose, toast }) {
   const ref = useRef(null);
@@ -22,11 +23,14 @@ export function QueueList({ jobs = [], slots = 1, tabs = [], onShowTab = null, o
     };
   }, [onClose]);
 
+  // (Every slot there is now, temporary ones too.)
+  const lines = slotLines(jobs, slots);
+  const temporary = lines.filter((l) => l.temporary).length;
   return (
     <div ref={ref} className="queue-list" role="dialog" aria-label="The queue">
       <p className="menu-heading">
-        {slots > 1
-          ? `The queue, in ${slots} slots that run side by side: within a slot, heavy jobs run one at a time, each starting when the one before it there ends.`
+        {lines.length > 1
+          ? `The queue, in ${lines.length} slots${temporary ? ` (${temporary} of them temporary)` : ''} that run side by side: within a slot, heavy jobs run one at a time, each starting when the one before it there ends.`
           : 'The queue: heavy commands that run one at a time, each starting when the one before ends.'}
       </p>
       <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={onShowTab} />

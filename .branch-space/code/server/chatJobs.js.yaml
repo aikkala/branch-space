@@ -99,8 +99,8 @@ symbols:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
     fingerprint: f5a8edfb
   ChatJobs.enqueue:
-    description: "Puts a command in the project's queue, in the slot given (1 by default): a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
-    fingerprint: f5425f1c
+    description: "Puts a command in the project's queue, in the slot given (1 by default; temporary slots above the setting too): a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
+    fingerprint: 9cf80183
   ChatJobs.begin:
     description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came."
     fingerprint: 6482934f

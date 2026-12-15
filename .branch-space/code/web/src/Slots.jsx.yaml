@@ -1,26 +1,26 @@
-description: "The slots of the project's queue on the page: lines of jobs that run side by side (a project setting, 1 by default), within each of which jobs run one at a time, in order, so a job put in the same slot as another waits for its results. The slots shown right on a job's card in the chat, a row each to click, and the slot picker used when adding a job in the Console, each with the computer's free memory, CPU and graphics card; the list of every slot with what runs and waits there; the Console's strip saying how each slot stands; the offer to move a waiting job to a free slot (never done by itself); the setting in Settings → Project; and \"Pause the queue\" / \"Resume the queue\" for the whole queue, with a notice while it is paused."
+description: "The slots of the project's queue on the page: lines of jobs that run side by side (a project setting, 1 by default), within each of which jobs run one at a time, in order, so a job put in the same slot as another waits for its results. The slots shown right on a job's card in the chat, a row each to click, with \"+ New slot\" after them for a temporary slot, and the slot picker used when adding a job in the Console, each with the computer's free memory, CPU and graphics card; the list of every slot with what runs and waits there; the Console's strip saying how each slot stands; the offer to move a waiting job to a free slot (never done by itself); the setting in Settings → Project; and \"Pause the queue\" / \"Resume the queue\" for the whole queue, with a notice while it is paused. Temporary slots show everywhere as the others do, with a small \"temporary\" mark."
 symbols:
   SlotChoice:
-    description: "The slots on a job's card in the chat (with more than one): a row per slot saying what runs and waits there, with a dot for each so busy and free slots are told apart at a glance; clicking a row adds the job to that slot. The slot Claude suggested is marked (or, when there is no such slot, said plainly), with whether the queue is paused and the computer's free memory, CPU and graphics card under the rows. Easy to tap on a phone."
-    fingerprint: 4d7b2c9b
+    description: "The slots on a job's card in the chat (with more than one, temporary ones included and marked \"temporary\"): a row per slot saying what runs and waits there, with a dot for each so busy and free slots are told apart at a glance; clicking a row adds the job to that slot. After them \"+ New slot\" adds it to a new temporary slot after the last one, which starts it right away and goes away once empty. The slot Claude suggested is marked (or, when there is no such slot, said plainly), with whether the queue is paused and the computer's free memory, CPU and graphics card right under the rows, so a new slot is added with those in view. Easy to tap on a phone."
+    fingerprint: d4e0cb81
   SlotPicker:
-    description: "The Console's picker of which slot a new job goes into, each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. Not shown with one slot."
-    fingerprint: a274ce4f
+    description: "The Console's picker of which slot a new job goes into, every slot there is now (temporary ones marked), each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. Not shown with a single slot."
+    fingerprint: 4e91d653
   MoveSlot:
-    description: "\"Move to slot…\" for a waiting job: moves it to the end of another slot's line, so it no longer waits for what was before it in its slot."
-    fingerprint: eb105577
+    description: "\"Move to slot…\" for a waiting job: moves it to the end of another slot's line (any slot there is now, temporary ones too, never a new one), so it no longer waits for what was before it in its slot."
+    fingerprint: 3e25a457
   SlotOffers:
     description: "Offers to move a waiting job to a free slot, saying it would then start without waiting for the job running in its slot, with \"Move it\" and \"Not now\". Nothing moves until the person says so, and nothing is offered while the queue is paused."
     fingerprint: 02d8cace
   SlotList:
-    description: "Every slot with what runs and what waits there, in order: each waiting job can be moved up or down in its slot, put first, moved to another slot, started now or taken out, and a job's name opens it in the Console. On top, \"Pause the queue\" / \"Resume the queue\" and, while paused, a notice, with waiting jobs reading \"waiting (queue paused)\". With one slot it reads as the queue always did."
-    fingerprint: 8d3a5013
+    description: "Every slot with what runs and what waits there, in order: each waiting job can be moved up or down in its slot, put first, moved to another slot, started now or taken out, and a job's name opens it in the Console. On top, \"Pause the queue\" / \"Resume the queue\" and, while paused, a notice, with waiting jobs reading \"waiting (queue paused)\". With one slot it reads as the queue always did. Temporary slots are listed like the others, with a small \"temporary\" mark."
+    fingerprint: 793f6d58
   SlotStrip:
-    description: "The Console's strip about the queue, always shown: how each slot stands in a line (or \"Queue: empty\"), \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), a notice while paused, any offer to move a waiting job to a free slot, and \"Show the slots\", with which the Console shows the full list in place of its jobs."
-    fingerprint: a881b294
+    description: "The Console's strip about the queue, always shown: how each slot stands in a line (or \"Queue: empty\"), \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), a notice while paused, any offer to move a waiting job to a free slot, and \"Show the slots\", with which the Console shows the full list in place of its jobs. Temporary slots show in the line with a small \"temporary\" mark."
+    fingerprint: 57cfab17
   SlotsSection:
-    description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use."
-    fingerprint: 9f273192
+    description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use, and that the card's \"+ New slot\" adds a slot just for now, so someone who adds one often may want to raise the number here."
+    fingerprint: 1b332530
   useQueuePaused:
     description: "Whether the project's queue is paused, for the parts of the page that show it (the page gives it once, through QueuePaused, instead of passing it down through every window)."
     fingerprint: be7a8046

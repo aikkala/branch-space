@@ -160,7 +160,7 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     ];
     const slots = html({ status: 'asking', job: true, toConsole: true, queue: true, canAlways: true, slotAsked: 2 }, { jobs, slots: 3 });
     assert.doesNotMatch(slots, /<select[^>]*aria-label="Slot to put it in"|Add to slot|Add to queue/);
-    assert.equal((slots.match(/<button type="button" data-tour-wrap-ok="true" class="slot-row/g) ?? []).length, 3);
+    assert.equal((slots.match(/<button type="button" data-tour-wrap-ok="true" class="slot-row(?! new-slot)/g) ?? []).length, 3);
     assert.match(text(slots), /Slot 1 running “train-1”, 2 waiting Add here/);
     assert.match(text(slots), /Slot 3 free Add here/);
     assert.match(slots, /class="slot-row suggested"[^>]*>(?:(?!<\/button>).)*Slot 2(?:(?!<\/button>).)*Claude&#x27;s pick/);
@@ -176,10 +176,30 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     assert.match(text(missing), /Queue paused: a job added now waits until you resume it/);
     // The folder mismatch: the rows say "anyway".
     assert.match(text(html({ status: 'asking', job: true, queue: true, mismatch: { folderBranch: 'x' } }, { jobs, slots: 3 })), /Add it to a slot anyway: .*Add here anyway/);
-    // With a single slot: a plain "Add to queue" button, no rows.
+    // After the slots, one more row: "+ New slot", a temporary slot 4, which starts it right away; the computer's free
+    // memory note comes after it.
+    assert.match(text(slots), /Slot 3 free Add here \+ New slot slot 4, just for now: starts right away Add here/);
+    assert.match(slots, /class="slot-row new-slot"[^>]*title="Add it to a new slot 4, just for now\. It starts right away[^"]*raise the usual number in Settings → Project → Job slots\."/);
+    const withResources = html({ status: 'asking', job: true, queue: true }, { jobs, slots: 3, resources: { memory: { available: 8e9, total: 16e9 }, cpu: { cores: 8, busy: 12 } } });
+    assert.match(text(withResources), /\+ New slot slot 4, just for now: starts right away Add here Memory [\d.]+ of [\d.]+ GB used · CPU 12%/, 'the computer\'s free memory and CPU right under it');
+    // Paused: the new slot waits too, and says so.
+    assert.match(text(missing), /\+ New slot slot 4, just for now: waits until you resume the queue/);
+    // Temporary slots are rows like the others, marked "temporary"; the next new one comes after them.
+    const temp = [...jobs, { id: 't1', status: 'running', queue: true, slot: 4, name: 'extra' }, { id: 't2', status: 'queued', slot: 4, queuedAt: 3 }];
+    const withTemp = html({ status: 'asking', job: true, queue: true }, { jobs: temp, slots: 3 });
+    assert.match(text(withTemp), /Slot 4 temporary running “extra”, 1 waiting Add here \+ New slot slot 5, just for now/);
+    assert.match(withTemp, /class="slot-row temporary"/);
+    // With a single slot: a plain "Add to queue" button, no rows; while something runs or waits in the queue, also
+    // "+ New slot" (slot 2, just for now).
     const one = html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0]], slots: 1 });
     assert.match(one, />Add to queue<\/button>/);
     assert.doesNotMatch(one, /slot-row/);
+    assert.match(one, /class="msg-build new-slot"[^>]*title="Add it to a new slot 2, just for now\.[^"]*"[^>]*>\+ New slot<\/button>/);
+    assert.doesNotMatch(html({ status: 'asking', job: true, queue: true }, { jobs: [], slots: 1 }), /New slot/, 'an empty queue starts it right away anyway');
+    // One slot plus a temporary one: the rows, as with several.
+    const oneTemp = html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0], { id: 't1', status: 'running', queue: true, slot: 2 }], slots: 1 });
+    assert.match(text(oneTemp), /Slot 1 running “train-1” Add here Slot 2 temporary running “a job” Add here \+ New slot slot 3/);
+    assert.doesNotMatch(oneTemp, />Add to queue<\/button>/);
   } finally {
     await server.close();
   }

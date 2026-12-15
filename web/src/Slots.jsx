@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
-import { canMove, jobName, slotChoices, slotLines, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
+import { canMove, jobName, newSlotNumber, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -10,7 +10,12 @@ import { canMove, jobName, slotChoices, slotLines, slotOf, slotOffers, slotPickW
 // as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
 // how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), the setting
-// itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together).
+// itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together). Temporary slots (added by
+// the person with "+ New slot" on a job's card, after the usual ones, gone once empty) show everywhere as the others do,
+// with a small "temporary" mark.
+
+/** The small "temporary" mark of a temporary slot. */
+const TempMark = () => <span className="slot-temp" title="A slot added just for now, after the usual ones. It goes away by itself once nothing runs or waits in it (or in a temporary slot after it).">temporary</span>;
 
 /**
  * Whether the person paused the project's queue (nothing new starts from it until they resume it), given by the page
@@ -82,12 +87,13 @@ const tabWords = (j, tabs = []) => {
 /**
  * The slot picker of the Console's forms (a job's card in the chat shows the slots instead, see SlotChoice): which slot
  * a job goes into (`value`, `onChange(slot)`), its choices saying how each slot stands, what picking it means, Claude's suggestion (`suggested`, when it made one) and the computer's free memory, CPU and graphics
- * card (`resources`). Nothing is shown with one slot (`slots`). `tabs`: the Console's tabs, for the names given there.
+ * card (`resources`). Nothing is shown with one slot (`slots`: the setting; temporary slots are choices too). `tabs`: the
+ * Console's tabs, for the names given there.
  */
 export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, suggested = null, resources = null, disabled = false }) {
   const paused = useQueuePaused();
-  if (!(slots > 1)) return null;
   const choices = slotChoices(jobs, slots, tabs, paused);
+  if (!(choices.length > 1)) return null;
   return (
     <div className="slot-picker">
       <label className="small">
@@ -99,8 +105,8 @@ export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, s
       </label>
       <span className="muted small">
         {slotPickWords(jobs, value, paused)}
-        {suggested && suggested <= slots && <> Claude suggested slot {suggested}{suggested === value ? '.' : '; you picked another.'}</>}
-        {suggested && suggested > slots && <> Claude suggested slot {suggested}, but there are only {slots}.</>}
+        {suggested && suggested <= choices.length && <> Claude suggested slot {suggested}{suggested === value ? '.' : '; you picked another.'}</>}
+        {suggested && suggested > choices.length && <> Claude suggested slot {suggested}, but there are only {choices.length}.</>}
       </span>
       <Resources resources={resources} />
     </div>
@@ -116,12 +122,16 @@ const DOTS = 5;
  * job running there and one for each waiting, so busy and free slots are told apart at a glance. Clicking a row adds the
  * job to that slot (`onPick(slot)`: the approve action; `anyway`: the project folder is on another branch, so the rows
  * say "anyway"; `busySlot`: the slot it is being added to). The slot Claude suggested (`suggested`) is marked, or, when
- * there is no such slot, said plainly. Under them, whether the queue is paused and the computer's free memory, CPU and
- * graphics card (`resources`). `tabs`: the Console's tabs, for the names given there.
+ * there is no such slot, said plainly. Temporary slots are rows too, marked "temporary". After the slots, "+ New slot":
+ * adds the job to a new temporary slot after the last one (`onPick('new')`), which starts it right away; it goes away
+ * once it is empty (see server/runQueue.js). Under them, whether the queue is paused and the computer's free memory,
+ * CPU and graphics card (`resources`), so a new slot is added with those in view. `tabs`: the Console's tabs, for the
+ * names given there.
  */
 export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null }) {
   const paused = useQueuePaused();
-  const lines = slotLines(jobs, slots).filter((l) => !l.closing);
+  const lines = slotLines(jobs, slots);
+  const next = newSlotNumber(jobs, slots);
   const wish = Math.trunc(Number(suggested)) || null;
   const missing = wish && !lines.some((l) => l.slot === wish);
   return (
@@ -133,10 +143,11 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
         const state = slotState(l, tabs, paused);
         const extra = l.waiting.length > DOTS ? l.waiting.length - DOTS : 0;
         return (
-          <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${picked ? ' suggested' : ''}`} disabled={disabled}
-                  onClick={() => onPick?.(l.slot)} aria-label={`Add it to slot ${l.slot}: ${state}${picked ? ' (Claude suggested this slot)' : ''}`}
-                  title={`Add it to slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} It goes to the Console as a job, where it is kept and can be run again later. Jobs in the same slot run one after another; different slots run side by side.`}>
+          <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${picked ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}`} disabled={disabled}
+                  onClick={() => onPick?.(l.slot)} aria-label={`Add it to ${slotName(l).toLowerCase()}: ${state}${picked ? ' (Claude suggested this slot)' : ''}`}
+                  title={`Add it to slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} It goes to the Console as a job, where it is kept and can be run again later. Jobs in the same slot run one after another; different slots run side by side.${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
             <span className="slot-row-name">Slot {l.slot}</span>
+            {l.temporary && <TempMark />}
             <span className="slot-row-dots" aria-hidden="true">
               {free && <span className="slot-dot empty" />}
               {l.running.map((j) => <span key={j.id} className="slot-dot running" />)}
@@ -149,6 +160,15 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
           </button>
         );
       })}
+      {next && (
+        <button type="button" data-tour-wrap-ok className="slot-row new-slot" disabled={disabled} onClick={() => onPick?.('new')}
+                aria-label={`Add it to a new slot ${next}, just for now: ${paused ? 'it waits until you resume the queue' : 'it starts right away'}`}
+                title={`${newSlotWords(next, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.`}>
+          <span className="slot-row-name">+ New slot</span>
+          <span className="slot-row-state">slot {next}, just for now: {paused ? 'waits until you resume the queue' : 'starts right away'}</span>
+          <span className="slot-row-add">{busySlot === 'new' ? 'Adding…' : `Add here${anyway ? ' anyway' : ''}`}</span>
+        </button>
+      )}
       {missing && <span className="muted small">Claude suggested slot {wish}, but the project has only {lines.length}.</span>}
       <QueuePausedNotice short />
       <Resources resources={resources} />
@@ -157,13 +177,13 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
 }
 
 /**
- * "Move to slot…" for waiting job `job`: picks another of the project's slots (`slots`) and moves it to the end of that
- * slot's line. `onError(message)`.
+ * "Move to slot…" for waiting job `job`: picks another of the slots there are now (`slots`: the setting; temporary slots
+ * too, never a new one) and moves it to the end of that slot's line. Nothing with a single slot. `onError(message)`.
  */
 export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabled = false }) {
   const [busy, setBusy] = useState(false);
   const paused = useQueuePaused();
-  if (!(slots > 1) || job?.status !== 'queued') return null;
+  if (job?.status !== 'queued') return null;
   const here = slotOf(job);
   const others = slotChoices(jobs, slots, tabs, paused).filter((c) => c.slot !== here);
   if (!others.length) return null;
@@ -269,10 +289,10 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
       {!several && empty && <p className="menu-hint">Nothing runs or waits in the queue.</p>}
       <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />
       {lines.map((l) => (
-        <section key={l.slot} className={`slot-line${l.closing ? ' closing' : ''}`} aria-label={several ? `Slot ${l.slot}` : 'The queue'}>
+        <section key={l.slot} className={`slot-line${l.temporary ? ' temporary' : ''}`} aria-label={several ? slotName(l) : 'The queue'}>
           {several && (
             <h4 className="slot-head small">
-              Slot {l.slot}{l.closing && <span className="muted"> · being closed: it runs what it has, but takes no new jobs</span>}
+              Slot {l.slot}{l.temporary && <> <TempMark /></>}
               {paused && l.waiting.length > 0 && <span className="queue-paused-word"> · waiting (queue paused)</span>}
               {!l.running.length && !l.waiting.length && <span className="muted"> · free</span>}
             </h4>
@@ -321,7 +341,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
     <div className={`slot-strip${paused ? ' paused' : ''}`}>
       <div className="slot-strip-line small">
         {lines.length > 1
-          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}: {slotState(l, tabs, paused)}</span>)
+          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}{l.temporary && <> <TempMark /></>}: {slotState(l, tabs, paused)}</span>)
           : <span className={`slot-chip${used ? ' busy' : ''}`}>Queue: {used ? slotState(lines[0], tabs, paused) : 'empty'}</span>}
         {(used || open || lines.length > 1) && (
           <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
@@ -366,6 +386,8 @@ export function SlotsSection({ Section }) {
         a slot they still run one at a time, in order, so a job you put in the same slot as another waits for its
         results. When Claude asks to run a job, its card shows the slots: click one to add the job there. Slots limit how many jobs run
         at once, not how much memory they use, so look at the computer's free memory before running heavy jobs together.
+        The card also offers “+ New slot”: a slot just for that job (and any you add behind it), which goes away once it is
+        empty. If you find yourself adding one often, raise the number here.
       </p>
       {slots != null && (
         <label className="setting-row">

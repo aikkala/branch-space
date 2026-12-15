@@ -579,8 +579,10 @@ Claude can ask to run something in two ways, and you approve each on its card in
 The queue has one **slot** at first: jobs run one at a time, in the order they were added. With more slots (Settings
 → Project → **Job slots**) that many lines run side by side; within a slot jobs still run one after another, so put a
 job in the same slot as one whose results it needs, and an unrelated one in another slot. With several slots, a job's
-card shows each slot with what runs and waits there, and a click on a slot adds the job to it. **Pause the queue**
-holds every slot until you resume it (running jobs go on). Each card says which branch's code it runs on ("Runs on
+card shows each slot with what runs and waits there, and a click on a slot adds the job to it. **+ New slot** there
+adds it to a temporary extra slot instead (with 3 slots, slot 4), which starts it right away and works like the others
+until nothing runs or waits in it, then goes away; if you find yourself adding one often, raise the number of slots
+in Settings. **Pause the queue** holds every slot until you resume it (running jobs go on). Each card says which branch's code it runs on ("Runs on
 main"), which you can change before it runs; skipping a card (**Skip**) runs nothing, and Claude hears so with your
 next message.
 

@@ -1,4 +1,4 @@
-description: "The project's queue for jobs, heavy or long runs, made of slots: lines that run side by side (a project setting, 1 by default, kept in job-slots.json). Within a slot jobs run one at a time in the order they were added, each starting by itself when the one before it there has ended, however that went, so a job put in the same slot as another waits for its results. The person can pause the whole queue (kept in queue-paused.json): then nothing new starts from it until they resume it. These are its pure parts and the settings' files: the order, whose turn it is in each slot, a job's place in its slot, the default slot for a new job, what to offer when a slot is free, and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
+description: "The project's queue for jobs, heavy or long runs, made of slots: lines that run side by side (a project setting, 1 by default, kept in job-slots.json). Within a slot jobs run one at a time in the order they were added, each starting by itself when the one before it there has ended, however that went, so a job put in the same slot as another waits for its results. The person can pause the whole queue (kept in queue-paused.json): then nothing new starts from it until they resume it. When approving a job the person can also add it to a temporary slot after the last one (\"+ New slot\"), which works like the others and exists only while a job runs or waits in it or in a temporary slot above it, so it goes away once empty, survives a restart while jobs wait in it, and never renumbers anything; Claude can only name slots there are. These are its pure parts and the settings' files: the order, whose turn it is in each slot, a job's place in its slot, the default slot for a new job, what to offer when a slot is free, and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
 symbols:
   isQueued:
     description: "Whether a job waits in the project's queue."
@@ -19,8 +19,8 @@ symbols:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueNote:
-    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty and not paused). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks. While the person paused the queue it says so, also when the queue is empty, so Claude tells them a job it suggests won't start until they resume it (and that it can't do that itself)."
-    fingerprint: 6a694241
+    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty and not paused). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks. While the person paused the queue it says so, also when the queue is empty, so Claude tells them a job it suggests won't start until they resume it (and that it can't do that itself). Temporary slots are marked as such, with a note that they go away once empty and that only the person can add a slot, so Claude only names slots listed."
+    fingerprint: 0991e25d
   queueMove:
     description: "Works out the new order when a waiting job is moved up, down or first within its slot; the other slots are left alone."
     fingerprint: 8adbffc3
@@ -46,17 +46,17 @@ symbols:
     description: "Where a waiting job stands: its slot and its place in that slot's line."
     fingerprint: b73458c9
   slotLines:
-    description: "The slots to show, each with what runs and what waits there in order: those the setting has, and any higher one a job still runs or waits in after the setting was lowered (it runs what it has, but takes no new jobs)."
-    fingerprint: bd459a24
+    description: "The slots there are now, each with what runs and what waits there in order and whether it is temporary: those the setting has, and the temporary ones above it, up to the highest slot a job runs or waits in. So a temporary slot goes away only once it and every one above it are empty, and no job ever changes slot by itself."
+    fingerprint: f9534ed4
   defaultSlot:
-    description: "The slot a new job goes to unless one is picked: the first empty one, else the one with the fewest waiting."
-    fingerprint: f939de7c
+    description: "The slot a new job goes to unless one is picked: the first empty one of the setting's slots, else the one with the fewest waiting. Temporary slots get jobs only when picked."
+    fingerprint: e62a6631
   pickSlot:
-    description: "The slot a new job goes to: the one the person (or Claude) asked for when the project has it, else the default."
-    fingerprint: 43c3a533
+    description: "The slot a new job goes to: the one the person (or Claude) asked for when there is such a slot now, temporary ones too, else the default. Never a new slot: only the person adds one."
+    fingerprint: da6fa789
   slotOffers:
-    description: "What to offer when a slot is free while jobs wait behind a running one in another slot: the job that has waited longest at the front of a line, for each free slot. Only offered, never done by itself, since moved it no longer waits for what runs in its slot."
-    fingerprint: 32c3c0df
+    description: "What to offer when one of the setting's slots is free while jobs wait behind a running one in another slot: the job that has waited longest at the front of a line, for each free slot (a free temporary slot is about to go away, so it isn't offered). Only offered, never done by itself, since moved it no longer waits for what runs in its slot."
+    fingerprint: fda284ea
   spotWords:
     description: "Where a waiting job stands, in words: \"slot 2, 1st waiting\" with several slots, \"1st in line\" with one."
     fingerprint: 6295fd27
@@ -66,3 +66,12 @@ symbols:
   saveQueuePaused:
     description: "Keeps whether the project's queue is paused, so it survives a restart of Branch Space."
     fingerprint: 007bef7d
+  cleanSlot:
+    description: "A slot number a job can be in, temporary slots included (a whole number from 1 to 16), or none when it isn't one."
+    fingerprint: "1e563240"
+  slotTotal:
+    description: "How many slots there are now: the setting's and the temporary ones above it."
+    fingerprint: 8c56efc0
+  newSlotNumber:
+    description: "The number a new temporary slot gets (\"+ New slot\"): the one after the last slot there is now (with 3 slots, 4), or none when there are 16 already, the most at once."
+    fingerprint: "82976007"
