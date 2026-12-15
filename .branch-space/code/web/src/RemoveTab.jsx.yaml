@@ -2,7 +2,7 @@ description: "The windows that ask before a closed Console tab (or all of them) 
 symbols:
   RemoveTabDialog:
     description: "\"Remove this tab?\": the tab's name and runs, a short note when there are no files to offer (or the job ran before files were noted), and with \"Also delete files\" ticked the files in two groups, who else was at work in the folder, what was left out, the total and the bin's note. Also used for removing files Claude made for the person, where files that aren't picked stay on the computer. Also opened from a version's list of runs in the picture, where it talks about the job (\"Remove this job?\", and says when its Console tab holds other runs that go too) and, for a tab still open (its runs all finished), closes it only once the removal is confirmed. Only the names the server gave the files are sent back."
-    fingerprint: c5b6fc13
+    fingerprint: "84063774"
   FileGroup:
     description: "One group of files (\"Made by this job\" or \"Appeared while it ran\"): what it means, a tick for each file with its path, size and run, and the group's total, with Tick all or Untick all. Also used by the window that removes a branch (RemoveBranch.jsx)."
     fingerprint: 4d3eb350

@@ -47,3 +47,4 @@ symbols:
     fingerprint: cd6c5e5d
   jobWords:
     description: "Turns a sentence of the \"Remove this tab?\" window into the wording for the window opened from a version's badge in the picture, where it is about a job of the Console: \"tab\" becomes \"job\"."
+    fingerprint: 2cb4d4c8
