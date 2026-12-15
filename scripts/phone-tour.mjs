@@ -278,8 +278,13 @@ export const SCREENS = [
   { name: 'chat', page: 'project', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
   { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
   { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
-  { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')], shows: ['Closed chats'] },
+  // "Earlier chats": "New chat" and the chat on show at the top, then the main line's set-aside chats, and further down
+  // one entry per branch with its chat and its set-aside ones dimmer under it.
+  { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')], shows: ['Current chat', 'Main line', 'css:.chat-history-new'] },
+  { name: 'chat-earlier-branches', page: 'project', steps: [tap('Chat'), tap('Earlier'), js(`document.querySelector('.chat-history-branches')?.scrollIntoView({ block: 'start' })`)], shows: ['Branches', 'css:.chat-history-earlier'] },
   { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd], shows: ['last message'] },
+  // On a branch's chat (picked from the list), that chat is the current one and the main line's chat heads its group.
+  { name: 'chat-earlier-on-branch', page: 'project', steps: [tap('Chat'), tap('Earlier'), tap('Farewell function and its test'), tap('Earlier')], shows: ['feature/farewell', 'Main line'] },
   // On a desktop the chat's introduction is always shown, so there is nothing to unfold.
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
@@ -545,23 +550,28 @@ function seedProject(dataDir) {
     id: 'tour-chat-main', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
     messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
   };
-  // Enough closed chats that the list of earlier chats has to scroll: some with the short topic title Claude writes
-  // for a chat (see server/chatTopic.js), some without one yet, which show the first thing asked instead.
+  // Enough set-aside chats ("closed" in the code) that the list of earlier chats has to scroll: some with the short
+  // topic title Claude writes for a chat (see server/chatTopic.js), some without one yet, which show the first thing
+  // asked instead. Most are the main line's ("Main line" in the list); a few are branches', which sit under their
+  // branch's chat in "Branches", and feature/excited has only set-aside ones.
   const archive = [];
   const topics = ['Logo, swipe notices, chat list', 'Faster tests', null, 'Greeting for people who come back', null, 'Dark mode and the settings window, with a very long title'];
+  const asideOn = { 4: 'feature/farewell', 9: 'feature/formal', 13: 'feature/farewell', 17: 'feature/excited' };
   for (let i = 1; i <= 20; i += 1) {
-    const branch = 'main';
+    const branch = asideOn[i] ?? 'main';
+    // The last few are two days older, so each group offers "Delete N … older than a day".
+    const old = i >= 16 ? 2 * 24 * 60 : 0;
     const topic = topics[(i - 1) % topics.length];
     archive.push({
       id: `tour-chat-closed-${i}`, branch, status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
       messages: [
-        { role: 'user', text: i % 3 ? `Question ${i} about an older idea: could the greeting say something different on a second visit?` : `Question ${i}`, branch, at: at(61 + i * 30) },
-        { role: 'claude', text: `Answer ${i}. I would keep it short. Shall I put it on the task list?`, branch, at: at(60 + i * 30) },
-        { role: 'user', text: 'Yes', branch, at: at(60 + i * 30) },
-        { role: 'claude', text: i % 2 ? 'Done: it is on the task list, ready to be built on a branch of its own.' : 'Added.', branch, at: at(59 + i * 30) },
+        { role: 'user', text: i % 3 ? `Question ${i} about an older idea: could the greeting say something different on a second visit?` : `Question ${i}`, branch, at: at(old + 61 + i * 30) },
+        { role: 'claude', text: `Answer ${i}. I would keep it short. Shall I put it on the task list?`, branch, at: at(old + 60 + i * 30) },
+        { role: 'user', text: 'Yes', branch, at: at(old + 60 + i * 30) },
+        { role: 'claude', text: i % 2 ? 'Done: it is on the task list, ready to be built on a branch of its own.' : 'Added.', branch, at: at(old + 59 + i * 30) },
       ],
       ...(topic ? { topic, topicFrom: 4 } : {}),
-      activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null, closedAt: at(58 + i * 30),
+      activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null, closedAt: at(old + 58 + i * 30),
     });
   }
   // Chats about other branches still going: one with a title, one without.

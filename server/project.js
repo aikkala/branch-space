@@ -1632,7 +1632,9 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/close-old', wrap(async (req, res) => {
     const except = req.body.except ? String(req.body.except) : null;
     const branches = (await repo.branches()).map((b) => b.name);
-    const closed = await chats.closeOlderThan({ except, branches, stop: req.body.stop === true });
+    // (`only`: the branches the "Branches" group of "Earlier chats" counted, so no other chat goes.)
+    const only = Array.isArray(req.body.only) ? req.body.only.map(String) : null;
+    const closed = await chats.closeOlderThan({ except, branches, only, stop: req.body.stop === true });
     res.json({ closed, chats: Object.fromEntries(closed.map((b) => [b, chats.viewOf(b)])), archive: chats.archiveView() });
   }));
 
@@ -1645,7 +1647,9 @@ export async function openProject(repoArg, opts = {}) {
   // "Delete N closed chats older than a day": every closed chat closed longer ago than Settings → Chats says, deleted
   // for good in one go (the page asks first; those where a program still runs only with `stop`).
   router.post('/chat/forget-closed-old', wrap(async (req, res) => {
-    const deleted = chats.removeClosedOlderThan({ stop: req.body?.stop === true });
+    // (`ids`: the set-aside chats one group of "Earlier chats" counted, the main line's or the branches'.)
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : null;
+    const deleted = chats.removeClosedOlderThan({ stop: req.body?.stop === true, ids });
     res.json({ deleted, archive: chats.archiveView() });
   }));
 

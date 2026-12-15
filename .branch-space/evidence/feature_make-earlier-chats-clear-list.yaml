@@ -1,0 +1,45 @@
+done:
+  - '"Earlier chats" starts with a "New chat" button (a fresh chat on the main line) and the chat on show, marked "Current chat", which leads back to it; the "Back to this chat" link is gone'
+  - 'A "Main line" group lists the main line''s set-aside chats newest first, without a branch name on the cards'
+  - 'A "Branches" group has one entry per branch with a chat: its chat first, its set-aside chats dimmer and indented under it'
+  - 'The × buttons and the "Delete/Close N … older than …" buttons keep their safety checks, sit in the group they belong to and act only on that group''s chats'
+  - 'Nothing the person sees says "closed" chats any more ("earlier" / "set aside"), tooltips included'
+  - While the list is shown the message box and its buttons are hidden; the empty state stays
+  - Checked on desktop and phone sizes; the phone tour shows both groups with sample chats; chatHistory tests and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: chatHistory now groups the chats as the list shows them (the chat on show, the main line's group, one entry per branch with its set-aside chats under it)
+    done: [2, 3, 7]
+    files: [web/src/chatHistory.js, server/chatHistory.test.js]
+    evidence:
+      - { kind: test, what: Grouping by main line and branch, test: server/chatHistory.test.js }
+      - { kind: command, what: chatHistory tests pass, command: "node --test server/chatHistory.test.js", expect: "fail 0" }
+  - claim: The "Delete N earlier chats older than …" and "Close N branch chats older than …" buttons only remove the chats of the group they sit in
+    done: [4]
+    files: [server/chat.js, server/project.js, web/src/App.jsx, server/chatCleanup.test.js]
+    evidence:
+      - { kind: test, what: Deleting and closing limited to one group, test: server/chatCleanup.test.js }
+      - { kind: command, what: Cleanup tests pass, command: "node --test server/chatCleanup.test.js", expect: "fail 0" }
+  - claim: The Earlier chats view is rebuilt with New chat, Current chat, the Main line and Branches groups, the message box hidden meanwhile, and plain wording without "closed"
+    done: [1, 2, 3, 4, 5, 6]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css, web/src/Settings.jsx]
+    evidence:
+      - { kind: picture, what: Phone - New chat, Current chat and the Main line group, no message box, file: chat-earlier-390x844.png }
+      - { kind: picture, what: Desktop - the same list, file: chat-earlier-1280x800.png }
+      - { kind: picture, what: Phone - the Branches group with set-aside chats dimmer and indented, and its Delete button, file: chat-earlier-branches-360x740.png }
+      - { kind: picture, what: Desktop - the Branches group, file: chat-earlier-branches-1280x800.png }
+      - { kind: picture, what: On a branch's chat - it is the Current chat and the main line's chat heads the Main line group, file: chat-earlier-on-branch-390x844.png }
+      - { kind: picture, what: After pressing the list's New chat from a branch's chat - a fresh main line chat, file: new-chat-from-branch-1280x800.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+      - { kind: command, what: No "closed chats" left in the chat panel's visible text, command: "! grep -nE '(title=|confirm\\(|>[^<]*)[^/]*[Cc]losed chats?\\b' web/src/ChatPanel.jsx" }
+  - claim: The phone tour's Earlier chats screens show both groups with sample chats (some old enough to bring up the group buttons), plus a screen for the list on a branch's chat
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Phone tour run, text: "npm run phone-tour -- --only chat --no-compare: 54 screenshots of 15 screens, all reached; only findings are the expected one-line titles shortened with …", result: "Pictures in the branch's outputs folder (tour/)" }
+  - claim: Code Space descriptions for ChatPanel, chatHistory, the server's cleanup and Settings → Chats describe the new list
+    done: [7]
+    files: [.branch-space/code/, .branch-space/evidence/feature_make-earlier-chats-clear-list.yaml]
+    evidence:
+      - { kind: command, what: Only an unrelated description is left flagged, command: "node bin/branch-space.js map status" }

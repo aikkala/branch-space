@@ -1332,16 +1332,18 @@ export class Chats extends EventEmitter {
   /**
    * "Close N chats older than …": delete for good every conversation whose last message is older than `olderThan`
    * (Settings → Chats' "Old chats are older than", a day unless changed there), as closeChat does one. Left alone:
-   * the chat about `except` (the one on show), chats on branches not in `branches` (when given), busy chats (see
-   * whyNotClose), and chats where one of their jobs still runs unless the person said to stop them (`stop`).
+   * the chat about `except` (the one on show), chats on branches not in `branches` (when given) or not in `only`
+   * (when given: the branches "Earlier chats" counted in its "Branches" group, so the main line's chat stays), busy
+   * chats (see whyNotClose), and chats where one of their jobs still runs unless the person said to stop them (`stop`).
    * Saves and tells the page once; returns the branches closed.
    */
-  async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null, stop = false } = {}) {
+  async closeOlderThan({ olderThan = this.oldMs, now = null, except = null, branches = null, only = null, stop = false } = {}) {
     const cutOff = (now ?? Date.now()) - olderThan;
     const known = branches ? new Set(branches) : null;
+    const chosen = only ? new Set(only) : null;
     const closed = [];
     for (const [branch, chat] of [...this.chats]) {
-      if (!chat.messages.length || branch === except || (known && !known.has(branch))) continue;
+      if (!chat.messages.length || branch === except || (known && !known.has(branch)) || (chosen && !chosen.has(branch))) continue;
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       if (await this.whyNotClose(branch)) continue;
       if (!stop && this.chatBusy(chat.id).total) continue;
@@ -1411,11 +1413,14 @@ export class Chats extends EventEmitter {
   /**
    * "Delete N closed chats older than …": delete for good, in one go, every closed conversation closed more than
    * `olderThan` ago (Settings → Chats' "Old chats are older than", see closedOlderThan), with its jobs. Those where
-   * a job still runs are left, unless the person said to stop them (`stop`). Saves and tells the page once;
+   * a job still runs are left, unless the person said to stop them (`stop`). With `ids`, only those among them (the
+   * ones a group of "Earlier chats" counted: the main line's, or the branches'). Saves and tells the page once;
    * returns how many went.
    */
-  removeClosedOlderThan({ olderThan = this.oldMs, now = null, stop = false } = {}) {
+  removeClosedOlderThan({ olderThan = this.oldMs, now = null, stop = false, ids = null } = {}) {
+    const chosen = ids ? new Set(ids) : null;
     const old = new Set(closedOlderThan(this.archive, { olderThan, now: now ?? Date.now() })
+      .filter((c) => !chosen || chosen.has(c.id))
       .filter((c) => stop || !this.chatBusy(c.id).total)
       .map((c) => c.id));
     if (!old.size) return 0;
