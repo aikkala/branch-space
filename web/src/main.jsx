@@ -7,9 +7,11 @@ import { applyOutputText } from './outputText.js';
 import { applyTheme, loadTheme } from './themes.js';
 import { useBrowserNotifications } from './Notifications.jsx';
 import { followThemeColour, linkManifest } from './homeScreen.js';
+import { watchKeyboard } from './keyboardGap.js';
 
 linkManifest(projectIdFromPath()); // "Add to Home Screen" opens this page again
 followThemeColour();
+watchKeyboard(); // where a phone's keyboard covers the page (an iPhone), windows keep their buttons above it
 applyTheme(loadTheme()); // the theme chosen in Settings, before anything is drawn
 
 // Each open project has its own page at /p/<id>/ (so each can be in its own browser tab); / is the start screen.
