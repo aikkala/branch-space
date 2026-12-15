@@ -126,7 +126,7 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     // The branch once: "Runs on" with the picker (no separate "On another branch" or "Runs in …'s own copy" line).
     assert.match(cmd, /class="msg-run-on small"[^>]*>Runs on <select class="run-on-picker"/);
     assert.doesNotMatch(text(cmd), /On another branch|own copy\.|output comes back/);
-    assert.match(cmd, /<option value="main" selected="">main \(main line\) \(this chat\)<\/option>/);
+    assert.match(cmd, /<option value="main" selected="">main \(this chat\)<\/option>/);
     // The groups: the main choice, then Edit (and Always allow), then Skip, last, in the same group as Edit.
     assert.match(cmd, /<span class="run-choice-group main"><button[^>]*>Run now<\/button><\/span><span class="run-choice-group rest"><button[^>]*>Edit<\/button><button class="msg-build run-skip"[^>]*>Skip<\/button><\/span>/);
 

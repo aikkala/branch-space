@@ -1312,6 +1312,17 @@ button.link:hover { background: none; }
   .chat-actions-left .attach-button { order: -1; }
   .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
 }
+/* The same on a desktop chat that is narrow (the default width is 380px): the row stays on one line rather than
+   breaking in two. The chat's message area is the container, so it follows however wide the person drags the chat. */
+.chat-input { container-type: inline-size; }
+@container (max-width: 460px) {
+  .chat-actions { flex-wrap: nowrap; align-items: center; }
+  .chat-actions-left { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
+  .chat-actions-left button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px; }
+  .chat-actions .wide-only { display: none; }
+  .chat-actions-left .attach-button { order: -1; }
+  .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
+}
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
 .msg-task-model { display: block; margin-top: 4px; }

@@ -1,0 +1,10 @@
+done:
+  - On a desktop chat at its default width, the New chat / Earlier chats / Attach row and Send stay on one line
+  - Wider chats still show the full labels
+claims:
+  - claim: The chat's bottom button row uses the compact one-line layout whenever the chat itself is narrow (460px or less), not only on phones.
+    done: [1, 2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Desktop chat at default width with one row, file: chat-desktop-one-row.png }
+      - { kind: command, what: Page builds, command: npx vite build }

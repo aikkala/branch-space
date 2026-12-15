@@ -1,0 +1,18 @@
+done:
+  - In the chat's "Runs on" picker the chat's own branch reads "main (this chat)", not "main (main line) (this chat)"
+  - Other branches still show "(main line)" on the main line, and the job's own branch still reads "(its own)"
+  - The test suite passes
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chat's own branch is labelled with only "(this chat)" in the Runs on picker, so it is shorter on a phone
+    done: [1, 2]
+    files: [web/src/consoleTabs.js, server/consolesView.test.js, server/chatCommandsJobs.test.js, .branch-space/code/web/src/consoleTabs.js.yaml]
+    evidence:
+      - { kind: test, what: Picker labels for own branch and main line, test: server/consolesView.test.js }
+      - { kind: test, what: Chat card picker option text, test: server/chatCommandsJobs.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "# fail 0" }
+  - claim: The picker and Console still list other branches and the main line as before
+    done: [2, 3]
+    files: [web/src/consoleTabs.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: Re-run choices order and labels, test: server/consolesView.test.js }
