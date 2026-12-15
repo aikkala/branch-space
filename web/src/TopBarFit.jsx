@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { planTopBar, modesFor, arrangement, logoOnly, MORE, FOLD_ORDER } from './topbarFit.js';
+import { planTopBar, sideRooms, modesFor, arrangement, logoOnly, MORE, FOLD_ORDER } from './topbarFit.js';
 import { phoneFolded } from './touch.js';
 
 // Keeps the branch picture's top bar on one line whenever it fits: every button that may fold is drawn in a `.tb-item`
 // marked with its key (`data-tb`), either in the bar or in the "More ▾" menu at its right end. After each render, and
 // whenever the bar or a button changes size, the buttons are measured where they are (the menu is laid out even while
 // it is closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, whether the title
-// shows only the logo, and whether the middle pair has to give up its place in the middle (only when the buttons that
-// never fold need the room even then).
+// shows only the logo, and whether the middle pair has to give up its place in the middle: first it moves off-centre
+// a little to give a crowded side room, and only when that is not enough does it drop to a row of its own.
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
@@ -22,7 +22,7 @@ const px = (v) => parseFloat(v) || 0;
 
 /**
  * The bar's layout ('wide', 'two' or 'stacked', each maybe with '-logo', see topbarFit.js), the classes that draw it
- * (`className`), the keys folded into "More" right now, and `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
+ * (`className`, plus a `style` while the middle pair is off-centre), the keys folded into "More" right now, and `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
  * may fold (buttons that need the person's attention may not). On a `phone` the layout is 'phone' (the project and
  * "More" on one line, the chat and the Console under it) and every button that may fold is in "More".
  */
@@ -33,11 +33,12 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
   const [plan, setPlan] = useState({ mode: 'wide', folded: [] });
+  const same = (a, b) => a.mode === b.mode && a.folded.join() === b.folded.join() && a.columns === b.columns;
 
   const refit = useCallback(() => {
     if (phoneRef.current) {
       const next = { mode: 'phone', folded: phoneFolded(foldableRef.current, FOLD_ORDER) };
-      setPlan((prev) => (prev.mode === next.mode && prev.folded.join() === next.folded.join() ? prev : next));
+      setPlan((prev) => (same(prev, next) ? prev : next));
       return;
     }
     const bar = barRef.current;
@@ -71,14 +72,16 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
       });
     }
     const outer = bar.getBoundingClientRect().width;
-    const next = planTopBar({
-      modes: modesFor(outer),
-      inner: outer - px(barStyle.paddingLeft) - px(barStyle.paddingRight),
-      middle: middle.getBoundingClientRect().width,
-      gap: px(barStyle.columnGap),
-      sides,
-    });
-    setPlan((prev) => (prev.mode === next.mode && prev.folded.join() === next.folded.join() ? prev : next));
+    const inner = outer - px(barStyle.paddingLeft) - px(barStyle.paddingRight);
+    const gap = px(barStyle.columnGap);
+    const middleWidth = middle.getBoundingClientRect().width;
+    const next = planTopBar({ modes: modesFor(outer), inner, middle: middleWidth, gap, sides });
+    // Off-centre, the columns get explicit widths: the two sides share what the middle pair and the gaps leave.
+    if (next.shift) {
+      const [leftRoom, rightRoom] = sideRooms(next.mode, { inner, middle: middleWidth, gap }, next.shift);
+      next.columns = `minmax(0, ${leftRoom}px) auto minmax(0, ${rightRoom}px)`;
+    }
+    setPlan((prev) => (same(prev, next) ? prev : next));
   }, []);
 
   // Measure after every render: buttons come and go with the project's state.
@@ -101,7 +104,9 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
 
   // The bar's classes: how its parts are arranged, and `logo-only` when the title's wording is hidden.
   const className = `${arrangement(plan.mode)}${logoOnly(plan.mode) ? ' logo-only' : ''}`;
-  return { mode: plan.mode, className, folded: plan.folded, barRef };
+  // `style` is set only while the middle pair is off-centre (see planTopBar).
+  const style = plan.columns ? { gridTemplateColumns: plan.columns } : undefined;
+  return { mode: plan.mode, className, style, folded: plan.folded, barRef };
 }
 
 /**
