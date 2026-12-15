@@ -1,4 +1,4 @@
-// "Add more work to this branch" (side panel, below "New branch from here"): Claude adds new work to that
+// "Add more work to this branch" (side panel, with "New branch from here" among the ways to build more): Claude adds new work to that
 // branch itself. This says when that choice is offered (the server checks again, see Jobs.workOn).
 
 /**

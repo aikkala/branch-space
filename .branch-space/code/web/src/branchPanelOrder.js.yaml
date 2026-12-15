@@ -1,0 +1,7 @@
+description: >
+  The order of the parts of a branch's panel, top to bottom, so it reads like the branch's story: what needs the person now, what was asked and what Claude did, checking the work, sending it in, building more, the details, and removing it.
+symbols:
+  branchPanelOrder:
+    description: >
+      The panel's parts in order. A branch with a Claude task starts with what needs the person now and the task; the main line and branches without one start with "New branch from here" as the primary button and the main line's own pieces.
+    fingerprint: 60d8fdbe
