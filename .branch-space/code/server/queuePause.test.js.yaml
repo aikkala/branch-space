@@ -1,0 +1,2 @@
+description: >
+  Checks "Pause the queue" / "Resume the queue" through the app's own routes: while paused nothing new starts in any slot (not even a free one), a running job goes on to the end and the next in its slot still waits, jobs from the Console and from a chat's job block join their line and wait, reordering, moving and removing still work, "Start now" lets one through, Claude is told the queue is paused, the pause is kept across a restart, and resuming starts the first waiting job in each free slot. Also the words Claude and the page get for a paused queue.

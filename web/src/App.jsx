@@ -48,6 +48,7 @@ import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } fr
 import { LinkedProjects } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
 import { queueLabel } from './runQueue.js';
+import { QueuePaused } from './Slots.jsx';
 import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
@@ -1451,7 +1452,7 @@ export default function App() {
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
   // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.)
-  const { className: topbarClass, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
+  const { className: topbarClass, style: topbarStyle, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
     trying: true,
@@ -1601,10 +1602,14 @@ export default function App() {
                 : 'PRs & issues'}
             </button>
   );
-  const queueText = queueLabel(state?.chatJobs ?? []);
+  // (While the person paused the queue, it shows even when empty, so they can see that and resume it.)
+  const queuePaused = !!state?.queuePaused;
+  const queueText = queueLabel(state?.chatJobs ?? [], queuePaused);
   const queueButton = (
-    <button className={`fit queue-toggle${queueOpen ? ' active' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
-            title="The queue: heavy commands that run one at a time. Click to see what waits, in order, and to reorder it.">
+    <button className={`fit queue-toggle${queueOpen ? ' active' : ''}${queuePaused ? ' paused' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
+            title={queuePaused
+              ? 'The queue is paused: nothing new starts from it until you resume it. Click to see what waits and to resume it.'
+              : 'The queue: heavy commands that run one at a time. Click to see what waits, in order, to reorder it, or to pause it.'}>
       {queueText}
     </button>
   );
@@ -1639,7 +1644,7 @@ export default function App() {
     usage: <UsageLimits limits={state.limits} account={state.account} />,
     // On a phone, PRs & issues and the queue open from "More" (on a wider screen they stand in the middle of the bar).
     prs: phone && prsButton,
-    queue: phone && queueLabel(state?.chatJobs ?? []) && queueButton,
+    queue: phone && queueText && queueButton,
     // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
     codespace: phone && (
       <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space`}>
@@ -1665,6 +1670,7 @@ export default function App() {
   return (
     <WindowOrder.Provider value={windowStack}>
     <LinkedProjects.Provider value={linkedList}>
+    <QueuePaused.Provider value={queuePaused}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
@@ -1675,7 +1681,7 @@ export default function App() {
           the logo ('two', with the full title again if it fits), and last each part gets a line of its own, all at the
           left ('stacked'); the layouts are .branch-topbar's classes in styles.css, and phones have their own ('phone').
           The key to the line colours is not up here: it floats in the picture's bottom-left corner. */}
-      <header className={`topbar branch-topbar ${topbarClass}`} ref={topbarRef}>
+      <header className={`topbar branch-topbar ${topbarClass}`} style={topbarStyle} ref={topbarRef}>
         <div className="topbar-start">
           <div className="title" data-tb="title">
             <Logo /><span className="title-name"> Branch Space</span>
@@ -2707,6 +2713,7 @@ export default function App() {
         ))}
       </div>
     </div>
+    </QueuePaused.Provider>
     </LinkedProjects.Provider>
     </WindowOrder.Provider>
   );

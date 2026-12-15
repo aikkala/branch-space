@@ -13,7 +13,7 @@ import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { resourcesLine } from './resources.js';
-import { pickSlot, queueMove, queueNote, queueOrder, queuePlace, queueStarts, readSlotCount, saveSlotCount, slotOf } from './runQueue.js';
+import { pickSlot, queueMove, queueNote, queueOrder, queuePlace, queueStarts, readQueuePaused, readSlotCount, saveQueuePaused, saveSlotCount, slotOf } from './runQueue.js';
 import { actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
@@ -929,6 +929,9 @@ export class Chats extends EventEmitter {
     this.queueHeld = false;
     // How many slots the queue has: lines that run side by side (a project setting, see runQueue.js and setSlotCount).
     this.slotCount = readSlotCount(dataDir);
+    // Whether the person paused the queue: nothing new starts from it until they resume it (kept across restarts, see
+    // setQueuePaused).
+    this.queuePaused = readQueuePaused(dataDir);
     // branch -> the ids of the chat's jobs Claude was told with its latest message, so "Job 2" in its reply means that one.
     this.toldJobs = new Map();
     // The shared Console: jobs moved out of a chat, run straight there, or typed there by the person (see consoleTabs.js).
@@ -2569,11 +2572,25 @@ export class Chats extends EventEmitter {
 
   /**
    * Start the next job of each slot of the project's queue whose turn it is (nothing from that slot runs or is starting,
-   * see queueStarts): the slots run side by side, and within one jobs run one at a time, in order.
+   * see queueStarts): the slots run side by side, and within one jobs run one at a time, in order. Nothing starts while
+   * the project is being closed or the person paused the queue.
    */
   kickQueue() {
-    if (this.queueHeld) return;
+    if (this.queueHeld || this.queuePaused) return;
     for (const next of queueStarts(this.jobs.list(), this.queueStarting)) this.startQueued(next.id).catch(() => null);
+  }
+
+  /**
+   * "Pause the queue" / "Resume the queue": while paused nothing new starts from the queue in any slot (jobs running go
+   * on to the end; new ones still join their slot's line and wait; "Start now" still starts a single one at once). On
+   * resuming, each free slot starts its first waiting job. Kept in the project's data folder, so it survives a restart.
+   * Only the person does this, from the page: Claude has no way to. Returns whether it is paused.
+   */
+  setQueuePaused(paused) {
+    this.queuePaused = saveQueuePaused(this.dataDir, paused === true);
+    this.emit('queuePaused', this.queuePaused);
+    this.kickQueue();
+    return this.queuePaused;
   }
 
   /** The slot a new job goes to: `asked` when it is one of the project's slots, else the default (see pickSlot). */
@@ -2746,7 +2763,7 @@ export class Chats extends EventEmitter {
   }
 
   queueNote() {
-    return queueNote(this.jobs.list(), { tabN: (tab) => (tab ? this.console.get(tab)?.n ?? null : null), slots: this.slotCount });
+    return queueNote(this.jobs.list(), { tabN: (tab) => (tab ? this.console.get(tab)?.n ?? null : null), slots: this.slotCount, paused: this.queuePaused });
   }
 
   /**
@@ -3047,7 +3064,7 @@ export class Chats extends EventEmitter {
         const latest = !t.closed && i === t.runs.length - 1;
         runs.push({
           ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told && !t.closed,
-          head: await headOf(j.branch), fromChat: this.runChatOf(j), place: queuePlace(all, id), slots: this.slotCount,
+          head: await headOf(j.branch), fromChat: this.runChatOf(j), place: queuePlace(all, id), slots: this.slotCount, paused: this.queuePaused,
         });
       }
       if (runs.length) out.push({ ...t, runs });
@@ -3259,7 +3276,7 @@ export class Chats extends EventEmitter {
       // (How its card came to run it: changed by the person, or always allowed.)
       const m = runs.find((r) => r.jobId === j.id);
       return {
-        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id), slots: this.slotCount,
+        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id), slots: this.slotCount, paused: this.queuePaused,
         suggested: m?.suggested ?? null, auto: !!m?.auto, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
         ...(numbers.has(j.runId ?? j.laterId) ? { n: numbers.get(j.runId ?? j.laterId) } : {}),
       };

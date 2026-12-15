@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { HOLD_EVENT } from './TouchTips.jsx';
 import { UsedTags } from './RunDeps.jsx';
+import { useQueuePaused } from './Slots.jsx';
 import { dropBefore, edgeSpeed, movedOrder, openTabs, steppedOrder, tabBusy, tabRuns, tabTitle } from './consoleTabs.js';
 
 // The row of the Console's open tabs (see Console.jsx). A click shows a tab. The person can put the tabs in another
@@ -55,6 +56,8 @@ function useOwnOrder(tabs, toast) {
  */
 export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick, toast }) {
   const [tabs, send] = useOwnOrder(saved, toast);
+  // (While the queue is paused, a waiting tab says so.)
+  const paused = useQueuePaused();
   const ids = tabs.map((t) => t.id);
   const row = useRef(null);
   const [drag, setDrag] = useState(null); // { id, before }: the tab being dragged and the one it would land before (null: the end)
@@ -193,12 +196,12 @@ export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick,
                     aria-keyshortcuts={movable ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' : undefined}
                     // (The click the browser sends after a drag isn't one; one from the keyboard, with no `detail`, always is.)
                     onClick={(e) => !(dragged.current && e.detail) && onPick(t.id)}
-                    title={`${command}${queued ? '\n(waiting in the queue)' : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
+                    title={`${command}${queued ? (paused ? '\n(waiting in the queue, which is paused)' : '\n(waiting in the queue)') : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
               <span className="term-tab-name">{tabTitle(t, jobs)}</span>
               {/* A coloured dot for each other project its latest run used ("used bike-fit · feature/x" on hover). */}
               {!queued && <UsedTags deps={latest?.deps} dots />}
               {busy && !queued && <span className="spinner" aria-label="running" />}
-              {queued && <span className="term-tab-queued">waiting</span>}
+              {queued && <span className={`term-tab-queued${paused ? ' paused' : ''}`}>{paused ? 'waiting (queue paused)' : 'waiting'}</span>}
             </button>
           );
         })}

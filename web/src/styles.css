@@ -343,7 +343,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
 .tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the
-   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). TopBarFit.jsx
+   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). When the buttons
+   that never fold still don't fit, the pair may move off-centre a little: TopBarFit.jsx then sets the column widths itself
+   (inline). TopBarFit.jsx
    picks the first layout that fits, at any window width: "wide" (one row), "two" (the middle pair on a row of its own
    under the sides, at the left edge under the logo, so the bar reads as a left column with Settings and "More"
    top-right) and "stacked" (each part a row, all at the left; phone-sized pages have their own layout), each first
@@ -737,6 +739,13 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel section { margin-top: 20px; }
 .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+/* The branch panel's groups (see branchPanelOrder.js): what needs you now, checking the work, building more. */
+.panel .side-group { margin-top: 14px; }
+.panel .side-group:empty { display: none; }
+/* Claude's task in the branch panel, folded to about four lines until "Show all" (the bottom fades out). */
+.task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
+.task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
+.task-text-more { margin-top: 2px; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
 .console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .consoles-toggle.busy { border-color: var(--c-console-win-running); }
@@ -3552,6 +3561,21 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .slot-list button.link.queue-cmd:hover { text-decoration: underline; }
 .slot-list .queue-buttons { flex-wrap: wrap; justify-content: flex-end; }
 
+/* "Pause the queue" / "Resume the queue" (Slots.jsx: QueuePause) and, while paused, the notice saying so and the words
+   "waiting (queue paused)" on waiting jobs, in the warning colour: the queue is held until the person resumes it. */
+:root, [data-theme] { --c-queue-paused: var(--c-warning); --c-queue-paused-bg: var(--c-warning-bg); --c-queue-paused-ink: var(--c-warning-ink); }
+.queue-pause-row { display: flex; justify-content: flex-end; padding: 0 4px; }
+button.queue-pause { font-size: 12px; padding: 3px 10px; white-space: nowrap; }
+button.queue-pause.small { font-size: 11.5px; padding: 1px 8px; margin-left: auto; }
+button.queue-pause.paused { border-color: var(--c-queue-paused); background: var(--c-queue-paused); color: var(--c-queue-paused-ink); }
+button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
+.queue-paused-note { margin: 2px 0; padding: 5px 10px; border-left: 3px solid var(--c-queue-paused); background: var(--c-queue-paused-bg);
+  border-radius: 0 8px 8px 0; color: var(--text); }
+.queue-paused-word, .queue-row.paused .queue-place { color: var(--c-queue-paused); }
+.term-tab-queued.paused { color: var(--c-queue-paused); }
+.queue-toggle.paused { border-color: var(--c-queue-paused); color: var(--c-queue-paused); }
+.slot-strip-line { align-items: center; }
+
 /* The commands that ran on a version (see CommitRuns.jsx): a small badge by its dot ("▶ 3"), hollow when one of them
    had changes not saved yet (so it didn't run exactly that version), and the menu listing them. */
 :root {
@@ -3621,6 +3645,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .queue-buttons button { min-width: 44px; font-size: 13px; padding: 2px 10px; }
   .queue-buttons button, .slot-offer button { white-space: nowrap; }
   .slot-list .slot-move { flex: 1 1 9em; max-width: none; min-height: 32px; font-size: 13px; padding: 2px 6px; }
+  /* (A picker is as wide as its longest choice, such as "Slot 1: running “Training”, 1 waiting (queue paused)": it may
+     shrink, so the row never runs off the screen.) */
+  .queue-buttons, .slot-list .slot-move { min-width: 0; }
+  .slot-list .slot-move { width: 9em; }
   .console-tab .slot-move { min-height: 36px; font-size: 14px; padding: 2px 8px; }
   /* "Start over from" in a branch's panel: the button over the branch picker, which gets the fields' own look (it
      was squeezed beside the button in the browser's grey). */

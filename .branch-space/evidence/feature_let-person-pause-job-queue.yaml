@@ -1,0 +1,43 @@
+done:
+  - While the queue is paused nothing new starts from it in any slot; running jobs go on to the end; newly approved jobs (chat job block or the Console's "+ New job") join their slot's line and wait
+  - "Resume the queue" starts the first waiting job in each free slot, then the queue goes on in order
+  - "Start now", reordering, moving between slots and removing still work while paused
+  - The paused state is kept per project and survives a restart (saved in the project's data folder like the queue and the slot setting)
+  - The Console's queue strip and the queue list show a Pause / Resume button and, while paused, a plain notice; waiting jobs read "waiting (queue paused)"; it fits at phone width
+  - Claude is told with each chat message whether the queue is paused, and has no way to pause or resume it
+  - Tests for all of the above, the paused queue in the phone tour, and updated Code Space descriptions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server keeps a per-project paused switch for the whole queue; while it is on nothing new starts in any slot, running jobs are left alone, and resuming starts each free slot's first waiting job
+    done: [1, 2, 3, 4]
+    files: [server/runQueue.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Pause, start now, reorder, restart and resume through the app's own routes, test: server/queuePause.test.js, result: "4 tests pass; the route test fails on the old code (there is no /queue-paused)" }
+      - { kind: test, what: Paused state saved in and read from the data folder, test: server/queuePause.test.js }
+      - { kind: command, what: The whole test suite, command: "npm test", result: "1785 tests, all pass" }
+  - claim: Claude is told with each message that the queue is paused (also when it is empty), and that a job it suggests will wait until the person resumes it; waiting jobs it is told about say so too; no job-block action pauses or resumes the queue
+    done: [6]
+    files: [server/runQueue.js, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: The note Claude gets while paused, test: server/queuePause.test.js, result: "the route test checks the real prompt the stand-in Claude received" }
+  - claim: The page shows "Pause the queue" / "Resume the queue" in the Console's queue strip (always there now, so the queue can be paused before anything is lined up) and in the queue list, a notice while paused, "Queue paused" in the top bar, and "waiting (queue paused)" on waiting jobs, their cards and Console tabs, in colours from CSS variables
+    done: [5]
+    files: [web/src/Slots.jsx, web/src/runQueue.js, web/src/chatRun.js, web/src/ChatRun.jsx, web/src/Console.jsx, web/src/ConsoleTabRow.jsx, web/src/App.jsx, web/src/api.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The page's words for a paused queue, test: server/queuePause.test.js }
+      - { kind: picture, what: The queue list on a 360px phone, paused, file: queue-paused-phone-360.png, result: "Resume button, notice, both slots fit after the slot picker was allowed to shrink" }
+      - { kind: picture, what: The Console on a 390px phone, paused, file: console-queue-paused-phone-390.png }
+      - { kind: picture, what: The Console on a desktop, paused, file: console-queue-paused-desktop.png }
+      - { kind: picture, what: The queue list not paused, with the Pause button, file: queue-not-paused-phone-390.png }
+      - { kind: command, what: React's hook rules, command: "npm run lint" }
+  - claim: The phone tour has a paused queue (on the second sample project) in two screens, and its test lists them
+    done: [7]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: The tour names the new screens, test: server/phoneSweep.test.js }
+      - { kind: text, what: Tour run, text: "npm run phone-tour -- --only queue,console-queue-paused,console-slots --phone-only: all screens reached; only the usual shortened job names reported" }
+  - claim: Code Space descriptions and the project overview describe the pause
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_let-person-pause-job-queue.yaml, server/queuePause.test.js]
+    evidence:
+      - { kind: command, what: Descriptions read without errors, command: "node bin/branch-space.js map status" }

@@ -1,0 +1,86 @@
+done:
+  - "A branch Claude worked on reads top to bottom: header (name, status, newer-on-GitHub notice); what needs you now (question with Answer in the chat, or progress, activity and Stop, and the unfinished note); Claude's task and what it did; checking the work (Try it, Review, the chat button once); sending it in (PR, Into main); building more (New branch from here as an ordinary button, Add more work, Suggest, Code Space); details; Remove branch… last"
+  - The main line and branches without a Claude task keep "New branch from here" first and primary under the header, then the main line's pieces, then the rest in the same order
+  - Long task text is folded to about four lines with "Show all"; Claude's summary stays in full
+  - Nothing a part shows or does is changed, only where it sits; the remote, commit and fork PR panels are unchanged
+  - Checked with screenshots of the main line, a branch Claude is building, one waiting for an answer, finished with and without a chat, one with an open PR, one with a clash, and at phone width
+  - Tests, the phone tour, the SidePanel Code Space description and comments about the panel's order are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The branch panel's parts now follow the new order, kept in one small module that the panel renders from
+    done: [1, 2, 4]
+    files: [web/src/SidePanel.jsx, web/src/branchPanelOrder.js, web/src/styles.css, web/src/keepWorking.js, server/keepWorking.test.js]
+    evidence:
+      - kind: "test"
+        what: "Order of the parts and what each part holds"
+        test: "server/branchPanelOrder.test.js"
+      - kind: "command"
+        what: "All of the project's tests"
+        command: "npm test"
+        result: "1796 tests pass, 0 fail"
+      - kind: "picture"
+        what: "Finished branch without a chat (task, then Review and Chat, then PR and Into main, then build more, details, Remove)"
+        file: "panel-finished-no-chat.png"
+      - kind: "picture"
+        what: "Finished branch with a chat and an open PR (Continue the chat button once, PR #6 above Into main)"
+        file: "panel-finished-chat-open-pr.png"
+      - kind: "picture"
+        what: "Branch waiting for an answer (question box with Answer in the chat first, then the unfinished note, then the task)"
+        file: "panel-question.png"
+      - kind: "picture"
+        what: "Branch Claude is building (progress, activity and Stop at the top)"
+        file: "panel-building.png"
+      - kind: "picture"
+        what: "Main line (New branch from here first and primary, then On GitHub and Releases)"
+        file: "panel-main.png"
+      - kind: "picture"
+        what: "Branch without a task that clashes (New branch first and primary, Review, PR, Into main with Resolve with Claude)"
+        file: "panel-clash.png"
+      - kind: "picture"
+        what: "Phone width, top of the finished branch's panel with the folded task text"
+        file: "phone-finished.png"
+      - kind: "picture"
+        what: "Phone width, lower part of the finished branch's panel"
+        file: "phone-finished-lower.png"
+      - kind: "picture"
+        what: "Phone width, branch waiting for an answer"
+        file: "phone-question.png"
+      - kind: "picture"
+        what: "Phone width, main line"
+        file: "phone-main.png"
+      - kind: "command"
+        what: "Lint (rules of hooks) and build"
+        command: "npm run lint && npx vite build"
+        result: "no lint errors; build succeeds"
+  - claim: Long task text is folded to about four lines with a "Show all" link (and "Show less" to fold it again); the summary stays in full
+    done: [3]
+    files: [web/src/SidePanel.jsx, web/src/branchPanelOrder.js, web/src/styles.css]
+    evidence:
+      - kind: "test"
+        what: "Fold, its link and its CSS"
+        test: "server/branchPanelOrder.test.js"
+      - kind: "picture"
+        what: "Folded task text with Show all"
+        file: "panel-finished-no-chat.png"
+      - kind: "picture"
+        what: "After pressing Show all"
+        file: "panel-finished-no-chat-show-all.png"
+  - claim: The phone tour's sample data gives feature/farewell its open PR in the panel, and its checks look for what is at the top of each branch's panel now
+    done: [5, 6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: "text"
+        what: "Phone tour run on the branch screens"
+        text: "npm run phone-tour -- --only branch,chat-branch: every branch screen reached at all sizes (before the change of its checks, branch-done, branch-failed and branch-plain were reported as not reached, as they looked for \"Add more work to this branch\", which now sits lower)"
+        result: "Report and screenshots in the branch's results folder, phone-tour-branch/"
+      - kind: "text"
+        what: "How the extra states were made for the screenshots"
+        text: "In the tour's sealed-off test copy (--serve), its stand-in for claude was swapped for one that keeps running, asks a question or finishes, and three tasks were started through the app; a clashing branch was committed in the test copy's demo folder. Nothing outside the test copy's temporary folder was touched."
+  - claim: The Code Space descriptions say the panel's new order and describe the new module and the task-text fold
+    done: [6]
+    files: [.branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/code/web/src/branchPanelOrder.js.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_reorder-branch-panel-follow-branch.yaml]
+    evidence:
+      - kind: "command"
+        what: "No description of this change is out of date"
+        command: "node bin/branch-space.js map status"
+        result: "only web/src/ReportIssue.jsx#ReportIssueDialog is listed, which this change does not touch"
