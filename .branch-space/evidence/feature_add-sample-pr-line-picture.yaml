@@ -1,0 +1,11 @@
+done:
+  - The tour's demo has a second sample PR from a branch in the demo project itself
+  - The picture shows that PR's dashed line and badge, and the PRs list shows the Claude mark, in tour screenshots
+  - The existing PR review screens still open PR #7
+claims:
+  - claim: The phone tour's gh stand-in now also lists PR #6 from feature/farewell, and new screens pr-line-picture and pr-line-badge capture it.
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: Run the affected tour screens, command: "npm run phone-tour -- --out /tmp/pt-ev --sizes 390x844 --only pr-line,github-prs,pr-review", expect: "pr-line-badge 390x844: ok" }
+      - { kind: text, what: Screenshots looked at, result: "Picture shows dashed line and PR #6 badge from feature/farewell; list shows both PRs with Claude: 3 on #7; Review opens #7 with Claude's review" }
