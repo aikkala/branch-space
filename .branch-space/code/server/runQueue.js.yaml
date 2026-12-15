@@ -20,7 +20,7 @@ symbols:
     fingerprint: 5069cf10
   queueNote:
     description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty and not paused). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks. While the person paused the queue it says so, also when the queue is empty, so Claude tells them a job it suggests won't start until they resume it (and that it can't do that itself)."
-    fingerprint: df162b4b
+    fingerprint: 6a694241
   queueMove:
     description: "Works out the new order when a waiting job is moved up, down or first within its slot; the other slots are left alone."
     fingerprint: 8adbffc3
@@ -62,5 +62,7 @@ symbols:
     fingerprint: 6295fd27
   readQueuePaused:
     description: "Whether the person paused the project's queue, from its data folder; not paused when never chosen."
+    fingerprint: 6fce7c51
   saveQueuePaused:
     description: "Keeps whether the project's queue is paused, so it survives a restart of Branch Space."
+    fingerprint: 007bef7d

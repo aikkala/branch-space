@@ -11,7 +11,7 @@ symbols:
     fingerprint: 5069cf10
   queueWords:
     description: "How a waiting job stands, for its card or Console tab, such as \"Waiting: 2nd in line\" or, with several slots, \"Waiting in slot 2: next in line\", and what it waits for; while the queue is paused, \"Waiting (queue paused)\", starting only once the person resumes it."
-    fingerprint: 9dc6cc63
+    fingerprint: bc08bf06
   queueCount:
     description: "How many jobs wait in the queue, and whether one from it runs."
     fingerprint: 8975b6c6
@@ -20,7 +20,7 @@ symbols:
     fingerprint: 7524aa10
   queueLabel:
     description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console). While the queue is paused, \"Queue paused: 3 waiting\" or, when empty, \"Queue paused\", so the person sees it and can resume it."
-    fingerprint: f0cf2a77
+    fingerprint: c7015e5b
   queueEmpty:
     description: "Whether nothing from the queue runs or waits, in any slot."
     fingerprint: "54002419"
@@ -44,10 +44,10 @@ symbols:
     fingerprint: 4a8d888a
   slotState:
     description: "How a slot stands, in a few words: free, or what runs there and how many wait (\"2 waiting (queue paused)\" while the queue is paused)."
-    fingerprint: fa813b6a
+    fingerprint: da3631f3
   slotChoices:
     description: "The choices of a slot picker, each saying how that slot stands (also whether the queue is paused)."
-    fingerprint: 4df48426
+    fingerprint: 018289c3
   slotPickWords:
     description: "What picking a slot means, in a sentence: it starts at once there, or waits for the jobs before it there so it can use their results; while the queue is paused, that it waits until the person resumes the queue."
-    fingerprint: 0903cf2b
+    fingerprint: 355a4dfd

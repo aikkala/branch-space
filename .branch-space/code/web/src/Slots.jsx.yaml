@@ -2,25 +2,28 @@ description: "The slots of the project's queue on the page: lines of jobs that r
 symbols:
   SlotPicker:
     description: "Picks which slot a job goes into, each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. Not shown with one slot."
-    fingerprint: 3bdeaf32
+    fingerprint: a274ce4f
   MoveSlot:
     description: "\"Move to slot…\" for a waiting job: moves it to the end of another slot's line, so it no longer waits for what was before it in its slot."
     fingerprint: eb105577
   SlotOffers:
     description: "Offers to move a waiting job to a free slot, saying it would then start without waiting for the job running in its slot, with \"Move it\" and \"Not now\". Nothing moves until the person says so, and nothing is offered while the queue is paused."
-    fingerprint: 82d41255
+    fingerprint: 02d8cace
   SlotList:
     description: "Every slot with what runs and what waits there, in order: each waiting job can be moved up or down in its slot, put first, moved to another slot, started now or taken out, and a job's name opens it in the Console. On top, \"Pause the queue\" / \"Resume the queue\" and, while paused, a notice, with waiting jobs reading \"waiting (queue paused)\". With one slot it reads as the queue always did."
-    fingerprint: f9ed60e1
+    fingerprint: 8d3a5013
   SlotStrip:
     description: "The Console's strip about the queue, always shown: how each slot stands in a line (or \"Queue: empty\"), \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), a notice while paused, any offer to move a waiting job to a free slot, and \"Show the slots\", with which the Console shows the full list in place of its jobs."
-    fingerprint: ff6099d1
+    fingerprint: a881b294
   SlotsSection:
     description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use."
     fingerprint: 49cf0368
   useQueuePaused:
     description: "Whether the project's queue is paused, for the parts of the page that show it (the page gives it once, through QueuePaused, instead of passing it down through every window)."
+    fingerprint: be7a8046
   QueuePause:
     description: "The \"Pause the queue\" / \"Resume the queue\" button for the whole queue, all slots together: paused, nothing new starts from it until the person resumes it; resumed, each free slot starts its first waiting job."
+    fingerprint: 90fdc665
   QueuePausedNotice:
     description: "While the queue is paused, a plain notice: \"Queue paused: nothing new starts until you resume it\", and that running jobs go on and \"Start now\" still lets one through."
+    fingerprint: aaa9eb1f
