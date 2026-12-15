@@ -1,0 +1,9 @@
+done:
+  - PR review tabs stay on one line on phones
+  - Chat Send button stays on the same row as the other chat buttons in a narrow chat on a computer
+claims:
+  - claim: Review tabs no longer wrap and are slightly tighter on phones; chat button row no longer wraps at any width.
+    done: [1, 2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page still builds, command: "npx vite build", result: builds }

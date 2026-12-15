@@ -1282,9 +1282,11 @@ button.link:hover { background: none; }
 }
 .chat-input > textarea { resize: vertical; min-height: 60px; max-height: 70vh; }
 .chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
-.chat-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.chat-actions { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .chat-actions button[type="submit"] { margin-left: auto; }
-.chat-actions-left { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chat-actions-left { display: flex; flex-wrap: nowrap; flex: 1 1 auto; overflow: hidden; gap: 6px; min-width: 0; }
+.chat-actions-left button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-actions button.chat-send { flex: 0 0 auto; }
 .chat-actions button { padding-left: 8px; padding-right: 8px; font-size: 13px; white-space: nowrap; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 /* Send keeps one width whatever its label is ("Send", "Sending…", "Attaching…"), so the row does not
@@ -2036,8 +2038,11 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-by-claude-words { color: var(--text); }
 .rv-by-private { font-size: 11px; font-style: italic; color: var(--muted); }
 .rv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 8px; }
+.rv-tabs { flex-wrap: nowrap; }
+.rv-tabs button { white-space: nowrap; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .rv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--muted); }
 .rv-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
+@media (max-width: 700px) { .rv-tabs { gap: 0; } .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
 .rv-claude h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; font-weight: 600; }
 .rv-claude p { margin: 4px 0; line-height: 1.5; }
 .rv-thinking { display: flex; align-items: center; gap: 12px; }
