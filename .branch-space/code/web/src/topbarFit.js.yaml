@@ -13,9 +13,12 @@ symbols:
   sideRoom:
     description: How much room each side of the bar has in a given layout, whether or not the title shows only its logo.
     fingerprint: 65fdb6cb
+  sideRooms:
+    description: How much room the left and the right side each have in a layout, which in one row can be uneven when the middle pair is moved off-centre.
+    fingerprint: 96651da9
   planTopBar:
-    description: Picks the first layout in which everything fits once buttons are folded, counting the title without its "Branch Space" wording in the logo-only layouts, so the bar keeps one row whenever it can and the middle pair only moves down when the buttons that never fold need its room.
-    fingerprint: b4b2eb28
+    description: Picks the first layout in which everything fits once buttons are folded, counting the title without its "Branch Space" wording in the logo-only layouts, so the bar keeps one row whenever it can. When the buttons that never fold need more room than a centred middle pair leaves, the pair first moves off-centre by a little (up to 140px) to give the crowded side room, and only then does it move down.
+    fingerprint: 63c6a403
   logoOnly:
     description: Whether a layout hides the title's "Branch Space" wording, keeping the logo.
     fingerprint: 8bcd47db

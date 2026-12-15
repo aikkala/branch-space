@@ -1,0 +1,17 @@
+done:
+  - In one row, the top bar's middle buttons can move off-centre a little (up to 140px) to give a crowded side more room.
+  - The bar only drops to two rows after that, and nothing moves when the centred layout already fits.
+  - The move is applied to the real bar (the two sides get different widths) and stays in the bar's layouts.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The layout planner moves the middle pair off-centre by the least that lets a crowded side fit, before giving up on one row.
+    done: [1, 2]
+    files: [web/src/topbarFit.js, server/topbarFit.test.js, .branch-space/code/web/src/topbarFit.js.yaml]
+    evidence:
+      - { kind: test, what: Planner tests (shift sizes, the 140px limit, no shift when not needed), test: server/topbarFit.test.js }
+  - claim: The bar draws the uneven side widths when the plan has an off-centre middle pair.
+    done: [3]
+    files: [web/src/TopBarFit.jsx, web/src/App.jsx, web/src/styles.css, .branch-space/code/web/src/TopBarFit.jsx.yaml]
+    evidence:
+      - { kind: command, what: Build and lint pass, command: "npm run lint && npx vite build" }
+      - { kind: text, what: Phone tour at phone and desktop sizes found no layout problems, result: report.md of the tour showed no problems }

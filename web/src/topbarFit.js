@@ -89,27 +89,71 @@ export function sideRoom(mode, { inner, middle, gap }) {
   return inner;
 }
 
+/** How far (px) the middle pair may leave the middle of the bar to give one side more room, before the bar gives up on one row. */
+export const MAX_SHIFT = 140;
+
+/**
+ * The room the left and right side have in a layout. Only 'wide' can be uneven: `shift` is how far the middle pair
+ * moves to the right (negative: to the left), so the left side gains that much room and the right side loses it.
+ */
+export function sideRooms(mode, dims, shift = 0) {
+  const room = sideRoom(mode, dims);
+  if (arrangement(mode) !== 'wide') return [room, room];
+  return [room + shift, room - shift];
+}
+
 /**
  * The layout and the buttons folded into "More": the first of `modes` where everything fits once buttons are folded,
  * so the bar keeps one row whenever it can, hides the title's wording before giving up on a row, and the middle pair
- * only leaves the middle when the buttons that never fold need its room. When nothing fits, the last layout, with as
- * much folded as can be. `sides` as for fitTopBar, without `avail`; an item may have a `bare` width, used instead of
- * its `width` in the "-logo" layouts (the title with only the logo).
+ * only leaves the middle when the buttons that never fold need its room. In one row ('wide' layouts) the pair first
+ * stays in the exact middle, with and without the title's wording; when that is not enough it may move off-centre, by
+ * at most MAX_SHIFT, to give the crowded side more room (the plan then has a `shift`, in px, positive to the right,
+ * the one that folds the fewest buttons, the smaller move first). Only then does the next layout come. When nothing
+ * fits, the last layout, with as much folded as can be. `sides` as for fitTopBar (left side first), without `avail`;
+ * an item may have a `bare` width, used instead of its `width` in the "-logo" layouts (the title with only the logo).
  */
 export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDER }) {
-  let plan = null;
-  for (const mode of modes) {
-    const room = sideRoom(mode, { inner, middle, gap });
-    const bare = logoOnly(mode);
-    const sized = sides.map((side) => ({
-      ...side,
-      avail: room,
-      groups: bare ? side.groups.map((group) => group.map((item) => (item.bare == null ? item : { ...item, width: item.bare }))) : side.groups,
-    }));
+  const dims = { inner, middle, gap };
+  // The sides as they are in a layout with the given rooms (the title bare in the "-logo" layouts).
+  const sizedFor = (mode, rooms) => sides.map((side, i) => ({
+    ...side,
+    avail: rooms[i],
+    groups: logoOnly(mode)
+      ? side.groups.map((group) => group.map((item) => (item.bare == null ? item : { ...item, width: item.bare })))
+      : side.groups,
+  }));
+  const fits = (sized, folded) => { const set = new Set(folded); return sized.every((side) => sideWidth(side, set) <= side.avail + 0.5); };
+  // Tries a layout with the pair `shift` px off the middle: its plan when everything fits, else null.
+  const tryMode = (mode, shift) => {
+    const sized = sizedFor(mode, sideRooms(mode, dims, shift));
     const folded = fitTopBar(sized, order);
-    plan = { mode, folded };
-    const set = new Set(folded);
-    if (sized.every((side) => sideWidth(side, set) <= side.avail + 0.5)) return plan;
+    if (!fits(sized, folded)) return null;
+    return shift ? { mode, folded, shift } : { mode, folded };
+  };
+  const wide = modes.filter((mode) => arrangement(mode) === 'wide');
+  // The layouts in order, the off-centre versions of the one-row layouts after the centred ones, before the rest.
+  const steps = [
+    ...modes.filter((mode) => wide.includes(mode)).map((mode) => ({ mode, shifted: false })),
+    ...wide.map((mode) => ({ mode, shifted: true })),
+    ...modes.filter((mode) => !wide.includes(mode)).map((mode) => ({ mode, shifted: false })),
+  ];
+  for (const { mode, shifted } of steps) {
+    if (!shifted) {
+      const plan = tryMode(mode, 0);
+      if (plan) return plan;
+      continue;
+    }
+    let best = null;
+    const most = Math.floor(Math.min(MAX_SHIFT, sideRoom(mode, dims)));
+    for (let shift = 1; shift <= most; shift += 1) {
+      for (const s of [shift, -shift]) {
+        const plan = tryMode(mode, s);
+        if (plan && (!best || plan.folded.length < best.folded.length)) best = plan;
+      }
+    }
+    if (best) return best;
   }
-  return plan;
+  // Nothing fits: the last layout, centred, with as much folded as can be.
+  const last = modes[modes.length - 1];
+  return { mode: last, folded: fitTopBar(sizedFor(last, sideRooms(last, dims)), order) };
 }

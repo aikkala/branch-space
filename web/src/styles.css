@@ -343,7 +343,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
 .tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the
-   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). TopBarFit.jsx
+   window however many buttons the sides show (the sides fold buttons into "More" rather than push it). When the buttons
+   that never fold still don't fit, the pair may move off-centre a little: TopBarFit.jsx then sets the column widths itself
+   (inline). TopBarFit.jsx
    picks the first layout that fits, at any window width: "wide" (one row), "two" (the middle pair on a row of its own
    under the sides, at the left edge under the logo, so the bar reads as a left column with Settings and "More"
    top-right) and "stacked" (each part a row, all at the left; phone-sized pages have their own layout), each first
