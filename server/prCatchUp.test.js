@@ -193,6 +193,25 @@ test('when GitHub can\'t be reached after the accept, the note says so, and "Try
   }
 });
 
+test('a "couldn\'t reach GitHub" note goes by itself once a later check reaches GitHub and the main line catches up', async () => {
+  const setupDone = await setup();
+  const { dir, bare, work } = setupDone;
+  let s;
+  try {
+    fs.writeFileSync(path.join(dir, 'cut-off'), '');
+    s = await serve(setupDone);
+    await s.api('/prs/25/accept', 'POST');
+    assert.equal((await s.settled())[0].state, 'failed');
+    fs.renameSync(`${bare}.away`, bare);
+    await s.api('/github/check', 'POST');
+    assert.deepEqual((await s.api('/state')).prCatchUps, []);
+    assert.equal(await sha(work, 'main'), await sha(bare, 'main'));
+  } finally {
+    s?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('"Try again" for a PR with nothing to bring in is refused plainly', async () => {
   const setupDone = await setup();
   let s;

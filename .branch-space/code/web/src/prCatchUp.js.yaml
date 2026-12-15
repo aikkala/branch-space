@@ -1,0 +1,11 @@
+description: >
+  The short "going in" moment after a PR is accepted here, and the notes when the main line here can't simply catch up with GitHub's. Kept apart from the picture so it can be tested.
+symbols:
+  goingInList:
+    description: >
+      The PRs being brought into their main line right now: those whose Accept was pressed and not answered yet, and those the server is still bringing in, each once. Their lines fade and pulse toward the main line.
+    fingerprint: "24452525"
+  catchUpNote:
+    description: >
+      What the note on the picture says about one accepted PR: "Bringing PR #25 into your main line…" while it goes in, that the main line here has changes not sent yet (offering to bring GitHub's changes in, never by itself), that it will catch up once Claude has finished or unsaved edits are dealt with, or that GitHub couldn't be reached (with "Try again").
+    fingerprint: ac1eacaf

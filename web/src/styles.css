@@ -161,6 +161,10 @@
   --c-pr-open: #c4b5fd;
   --c-pr-proposed: #c4b5fd; /* dashed line from a branch with an open PR to where it would go in */
   --c-pr-badge-bg: #1c1833;
+  --c-pr-going-in: #ddd6fe; /* an accepted PR's line while it goes into the main line here (fading, pulsing) */
+  --c-pr-catchup-note: #c4b5fd; /* the edge of the "Bringing PR #25 into your main line…" note */
+  --c-pr-catchup-held: #fbbf24; /* …of the note when the main line here can't simply catch up */
+  --c-pr-catchup-failed: #f87171; /* …of the note when GitHub couldn't be reached */
   --c-pr-merged: #4ade80;
   --c-pr-closed: #f87171;
   --c-pr-writing-bg: rgba(196, 181, 253, 0.08);
@@ -651,6 +655,39 @@ p.dep-unsaved { margin: 4px 0 0; }
 
 
 
+
+/* An accepted PR going into the main line here (from pressing Accept until the main line here has caught up): its
+   line flows a little faster toward the main line while it fades and gently pulses; then it goes away with the redraw. */
+.pr-link.going-in .dash { stroke: var(--c-pr-going-in); animation: pr-flow 0.9s linear infinite, pr-going-in 1.8s ease-in-out infinite; }
+.pr-link.going-in .badge, .pr-link.going-in .landing, .pr-link.going-in .claude-mark { opacity: 0.5; }
+@keyframes pr-going-in { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.7; } }
+
+/* The notes about it, at the bottom of the picture (only the note, no movement, with reduced motion). */
+.pr-catchup-notes {
+  position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 4;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  width: max-content; max-width: calc(100% - 32px); pointer-events: none;
+}
+.pr-catchup {
+  pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+  font-size: 13px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-left: 3px solid var(--c-pr-catchup-note);
+  padding: 7px 12px; border-radius: 10px; animation: slidein 0.2s; max-width: 640px;
+}
+.pr-catchup.diverged, .pr-catchup.held { border-left-color: var(--c-pr-catchup-held); }
+.pr-catchup.failed { border-left-color: var(--c-pr-catchup-failed); }
+.pr-catchup-text { flex: 1 1 260px; }
+.pr-catchup-hint { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pr-catchup-actions { display: inline-flex; align-items: center; gap: 8px; }
+.pr-catchup-actions button { padding: 3px 10px; }
+.pr-catchup-actions button.link { padding: 0; }
+.pr-catchup-actions .pr-catchup-close { background: none; border: 0; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; }
+.pr-catchup-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-pr-going-in); animation: pulse 1.4s ease-in-out infinite; flex: none; }
+@media (max-width: 760px) { .pr-catchup-notes { bottom: 72px; } }
+@media (prefers-reduced-motion: reduce) {
+  .pr-link.going-in .dash { animation: none; opacity: 0.4; }
+  .pr-catchup, .pr-catchup-dot { animation: none; }
+}
 
 /* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
 .pr-link.conflict .dash { stroke: var(--c-conflict); }

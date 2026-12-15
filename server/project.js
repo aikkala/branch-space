@@ -2708,10 +2708,14 @@ export async function openProject(repoArg, opts = {}) {
     const cmp = await compareWithRemote(repo, base).catch(() => null);
     return catchUpState(cmp, result, { busy: jobs.isRunning(base) });
   }
-  /** The catch-up notes for /state, leaving out the ones whose main line has caught up since (by any route). */
+  /**
+   * The catch-up notes for /state, leaving out the ones whose main line has caught up since (by any route; for one
+   * that failed to reach GitHub, only once GitHub has been reached since, so the comparison is with its newest).
+   */
   async function catchUpNotes() {
     for (const [n, entry] of prCatchUps) {
-      if (entry.state !== 'diverged' && entry.state !== 'held') continue;
+      const reachedSince = entry.state === 'failed' && githubCheck.okAt != null && githubCheck.okAt > entry.at;
+      if (entry.state !== 'diverged' && entry.state !== 'held' && !reachedSince) continue;
       if ((await catchUpOutcome(entry.base, null)).state === 'done') prCatchUps.delete(n);
     }
     return [...prCatchUps.values()];

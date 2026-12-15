@@ -536,7 +536,7 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
  * lets Claude sort out a clash (resolves to the branch it works on). `onFixReview({ number, findings })` has Claude
  * fix the ticked findings of its review (their positions in the list; resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
+export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onAccepting = null, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState(initialTab ?? 'steps');
@@ -606,8 +606,12 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
   const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
   const stop = () => api(`/api/prs/${number}/review/stop`, {}).catch(() => {});
   const postReview = async (action, body, { method = null } = {}) => {
+    // (Accepting goes through `onAccepting`, so the PR's line shows it going into the main line from the press on.)
+    const accept = () => api(`/api/prs/${number}/accept`, method ? { method } : {});
     const r = action === 'accept'
-      ? await api(`/api/prs/${number}/accept`, method ? { method } : {})
+      ? await (onAccepting
+        ? onAccepting({ number: Number(number), branch: pr.branch ?? hint?.branch ?? null, base: pr.base ?? hint?.base ?? null, title: pr.title ?? hint?.title ?? null }, accept)
+        : accept())
       : await api(`/api/prs/${number}/post`, { action, body });
     if (r.pr) setData((d) => ({ ...d, pr: r.pr, conversation: r.conversation, viewer: r.viewer ?? d?.viewer }));
     onPosted?.(r);

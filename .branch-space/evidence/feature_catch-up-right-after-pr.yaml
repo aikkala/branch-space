@@ -1,0 +1,44 @@
+done:
+  - Right after GitHub confirms an accept, the same steps as "Check GitHub now" run for the project (download, mark the PR accepted, move the main line here forward when it can simply move ahead, refresh open PRs, redraw), after the accept's answer is sent, with no forced moves or merges
+  - From pressing Accept until the main line here has caught up, the PR's dashed line fades and pulses toward the main line with a short plain note; with reduced motion only the note; colours in CSS variables
+  - When the main line here can't simply move forward (work not sent yet), the "going in" state ends and a clear note says so, offering the existing ways to sort it out without doing either by itself
+  - When the catch-up fails (no network), the animation stops, the note says so plainly, and "Try again" runs the same catch-up
+  - Server tests for the catch-up after an accept (main line simply moves ahead, and main line with unsent work) using a stand-in for gh; npm test, lint and build pass; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Right after an accept the server brings the main line here up to GitHub's when it can simply move ahead, answering the page first and never merging or forcing anything
+    done: [1, 5]
+    files: [server/project.js, server/github.js, server/prCatchUp.js, server/review.test.js]
+    evidence:
+      - { kind: test, what: Accept then catch-up with a gh stand-in that merges on a stand-in GitHub, test: server/prCatchUp.test.js, result: "main here equals GitHub's main after the accept, moved straight ahead; the accept's answer already says the PR is going in" }
+      - { kind: test, what: acceptPr now also reports the PR's branch and base, test: server/review.test.js }
+  - claim: When the main line here has a change not sent to GitHub, it is left as it was and a note says "PR #25 is in GitHub's main line. Yours has 1 change not sent yet." until the person brings GitHub's changes in (or puts the note away)
+    done: [3, 5]
+    files: [server/project.js, server/prCatchUp.js, web/src/prCatchUp.js]
+    evidence:
+      - { kind: test, what: Unsent work on the main line here, test: server/prCatchUp.test.js, result: "state 'diverged' with 1 change; main here unchanged; the note goes once GitHub's changes are brought in by hand" }
+  - claim: When GitHub can't be reached after the accept, the note says so plainly and "Try again" runs the same catch-up; the note also goes by itself once a later check reaches GitHub and the main line catches up
+    done: [4, 5]
+    files: [server/project.js, server/prCatchUp.js]
+    evidence:
+      - { kind: test, what: GitHub cut off right after the merge, then back, test: server/prCatchUp.test.js, result: "'failed' with \"GitHub couldn't be reached\"; Try again (and a later Check GitHub now) bring main up to date and drop the note" }
+  - claim: The PR's dashed line stays while it goes in, fading and gently pulsing toward the main line, with "Bringing PR #25 into your main line…", from pressing Accept (in the GitHub window or the PR's review window); reduced motion shows only the note
+    done: [2]
+    files: [web/src/layout.js, web/src/prCatchUp.js, web/src/PrCatchUpNote.jsx, web/src/App.jsx, web/src/ReviewPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Going-in list and the line kept and marked while going in, test: server/prCatchUp.test.js }
+      - { kind: test, what: Existing PR line tests still pass, test: [server/prLinks.test.js, server/prBadges.test.js] }
+      - { kind: command, what: Page builds, command: "npx vite build", expect: "built in" }
+      - { kind: command, what: React rules of hooks, command: "npm run lint" }
+      - { kind: text, what: No screenshot, text: "The going-in state could not be shown in the sealed-off phone tour (its GitHub stand-in refuses accepts), so the animation and note were checked by tests, lint and build only, not by eye." }
+  - claim: The notes use plain words with no git terms, and offer only the person's own ways of sorting things out ("Bring GitHub's changes in…" opens the usual merge window that asks first; "Try again"; put the note away)
+    done: [2, 3, 4]
+    files: [web/src/prCatchUp.js, web/src/PrCatchUpNote.jsx]
+    evidence:
+      - { kind: test, what: Note wording, test: server/prCatchUp.test.js }
+  - claim: Code Space descriptions cover the changed and new code
+    done: [5]
+    files: [.branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_catch-up-right-after-pr.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "only entries this work didn't touch remain listed" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1756 tests pass" }
