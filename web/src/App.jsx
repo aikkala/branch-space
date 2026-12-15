@@ -40,7 +40,8 @@ import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
-import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
+import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
+import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
@@ -1507,13 +1508,21 @@ export default function App() {
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
+  // What Claude's review of each open PR says, for the small mark beside its badge and in the open-PRs list (see
+  // reviewedBy.js): null for a PR Claude hasn't reviewed.
+  const claudeMarkFor = (number, branch) => (number == null || !state.reviews?.[number] ? null : claudeReviewSummary({
+    entry: state.reviews[number],
+    prHead: prHeadFor(number, { githubPrs: githubPrList ?? [], record: state.prs?.[branch] }),
+    here: prHere(state, number),
+  }));
+  const prMarks = new Map(proposed.map((p) => [p, claudeMarkFor(p.number, p.branch)]));
   // The badges go on a clear spot of their line, away from branch names and the rest (see prBadges.js).
   const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
     lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed,
     pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
     nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true }),
     subText: (l) => labelSubText(l.name, l.remote, state),
-  }) : []);
+  }) : [], { mark: (p) => prMarks.get(p) });
   const hidePrLine = (p) => {
     setPrLineHidden(p, true);
     toast(`The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
@@ -1521,15 +1530,7 @@ export default function App() {
   };
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
-  const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
-  const reviewHere = reviewBranch && {
-    branch: reviewBranch,
-    record: state.prs[reviewBranch],
-    vsBase: state.prVsBase?.[reviewBranch] ?? null,
-    head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
-    running: state.jobs[reviewBranch]?.status === 'running',
-    job: state.jobs[reviewBranch] ?? null,
-  };
+  const reviewHere = reviewing ? prHere(state, reviewing.number) : null;
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the shared copy';
@@ -2103,6 +2104,8 @@ export default function App() {
             {proposed.map((p) => {
               const badge = prBadgeText(p);
               const at = prPlaces.get(p);
+              const mark = prMarks.get(p);
+              const row = badge ? badgeRow(badge, mark?.short ?? null, !!mark?.busy) : null;
               return (
                 <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''}`}
                    onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
@@ -2110,9 +2113,20 @@ export default function App() {
                   {badge && (
                     <g className="badge" style={{ transform: `translate(${at.badge.x}px,${at.badge.y}px)` }}
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
-                      <rect x={-pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
-                      <text textAnchor="middle" y={3.5}>{badge}</text>
+                      <rect x={row.badgeX - pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
+                      <text textAnchor="middle" x={row.badgeX} y={3.5}>{badge}</text>
                       <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
+                    </g>
+                  )}
+                  {badge && mark && (
+                    // Claude's own review of the PR: a private check, drawn apart from the PR's badge (faded when it
+                    // was of an older version, with the pulsing dot while Claude reviews or fixes).
+                    <g className={`claude-mark${mark.outdated ? ' outdated' : ''}`} style={{ transform: `translate(${at.badge.x + row.markX}px,${at.badge.y}px)` }}
+                       onClick={(e) => { e.stopPropagation(); setReviewing({ ...prLinkReview(p), tab: 'review' }); }}>
+                      <rect x={-row.markWidth / 2} y={-8} width={row.markWidth} height={16} rx={8} />
+                      {mark.busy && <circle className="claude-mark-dot" cx={-row.markWidth / 2 + 8} cy={0} r={2.6} />}
+                      <text textAnchor="middle" x={mark.busy ? 4.5 : 0} y={3.5}>{mark.short}</text>
+                      <title>{mark.tooltip}</title>
                     </g>
                   )}
                 </g>
@@ -2265,7 +2279,8 @@ export default function App() {
             showTasks(true);
             clickTask(task);
           }}
-          onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+          onReview={(pr, tab) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base }, tab })}
+          claudeMark={(pr) => claudeMarkFor(pr.number, pr.branch)}
           joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
           onAccept={async (pr, { method } = {}) => {
             const res = await api(`/api/prs/${pr.number}/accept`, method ? { method } : {});
@@ -2283,6 +2298,7 @@ export default function App() {
           key={reviewing.number}
           number={reviewing.number}
           hint={reviewing.hint}
+          initialTab={reviewing.tab}
           liveReview={state.reviews?.[reviewing.number] ?? null}
           onClose={() => setReviewing(null)}
           findBranch={findPrBranch}

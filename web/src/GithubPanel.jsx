@@ -117,7 +117,7 @@ function StageBar({ items, stages, kind }) {
 }
 
 /** A PR or an issue: title, who and how long, and a bar showing how long it has been waiting next to the others. */
-function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr, join = null }) {
+function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, onTaskFromIssue, onShowTask, onReview, onAccept, onTry, triedPr, join = null, claude = null }) {
   const [making, setMaking] = useState(false);
   const [error, setError] = useState(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
@@ -169,6 +169,7 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
           </span>
         )}
         {kind === 'pr' && item.checks && <span className={`gh-checks ${item.checks}`}>{CHECKS_TEXT[item.checks]}</span>}
+        {kind === 'pr' && claude && <ClaudeMark claude={claude} onOpen={onReview ? () => onReview(item, 'review') : null} />}
         {kind === 'issue' && item.assignees?.length > 0 && <span>{item.assignees.join(', ')} on it</span>}
         {item.comments > 0 && <span>{item.comments} comment{item.comments === 1 ? '' : 's'}</span>}
         {item.labels.map((l) => <span key={l.name} className="gh-label">{l.name}</span>)}
@@ -235,7 +236,19 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
   );
 }
 
-function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept, joinFor, onTry, triedPr }) {
+/**
+ * Claude's own review of a PR, as one short word ("Claude: 3") styled apart from people's verdicts, faded when it was
+ * of an older version, with the pulsing dot while Claude reviews or fixes. Clicking it opens Claude's review.
+ */
+export function ClaudeMark({ claude, onOpen }) {
+  const cls = `claude-chip${claude.outdated ? ' outdated' : ''}`;
+  const inside = <>{claude.busy && <span className="busy-dot" />}{claude.short}</>;
+  return onOpen
+    ? <button className={cls} onClick={onOpen} title={`${claude.tooltip} Click to see Claude's review.`}>{inside}</button>
+    : <span className={cls} title={claude.tooltip}>{inside}</span>;
+}
+
+function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBranch, empty, tasks, onTaskFromIssue, onShowTask, onReview, onAccept, joinFor, onTry, triedPr, claudeMark }) {
   return (
     <section className="gh-col">
       <h3>{title} <span className="gh-count">{items.length}</span></h3>
@@ -254,7 +267,8 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
                         branchHere={kind === 'pr' ? findBranch(item.branch) : null} onShowBranch={onShowBranch}
                         task={kind === 'issue' ? taskForIssue(tasks, item.number) : null}
                         onTaskFromIssue={onTaskFromIssue} onShowTask={onShowTask} onReview={onReview} onAccept={onAccept}
-                        onTry={onTry} triedPr={triedPr} join={kind === 'pr' && joinFor ? joinFor(item) : null} />
+                        onTry={onTry} triedPr={triedPr} join={kind === 'pr' && joinFor ? joinFor(item) : null}
+                        claude={kind === 'pr' && claudeMark ? claudeMark(item) : null} />
                 ))}
               </ul>
             </div>
@@ -271,12 +285,13 @@ function Column({ title, items, stages, kind, now, oldest, findBranch, onShowBra
  * `findBranch(name)` gives the graph's name for a PR's branch (or null); `onShowBranch(name)` selects it.
  * `onTaskFromIssue(number)` starts a new task from an issue (rejects with a reason it couldn't);
  * `tasks` is the task list, so issues that already have a task say so; `onShowTask(task)` shows one.
- * `onReview(pr)` opens the review view for a PR; `onAccept(pr)` accepts it on GitHub (after the "are you sure?" here;
+ * `onReview(pr, tab)` opens the review view for a PR (on Claude's review when `tab` is 'review');
+ * `claudeMark(pr)` is what Claude's review of a PR says (claudeReviewSummary, or null), shown as a small mark; `onAccept(pr)` accepts it on GitHub (after the "are you sure?" here;
  * rejects with a reason GitHub said no). `onTry(pr)` tries the PR in the app (see Trying.jsx), when the app can;
  * `triedPr` is the number of the PR the app is trying. "New issue" opens a window to write an issue and send it to the
  * project's GitHub page (only when the project is on GitHub); `onIssueCreated(result)` hears about one made there.
  */
-export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, joinFor = null, onTry, triedPr, onIssueCreated }) {
+export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks = [], onTaskFromIssue, onShowTask, onReview, onAccept, joinFor = null, onTry, triedPr, onIssueCreated, claudeMark = null }) {
   const { data, loading, refresh } = overview;
   const [writing, setWriting] = useState(false); // the "New issue" window is open
   const [now, setNow] = useState(Date.now());
@@ -320,7 +335,7 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             </p>
             <div className="gh-cols">
               <Column title="PRs" items={prs} stages={PR_STAGES} kind="pr" now={now} oldest={oldest}
-                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." onReview={onReview} onAccept={onAccept}
+                      findBranch={findBranch} onShowBranch={onShowBranch} empty="No open PRs." onReview={onReview} onAccept={onAccept} claudeMark={claudeMark}
                       onTry={onTry} triedPr={triedPr} joinFor={joinFor} />
               <Column title="Issues" items={issues} stages={ISSUE_STAGES} kind="issue" now={now} oldest={oldest}
                       findBranch={findBranch} onShowBranch={onShowBranch} empty="No open issues."

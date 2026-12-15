@@ -624,7 +624,7 @@ p.dep-unsaved { margin: 4px 0 0; }
   .lanes-slide .commit { transition: r 0.15s, cx 0.3s ease, cy 0.3s ease; }
   .lanes-slide .combined-link .from, .lanes-slide .pr-link .landing { transition: cx 0.3s ease, cy 0.3s ease; }
   .lanes-slide .line .leaf, .lanes-slide .head, .lanes-slide .remote-mark, .lanes-slide .combined-mark,
-  .lanes-slide .release-mark, .lanes-slide .pr-link .badge { transition: transform 0.3s ease; }
+  .lanes-slide .release-mark, .lanes-slide .pr-link .badge, .lanes-slide .pr-link .claude-mark { transition: transform 0.3s ease; }
 }
 
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
@@ -641,6 +641,12 @@ p.dep-unsaved { margin: 4px 0 0; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 .pr-link .badge:hover rect { stroke-width: 2.2; }
+/* Claude's mark beside a PR's badge: its own review, dashed and in Claude's colour so it isn't read as an approval */
+.pr-link .claude-mark rect { fill: var(--c-pr-badge-bg); stroke: var(--c-claude-check-border); stroke-width: 1; stroke-dasharray: 3 2; }
+.pr-link .claude-mark text { fill: var(--c-claude-check); font-size: 10px; font-weight: 600; }
+.pr-link .claude-mark:hover rect { stroke-width: 1.8; }
+.pr-link .claude-mark.outdated { opacity: 0.5; }
+.pr-link .claude-mark-dot { fill: var(--c-busy); animation: pulse 1.4s ease-in-out infinite; }
 /* A clicked PR line: a small button beside it hides just that line. */
 
 
@@ -1763,6 +1769,12 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .gh-label { background: var(--c-gh-label-bg); border-radius: 999px; padding: 0 8px; }
 .gh-checks.failing { color: var(--c-gh-failing); }
 .gh-checks.passing { color: var(--c-gh-ready); }
+/* Claude's own review of a PR in the open-PRs list: a private check, dashed and in Claude's colour (not a verdict) */
+.claude-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; line-height: 1.6;
+  color: var(--c-claude-check); background: var(--c-claude-check-bg); border: 1px dashed var(--c-claude-check-border); }
+button.claude-chip { cursor: pointer; font-weight: 500; }
+.claude-chip.outdated { opacity: 0.55; }
+.claude-chip .busy-dot { margin-left: 0; }
 .gh-age { display: flex; align-items: center; gap: 8px; margin: 6px 0 0 17px; font-size: 11.5px; color: var(--muted); }
 .gh-age-track { flex: 1; height: 4px; border-radius: 4px; background: var(--c-gh-track); overflow: hidden; }
 .gh-age-fill { display: block; height: 100%; border-radius: 4px; }
@@ -1815,6 +1827,11 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
   --c-rv-changes-bg: rgba(248, 113, 113, 0.1);
   --c-rv-tab-on: #8fb4ff;
   --c-rv-msg: rgba(255, 255, 255, 0.04);
+  --c-rv-by-person-bg: rgba(255, 255, 255, 0.05); /* "Reviewed by": a person's verdict */
+  --c-rv-by-commented: #b4bdd8; /* …a person who only commented */
+  --c-claude-check: #c4a5ff; /* Claude's own review (a private check, not a verdict): its entry in "Reviewed by" and its mark on PRs */
+  --c-claude-check-border: rgba(196, 165, 255, 0.55);
+  --c-claude-check-bg: rgba(196, 165, 255, 0.08);
   --c-rl-affected: #c4b5fd;
   --c-rl-chip: rgba(255, 255, 255, 0.06);
   --c-rl-step: rgba(143, 180, 255, 0.12);
@@ -1962,6 +1979,21 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-panel h2 { padding-right: 30px; }
 .rv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 4px 0 6px; }
 .rv-meta .gh-dot { margin-right: 3px; }
+/* "Reviewed by": people's verdicts as solid chips, Claude's private check as a dashed one in its own colour */
+.rv-by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; font-size: 12.5px; }
+.rv-by-label { color: var(--muted); margin-right: 2px; }
+.rv-by button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.rv-by-person { background: var(--c-rv-by-person-bg); border: 1px solid var(--border); color: var(--text); }
+.rv-by-person b { font-weight: 600; }
+.rv-by-person.verdict-approved .rv-by-verdict { color: var(--c-rv-ok); }
+.rv-by-person.verdict-changes .rv-by-verdict { color: var(--c-rv-changes); }
+.rv-by-person.verdict-commented .rv-by-verdict { color: var(--c-rv-by-commented); }
+.rv-by-claude { background: var(--c-claude-check-bg); border: 1px dashed var(--c-claude-check-border); color: var(--c-claude-check); }
+.rv-by-claude.outdated { opacity: 0.65; }
+.rv-by-claude-name { font-weight: 600; }
+.rv-by-claude .busy-dot { margin-left: 0; }
+.rv-by-claude-words { color: var(--text); }
+.rv-by-private { font-size: 11px; font-style: italic; color: var(--muted); }
 .rv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 8px; }
 .rv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--muted); }
 .rv-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
@@ -3088,6 +3120,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .chat .close { font-size: 28px; line-height: 1; }
   .win-tab-show, .win-tab-close { min-height: 44px; }
   .tb-more-menu { gap: 8px; }
+  /* "Reviewed by" and Claude's mark in the PR list: easy to tap, but small enough to read as tags, not big buttons. */
+  .rv-by button:not(.link) { min-height: 34px; }
+  button.claude-chip:not(.link) { min-height: 30px; padding: 0 10px; }
 }
 
 /* Opened from its icon on a phone's or tablet's home screen, the app fills the whole screen without the browser's

@@ -1,0 +1,45 @@
+done:
+  - The PR window shows a "Reviewed by" line under the title and branch line, listing each person who reviewed the PR on GitHub with their latest verdict in plain words
+  - The same line shows Claude when it has reviewed (number of findings or "nothing found", "on an older version" when the PR changed since, "fixed since" after "Fix these with Claude"), with the pulsing dot while Claude reviews or fixes, styled apart so it doesn't look like an approval
+  - Clicking a person opens "What people said"; clicking Claude opens "Claude's review"
+  - PRs outside the window (their line on the picture and the open-PRs list) get a small Claude mark, faded for an older version, with the pulsing dot while Claude is busy
+  - Tests cover the logic that works out the summary (current or out of date, fixed since, number of findings)
+  - It looks right on a phone
+  - Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The summary logic works out people's latest verdicts and Claude's result (findings, older version, fixed since, busy) in plain words
+    done: [1, 2, 5]
+    files: [web/src/reviewedBy.js, server/reviewedBy.test.js]
+    evidence:
+      - { kind: test, what: Reviewed-by summary tests, test: server/reviewedBy.test.js, result: 11 tests pass }
+      - { kind: command, what: Summary tests run, command: "node --test server/reviewedBy.test.js", expect: "fail 0" }
+  - claim: The PR window shows the "Reviewed by" line with people's verdicts and Claude's private check styled apart, each opening its tab
+    done: [1, 2, 3, 6]
+    files: [web/src/ReviewPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: PR window on a phone with "Reviewed by grace asked for changes" and Claude's dashed "3 findings, only you see this", file: reviewed-by-phone.png }
+      - { kind: picture, what: The same line above Claude's review tab, file: reviewed-by-claude-tab-phone.png }
+      - { kind: text, what: Clicking, text: "Clicking a person switches to What people said and clicking Claude to Claude's review (setTab in ReviewPanel). Not clicked in a browser here; the phone tour only takes screenshots." }
+  - claim: Each PR's line on the picture gets a small dashed Claude mark beside its badge, and the badge placement keeps room for it so it doesn't cover branch names
+    done: [4]
+    files: [web/src/App.jsx, web/src/prBadges.js, server/prBadges.test.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Badge and mark placement, test: server/prBadges.test.js, result: 7 tests pass }
+      - { kind: text, what: No screenshot, text: "The phone tour's sample PR comes from someone else's copy, so it has no line on the picture and the mark could not be photographed there. Only the placement tests show it." }
+  - claim: The open-PRs list shows the same Claude mark on each PR Claude reviewed, opening Claude's review when clicked
+    done: [4, 6]
+    files: [web/src/GithubPanel.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Open-PRs list on a phone with the "Claude 3" mark, file: open-prs-claude-mark-phone.png }
+  - claim: Code Space descriptions describe the new line, the marks and the summary logic
+    done: [7]
+    files: [.branch-space/system.yaml, .branch-space/code/web/src/*.yaml, .branch-space/evidence/feature_show-who-has-reviewed-pr.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "No entries listed for the changed files (the ones still listed were already there before)" }
+  - claim: The whole project still passes its checks
+    done: [5]
+    files: [web/src/*]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: 1748 tests pass }
+      - { kind: command, what: Lint, command: "npm run lint" }

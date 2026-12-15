@@ -8,6 +8,7 @@ import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 import { usePhone } from './Window.jsx';
+import { peopleReviews, claudeReviewSummary, PERSON_VERDICT } from './reviewedBy.js';
 
 /**
  * Reviewing a PR here: the review view step by step (what was asked, what changed in the design, where to look
@@ -411,6 +412,37 @@ function Conversation({ pr, items }) {
 }
 
 /**
+ * The "Reviewed by" line under the PR's title: each person's latest verdict on GitHub (clicking one opens "What
+ * people said") and Claude's own review (clicking it opens "Claude's review"). Claude's entry is styled apart, as a
+ * private check only this person sees, so it isn't taken for an approval. `people` are peopleReviews(); `claude` is
+ * claudeReviewSummary() or null; `loaded` whether GitHub has answered yet.
+ */
+function ReviewedBy({ people, claude, loaded, onPeople, onClaude }) {
+  if (!people.length && !claude && !loaded) return null;
+  return (
+    <div className="rv-by" aria-label="Reviewed by">
+      <span className="rv-by-label">Reviewed by</span>
+      {!people.length && !claude && <span className="muted">nobody yet</span>}
+      {people.map((p) => (
+        <button key={p.who} className={`rv-by-person verdict-${p.verdict}`} onClick={onPeople}
+                title={`${p.who} ${PERSON_VERDICT[p.verdict]}${p.at ? ` (${when(p.at)})` : ''}. Click to see what people said.`}>
+          <b>{p.who}</b> <span className="rv-by-verdict">{PERSON_VERDICT[p.verdict]}</span>
+        </button>
+      ))}
+      {claude && (
+        <button className={`rv-by-claude${claude.outdated ? ' outdated' : ''}`} onClick={onClaude}
+                title={`${claude.tooltip} Click to see Claude's review.`}>
+          <span className="rv-by-claude-name">✦ Claude</span>
+          {claude.busy && <span className="busy-dot" />}
+          <span className="rv-by-claude-words">{claude.words}</span>
+          <span className="rv-by-private">only you see this</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * On a phone a box that would eat the screen folds down to one line (`summary`) that opens it again; elsewhere the
  * box shows as it is. The content stays mounted while folded, so nothing typed or half-confirmed is lost.
  */
@@ -497,16 +529,17 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
 /**
  * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
  * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
+ * `initialTab` opens it on another tab than "Step by step" ('review' for Claude's review, 'talk' for what people said).
  * `onTry(pr)` tries the PR in the app (when the app can, see Trying.jsx); `triedPr` is the PR the app is trying.
  * `here` is the branch here the PR is followed on, if any ({ branch, record, vsBase, head, running }, see
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on). `onFixReview({ number, findings })` has Claude
  * fix the ticked findings of its review (their positions in the list; resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
+export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('steps');
+  const [tab, setTab] = useState(initialTab ?? 'steps');
   const [draft, setDraft] = useState('');
   const textRef = useRef(null);
   // On a phone the clash box and the comment box fold away so the tabs get the screen; the clash box starts folded,
@@ -555,6 +588,8 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
   const entry = liveReview ?? data?.claude ?? null;
   const fix = reviewFix({ pr, entry, here });
   const conversation = data?.conversation ?? [];
+  const people = peopleReviews(conversation, { author: pr.author });
+  const claudeSays = claudeReviewSummary({ entry, prHead: pr.headSha, here, pr });
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
   const branchHere = findBranch?.(pr.branch);
   // Code Space shows the PR's code with what it adds, changes and takes out coloured in, aimed at `target` (a spot
@@ -599,6 +634,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
             </button></>
           )}
         </p>
+        <ReviewedBy people={people} claude={claudeSays} loaded={!!data} onPeople={() => setTab('talk')} onClaude={() => setTab('review')} />
         {error && <p className="error small">{error}</p>}
         {clash && (
           <Foldable phone={phone} open={clashOpen} onToggle={() => setClashOpen((o) => !o)} className="clash"
