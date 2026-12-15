@@ -1,0 +1,9 @@
+done:
+  - While Claude reviews a PR (including "Review again"), the page counts it as Claude working
+  - The pulsing dot shows on the project button while Claude works in this project, not only in other ones
+claims:
+  - claim: Reviews now count as work on the page, and the project button shows a pulsing dot while Claude works here.
+    done: [1, 2]
+    files: [web/src/App.jsx, web/src/Projects.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: builds }

@@ -8,6 +8,7 @@ import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 import { usePhone } from './Window.jsx';
+import { peopleReviews, claudeReviewSummary, PERSON_VERDICT } from './reviewedBy.js';
 
 /**
  * Reviewing a PR here: the review view step by step (what was asked, what changed in the design, where to look
@@ -33,7 +34,7 @@ const ACTIONS = {
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** Claude's review of the PR, or a button to ask for one. */
-function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, onFix = null, onSend = null, onShowBranch, canMakePr }) {
+function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, sentAbove = false, onFix = null, onSend = null, onShowBranch, canMakePr }) {
   const thinking = entry?.status === 'thinking';
   const r = entry?.review;
   const outdated = r && entry.headSha && prHead && entry.headSha !== prHead;
@@ -51,7 +52,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
   });
   const fixBox = fix && (fix.kind !== 'ready' || ticking) && (
     <ReviewFixBox fix={fix} ticked={ticked} onFix={onFix ? () => onFix(ticked) : null} onSend={onSend} onReview={onStart}
-                  onShowBranch={onShowBranch} canMakePr={canMakePr} />
+                  onShowBranch={onShowBranch} canMakePr={canMakePr} sentAbove={sentAbove} />
   );
   return (
     <section className="rv-claude">
@@ -145,7 +146,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
  * Claude is doing, then "Send the newest changes" once the fixes wait on the branch here. Like the clash box, it works
  * on the PR's branch here, or on a new branch made from the PR, and nothing is sent to GitHub by itself.
  */
-function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr }) {
+function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr, sentAbove = false }) {
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState(false); // "the PR has changed since the review" asked before fixing
@@ -177,11 +178,25 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
         <p className="activity"><span className="spinner" />Claude is fixing the findings from its review on the branch <b>{fix.branch}</b>.</p>
         {fix.activity && <p className="muted small rv-fix-activity">{fix.activity}</p>}
         <p className="muted small">
-          {clash.fromFork
+          {fix.fromFork
             ? <>When it is done, you can check the result there and make a new PR from it.</>
             : <>When it is done, check the result there and press <b>Send the newest changes</b> to update the PR.</>} {showBranch}
         </p>
         {notToPr}
+      </div>
+    );
+  }
+  if (fix.kind === 'blocked') {
+    return (
+      <div className="rv-fix working">
+        <p>
+          {fix.waiting
+            ? <><b>Claude has a question about the clash first.</b> Answer it in the branch's panel; the findings can be fixed once the clash is sorted out.</>
+            : <><b>Claude is sorting out the clash first.</b> The findings can be fixed once that is done.</>} {showBranch}
+        </p>
+        <div className="row">
+          <button className="primary" disabled title="Claude is busy on the branch; wait until it is done">Fix these with Claude</button>
+        </div>
       </div>
     );
   }
@@ -203,13 +218,15 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
       }
     };
     const canSend = !fix.fromFork && !!onSend;
+    // The clash box above already offers the button for this same branch: one button is enough.
+    const button = canSend && !sentAbove;
     return (
       <div className="rv-fix fixed">
         <p>
           <b>The findings are fixed here, but not on GitHub yet.</b> Check the result on the branch <b>{fix.branch}</b>
-          {canSend ? ', then send it to update the PR.' : '.'} {showBranch}
+          {canSend ? (sentAbove ? <>, then press <b>Send the newest changes</b> in the box at the top of this window. The clash fix goes along with it.</> : ', then send it to update the PR.') : '.'} {showBranch}
         </p>
-        {canSend && (
+        {button && (
           <div className="row">
             <button className="primary" onClick={send} disabled={sending}
                     title="Send the fixed branch to GitHub so the PR is updated">
@@ -269,7 +286,7 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
  * The box near the top when the PR can't go in as it is: which files clash, and a button for Claude to sort it out
  * (on the PR's branch here, or on a new branch made from it). Nothing is sent to GitHub by itself.
  */
-function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
+function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr, findingsFixed = false }) {
   const [working, setWorking] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -325,6 +342,7 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr }) {
             ? <>You can check the result there and make a new PR from it.</>
             : <>Check the result there, then {canSend ? 'send it' : <>press <b>Send the newest changes</b></>} to update the PR.</>} {showBranch}
         </p>
+        {findingsFixed && <p className="muted small">Claude has also fixed the findings from its review on this branch; they go along when you send it.</p>}
         {canSend && (
           <div className="row">
             <button className="primary" onClick={send} disabled={sending}
@@ -390,6 +408,37 @@ function Conversation({ pr, items }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/**
+ * The "Reviewed by" line under the PR's title: each person's latest verdict on GitHub (clicking one opens "What
+ * people said") and Claude's own review (clicking it opens "Claude's review"). Claude's entry is styled apart, as a
+ * private check only this person sees, so it isn't taken for an approval. `people` are peopleReviews(); `claude` is
+ * claudeReviewSummary() or null; `loaded` whether GitHub has answered yet.
+ */
+function ReviewedBy({ people, claude, loaded, onPeople, onClaude }) {
+  if (!people.length && !claude && !loaded) return null;
+  return (
+    <div className="rv-by" aria-label="Reviewed by">
+      <span className="rv-by-label">Reviewed by</span>
+      {!people.length && !claude && <span className="muted">nobody yet</span>}
+      {people.map((p) => (
+        <button key={p.who} className={`rv-by-person verdict-${p.verdict}`} onClick={onPeople}
+                title={`${p.who} ${PERSON_VERDICT[p.verdict]}${p.at ? ` (${when(p.at)})` : ''}. Click to see what people said.`}>
+          <b>{p.who}</b> <span className="rv-by-verdict">{PERSON_VERDICT[p.verdict]}</span>
+        </button>
+      ))}
+      {claude && (
+        <button className={`rv-by-claude${claude.outdated ? ' outdated' : ''}`} onClick={onClaude}
+                title={`${claude.tooltip} Click to see Claude's review.`}>
+          <span className="rv-by-claude-name">✦ Claude</span>
+          {claude.busy && <span className="busy-dot" />}
+          <span className="rv-by-claude-words">{claude.words}</span>
+          <span className="rv-by-private">only you see this</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -480,16 +529,17 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
 /**
  * The review window for PR `number`. `liveReview` is Claude's review entry from the live state (it updates while
  * Claude works); `hint` is what is already known about the PR ({ title, branch, base }) to show while loading.
+ * `initialTab` opens it on another tab than "Step by step" ('review' for Claude's review, 'talk' for what people said).
  * `onTry(pr)` tries the PR in the app (when the app can, see Trying.jsx); `triedPr` is the PR the app is trying.
  * `here` is the branch here the PR is followed on, if any ({ branch, record, vsBase, head, running }, see
  * reviewClash.js), `lineClash` whether its dashed line is drawn as clashing, and `onFixClash({ number, branch })`
  * lets Claude sort out a clash (resolves to the branch it works on). `onFixReview({ number, findings })` has Claude
  * fix the ticked findings of its review (their positions in the list; resolves to the branch it works on).
  */
-export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
+export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinFor = null, onClose, onShowBranch, findBranch, onPosted, onAccepting = null, onCodeSpace, onTry, triedPr, here, lineClash, onFixClash, onFixReview, onSend, canMakePr = true, parked = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('steps');
+  const [tab, setTab] = useState(initialTab ?? 'steps');
   const [draft, setDraft] = useState('');
   const textRef = useRef(null);
   // On a phone the clash box and the comment box fold away so the tabs get the screen; the clash box starts folded,
@@ -538,6 +588,8 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
   const entry = liveReview ?? data?.claude ?? null;
   const fix = reviewFix({ pr, entry, here });
   const conversation = data?.conversation ?? [];
+  const people = peopleReviews(conversation, { author: pr.author });
+  const claudeSays = claudeReviewSummary({ entry, prHead: pr.headSha, here, pr });
   const stage = PR_STAGES.find((s) => s.key === pr.stage);
   const branchHere = findBranch?.(pr.branch);
   // Code Space shows the PR's code with what it adds, changes and takes out coloured in, aimed at `target` (a spot
@@ -554,8 +606,12 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
   const start = () => api(`/api/prs/${number}/review`, {}).then((r) => setData((d) => (d ? { ...d, claude: r.claude } : d))).catch((err) => setError(err.message));
   const stop = () => api(`/api/prs/${number}/review/stop`, {}).catch(() => {});
   const postReview = async (action, body, { method = null } = {}) => {
+    // (Accepting goes through `onAccepting`, so the PR's line shows it going into the main line from the press on.)
+    const accept = () => api(`/api/prs/${number}/accept`, method ? { method } : {});
     const r = action === 'accept'
-      ? await api(`/api/prs/${number}/accept`, method ? { method } : {})
+      ? await (onAccepting
+        ? onAccepting({ number: Number(number), branch: pr.branch ?? hint?.branch ?? null, base: pr.base ?? hint?.base ?? null, title: pr.title ?? hint?.title ?? null }, accept)
+        : accept())
       : await api(`/api/prs/${number}/post`, { action, body });
     if (r.pr) setData((d) => ({ ...d, pr: r.pr, conversation: r.conversation, viewer: r.viewer ?? d?.viewer }));
     onPosted?.(r);
@@ -582,11 +638,12 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
             </button></>
           )}
         </p>
+        <ReviewedBy people={people} claude={claudeSays} loaded={!!data} onPeople={() => setTab('talk')} onClaude={() => setTab('review')} />
         {error && <p className="error small">{error}</p>}
         {clash && (
           <Foldable phone={phone} open={clashOpen} onToggle={() => setClashOpen((o) => !o)} className="clash"
                     summary={clash.kind === 'working' ? 'Claude is sorting out a clash…' : clash.kind === 'fixed' ? 'The clash is sorted out here, not sent yet' : 'This PR clashes with where it goes in'}>
-            <ClashBox clash={clash} onShowBranch={onShowBranch} canMakePr={canMakePr}
+            <ClashBox clash={clash} findingsFixed={fix?.kind === 'fixed' && fix.branch === clash.branch} onShowBranch={onShowBranch} canMakePr={canMakePr}
                       onSend={onSend && clash.branch ? async () => { await onSend(clash.branch); load(); } : null}
                       onFix={onFixClash ? () => onFixClash({ number, branch: clash.branch }) : null} />
           </Foldable>
@@ -605,7 +662,7 @@ export function ReviewPanel({ number, hint, liveReview, joinFor = null, onClose,
           {tab === 'review' && (
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
                           onUseDraft={(text) => { setDraft(text); setReplyOpen(true); setTimeout(() => textRef.current?.focus(), 0); }}
-                          fix={data ? fix : null} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
+                          fix={data ? fix : null} sentAbove={clash?.kind === 'fixed' && !!fix && clash.branch === fix.branch} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
                           onSend={onSend ? async (branch) => { await onSend(branch); load(); } : null}
                           onShowBranch={onShowBranch} canMakePr={canMakePr} />
           )}

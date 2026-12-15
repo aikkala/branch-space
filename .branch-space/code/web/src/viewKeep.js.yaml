@@ -1,0 +1,13 @@
+description: >
+  Keeps the branch picture in sight when it changes under the person's view: tells when branches were removed from the picture, and slides the view back when the picture has ended up out of sight or only a sliver of it is left.
+symbols:
+  pictureKeys:
+    description: The lines drawn in the picture, each told apart by its name and whether it is GitHub's copy.
+    fingerprint: ce6ecf03
+  lostLines:
+    description: Says whether some of the lines that were drawn are gone from the picture now, which is how a removal of branches is noticed once the picture has redrawn.
+    fingerprint: 3f2d2e1b
+  keepInSight:
+    description: >
+      Gives the view back unchanged while a fair part of the picture is still in sight, so the person's panning and zoom are respected. When the picture is out of sight or only a sliver shows, slides the view (without changing the zoom) so the picture's nearest edge comes back in, leaving room for names after the lines and for the top bar.
+    fingerprint: 5d6b54ed

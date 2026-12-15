@@ -110,7 +110,7 @@ test('accepts a PR with gh, trying another way of merging if the project only al
     { run: async (_cmd, args) => (calls.push(args), args[1] === 'view' ? view : answers.shift() ?? { code: 0, stdout: '', stderr: '' }) },
   );
   const merges = () => calls.filter((a) => a[1] === 'merge');
-  assert.deepEqual(await overview.acceptPr(5), { action: 'accept', number: 5, how: 'merge', wanted: 'merge', combined: null });
+  assert.deepEqual(await overview.acceptPr(5), { action: 'accept', number: 5, how: 'merge', wanted: 'merge', combined: null, branch: null, base: null });
   assert.deepEqual(merges(), [['pr', 'merge', '5', '--repo', 'o/r', '--merge']]);
 
   // Merge commits switched off on GitHub: squashes instead.

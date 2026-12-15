@@ -3,17 +3,21 @@ description: >
 symbols:
   ReviewPanel:
     description: >
-      The review window for one PR. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it; Claude's review tab can likewise have Claude fix the review's ticked findings. While Code Space shows the PR from it, it stays hidden but as it was. On a phone the clash box and the comment box fold down to one line each (the comment box opens by itself when something is added to it), so Claude's review can be read. In the customised copy of Branch Space it never advises making a new PR.
-    fingerprint: 499b36a5
+      The review window for one PR. Under the title a "Reviewed by" line says who has reviewed it; it can open straight on Claude's review or on what people said. When the PR can't go in as it is, a box near the top lists the clashing files and has Claude fix the clash, on the PR's branch here or on a new one made from it; Claude's review tab can likewise have Claude fix the review's ticked findings. While Code Space shows the PR from it, it stays hidden but as it was. On a phone the clash box and the comment box fold down to one line each (the comment box opens by itself when something is added to it), so Claude's review can be read. In the customised copy of Branch Space it never advises making a new PR. Accepting goes through the main view, so the PR's line shows it going into the main line from the press on.
+    fingerprint: 56d8a2c3
   ClaudeReview:
     description: >
       Claude's review of the PR in the "Claude's review" tab, or a button to ask for one. Once a review has finished, each finding has a tick (all ticked to start with, again for each new review) choosing which ones "Fix these with Claude" sends.
-    fingerprint: c9efcbc1
+    fingerprint: def0d76b
   ReviewFixBox:
     description: >
-      The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead.
-    fingerprint: 229e25be
+      The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead. While Claude is busy sorting out a clash on the branch it says so with the button off, and when the clash box already offers the send button for the same branch it points there instead of showing a second one.
+    fingerprint: 9862d053
   ClashBox:
     description: >
-      The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there.
-    fingerprint: fbde4ea8
+      The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there (mentioning that fixes of the review's findings on the same branch go along).
+    fingerprint: a67059dc
+  ReviewedBy:
+    description: >
+      The "Reviewed by" line under the PR's title: each person's latest verdict on GitHub (approved, asked for changes, commented), which opens what people said, and Claude's own review (how many findings, whether it was of an older version, whether they were fixed since), which opens Claude's review. Claude's entry is dashed, in its own colour and marked "only you see this", so it isn't taken for an approval; it has the pulsing dot while Claude reviews or fixes.
+    fingerprint: 116bfd06

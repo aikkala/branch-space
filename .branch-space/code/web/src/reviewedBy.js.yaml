@@ -1,0 +1,17 @@
+description: >
+  Works out who has reviewed a PR, for the PR window's "Reviewed by" line and the small Claude mark on the PR's line and in the open-PRs list: each person's latest verdict on GitHub, and what Claude's own review found, whether it is still about the PR as it is now, and whether its findings were fixed since. Kept apart from the window so it can be tested.
+symbols:
+  peopleReviews:
+    description: >
+      Each person who reviewed the PR on GitHub with their latest verdict, as GitHub counts it: an approval or a request for changes stands until that person gives the other one, later comments don't take it back, and a dismissed review counts as a comment. The PR's own author is left out.
+    fingerprint: 88d3443c
+  claudeReviewSummary:
+    description: >
+      What to say about Claude's review of a PR: the number of findings or "nothing found", "on an older version" when the PR has newer work than Claude reviewed (other than Claude's own fixes), "fixed since" when "Fix these with Claude" fixed them after the review, and whether Claude is reviewing or fixing right now. Gives the words for the window, the short word for the mark and a full sentence for its tooltip.
+    fingerprint: 113f1fda
+  prHeadFor:
+    description: The PR's newest version as far as the page knows, from GitHub's list of open PRs or else from what was last sent from here.
+    fingerprint: ed14f1f7
+  prHere:
+    description: The branch here a PR is followed on, with its latest job, as the review window's clash and fix boxes and Claude's mark want it.
+    fingerprint: e6687e16

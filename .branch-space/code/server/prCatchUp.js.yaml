@@ -1,0 +1,11 @@
+description: >
+  How the catch-up right after a PR is accepted here went, in a form the page can explain: whether the main line here now has everything GitHub's has, has changes of its own not sent yet, or could simply move on but not right now; and why GitHub couldn't be reached, in plain words.
+symbols:
+  catchUpState:
+    description: >
+      Says where a main line stands after a catch-up, from its comparison with GitHub's copy and what the catch-up said: done, has unsent changes (and how many), or held back for now (Claude is working on it, edits not saved yet in the project folder, or something else in the way).
+    fingerprint: 6b73e408
+  unreachedWords:
+    description: >
+      Turns git's or GitHub's message about a failed download into one plain sentence (no network, not signed in, or something else).
+    fingerprint: fce96f22

@@ -22,10 +22,10 @@ symbols:
     fingerprint: 76be0ff7
   prLinks:
     description: >
-      Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it. When the branch reaches further than the one it goes into, the line runs on just past the branch's name and the notes after it before turning (not past the small text under the name, which lies below the line), and the point where it lands past that branch's end is marked with a small ring.
+      Works out the dashed line from each branch with an open PR (made here or on GitHub) to the branch it would go into, and whether that PR clashes with it. When the branch reaches further than the one it goes into, the line runs on just past the branch's name and the notes after it before turning (not past the small text under the name, which lies below the line), and the point where it lands past that branch's end is marked with a small ring. Lines of PRs going into their main line right now are marked so they can be drawn fading and pulsing.
     notes: >
       A PR whose branch is here only as GitHub's copy, or whose branch here is only behind GitHub's copy (newer changes, such as a fixed clash, were sent from another copy of the project), is drawn from its origin/… line, and then coloured by what is known of that copy, not of the older version here; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
-    fingerprint: 1881a8dc
+    fingerprint: c568f3dd
   newerRemoteCopy:
     description: >
       Says whether a branch here is simply behind its copy on GitHub: the copy has newer changes and the branch here has none of its own that the copy lacks. Gives that copy's name in the picture (origin/…), or nothing.
@@ -36,8 +36,8 @@ symbols:
     fingerprint: 898f0133
   openPrList:
     description: >
-      Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it. A PR followed here on a different branch than GitHub's own branch name gets its one line on that branch only.
-    fingerprint: 89efb730
+      Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it. A PR followed here on a different branch than GitHub's own branch name gets its one line on that branch only. A PR accepted here that is still going into its main line keeps its line, marked as going in, until the main line here has caught up.
+    fingerprint: "44562842"
   prClash:
     description: >
       Decides whether an open PR clashes with where it should go in: GitHub's own answer (only while the branch has not changed since GitHub checked it), the app's own check of PRs it made, or the branch's check against the main line.

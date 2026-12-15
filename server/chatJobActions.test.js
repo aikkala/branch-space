@@ -289,7 +289,7 @@ test('the move card says where it goes and that it no longer waits for its old s
   assert.match(how, /`move to slot 2` moves a waiting job to slot 2, to the end of that\s+slot's line/);
   assert.match(how, /```job move to slot 2\nslot 1, 2nd waiting\n```/);
   assert.match(how, /do not move\s+one that needs the results of a job before it there/);
-  assert.match(queueNote([...l.jobs, ...l.queue], { slots: 2 }), /ask to take one off, or to move it to another slot, with a job block/);
+  assert.match(queueNote([...l.jobs, ...l.queue], { slots: 2 }), /ask to take one off, to move it to another slot, or to move it up, down or to the front, with a job block/);
 });
 
 // ---- in a real chat ----------------------------------------------------------------------------------------------
@@ -565,6 +565,136 @@ test('in the chat: a move waits for the person, then puts the waiting job at the
     assert.match(runsLog(dir)[1], /The person approved it: slot 1, 2nd waiting \(named "d"\) `bash long\.sh` was moved from slot 1 to slot 2/);
   } finally {
     // (What still waits is taken off first, so ending the running ones doesn't start it.)
+    for (const j of chats.jobs.list()) if (j.status === 'queued') chats.jobs.unqueue(j.id);
+    for (const j of chats.jobs.list()) if (j.status === 'running') chats.jobs.force(j.id);
+    await new Promise((r) => setTimeout(r, 300));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+// ---- moving a waiting job up, down or to the front of its own slot's line ----------------------------------------------
+
+test('a reorder block names the waiting job and says up, down or to the front', () => {
+  const order = (want, dir) => ({ action: 'reorder', force: false, want, dir });
+  assert.deepEqual(block('move up', 'slot 1, 3rd waiting'), order('slot 1, 3rd waiting', 'up'));
+  assert.deepEqual(block('move down', 'slot 1, 1st waiting'), order('slot 1, 1st waiting', 'down'));
+  assert.deepEqual(block('move to front', 'Job 4'), order('Job 4', 'first'));
+  assert.deepEqual(block('move first', 'Job 4'), order('Job 4', 'first'));
+  assert.deepEqual(block('move-up', 'queue 2'), order('queue 2', 'up'));
+  assert.deepEqual(block('move-to-front', 'queue 2'), order('queue 2', 'first'));
+  assert.deepEqual(block('reorder up', 'train'), order('train', 'up'));
+  assert.deepEqual(block('move', 'slot 1, 3rd waiting to the front'), order('slot 1, 3rd waiting', 'first'));
+  assert.deepEqual(block('move', 'slot 1, 3rd waiting -> up'), order('slot 1, 3rd waiting', 'up'));
+  assert.deepEqual(block('move', 'slot 1, 3rd waiting\nto the front of its line'), order('slot 1, 3rd waiting', 'first'));
+  assert.deepEqual(block('move up name="slot 1, 2nd waiting"', ''), order('slot 1, 2nd waiting', 'up'));
+  // It says none: the card says so.
+  assert.deepEqual(block('reorder', 'Job 4'), order('Job 4', null));
+  // A slot still means a move to another slot, and a move with neither is read as before.
+  assert.deepEqual(block('move to slot 2', 'slot 1, 3rd waiting'), { action: 'move', force: false, want: 'slot 1, 3rd waiting', to: 2 });
+  assert.deepEqual(block('move', 'slot 1, 3rd waiting'), { action: 'move', force: false, want: 'slot 1, 3rd waiting', to: null });
+  assert.equal(block('move up', ''), null);
+  // The direction word on the first line is not taken from a job's name.
+  assert.deepEqual(block('move', 'set up'), { action: 'move', force: false, want: 'set up', to: null });
+});
+
+/** Slot 1 runs one job with three waiting behind it. */
+const lineLists = () => {
+  const r = job('r', { queue: true, slot: 1, status: 'running', name: 'train' });
+  const w = [1, 2, 3].map((n) => job(`w${n}`, { status: 'queued', queue: true, slot: 1, queuedAt: n, name: `w${n}` }));
+  return { jobs: [r], tabs: [], queue: w, slots: 1 };
+};
+
+test('only a waiting job can move in its line, and not past the front or the back', () => {
+  const l = lineLists();
+  const at = (n) => findTarget(`queue ${n}`, { ...l, action: 'reorder' }).target;
+  assert.deepEqual([at(2).place, at(2).line], [2, 3]);
+  assert.equal(actionProblem('reorder', at(2), { dir: 'up' }), null);
+  assert.equal(actionProblem('reorder', at(2), { dir: 'down' }), null);
+  assert.equal(actionProblem('reorder', at(3), { dir: 'first' }), null);
+  assert.equal(actionProblem('reorder', at(1), { dir: 'up' }), 'It is first in line already.');
+  assert.equal(actionProblem('reorder', at(1), { dir: 'first' }), 'It is first in line already.');
+  assert.equal(actionProblem('reorder', at(3), { dir: 'down' }), 'It is last in line already.');
+  assert.match(actionProblem('reorder', at(2), { dir: null }), /doesn't say where to move it/);
+  assert.match(actionProblem('reorder', findTarget('Command 1', l).target, { dir: 'up' }), /already started, so it can't be moved in the line/);
+  assert.match(actionProblem('reorder', { ...at(2), status: 'stopped' }, { dir: 'up' }), /isn't waiting in the queue/);
+});
+
+test('the reorder card says where it goes; Claude is told how it went and how to ask', () => {
+  const l = { ...lineLists(), slots: 2 };
+  const target = findTarget('slot 1, 3rd waiting', { ...l, action: 'reorder' }).target;
+  const ask = (dir, status = 'asking') => ({ action: 'reorder', dir, status, target });
+  assert.equal(jobActionCard(ask('up'), 'main').label, 'Claude asks to move the 3rd job waiting in slot 1 up one place:');
+  assert.equal(jobActionCard(ask('down'), 'main').label, 'Claude asks to move the 3rd job waiting in slot 1 down one place:');
+  assert.equal(jobActionCard(ask('first'), 'main').label, 'Claude asks to move the 3rd job waiting in slot 1 to the front of its line:');
+  assert.match(jobActionCard(ask('first'), 'main').notes.join(' '), /front of slot 1's line, so it starts before the others waiting there/);
+  assert.match(jobActionCard(ask('up'), 'main').notes.join(' '), /up one place in slot 1's line, so it starts before the job it passes/);
+  assert.equal(jobActionCard(ask('up'), 'main').yes, 'Move it');
+  assert.equal(jobActionCard(ask('first', 'done'), 'main').result, 'Moved it to the front of its line.');
+  assert.equal(jobActionCard(ask('down', 'done'), 'main').result, 'Moved it down one place in its line.');
+  const unclear = jobActionCard({ action: 'reorder', dir: 'up', status: 'unclear', want: 'slot 1, 9th waiting', why: 'Nothing is waiting at place 9 in slot 1.' }, 'main');
+  assert.equal(unclear.label, 'Claude asked to move “slot 1, 9th waiting” up one place, but it isn\'t clear which one that is:');
+  const result = doneWords('reorder', target, { dir: 'first' });
+  assert.equal(result, 'slot 1, 3rd waiting (named "w3") `cmd w3` was moved to the front of slot 1\'s line (it starts next there, once what runs there ends)');
+  assert.match(doneWords('reorder', target, { dir: 'down' }), /was moved down one place in slot 1's line \(the job it passed now starts before it\)/);
+  assert.equal(jobActionReport([{ ...ask('first', 'done'), result }]), `The person approved it: ${result}.`);
+  assert.match(jobActionReport([ask('up', 'skipped')]), /The person chose not to move slot 1, 3rd waiting \(named "w3"\) `cmd w3` up one place\./);
+  assert.equal(jobActionSaid(ask('first')), '(Asked to move slot 1, 3rd waiting (named "w3") `cmd w3` to the front of its line; waiting for the person)');
+  const how = jobActionHowTo();
+  assert.match(how, /`move up` or `move down` moves a waiting job one place, and `move to\s+front` puts it first in line/);
+  assert.match(how, /```job move up\nslot 1, 3rd waiting\n```/);
+});
+
+test('in the chat: a reorder waits for the person, then moves the job in its own slot as the Console buttons do', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const { dir, chats } = await setup();
+  try {
+    // One slot: one job runs, three wait behind it (a, b, c in line).
+    const run = (name) => chats.consoleRun({ command: 'bash long.sh', branch: 'main', defaultBranch: 'main', name, queue: true });
+    const { job: r } = await run('r');
+    const { job: a } = await run('a');
+    const { job: b } = await run('b');
+    const { job: c } = await run('c');
+    await until(() => chats.jobs.get(r.id).status === 'running');
+    const names = new Map([[a.id, 'a'], [b.id, 'b'], [c.id, 'c']]);
+    const line = () => chats.jobs.list().filter((j) => j.status === 'queued').sort((x, y) => x.queuedAt - y.queuedAt).map((j) => names.get(j.id));
+    assert.deepEqual(line(), ['a', 'b', 'c']);
+
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), [
+      'Bringing the last one forward.',
+      '```job move to front\nqueue 3\n```',
+      '```job move up\nqueue 1\n```',
+      '```job move down\nqueue 9\n```',
+    ].join('\n'));
+    await chats.send('put c first', 'main', { defaultBranch: 'main' });
+    await until(() => idle(chats) && actionsOf(chats.viewOf('main')).length === 3);
+    const [front, up, unclear] = actionsOf(chats.viewOf('main'));
+    // Nothing happens before the person says yes.
+    assert.equal(front.status, 'asking');
+    assert.equal(front.dir, 'first');
+    assert.equal(front.target.jobId, c.id);
+    assert.equal(front.problem, null);
+    assert.deepEqual(line(), ['a', 'b', 'c']);
+    // The first in line can't move up; a place that names nothing is never guessed.
+    assert.equal(up.problem, 'It is first in line already.');
+    assert.throws(() => chats.approveJobAction('main', up.id), /first in line already/);
+    assert.equal(unclear.status, 'unclear');
+    assert.match(unclear.why, /Nothing is waiting at place 9/);
+
+    chats.approveJobAction('main', front.id);
+    assert.deepEqual(line(), ['c', 'a', 'b']);
+    const done = actionsOf(chats.viewOf('main'))[0];
+    assert.equal(done.status, 'done');
+    assert.equal(jobActionCard(done, 'main').result, 'Moved it to the front of its line.');
+    assert.equal(chats.jobs.get(r.id).status, 'running', 'what runs is left alone');
+    // It started next once the running one ended.
+    chats.jobs.force(r.id);
+    await until(() => chats.jobs.get(c.id).status === 'running');
+    assert.equal(chats.jobs.get(a.id).status, 'queued');
+    // Claude hears it with the next message.
+    await chats.send('thanks', 'main', { defaultBranch: 'main' });
+    await until(() => idle(chats) && runsLog(dir).length === 2);
+    assert.match(runsLog(dir)[1], /The person approved it: queue 3 \(named "c"\) `bash long\.sh` was moved to the front of the line/);
+  } finally {
     for (const j of chats.jobs.list()) if (j.status === 'queued') chats.jobs.unqueue(j.id);
     for (const j of chats.jobs.list()) if (j.status === 'running') chats.jobs.force(j.id);
     await new Promise((r) => setTimeout(r, 300));

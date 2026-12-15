@@ -30,6 +30,29 @@ export function homeFrom(env = process.env, homedir = os.homedir()) {
 }
 
 /**
+ * Safety net for tests: when the code runs under Node's test runner (it sets NODE_TEST_CONTEXT, and the process runs a *.test.js file) and no home was chosen, a fresh temporary folder becomes BRANCH_SPACE_HOME, so a test can never write to
+ * the person's real ~/.branch-space (recent projects, Settings, accounts...). We do it here, where STATE_DIR is worked
+ * out, and not only in `npm test`, because the harm came from a test setting BRANCH_SPACE_HOME after projects.js had
+ * already loaded through its imports; this holds however a test file is run (`node --test file`, an editor...) and
+ * it leaves the environment alone, so programs a test starts behave as that test arranged (they get their own HOME). Pointing a test at the real home on purpose fails loudly.
+ * Returns the home to use.
+ */
+export function guardTestHome(env = process.env, homedir = os.homedir(), makeTemp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-test-home-')), script = process.argv[1]) {
+  // Programs a test starts inherit NODE_TEST_CONTEXT too, so only a process that runs a *.test.js file itself counts.
+  if (env.NODE_TEST_CONTEXT && /\.test\.[cm]?js$/.test(String(script ?? ''))) {
+    const chosen = homeFrom(env, homedir);
+    if (String(env.BRANCH_SPACE_HOME ?? '').trim()) {
+      if (chosen === defaultHome(homedir)) {
+        throw new Error(`A test would use the real Branch Space folder (${defaultHome(homedir)}). Give it a temporary BRANCH_SPACE_HOME.`);
+      }
+      return chosen;
+    }
+    return makeTemp();
+  }
+  return homeFrom(env, homedir);
+}
+
+/**
  * The folder given with `--home <folder>` or `--home=<folder>` among the command's arguments: { folder } (null when
  * the option isn't there), or { error } when it has no folder.
  */

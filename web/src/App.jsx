@@ -25,6 +25,7 @@ import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { useProjectPeek } from './ProjectPeek.jsx';
 import { arrivalView } from './projectPeek.js';
+import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
 import { ConsoleWindow } from './ConsoleWindow.jsx';
@@ -39,7 +40,8 @@ import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
-import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
+import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
+import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
@@ -72,6 +74,8 @@ import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
+import { goingInList } from './prCatchUp.js';
+import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
 
 // (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
 const NO_LINKS = [];
@@ -243,7 +247,15 @@ export default function App() {
   const issueCreated = (result) => {
     if (result?.overview) githubOverview.set(result.overview);
   };
-  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList }), [state?.prs, githubPrList]);
+  // PRs whose Accept was just pressed ([{ number, branch, base, title, settled }]): their lines start "going in" at
+  // once. Once GitHub has said yes (`settled`), the server's own entry (state.prCatchUps) takes over at the next redraw.
+  const [accepting, setAccepting] = useState([]);
+  useEffect(() => {
+    setAccepting((a) => (a.some((x) => x.settled) ? a.filter((x) => !x.settled) : a));
+  }, [state]);
+  // The PRs being brought into their main line right now: their dashed lines fade and pulse toward it (see prCatchUp.js).
+  const goingIn = useMemo(() => goingInList({ catchUps: state?.prCatchUps, accepting }), [state?.prCatchUps, accepting]);
+  const openPrs = useMemo(() => openPrList({ prs: state?.prs, githubPrs: githubPrList, goingIn }), [state?.prs, githubPrList, goingIn]);
   // Lines hidden one by one whose PR isn't open any more are forgotten (once GitHub's list is known), so a closed PR
   // doesn't stay counted as hidden in Settings.
   useEffect(() => {
@@ -329,6 +341,38 @@ export default function App() {
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // The person removed branches: once the picture has redrawn without them it is fitted again, once, like when the
+  // project first opens (the lines of the picture at that time are kept in `refitAfterRemoval`). Ordinary updates
+  // (new commits, jobs finishing) never do this, and a removal that changes nothing in the picture lapses.
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  const refitAfterRemoval = useRef(null);
+  const refitAfterRemovalSoon = () => {
+    refitAfterRemoval.current = { lines: pictureKeys(graphRef.current), until: Date.now() + 20_000 };
+  };
+  useEffect(() => {
+    const pending = refitAfterRemoval.current;
+    if (!pending || !graph) return;
+    if (Date.now() > pending.until) refitAfterRemoval.current = null;
+    else if (lostLines(pending.lines, graph)) {
+      refitAfterRemoval.current = null;
+      userMoved.current = false;
+      fit();
+    }
+  }, [graph, fit]);
+
+  // Safety net: whenever the picture changes (less history shown, branches removed elsewhere, ...) and the view is
+  // left with the picture out of sight, or only a sliver of it, slide back to its nearest edge. A view with a fair
+  // part of the picture still in sight is not touched. Runs after the "show more history" shift above (both are
+  // queued updates of the view, in this order), and the fit by itself covers a view the person never moved.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!graph || !svg || !userMoved.current) return;
+    const { width, height } = svg.getBoundingClientRect();
+    if (!width || !height) return;
+    setView((v) => keepInSight(v, graph, { width, height }, { top: phone ? 100 : 60, bottom: phone ? 60 : 0 }));
+  }, [graph, phone]);
 
   // The model pickers mark a model whose own usage limit is used up (see useUsedUpModels in ModelPick.jsx).
   useEffect(() => shareLimits(state?.limits ?? null), [state?.limits]);
@@ -671,6 +715,34 @@ export default function App() {
   };
 
   // After a PR was accepted: when GitHub didn't allow the way picked for it, say how it went in instead.
+  // Accept PR `info.number` with `call` (the request to the server): its line shows it going in from the press on,
+  // and the server brings the main line here up to date right after (see runCatchUp in server/project.js).
+  const acceptingPr = async (info, call) => {
+    setAccepting((a) => [...a.filter((x) => x.number !== info.number), { ...info, settled: false }]);
+    try {
+      const res = await call();
+      setAccepting((a) => a.map((x) => (x.number === info.number ? { ...x, settled: true } : x)));
+      refresh();
+      return res;
+    } catch (err) {
+      setAccepting((a) => a.filter((x) => x.number !== info.number));
+      throw err;
+    }
+  };
+  // The note's "Try again" (the same catch-up) and putting the note away.
+  const retryCatchUp = async (entry) => {
+    try {
+      await api(`/api/prs/${entry.number}/catch-up`, { base: entry.base, branch: entry.branch, title: entry.title });
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const dismissCatchUp = async (entry) => {
+    await api(`/api/prs/${entry.number}/catch-up/dismiss`, {}).catch(() => {});
+    refresh();
+  };
+
   const acceptedNote = (res) => {
     if (res?.wanted === 'squash' && res.how !== 'squash') {
       toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
@@ -757,6 +829,7 @@ export default function App() {
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
       Object.values(state.chats ?? {}).filter((c) => c.status === 'thinking').length +
+      Object.values(state.reviews ?? {}).filter((r) => r.status === 'thinking').length +
       (state.tasks?.plan?.status === 'thinking' ? 1 : 0)
     : 0;
   // Updating restarts the whole app, so it waits for Claude in every open project.
@@ -921,6 +994,7 @@ export default function App() {
   // ---- removing a branch -------------------------------------------------
   // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
   const removeBranch = async (branch, also = {}) => {
+    refitAfterRemovalSoon(); // note the picture as it is now, before the page can hear of the change
     const res = await api('/api/branches/remove', { branch, ...also });
     setRemoving(null);
     if (selected === branch) setSelected(null);
@@ -933,6 +1007,7 @@ export default function App() {
   // ---- clearing away branches whose work is all in the main line ----------
   const failedNote = (failed) => failed.map((f) => f.error).join(' ');
   const clearMerged = async ({ local, remote }) => {
+    refitAfterRemovalSoon();
     const res = await api('/api/branches/clear-merged', { local, remote });
     setClearingMerged(false);
     if ([...res.local, ...res.remote].includes(selected)) setSelected(null);
@@ -1462,6 +1537,7 @@ export default function App() {
     lines,
     prs: state.prs,
     githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
+    goingIn,
     prVsBase: state.prVsBase,
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
@@ -1471,13 +1547,21 @@ export default function App() {
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
+  // What Claude's review of each open PR says, for the small mark beside its badge and in the open-PRs list (see
+  // reviewedBy.js): null for a PR Claude hasn't reviewed.
+  const claudeMarkFor = (number, branch) => (number == null || !state.reviews?.[number] ? null : claudeReviewSummary({
+    entry: state.reviews[number],
+    prHead: prHeadFor(number, { githubPrs: githubPrList ?? [], record: state.prs?.[branch] }),
+    here: prHere(state, number),
+  }));
+  const prMarks = new Map(proposed.map((p) => [p, claudeMarkFor(p.number, p.branch)]));
   // The badges go on a clear spot of their line, away from branch names and the rest (see prBadges.js).
   const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
     lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed,
     pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
     nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true }),
     subText: (l) => labelSubText(l.name, l.remote, state),
-  }) : []);
+  }) : [], { mark: (p) => prMarks.get(p) });
   const hidePrLine = (p) => {
     setPrLineHidden(p, true);
     toast(`The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
@@ -1485,15 +1569,7 @@ export default function App() {
   };
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
-  const reviewBranch = reviewing ? prBranchHere(state.prs, state.branches, reviewing.number) : null;
-  const reviewHere = reviewBranch && {
-    branch: reviewBranch,
-    record: state.prs[reviewBranch],
-    vsBase: state.prVsBase?.[reviewBranch] ?? null,
-    head: state.branches.find((b) => b.name === reviewBranch)?.sha ?? null,
-    running: state.jobs[reviewBranch]?.status === 'running',
-    job: state.jobs[reviewBranch] ?? null,
-  };
+  const reviewHere = reviewing ? prHere(state, reviewing.number) : null;
   const hasRemote = remoteNames.size > 0;
   const mergedCount = (state.merged?.local.length ?? 0) + (state.merged?.remote.length ?? 0);
   const remoteLabel = state.repo.github ? 'GitHub' : 'the shared copy';
@@ -1894,7 +1970,7 @@ export default function App() {
 
             {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
             {proposed.map((p) => (
-              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
+              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
                  onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
@@ -2067,16 +2143,29 @@ export default function App() {
             {proposed.map((p) => {
               const badge = prBadgeText(p);
               const at = prPlaces.get(p);
+              const mark = prMarks.get(p);
+              const row = badge ? badgeRow(badge, mark?.short ?? null, !!mark?.busy) : null;
               return (
-                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict ? 'conflict' : ''}`}
+                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''}`}
                    onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
                    onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
                   {badge && (
                     <g className="badge" style={{ transform: `translate(${at.badge.x}px,${at.badge.y}px)` }}
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
-                      <rect x={-pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
-                      <text textAnchor="middle" y={3.5}>{badge}</text>
+                      <rect x={row.badgeX - pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
+                      <text textAnchor="middle" x={row.badgeX} y={3.5}>{badge}</text>
                       <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
+                    </g>
+                  )}
+                  {badge && mark && (
+                    // Claude's own review of the PR: a private check, drawn apart from the PR's badge (faded when it
+                    // was of an older version, with the pulsing dot while Claude reviews or fixes).
+                    <g className={`claude-mark${mark.outdated ? ' outdated' : ''}`} style={{ transform: `translate(${at.badge.x + row.markX}px,${at.badge.y}px)` }}
+                       onClick={(e) => { e.stopPropagation(); setReviewing({ ...prLinkReview(p), tab: 'review' }); }}>
+                      <rect x={-row.markWidth / 2} y={-8} width={row.markWidth} height={16} rx={8} />
+                      {mark.busy && <circle className="claude-mark-dot" cx={-row.markWidth / 2 + 8} cy={0} r={2.6} />}
+                      <text textAnchor="middle" x={mark.busy ? 4.5 : 0} y={3.5}>{mark.short}</text>
+                      <title>{mark.tooltip}</title>
                     </g>
                   )}
                 </g>
@@ -2086,6 +2175,12 @@ export default function App() {
         </svg>
         {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
+        {/* "Bringing PR #25 into your main line…", and what to do when it can't simply catch up (see prCatchUp.js). */}
+        <PrCatchUpNotes entries={[...goingIn.map((g) => ({ ...g, state: 'going' })), ...(state.prCatchUps ?? []).filter((c) => c.state !== 'going')]}
+                        defaultBranch={state.defaultBranch}
+                        onRetry={retryCatchUp} onDismiss={dismissCatchUp}
+                        onBringIn={(entry) => mergeOrAsk(`origin/${entry.base}`, entry.base)}
+                        onShow={(entry) => setSelected(entry.base)} />
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
@@ -2229,10 +2324,12 @@ export default function App() {
             showTasks(true);
             clickTask(task);
           }}
-          onReview={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
+          onReview={(pr, tab) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base }, tab })}
+          claudeMark={(pr) => claudeMarkFor(pr.number, pr.branch)}
           joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
           onAccept={async (pr, { method } = {}) => {
-            const res = await api(`/api/prs/${pr.number}/accept`, method ? { method } : {});
+            const res = await acceptingPr({ number: pr.number, branch: pr.branch ?? null, base: pr.base ?? null, title: pr.title ?? null },
+              () => api(`/api/prs/${pr.number}/accept`, method ? { method } : {}));
             acceptedNote(res);
             githubOverview.refresh();
           }}
@@ -2247,6 +2344,7 @@ export default function App() {
           key={reviewing.number}
           number={reviewing.number}
           hint={reviewing.hint}
+          initialTab={reviewing.tab}
           liveReview={state.reviews?.[reviewing.number] ?? null}
           onClose={() => setReviewing(null)}
           findBranch={findPrBranch}
@@ -2260,6 +2358,7 @@ export default function App() {
             setGithubOpen(false);
             setSelected(name);
           }}
+          onAccepting={acceptingPr}
           onPosted={(res) => {
             acceptedNote(res);
             githubOverview.refresh();

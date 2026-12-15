@@ -1,0 +1,25 @@
+done:
+  - The Code Space description file for server/projects.js is valid YAML
+  - map status no longer reports an error for server/projects.js
+  - The defaultCloneParent description is kept and still matches the code
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The description file for server/projects.js parses as valid YAML, so map status no longer reports an error for it
+    done: [1, 2]
+    files: [.branch-space/code/server/projects.js.yaml]
+    evidence:
+      - { kind: command, what: map status shows no error for server/projects.js, command: "node bin/branch-space.js map status | grep -v 'Not valid YAML' ; ! node bin/branch-space.js map status | grep -q 'server/projects.js: Not valid'", result: "No error line for server/projects.js" }
+      - { kind: command, what: The file parses as YAML and lists all six symbols, command: "node -e \"const y=require('yaml');const s=y.parse(require('fs').readFileSync('.branch-space/code/server/projects.js.yaml','utf8')).symbols;if(Object.keys(s).length!==6)process.exit(1)\"", result: "Parses with six symbols" }
+  - claim: The defaultCloneParent description is confirmed against its code, with the fingerprint updated
+    done: [3]
+    files: [.branch-space/code/server/projects.js.yaml]
+    evidence:
+      - { kind: text, what: Confirmation of the description, text: "branch-space map confirm server/projects.js#defaultCloneParent printed 'Confirmed'" }
+  - claim: Existing checks still pass (no code changed)
+    done: [1]
+    files: [server/*.test.js, web/src/**]
+    evidence:
+      - { kind: test, what: Full test suite, test: "server/*.test.js" }
+      - { kind: command, what: Server syntax check, command: "node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js" }
+      - { kind: command, what: React lint, command: "npm run lint" }
+      - { kind: command, what: Web build, command: "npx vite build" }

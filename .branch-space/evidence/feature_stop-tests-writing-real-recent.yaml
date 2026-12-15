@@ -1,0 +1,23 @@
+done:
+  - Running the tests never writes to the real ~/.branch-space (recent list, settings, accounts...)
+  - A safety check stops any test from using the real home, however the test file is run
+  - The folder chooser starts next to the newest recent project whose folder exists, else the home folder
+  - The person's real recent list is never changed automatically
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Any test file now gets a throwaway home (or fails loudly if pointed at the real one), which covers the late-set home in the link-suggestion test and any other test.
+    done: [1, 2]
+    files: [server/home.js, server/projects.js, server/linkSuggest.test.js, server/home.test.js]
+    evidence:
+      - { kind: test, what: Guard tests, test: server/home.test.js }
+      - { kind: command, what: Whole suite passes (1724) and the real recent.json is byte-identical before and after, command: "npm test", result: "1724 pass, 0 fail; recent.json unchanged" }
+  - claim: The folder chooser skips recent projects whose folder is gone and falls back to the home folder, leaving the list alone.
+    done: [3, 4]
+    files: [server/projects.js, server/projects.test.js]
+    evidence:
+      - { kind: test, what: defaultCloneParent fallback test, test: server/projects.test.js }
+  - claim: Code Space descriptions updated for the new and changed functions.
+    done: [1, 3]
+    files: [.branch-space/code/server/home.js.yaml, .branch-space/code/server/projects.js.yaml]
+    evidence:
+      - { kind: text, what: entries added for guardTestHome and defaultCloneParent }

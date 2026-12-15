@@ -32,6 +32,7 @@ import { askClaude, writePrText, withTagsLine } from './prText.js';
 import { GithubSquashes, followedHere } from './githubSquashes.js';
 import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
 import { compareWithRemote, sendBranch } from './publish.js';
+import { catchUpState, unreachedWords } from './prCatchUp.js';
 import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
 import { removalFiles, removalInfo, removeBranchWith } from './branchRemoval.js';
@@ -531,6 +532,8 @@ export async function openProject(repoArg, opts = {}) {
       // How many slots the project's queue has: lines of jobs that run side by side (see runQueue.js).
       jobSlots: chats.slotCount,
       prs: prs.list(),
+      // PRs accepted here whose main line is being brought up to date, or couldn't be (see runCatchUp).
+      prCatchUps: await catchUpNotes().catch(() => []),
       openPrs: openPrs.view(),
       reviews: Object.fromEntries(reviews.entries),
       tasks: tasks.view(),
@@ -2621,7 +2624,117 @@ export async function openProject(repoArg, opts = {}) {
         log.error(`branch-space: couldn't remember how PR #${result.number} went in: ${err.message}`);
       }
     }
-    res.json({ ...result, ...(await githubOverview.prForReview(req.params.number).catch(() => ({}))) });
+    const data = await githubOverview.prForReview(req.params.number).catch(() => ({}));
+    // Bring the main line here up to date with GitHub's straight away (see runCatchUp), once the page has its answer.
+    const base = result.base ?? data.pr?.base ?? null;
+    const catchUp = base ? startCatchUp({ number: result.number, branch: result.branch ?? data.pr?.branch ?? null, base, title: data.pr?.title ?? null }) : null;
+    res.json({ ...result, ...data, catchUp });
+    if (catchUp) runCatchUp(result.number);
+  }));
+
+  // ---- catching up right after a PR is accepted here -------------------------------------------------------------
+  // Accepting a PR only tells GitHub to take it in; the main line here would otherwise wait for the next regular
+  // check. So right after an accept the same steps as "Check GitHub now" run for this project: download GitHub's
+  // branches, mark the PR as accepted, move the main line here forward when it can simply move ahead (never a merge
+  // or a forced move: see catchUpFromRemote), refresh the open PRs and redraw. Each accepted PR has an entry here
+  // while that happens and when it didn't work out, for the note on the picture (`prCatchUps` in /state):
+  // { number, branch, base, title, state, ahead, reason, error, at }, where `state` is
+  // - 'going': being brought in (the PR's line fades and pulses toward the main line);
+  // - 'diverged': the main line here has `ahead` changes of its own not sent to GitHub, so it can't simply move on;
+  // - 'held': it can simply move on but not right now (`reason`: 'busy' Claude works on it, 'dirty' unsaved edits in
+  //   the project folder, 'failed' something there is in the way); later checks keep trying;
+  // - 'failed': GitHub couldn't be asked (`error`, in plain words); "Try again" runs the same steps.
+  // An entry goes away once the main line here has everything GitHub's has (and when the person puts the note away).
+  const prCatchUps = new Map();
+  const catchUpRuns = new Map();
+  function setCatchUp(n, fields) {
+    const entry = { ...prCatchUps.get(n), ...fields, at: Date.now() };
+    prCatchUps.set(n, entry);
+    if (!closed) broadcast({ type: 'graph' });
+    return entry;
+  }
+  function startCatchUp({ number, branch, base, title }) {
+    if (catchUpRuns.has(number)) return prCatchUps.get(number);
+    return setCatchUp(number, { number, branch, base, title, state: 'going', ahead: 0, reason: null, error: null });
+  }
+  /** Run the catch-up for PR `n` (one at a time for each PR). Never rejects. */
+  function runCatchUp(n) {
+    if (!catchUpRuns.has(n)) {
+      catchUpRuns.set(n, catchUpAfterAccept(n)
+        .catch((err) => {
+          log.error(`branch-space: couldn't bring PR #${n} in here: ${err.message}`);
+          if (prCatchUps.has(n)) setCatchUp(n, { state: 'failed', error: 'Something went wrong while bringing it in here.' });
+        })
+        .finally(() => catchUpRuns.delete(n)));
+    }
+    return catchUpRuns.get(n);
+  }
+  async function catchUpAfterAccept(n) {
+    const { base } = prCatchUps.get(n) ?? {};
+    if (!base || closed) return;
+    const download = await downloadFromGithub();
+    if (download.error) {
+      setCatchUp(n, { state: 'failed', error: unreachedWords(download.error) });
+      return;
+    }
+    // Mark the PR as accepted (made here, or anywhere else), then move the main line here on when it can.
+    await checkPrs().catch(() => {});
+    await noticeGithubMerges().catch(() => {});
+    let result = null;
+    if (!remote) {
+      basesToCatchUp.add(base);
+      caughtUp.delete(base);
+      await catchUpBases();
+      // (A round already under way may have finished without this main line: then one more.)
+      if (!caughtUp.has(base) && basesToCatchUp.has(base)) await catchUpBases();
+      result = caughtUp.get(base) ?? null;
+    }
+    await recordGithubSquashes();
+    await openPrs.refresh().catch(() => false);
+    if (closed) return;
+    if (result === 'offline') {
+      setCatchUp(n, { state: 'failed', error: unreachedWords('') });
+      return;
+    }
+    const outcome = await catchUpOutcome(base, result);
+    if (outcome.state === 'done') {
+      prCatchUps.delete(n);
+      log.log(`branch-space: PR #${n} is in ${base} here too`);
+      broadcast({ type: 'graph' });
+    } else setCatchUp(n, outcome);
+  }
+  /** Where the main line `base` here stands against GitHub's after a catch-up that gave `result` (or none). */
+  async function catchUpOutcome(base, result) {
+    const cmp = await compareWithRemote(repo, base).catch(() => null);
+    return catchUpState(cmp, result, { busy: jobs.isRunning(base) });
+  }
+  /**
+   * The catch-up notes for /state, leaving out the ones whose main line has caught up since (by any route; for one
+   * that failed to reach GitHub, only once GitHub has been reached since, so the comparison is with its newest).
+   */
+  async function catchUpNotes() {
+    for (const [n, entry] of prCatchUps) {
+      const reachedSince = entry.state === 'failed' && githubCheck.okAt != null && githubCheck.okAt > entry.at;
+      if (entry.state !== 'diverged' && entry.state !== 'held' && !reachedSince) continue;
+      if ((await catchUpOutcome(entry.base, null)).state === 'done') prCatchUps.delete(n);
+    }
+    return [...prCatchUps.values()];
+  }
+
+  // Try again to bring the main line here up to date after PR `number` was accepted (the note's "Try again"), or put
+  // the note about it away ("dismiss"). Answers at once; the page hears how it went through the redraws.
+  router.post('/prs/:number/catch-up', wrap(async (req, res) => {
+    const n = Number(req.params.number);
+    const known = prCatchUps.get(n);
+    if (!known && !req.body?.base) throw new Error(`There is nothing to bring in for PR #${req.params.number}.`);
+    const entry = startCatchUp(known ?? { number: n, branch: req.body.branch ?? null, base: String(req.body.base), title: req.body.title ?? null });
+    res.json({ catchUp: entry });
+    runCatchUp(n);
+  }));
+  router.post('/prs/:number/catch-up/dismiss', wrap(async (req, res) => {
+    const n = Number(req.params.number);
+    if (prCatchUps.get(n)?.state !== 'going' && prCatchUps.delete(n)) broadcast({ type: 'graph' });
+    res.json({ ok: true });
   }));
 
   // Ask GitHub now whether any PR has been accepted.
@@ -2695,6 +2808,8 @@ export async function openProject(repoArg, opts = {}) {
   // every PR check until it works. A main line with changes of its own is left for the person to sort out.
   // (A project opened from a URL doesn't need this: its regular download already does the same for every branch.)
   const basesToCatchUp = new Set();
+  // What the last try for each main line gave (see catchUpFromRemote), for the catch-up right after an accept.
+  const caughtUp = new Map();
   let catchingUp = null;
   function catchUpBases() {
     if (remote || closed || basesToCatchUp.size === 0) return Promise.resolve();
@@ -2703,6 +2818,7 @@ export async function openProject(repoArg, opts = {}) {
       // (Iterating the set itself also picks up main lines added while this runs.)
       for (const base of basesToCatchUp) {
         const result = await catchUpFromRemote(repoPath, base, { skip: (b) => jobs.isRunning(b) }).catch(() => 'failed');
+        caughtUp.set(base, result);
         if (result === 'moved') {
           moved = true;
           log.log(`branch-space: brought ${base} up to date with GitHub after a PR was accepted`);

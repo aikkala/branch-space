@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  guardTestHome,
   applyHomeOption,
   defaultHome,
   homeFrom,
@@ -153,4 +154,27 @@ test("new Claude accounts in a test copy get their settings folders inside the t
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('guardTestHome: under the test runner a temporary home is chosen, and the real one is refused', () => {
+  const real = '/h/.branch-space';
+  let made = 0;
+  const makeTemp = () => { made++; return '/tmp/made-home'; };
+  const env = { NODE_TEST_CONTEXT: 'child-v8' };
+  assert.equal(guardTestHome(env, '/h', makeTemp, '/x/a.test.js'), '/tmp/made-home');
+  assert.equal(env.BRANCH_SPACE_HOME, undefined, 'the environment is left alone');
+  assert.equal(guardTestHome({ NODE_TEST_CONTEXT: '1', BRANCH_SPACE_HOME: '/x/mine' }, '/h', makeTemp, '/x/a.test.js'), '/x/mine');
+  assert.equal(made, 1, 'a home already chosen is kept');
+  assert.throws(() => guardTestHome({ NODE_TEST_CONTEXT: 'child-v8', BRANCH_SPACE_HOME: real }, '/h', makeTemp, '/x/a.test.js'), /real Branch Space folder/);
+  // A program a test starts (it inherits NODE_TEST_CONTEXT, but runs no test file) is not touched.
+  assert.equal(guardTestHome({ NODE_TEST_CONTEXT: '1' }, '/h', makeTemp, '/app/bin/branch-space.js'), real);
+  // Outside the test runner nothing changes.
+  const plain = {};
+  assert.equal(guardTestHome(plain, '/h', makeTemp), real);
+  assert.equal(plain.BRANCH_SPACE_HOME, undefined);
+});
+
+test('under the test runner the app\'s own folder is never the real home', async () => {
+  const { STATE_DIR } = await import('./projects.js');
+  assert.notEqual(STATE_DIR, path.join(os.homedir(), '.branch-space'));
 });
