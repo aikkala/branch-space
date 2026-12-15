@@ -1,0 +1,10 @@
+done:
+  - The chat panel's code comment names "Keep as a job" instead of "Move to Console" where it describes what happens to a job's card
+tests: { run: "npm run lint", setup: "npm install" }
+claims:
+  - claim: The chat panel's explanatory comment says "Keep as a job" rather than "Move to Console"
+    done: [1]
+    files: [web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: command, what: No "Move to Console" left in the chat panel, command: "! grep -q 'Move to Console' web/src/ChatPanel.jsx && grep -q 'Keep as a job' web/src/ChatPanel.jsx" }
+      - { kind: command, what: Lint and build still pass, command: "npm run lint && npx vite build" }

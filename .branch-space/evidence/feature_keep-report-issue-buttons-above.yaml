@@ -1,0 +1,14 @@
+done:
+  - On a phone, the button row of Report an issue stays pinned above the keyboard while typing
+  - The phone tour checks that button row with the keyboard open
+claims:
+  - claim: The Report an issue window's button row (Cancel / Send to GitHub) is pinned to the bottom of the window on phones, like the other typing windows.
+    done: [1]
+    files: [web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: command, what: Phone tour, keyboard open, "Write it myself", command: "node scripts/phone-tour.mjs --out /tmp/tour --phone-only --only report-issue-write --no-compare", expect: "keyboard open): ok" }
+  - claim: The phone tour's keyboard-open shots of "Write it myself" now also check that the button row is in sight.
+    done: [2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Before pinning the tour reported the button out of sight; after, 0 problems, result: "tour reported 'keyboard' problem before the fix at both sizes, ok after" }

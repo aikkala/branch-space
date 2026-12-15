@@ -1,11 +1,11 @@
 description: >
-  The phone tour: starts a sealed-off test copy of Branch Space with a demo project and sample history, takes screenshots of every screen and window at phone sizes with screenshot.mjs, and shuts everything down again, leaving the pictures, a report of what scrolls sideways, sticks out or is too small to tap, and a page showing them all. "Run the phone tour" (npm run phone-tour) is how phone layout problems are found and checked; new screens are added to its list of screens and the taps that reach them.
+  The phone tour: starts a sealed-off test copy of Branch Space with a demo project and sample history, takes screenshots of every screen and window at phone sizes (also with the on-screen keyboard open where people type) and desktop sizes with screenshot.mjs, checks each for layout problems in the page (tour-measure.mjs), compares them with the last run (tour-images.mjs), optionally has Claude look at them (tour-look.mjs, --look), and shuts everything down again, leaving the pictures, a report and a page showing them all. "Run the phone tour" (npm run phone-tour) is how layout problems are found and checked; new screens are added to its list of screens, with the taps that reach them and what they should show.
 notes: >
-  The demo's own (temporary) folder is given two unsaved edits after the sample data is made, so dragging the folder pin opens the "unsaved changes" window. The test copy gets its own temporary folder for everything it saves, its own temporary home folder, a stand-in for claude that does nothing, a stand-in for gh that only answers reads about two made-up open PRs (#7, from someone else's copy, clashing with main, with Claude's finished review and two comments, its code in a local folder the demo's "origin" really reads; and #6, from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge), and a spare port; before any screenshot it asks the copy which folder it uses and which projects it has open, and stops unless that is exactly its own folder and the demo. Only after that check does it open a second copy of the demo, "notes", in the same temporary folder, so the demo has a project below it for the peek screens (pushing the picture up towards "notes", and all the way so that it opens). Sample chats must never name a project folder as the chat's folder: the app clears a chat's folder before Claude replies there.
+  The demo's own (temporary) folder is given two unsaved edits after the sample data is made, so dragging the folder pin opens the "unsaved changes" window. The test copy gets its own temporary folder for everything it saves, its own temporary home folder, a stand-in for claude that does nothing, a stand-in for gh that only answers reads about two made-up open PRs (#7, from someone else's copy, clashing with main, with Claude's finished review and two comments, its code in a local folder the demo's "origin" really reads; and #6, from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge), and a spare port; before any screenshot it asks the copy which folder it uses and which projects it has open, and stops unless that is exactly its own folder and the demo. Only after that check does it open a second copy of the demo, "notes", in the same temporary folder, so the demo has a project below it for the peek screens (pushing the picture up towards "notes", and all the way so that it opens). Sample chats must never name a project folder as the chat's folder: the app clears a chat's folder before Claude replies there. Only --look uses the real claude, after the test copy has stopped, read-only on the screenshot folder. The last full run's folder is remembered in the tour's own folder in the system's temporary folder, never in a project. The computer's live memory, CPU and GPU use (steadyLive) and the test copy's folder name are written the same way in every picture, so comparisons only show real changes. STACK_OK lists the rows of buttons in the app that are meant to wrap.
 symbols:
   parseTourArgs:
-    description: Reads the tour's command line (where the pictures go, the sizes, which screens, desktop or mouse, another copy of the app to compare with, or just keep the test copy running to look around).
-    fingerprint: 33e2f058
+    description: Reads the tour's command line (where the pictures go, the phone and desktop sizes or phone sizes only, which screens, mouse, an earlier run to compare with or none, Claude's look, another copy of the app to run, or just keep the test copy running to look around).
+    fingerprint: 538f947d
   tourProjectId:
     description: The demo project's id as Branch Space works it out, so its sample history can be written before the test copy starts.
     fingerprint: e2896427
@@ -19,8 +19,32 @@ symbols:
     description: Writes Claude's made-up finished review of the sample PR where the app keeps its own, so the review tab and the fix box can be screenshotted.
     fingerprint: e9a3f342
   report:
-    description: The report of each screenshot, whether it was reached, scrolls sideways, has things sticking out of the screen or buttons too small for a finger.
-    fingerprint: d537163e
+    description: report.md, a summary and then per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw).
+    fingerprint: 8d59fd07
   gallery:
-    description: One page showing every screen's screenshots side by side with what the report says about each.
-    fingerprint: 3601f8d3
+    description: One page showing every screen's screenshots side by side with what the report says about each, changed ones before and after with the changes marked, and a switch to show only those with something to look at.
+    fingerprint: f7e69bcb
+  tourJobs:
+    description: Every screenshot to take, each screen at each phone and desktop size (leaving out screens only the other kind of screen has), plus the screens where people type once more at the phone sizes with the keyboard open.
+    fingerprint: 6f269d73
+  shotFile:
+    description: The picture's file name for a screen at a size, marked when the keyboard is open.
+    fingerprint: 2f9003af
+  lastRun:
+    description: The folder of the tour's last full run, to compare with, when it is still there.
+    fingerprint: 4d192ec9
+  rememberRun:
+    description: Remembers a run's folder as the last one, in the tour's own folder in the system's temporary folder.
+    fingerprint: 5b61a619
+  findings:
+    description: What was found on one screenshot, as the report's labelled lists, in the report's order.
+    fingerprint: cafcfb67
+  shortStatus:
+    description: One screenshot's outcome in a few words, for the tour's log.
+    fingerprint: 443bad7c
+  focusInput:
+    description: The step that gives a screen's text box the focus, for the shots with the on-screen keyboard open.
+    fingerprint: 0bc3e81e
+  steadyNames:
+    description: Writes the test copy's temporary folder name, new each run, the same way in every picture, for the same reason.
+    fingerprint: 663a691a

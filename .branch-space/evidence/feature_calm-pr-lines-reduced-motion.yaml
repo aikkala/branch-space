@@ -1,0 +1,8 @@
+done:
+  - Open PR dashed lines stop flowing when the computer asks for reduced motion
+claims:
+  - claim: Under reduced motion every PR line (and the review-in-progress dot) is still instead of animated
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Rule present in the stylesheet, command: "grep -n 'pr-link .dash { animation: none' web/src/styles.css", expect: "animation: none" }

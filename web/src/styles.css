@@ -685,7 +685,9 @@ p.dep-unsaved { margin: 4px 0 0; }
 .pr-catchup-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-pr-going-in); animation: pulse 1.4s ease-in-out infinite; flex: none; }
 @media (max-width: 760px) { .pr-catchup-notes { bottom: 72px; } }
 @media (prefers-reduced-motion: reduce) {
+  .pr-link .dash { animation: none; }
   .pr-link.going-in .dash { animation: none; opacity: 0.4; }
+  .pr-link .claude-mark-dot { animation: none; }
   .pr-catchup, .pr-catchup-dot { animation: none; }
 }
 
@@ -927,7 +929,9 @@ button.wide { width: 100%; margin-top: 4px; }
 .modal label.check { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 14px; cursor: pointer; }
 .modal label.check input { width: auto; margin: 3px 0 0; flex: none; }
 .modal textarea:focus, .modal input:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
-.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.actions button { white-space: nowrap; }
+.modal.task-details { width: min(680px, 100%); }
 .error { margin-top: 12px; color: var(--c-conflict); font-size: 14px; }
 .pr-writing { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: var(--c-pr-writing-bg); color: var(--muted); font-size: 13px; }
 .pr-writing > span:not(.spinner) { flex: 1 1 260px; }
@@ -1278,14 +1282,15 @@ button.link:hover { background: none; }
 }
 .chat-input > textarea { resize: vertical; min-height: 60px; max-height: 70vh; }
 .chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
-.chat-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.chat-actions { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .chat-actions button[type="submit"] { margin-left: auto; }
-.chat-actions-left { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chat-actions-left { display: flex; flex-wrap: nowrap; flex: 1 1 auto; overflow: hidden; gap: 6px; min-width: 0; }
+.chat-actions-left button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-actions button { padding-left: 8px; padding-right: 8px; font-size: 13px; white-space: nowrap; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 /* Send keeps one width whatever its label is ("Send", "Sending…", "Attaching…"), so the row does not
    grow or wrap while a message is sent. The minimum fits the longest label, "Attaching…". */
-.chat-actions button.chat-send { min-width: 7em; text-align: center; white-space: nowrap; }
+.chat-actions button.chat-send { flex: 0 0 auto; min-width: 7em; text-align: center; white-space: nowrap; }
 /* On a phone the bottom row stays on one line: 📎, New chat, Earlier (n) on the left, a wider Send on the right.
    The left buttons squeeze when space runs out; Send never wraps or shrinks. */
 @media (max-width: 700px) {
@@ -2032,8 +2037,11 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-by-claude-words { color: var(--text); }
 .rv-by-private { font-size: 11px; font-style: italic; color: var(--muted); }
 .rv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 8px; }
+.rv-tabs { flex-wrap: nowrap; }
+.rv-tabs button { white-space: nowrap; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .rv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--muted); }
 .rv-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
+@media (max-width: 700px) { .rv-tabs { gap: 0; } .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
 .rv-claude h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; font-weight: 600; }
 .rv-claude p { margin: 4px 0; line-height: 1.5; }
 .rv-thinking { display: flex; align-items: center; gap: 12px; }
@@ -3239,11 +3247,11 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .backdrop { padding: calc(8px + env(safe-area-inset-top)) 0 0; place-items: end stretch; grid-template-columns: minmax(0, 1fr); }
   .backdrop > .win { min-width: 0; }
   .modal.win {
-    width: 100%; max-width: none; height: auto; max-height: calc(100dvh - 8px - env(safe-area-inset-top)); border-radius: 16px 16px 0 0; border-bottom: 0;
+    width: 100%; max-width: none; height: auto; max-height: calc(100dvh - var(--keyboard-top, 0px) - var(--keyboard-bottom, 0px) - 8px - env(safe-area-inset-top)); border-radius: 16px 16px 0 0; border-bottom: 0;
     padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
   /* The big windows (a review, PRs & issues, a file's changes, a command's output) take the whole height. */
-  .modal.win.rv-panel, .modal.win.gh-panel, .modal.win.diff-panel, .modal.win.run-output-window { height: calc(100dvh - 8px - env(safe-area-inset-top)); }
+  .modal.win.rv-panel, .modal.win.gh-panel, .modal.win.diff-panel, .modal.win.run-output-window { height: calc(100dvh - var(--keyboard-top, 0px) - var(--keyboard-bottom, 0px) - 8px - env(safe-area-inset-top)); }
   .win-body { overflow-wrap: anywhere; }
   .win-body pre, .win-body code, .win-body table { overflow-wrap: normal; }
   .win-body pre, .win-body table { max-width: 100%; overflow-x: auto; }
@@ -3254,6 +3262,18 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .modal .actions > .choice-button { flex: 1 1 auto; }
   .modal .actions > .choice-button > button { flex: 1 1 auto; }
   .choice-menu { width: min(270px, calc(100vw - 48px)); }
+  /* The windows where people type (a new task, editing a task, a new branch, a new or edited Console job): their
+     buttons stay pinned to the bottom of the window while it scrolls, so the on-screen keyboard, which leaves only
+     half the screen, can't push "Add", "Save" or "Run" out of sight. */
+  .modal .actions.keep-in-reach, .console-form .keep-in-reach {
+    position: sticky; bottom: 0; z-index: 1; margin: 12px -6px 0; padding: 10px 6px 2px;
+    background: var(--c-modal-bg); border-top: 1px solid var(--border);
+  }
+  .console-form .keep-in-reach { margin: 4px -10px -8px; padding: 8px 10px; background: var(--c-console-bg); }
+  .win-body:has(.keep-in-reach), .console-tab:has(.keep-in-reach) { scroll-padding-bottom: 72px; }
+  /* Where the keyboard covers the page instead of making it shorter (an iPhone): dialogs keep out from under it
+     (keyboardGap.js sets these; 0 everywhere else). */
+  .backdrop { top: var(--keyboard-top, 0px); bottom: var(--keyboard-bottom, 0px); }
 
   /* The bottom of the screen, from the bottom up: the task list's buttons, then the tabs of windows made small in
      a row of their own (sliding sideways when there are many), then messages. Nothing covers anything else. */
@@ -3292,10 +3312,13 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .chat-grip { display: none; } /* filling the screen, the chat isn't moved */
   /* The Console's window fills the screen too, over the chat ("Back to chat" closes it); see .console-win.narrow. */
   .console-win.win, .console-win.win.full {
-    position: fixed; inset: 0; width: auto; height: auto; z-index: 17; border: 0; border-radius: 0;
+    position: fixed; inset: var(--keyboard-top, 0px) 0 var(--keyboard-bottom, 0px); width: auto; height: auto; z-index: 17; border: 0; border-radius: 0;
     padding: calc(48px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .console-win.win > .win-bar { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  /* While a new job's command is typed (the keyboard takes half the screen) the Console's explanation, the computer's
+     load (unless memory runs low), the slots line and the text-size buttons make way for the form and its "Run". */
+  .console-win:has(.console-new textarea:focus) :is(.console-win-intro, .console-resources:not(.low), .slot-strip, .console-win-head .output-text-controls) { display: none; }
 
   .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }

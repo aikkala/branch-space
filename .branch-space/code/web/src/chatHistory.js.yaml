@@ -3,7 +3,7 @@ description: >
 symbols:
   chatHistory:
     description: The conversations to go back to, newest first by their last message, split into other branches' chats still going and closed ones, each with its main line (its title) and the last thing said as a fainter second line, left out when it would repeat the title. Closed chats of removed branches are deleted by the server, so none are marked as gone.
-    fingerprint: 706ebc6e
+    fingerprint: 1e9677c4
   chatTitle:
     description: The main line of an entry in "Earlier chats", the chat's short topic title Claude wrote, else the first thing the person asked, else the last thing said.
     fingerprint: ecc9449c

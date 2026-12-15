@@ -465,7 +465,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
       <span className="muted small">{hint}</span>
-      <div className="msg-task-buttons">
+      <div className="msg-task-buttons keep-in-reach">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
         {queueable && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}

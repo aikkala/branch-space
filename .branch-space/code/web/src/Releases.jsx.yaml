@@ -9,8 +9,8 @@ symbols:
     description: In the main line's side panel, shows the latest release and how much work went in since, with a button to mark its newest point as a release.
     fingerprint: 90406b18
   MarkReleaseDialog:
-    description: The "Mark as release" window, with a suggested name and release notes to change, and a choice to put the release on GitHub too, as a GitHub Release with the notes.
-    fingerprint: "31e78612"
+    description: The "Mark as release" window, with a suggested name and release notes to change (with a switch to preview how their formatting will look), and a choice to put the release on GitHub too, as a GitHub Release with the notes.
+    fingerprint: "04e9f5ae"
   RemoveReleaseDialog:
     description: Asks before removing a release mark, offering to take it off GitHub too (with its GitHub Release) when it is there.
     fingerprint: e8a231a4

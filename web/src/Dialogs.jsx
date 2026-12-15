@@ -157,7 +157,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
         <ChooseRunDeps branch={start.older ? null : from} what="task" choice={runDeps} onChoice={setRunDeps} disabled={busy} />
         <ModelPick value={model} onChange={setModel} disabled={busy} />
         {error && <div className="error">{error}</div>}
-        <div className="actions">
+        <div className="actions keep-in-reach">
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={busy || !prompt.trim() || (!here && !effectiveName.trim())}>
             {busy ? 'Starting…' : here ? `Let Claude work on ${from}` : 'Let Claude build it'}
@@ -760,7 +760,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           )}
           <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
         </p>
-        <div className="actions new-task-actions">
+        <div className="actions new-task-actions keep-in-reach">
           <button type="button" onClick={onCancel}>Cancel</button>
           <AddAndBuild planBuild={planBuild} disabled={!!busy || attach.busy || !prompt.trim()}
                        onBuild={(e) => submit(e, true)} onPlanBuild={(e) => submit(e, true, true)} />
@@ -1046,7 +1046,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           </label>
           <p className="muted small">When the work is merged and sent to GitHub, the issue closes by itself. Separate several numbers with commas.</p>
           {error && <div className="error">{error}</div>}
-          <div className="actions">
+          <div className="actions keep-in-reach">
             <span className="spacer" />
             <button type="button" onClick={stopEditing} disabled={!!busy}>Cancel</button>
             <button type="submit" className="primary" disabled={!!busy || unchanged || !prompt.trim()}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
@@ -1057,7 +1057,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   }
 
   return (
-    <Modal onCancel={onCancel}>
+    <Modal onCancel={onCancel} className="task-details">
       <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
       {skipped && (
         <>

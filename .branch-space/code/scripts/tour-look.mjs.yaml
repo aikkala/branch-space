@@ -1,0 +1,21 @@
+description: >
+  The phone tour's --look: has the real Claude Code (claude -p, read-only, without MCP servers or an API key) look at the screenshots a few screens at a time and say what looks wrong on each, for the report. It is the only part of the tour that uses the person's Claude usage.
+symbols:
+  lookBatches:
+    description: Splits the screenshots into small groups, each screen's pictures kept together.
+    fingerprint: 28aa7796
+  lookPrompt:
+    description: What Claude is asked about one group of screenshots, and the answer it should give (a list of problems per picture).
+    fingerprint: "90902436"
+  parseLook:
+    description: Reads Claude's answer into a list of problems per picture, for the pictures it was asked about.
+    fingerprint: f64fd070
+  lookEnv:
+    description: The person's own environment for the real claude, without API keys or Branch Space's own settings, and without claude.ai connectors.
+    fingerprint: 6a8de115
+  lookArgs:
+    description: The command line for one look, read-only.
+    fingerprint: c3517f69
+  lookAtScreenshots:
+    description: Has Claude look at every screenshot, a few groups at a time, and puts what it saw (or why it couldn't) on each.
+    fingerprint: 17845a44

@@ -1,0 +1,9 @@
+done:
+  - Buttons in the "Build this task?" window and the "Continue with <model>" box no longer break onto two lines
+  - The task window is wider so its buttons fit in one row on a computer
+claims:
+  - claim: Window buttons keep their labels on one line, wrap as whole buttons if space runs out, and the task window is wider
+    done: [1, 2]
+    files: [web/src/styles.css, web/src/Dialogs.jsx]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: build succeeded }
