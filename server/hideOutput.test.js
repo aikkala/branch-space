@@ -135,10 +135,13 @@ test('a command that leaves a program running in the background returns at once,
   try {
     const file = path.join(dir, 'out.txt');
     const fd = fs.openSync(file, 'w');
+    // (Error output goes to a file too: a pipe would stay open as long as the background program runs, filter or not.)
+    const fe = fs.openSync(path.join(dir, 'err.txt'), 'w');
     const env = { ...process.env, MY_TOKEN: SECRET, [HIDE_NAMES]: '["MY_TOKEN"]', [HIDE_SHELL]: SH };
     const started = Date.now();
-    const r = spawnSync(process.execPath, [SCRIPT, '(sleep 1; echo "later $MY_TOKEN") & echo "now $MY_TOKEN"; exit 4'], { env, stdio: ['ignore', fd, 'pipe'] });
+    const r = spawnSync(process.execPath, [SCRIPT, '(sleep 1; echo "later $MY_TOKEN") & echo "now $MY_TOKEN"; exit 4'], { env, stdio: ['ignore', fd, fe] });
     fs.closeSync(fd);
+    fs.closeSync(fe);
     const took = Date.now() - started;
     assert.equal(r.status, 4);
     assert.ok(took < 900, `it didn't wait for the background program (took ${took} ms)`);

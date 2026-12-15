@@ -1,0 +1,38 @@
+description: >
+  Hides the person's secret environment values in what the commands Claude runs itself (in a task, or while making files) print back to it, showing "[hidden: NAME]" in their place. Claude Code is pointed at a small program of Branch Space's own that runs each command in the usual shell and passes its output on with the secrets taken out, keeping its exit code; the secret values themselves are never written anywhere new.
+notes: >
+  Only the secrets' names travel in the environment; the program reads their values from its own. A program a command leaves running in the background doesn't keep Claude waiting: what it prints later is passed on (still hidden) by a copy of the program left running on its own. Not on Windows, where secrets are only kept out of what Claude is told.
+symbols:
+  secretsToHide:
+    description: The person's secret values worth hiding - long enough, and ones that reach Claude's commands (not Claude's own settings).
+    fingerprint: 7f2d498d
+  pickShell:
+    description: The shell Claude Code would run commands in (its own setting or the person's shell when that is bash or zsh, else bash, else zsh), so the filter uses the same one.
+    fingerprint: ef7fefa4
+  launcher:
+    description: Writes the small starter script in the project's data folder that Claude Code is pointed at, which runs the filter program with this Node.
+    fingerprint: 7c8998a7
+  hideSecretsEnv:
+    description: Sets up Claude's environment so its commands go through the filter, only when the project has a secret to hide (and not on Windows or without bash or zsh). The person's own shell prefix, if any, still wraps each command.
+    fingerprint: 97205d58
+  secretsFromEnv:
+    description: The secrets the filter program hides, found from the names it was given and the values in its own environment.
+    fingerprint: dfd3af3a
+  makeHider:
+    description: The filter for one stream of output - replaces each secret value with its mark, also when a value arrives in pieces, and passes everything else through unchanged, even output that isn't text.
+    fingerprint: f28315ec
+  withOwnPrefix:
+    description: A command line with the person's own shell prefix put in front, the way Claude Code itself would have done it.
+    fingerprint: 28c6a929
+  exitCodeOf:
+    description: The exit code a shell reports for a program that ended with a code or was stopped by a signal.
+    fingerprint: 89cd7c66
+  runHidden:
+    description: Runs one command Claude asked for, passing its output and error output on with secrets hidden, and ends with the command's exit code; output a background program keeps printing is handed to a relay.
+    fingerprint: 1c3f3ccb
+  relay:
+    description: The copy of the filter left running for a background program, passing on what it still prints with secrets hidden until it ends.
+    fingerprint: 50f39623
+  hiddenMark:
+    description: What a secret's value is replaced with in Claude's copy of the output.
+    fingerprint: c6003b53

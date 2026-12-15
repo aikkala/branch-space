@@ -1,5 +1,5 @@
 description: >
-  The person's own environment variables for a project (NAME = value, such as CUDA_VISIBLE_DEVICES=1 or an API key), kept in Branch Space's own data folder for the project and never in its files, optionally with the project folder's .env file. Everything Branch Space starts for the project gets them after the environment's own settings, a job may have values of its own on top, and secret values are never told to Claude.
+  The person's own environment variables for a project (NAME = value, such as CUDA_VISIBLE_DEVICES=1 or an API key), kept in Branch Space's own data folder for the project and never in its files, optionally with the project folder's .env file. Everything Branch Space starts for the project gets them after the environment's own settings, a job may have values of its own on top, and secret values are never told to Claude (and are hidden in what its own commands print, see server/hideOutput.js).
 notes: >
   PATH and PYTHONPATH are lists of folders: the person's go in front of the usual ones but after what the chosen environment (and Branch Space) put first, so the environment keeps working. What Claude itself reads (ANTHROPIC_…, CLAUDE_…) reaches the person's commands but never Claude's own process, so it can't change which account Claude uses.
 symbols:
@@ -49,5 +49,5 @@ symbols:
     description: The variables a job was given for itself only, in words for Claude, a secret by name only.
     fingerprint: 4f98f2e5
   varsNote:
-    description: What Claude is told about the person's variables - their names and the values of those that aren't secret, that secrets are set but never shown to it, and never to print or write them anywhere.
-    fingerprint: bcd184d2
+    description: 'What Claude is told about the person''s variables - their names and the values of those that aren''t secret, that secrets are set but never shown to it, and never to print or write them anywhere; where its commands'' output is filtered, also that it sees "[hidden: NAME]" in a secret''s place.'
+    fingerprint: 7b547643

@@ -29,13 +29,13 @@ symbols:
     fingerprint: 7fbf6e6b
   Deliverables.work:
     description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up. It runs with the project's own Python environment, loading the copy's own code, and Claude is told how (or warned when that can't be arranged), and the run keeps that warning so its card can show it."
-    fingerprint: "c4b6ffce"
+    fingerprint: "2d9ca543"
   Deliverables.importsOf:
     description: "Whether Python in the run's copy of the project would load the package installed from the person's own project folder, and the copy's folders that make it load the copy's code instead (see ownImports.js)."
     fingerprint: 4ef133eb
   Deliverables.claudeEnv:
-    description: "The settings Claude makes the files with: the project's own Python environment, the copy's code first on PYTHONPATH when the project is installed editable from the person's folder (so the files come from the version they say they used), and no installing into the person's own Python. Then the person's own environment variables, which win (not what Claude itself reads)."
-    fingerprint: 9753ebee
+    description: "The settings Claude makes the files with: the project's own Python environment, the copy's code first on PYTHONPATH when the project is installed editable from the person's folder (so the files come from the version they say they used), and no installing into the person's own Python. Then the person's own environment variables, which win (not what Claude itself reads), with secret values hidden in what Claude's commands print (see server/hideOutput.js)."
+    fingerprint: a5a82c12
   Deliverables.finish:
     description: "A run ended: how, in plain words (finished, failed, stopped, usage limit, something missing). Only one that finished hands over files."
     fingerprint: 95a324ac
