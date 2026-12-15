@@ -143,9 +143,9 @@ const dragPin = js(`(() => {
   send(window, 'pointerup', to);
 })()`);
 
-/** Opens the sample PR's review window: the PRs list, then "Review" on the PR. */
+/** Opens the sample PR's (#7) review window: the PRs list, then "Review" on that PR (the list has two). */
 function prReview() {
-  return [more, tap('1 PR'), tap('Review')];
+  return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
 }
 
 /** Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes', steps, wait }. */
@@ -169,7 +169,10 @@ export const SCREENS = [
   { name: 'review', page: 'project', steps: [branch('feature/farewell'), tap('Review')], wait: 2500 },
   { name: 'review-end', page: 'project', steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500 },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', steps: [more, tap('1 PR')] },
+  { name: 'github-prs', page: 'project', steps: [more, tap('2 PRs')] },
+  // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
+  { name: 'pr-line-picture', page: 'project', steps: [], wait: 1500 },
+  { name: 'pr-line-badge', page: 'project', steps: [branch('feature/farewell')], wait: 1500 },
   { name: 'pr-review', page: 'project', steps: prReview(), wait: 3000 },
   // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
   { name: 'pr-review-claude', page: 'project', steps: [...prReview(), tap("Claude's review")], wait: 3000 },
@@ -300,11 +303,11 @@ function writeStandIns(binDir) {
 d="$(dirname "$0")/gh-data"
 case "$1 $2" in
   "pr list") cat "$d/pr-list.json" ;;
-  "pr view") cat "$d/pr-view.json" ;;
+  "pr view") if [ -f "$d/pr-view-$3.json" ]; then cat "$d/pr-view-$3.json"; else cat "$d/pr-view.json"; fi ;;
   "issue list") echo '[]' ;;
   "api user") echo demo ;;
   "api repos/"*) echo '[]' ;;
-  *) echo "This is the phone tour's stand-in for gh; it only answers reads about the sample PR." >&2; exit 1 ;;
+  *) echo "This is the phone tour's stand-in for gh; it only answers reads about the sample PRs." >&2; exit 1 ;;
 esac
 `;
   fs.writeFileSync(path.join(binDir, 'gh'), gh, { mode: 0o755 });
@@ -312,6 +315,8 @@ esac
 
 /** The made-up GitHub PR's number, branch and the project's name on GitHub. */
 export const TOUR_PR = { number: 7, branch: 'ada/more-languages', owner: 'ada', github: 'demo/demo' };
+/** The second made-up PR: from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge. */
+export const TOUR_OWN_PR = { number: 6, branch: 'feature/farewell' };
 
 /**
  * Gives the demo a stand-in GitHub: a local folder holding the main line and PR #7's code (a change to README.md
@@ -349,8 +354,19 @@ function githubStandIn({ demoPath, root, binDir, env }) {
     comments: [{ author: { login: 'grace' }, body: 'Nice! Could the list live in a separate file so other languages are easy to add?', createdAt: when(20), url }],
     reviews: [{ author: { login: 'grace' }, state: 'CHANGES_REQUESTED', body: 'The README line clashes with a newer one on main; please bring main in.', submittedAt: when(6) }],
   };
-  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-list.json'), JSON.stringify([pr]));
+  // PR #8 comes from the demo's own branch (not someone else's copy), so it is drawn as a line from that branch.
+  const ownUrl = `https://github.com/${TOUR_PR.github}/pull/${TOUR_OWN_PR.number}`;
+  const own = {
+    number: TOUR_OWN_PR.number, title: 'Say goodbye as well as hello', url: ownUrl,
+    body: 'Adds `farewell()` next to `greet()`.',
+    author: { login: 'demo' }, state: 'OPEN', isDraft: false, isCrossRepository: false, headRepositoryOwner: { login: 'demo' },
+    headRefName: TOUR_OWN_PR.branch, baseRefName: 'main', headRefOid: git(demoPath, 'rev-parse', TOUR_OWN_PR.branch), reviewDecision: '', mergeable: 'MERGEABLE',
+    createdAt: when(3), updatedAt: when(1), additions: 3, deletions: 0, changedFiles: 1, labels: [],
+    statusCheckRollup: [{ conclusion: 'SUCCESS', status: 'COMPLETED' }], comments: [], reviews: [],
+  };
+  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-list.json'), JSON.stringify([pr, own]));
   fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-view.json'), JSON.stringify(pr));
+  fs.writeFileSync(path.join(binDir, 'gh-data', `pr-view-${TOUR_OWN_PR.number}.json`), JSON.stringify(own));
   return sha;
 }
 
