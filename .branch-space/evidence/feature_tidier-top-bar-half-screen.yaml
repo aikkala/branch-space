@@ -1,0 +1,58 @@
+done:
+  - Windows of any width wider than a phone (not just over 1000px) use one row whenever everything fits, decided by measuring
+  - Before giving up on a row the "Branch Space" wording next to the logo is hidden (logo kept); order is one row, one row with only the logo, two rows, stacked; "More" folding works as before
+  - In the two-row layout the second row (PRs & issues, chat, Console) sits at the left edge under the logo; the first row is unchanged; stacked is left-aligned too
+  - Tests cover the new order of layouts, and the comments and Code Space descriptions say how it works
+  - At about 1400, 1000, 960, 900, 800 and 700px, with a long project name, the usage meter and a button that can't fold, nothing overlaps or is cut off, and the bar falls back to two rows cleanly
+  - The phone layout is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The bar tries one row at any window width above phone size, then one row with only the logo, then two rows, then stacked (two rows and stacked also hide the wording, only when that is what lets them fit), folding buttons into "More" within each as before
+    done: [1, 2, 4]
+    files: [web/src/topbarFit.js, web/src/TopBarFit.jsx, server/topbarFit.test.js]
+    evidence:
+      - { kind: test, what: Layout order, half-screen cases, logo-only fallbacks, test: server/topbarFit.test.js, result: 12 of 12 pass }
+      - { kind: command, what: Top-bar tests, command: "node --test server/topbarFit.test.js", result: pass 12 fail 0 }
+      - { kind: picture, what: "Before - demo at 960px: two rows, the first half empty", file: before-plain-960.png, result: "layout two, rows 2" }
+      - { kind: picture, what: "After - demo at 960px: one row", file: after-plain-960.png, result: "layout wide, rows 1, no overlaps, nothing cut off" }
+      - { kind: picture, what: "After - demo at 800px: one row with only the logo", file: after-plain-800.png, result: "wide (logo only), rows 1" }
+      - { kind: picture, what: "After - long name at 960px: two rows with only the logo, instead of three rows before", file: after-busy-960.png, result: "two (logo only), rows 2; before (before-busy-960.png): stacked, 3 rows" }
+      - kind: text
+        what: Measured title width in both states agrees, so the bar can't flip between them
+        text: "Long-name project at 960px: title with only the logo 424.78px + hidden wording 113.31px = 538.09px, the width measured with the wording shown at 900px."
+  - claim: The second row of the two-row layout, and every row of the stacked layout, line up at the left edge under the logo, while Settings and "More" stay top-right in two rows
+    done: [3]
+    files: [web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: "Long name + usage meter at 1000px: chat and Console under the logo", file: after-busy-1000.png, result: "two (logo only), rows 2, usage in More" }
+      - { kind: picture, what: "Usage limit reached (can't fold) at 1400px: falls back to two rows, left-aligned", file: after-blocked-1400.png, result: "two, rows 2, nothing in More" }
+      - { kind: picture, what: "Stacked at 800px, all rows at the left", file: after-busy-800.png, result: "stacked, rows 3" }
+      - { kind: picture, what: "More menu open in two rows at 960px", file: after-busy-960-more-open.png, result: "opens under More at the right edge, inside the window" }
+  - claim: Checked at 1400, 1000, 960, 900, 800 and 700px for a plain project, a long project name with the usage meter and an unshared step ("Send main…", which never folds), and the same with the usage limit reached (the usage button then can't fold); none overlaps or is cut off
+    done: [5]
+    files: [.branch-space/evidence/feature_tidier-top-bar-half-screen.yaml]
+    evidence:
+      - kind: table
+        what: "Layout per width, from the note each screenshot draws (after-<case>-<width>.png; before-*.png for main)"
+        table: |
+          width | plain (before → after) | long name + usage (before → after) | usage limit reached (after)
+          1400  | wide → wide            | wide → wide, usage in More         | two (Send main + limit never fold)
+          1000  | two → wide             | stacked → two (logo only)          | stacked
+          960   | two → wide             | stacked → two (logo only)          | stacked
+          900   | two → wide             | stacked → stacked (3px short)      | stacked
+          800   | two → wide (logo only) | stacked → stacked                  | stacked
+          700   | two → wide (logo only) | stacked → stacked                  | stacked
+        result: "Every after screenshot reports overlaps: none and cut off: none"
+      - { kind: file, what: The script that starts the sealed-off test copies, file: start-test-servers.sh }
+      - { kind: file, what: The check drawn on each screenshot (layout, rows, overlaps, cut-off parts), file: topbar-check.js }
+  - claim: The phone layout is unchanged
+    done: [6]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Phone 390px before, file: before-busy-phone-390.png }
+      - { kind: picture, what: Phone 390px after, file: after-busy-phone-390.png, result: identical to before }
+  - claim: Code Space descriptions describe the new order of layouts
+    done: [4]
+    files: [.branch-space/code/web/src/topbarFit.js.yaml, .branch-space/code/web/src/TopBarFit.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: command, what: Map status lists none of the touched entries, command: "node bin/branch-space.js map status", result: "only web/src/ReportIssue.jsx#ReportIssueDialog, which this work did not touch" }

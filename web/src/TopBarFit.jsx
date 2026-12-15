@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { planTopBar, modesFor, MORE, FOLD_ORDER } from './topbarFit.js';
+import { planTopBar, modesFor, arrangement, logoOnly, MORE, FOLD_ORDER } from './topbarFit.js';
 import { phoneFolded } from './touch.js';
 
-// Keeps the branch picture's top bar on one line: every button that may fold is drawn in a `.tb-item` marked with
-// its key (`data-tb`), either in the bar or in the "More ▾" menu at its right end. After each render, and whenever
-// the bar or a button changes size, the buttons are measured where they are (the menu is laid out even while it is
-// closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, and whether the middle
-// pair has to give up its place in the middle (only when the buttons that never fold need the room).
+// Keeps the branch picture's top bar on one line whenever it fits: every button that may fold is drawn in a `.tb-item`
+// marked with its key (`data-tb`), either in the bar or in the "More ▾" menu at its right end. After each render, and
+// whenever the bar or a button changes size, the buttons are measured where they are (the menu is laid out even while
+// it is closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, whether the title
+// shows only the logo, and whether the middle pair has to give up its place in the middle (only when the buttons that
+// never fold need the room even then).
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
@@ -20,8 +21,8 @@ const SEPARATOR = 11;
 const px = (v) => parseFloat(v) || 0;
 
 /**
- * The bar's layout ('wide', 'two' or 'stacked', see topbarFit.js) and the keys folded into "More" right now, and
- * `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
+ * The bar's layout ('wide', 'two' or 'stacked', each maybe with '-logo', see topbarFit.js), the classes that draw it
+ * (`className`), the keys folded into "More" right now, and `barRef` for the bar. `foldable` is read after every render: an object saying, for each key, whether that button
  * may fold (buttons that need the person's attention may not). On a `phone` the layout is 'phone' (the project and
  * "More" on one line, the chat and the Console under it) and every button that may fold is in "More".
  */
@@ -46,6 +47,15 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
       const el = key === MORE ? bar.querySelector('.tb-more-button') : bar.querySelector(`[data-tb="${key}"]`);
       return el ? el.getBoundingClientRect().width : 0;
     };
+    // The title's "Branch Space" wording hides in the "-logo" layouts, where it is still laid out, unseen, so it can be
+    // measured (see .branch-topbar.logo-only in styles.css): the title is measured with and without it.
+    const name = bar.querySelector('.title-name');
+    const nameWidth = name ? name.getBoundingClientRect().width : 0;
+    const nameShown = !!name && getComputedStyle(name).position !== 'absolute';
+    const titleWidths = () => {
+      const shown = width('title');
+      return nameShown ? { width: shown, bare: Math.max(0, shown - nameWidth) } : { width: shown + nameWidth, bare: shown };
+    };
     const barStyle = getComputedStyle(bar);
     const sides = [];
     for (const side of LAYOUT) {
@@ -55,7 +65,9 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
       sides.push({
         itemGap: group ? px(getComputedStyle(group).columnGap) : 0,
         groupGap: px(getComputedStyle(cell).columnGap) + (side.separator ? SEPARATOR : 0),
-        groups: side.groups.map((keys) => keys.map((key) => ({ key, width: width(key), foldable: !!foldableRef.current?.[key] }))),
+        groups: side.groups.map((keys) => keys.map((key) => ({
+          key, foldable: !!foldableRef.current?.[key], ...(key === 'title' ? titleWidths() : { width: width(key) }),
+        }))),
       });
     }
     const outer = bar.getBoundingClientRect().width;
@@ -87,7 +99,9 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
     bar.querySelectorAll('[data-tb]').forEach((el) => ro.observe(el));
   });
 
-  return { mode: plan.mode, folded: plan.folded, barRef };
+  // The bar's classes: how its parts are arranged, and `logo-only` when the title's wording is hidden.
+  const className = `${arrangement(plan.mode)}${logoOnly(plan.mode) ? ' logo-only' : ''}`;
+  return { mode: plan.mode, className, folded: plan.folded, barRef };
 }
 
 /**
