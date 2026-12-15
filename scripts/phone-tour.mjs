@@ -319,7 +319,7 @@ export const SCREENS = [
   { name: 'app-log', page: 'project', steps: [...settings('App'), tap('Show the app log')], shows: ['What Branch Space itself did lately'] },
   { name: 'report-issue', page: 'project', steps: [...settings('App'), tap('Report an issue')], shows: ['Tell the people who make Branch Space'] },
   { name: 'report-issue-write', page: 'project', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like'],
-    typing: { input: 'css:.backdrop textarea' } },
+    typing: { input: 'css:.backdrop textarea', button: 'css:.backdrop .actions.keep-in-reach button' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
