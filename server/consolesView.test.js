@@ -179,7 +179,10 @@ test('"Re-run on…" offers the job\'s own branch first, then the main line, the
   assert.equal(rerunChoices('fix-parser', all, 'main')[0].label, 'fix-parser (its own)');
   assert.equal(rerunChoices('fix-parser', all, 'main')[1].label, 'main (main line)');
   // In the "New job" form the chat's branch comes first, said as such.
-  assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat\'s' })[0].label, 'main (main line) (this chat\'s)');
+  assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat\'s' })[0].label, 'main (this chat\'s)');
+  // The chat's picker: the chat's own branch reads "main (this chat)", shorter on a phone.
+  assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat' })[0].label, 'main (this chat)');
+  assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat' })[1].label, 'alpha');
   assert.deepEqual(rerunChoices('gone', all, 'main').map((c) => c.name), ['main', 'alpha', 'fix-parser', 'zeta'], 'a branch no longer there isn\'t offered');
 });
 
