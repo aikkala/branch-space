@@ -19,8 +19,8 @@ symbols:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueNote:
-    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off or move it to another slot by its slot and place (\"slot 2, 1st waiting\") when the person asks."
-    fingerprint: acf8024b
+    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks."
+    fingerprint: df162b4b
   queueMove:
     description: "Works out the new order when a waiting job is moved up, down or first within its slot; the other slots are left alone."
     fingerprint: 8adbffc3

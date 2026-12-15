@@ -1,5 +1,5 @@
 // Claude in the chat can ask to stop a command or job, close or remove a finished job in the Console, take a job off the
-// project's queue or move a waiting one to another slot, but never does any of it itself: it writes a ```job block in its reply (one per block), the app finds the
+// project's queue, move a waiting one to another slot or up, down or to the front of its own slot's line, but never does any of it itself: it writes a ```job block in its reply (one per block), the app finds the
 // job it names, shows the person a card saying exactly which job that is (its name, command, branch, where it belongs
 // and whether it runs), and acts only once the person approves it (see Chats.approveJobAction in chat.js). Claude hears
 // how it went with the person's next message.
@@ -10,6 +10,10 @@
 //
 //   ```job move to slot 2  (as "Move to another slot": to the end of slot 2's line)
 //   slot 1, 2nd waiting
+//   ```
+//
+//   ```job move up         (as the Console's buttons: one place up in its own slot's line; also `move down` and
+//   slot 1, 3rd waiting     `move to front`, which puts it first in line there)
 //   ```
 //
 // (A ```job block without one of these words on its first line is a command to run as a job instead, see anyJobBlock in
@@ -24,10 +28,17 @@
 import { slotOf, spotWords } from './runQueue.js';
 
 /** What a ```job block can ask for. */
-export const ACTIONS = ['stop', 'close', 'remove', 'unqueue', 'move'];
+export const ACTIONS = ['stop', 'close', 'remove', 'unqueue', 'move', 'reorder'];
+
+/** The ways a waiting job can move within its slot's line, as the Console's buttons do. */
+export const DIRECTIONS = ['up', 'down', 'first'];
 
 // Other words Claude may use for them.
-const ALIASES = { stop: 'stop', interrupt: 'stop', close: 'close', remove: 'remove', delete: 'remove', unqueue: 'unqueue', dequeue: 'unqueue', move: 'move' };
+const ALIASES = { stop: 'stop', interrupt: 'stop', close: 'close', remove: 'remove', delete: 'remove', unqueue: 'unqueue', dequeue: 'unqueue', move: 'move', reorder: 'reorder' };
+
+// The words Claude may use for where in its slot's line a job goes.
+const DIRECTION_WORDS = { up: 'up', earlier: 'up', down: 'down', later: 'down', first: 'first', front: 'first', top: 'first' };
+const DIRECTION_ALT = 'up|down|earlier|later|first|front|top';
 
 // A slot number as Claude writes it: "2", "#2", "slot 2", "\"2\"".
 const SLOT_N = String.raw`["']?\s*(?:slot\s*)?#?\s*(\d{1,3})\b`;
@@ -48,6 +59,23 @@ function moveTo(info, lines) {
   return { to: Number.isInteger(n) && n >= 1 ? n : null, want: tail ? tail[1] : first };
 }
 
+/**
+ * Where in its own slot's line a reorder block moves the job (see DIRECTIONS), as { dir, want }: from "up", "down", "to
+ * front" and so on on the first line ("move up", "move-to-front"), a later line saying only that ("up", "to the front"),
+ * or the end of the line naming the job ("slot 1, 3rd waiting to the front", "… -> up"), which `want` is then without.
+ * `dir` is null when it says none.
+ */
+function reorderTo(info, lines) {
+  const plain = String(info ?? '').replace(/\b(?:name|target|job|tab)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/gi, ' ').toLowerCase();
+  const head = plain.split(/[\s,_-]+/).map((w) => DIRECTION_WORDS[w]).find(Boolean);
+  const first = lines[0] ?? '';
+  const phrase = String.raw`(?:(?:to|go|move)\s+)?(?:the\s+)?(${DIRECTION_ALT})(?:\s+(?:of|in)\s+(?:its|the)\s+(?:slot|line)(?:'s\s+line)?)?`;
+  const tail = new RegExp(String.raw`^(.*?\S)\s*(?:->|→|=>|,|\bto\b)\s*(?:the\s+)?(${DIRECTION_ALT})(?:\s+(?:of|in)\s+(?:its|the)\s+(?:slot|line)(?:'s\s+line)?)?\s*\.?\s*$`, 'i').exec(first);
+  const later = lines.slice(1).map((l) => new RegExp(String.raw`^${phrase}\s*\.?\s*$`, 'i').exec(l)).find(Boolean);
+  const word = (tail?.[2] ?? later?.[1] ?? '').toLowerCase();
+  return { dir: DIRECTION_WORDS[word] ?? head ?? null, want: tail ? tail[1] : first };
+}
+
 /** The longest target a block may name. */
 const MAX_TARGET = 200;
 
@@ -55,7 +83,8 @@ const MAX_TARGET = 200;
  * A ```job block Claude wrote, read into { action, force, want }: what to do (see ACTIONS, from the block's first
  * line), whether a stop is a force stop (```job stop force```; only for stop), and the job it names (`want`, its body's
  * first line, or name="…" on the first line). A move also has `to`: the slot to move it to (see moveTo; null when the
- * block says none, so the card can say so). Null when it says no action or names nothing (it then stays in the reply).
+ * block says none, so the card can say so); a reorder has `dir` instead: up, down or first in its own slot's line (see
+ * reorderTo; null when the block says none). Null when it says no action or names nothing (it then stays in the reply).
  */
 export function jobActionBlock({ info, body }) {
   const words = String(info ?? '').replace(/"[^"]*"|'[^']*'/g, ' ').toLowerCase().split(/[\s,]+/).filter(Boolean);
@@ -66,14 +95,26 @@ export function jobActionBlock({ info, body }) {
     else if (/^(move-to-slot|move_to_slot|move-slot|move_slot|move-to)$/.test(w)) action ??= 'move';
     else if (Object.hasOwn(ALIASES, w)) action ??= ALIASES[w];
   }
+  // "move-up", "move-to-front": one word with the direction in it.
+  if (!action) {
+    const parts = words.flatMap((w) => w.split(/[-_]+/));
+    if (parts.some((w) => w === 'move' || w === 'reorder') && parts.some((w) => Object.hasOwn(DIRECTION_WORDS, w))) action = 'reorder';
+  }
   if (!action) return null;
   const force = action === 'stop' && words.some((w) => w === 'force' || w === 'force-stop' || w === 'force_stop' || w === '--force');
   const named = /\b(?:name|target|job|tab)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i.exec(String(info ?? ''));
   const lines = String(body ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const move = action === 'move' ? moveTo(info, lines) : null;
-  const line = move ? move.want : lines[0] ?? '';
+  let move = action === 'move' ? moveTo(info, lines) : null;
+  // A move that names no slot but says up, down or to the front is a move within its own slot's line.
+  let order = action === 'reorder' || (move && !move.to) ? reorderTo(info, lines) : null;
+  if (move && !move.to && order?.dir) {
+    action = 'reorder';
+    move = null;
+  } else order = action === 'reorder' ? order : null;
+  const line = move ? move.want : order ? order.want : lines[0] ?? '';
   const want = (line || (named?.[1] ?? named?.[2] ?? named?.[3] ?? '')).replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
   if (!want || want.length > MAX_TARGET) return null;
+  if (order) return { action, force, want, dir: order.dir };
   return move ? { action, force, want, to: move.to } : { action, force, want };
 }
 
@@ -120,9 +161,10 @@ export function targetWords(want) {
  * command, branch (the branch it runs on), chatBranch (the chat it came from, if any), status (of the job, or of the
  * tab's newest run), stopping, closed (a closed tab), kept (a Console tab the person chose to keep: not one Claude
  * started there), made (a tab of files Claude made, not a command), busy (a tab with a run going or waiting), place
- * and slot (where it waits in the queue: its place in that slot's line), slots (how many the project has) }.
+ * and slot (where it waits in the queue: its place in that slot's line), line (how many wait in that slot's line), slots
+ * (how many slots the project has) }.
  */
-export function describeTarget({ kind, n, job = null, tab = null, place = null, slot = null, slots = 1 }) {
+export function describeTarget({ kind, n, job = null, tab = null, place = null, slot = null, line = null, slots = 1 }) {
   const j = job ?? null;
   const status = j?.status ?? (tab?.made ? (tab.busy ? 'running' : 'done') : null);
   return {
@@ -143,6 +185,7 @@ export function describeTarget({ kind, n, job = null, tab = null, place = null, 
     busy: tab ? !!tab.busy || ['running', 'queued'].includes(status) : ['running', 'queued'].includes(status),
     place: place ?? null,
     slot: place ? slot ?? j?.slot ?? 1 : null,
+    line: place ? line ?? null : null,
     slots,
   };
 }
@@ -174,7 +217,10 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
     if (!q) return null;
     return inSlot(slotOf(q)).indexOf(q) + 1;
   };
-  const describe = (o) => describeTarget({ ...o, slots, slot: o.place ? slotOf(queue.find((q) => q.id === o.job?.id) ?? o.job) : null });
+  const describe = (o) => {
+    const slot = o.place ? slotOf(queue.find((q) => q.id === o.job?.id) ?? o.job) : null;
+    return describeTarget({ ...o, slots, slot, line: slot ? inSlot(slot).length : null });
+  };
   const numberOf = (j, i) => j.n ?? i + 1;
   if (asked.kind === 'command') {
     const j = jobs.find((x, i) => numberOf(x, i) === asked.n);
@@ -217,10 +263,10 @@ export function findTarget(want, { action = 'stop', jobs = [], tabs = [], queue 
 
 /**
  * What stands in the way of doing `action` (with `force`; for a move, `to`: the slot to move it to, and `slots`: how
- * many the project has now, else as the target was told) to target `t` right now, in plain words for the person (and
+ * many the project has now, else as the target was told; for a reorder, `dir`: up, down or first) to target `t` right now, in plain words for the person (and
  * Claude), or null when nothing does. Checked when the card is shown and again when the person approves it.
  */
-export function actionProblem(action, t, { force = false, to = null, slots = null } = {}) {
+export function actionProblem(action, t, { force = false, to = null, dir = null, slots = null } = {}) {
   if (!t) return 'That job isn\'t there any more.';
   const queuedNow = t.status === 'queued';
   if (action === 'stop') {
@@ -251,6 +297,13 @@ export function actionProblem(action, t, { force = false, to = null, slots = nul
     if (to === (t.slot ?? 1)) return `It is in slot ${to} already.`;
     return null;
   }
+  if (action === 'reorder') {
+    if (!queuedNow) return t.status === 'running' ? 'It has already started, so it can\'t be moved in the line any more.' : 'It isn\'t waiting in the queue, so there is nothing to move.';
+    if (!DIRECTIONS.includes(dir)) return 'It doesn\'t say where to move it: up, down or to the front of its line.';
+    if (dir !== 'down' && t.place === 1) return 'It is first in line already.';
+    if (dir === 'down' && t.line && t.place >= t.line) return 'It is last in line already.';
+    return null;
+  }
   return 'Branch Space doesn\'t know how to do that.';
 }
 
@@ -258,12 +311,16 @@ export function actionProblem(action, t, { force = false, to = null, slots = nul
  * Request `m` ({ action, force, to }) done to `what`, in words for Claude: "stop Job 3", "force stop Job 3", "take queue 1
  * off the queue", "move slot 1, 2nd waiting to slot 2", …
  */
-const asked = ({ action, force = false, to = null }, what) => {
+const asked = ({ action, force = false, to = null, dir = null }, what) => {
   if (action === 'stop') return `${force ? 'force stop' : 'stop'} ${what}`;
   if (action === 'unqueue') return `take ${what} off the queue`;
   if (action === 'move') return `move ${what} to ${to ? `slot ${to}` : 'another slot'}`;
+  if (action === 'reorder') return `move ${what} ${dirWords(dir)}`;
   return `${action} ${what}`;
 };
+
+/** Where in its line a reorder puts a job, in words: "up one place", "down one place", "to the front of its line". */
+const dirWords = (dir) => ({ up: 'up one place', down: 'down one place', first: 'to the front of its line' }[dir] ?? 'in its line');
 
 /**
  * What Claude is told, with the person's next message, about the ```job blocks it wrote that it hasn't heard about
@@ -287,8 +344,13 @@ export function jobActionReport(messages = []) {
 }
 
 /** What was done, in words for Claude, once the person approved `action` on target `t` (a move: to slot `to`). */
-export function doneWords(action, t, { force = false, to = null } = {}) {
+export function doneWords(action, t, { force = false, to = null, dir = null } = {}) {
   const what = targetLabel(t);
+  if (action === 'reorder') {
+    const line = (t.slots ?? 1) > 1 || (t.slot ?? 1) > 1 ? `slot ${t.slot ?? 1}'s line` : 'the line';
+    if (dir === 'first') return `${what} was moved to the front of ${line} (it starts next there, once what runs there ends)`;
+    return `${what} was moved ${dir === 'down' ? 'down' : 'up'} one place in ${line} (${dir === 'down' ? 'the job it passed now starts before it' : 'it now waits for one job less there'})`;
+  }
   if (action === 'move') return `${what} was moved from slot ${t.slot ?? 1} to slot ${to}, at the end of that slot's line (it no longer waits for what runs in slot ${t.slot ?? 1})`;
   if (action === 'stop') return force ? `${what} was ended at once (force stop)` : `${what} was asked to stop, as Ctrl+C would (it may take a moment to finish up; how it ended shows with the jobs)`;
   if (action === 'close') return `${what} was closed (the person can open it again from the Console's closed jobs)`;
@@ -308,12 +370,13 @@ export function jobActionSaid(m) {
 
 /**
  * How Claude asks to stop a command or job, close or remove a finished job in the Console, take one off the queue, or
- * move a waiting one to another slot.
+ * move a waiting one to another slot or up, down or to the front of its own slot's line.
  */
 export function jobActionHowTo() {
   return [
     'You can also ask to stop a command or job, to close or remove a finished job in the Console, to take a job that',
-    'hasn\'t started yet off the project\'s queue, or to move such a waiting job to another slot, but only when the person',
+    'hasn\'t started yet off the project\'s queue, or to move such a waiting job to another slot or up, down or to the front',
+    'of its own slot\'s line, but only when the person',
     'asks for that; you cannot do any of it yourself.',
     'Use a job block whose first line says what to do, one per block, naming it exactly as you are told about it:',
     'Command 2 (a command on its card in this chat), Job 3 (a job in the Console), a place in the queue as you are told it',
@@ -327,6 +390,10 @@ export function jobActionHowTo() {
     'slot\'s line (only to a slot the project has; it then no longer waits for what runs in its old slot, so do not move',
     'one that needs the results of a job before it there):',
     '\n```job move to slot 2\nslot 1, 2nd waiting\n```\n',
+    'To change the order within a slot\'s line instead, `move up` or `move down` moves a waiting job one place, and `move to',
+    'front` puts it first in line there (as the Console\'s buttons do); it then waits for fewer jobs, or, moved down, for one',
+    'more, in the same slot:',
+    '\n```job move up\nslot 1, 3rd waiting\n```\n',
     '(A job block without one of these words is a new job to run, as above.)',
     'The app shows the person exactly which one you mean (its name, command, branch and whether it runs) and does it only',
     'if they approve; you hear how it went with their next message, so do not say it is done before then. Only jobs in',

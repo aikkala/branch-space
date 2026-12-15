@@ -1,5 +1,6 @@
 // What a card looks like when Claude asks (in a ```job block, see server/chatJobActions.js) to stop a command or job,
-// close or remove a job in the Console, take one off the queue, or move a waiting one to another slot: plain words naming exactly which it means (its name,
+// close or remove a job in the Console, take one off the queue, move a waiting one to another slot or up, down or to the front
+// of its own slot's line: plain words naming exactly which it means (its name,
 // command, branch and where it belongs, and whether it runs), what would happen, and anything in the way. A chat's
 // commands go by "Command 2", the Console's jobs by "Job 3".
 
@@ -11,7 +12,11 @@ const WHAT = {
   remove: { label: (x) => `Claude asks to remove ${x} from the Console for good:`, yes: 'Remove it', doing: 'Removing…' },
   unqueue: { label: (x) => `Claude asks to take ${x} off the queue:`, yes: 'Take it off', doing: 'Taking it off…' },
   move: { label: (x, m) => `Claude asks to move ${x} to ${m?.to ? `slot ${m.to}` : 'another slot'}:`, yes: 'Move it', doing: 'Moving…' },
+  reorder: { label: (x, m) => `Claude asks to move ${x} ${dirWords(m?.dir)}:`, yes: 'Move it', doing: 'Moving…' },
 };
+
+/** Where in its line a reorder puts a job, in words: "up one place", "down one place", "to the front of its line". */
+const dirWords = (dir) => ({ up: 'up one place', down: 'down one place', first: 'to the front of its line' }[dir] ?? 'in its line');
 
 /**
  * The target `t` by the name the person sees: "Job 3" (in the Console), "Command 2" (in this chat), one waiting in the
@@ -30,6 +35,7 @@ const kindOf = (m) => (m?.action === 'stop' && m.force ? 'force' : WHAT[m?.actio
 /** What the request asks for, in a few words ("stop", "force stop", …), for sentences. */
 export function actionVerb(m) {
   if (kindOf(m) === 'move') return m?.to ? `move to slot ${m.to}` : 'move to another slot';
+  if (kindOf(m) === 'reorder') return `move ${dirWords(m?.dir)}`;
   return { stop: 'stop', force: 'force stop', close: 'close', remove: 'remove', unqueue: 'take off the queue' }[kindOf(m)];
 }
 
@@ -37,6 +43,7 @@ export function actionVerb(m) {
 const askedFor = (m, what) => {
   if (kindOf(m) === 'move') return `move ${what} to ${m?.to ? `slot ${m.to}` : 'another slot'}`;
   if (kindOf(m) === 'unqueue') return `take ${what} off the queue`;
+  if (kindOf(m) === 'reorder') return `move ${what} ${dirWords(m?.dir)}`;
   return `${actionVerb(m)} ${what}`;
 };
 
@@ -88,6 +95,12 @@ export function jobActionCard(m, chatBranch = null) {
   if ((m?.action === 'close' || m?.action === 'remove') && t?.kept) notes.push('You chose to keep this job in the Console. Say yes only if you meant this one.');
   if (m?.action === 'remove' && t) notes.push('Its saved output goes with it; the files it made stay.');
   if (m?.action === 'move' && t && m.to) notes.push(`It goes to the end of slot ${m.to}'s line, and no longer waits for what runs in slot ${t.slot ?? 1} now. Say yes only if it doesn't need the results of a job before it there.`);
+  if (m?.action === 'reorder' && t && ['up', 'down', 'first'].includes(m.dir)) {
+    const line = multiSlot(t) ? `slot ${t.slot ?? 1}'s line` : 'the line';
+    notes.push(m.dir === 'first'
+      ? `It goes to the front of ${line}, so it starts before the others waiting there. Say yes only if it doesn't have to wait for them.`
+      : `It goes ${m.dir === 'down' ? 'down' : 'up'} one place in ${line}, so it starts ${m.dir === 'down' ? 'after' : 'before'} the job it passes there. Say yes only if that order is fine.`);
+  }
   const base = { label: what.label(targetName(t), m), name: t?.name ?? null, command: t?.command ?? null, where: targetWhere(t, chatBranch), branch, other, state: m?.status === 'asking' ? targetState(t) : '', notes, problem: null, result: '', yes: what.yes, doing: what.doing, tone: 'asking' };
   switch (m?.status) {
     case 'asking':
@@ -119,6 +132,7 @@ function doneText(m) {
     case 'close': return 'Closed the job. You can open it again from the Console\'s closed jobs.';
     case 'remove': return 'Removed the job from the Console for good. The files it made are still there.';
     case 'move': return `Moved it to the end of slot ${m.to}'s line.`;
+    case 'reorder': return m.dir === 'first' ? 'Moved it to the front of its line.' : `Moved it ${m.dir === 'down' ? 'down' : 'up'} one place in its line.`;
     default: return 'Taken off the queue. It won\'t run.';
   }
 }

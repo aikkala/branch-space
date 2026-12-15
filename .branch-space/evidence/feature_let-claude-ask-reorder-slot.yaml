@@ -1,0 +1,47 @@
+done:
+  - Claude in the chat can write a request to move a waiting job up one place, down one place or to the front of its own slot's line, naming the job as it is told about it
+  - Nothing moves until the person approves a card that says which job, where it waits now, and where it would go
+  - A request that can't be done (the job has started, it is first or last in line already, no direction was said) is shown on the card and can't be approved; a job that can't be found is never guessed
+  - Once approved, the job moves exactly as the Console's up, down and "first" buttons would move it, and Claude hears how it went with the next message
+  - Claude's instructions and the queue note explain the request
+  - Tests cover it, the full checks pass, and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job block like "move up", "move down" or "move to front" is read with the waiting job it names (also with the direction at the end of the job's line), and what stands in the way is worked out in plain words
+    done: [1, 3]
+    files: [server/chatJobActions.js, server/chatJobActions.test.js]
+    evidence:
+      - { kind: test, what: "Reading reorder blocks, and refusing a started job, one already first or last, or no direction", test: server/chatJobActions.test.js }
+      - kind: command
+        what: The job-request tests pass
+        command: node --test server/chatJobActions.test.js
+        expect: "fail 0"
+        result: 23 tests pass (4 of them new)
+  - claim: In a real chat a reorder waits for the person's approval, then moves the job in its own slot's line as the Console's buttons do, and Claude is told the result
+    done: [2, 3, 4]
+    files: [server/chat.js, server/chatJobActions.test.js]
+    evidence:
+      - { kind: test, what: "Real chat with real jobs: the request waits, 'first in line already' can't be approved, an unknown place is unclear, the approved move puts the job first and it starts next, Claude hears it", test: server/chatJobActions.test.js }
+  - claim: The card shows a reorder in plain words (which job, up, down or to the front of its line, and what that means for when it starts)
+    done: [2]
+    files: [web/src/jobAction.js, web/src/JobAction.jsx]
+    evidence:
+      - { kind: test, what: "Card words for a reorder: label, note, done and unclear", test: server/chatJobActions.test.js }
+      - { kind: command, what: Lint (rules of hooks) passes, command: npm run lint }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in }
+  - claim: Claude's instructions and the queue note explain the request, and the whole test suite still passes
+    done: [5, 6]
+    files: [server/chatJobActions.js, server/runQueue.js]
+    evidence:
+      - { kind: test, what: "Instructions include the reorder block; the queue note mentions it", test: server/chatJobActions.test.js }
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: "fail 0"
+        result: 1736 tests pass
+  - claim: Code Space descriptions cover the new and changed code
+    done: [6]
+    files: [.branch-space/]
+    workflow: describe-as-you-go
+    evidence:
+      - { kind: command, what: None of the descriptions of the changed code is listed as out of date, command: node bin/branch-space.js map status }

@@ -1,23 +1,23 @@
-description: "Lets Claude in the chat ask to stop a command or job, close or remove a finished job in the Console, take a job off the project's queue or move a waiting one to another slot, never doing any of it itself: it writes a job block whose first line says what to do, naming one the way it is told about it (Command 2 in the chat, Job 3 in the Console, queue 1), and the person approves the card first (see Chats.approveJobAction in chat.js). These are the pure parts: reading the block, finding what it names without guessing, what stands in the way, and what Claude is told."
+description: "Lets Claude in the chat ask to stop a command or job, close or remove a finished job in the Console, take a job off the project's queue, move a waiting one to another slot or move it up, down or to the front of its own slot's line, never doing any of it itself: it writes a job block whose first line says what to do, naming one the way it is told about it (Command 2 in the chat, Job 3 in the Console, queue 1), and the person approves the card first (see Chats.approveJobAction in chat.js). These are the pure parts: reading the block, finding what it names without guessing, what stands in the way, and what Claude is told."
 symbols:
   jobActionBlock:
-    description: "Reads one ```job block into what to do (from its first line: stop, stop force, close, remove, unqueue or move) and the one job it names; a move also says the slot it goes to. A force stop is only ever read from an explicit word on that line; a block with no action or no job named stays in the reply."
-    fingerprint: 9d5db101
+    description: "Reads one ```job block into what to do (from its first line: stop, stop force, close, remove, unqueue, move or reorder) and the one job it names; a move also says the slot it goes to, and a reorder (move up, move down, move to front) says where in its own slot's line. A force stop is only ever read from an explicit word on that line; a block with no action or no job named stays in the reply."
+    fingerprint: eb3f3c11
   targetWords:
     description: "Reads what a block names: a number Claude was told (\"Command 2\" in this chat, \"Job 3\" in the Console, which older blocks called \"Tab 3\"), a place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1 as before there were slots) or else a name, which may also be a command."
     fingerprint: "3b47c37f"
   describeTarget:
-    description: "What a request means, as its card and Claude are told it: its name, command, branch, the chat or Console job it belongs to, whether it runs, waits in the queue (in which slot, at which place) or has ended, and whether it is a job the person chose to keep."
-    fingerprint: 2319ed16
+    description: "What a request means, as its card and Claude are told it: its name, command, branch, the chat or Console job it belongs to, whether it runs, waits in the queue (in which slot, at which place, in a line of how many) or has ended, and whether it is a job the person chose to keep."
+    fingerprint: ed6c709e
   targetLabel:
     description: "How Claude is told what a request means, with the name it knows it by (Command 2, Job 3, queue 1 or \"slot 2, 1st waiting\"), its name and its command."
     fingerprint: 0301ba71
   findTarget:
     description: "Finds the one command or job a block names among the chat's commands (by the number the chat gave each), the Console's jobs and the queue's slots. It never guesses: a number or place that names nothing, or a name that matches nothing or several, is refused in plain words, with the candidates when there were several."
-    fingerprint: 540ae06c
+    fingerprint: f2836b68
   actionProblem:
-    description: "What stands in the way of a request right now, in plain words: only a running one can be stopped, only a waiting one taken off the queue or moved (and only to another slot the project has), and only jobs in the Console that have ended can be closed or removed (a command's card stays in the chat; a running job must be stopped first; files Claude made are removed by the person). Checked on the card and again when the person approves."
-    fingerprint: 72a21428
+    description: "What stands in the way of a request right now, in plain words: only a running one can be stopped, only a waiting one taken off the queue or moved (to another slot the project has, or up, down or to the front of its own line, but not past the front or the back), and only jobs in the Console that have ended can be closed or removed (a command's card stays in the chat; a running job must be stopped first; files Claude made are removed by the person). Checked on the card and again when the person approves."
+    fingerprint: a8d0efea
   jobActionReport:
     description: "What Claude is told with the person's next message about its requests: done, declined, not possible, or never shown because the name matched nothing or several, so it should ask the person which one and name it by its number."
     fingerprint: bb3d76cf
@@ -25,14 +25,17 @@ symbols:
     description: "Reads the slot a move block asks for: from \"to slot 2\" on its first line, a later line, or the end of the line naming the job (\"slot 1, 2nd waiting to slot 2\"), which then names the job without it."
     fingerprint: e0cbaba9
   asked:
-    description: "A request done to a job, in words for Claude (\"take queue 1 off the queue\", \"move slot 1, 2nd waiting to slot 2\")."
-    fingerprint: b8261912
+    description: "A request done to a job, in words for Claude (\"take queue 1 off the queue\", \"move slot 1, 2nd waiting to slot 2\", \"move queue 2 up one place\")."
+    fingerprint: bafc4664
   doneWords:
-    description: What was done once the person approved a request, in words for Claude (for a move, from which slot to which).
-    fingerprint: 99fc07e5
+    description: What was done once the person approved a request, in words for Claude (for a move, from which slot to which; for a reorder, where in its line).
+    fingerprint: ff3931c3
   jobActionSaid:
     description: A request as it appears in the conversation when it is told to Claude afresh.
     fingerprint: 7c396eb8
   jobActionHowTo:
-    description: "Tells Claude how to write a job block that stops, closes, removes, unqueues or moves one to another slot, and its rules: only when the person asks; one per block, named as it is told about it (Command 2, Job 3, a waiting one by its slot and place such as \"slot 2, 1st waiting\", or queue 1 with one slot); stop is the gentle Ctrl+C and a force stop only when the person explicitly asks for one; a move goes to the end of the other slot's line and no longer waits for its old slot; close and remove only for jobs in the Console that have ended (stop first, then close); jobs the person chose to keep only when they named them, never in a general clean-up; and to ask instead of guessing. A job block without one of those words is a new job to run."
-    fingerprint: 0bd3b864
+    description: "Tells Claude how to write a job block that stops, closes, removes, unqueues or moves one to another slot, or up, down or to the front of its own slot's line, and its rules: only when the person asks; one per block, named as it is told about it (Command 2, Job 3, a waiting one by its slot and place such as \"slot 2, 1st waiting\", or queue 1 with one slot); stop is the gentle Ctrl+C and a force stop only when the person explicitly asks for one; a move goes to the end of the other slot's line and no longer waits for its old slot; moving up, down or to the front changes the order within the same slot; close and remove only for jobs in the Console that have ended (stop first, then close); jobs the person chose to keep only when they named them, never in a general clean-up; and to ask instead of guessing. A job block without one of those words is a new job to run."
+    fingerprint: f46827d7
+  reorderTo:
+    description: "Reads where in its own slot's line a reorder block puts the job: up, down or to the front, from the block's first line (\"move up\", \"move to front\"), a later line, or the end of the line naming the job (\"slot 1, 3rd waiting to the front\"), which then names the job without it."
+    fingerprint: 4285ec64

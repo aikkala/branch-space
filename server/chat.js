@@ -3294,11 +3294,11 @@ export class Chats extends EventEmitter {
    * or by name. It waits for the person's approval; a name that matches nothing or several jobs is never guessed: the
    * card says so ('unclear') and Claude hears it with the next message, so it can ask.
    */
-  jobActionMessage(branch, { action, force = false, want, to = null }) {
+  jobActionMessage(branch, { action, force = false, want, to = null, dir = null }) {
     const told = this.toldJobs.get(branch);
     const jobs = told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id);
     const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()), slots: this.slotCount });
-    const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), ...(action === 'move' ? { to } : {}), want, branch, at: Date.now() };
+    const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), ...(action === 'move' ? { to } : {}), ...(action === 'reorder' ? { dir } : {}), want, branch, at: Date.now() };
     if (!found.target) return { ...base, status: 'unclear', why: found.why, ...(found.matches ? { matches: found.matches } : {}), reported: false };
     return { ...base, status: 'asking', target: found.target };
   }
@@ -3310,14 +3310,16 @@ export class Chats extends EventEmitter {
     const tabs = this.actionTabs();
     const all = this.jobs.list();
     const place = (j) => (j ? queuePlace(all, j.id) ?? null : null);
+    // (How many wait in the job's slot's line, for a request to move it down.)
+    const line = (j) => (j && place(j) ? queueOrder(all, slotOf(j)).length : null);
     const slots = this.slotCount;
     if (t.kind === 'tab') {
       const tab = tabs.find((x) => x.id === t.tabId);
-      return tab ? describeTarget({ kind: 'tab', n: tab.n, job: tab.latest, tab, place: place(tab.latest), slots }) : null;
+      return tab ? describeTarget({ kind: 'tab', n: tab.n, job: tab.latest, tab, place: place(tab.latest), line: line(tab.latest), slots }) : null;
     }
     const job = t.jobId ? this.jobs.get(t.jobId) : null;
     if (!job) return null;
-    return describeTarget({ kind: t.kind, n: t.n, job, tab: job.tab ? tabs.find((x) => x.id === job.tab) ?? null : null, place: place(job), slots });
+    return describeTarget({ kind: t.kind, n: t.n, job, tab: job.tab ? tabs.find((x) => x.id === job.tab) ?? null : null, place: place(job), line: line(job), slots });
   }
 
   /** Request `m`, still waiting for the person, with its job as it stands now and what stands in the way, if anything. */
@@ -3326,9 +3328,9 @@ export class Chats extends EventEmitter {
     return { ...m, target: now ?? m.target, gone: !now, problem: actionProblem(m.action, now, this.actionOptions(m)) };
   }
 
-  /** What request `m` asks for besides its action and target (see actionProblem): a force stop, the slot to move to. */
+  /** What request `m` asks for besides its action and target (see actionProblem): a force stop, the slot to move to, where in its line. */
   actionOptions(m) {
-    return { force: !!m.force, to: m.to ?? null, slots: this.slotCount };
+    return { force: !!m.force, to: m.to ?? null, dir: m.dir ?? null, slots: this.slotCount };
   }
 
   /** A job or Console tab changed: the cards asking to stop, close or take one off the queue show it. */
@@ -3364,6 +3366,9 @@ export class Chats extends EventEmitter {
       this.unqueue(t.jobId);
     } else if (m.action === 'move') {
       this.moveToSlot(t.jobId, m.to);
+    } else if (m.action === 'reorder') {
+      if (this.queueStarting.has(t.jobId)) throw new Error('It is starting already');
+      this.moveInQueue(t.jobId, m.dir);
     }
     this.patchAction(branch, id, { status: 'done', target: t, result: doneWords(m.action, t, this.actionOptions(m)), doneAt: Date.now(), reported: false });
     this.save();
