@@ -1,0 +1,17 @@
+done:
+  - The description file for server/projects.js can be read and its entries match the code
+  - The descriptions of ChatPanel, TaskDialog, Launcher, MarkReleaseDialog and chatHistory were checked against their code, rewritten where outdated, and confirmed
+  - "`branch-space map status` lists nothing out of date or broken"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The projects list description was already fixed on this branch, and every entry in it names a function that still exists in server/projects.js, so nothing needed changing there
+    done: [1]
+    files: []
+    evidence:
+      - { kind: command, what: The file parses and its entries exist in the code, command: "node -e \"const y=require('yaml'),fs=require('fs');const d=y.parse(fs.readFileSync('.branch-space/code/server/projects.js.yaml','utf8'));const src=fs.readFileSync('server/projects.js','utf8');for(const k of Object.keys(d.symbols)){if(!src.includes('function '+k+'('))throw new Error(k)}console.log('all entries found')\"", expect: all entries found, result: all six entries found }
+  - claim: Outdated wording was rewritten for ChatPanel (finished commands are now kept as a job in the Console, heavy jobs go to its queue), TaskDialog and MarkReleaseDialog (formatted text and the preview switch); Launcher and chatHistory were still right and only confirmed
+    done: [2, 3]
+    files: [.branch-space/code/web/src/]
+    evidence:
+      - { kind: command, what: Code Space reports every description matches the code, command: "node bin/branch-space.js map status", expect: All descriptions match the code., result: "All descriptions match the code." }
+      - { kind: text, what: Checks run, text: "npm test (1766 passed, 0 failed), npm run lint, npx vite build and node --check all passed" }
