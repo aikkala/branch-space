@@ -290,12 +290,13 @@ export const SCREENS = [
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
   { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job'] },
-  // A job's card in a project with several slots, some busy, one free: a row per slot, clicked to add it there.
-  { name: 'chat-job-card-slots', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here'] },
+  // A job's card in a project with several slots, some busy, one free, and a temporary one: a row per slot, clicked to
+  // add it there, then "+ New slot" for another temporary one (slot 5), with the computer's free memory under it.
+  { name: 'chat-job-card-slots', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here', 'temporary', '+ New slot', 'slot 5, just for now'] },
   // …in a project whose queue is paused (on "notes"), where Claude suggested a slot that isn't there.
   { name: 'chat-job-card-paused', page: 'notes', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-notes-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Queue paused', 'but the project has only 2'] },
-  // …and with a single slot (on "solo"): a plain "Add to queue" beside "Start now".
-  { name: 'chat-job-card-one-slot', page: 'solo', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-solo-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Add to queue', 'Start now', 'Runs on'] },
+  // …and with a single slot (on "solo"), which is busy: a plain "Add to queue" beside "Start now" and "+ New slot".
+  { name: 'chat-job-card-one-slot', page: 'solo', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-solo-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Add to queue', 'Start now', '+ New slot', 'Runs on'] },
   // A command Claude asked to run on another branch, still waiting from before its chat was closed and reopened.
   { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
@@ -306,7 +307,7 @@ export const SCREENS = [
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3'] },
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
   { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
@@ -320,7 +321,7 @@ export const SCREENS = [
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
   { name: 'new-task', page: 'project', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 3 slots'] },
+  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
   { name: 'queue-paused', page: 'notes', steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
@@ -740,12 +741,15 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // The chat's command card: run it for real (npm test in the demo project), so it shows a finished job.
     await api(p, '/chat/run/approve', { branch: 'main', id: 'tour-run-1' }).catch((err) => log(`Couldn't run the chat's command: ${err.message}`));
     // The Console: a finished job with output, and the queue in three slots: one still running in slot 1 with one
-    // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered).
+    // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered); and a
+    // temporary slot 4 with a job running in it.
     await api(p, '/job-slots', { slots: 3 });
     await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output' });
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Slow job', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
+    // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
+    await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
