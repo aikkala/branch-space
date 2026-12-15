@@ -417,6 +417,40 @@ test('in the chat: stop waits for the person, then is the gentle Ctrl+C; a force
   }
 });
 
+test('in the chat: a request still waiting when the chat is closed keeps waiting, and can be approved once it is reopened', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const { dir, chats, calls } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Starting it.\n```run name="long"\nbash long.sh\n```');
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'I will stop it.\n```job stop\nCommand 1\n```');
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    await until(() => idle(chats) && runsOf(chats.viewOf('main')).some((r) => !r.checking));
+    await chats.approveRun('main', runsOf(chats.viewOf('main'))[0].id);
+    const jobId = await until(() => {
+      const r = runsOf(chats.viewOf('main'))[0];
+      return r.status === 'running' && r.jobId && chats.jobs.tailText(r.jobId).includes('started') ? r.jobId : null;
+    });
+    await chats.send('please stop it', 'main');
+    await until(() => idle(chats) && actionsOf(chats.viewOf('main')).length === 1);
+    const chatId = chats.viewOf('main').id;
+    const stop = actionsOf(chats.viewOf('main'))[0];
+
+    chats.reset('main');
+    assert.equal(chats.archive.find((c) => c.id === chatId).messages.find((m) => m.id === stop.id).status, 'asking', 'not skipped when the chat closes');
+    chats.reopen(chatId);
+    const again = actionsOf(chats.viewOf('main'))[0];
+    assert.equal(again.status, 'asking');
+    assert.equal(again.earlier, true, 'it says it was asked in an earlier session');
+    assert.equal(again.reported, undefined, 'Claude hasn\'t been told anything about it');
+    assert.deepEqual(calls, []);
+
+    chats.approveJobAction('main', stop.id);
+    assert.deepEqual(calls, [['stop', jobId]], 'approving it still works');
+  } finally {
+    for (const j of chats.jobs.list()) if (j.status === 'running') chats.jobs.force(j.id);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('in the chat: a force stop asked for is a force stop', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
   const { dir, chats, calls } = await setup();
   try {
