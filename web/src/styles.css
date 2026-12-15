@@ -929,7 +929,9 @@ button.wide { width: 100%; margin-top: 4px; }
 .modal label.check { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 14px; cursor: pointer; }
 .modal label.check input { width: auto; margin: 3px 0 0; flex: none; }
 .modal textarea:focus, .modal input:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
-.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.actions button { white-space: nowrap; }
+.modal.task-details { width: min(680px, 100%); }
 .error { margin-top: 12px; color: var(--c-conflict); font-size: 14px; }
 .pr-writing { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: var(--c-pr-writing-bg); color: var(--muted); font-size: 13px; }
 .pr-writing > span:not(.spinner) { flex: 1 1 260px; }

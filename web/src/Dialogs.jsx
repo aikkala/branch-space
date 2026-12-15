@@ -1057,7 +1057,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   }
 
   return (
-    <Modal onCancel={onCancel}>
+    <Modal onCancel={onCancel} className="task-details">
       <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
       {skipped && (
         <>
