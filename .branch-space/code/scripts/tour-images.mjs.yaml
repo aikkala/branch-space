@@ -12,7 +12,7 @@ symbols:
     fingerprint: f48df89c
   compareRuns:
     description: Compares each screenshot of a run with the one of the same name in an earlier run's folder, keeps the earlier and the marked pictures of changed ones, and says which earlier pictures this run no longer has.
-    fingerprint: 724c787e
+    fingerprint: 017e2a1e
   describeChange:
     description: A change in plain words, such as "about 3% of the picture changed" and where.
     fingerprint: 7a934d39

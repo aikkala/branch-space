@@ -20,7 +20,7 @@ symbols:
     fingerprint: e9a3f342
   report:
     description: report.md, a summary and then per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw).
-    fingerprint: 1e01ec42
+    fingerprint: 8d59fd07
   gallery:
     description: One page showing every screen's screenshots side by side with what the report says about each, changed ones before and after with the changes marked, and a switch to show only those with something to look at.
     fingerprint: f7e69bcb
