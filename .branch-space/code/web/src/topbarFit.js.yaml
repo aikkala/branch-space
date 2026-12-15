@@ -1,5 +1,5 @@
 description: >
-  Works out which of the branch picture's top-bar buttons fold into the "More" menu, and whether the middle pair has to leave the middle, so the bar stays on one line. Pure arithmetic on widths measured by TopBarFit.jsx.
+  Works out which of the branch picture's top-bar buttons fold into the "More" menu and which layout the bar takes, so it stays on one line whenever that fits, at any window width: one row, two rows or stacked, each first with the full title and then with only the logo. Pure arithmetic on widths measured by TopBarFit.jsx.
 symbols:
   sideWidth:
     description: How wide one side of the bar is with some buttons folded away, skipping empty buttons and groups.
@@ -8,11 +8,17 @@ symbols:
     description: Folds buttons, in order, from whichever side is too wide until every side fits, counting the "More" button they need. Buttons that need attention never fold.
     fingerprint: 44067ee1
   modesFor:
-    description: Which bar layouts a window of a given width may use (three columns, the middle pair on its own line, or every part on its own line).
-    fingerprint: 5c783e9b
+    description: Which bar layouts a window of a given width may use. Anything wider than a phone may use all of them, so the measuring decides; only the narrowest windows go straight to stacked.
+    fingerprint: 487b7963
   sideRoom:
-    description: How much room each side of the bar has in a given layout.
-    fingerprint: dcf0b3e9
+    description: How much room each side of the bar has in a given layout, whether or not the title shows only its logo.
+    fingerprint: 65fdb6cb
   planTopBar:
-    description: Picks the first layout in which everything fits once buttons are folded, so the middle pair only moves down when the buttons that never fold need its room.
-    fingerprint: d903dd5a
+    description: Picks the first layout in which everything fits once buttons are folded, counting the title without its "Branch Space" wording in the logo-only layouts, so the bar keeps one row whenever it can and the middle pair only moves down when the buttons that never fold need its room.
+    fingerprint: b4b2eb28
+  logoOnly:
+    description: Whether a layout hides the title's "Branch Space" wording, keeping the logo.
+    fingerprint: 8bcd47db
+  arrangement:
+    description: How a layout arranges the bar's parts (one row, two rows or stacked), leaving out whether the title shows only its logo.
+    fingerprint: ee916ed5

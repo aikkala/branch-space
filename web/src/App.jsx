@@ -1451,7 +1451,7 @@ export default function App() {
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
   // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.)
-  const { mode: topbarMode, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
+  const { className: topbarClass, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
     trying: true,
@@ -1668,11 +1668,14 @@ export default function App() {
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
-      {/* One line that never wraps, in three columns: the project and its clean-up on the left, PRs & issues and the
-          chat in the true middle, the rest on the right. Buttons that don't fit fold into "More ▾" at the right end
-          (see TopBarFit.jsx). On narrow windows, or when the buttons that never fold need its room, the middle pair
-          drops to its own line (the layouts are .branch-topbar's wide, two and stacked in styles.css). The key to the line colours is not up here: it floats in the picture's bottom-left corner. */}
-      <header className={`topbar branch-topbar ${topbarMode}`} ref={topbarRef}>
+      {/* One line that never wraps whenever it fits, in three columns: the project and its clean-up on the left, PRs &
+          issues and the chat in the true middle, the rest on the right. Buttons that don't fit fold into "More ▾" at
+          the right end (see TopBarFit.jsx), at any window width. When the buttons that never fold still need more room,
+          the title keeps only its logo (logo-only), then the middle pair drops to a second line at the left edge, under
+          the logo ('two', with the full title again if it fits), and last each part gets a line of its own, all at the
+          left ('stacked'); the layouts are .branch-topbar's classes in styles.css, and phones have their own ('phone').
+          The key to the line colours is not up here: it floats in the picture's bottom-left corner. */}
+      <header className={`topbar branch-topbar ${topbarClass}`} ref={topbarRef}>
         <div className="topbar-start">
           <div className="title" data-tb="title">
             <Logo /><span className="title-name"> Branch Space</span>

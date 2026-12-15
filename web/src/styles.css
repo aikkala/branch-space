@@ -344,8 +344,11 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the
    window however many buttons the sides show (the sides fold buttons into "More" rather than push it). TopBarFit.jsx
-   picks the layout: "two" (windows up to 1000px wide, or when the buttons that never fold need the room) puts the
-   middle pair on a line of its own under the sides, still centred; "stacked" (up to 640px) gives each part a line. */
+   picks the first layout that fits, at any window width: "wide" (one row), "two" (the middle pair on a row of its own
+   under the sides, at the left edge under the logo, so the bar reads as a left column with Settings and "More"
+   top-right) and "stacked" (each part a row, all at the left; phone-sized pages have their own layout), each first
+   with the full title and then "logo-only" (the title's "Branch Space" wording hidden, but still laid out, unseen, so
+   it can be measured). */
 .branch-topbar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px 16px;
 }
@@ -356,11 +359,13 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .branch-topbar.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .branch-topbar.two > .topbar-start { grid-row: 1; grid-column: 1; }
 .branch-topbar.two > .topbar-actions { grid-row: 1; grid-column: 2; }
-.branch-topbar.two > .topbar-middle { grid-row: 2; grid-column: 1 / -1; }
+.branch-topbar.logo-only .title-name { position: absolute; visibility: hidden; pointer-events: none; white-space: pre; }
+.branch-topbar.two > .topbar-middle { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
 .branch-topbar.stacked { grid-template-columns: minmax(0, 1fr); }
 .branch-topbar.stacked > .topbar-start { grid-row: 1; }
-.branch-topbar.stacked > .topbar-actions { grid-row: 2; }
-.branch-topbar.stacked > .topbar-middle { grid-row: 3; }
+.branch-topbar.stacked > .topbar-actions { grid-row: 2; justify-content: flex-start; }
+.branch-topbar.stacked > .topbar-middle { grid-row: 3; justify-self: start; }
+.branch-topbar.stacked .tb-more-menu { left: 0; right: auto; } /* "More" is at the left now: open its menu rightwards */
 .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); align-items: center; flex-wrap: wrap; }
 .legend b { color: var(--text); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }

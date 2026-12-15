@@ -1,4 +1,5 @@
-// Which of the branch picture's top-bar buttons fold into its "More ▾" menu so that the bar stays on one line.
+// Which of the branch picture's top-bar buttons fold into its "More ▾" menu so that the bar stays on one line, and
+// which layout the bar takes (one row, two rows or stacked, each first with the full title, then with only the logo).
 // App.jsx measures the buttons and the room each side of the bar has; this works out the rest, without the page.
 
 /** The order buttons fold in when the bar runs out of room: the first folds first. */
@@ -54,37 +55,57 @@ export function fitTopBar(sides, order = FOLD_ORDER) {
   return order.filter((key) => folded.has(key));
 }
 
-/** Window widths at which the bar's middle pair drops to its own line ('two'), and the sides stack ('stacked'). */
-export const BREAKPOINTS = { two: 1000, stacked: 640 };
+/** Window widths up to which the sides stack ('stacked'); wider windows let the measuring pick (see planTopBar). */
+export const BREAKPOINTS = { stacked: 640 };
+
+/**
+ * The bar's layouts, the preferred first: one row with the full title ('wide'), one row with only the logo
+ * ('wide-logo', the "Branch Space" wording hidden), two rows ('two', then 'two-logo') and every part on its own row
+ * ('stacked', then 'stacked-logo'). The wording only goes when the row it is on can't hold it otherwise.
+ */
+export const MODES = ['wide', 'wide-logo', 'two', 'two-logo', 'stacked', 'stacked-logo'];
+
+/** Whether a layout shows the title with only its logo (an item's `bare` width counts then, see planTopBar). */
+export const logoOnly = (mode) => mode.endsWith('-logo');
+
+/** A layout without its "-logo" ending: how the bar's parts are arranged ('wide', 'two' or 'stacked'). */
+export const arrangement = (mode) => mode.replace(/-logo$/, '');
 
 /** The bar's layouts a window this wide may use, the preferred first. */
 export function modesFor(width) {
-  if (width > BREAKPOINTS.two) return ['wide', 'two', 'stacked'];
-  if (width > BREAKPOINTS.stacked) return ['two', 'stacked'];
-  return ['stacked'];
+  if (width > BREAKPOINTS.stacked) return MODES;
+  return ['stacked', 'stacked-logo'];
 }
 
 /**
- * The room each side has in a layout: 'wide' is three columns with the middle pair between equal sides, 'two' puts
- * the sides on the first line and the middle pair on the next, 'stacked' gives each side a line of its own.
+ * The room each side has in a layout (with or without its "-logo" ending): 'wide' is three columns with the middle pair between equal
+ * sides, 'two' puts the sides on the first line and the middle pair on the next, 'stacked' gives each part a line.
  * `inner` is the bar's width inside its padding, `middle` the middle pair's width, `gap` the gap between columns.
  */
 export function sideRoom(mode, { inner, middle, gap }) {
-  if (mode === 'wide') return (inner - middle - 2 * gap) / 2;
-  if (mode === 'two') return (inner - gap) / 2;
+  const arranged = arrangement(mode);
+  if (arranged === 'wide') return (inner - middle - 2 * gap) / 2;
+  if (arranged === 'two') return (inner - gap) / 2;
   return inner;
 }
 
 /**
  * The layout and the buttons folded into "More": the first of `modes` where everything fits once buttons are folded,
- * so the middle pair only leaves the middle when the buttons that never fold need its room. When nothing fits, the
- * last layout, with as much folded as can be. `sides` as for fitTopBar, without `avail`.
+ * so the bar keeps one row whenever it can, hides the title's wording before giving up on a row, and the middle pair
+ * only leaves the middle when the buttons that never fold need its room. When nothing fits, the last layout, with as
+ * much folded as can be. `sides` as for fitTopBar, without `avail`; an item may have a `bare` width, used instead of
+ * its `width` in the "-logo" layouts (the title with only the logo).
  */
 export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDER }) {
   let plan = null;
   for (const mode of modes) {
     const room = sideRoom(mode, { inner, middle, gap });
-    const sized = sides.map((side) => ({ ...side, avail: room }));
+    const bare = logoOnly(mode);
+    const sized = sides.map((side) => ({
+      ...side,
+      avail: room,
+      groups: bare ? side.groups.map((group) => group.map((item) => (item.bare == null ? item : { ...item, width: item.bare }))) : side.groups,
+    }));
     const folded = fitTopBar(sized, order);
     plan = { mode, folded };
     const set = new Set(folded);
