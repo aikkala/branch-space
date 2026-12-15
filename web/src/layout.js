@@ -596,9 +596,12 @@ function prSource(branch, find, remoteVsLocal, remote) {
 /**
  * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's copy) and those made
  * here (`prs`); a record here wins, so a PR accepted or closed here is left out even if GitHub's list is a little
- * behind, and a PR followed here on another branch than GitHub's head name gets its one line on that branch only. Resolves to [{ branch, number, base, title }].
+ * behind, and a PR followed here on another branch than GitHub's head name gets its one line on that branch only.
+ * `goingIn` ([{ number, branch, base, title }], see goingInList in prCatchUp.js): PRs accepted here that are being
+ * brought into the main line right now keep their line until that is done, even when already marked accepted, and are
+ * marked `goingIn`. Resolves to [{ branch, number, base, title, goingIn }].
  */
-export function openPrList({ prs = {}, githubPrs = [] } = {}) {
+export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
   const open = new Map();
   for (const pr of githubPrs ?? []) {
     if (pr?.branch && pr.base && !pr.fromFork) open.set(pr.branch, { number: pr.number, base: pr.base, title: pr.title });
@@ -611,6 +614,19 @@ export function openPrList({ prs = {}, githubPrs = [] } = {}) {
   const followed = new Map();
   for (const [branch, pr] of Object.entries(prs ?? {})) if (pr?.state === 'open' && pr.base && pr.number != null) followed.set(pr.number, branch);
   for (const [branch, pr] of open) if (pr.number != null && followed.has(pr.number) && followed.get(pr.number) !== branch) open.delete(branch);
+  for (const g of goingIn ?? []) {
+    if (g?.number == null) continue;
+    const drawn = [...open].find(([, pr]) => pr.number === g.number);
+    if (drawn) {
+      drawn[1].goingIn = true;
+      continue;
+    }
+    // Marked accepted already: drawn on the branch here that follows it, else on the PR's own branch.
+    const here = Object.entries(prs ?? {}).find(([, pr]) => pr?.number === g.number);
+    const branch = here?.[0] ?? g.branch;
+    const base = g.base ?? here?.[1].base;
+    if (branch && base) open.set(branch, { number: g.number, base, title: g.title ?? here?.[1].title, goingIn: true });
+  }
   return [...open].map(([branch, pr]) => ({ branch, ...pr }));
 }
 
@@ -627,18 +643,19 @@ export function openPrList({ prs = {}, githubPrs = [] } = {}) {
  * `labelWidth(name, { remote })` (optional, as for layout): when the PR's branch reaches further right than the branch it
  * goes into, its dashed line runs on past the branch's name (the label's first row only) before it turns, instead of
  * crossing the name.
- * Resolves to [{ branch, line, base, number, title, from, to, d, mid, landing, behindHere, conflict, githubSays, githubStale }]:
+ * `goingIn` (see openPrList): PRs being brought into their main line right now, drawn with `goingIn` set.
+ * Resolves to [{ branch, line, base, number, title, from, to, d, mid, landing, behindHere, goingIn, conflict, githubSays, githubStale }]:
  * `branch` is the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link
  * is clicked), `behindHere` whether it is drawn from GitHub's copy because the branch here is only behind it, `landing` the point past the base branch's end where the work would come in (null when the line ends at
  * the base branch's end-dot), drawn as a small ring so the two dashed lines meeting there don't end in a bare point.
  */
-export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, defaultBranch = null, labelWidth = null }) {
+export function prLinks({ lines, prs = {}, githubPrs = [], goingIn = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, defaultBranch = null, labelWidth = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const onGithub = new Map();
   for (const pr of githubPrs ?? []) if (pr?.branch && pr.base && !pr.fromFork) onGithub.set(pr.branch, pr);
   const links = [];
-  for (const { branch, ...pr } of openPrList({ prs, githubPrs })) {
+  for (const { branch, ...pr } of openPrList({ prs, githubPrs, goingIn })) {
     const src = prSource(branch, (n) => byName.get(n), remoteVsLocal, remote);
     // Drawn from GitHub's copy although there is a branch here, which is only behind it: the app's own check of the
     // older version here says nothing about the PR as it stands now.
@@ -673,7 +690,7 @@ export function prLinks({ lines, prs = {}, githubPrs = [], remote = 'origin', pr
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, landing, behindHere: !!behindHere, ...clash });
+    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
   }
   return links;
 }
