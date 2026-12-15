@@ -6,7 +6,7 @@ import { api, apiUrl } from './api.js';
 import { codeWarning, folderWarning, jobCard, laterCard, numbered, otherBranchWords, outputLines, runCard, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { queueEmpty, slotLines, startSlot } from './runQueue.js';
-import { MoveSlot, SlotPicker } from './Slots.jsx';
+import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { unsavedOf } from './unsavedChanges.js';
@@ -62,6 +62,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
     return () => clearInterval(t);
   }, [running]);
 
+  // (Whether the person paused the queue: a job added to it then waits until they resume it.)
+  const paused = useQueuePaused();
   const isJob = !!m.jobId;
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
   const asJob = !!m.job;
@@ -70,10 +72,10 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const several = slots > 1;
   const slot = picked ?? startSlot(jobs, slots, m.slotAsked);
   // (With nothing running or waiting in the queue, or in the slot picked, "Start now" and "Add to queue" do the same:
-  // then "Start now" comes first.)
+  // then "Start now" comes first. Not while the queue is paused: then "Add to queue" waits until it is resumed.)
   const pickedLine = several ? slotLines(jobs, slots).find((l) => l.slot === slot) : null;
-  const emptyQueue = several ? !pickedLine?.running.length && !pickedLine?.waiting.length : queueEmpty(jobs);
-  const card = isJob ? jobCard(m, job, now, jobs) : runCard(m, now, jobs);
+  const emptyQueue = !paused && (several ? !pickedLine?.running.length && !pickedLine?.waiting.length : queueEmpty(jobs));
+  const card = isJob ? jobCard(m, job, now, jobs, paused) : runCard(m, now, jobs, paused);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
@@ -182,6 +184,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {asking && !editing && asJob && (
         <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={slot} onChange={setPicked} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} />
       )}
+      {((asking && !editing && asJob) || queued) && <QueuePausedNotice />}
       {asking && !editing && (
         <div className="msg-task-buttons">
           {switching && (
@@ -193,9 +196,11 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             // (The queue comes first and stands out, unless nothing waits or runs in it: then both start it at once.)
             [
               <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true, ...(several ? { slot } : {}) })} disabled={!!busy}
-                      title={several
-                        ? `Send it to the Console as a job and put it in slot ${slot} of the project's queue: it starts by itself once the jobs before it in that slot have ended`
-                        : "Send it to the Console as a job and put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time"}>
+                      title={paused
+                        ? `Send it to the Console as a job and put it in ${several ? `slot ${slot} of ` : ''}the project's queue. The queue is paused, so it waits until you resume it.`
+                        : several
+                          ? `Send it to the Console as a job and put it in slot ${slot} of the project's queue: it starts by itself once the jobs before it in that slot have ended`
+                          : "Send it to the Console as a job and put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time"}>
                 {busy === 'approve-queue' ? 'Adding…' : `${several ? `Add to slot ${slot}` : 'Add to queue'}${mismatched ? ' anyway' : ''}`}
               </button>,
               <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}

@@ -307,6 +307,10 @@ export const SCREENS = [
   { name: 'new-task', page: 'project', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
   { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 3 slots'] },
+  // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
+  // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
+  { name: 'queue-paused', page: 'notes', steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
+  { name: 'console-queue-paused', page: 'notes', steps: [tap('Console')], shows: ['Resume the queue', 'waiting (queue paused)'] },
   { name: 'codespace', page: 'project', steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
   { name: 'settings', page: 'project', steps: settings(), shows: ['Theme'] },
   { name: 'settings-look', page: 'project', steps: settings('Look'), shows: ['Theme'] },
@@ -699,6 +703,15 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const opened = (await api(base, '/api/hello')).projects ?? [];
     const outside = opened.filter((o) => !String(o.path).startsWith(root));
     if (outside.length || opened[0]?.id !== id) throw new Error(`The test copy has unexpected projects open: ${opened.map((o) => o.path).join(', ')}`);
+    // On "notes", a paused queue in two slots: a job that started before the pause goes on running in slot 1, and two
+    // added after it wait, one in each slot, until the queue is resumed.
+    const n = `${base}/api/p/${opened[1]?.id}`;
+    await api(n, '/job-slots', { slots: 2 });
+    await api(n, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Training', queue: true, slot: 1 });
+    await sleep(1500);
+    await api(n, '/queue-paused', { paused: true });
+    await api(n, '/console/jobs', { branch: 'main', command: 'echo evaluating', name: 'Evaluate', queue: true, slot: 1 });
+    await api(n, '/console/jobs', { branch: 'main', command: 'echo plotting', name: 'Plots', queue: true, slot: 2 });
     return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, base, root, stop };
   } catch (err) {
     await stop();

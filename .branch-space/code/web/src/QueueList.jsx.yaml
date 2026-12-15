@@ -1,4 +1,4 @@
-description: "The list opened from the top bar's queue count: for each slot (with one slot, simply the queue) what runs now and what waits, in order, with buttons to move each waiting job up, down or first, move it to another slot, start it now or remove it, and the offer to move a waiting job to a free slot."
+description: "The list opened from the top bar's queue count: for each slot (with one slot, simply the queue) what runs now and what waits, in order, with buttons to move each waiting job up, down or first, move it to another slot, start it now or remove it, the offer to move a waiting job to a free slot, and \"Pause the queue\" / \"Resume the queue\". While paused, the top bar reads \"Queue paused\" even when nothing waits."
 symbols:
   QueueList:
     description: "The queue's list under the top bar's queue count, slot by slot, where waiting jobs can be reordered, moved to another slot, started now or removed."

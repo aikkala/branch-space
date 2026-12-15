@@ -531,6 +531,8 @@ export async function openProject(repoArg, opts = {}) {
       chatSettings: chats.settings,
       // How many slots the project's queue has: lines of jobs that run side by side (see runQueue.js).
       jobSlots: chats.slotCount,
+      // Whether the person paused the queue: nothing new starts from it until they resume it (see Chats.setQueuePaused).
+      queuePaused: chats.queuePaused,
       prs: prs.list(),
       // PRs accepted here whose main line is being brought up to date, or couldn't be (see runCatchUp).
       prCatchUps: await catchUpNotes().catch(() => []),
@@ -1390,6 +1392,12 @@ export async function openProject(repoArg, opts = {}) {
   // Settings → Project → "Job slots": how many lines of the queue run side by side (1 by default).
   router.get('/job-slots', (_req, res) => res.json({ slots: chats.slotCount }));
   router.post('/job-slots', wrap(async (req, res) => res.json({ slots: chats.setSlotCount(req.body?.slots) })));
+  // "Pause the queue" / "Resume the queue" (the whole queue, all slots): while paused nothing new starts from it.
+  router.get('/queue-paused', (_req, res) => res.json({ paused: chats.queuePaused }));
+  router.post('/queue-paused', wrap(async (req, res) => {
+    if (typeof req.body?.paused !== 'boolean') throw new Error('Say whether to pause the queue (true) or resume it (false)');
+    res.json({ paused: chats.setQueuePaused(req.body.paused) });
+  }));
   // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
   // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
   // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
@@ -3202,6 +3210,7 @@ export async function openProject(repoArg, opts = {}) {
   // A job started, asks for a password, is stopping or ended; what it prints goes to its card as it comes.
   chatJobs.on('job', (job) => broadcast({ type: 'chatJob', job }));
   chats.on('jobSlots', (slots) => broadcast({ type: 'jobSlots', slots }));
+  chats.on('queuePaused', (paused) => broadcast({ type: 'queuePaused', paused }));
   chatJobs.on('output', (out) => broadcast({ type: 'chatJobOutput', ...out }));
   chatJobs.on('gone', (jobId) => broadcast({ type: 'chatJobGone', id: jobId }));
   // The files Claude makes: a run started, what Claude is doing now, how it ended; or they were removed for good.
