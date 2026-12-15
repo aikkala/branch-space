@@ -685,7 +685,9 @@ p.dep-unsaved { margin: 4px 0 0; }
 .pr-catchup-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-pr-going-in); animation: pulse 1.4s ease-in-out infinite; flex: none; }
 @media (max-width: 760px) { .pr-catchup-notes { bottom: 72px; } }
 @media (prefers-reduced-motion: reduce) {
+  .pr-link .dash { animation: none; }
   .pr-link.going-in .dash { animation: none; opacity: 0.4; }
+  .pr-link .claude-mark-dot { animation: none; }
   .pr-catchup, .pr-catchup-dot { animation: none; }
 }
 
