@@ -1,0 +1,14 @@
+done:
+  - The chat button shows once, in the top button group after "Add more work", before "View in Code Space"
+  - Its rules (job present and not running, label switch, tooltip, normal wide button) are unchanged
+  - Main line, finished branches and phone width still look right
+claims:
+  - claim: The "Chat with Claude about this work" button moved from the task section to the top button group
+    done: [1, 2, 3]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: picture, what: Finished branch panel on desktop with the chat button at the top, file: tour/branch-done-1280x800.png }
+      - { kind: picture, what: Same at phone width, file: tour/branch-done-390x844.png }
+      - { kind: picture, what: Main line panel has no chat button, file: tour/branch-main-390x844.png }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: text, what: Full test suite and build, result: "1781 tests pass; vite build succeeds; phone tour reports no layout problems" }
