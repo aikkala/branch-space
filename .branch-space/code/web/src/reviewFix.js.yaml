@@ -1,10 +1,10 @@
 description: >
-  Works out what the review window's "Fix these with Claude" box says: ready to fix the review's findings, Claude fixing them on the PR's branch here, Claude asking something, or the fixes waiting to be sent to the PR. Kept apart from the window so it can be tested.
+  Works out what the review window's "Fix these with Claude" box says: ready to fix the review's findings, Claude fixing them on the PR's branch here, Claude asking something, other work (such as sorting out a clash) busy or waiting on that branch so the button is off, or the fixes waiting to be sent to the PR. Kept apart from the window so it can be tested.
 symbols:
   reviewFix:
     description: >
       Puts together the PR, Claude's review of it and the branch here the PR is followed on (with the latest job there) into what the fix box should say, including whether the PR changed since the review and whether it comes from someone else's copy.
-    fingerprint: f2c374b5
+    fingerprint: 7894f591
   isReviewFix:
     description: Whether a job on a branch is Claude fixing the findings of its review of the branch's PR.
     fingerprint: 45f35eef
