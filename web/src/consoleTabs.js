@@ -221,7 +221,8 @@ export function runChatTitle(at) {
 export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord = 'its own' } = {}) {
   const names = branches.map((b) => b.name);
   const rest = names.filter((n) => n !== own).sort((a, b) => (a === defaultBranch ? -1 : b === defaultBranch ? 1 : a.localeCompare(b)));
-  const label = (n) => `${n}${n === defaultBranch ? ' (main line)' : ''}${n === own ? ` (${ownWord})` : ''}`;
+  // The branch itself is marked by its own word alone ("main (this chat)"), without also "(main line)".
+  const label = (n) => (n === own ? `${n} (${ownWord})` : `${n}${n === defaultBranch ? ' (main line)' : ''}`);
   return [...(own && names.includes(own) ? [own] : []), ...rest].map((name) => ({ name, label: label(name) }));
 }
 
