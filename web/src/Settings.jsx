@@ -160,12 +160,13 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
                           onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
         )}
         {project?.repo?.path && (
-          <SettingsSection title="Linked projects" scope="Saved in this browser, for this project">
+          <SettingsSection title="Projects this one uses" scope="Saved in this browser, for this project">
             <SettingSwitch checked={showDepLines} onChange={setShowDepLines}
-                           title="Show lines to linked projects"
-                           hint="Faint lines drift in from space to each branch whose work used another project. When off, the lines and their words are gone from the picture; the branch cards and side panel still say which branch was used." />
+                           title="Show lines from the projects this one uses"
+                           hint="Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used." />
           </SettingsSection>
         )}
+        {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
@@ -242,6 +243,36 @@ export function JoinMethodSection({ project, onChanged }) {
         to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always
         keeps its steps when it joins the main line, so separate pieces of work are never combined together.
       </p>
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
+  );
+}
+
+/**
+ * "Branch Space tags": whether work Claude does in another project's copy for a task here, and this project's PR
+ * descriptions, say which project and branch the work was made for (see tagsOn() in server/deps.js). They name this
+ * project and its branches where others may see them (the other project's history, GitHub), so they can be turned off.
+ */
+export function TagsSection({ project, onChanged }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const choose = async (on) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api('/api/branch-space-tags', { on });
+      onChanged?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <SettingsSection title="Branch Space tags" scope="Saved for this project">
+      <SettingSwitch checked={project.branchSpaceTags !== false} disabled={saving} onChange={choose}
+                     title="Say what work in other projects was made for"
+                     hint={`Changes Claude saves in a project this one uses, and PR descriptions here, end with a short line naming ${project.repo?.name ?? 'this project'} and the branch the work was for, so the link isn't lost when the work is shared. That line can be seen by anyone who sees those changes or PRs, for example on GitHub. When off, it is left out; Branch Space still remembers the link on this computer.`} />
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { withClosingLines } from './prs.js';
-import { parsePrText, prTextPrompt, branchChanges, writePrText, askClaude, withSignature } from './prText.js';
+import { parsePrText, prTextPrompt, branchChanges, writePrText, askClaude, withSignature , withTagsLine } from './prText.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -147,4 +147,13 @@ test('askClaude runs Claude without tools and resolves with its reply', async ()
   await assert.rejects(askClaude('x', { spawn: fakeSpawn({ stdout: JSON.stringify({ is_error: true, result: 'usage limit' }), code: 1 }).spawn }), /usage limit/);
   await assert.rejects(askClaude('x', { spawn: fakeSpawn({ stderr: 'boom', code: 1 }).spawn }), /boom/);
   await assert.rejects(askClaude('x', { spawn: fakeSpawn({ never: true }).spawn, timeoutMs: 20 }), /too long/);
+});
+
+test('a PR description gets its Branch Space tags on the line after the signature, once', () => {
+  const body = 'Text\n\n_Made with Branch Space._\n\nCloses #7';
+  const once = withTagsLine(body, 'made-for=bike-fit:fix');
+  assert.equal(once, 'Text\n\n_Made with Branch Space._\nBranch Space tags: made-for=bike-fit:fix\n\nCloses #7');
+  assert.equal(withTagsLine(once, 'made-for=bike-fit:fix'), once, 'not twice');
+  assert.equal(withTagsLine(once, ''), body, 'taken out when there are none');
+  assert.equal(withTagsLine('Mine', 'uses=lib:x'), 'Mine\n\nBranch Space tags: uses=lib:x');
 });

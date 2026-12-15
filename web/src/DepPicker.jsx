@@ -3,16 +3,16 @@ import { api } from './api.js';
 import { unsavedForChoice, unsavedNotice } from './linked.js';
 
 // "Does this task use <other project>, and which branch of it?", in the new-task and new-branch forms, for each
-// project this one uses (see server/deps.js). "Doesn't use it" is one of two plain buttons, so leaving out projects a
-// task doesn't need is easy. Each task gets its own copy of the projects it uses, so the choice never switches the
-// other project's own folder.
+// project this one uses (see server/deps.js). Every task uses each one's main line unless the person picks another
+// branch or "Doesn't use it" (one of two plain buttons). Each task gets its own copy of the projects it uses, so the
+// choice never switches the other project's own folder.
 
 const NEW = '\u0000new'; // the "a new branch…" option (can't clash with a branch name)
 
 /**
  * `onChange(choices)`: [{ path, branch }], [{ path, create: true, from }] or, for a project the task doesn't use
- * ("Doesn't use it"), [{ path, skip: true }], one per project; called with the defaults (every project "doesn't use it": the person
- * has to choose to use one each time, then its main line to start with) once the branches are loaded. `branch`: the new branch's name here, if known,
+ * ("Doesn't use it"), [{ path, skip: true }], one per project; called with the defaults (every project used, on its main line) once
+ * the branches are loaded. `branch`: the new branch's name here, if known,
  * to say what the other project's new branch will be called.
  */
 export function DepPicker({ onChange, branch = null, disabled = false }) {
@@ -25,7 +25,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
       .then((res) => {
         setProjects(res.projects);
         const start = {};
-        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch, used: false };
+        for (const p of res.projects) if (!p.missing) start[p.path] = { pick: p.defaultBranch, from: p.defaultBranch, used: true };
         setChoices(start);
       })
       .catch((err) => setError(err.message));
@@ -57,12 +57,12 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
   return (
     <div className="dep-picker">
       <div className="dep-picker-head">
-        <span>Other projects this task may work with</span>
+        <span>Projects this task uses</span>
         {usable.length > 1 && usable.some((p) => choices[p.path].used) && (
           <button type="button" className="small" disabled={disabled} onClick={leaveAllOut}>It uses none of them</button>
         )}
       </div>
-      <p className="muted small">Leave out any project this task doesn’t need: Claude then gets no copy of it, so it starts sooner.</p>
+      <p className="muted small">Each one’s main line, unless you pick another branch. Leave out any this task doesn’t need: Claude then gets no copy of it, so it starts sooner.</p>
       {projects.map((p) => {
         const c = choices[p.path];
         if (p.missing || !c) {
@@ -83,11 +83,11 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
               </button>
             </div>
             {!c.used && (
-              <p className="muted small">Claude won't get a copy of {p.name}, and the branch won't be shown as working with it.</p>
+              <p className="muted small">Claude won't get a copy of {p.name}, and the branch won't be shown as using it.</p>
             )}
             {c.used && (<>
             <label>
-              Which version of <b>{p.name}</b> should it work with?
+              Which version of <b>{p.name}</b> should it use?
               <select className="plain-select" value={c.pick} disabled={disabled} onChange={(e) => set(p.path, { pick: e.target.value })}>
                 {p.branches.map((b) => <option key={b} value={b}>{b}{b === p.defaultBranch ? ' (main line)' : ''}</option>)}
                 <option value={NEW}>A new branch, to change {p.name} too…</option>

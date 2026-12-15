@@ -108,6 +108,20 @@ export function parsePrText(text) {
   return { title, body: String(value.body ?? '').trim() };
 }
 
+/**
+ * `body` with "Branch Space tags: …" (see tagsValue() in deps.js) on the line after its "Made with Branch Space"
+ * line, or at its end when it has none; `tags`: the value, or '' for none. A tags line already there is replaced.
+ */
+export function withTagsLine(body, tags) {
+  const text = String(body ?? '').replace(/\n?Branch Space tags: [^\n]*/g, '');
+  if (!tags) return text;
+  const line = `Branch Space tags: ${tags}`;
+  if (text.includes(SIGNATURE)) return text.replace(SIGNATURE, `${SIGNATURE}\n${line}`);
+  return text.trim() ? `${text.trimEnd()}\n\n${line}` : line;
+}
+
+const SIGNATURE = '_Made with Branch Space._';
+
 /** The description as it is sent: Claude's text with the "Made with Branch Space" line. */
 export function withSignature(body) {
   const text = String(body ?? '').trim();

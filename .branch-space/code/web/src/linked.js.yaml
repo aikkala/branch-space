@@ -13,12 +13,26 @@ symbols:
     description: |
       The plain-language notice shown in the new-task form when another project's own folder has changes that aren't saved yet.
     fingerprint: 3d6fa01d
+  depDrawsLine:
+    description: >
+      Whether a branch's use of another project gets a line in the picture: only when it used a branch there other than that project's main line, or when something needs a look. Using the main line, as most tasks do, shows only in the side panel.
+    fingerprint: a74fc038
+  withMadeFor:
+    description: Adds each branch made for another project's branch to the list of other projects' branches drawn with lines, so it gets its line from space like the others, until both branches are in their main lines.
+    fingerprint: eae6708b
+  madeForText:
+    description: >
+      The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet, and a note when two projects on this computer have the name it was made for.
+    fingerprint: c86892aa
+  madeForMergeWarnings:
+    description: The note in "Merge these branches?" when a branch made for another project's branch goes into the main line before that branch is in its own project's main line.
+    fingerprint: ac1b0ca9
   depText:
     description: |
-      The words on a branch's card for one other project its work used: which branch, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.
+      The words in a branch's side panel and beside its line for one other project its work used: which branch and at which version, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.
     notes: >
       Only a branch Claude made or picked for the work gets a warning when it moved on. When the branch used is the other project's main line, its new changes are mentioned calmly in the hover text only; when the branch here is already in this project's main line, there is no note or warning at all and its line is drawn faded.
-    fingerprint: c50ac5fe
+    fingerprint: daae0d31
   loadShowDepLines:
     description: |
       Whether the lines to linked projects are drawn in a project: on unless turned off, remembered in this browser separately for each project (changed from Settings or the line's menu via saveShowDepLines).

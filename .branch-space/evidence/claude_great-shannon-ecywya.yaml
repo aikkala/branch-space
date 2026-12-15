@@ -1,0 +1,44 @@
+done:
+  - Page state finds "made for" tags with one quick history search for the whole project, not one per branch (finding 1)
+  - Work Claude commits straight onto another project's main line is moved to a new branch and the main line put back (finding 2)
+  - The earlier "don't use other projects by default" record and descriptions say the decision was reversed (finding 3)
+  - A project can turn Branch Space tags off, so its name and branches stay out of other projects' history and PRs (finding 4)
+  - Tags survive names with ';', '=' or ':', and two projects with the same name are not guessed between (finding 5)
+  - The server wiring has tests, and "made for" lines leave the picture once both branches are in (finding 6)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: All branches' made-for tags are found with one history search, kept until a branch or the main line moves
+    done: [1]
+    files: [server/deps.js, server/project.js, server/deps.test.js]
+    evidence:
+      - { kind: test, what: One search finds each branch's newest tag, test: server/deps.test.js }
+  - claim: If Claude switches the main-line copy onto the other project's main line, its work goes on a new branch and the main line is put back
+    done: [2]
+    files: [server/deps.js, server/deps.test.js]
+    evidence:
+      - { kind: test, what: Main line rescue test, test: server/deps.test.js }
+  - claim: The earlier feature's evidence and the copies' description now say every task uses the main line by default
+    done: [3]
+    files: [.branch-space/evidence/feature_new-tasks-don-t-use.yaml, .branch-space/code/server/deps.js.yaml]
+    evidence:
+      - { kind: file, what: Superseded note in the old evidence file, file: .branch-space/evidence/feature_new-tasks-don-t-use.yaml }
+  - claim: Settings → Project has a "Branch Space tags" switch; when off, commits in other projects' copies and PR texts carry no tag
+    done: [4]
+    files: [server/deps.js, server/jobs.js, server/project.js, web/src/Settings.jsx, README.md, server/deps.test.js]
+    evidence:
+      - { kind: test, what: Finished job saves with the tag unless turned off, test: server/deps.test.js }
+  - claim: Tag names are escaped, and a project name shared by two projects picks the one that uses this project, or none with a note
+    done: [5]
+    files: [server/deps.js, server/project.js, web/src/linked.js, server/deps.test.js, server/links.test.js]
+    evidence:
+      - { kind: test, what: Odd names and same-name projects, test: [server/deps.test.js, server/links.test.js] }
+  - claim: The page's made-for state, PR tag line and finish-step save are tested, and made-for lines go once both branches are in
+    done: [6]
+    files: [server/deps.test.js, server/links.test.js, web/src/linked.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Wiring and quiet-line tests, test: [server/deps.test.js, server/links.test.js] }
+  - claim: Code Space descriptions match the changes
+    done: [1, 2, 3, 4, 5, 6]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: 1720 pass }

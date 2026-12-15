@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { depText, depMergeWarnings, depLines, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { withMadeFor, madeForText, madeForMergeWarnings, depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -113,7 +113,7 @@ test('a linked project whose folder is gone, or is not a project, is reported as
   }
 });
 
-test("a branch's card says which branch of the other project it worked with, and when that is out of step", () => {
+test("a branch's card says which branch of the other project it used, and when that is out of step", () => {
   const base = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle-search', defaultBranch: 'main', newCommits: 0, unmerged: false };
   let t = depText({ ...base, state: 'ok' }, { branch: 'feature/a', project: 'cyclist' });
   assert.equal(t.label, 'bike-fit: fix-saddle-search');
@@ -165,7 +165,7 @@ test("an open branch that used the other project's main line: its moving on is s
   assert.equal(t.warn, false);
   assert.equal(t.done, false);
   assert.match(t.title, /bike-fit's main line has 3 new changes since Claude worked with it\./);
-  assert.match(t.title, /worked straight on bike-fit's main line \(main\)/);
+  assert.match(t.title, /used bike-fit's main line \(main\)/);
   assert.match(depText({ ...base, state: 'moved', newCommits: 1 }, opts).title, /has 1 new change since/);
   // Known as the main line from its name too (older answers from the server have no `mainLine`).
   const { mainLine, ...older } = base;
@@ -189,11 +189,30 @@ test('merging into the main line warns when the other project branch is not in i
   };
   const w = depMergeWarnings('feature/a', 'main', { depStatus, defaultBranch: 'main' });
   assert.equal(w.length, 1);
-  assert.match(w[0], /feature\/a works with bike-fit's branch fix, which isn't in bike-fit's main yet/);
+  assert.match(w[0], /feature\/a uses bike-fit's branch fix, which isn't in bike-fit's main yet/);
   assert.deepEqual(depMergeWarnings('feature/a', 'feature/x', { depStatus, defaultBranch: 'main' }), [], 'only into the main line');
   assert.deepEqual(depMergeWarnings('feature/b', 'main', { depStatus, defaultBranch: 'main' }), []);
   assert.deepEqual(depMergeWarnings('feature/c', 'main', { depStatus, defaultBranch: 'main' }), []);
   assert.deepEqual(depMergeWarnings('nothing', 'main', { defaultBranch: 'main' }), []);
+});
+
+test("using another project's main line draws no line, unless something there needs a look", () => {
+  const lines = [
+    { name: 'main', tip: { x: 100, y: 0 } },
+    { name: 'feature/a', tip: { x: 200, y: 40 } },
+    { name: 'feature/b', tip: { x: 300, y: 80 } },
+    { name: 'feature/c', tip: { x: 400, y: 120 } },
+  ];
+  const plain = { path: '/work/cyclist', name: 'cyclist', branch: 'main', defaultBranch: 'main', mainLine: true, state: 'moved', newCommits: 3 };
+  const fix = { path: '/work/cyclist', name: 'cyclist', branch: 'fix', defaultBranch: 'main', mainLine: false, state: 'ok', unmerged: true };
+  const leftUnsaved = { ...plain, state: 'ok', unsavedIn: '/data/deps/feature_c/cyclist' };
+  assert.equal(depDrawsLine(plain), false, 'the main line moving on is normal');
+  assert.equal(depDrawsLine(fix), true);
+  assert.equal(depDrawsLine(leftUnsaved), true);
+  const drawn = depLines(lines, { 'feature/a': [plain], 'feature/b': [fix], 'feature/c': [leftUnsaved] });
+  assert.deepEqual(drawn.map((d) => [d.branch, d.dep.branch]), [['feature/b', 'fix'], ['feature/c', 'main']]);
+  // The side panel still says which version was used.
+  assert.match(depText({ ...plain, state: 'ok', sha: 'abcdef1234567' }, { branch: 'feature/a' }).title, /used cyclist's main line \(main\), as it was at version abcdef1/);
 });
 
 test('one line from space to each branch that used another project; the same branch of it comes from one place', () => {
@@ -250,7 +269,7 @@ test("each line's words sit beside it, close to the branch it goes to, not far u
 test('clicking a line offers to look at that project or its branch, or to say this branch does not use it', () => {
   const dep = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', state: 'current' };
   const menu = depChoices(dep, { branch: 'feature/a', openId: 'bike-1' });
-  assert.match(menu.heading, /feature\/a worked with bike-fit's branch fix-saddle/);
+  assert.match(menu.heading, /feature\/a used bike-fit's branch fix-saddle/);
   assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide', 'unuse']);
   assert.match(menu.choices[2].hint, /back on in Settings/);
   assert.match(menu.choices[0].label, /Look at fix-saddle in bike-fit/);
@@ -313,4 +332,62 @@ test("the new-task form and the branch's card say when the other project's own f
 
 test('lines to linked projects are shown unless turned off', () => {
   assert.equal(loadShowDepLines('bike-1'), true);
+});
+
+test('a branch made for another project says what for, and reminds that the two go in together', () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'Fix the saddle height', state: 'ok', merged: false, defaultBranch: 'main' };
+  let t = madeForText(mark, { branch: 'fix-saddle', project: 'cyclist' });
+  assert.equal(t.tag, 'made for bike-fit');
+  assert.equal(t.label, 'bike-fit · fix-saddle');
+  assert.equal(t.warn, false);
+  assert.match(t.title, /Claude made fix-saddle while working on bike-fit's branch fix-saddle: “Fix the saddle height”/);
+  assert.match(t.title, /The two go in together/);
+  // bike-fit's branch went in first: this one should follow.
+  t = madeForText({ ...mark, merged: true }, { branch: 'fix-saddle', project: 'cyclist' });
+  assert.equal(t.warn, true);
+  assert.match(t.note, /merge this too/);
+  // Both in: nothing to do.
+  t = madeForText({ ...mark, merged: true }, { branch: 'fix-saddle', project: 'cyclist', merged: true });
+  assert.equal(t.warn, false);
+  assert.equal(t.note, "in bike-fit's main");
+  assert.equal(madeForText({ ...mark, state: 'gone' }).note, 'fix-saddle removed in bike-fit');
+
+  const madeFor = { 'fix-saddle': mark };
+  assert.match(madeForMergeWarnings('fix-saddle', 'main', { madeFor, defaultBranch: 'main' })[0], /made for bike-fit's branch fix-saddle, which isn't in bike-fit's main yet/);
+  assert.deepEqual(madeForMergeWarnings('fix-saddle', 'other', { madeFor, defaultBranch: 'main' }), []);
+  assert.deepEqual(madeForMergeWarnings('fix-saddle', 'main', { madeFor: { 'fix-saddle': { ...mark, merged: true } }, defaultBranch: 'main' }), []);
+  assert.deepEqual(madeForMergeWarnings('nothing', 'main', { madeFor, defaultBranch: 'main' }), []);
+});
+
+test('a branch made for another project gets its own line from space, with a menu to look at that branch', () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
+  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
+  const drawn = depLines(lines, withMadeFor({}, { 'fix-saddle': mark }));
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0].dep.madeFor, true);
+  assert.equal(madeForText(mark).line, 'for bike-fit: fix-saddle');
+  const menu = depChoices(drawn[0].dep, { branch: 'fix-saddle' });
+  assert.equal(menu.heading, "fix-saddle was made for bike-fit's branch fix-saddle");
+  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide'], 'no "doesn\'t use it" for a made-for line');
+  assert.equal(madeForText({ ...mark, merged: true }, { merged: true }).done, true);
+});
+
+test("a made-for line goes once both branches are in their main lines; the side panel still says what it was for", () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
+  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
+  const count = (m, opts) => depLines(lines, withMadeFor({}, { 'fix-saddle': m }, opts)).length;
+  assert.equal(count(mark), 1, 'neither in yet');
+  assert.equal(count({ ...mark, merged: true }), 1, 'theirs in, this one not: still worth a line (it warns)');
+  assert.equal(count({ ...mark, finishedHere: true }), 1, 'this one in, theirs not');
+  assert.equal(count({ ...mark, merged: true, finishedHere: true }), 0, 'both in: no line');
+  assert.equal(count({ ...mark, merged: true }, { mergedHere: (b) => b === 'fix-saddle' }), 0);
+  // The server's "finished here" (e.g. a PR accepted on GitHub) counts like a merge seen on the page.
+  const t = madeForText({ ...mark, merged: true, finishedHere: true });
+  assert.deepEqual([t.warn, t.done], [false, true]);
+});
+
+test("a branch whose tags name a project that two projects on this computer are called says so", () => {
+  const t = madeForText({ path: null, name: 'app', branch: 'fix', task: '', state: 'unknown', several: true, merged: false });
+  assert.match(t.title, /More than one project on this computer is called app/);
+  assert.doesNotMatch(t.title, /There is no project called/);
 });

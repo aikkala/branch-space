@@ -177,6 +177,8 @@
   --c-link-line: #7dd3fc; /* faint line from a linked project ("this project uses B") */
   --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
   --c-link-text: rgba(186, 230, 253, 0.72);
+  --c-made-for-tag: var(--c-link-text); /* "made for bike-fit" beside a branch made for another project's task */
+  --c-made-for-tag-warn: var(--c-link-warn); /* …when that project's branch went in and this one hasn't yet */
   --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
   /* each linked project's own colour, taken in turn (see depColour in linked.js); kept clear of the warning amber
      and of the pink of PRs from someone else's copy. The first is --c-link-line. */
@@ -576,6 +578,11 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
 .side-deps .dep-row.done { opacity: 0.6; }
+.head .made-for-tag { fill: var(--c-made-for-tag); font-size: 11px; font-style: italic; }
+.head .made-for-tag.warn { fill: var(--c-made-for-tag-warn); }
+.side-made-for .dep-row { margin: 4px 0 8px; }
+.side-made-for .dep-row .dep-name { color: var(--c-link-text); }
+.side-made-for .dep-row .dep-warn { color: var(--c-link-warn); }
 .dep-unsaved { color: var(--c-link-warn); }
 p.dep-unsaved { margin: 4px 0 0; }
 .modal .link-path { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }

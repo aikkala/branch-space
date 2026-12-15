@@ -12,7 +12,7 @@ symbols:
   ReviewFixBox:
     description: >
       The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead.
-    fingerprint: c08fb059
+    fingerprint: 229e25be
   ClashBox:
     description: >
       The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there.

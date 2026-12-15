@@ -11,8 +11,8 @@ export { findLinks, linkLines, namesOwnFolder };
 /**
  * Projects a task works against ("this project uses project B", see links.js), one copy per task.
  *
- * When a task is made, the person picks, for each project this one uses, which branch of it the task works against:
- * an existing branch or a new branch made from one (for tasks that change B too; it gets the
+ * When a task is made, the person picks, for each project this one uses, which branch of it the task works against
+ * (its main line unless they pick another): an existing branch or a new branch made from one (for tasks that change B too; it gets the
  * task's own branch name when the task starts). The choice is kept on the task as `deps`:
  *   [{ path, branch }]                   an existing branch of the project in folder `path`
  *   [{ path, from, create: true }]       a new branch, made from `from`
@@ -22,7 +22,10 @@ export { findLinks, linkLines, namesOwnFolder };
  * folder, the one the person uses, is never switched to another branch, and tasks running side by side never get in
  * each other's way. A branch can only be open in one folder at a time, so a branch that is already open somewhere
  * (e.g. main in B's own folder) gets a copy of its latest version that isn't on the branch ("detached"); Claude is
- * told to make a branch there first if it needs to change B. When Claude is done, anything left uncommitted there is
+ * told to make a branch there first if it needs to change B. B's main line always gets a detached copy, open
+ * elsewhere or not, so nothing is ever committed straight onto it: changes Claude makes there end up on a new branch
+ * (named after the task's branch if Claude didn't make one), which the picture then shows like any branch made for
+ * the work, to be merged in B along with the branch here. When Claude is done, anything left uncommitted there is
  * saved, the copy is removed, and the job remembers which branch of B it used and where that branch was, so the
  * picture can say when B has moved on since (see depStatus()).
  *
@@ -62,14 +65,23 @@ export function cleanChoices(raw, linked) {
 }
 
 /**
- * The choices for the linked projects a task uses: only the ones it made a choice for. A project it said nothing about
- * (a task added from a chat, an idea or an issue) is not used, and neither are ones it said it doesn't use.
+ * The choices for the projects this one uses, for a task: the ones it made a choice for, and for a project it said
+ * nothing about (a task added from a chat, an idea or an issue) that project's main line. Ticking a project as one
+ * this one uses means tasks usually need it, so they get it unless they said they don't use it (`skip`). A project
+ * whose folder can't be found, or that has no main line, is left out of the ones the task said nothing about.
  */
 export async function choicesFor(choices, linked) {
   const out = [];
   for (const p of linked) {
     const own = (choices ?? []).find((c) => path.resolve(c.path) === p);
-    if (own && !own.skip) out.push(own);
+    if (own) {
+      if (!own.skip) out.push(own);
+      continue;
+    }
+    const repo = new Repo(p);
+    if (!(await isProject(repo))) continue;
+    const main = await mainOf(repo);
+    if (main) out.push({ path: p, branch: main });
   }
   return out;
 }
@@ -97,6 +109,11 @@ export function unsavedFor(choice, own) {
   return used === own.open ? own.unsaved || 0 : 0;
 }
 
+/** `repo`'s main line (null when it can't be told). */
+async function mainOf(repo) {
+  return repo.defaultBranch(await repo.branches()).catch(() => null);
+}
+
 async function isProject(repo) {
   if (!fs.existsSync(repo.path)) return false;
   const { code } = await repo.run(['rev-parse', '--git-dir'], { allowFail: true });
@@ -115,12 +132,15 @@ async function freeName(repo, wanted) {
   return name;
 }
 
-/** Open a copy of `branch` of `repo` in `copy`: on the branch itself if it is free, else detached at its tip. */
-async function openCopy(repo, branch, copy) {
+/**
+ * Open a copy of `branch` of `repo` in `copy`: on the branch itself if it is free, else detached at its tip. `detach`:
+ * always detached (for that project's main line, which only the person changes, by merging into it).
+ */
+async function openCopy(repo, branch, copy, { detach = false } = {}) {
   fs.rmSync(copy, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(copy), { recursive: true });
   await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
-  const busy = (await repo.worktrees()).some((w) => w.branch === branch);
+  const busy = detach || (await repo.worktrees()).some((w) => w.branch === branch);
   if (!busy) {
     const { code } = await repo.run(['worktree', 'add', copy, branch], { allowFail: true });
     if (code === 0) return { detached: false };
@@ -166,9 +186,12 @@ export async function openCopies({ choices, branch, dataDir, bringAlongFor = nul
         throw new Error(`${name} has no branch called '${depBranch}' any more`);
       }
       const copy = path.join(folder, made.some((d) => d.name === name) ? `${name}-${made.length + 1}` : name);
-      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved };
+      // The other project's main line: never committed to directly. Its copy is always detached, so what Claude
+      // changes there goes on a new branch (see copiesPrompt() and closeCopies()), to be merged like any other.
+      const mainLine = !created && depBranch === (await mainOf(repo));
+      const dep = { path: c.path, name, branch: depBranch, created, from: c.create ? c.from : null, copy, ownUnsaved, mainLine };
       made.push(dep); // (so a new branch is removed again if the copy fails)
-      const { detached } = await openCopy(repo, depBranch, copy);
+      const { detached } = await openCopy(repo, depBranch, copy, { detach: mainLine });
       const startSha = await repo.resolve(`refs/heads/${depBranch}`);
       Object.assign(dep, { detached, startSha, seenSha: startSha, hadOwn: await hasOwnWork(repo, depBranch) });
       await bringInto(dep, bringAlongFor);
@@ -195,8 +218,9 @@ export async function reopenCopies({ deps, branch, dataDir, bringAlongFor = null
     const open = (await repo.worktrees()).find((w) => path.resolve(w.path) === path.resolve(copy));
     let detached = !!d.detached;
     const ownUnsaved = open ? d.ownUnsaved ?? 0 : unsavedFor({ branch: d.branch }, await ownFolder(d.path));
-    if (!open) ({ detached } = await openCopy(repo, d.branch, copy));
-    const dep = { ...d, copy, detached, ownUnsaved };
+    const mainLine = !d.created && d.branch === (await mainOf(repo));
+    if (!open) ({ detached } = await openCopy(repo, d.branch, copy, { detach: mainLine }));
+    const dep = { ...d, copy, detached, ownUnsaved, mainLine };
     await bringInto(dep, bringAlongFor);
     out.push(dep);
   }
@@ -216,7 +240,7 @@ async function hasOwnWork(repo, branch) {
  * remove the copies. Returns the job's updated `deps`. `save: false` just removes them; `dropCreated` also removes
  * branches made for the job (when starting it failed).
  */
-export async function closeCopies(deps, { branch = null, save = true, dropCreated = false, message = 'WIP: uncommitted changes left by Claude' } = {}) {
+export async function closeCopies(deps, { branch = null, project = null, save = true, dropCreated = false, message = 'WIP: uncommitted changes left by Claude' } = {}) {
   const out = [];
   for (const d of deps ?? []) {
     const repo = new Repo(d.path);
@@ -243,6 +267,22 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
         let onBranch = head.trim() || null;
         const { stdout: dirty } = await run(['status', '--porcelain', '--', '.', ...notSaved]);
         const { stdout: sha } = await run(['rev-parse', 'HEAD']);
+        // Claude switched this copy onto the other project's main line itself (it was free): that line is never
+        // changed here. What Claude did there goes on a new branch, and the main line goes back to where it was
+        // (only when nothing but Claude's commits here moved it, which is so while this copy had it open).
+        if (d.mainLine && onBranch === d.branch) {
+          const tip = sha.trim();
+          if (dirty.trim() || (tip && tip !== d.startSha)) {
+            const name = await freeName(repo, branch ?? `${d.branch}-changes`);
+            await run(['switch', '-c', name]);
+            onBranch = name;
+            if (tip && d.startSha && tip !== d.startSha && (await repo.isAncestor(d.startSha, tip))) {
+              await repo.run(['update-ref', '-m', 'Branch Space: main line put back', `refs/heads/${d.branch}`, d.startSha, tip], { allowFail: true });
+            }
+          } else {
+            onBranch = null; // nothing changed: the main line is as it was
+          }
+        }
         // Claude changed it without being on a branch: put that on a new branch so it isn't lost.
         if (!onBranch && (dirty.trim() || (sha.trim() && sha.trim() !== d.startSha))) {
           const name = await freeName(repo, branch ?? d.branch);
@@ -251,11 +291,13 @@ export async function closeCopies(deps, { branch = null, save = true, dropCreate
         }
         if (dirty.trim()) {
           await run(['add', '-A', '--', '.', ...notSaved]);
-          const { code } = await run(['commit', '--no-verify', '-m', message]);
+          // (With the Branch Space tag, like Claude's own commits there, see copiesPrompt().)
+          const text = project && branch ? `${message}\n\n${madeForTrailer(project, branch)}` : message;
+          const { code } = await run(['commit', '--no-verify', '-m', text]);
           // Couldn't be saved (e.g. git doesn't know who is committing): keep the copy, so nothing is lost.
           if (code !== 0) keep = true;
         }
-        if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch });
+        if (onBranch && onBranch !== d.branch) Object.assign(dep, { branch: onBranch, created: true, from: d.branch, mainLine: false });
       }
     } finally {
       if (d.copy && !keep) {
@@ -300,12 +342,23 @@ export function withLinks(deps, { work = null, own = null, envs = [] } = {}) {
  * instead; when none was found, it gets a general hint. A dep with `env` (how that project runs, see projectEnv.js)
  * also gets how to run its own tests in its copy with it.
  */
-export function copiesPrompt(deps, { work = null } = {}) {
+export function copiesPrompt(deps, { work = null, project = null, branch = null } = {}) {
   if (!deps?.length) return [];
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
+  // Every commit in a copy says what it was made for, so the link travels with the branch (see TAGS_TRAILER).
+  const tagLine = project && branch
+    ? `End the message of every commit you make in these copies with this line, after a blank line, exactly: \`${madeForTrailer(project, branch)}\` ` +
+      '(it tells anyone who gets that branch which project and branch the work was made for).'
+    : null;
   const linked = [];
   for (const d of deps) {
-    if (d.detached) {
+    if (d.mainLine) {
+      lines.push(
+        `- ${d.name}: \`${d.copy}\`, a copy of its main line \`${d.branch}\` (not on that branch itself: only the person changes ` +
+          `the main line, by merging into it). If this task needs changes to ${d.name}, make them: first run ` +
+          `\`git switch -c <a new branch name>\` in that folder (name it like this task's own branch), then commit there.`,
+      );
+    } else if (d.detached) {
       lines.push(
         `- ${d.name}: \`${d.copy}\`, a copy of its branch \`${d.branch}\` (that branch is open in another folder, so this copy is not ` +
           `on it). If this task needs changes to ${d.name}, first run \`git switch -c <a new branch name>\` in that folder, then commit there.`,
@@ -319,6 +372,7 @@ export function copiesPrompt(deps, { work = null } = {}) {
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
     linked.push(...linkLines(d, { work }));
   }
+  if (tagLine) lines.push(tagLine);
   lines.push('Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.');
   if (linked.length) {
     lines.push(
@@ -356,7 +410,8 @@ export function copiesEnv(deps, env = process.env) {
 
 /**
  * How the branch of another project that a job used is doing now, for the branch's card:
- * { path, name, branch, from, created, state, newCommits, unmerged, defaultBranch }
+ * { path, name, branch, from, created, state, newCommits, unmerged, defaultBranch, sha }
+ * `sha`: where that branch was when Claude last worked with it (the exact version the work used).
  * state: 'ok', 'moved' (`newCommits` new since the task started, or since Claude last finished), 'merged' (its work
  * is in that project's main line now), 'gone' (the branch was removed), 'missing' (the project's folder is gone),
  * 'in-use' (Claude is working with it right now). `unmerged`: the branch has work that isn't in that project's
@@ -368,7 +423,7 @@ export function copiesEnv(deps, env = process.env) {
  * work is done and the card need not say the other project moved on (see depText() in web/src/linked.js).
  */
 export async function depStatus(dep, { running = false, finished = false } = {}) {
-  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, mainLine: false, finished: !!finished && !running, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0 };
+  const base = { path: dep.path, name: dep.name, branch: dep.branch, from: dep.from ?? null, created: !!dep.created, newCommits: 0, unmerged: false, defaultBranch: null, mainLine: false, finished: !!finished && !running, unsavedIn: dep.unsavedIn ?? null, ownUnsaved: dep.ownUnsaved ?? 0, touchedOwn: dep.touchedOwn ?? 0, sha: dep.seenSha ?? dep.startSha ?? null };
   const repo = new Repo(dep.path);
   if (!(await isProject(repo))) return { ...base, state: 'missing' };
   const branches = await repo.branches();
@@ -389,6 +444,241 @@ export async function depStatus(dep, { running = false, finished = false } = {})
     if (n > 0 || code !== 0) return { ...base, state: 'moved', newCommits: n };
   }
   return { ...base, state: 'ok' };
+}
+
+/*
+ * "Made for": a branch of B that a task here made (or that Claude's changes there were put on) is marked in B's own
+ * git settings (`branch.<name>.branch-space-made-for`, which git drops with the branch), so B's own page can say
+ * which project and branch it was made for, and remind the person that the two go in together.
+ */
+const MADE_FOR_KEY = 'branch-space-made-for';
+
+/*
+ * "Branch Space tags": the same link, written where it travels with the work. A commit Claude makes in another
+ * project's copy ends with the line `Branch-Space-Tags: made-for=bike-fit:fix-saddle-height` (a git trailer: the
+ * project the work was for, and its branch there), so whoever pulls that branch, with or without Branch Space, can
+ * see what it belongs to. A PR's description ends with "Branch Space tags: …" the same way (see prTags()). Several
+ * tags are separated by "; " (`uses=mujoco-cyclist:fix-saddle-height` says which branch of another project a PR's
+ * work needs). Git branch names can't contain ":", so the last ":" splits a project's name from its branch.
+ */
+export const TAGS_TRAILER = 'Branch-Space-Tags';
+
+/*
+ * The tags name this project and branches of it in the other project's history and in PR descriptions, which may be
+ * public on GitHub. A project can turn them off (Settings → Project → Branch Space tags), kept in its own git settings;
+ * the "made for" marks in the other project's git settings stay on this computer and are kept either way.
+ */
+const TAGS_OFF_KEY = 'branchspace.tags';
+
+/** Whether this project writes Branch Space tags into commits and PRs (on unless turned off). */
+export async function tagsOn(repo) {
+  const { stdout } = await repo.run(['config', '--get', TAGS_OFF_KEY], { allowFail: true });
+  return stdout.trim() !== 'off';
+}
+
+/** Turn Branch Space tags on or off for this project. */
+export async function setTagsOn(repo, on) {
+  if (on) await repo.run(['config', '--unset', TAGS_OFF_KEY], { allowFail: true });
+  else await repo.run(['config', TAGS_OFF_KEY, 'off']);
+}
+
+// Characters that would break a tag ("; " between tags, "=" after the kind, ":" before the branch, "%" itself and
+// line breaks) are written as %XX in names and branches, so any project or branch name reads back as it was.
+const tagPart = (s) => String(s).replace(/[%;=:\r\n]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+const fromTagPart = (s) => s.replace(/%(25|3B|3D|3A|0D|0A)/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
+/** "made-for=bike-fit:fix-saddle-height; uses=…" for `tags`: [{ kind, name, branch }]. */
+export function tagsValue(tags) {
+  return tags.map((t) => `${t.kind}=${tagPart(t.name)}:${tagPart(t.branch)}`).join('; ');
+}
+
+/** The tags in a "Branch Space tags" value: [{ kind, name, branch }] (anything else is left out). */
+export function parseTags(value) {
+  const out = [];
+  for (const part of String(value ?? '').split(';')) {
+    const m = /^\s*([a-z-]+)=(.+)$/.exec(part.trim());
+    if (!m) continue;
+    const at = m[2].lastIndexOf(':');
+    if (at <= 0 || at === m[2].length - 1) continue;
+    out.push({ kind: m[1], name: fromTagPart(m[2].slice(0, at).trim()), branch: fromTagPart(m[2].slice(at + 1).trim()) });
+  }
+  return out;
+}
+
+/** The commit line for work made in another project for `branch` of the project called `name`. */
+export function madeForTrailer(name, branch) {
+  return `${TAGS_TRAILER}: ${tagsValue([{ kind: 'made-for', name, branch }])}`;
+}
+
+const tagCache = new Map(); // repo, main line's tip and every branch's tip -> what madeForInCommits() found
+const MAX_TAGGED = 50; // tagged commits looked at, at most (each needs its own "which branches have it" question)
+
+/**
+ * The made-for tags in the branches' own commits (those not in the main line): { [branch]: { name, branch } }, the
+ * newest tag each branch has. `branches`: [{ name, sha }]; `mainTip`: the main line's commit. One search through the
+ * history of all of them together, which finds nothing (and costs little) in a project with no such commits; only
+ * the few commits that do have a tag are then matched to the branches that have them. A result is kept for as long
+ * as no branch and not the main line moved.
+ */
+export async function madeForInCommits(repo, branches, mainTip) {
+  const look = branches.filter((b) => b.sha && b.sha !== mainTip);
+  if (!look.length) return {};
+  const key = [repo.path, mainTip ?? '', ...look.map((b) => `${b.name}\0${b.sha}`).sort()].join('\n');
+  if (tagCache.has(key)) return tagCache.get(key);
+  const range = [...new Set(look.map((b) => b.sha))];
+  if (mainTip) range.push('--not', mainTip);
+  else range.unshift('-n', '500');
+  const { stdout, code } = await repo.run(
+    ['log', '--topo-order', `--grep=^${TAGS_TRAILER}:`, `--format=%H%x1f%(trailers:key=${TAGS_TRAILER},valueonly,separator=%x1f)%x1e`, ...range],
+    { allowFail: true },
+  );
+  const found = {};
+  if (code === 0) {
+    const wanted = new Set(look.map((b) => b.name));
+    let asked = 0;
+    // Newest first (later commits always before the ones they build on): each branch gets the newest tag it has.
+    for (const entry of stdout.split('\x1e')) {
+      if (!wanted.size || asked >= MAX_TAGGED) break;
+      const [sha, ...values] = entry.trim().split('\x1f');
+      const tag = values.flatMap((v) => parseTags(v)).find((t) => t.kind === 'made-for');
+      if (!sha || !tag) continue;
+      asked++;
+      const { stdout: have } = await repo.run(['for-each-ref', '--format=%(refname)', `--contains=${sha}`, 'refs/heads/'], { allowFail: true });
+      for (const name of have.split('\n').map((s) => s.trim().replace(/^refs\/heads\//, ''))) {
+        if (!wanted.has(name)) continue;
+        found[name] = { name: tag.name, branch: tag.branch };
+        wanted.delete(name);
+      }
+    }
+  }
+  if (tagCache.size > 200) tagCache.clear();
+  tagCache.set(key, found);
+  return found;
+}
+
+/** The first line of a task, short, for the mark. */
+export function taskLine(prompt) {
+  const line = String(prompt ?? '').split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '';
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line;
+}
+
+/**
+ * Mark each branch of another project that the job made (`created`) as made for `branch` of the project in `from`
+ * (this one): { path, name, branch, task }. Never fails the job.
+ */
+export async function markMadeFor(deps, { from, fromName = null, branch, prompt }) {
+  for (const d of deps ?? []) {
+    if (!d.created || !d.branch) continue;
+    const value = JSON.stringify({ path: path.resolve(from), name: fromName || path.basename(from), branch, task: taskLine(prompt) });
+    await git(['config', `branch.${d.branch}.${MADE_FOR_KEY}`, value], { cwd: d.path, allowFail: true }).catch(() => {});
+  }
+}
+
+/**
+ * { [branch]: { path, name, branch, task } } for this project's branches made for a task in another project: from the
+ * marks in this project's git settings, else from the Branch Space tags in the branch's own commits (a branch pulled
+ * from elsewhere: `path` is then the folder of a project of that name on this computer, from `find(name)`, or null;
+ * `find` may also answer { path, several } as projectNamed() does). `branches`: [{ name, sha }] to look through for
+ * tags; `main`: the main line's name.
+ */
+export async function madeForBranches(repo, { branches = [], main = null, find = () => null } = {}) {
+  const out = await madeForMarks(repo);
+  const mainTip = branches.find((b) => b.name === main)?.sha ?? null;
+  const look = branches.filter((b) => !out[b.name] && b.name !== main && b.sha);
+  const tags = await madeForInCommits(repo, look, mainTip).catch(() => ({}));
+  for (const [b, tag] of Object.entries(tags)) {
+    const found = await find(tag.name);
+    const where = found && typeof found === 'object' ? found : { path: found ?? null };
+    out[b] = { path: where.path ?? null, name: tag.name, branch: tag.branch, task: '', fromCommits: true, ...(where.several ? { several: true } : {}) };
+  }
+  return out;
+}
+
+/**
+ * The folder of the project called `name` (from a Branch Space tag, which names it only) among `candidates`
+ * ([{ name, path }]: the projects on this computer Branch Space knows of): { path, several }. When more than one
+ * has that name, the one that uses this project (`usesHere(path)`, see links.js) is taken if it is the only such
+ * one; otherwise `path` is null and `several` true, so nothing is linked to the wrong project.
+ */
+export async function projectNamed(name, candidates = [], usesHere = () => false) {
+  const paths = [...new Set(candidates.filter((c) => c?.name === name && c.path).map((c) => path.resolve(c.path)))];
+  if (paths.length <= 1) return { path: paths[0] ?? null, several: false };
+  const users = [];
+  for (const p of paths) if (await usesHere(p)) users.push(p);
+  return users.length === 1 ? { path: users[0], several: false } : { path: null, several: true };
+}
+
+/**
+ * The branches here made for a task in another project, for the page: { [branch]: { path, name, branch, task, state,
+ * merged, defaultBranch, openId, finishedHere } }, only for the branches in `names`. `finished`: the branches here
+ * whose work is in this project's main line already (see finishedHere()), so the page can stay quiet once both are
+ * in; `openIdFor(path)`: that project's id when it is open in Branch Space. See madeForBranches() for the rest.
+ */
+export async function madeForState(repo, { names = [], branches = [], main = null, find = () => null, finished = new Set(), openIdFor = () => null } = {}) {
+  const marks = await madeForBranches(repo, { branches, main, find });
+  const out = {};
+  await Promise.all(
+    Object.entries(marks)
+      .filter(([b]) => names.includes(b))
+      .map(async ([b, mark]) => {
+        const status = await madeForStatus(mark).catch(() => ({ ...mark, state: 'missing', merged: false, defaultBranch: null }));
+        out[b] = { ...status, openId: mark.path ? openIdFor(mark.path) ?? null : null, finishedHere: finished.has(b) };
+      }),
+  );
+  return out;
+}
+
+/**
+ * The Branch Space tags for a PR of `branch` ("made-for=…; uses=…", '' for none): the other project's branch it was
+ * made for, and the branches of other projects its work needs (`deps`: the job's, see openCopies(); ones made or
+ * picked for it, not their main lines).
+ */
+export async function prTagsFor(repo, { branch, main = null, deps = [] } = {}) {
+  const tags = [];
+  const branches = (await repo.branches()).filter((b) => b.name === branch || b.name === main);
+  const mark = (await madeForBranches(repo, { branches, main }))[branch];
+  if (mark) tags.push({ kind: 'made-for', name: mark.name, branch: mark.branch });
+  for (const d of deps ?? []) {
+    if (d.created || d.mainLine === false) tags.push({ kind: 'uses', name: d.name, branch: d.branch });
+  }
+  return tagsValue(tags);
+}
+
+/** The marks in this project's git settings (see markMadeFor()). */
+async function madeForMarks(repo) {
+  const { stdout } = await repo.run(['config', '--get-regexp', `^branch\\..*\\.${MADE_FOR_KEY}$`], { allowFail: true });
+  const out = {};
+  for (const line of stdout.split('\n')) {
+    const m = new RegExp(`^branch\\.(.+)\\.${MADE_FOR_KEY} (.+)$`).exec(line.trim());
+    if (!m) continue;
+    try {
+      const v = JSON.parse(m[2]);
+      if (v && typeof v.path === 'string' && typeof v.branch === 'string') out[m[1]] = { path: v.path, name: v.name || path.basename(v.path), branch: v.branch, task: v.task ?? '' };
+    } catch {
+      /* not one of ours */
+    }
+  }
+  return out;
+}
+
+/**
+ * How the branch a branch here was made for is doing, in its own project: { ...mark, state, merged, defaultBranch }.
+ * state: 'ok', 'gone' (that branch was removed) or 'missing' (that project's folder is gone). `merged`: that branch
+ * is in its project's main line already.
+ */
+export async function madeForStatus(mark) {
+  const base = { ...mark, state: 'ok', merged: false, defaultBranch: null };
+  if (!mark.path) return { ...base, state: 'unknown' };
+  const repo = new Repo(mark.path);
+  if (!(await isProject(repo))) return { ...base, state: 'missing' };
+  const branches = await repo.branches();
+  const main = await repo.defaultBranch(branches).catch(() => null);
+  base.defaultBranch = main;
+  const tip = branches.find((b) => b.name === mark.branch)?.sha;
+  if (!tip) return { ...base, state: 'gone' };
+  const mainTip = branches.find((b) => b.name === main)?.sha;
+  base.merged = !!mainTip && (await repo.isAncestor(tip, mainTip));
+  return base;
 }
 
 /**

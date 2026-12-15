@@ -37,7 +37,7 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
-import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings } from './linked.js';
+import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth } from './prBadges.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -1408,13 +1408,17 @@ export default function App() {
   // the same branch of the same project come from the same place.
   const depDrawn = (() => {
     // Each project gets its own colour (the same one on the side panel, see depColour).
-    const paths = Object.values(state.depStatus ?? {}).flat().map((d) => d.path);
-    const drawn = !showDepLines ? [] : depLines(lines, state.depStatus).map((d) => ({
+    // (And a line for each branch here made for another project's branch, see madeForText, until both are in.)
+    const withMarks = withMadeFor(state.depStatus, state.madeFor, { mergedHere: (b) => state.vsDefault?.[b]?.status === 'merged' });
+    const paths = Object.values(withMarks).flat().map((d) => d.path);
+    const drawn = !showDepLines ? [] : depLines(lines, withMarks).map((d) => ({
       ...d,
       colour: depColour(d.dep.path, state.links, paths),
       touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
-      text: depText(d.dep, { branch: d.branch, project: state.repo.name }),
-      openId: state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
+      text: d.dep.madeFor
+        ? (({ line, ...t }) => ({ ...t, label: line }))(madeForText(d.dep, { branch: d.branch, project: state.repo.name, merged: state.vsDefault?.[d.branch]?.status === 'merged' }))
+        : depText(d.dep, { branch: d.branch, project: state.repo.name }),
+      openId: d.dep.madeFor ? d.dep.openId ?? null : state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
     }));
     const origins = [];
     for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
@@ -1746,7 +1750,7 @@ export default function App() {
           {depDrawn.map((d, i) => {
             const gid = `dep-fade-${i}`;
             return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
+              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' || d.dep.state === 'unknown' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
                  style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
                  onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
                  onPointerDown={(e) => e.stopPropagation()}>
@@ -1761,7 +1765,7 @@ export default function App() {
                   {d.text.label}
                   {d.text.note && <tspan className="dep-note" dx={6}>· {d.text.note}</tspan>}
                 </text>
-                <title>{`${d.text.title}\nClick to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}</title>
+                <title>{`${d.text.title}\n${d.dep.madeFor ? (d.dep.state === 'unknown' ? 'Click to hide these lines.' : `Click to look at ${d.dep.branch} in ${d.dep.name}.`) : `Click to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}`}</title>
               </g>
             );
           })}
@@ -2026,6 +2030,11 @@ export default function App() {
                       {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
                         <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
                       )}
+                      {/* (Said by its line from space instead, when those are drawn.) */}
+                      {!l.remote && !showDepLines && state.madeFor?.[l.name] && (() => {
+                        const t = madeForText(state.madeFor[l.name], { branch: l.name, project: state.repo.name, merged: state.vsDefault?.[l.name]?.status === 'merged' });
+                        return <tspan className={`made-for-tag${t.warn ? ' warn' : ''}`} dx={8}>{t.tag}<title>{t.title}</title></tspan>;
+                      })()}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -2075,7 +2084,7 @@ export default function App() {
             })}
           </g>
         </svg>
-        {/* "This project seems to use bike-fit … Link it?" (see server/linkSuggest.js). */}
+        {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
@@ -2777,7 +2786,10 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** Plain-language notes shown in "Merge these branches?" about things that are easy to overlook. */
 function mergeWarnings(source, target, state) {
-  const out = [...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch })];
+  const out = [
+    ...depMergeWarnings(source, target, { depStatus: state.depStatus, defaultBranch: state.defaultBranch }),
+    ...madeForMergeWarnings(source, target, { madeFor: state.madeFor, defaultBranch: state.defaultBranch }),
+  ];
   const job = state.jobs?.[source];
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
   const pkgs = job && target === state.defaultBranch ? newPackages(job.summary) : null;

@@ -1,5 +1,7 @@
-// Projects this one uses ("this project uses project B"): each branch whose work used B shows which branch of B it
-// worked with, on its card and as a faint line drifting in from space to that branch (see server/deps.js for what
+// Projects this one uses ("this project uses project B"): each branch whose work used B says which branch of B it
+// used (and at which version) in its side panel. A faint line drifting in from space to that branch is drawn only
+// when that is worth seeing in the picture: B's branch is not its main line (work spread over both projects, which
+// has to go in together), or something needs a look (see depDrawsLine()) (see server/deps.js for what
 // the server sends as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
 
 const changes = (n) => (n === 1 ? '1 new change' : `${n} new changes`);
@@ -36,12 +38,14 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
   const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
   const done = !!dep.finished && dep.state !== 'in-use';
   const theirMain = dep.defaultBranch ?? 'main line';
+  // The exact version used (where B's branch was when Claude last worked with it).
+  const at = dep.sha ? `, as it was at version ${dep.sha.slice(0, 7)}` : '';
   const title = [
     dep.created
-      ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and worked with it.`
+      ? `The task on ${branch} made a new branch of ${name}, ${dep.branch}${dep.from ? ` (from ${dep.from})` : ''}, and used it${at}.`
       : mainLine
-        ? `The task on ${branch} worked straight on ${name}'s main line (${dep.branch}).`
-        : `The task on ${branch} worked with ${name}'s branch ${dep.branch}.`,
+        ? `The task on ${branch} used ${name}'s main line (${dep.branch})${at}.`
+        : `The task on ${branch} used ${name}'s branch ${dep.branch}${at}.`,
     `Claude had its own copy of ${name} for it, so ${name}'s own folder was left as it was.`,
   ];
   if (done) title.push(`${branch} is in ${project}'s main line now, so its work with ${name} is finished.`);
@@ -124,13 +128,26 @@ export function depMergeWarnings(source, target, { depStatus = {}, defaultBranch
     .filter((d) => d.unmerged && d.state !== 'gone' && d.state !== 'missing')
     .map(
       (d) =>
-        `${source} works with ${d.name}'s branch ${d.branch}, which isn't in ${d.name}'s ${d.defaultBranch ?? 'main line'} yet. ` +
+        `${source} uses ${d.name}'s branch ${d.branch}, which isn't in ${d.name}'s ${d.defaultBranch ?? 'main line'} yet. ` +
         `Merge that one in ${d.name} too, or ${target} here may expect changes ${d.name}'s ${d.defaultBranch ?? 'main line'} doesn't have.`,
     );
 }
 
 /**
- * One faint line per branch here and project it used. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
+ * Whether the use of another project's branch gets a line in the picture: when it isn't that project's main line
+ * (the work goes with a branch there, which has to be merged too), or when the words for it warn or point something
+ * out (see depText()). Using the main line, as most tasks do, shows only in the branch's side panel.
+ */
+export function depDrawsLine(dep) {
+  const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
+  if (!mainLine) return true;
+  const { warn, notice } = depText(dep);
+  return warn || !!notice;
+}
+
+/**
+ * One faint line per branch here and project it used (only the uses worth a line, see depDrawsLine()); also one for
+ * each branch here made for another project's branch (entries with `madeFor`, see withMadeFor()), always drawn. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
  * `depStatus`: see above. Returns [{ key, branch, tip, dep, slot, group, groups }]: `slot` is the dep's place among
  * the branch's own (so two lines to one branch don't overlap); lines for the same branch of the same project share
  * a `group` (0, 1, …), so they come from the same place in space; `groups` is how many there are.
@@ -140,7 +157,7 @@ export function depLines(lines, depStatus = {}) {
   const groups = [];
   for (const l of lines) {
     if (!l.name || l.remote || !l.tip) continue;
-    (depStatus[l.name] ?? []).forEach((dep, slot) => {
+    (depStatus[l.name] ?? []).filter((d) => d.madeFor || depDrawsLine(d)).forEach((dep, slot) => {
       const key = `${dep.path}\u0000${dep.branch}`;
       let group = groups.indexOf(key);
       if (group < 0) group = groups.push(key) - 1;
@@ -216,25 +233,26 @@ export function depWordsAt(geo, slot = 0, top = 72) {
  */
 export function depChoices(dep, { branch, openId = null } = {}) {
   const gone = dep.state === 'gone' || dep.state === 'missing';
+  const madeFor = !!dep.madeFor;
   const where = openId ? 'in a new tab' : 'in Branch Space, in a new tab';
   const choices = [];
-  if (dep.state !== 'missing') {
+  if (dep.state !== 'missing' && dep.state !== 'unknown') {
     if (!gone) choices.push({ id: 'branch', label: `Look at ${dep.branch} in ${dep.name}`, hint: `Opens ${dep.name} ${where}, with its branch ${dep.branch} picked.` });
     choices.push({ id: 'project', label: `Open ${dep.name}`, hint: `Opens ${dep.name} ${where}.` });
   }
   choices.push({
     id: 'hide',
     label: 'Hide these lines',
-    hint: 'Stops drawing the lines to linked projects. You can turn them back on in Settings, under Project.',
+    hint: 'Stops drawing the lines from other projects. You can turn them back on in Settings, under Project.',
   });
-  if (dep.state !== 'in-use') {
+  if (!madeFor && dep.state !== 'in-use') {
     choices.push({
       id: 'unuse',
       label: `${branch} doesn't use ${dep.name}`,
       hint: `Takes this line away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
     });
   }
-  return { heading: `${branch} worked with ${dep.name}'s branch ${dep.branch}`, choices };
+  return { heading: madeFor ? `${branch} was made for ${dep.name}'s branch ${dep.branch}` : `${branch} used ${dep.name}'s branch ${dep.branch}`, choices };
 }
 
 /** The address of another project's page with one of its branches picked (see branchToShow). */
@@ -270,3 +288,74 @@ export function saveShowDepLines(projectId, on) {
 }
 
 export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };
+
+/*
+ * "Made for": the other way round. A branch here that a task in another project made (see markMadeFor() in
+ * server/deps.js) says which project and branch it was made for, so the person knows why it is here and that the two
+ * go in together. `mark`: { path, name, branch, task, state, merged, defaultBranch, openId } (state's `madeFor`).
+ */
+
+/**
+ * The words for a branch here made for a task in another project: { tag, label, note, warn, title }. `tag` is the
+ * short one beside the branch's name in the picture ("made for bike-fit"); `label` the side panel's
+ * ("bike-fit · fix-saddle-height"). `merged`: the branch here is in this project's main line already.
+ */
+export function madeForText(mark, { branch = 'this branch', project = 'this project', merged = false } = {}) {
+  const { name } = mark;
+  const theirMain = mark.defaultBranch ?? 'main line';
+  // (The branch here counts as in once the server says so too, e.g. a PR accepted on GitHub.)
+  const hereIn = merged || !!mark.finishedHere;
+  const title = [`Claude made ${branch} while working on ${name}'s branch ${mark.branch}${mark.task ? `: “${mark.task}”` : '.'}`];
+  let note = null;
+  let warn = false;
+  if (mark.state === 'unknown' && mark.several) {
+    title.push(`More than one project on this computer is called ${name}, so Branch Space can't tell which one ${mark.branch} belongs to.`);
+  } else if (mark.state === 'unknown') {
+    title.push(`There is no project called ${name} on this computer that Branch Space knows of, so it can't say how ${mark.branch} is doing there. Open ${name} in Branch Space once to see it.`);
+  } else if (mark.state === 'missing') {
+    title.push(`${name} isn't in ${mark.path} any more.`);
+  } else if (mark.state === 'gone') {
+    note = `${mark.branch} removed in ${name}`;
+    title.push(`${name} has no branch called ${mark.branch} any more.`);
+  } else if (mark.merged) {
+    note = `in ${name}'s ${theirMain}`;
+    title.push(`${mark.branch} is in ${name}'s ${theirMain} now.`);
+    if (!hereIn) {
+      warn = true;
+      note = `in ${name}'s ${theirMain}: merge this too`;
+      title.push(`${name} may now expect these changes: merge ${branch} into ${project}'s main line too, so the two stay in step.`);
+    }
+  } else {
+    title.push(`The two go in together: merge ${mark.branch} in ${name} along with ${branch} here.`);
+  }
+  const done = hereIn && !!mark.merged;
+  return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, line: `for ${name}: ${mark.branch}`, note, warn, done, title: title.join('\n') };
+}
+
+/**
+ * Warnings for "Merge these branches?" for a branch made for another project's branch that isn't in that project's
+ * main line yet. Only when merging into this project's main line (`defaultBranch`).
+ */
+export function madeForMergeWarnings(source, target, { madeFor = {}, defaultBranch } = {}) {
+  const m = madeFor[source];
+  if (target !== defaultBranch || !m || m.state !== 'ok' || m.merged) return [];
+  return [
+    `${source} was made for ${m.name}'s branch ${m.branch}, which isn't in ${m.name}'s ${m.defaultBranch ?? 'main line'} yet. ` +
+      `Merge that one in ${m.name} too, so the two projects stay in step.`,
+  ];
+}
+
+/**
+ * `depStatus` with each branch made for another project's branch (`madeFor`, see above) added as one more entry of
+ * that branch, marked `madeFor: true`, so the picture draws its line like the others (see depLines()). Once both are
+ * in their main lines (`finishedHere` from the server, or `mergedHere(branch)`), there is nothing left to do together,
+ * so that line is left out; the side panel still says what the branch was made for.
+ */
+export function withMadeFor(depStatus = {}, madeFor = {}, { mergedHere = () => false } = {}) {
+  const out = { ...depStatus };
+  for (const [branch, mark] of Object.entries(madeFor ?? {})) {
+    if (mark.merged && (mark.finishedHere || mergedHere(branch))) continue;
+    out[branch] = [...(out[branch] ?? []), { ...mark, madeFor: true }];
+  }
+  return out;
+}

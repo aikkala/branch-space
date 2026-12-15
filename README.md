@@ -205,22 +205,44 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   another branch offers the same window on its card. New files that the other point would overwrite also stop the
   move; branches open in another folder (e.g. where Claude is working) are skipped.
 - **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
-  depends on, e.g. a library in a folder next to it. The new-task and new-branch forms then ask, for each, whether
-  the task **uses it at all** (each task starts as "doesn't use it", so you choose to use a project every time; if it doesn't use it, Claude gets
-  no copy of it and the branch isn't shown as working with it) and which version the task should work with: an existing branch (the main line to start with), or **a new branch** made from
-  one you pick, for tasks that change that project too (it gets the same name as the task's branch when Claude
-  starts). Tasks added elsewhere (from a chat, an idea or an issue) don't use the other projects. Each task gets **its own copy**
+  uses, e.g. a library in a folder next to it. Every task then uses the **main line** of each, so nothing needs
+  choosing for the usual case: tasks from the new-task and new-branch forms, from a chat, an idea or an issue alike.
+  The forms let you pick another version instead: an existing branch, or **a new branch** made from one you pick,
+  for tasks that change that project too (it gets the same name as the task's branch when Claude starts), or say the
+  task **doesn't use it** (Claude then gets no copy of it). Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
   branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
   finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there
-  is saved on that branch and the copy is removed. A faint line then drifts in from space to each branch that used
-  one, with the other project's branch written beside it, close to the branch, e.g. `bike-fit: fix-saddle-search`
-  (branches that used the same branch of it share one line's starting point). The words also say when that branch
-  has **new changes since** Claude worked with it, is **in the other project's main line now**, or was **removed**;
-  the side panel explains more. **Click the line** to look at that project, or at the branch of it the work used, in
-  a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't use** that
-  project after all, which takes the line away. Merging such a branch into the main line warns you if its branch of the other project isn't in that
-  project's main line yet, so the two don't get out of step.
+  is saved on that branch and the copy is removed. The branch's side panel then lists under **Uses** which branch of
+  each project the work used and at which version, e.g. `mujoco-cyclist: main`, and says when that branch has
+  **new changes since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
+  space to the branch only when it is worth seeing in the picture: when the work used a branch of the other project
+  other than its main line (work spread over both projects, which has to go in together), with that branch written
+  beside it, close to the branch, e.g. `mujoco-cyclist: fix-saddle-search` (branches that used the same branch of it
+  share one line's starting point), or when something needs a look (e.g. Claude left unsaved changes there). Using
+  the main line, as most tasks do, draws no line. **Click the line** to look at that project, or at the branch of it
+  the work used, in a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't
+  use** that project after all, which takes the line away. Merging such a branch into the main line warns you if its
+  branch of the other project isn't in that project's main line yet, so the two don't get out of step.
+  The other way round, a branch Claude made in the other project for a task here says so on that project's own page:
+  a faint line drifts in from space to it, with `for bike-fit: fix-saddle-height` beside it (clicking it offers to
+  look at that branch in bike-fit; with the lines turned off, **made for bike-fit** shows beside its name), and under **Made for** in its side panel the branch and task it was made
+  for, a reminder that the two go in together (a warning once bike-fit's branch is in and this one isn't yet), and
+  **Look at fix-saddle-height in bike-fit**. Merging it into that project's main line warns you while the branch it
+  was made for isn't in its own project's main line yet. The mark is kept in that project's git settings, with the
+  branch, so it goes when the branch is removed. So that the link also travels when the branch is pushed, every
+  commit made there for the task ends with a **Branch Space tags** line, `Branch-Space-Tags: made-for=bike-fit:fix-saddle-height`
+  (Claude is told to add it; the commit Branch Space makes itself for changes Claude left unsaved has it too). Someone
+  who pulls the branch sees it in the history, and their Branch Space draws the same line, finding bike-fit among
+  their own projects by name. A PR's description says the same on the line after "Made with Branch Space":
+  `Branch Space tags: made-for=bike-fit:fix-saddle-height`, plus `uses=mujoco-cyclist:fix-saddle-height` for a PR
+  whose work needs a branch of another project that isn't its main line. These lines name the project and its
+  branches where others may see them (the other project's history, GitHub); **Settings → Project → Branch Space tags**
+  turns them off for a project (the link is still remembered on this computer). When two projects on this computer
+  have the name a tag gives, the one that uses this project is taken; if that doesn't settle it, the branch's panel
+  says it can't tell which. Once both branches are in their main lines, the "made for" line leaves the picture (the
+  side panel still says what the branch was made for). Should Claude switch a copy onto the other project's main line
+  anyway, what it did there is moved to a new branch and the main line is put back where it was.
 - **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or
