@@ -73,6 +73,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCo
       >
         {current.name}
         {others.length > 0 && <span className="project-count"> +{others.length}</span>}
+        {busyHere > 0 && <span className="busy-dot" title="Claude is working in this project" />}
         {busyElsewhere > 0 && <span className="busy-dot" title="Claude is working in another open project" />}
         <span className="caret">▾</span>
       </button>

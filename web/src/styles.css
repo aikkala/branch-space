@@ -1536,7 +1536,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-button.active { background: var(--c-button-hover); }
 .project-count { color: var(--muted); font-size: 12px; }
 .project-button .caret { color: var(--muted); font-size: 11px; }
-.busy-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-busy); animation: pulse 1.4s ease-in-out infinite; }
+.busy-dot { display: inline-block; margin-left: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--c-busy); animation: pulse 1.4s ease-in-out infinite; }
 .project-menu {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 280px; max-width: 380px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
