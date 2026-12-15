@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { formatBytes } from './diskUse.js';
 import {
-  commandWords, filesAndSize, keptWords, madeRemovedWords, madeRemoveLabel, madeStayWords, leftOutWords, notRecorded, nothingToDelete, offered, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
+  jobWords, filesAndSize, keptWords, madeRemovedWords, madeRemoveLabel, madeStayWords, leftOutWords, notRecorded, nothingToDelete, offered, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
 } from './jobFiles.js';
 
 /** How many files of a group are drawn before "Show all". */
@@ -48,7 +48,7 @@ export function FileGroup({ title, about, list, picked, onPicked, folders, manyR
 
 /** How it went: what went to the bin, what stayed and why, and what became of the tab. */
 function Outcome({ res, files, command, onAgain, onClose }) {
-  const w = command ? commandWords : (text) => text;
+  const w = command ? jobWords : (text) => text;
   const words = files ? madeRemovedWords(res) : removedWords(res);
   for (const key of ['title', 'moved', 'gone', 'kept', 'tab']) words[key] = words[key] && w(words[key]);
   return (
@@ -87,12 +87,12 @@ function Outcome({ res, files, command, onAgain, onClose }) {
  * Only the names the server gave the files are sent back: it checks each again itself.
  * `closeFirst`: the tab is still open (its runs have finished; asked from the picture, see CommitRuns.jsx): it is
  * closed only once the removal is confirmed, so Cancel leaves it as it was.
- * `command`: asked from the picture too, where the person clicked a command, not a tab: the window then talks about the
- * command ("Remove this command?", `title` is its name, and when its Console tab holds other runs of it it says they go
+ * `command`: asked from the picture too, where the person clicked a job, not a tab: the window then talks about the
+ * job ("Remove this job?", `title` is its name, and when its Console tab holds other runs of it it says they go
  * too) and each time it ran is a run; with the Console as the place it is opened from, it says "tab" as before.
  */
 export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, closeFirst = false, command = false, onClose }) {
-  const w = command ? commandWords : (text) => text;
+  const w = command ? jobWords : (text) => text;
   const [offer, setOffer] = useState(null);
   const [also, setAlso] = useState(false);
   const [picked, setPicked] = useState(() => new Set());
@@ -137,12 +137,12 @@ export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/c
       setOutcome(null);
       look(picked);
     };
-    return <Modal onCancel={onClose} label={files ? 'Removed' : command ? 'Command removed' : 'Tab removed'} className="remove-tab"><Outcome res={outcome} files={files} command={command} onAgain={again} onClose={onClose} /></Modal>;
+    return <Modal onCancel={onClose} label={files ? 'Removed' : command ? 'Job removed' : 'Tab removed'} className="remove-tab"><Outcome res={outcome} files={files} command={command} onAgain={again} onClose={onClose} /></Modal>;
   }
   return (
-    <Modal onCancel={close} label={files ? 'Remove this for good?' : command ? 'Remove this command?' : 'Remove this tab?'} className="remove-tab">
+    <Modal onCancel={close} label={files ? 'Remove this for good?' : command ? 'Remove this job?' : 'Remove this tab?'} className="remove-tab">
       <div className="job-files">
-        <h2>{files ? 'Remove this for good?' : command ? 'Remove this command?' : 'Remove this tab?'}</h2>
+        <h2>{files ? 'Remove this for good?' : command ? 'Remove this job?' : 'Remove this tab?'}</h2>
         {files ? (
           <p><b>{title}</b> goes from Branch Space for good, with the history of its {runs === 1 ? 'run' : `${runs} runs`}: you can&apos;t ask for changes to it any more. This can&apos;t be undone.</p>
         ) : command ? (
@@ -154,7 +154,7 @@ export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/c
           <p><b>{title}</b> and the saved output of its {runs === 1 ? 'run' : `${runs} runs`} go for good. This can&apos;t be undone.</p>
         )}
         {none && <p className="muted small">{none}</p>}
-        {looking && <p className="muted small">The files it made couldn&apos;t be looked up ({looking}), so only {files ? 'its history' : command ? 'the command' : 'the tab'} can be removed.</p>}
+        {looking && <p className="muted small">The files it made couldn&apos;t be looked up ({looking}), so only {files ? 'its history' : command ? 'the job' : 'the tab'} can be removed.</p>}
         {!none && !looking && (
           <label className="check">
             <input type="checkbox" checked={also} disabled={busy} onChange={(e) => setAlso(e.target.checked)} />
@@ -163,7 +163,7 @@ export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/c
         )}
         {files && !also && offer && list.length > 0 && <p className="muted small">{madeStayWords(offer)}</p>}
         {also && !none && !looking && !offer && <p className="muted small"><span className="spinner" /> Looking for the files…</p>}
-        {also && !none && offer?.bin && <p className="warning">{offer.bin} So no files can be deleted here; you can still remove {files ? 'this, and the files stay where they are' : command ? 'the command' : 'the tab'}.</p>}
+        {also && !none && offer?.bin && <p className="warning">{offer.bin} So no files can be deleted here; you can still remove {files ? 'this, and the files stay where they are' : command ? 'the job' : 'the tab'}.</p>}
         {also && !none && offer && !offer.bin && (
           <>
             <p className="muted small">

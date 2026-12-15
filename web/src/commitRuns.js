@@ -1,4 +1,4 @@
-// The commands that ran on each version in the picture (the runs in the Console's tabs, see server/chatJobs.js):
+// The jobs that ran on each version in the picture (the runs in the Console's tabs, see server/chatJobs.js):
 // each job records the version it ran on (`sha`) and whether its folder had changes not saved yet (`dirty`). The
 // picture shows a small badge on such a version ("▶ 3"), and clicking it opens a menu listing them (CommitRuns.jsx).
 // These are the plain-words and list helpers for that; like the Console they never say "commit", only "version".
@@ -31,7 +31,7 @@ export function runsByCommit(jobs = [], tabs = []) {
   return out;
 }
 
-const commands = (n) => (n === 1 ? '1 command' : `${n} commands`);
+const commands = (n) => (n === 1 ? '1 job' : `${n} jobs`);
 
 /**
  * The badge on a version with `runs` (see runsByCommit): { count, label ("▶ 3"), running (how many still run), dirty
@@ -61,7 +61,7 @@ export function runRow({ job, tab }, now = Date.now()) {
   const place = tab ? `Job ${tab.n} in the Console${tab.closed ? ', closed' : ''}` : '';
   return {
     key: job.id,
-    name: job.name || tab?.name || shortCommand(job.command, 40) || 'Command',
+    name: job.name || tab?.name || shortCommand(job.command, 40) || 'Job',
     command: shortCommand(job.command, 60),
     when: whenAgo(job.startedAt, now),
     state: job.status === 'running' ? 'Running' : card.state.replace(/\.$/, ''),
@@ -86,7 +86,7 @@ export function runActions({ job, tab }, { jobs = [] } = {}) {
     hint: tab.closed ? 'Opens the job again and shows it in the Console.' : 'Shows the job in the Console.',
   }];
   if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Puts the job away under Closed in the Console, where it can be opened again.' });
-  if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Asks first. Removes the command and the saved output of its runs; the files they made stay unless you choose otherwise.', danger: true });
+  if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Asks first. Removes the job and the saved output of its runs; the files they made stay unless you choose otherwise.', danger: true });
   return out;
 }
 
@@ -109,7 +109,7 @@ export function runsDeps(runs = []) {
   return [...seen.values()];
 }
 
-/** The menu's heading: how many commands ran on this version (its short form). */
+/** The menu's heading: how many jobs ran on this version (its short form). */
 export function runsHeading(runs = [], sha = '') {
   return `${commands(runs.length)} ran on version ${String(sha).slice(0, 7)}`;
 }
