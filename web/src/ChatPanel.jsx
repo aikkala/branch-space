@@ -158,7 +158,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
   const openQuestion = openQuestionIndex(messages, job);
-  const names = branches.map((b) => b.name);
   const current = branch;
   const runsWhere = chatRunsWhere(current, defaultBranch, checkout);
   const runningHere = chatRunning(chat?.id, chatJobs) + makingIn(chat?.id, made);
@@ -483,16 +482,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </details>
       ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
       {runsWhere && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
-      <label className="chat-branch small muted">
-        Branch
-        <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}{n === defaultBranch ? ' (main line)' : ''}{chats?.[n]?.status === 'thinking' ? ' · replying…' : chats?.[n]?.messages?.length ? ' · has a chat' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      {current !== defaultBranch && (
+        <p className="chat-about small muted">
+          About <b>{current}</b> · <button className="link" onClick={() => onChangeBranch(defaultBranch)} title="Switch this chat to the main line">Back to main line</button>
+        </p>
+      )}
 
       <div className="chat-messages" ref={listRef}>
         {showHistory ? (
