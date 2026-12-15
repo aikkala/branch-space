@@ -364,7 +364,8 @@ export const SCREENS = [
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
   { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer')], shows: ['Choose a folder'] },
+  // (Scrolled to "Choose a folder": with three projects open, the list above it is long.)
+  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`[...document.querySelectorAll('button, label, h3, h4, p, span')].find((e) => /Choose a folder/.test(e.textContent ?? '') && !e.children.length)?.scrollIntoView({ block: 'center' })`)], shows: ['Choose a folder'] },
   { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
