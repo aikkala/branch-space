@@ -790,6 +790,7 @@ export default function App() {
     ? Object.values(state.jobs).filter((j) => j.status === 'running').length +
       Object.values(state.suggestions ?? {}).filter((e) => e.status === 'thinking').length +
       Object.values(state.chats ?? {}).filter((c) => c.status === 'thinking').length +
+      Object.values(state.reviews ?? {}).filter((r) => r.status === 'thinking').length +
       (state.tasks?.plan?.status === 'thinking' ? 1 : 0)
     : 0;
   // Updating restarts the whole app, so it waits for Claude in every open project.
