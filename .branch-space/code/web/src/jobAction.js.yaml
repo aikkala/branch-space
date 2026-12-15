@@ -2,7 +2,7 @@ description: "The words on the card shown when Claude asks to stop a command or 
 symbols:
   actionVerb:
     description: What a request asks for in a few words, for sentences.
-    fingerprint: f9301904
+    fingerprint: 4001d416
   targetWhere:
     description: "Where what a request means belongs, in plain words (a command of this chat, a job in the Console, the queue)."
     fingerprint: b881b922
@@ -10,15 +10,15 @@ symbols:
     description: How the job a request means stands now, in plain words (a waiting one in which slot, with several).
     fingerprint: 55f208ab
   jobActionCard:
-    description: "Everything the card says for a request: its heading naming what it means (\"Claude asks to stop Job 3:\"), its name and command, where it belongs and its branch, how it stands, what to know before saying yes (a force stop, a job the person chose to keep, a move no longer waiting for its old slot), anything in the way, what happened afterwards, and a plain note when the name matched nothing or several."
-    fingerprint: 81ef29bf
+    description: "Everything the card says for a request: its heading naming what it means (\"Claude asks to stop Job 3:\"), its name and command, where it belongs and its branch, how it stands, what to know before saying yes (a force stop, a job the person chose to keep, a move no longer waiting for its old slot, a move up, down or to the front of its line), anything in the way, what happened afterwards, and a plain note when the name matched nothing or several."
+    fingerprint: 041d5260
 
   targetName:
     description: "What a request means by the name the person sees: \"Job 3\" in the Console, \"Command 2\" in this chat, or a waiting one by its place (\"the 2nd job waiting in slot 1\")."
     fingerprint: 6c91eef0
   askedFor:
     description: "A request done to a job, for the card's sentences (\"move “slot 1, 3rd waiting” to slot 2\")."
-    fingerprint: e60d6f34
+    fingerprint: b329243e
   multiSlot:
     description: Whether slots are named for a job (the project has several, or it waits past the first).
     fingerprint: 593b671d
