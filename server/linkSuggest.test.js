@@ -145,7 +145,8 @@ test('"Not now" is remembered for the project, also after a restart', () => {
 
 test('the page asks, adds it only when "Add it" is pressed, and "Not now" sticks', async () => {
   const dir = tmp('branch-space-link-suggest-routes-');
-  process.env.BRANCH_SPACE_HOME = path.join(dir, 'home');
+  // No BRANCH_SPACE_HOME here: projects.js has already loaded through the static imports, so it would come too late.
+  // Under the test runner, home.js's guardTestHome has pointed it at a throwaway folder.
   const { openProject } = await import('./project.js');
   const { rememberProject } = await import('./projects.js');
   let project;

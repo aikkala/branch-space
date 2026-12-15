@@ -8,6 +8,9 @@ symbols:
   homeFrom:
     description: The folder in use, from BRANCH_SPACE_HOME (made absolute, a leading ~ meaning the home folder), else the usual one.
     fingerprint: 76ea91ac
+  guardTestHome:
+    description: Safety net for tests. Under Node's test runner it gives the process a throwaway BRANCH_SPACE_HOME when none is set, and fails loudly if a test would use the real ~/.branch-space.
+    notes: Called where STATE_DIR is worked out, so it holds however a test file is run and even when a test sets its home too late.
   homeOption:
     description: Reads the `--home <folder>` option among the command's words, saying when the folder is missing.
     fingerprint: 0027299f

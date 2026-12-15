@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-projects-'));
 process.env.BRANCH_SPACE_HOME = path.join(tmp, 'state');
-const { browse, inspectFolder, rememberProject, readRecent, forgetRecentProject } = await import('./projects.js');
+const { browse, inspectFolder, rememberProject, readRecent, forgetRecentProject, defaultCloneParent } = await import('./projects.js');
 
 const gitInit = (dir) => {
   fs.mkdirSync(dir, { recursive: true });
@@ -170,4 +170,20 @@ test('forgetRecentProject takes one project off the recent list and leaves the o
   const paths = readRecent().map((e) => e.path);
   assert.ok(!paths.includes('/tmp/forget-a') && paths.includes('/tmp/forget-b'));
   assert.strictEqual(forgetRecentProject('/tmp/forget-a'), false);
+});
+
+test('defaultCloneParent starts next to the newest project whose folder still exists, else the home folder', () => {
+  const here = path.join(tmp, 'clone-parent');
+  const older = path.join(here, 'older', 'app');
+  const gone = path.join(here, 'gone', 'app');
+  fs.mkdirSync(older, { recursive: true });
+  fs.mkdirSync(gone, { recursive: true });
+  rememberProject(older);
+  rememberProject(gone);
+  assert.equal(defaultCloneParent(), path.dirname(gone));
+  fs.rmSync(gone, { recursive: true });
+  assert.equal(defaultCloneParent(), path.dirname(older), 'a missing folder is skipped');
+  fs.rmSync(older, { recursive: true });
+  assert.equal(defaultCloneParent(), os.homedir(), 'nothing left: the home folder');
+  assert.equal(readRecent().filter((e) => e.path === gone || e.path === older).length, 2, 'the list itself is left alone');
 });
