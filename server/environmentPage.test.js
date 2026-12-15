@@ -32,3 +32,12 @@ test('the notes: a guess not saved yet, whether the environment was found, and t
   assert.equal(envWords({ kind: 'poetry' }), 'Poetry');
   assert.deepEqual(linkedEnvWords([{ name: 'lib', effective: { kind: 'uv', guessed: true } }, { name: 'b', effective: null }]), ['lib: uv (a guess from its files)', 'b: nothing set']);
 });
+
+test('the one-line summary: what is in use, a guess, "Not set", and a warning when it is not found', async () => {
+  const { envSummary } = await import('../web/src/environment.js');
+  assert.deepEqual(envSummary({ effective: null }), { text: 'Not set', warn: false });
+  assert.deepEqual(envSummary({ effective: { kind: 'uv' } }), { text: 'uv', warn: false });
+  assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'sam', found: true, prefix: '/c/envs/sam' } }), { text: 'conda environment “sam” (/c/envs/sam)', warn: false });
+  assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'x', guessed: true, why: 'environment.yml', found: false } }), { text: 'a guess: conda environment “x”, from environment.yml', warn: true });
+  assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'gone', found: false } }), { text: 'conda environment “gone”, not found on this computer', warn: true });
+});

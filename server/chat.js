@@ -26,6 +26,7 @@ import { envProcess, withoutEnvFolder } from './projectEnv.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { sameDeps } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
+import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
 
@@ -352,7 +353,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', models = null }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', vars = '', models = null }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -364,7 +365,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, code }),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, code, vars }),
     BROWSER_RULE.replace(/^- /, '').replace(/\n\s+/g, ' '),
     laterHowTo({ working }),
     makeHowTo(),
@@ -738,7 +739,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', issues = '', running = '', models = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -753,7 +754,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, code })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, code, vars })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -885,6 +886,9 @@ const emptyChat = (branch) => ({
  * - `asking(branch)`: `{ question }` while the work on the branch is paused on a question Claude asked, or null.
  *   The question is a message in the chat (see askQuestion); the person may talk it over there, and their messages
  *   never count as the answer (that goes through Jobs.answer, with questionTalk).
+ * - `projectVars(jobVars)`: the person's own environment variables for the project, with `jobVars` (one job's own) on
+ *   top (see varsFor in projectVars.js): every command run from the chat or the Console gets them, and Claude is told
+ *   their names (and only the values that aren't secret).
  * - `nameTopic(prompt)`: resolves with Claude's reply to the request for a chat's short topic title (see nameChat; the
  *   project passes askTopic from chatTopic.js, a small, fast Claude with no tools). Without it chats get no titles.
  *
@@ -895,7 +899,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -948,6 +952,7 @@ export class Chats extends EventEmitter {
     });
     this.issuesOpt = issues;
     this.projectEnvOpt = projectEnv;
+    this.projectVarsOpt = projectVars;
     this.settingsOpt = settings;
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
@@ -1205,7 +1210,7 @@ export class Chats extends EventEmitter {
     const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
-    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command) } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m));
+    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m));
     return { ...rest, messages };
   }
 
@@ -1699,6 +1704,8 @@ export class Chats extends EventEmitter {
     const working = await this.isWorking(branch);
     // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
     const env = this.projectEnv();
+    // The person's own environment variables: their names, and only the values that aren't secret (see projectVars.js).
+    const vars = varsNote(this.varsOf(), { where: 'for the commands you ask to run' });
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
     const code = mainFolder ? '' : importNote(this.importsFor(await this.plannedRunFolder(branch).catch(() => null)), { who: 'the commands run from this chat' });
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
@@ -1771,7 +1778,7 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, models: this.taskModels() }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, vars, models: this.taskModels() }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
@@ -1779,7 +1786,7 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, issues, running, models: this.taskModels() });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -2147,13 +2154,35 @@ export class Chats extends EventEmitter {
    * environment left active from where Branch Space was started for uv, pixi and poetry. `depRoots`: the copies of
    * other projects' chosen branches (see runDeps.js), put on PYTHONPATH after this project's own code.
    */
-  envFor(folder, depRoots = []) {
+  envFor(folder, depRoots = [], { vars = null, claude = false } = {}) {
     const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
     const base = withoutInternalEnv();
     const env = envProcess(this.projectEnv(), base, { ownFolder: own });
     // In a branch's copy, a project installed editable from the project folder loads the copy's code (see ownImports.js).
     const roots = [...(own ? [] : this.importsFor(folder).roots), ...(depRoots ?? [])];
-    return roots.length ? { ...env, ...importEnv(roots, base) } : env;
+    // Then the person's own variables (see projectVars.js; `vars`: as found for this job, else the project's), which win.
+    return withVars(roots.length ? { ...env, ...importEnv(roots, base) } : env, vars ?? this.varsOf(), { base, claude });
+  }
+
+  /**
+   * The person's own environment variables for a command (see the `projectVars` option), with `jobVars` (that job's
+   * own) on top: [{ name, value, secret, from }]. [] when they can't be read.
+   */
+  varsOf(jobVars = []) {
+    try {
+      return this.projectVarsOpt(jobVars) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * The variables the person set for one job, from the page (`raw`, see cleanVars in projectVars.js); a secret not
+   * shown again there (`keep`) takes its value from `old` (the job's earlier run's). Null when there are none.
+   */
+  jobVarsFrom(raw, old = []) {
+    const list = cleanVars(raw, old);
+    return list.length ? list : null;
   }
 
   /**
@@ -2173,10 +2202,13 @@ export class Chats extends EventEmitter {
    * Get the other projects a command on branch `on` depends on ready (see RunDeps.prepare): { env: its whole extra
    * environment for `folder`, used: what it runs with, warning }. Throws in plain words (a chosen branch is gone).
    */
-  async depsFor(on, folder, override = null) {
-    if (!this.runDeps || !on) return { env: this.envFor(folder), used: [], warning: null };
+  async depsFor(on, folder, override = null, jobVars = null) {
+    // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
+    const vars = this.varsOf(jobVars ?? []);
+    const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars) };
+    if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, ...ran };
     const prepared = await this.runDeps.prepare(on, override);
-    return { env: this.envFor(folder, prepared.roots), used: prepared.used, warning: prepared.warning };
+    return { env: this.envFor(folder, prepared.roots, { vars }), used: prepared.used, warning: prepared.warning, ...ran };
   }
 
   /**
@@ -2433,11 +2465,13 @@ export class Chats extends EventEmitter {
    * (`inConsole`: true or false sends an older card's job to the Console or not; null leaves it. Plain commands never
    * go to the Console or the queue from here: once finished, "Keep as a job" makes one a job, see keepAsJob.)
    */
-  async approveRun(branch, id, { always = false, queue = false, inConsole = null, slot = null } = {}) {
+  async approveRun(branch, id, { always = false, queue = false, inConsole = null, slot = null, vars = null } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
     if (m.checking) throw new Error('Still getting it ready, try again in a moment');
+    // (Variables the person set on the card for this command only, see projectVars.js: checked before anything happens.)
+    const jobVars = vars == null ? null : this.jobVarsFrom(vars, m.jobVars ?? []);
     if (m.job) inConsole = true;
     else if (!m.toConsole && !m.queue) {
       queue = false;
@@ -2475,6 +2509,8 @@ export class Chats extends EventEmitter {
       this.allowed.add(m.command);
     }
     if (inConsole != null && !!inConsole !== !!m.toConsole) this.patchRun(branch, id, { toConsole: !!inConsole }, { quiet: true });
+    // (Kept on the card only until its job is made, which keeps them; the page never gets a secret's value, see viewOf.)
+    if (vars != null) this.patchRun(branch, id, { jobVars: jobVars ?? undefined }, { quiet: true });
     if (queue) {
       this.queueRun(branch, id, { always: !!always }, slot);
       return this.viewOf(branch);
@@ -2495,7 +2531,7 @@ export class Chats extends EventEmitter {
    * them). `unsaved` ({ how: 'discard' | 'keep', stamp }, from that window): what to do with those edits first (see
    * Repo.moveHere); the card then notes where kept edits went.
    */
-  async switchFolderAndRun(branch, id, { inConsole = null, unsaved = null } = {}) {
+  async switchFolderAndRun(branch, id, { inConsole = null, unsaved = null, vars = null } = {}) {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That command was already dealt with');
@@ -2522,7 +2558,7 @@ export class Chats extends EventEmitter {
       }
       this.save();
     }
-    return this.approveRun(branch, id, { inConsole });
+    return this.approveRun(branch, id, { inConsole, vars });
   }
 
   /**
@@ -2574,10 +2610,10 @@ export class Chats extends EventEmitter {
     // (The slot the person picked on the card, maybe a new one; else the one Claude suggested, if there is such a slot
     // now; else the default.)
     const into = this.personSlot(slot) ?? this.slotFor(m.slotAsked ?? null);
-    const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab, depChoice: m.depChoice ?? null, slot: into });
+    const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab, depChoice: m.depChoice ?? null, jobVars: m.jobVars ?? null, slot: into });
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, id, {
-      ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt, queueSlot: j.slot,
+      ...extra, status: 'queued', checking: false, jobId: j.id, queuedAt: j.queuedAt, queueSlot: j.slot, jobVars: undefined,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
     });
     this.save();
@@ -2718,14 +2754,14 @@ export class Chats extends EventEmitter {
       const version = await this.versionOf(folder);
       let deps;
       try {
-        deps = await this.depsFor(branch, folder, j.depChoice ?? null);
+        deps = await this.depsFor(branch, folder, j.depChoice ?? null, this.jobs.ownVars(id));
       } catch (err) {
         return fail(err.message);
       }
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets });
       this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
@@ -2743,7 +2779,7 @@ export class Chats extends EventEmitter {
     if (!m || (j.chat?.id && chat.id !== j.chat.id) || m.status !== 'queued') return;
     this.patchRun(branch, m.id, {
       status: 'running', starting: false, startedAt: j.startedAt, folder: j.folder, where: j.where, mismatch: j.mismatch, codeWarning: j.codeWarning ?? null, output: '', truncated: false, consoleType: j.type,
-      deps: j.deps ?? [], depWarning: j.depWarning ?? null,
+      deps: j.deps ?? [], depWarning: j.depWarning ?? null, ranWith: j.ranWith ?? null,
     });
     this.save();
   }
@@ -2948,7 +2984,7 @@ export class Chats extends EventEmitter {
     // The other projects it depends on, on the branches its card shows (see runDeps.js).
     let deps;
     try {
-      deps = await this.depsFor(on, folder, m.depChoice ?? null);
+      deps = await this.depsFor(on, folder, m.depChoice ?? null, m.jobVars ?? null);
     } catch (err) {
       this.patchRun(branch, m.id, { status: 'failed', starting: false, error: err.message, endedAt: Date.now() });
       this.save();
@@ -2967,6 +3003,9 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      jobVars: now.jobVars ?? null,
+      ranWith: deps.ranWith,
+      secrets: deps.secrets,
       branch: on,
       chat: { id: chat.id, branch },
       runId: m.id,
@@ -2982,7 +3021,7 @@ export class Chats extends EventEmitter {
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: now.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, m.id, {
       status: 'running', starting: false, jobId: j.id, startedAt: j.startedAt, folder, where, mismatch, codeWarning, output: '', truncated: false, consoleType: j.type,
-      deps: j.deps ?? [], depWarning: j.depWarning ?? null,
+      deps: j.deps ?? [], depWarning: j.depWarning ?? null, ranWith: j.ranWith ?? null, jobVars: undefined,
       ...(j.name ? { jobName: j.name } : {}), ...(moved ? { movedTo: moved.id, tabN: moved.n } : {}),
     });
     this.save();
@@ -3033,7 +3072,7 @@ export class Chats extends EventEmitter {
    * instead, in slot `slot` (the default one when not given, see slotFor), and starts by itself when its turn comes.
    * Returns { tab, job }.
    */
-  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null, queue = false, depChoice = null, slot = null }) {
+  async consoleRun({ command, branch, defaultBranch = null, tab = null, name = null, queue = false, depChoice = null, slot = null, jobVars = null }) {
     const text = editedCommand(command);
     if (!branch) throw new Error('Pick the branch to run it on');
     if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -3042,7 +3081,7 @@ export class Chats extends EventEmitter {
     if (queue) {
       if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
       const tabId = tab ?? this.console.newId();
-      const j = this.jobs.enqueue({ command: text, branch, tab: tabId, source: 'person', depChoice, slot: this.slotFor(slot) });
+      const j = this.jobs.enqueue({ command: text, branch, tab: tabId, source: 'person', depChoice, jobVars, slot: this.slotFor(slot) });
       const t = tab ? this.console.addRun(tab, j.id) : this.console.open({ id: tabId, jobId: j.id, name });
       this.kickQueue();
       return { tab: t, job: this.jobs.get(j.id) ?? j };
@@ -3059,7 +3098,7 @@ export class Chats extends EventEmitter {
     const version = await this.versionOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
     // The other projects it depends on, on the branches the person picked (see runDeps.js).
-    const deps = await this.depsFor(branch, folder, depChoice);
+    const deps = await this.depsFor(branch, folder, depChoice, jobVars);
     this.runDeps?.noteRan(branch, deps.used);
     const tabId = tab ?? this.console.newId();
     const j = this.jobs.start({
@@ -3068,6 +3107,9 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      jobVars,
+      ranWith: deps.ranWith,
+      secrets: deps.secrets,
       branch,
       where: this.runWhereOf(folder),
       mismatch,
@@ -3086,7 +3128,7 @@ export class Chats extends EventEmitter {
    * One whose latest run came through the queue goes back into the queue, in the slot it ran in (`queue` false runs it
    * straight away instead; `slot` picks another), so it again waits for what runs there before it.
    */
-  async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = null, depChoice = null, slot = null } = {}) {
+  async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = null, depChoice = null, slot = null, vars = undefined } = {}) {
     const t = this.console.mustGet(tab);
     const last = this.console.latest(tab);
     if (!last) throw new Error('That Console tab has nothing to run again');
@@ -3094,7 +3136,10 @@ export class Chats extends EventEmitter {
     // (A run that went through the queue goes back to the slot it ran in, unless the person said otherwise.)
     const fromQueue = !!last.queuedAt && last.status !== 'queued';
     const wait = queue ?? fromQueue;
-    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue: wait, depChoice, slot: slot ?? (fromQueue ? slotOf(last) : null) });
+    // The variables it was given for itself go with it again, unless the person changed them (`vars`, see jobVarsFrom).
+    const before = this.jobs.ownVars(last.id);
+    const jobVars = vars === undefined ? (before.length ? before : null) : this.jobVarsFrom(vars, before);
+    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue: wait, depChoice, slot: slot ?? (fromQueue ? slotOf(last) : null), jobVars });
   }
 
   /**
@@ -3672,6 +3717,8 @@ export class Chats extends EventEmitter {
       branch,
       chat: { id: this.get(branch).id, branch },
       laterId: id,
+      ranWith: deps.ranWith,
+      secrets: deps.secrets,
       where,
       mismatch,
       codeWarning: laterWarning,
@@ -3679,7 +3726,7 @@ export class Chats extends EventEmitter {
       ...version,
     });
     if (this.findLaterOrNull(branch, id)?.status === 'running' && j.status === 'running') {
-      this.patchLater(branch, id, { folder, where, mismatch, codeWarning: laterWarning, jobId: j.id, startedAt: j.startedAt, deps: j.deps ?? [], depWarning: j.depWarning ?? null });
+      this.patchLater(branch, id, { folder, where, mismatch, codeWarning: laterWarning, jobId: j.id, startedAt: j.startedAt, deps: j.deps ?? [], depWarning: j.depWarning ?? null, ranWith: j.ranWith ?? null });
       this.save();
     }
   }
@@ -3852,7 +3899,7 @@ export class Chats extends EventEmitter {
   run(branch, args, cwd, input, { resumed, onDone }) {
     let child;
     try {
-      child = spawnClaude(args, { cwd, input, env: this.envFor(cwd), bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
+      child = spawnClaude(args, { cwd, input, env: this.envFor(cwd, [], { claude: true }), bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
     } catch (err) {
       return onDone({ error: `Could not start Claude: ${err.message}` });
     }

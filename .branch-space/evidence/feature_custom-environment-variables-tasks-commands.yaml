@@ -1,0 +1,48 @@
+done:
+  - In the "How the code runs" window the person keeps a list of NAME = value variables for the project (add, change, remove), saved in Branch Space's own data folder for the project, never in the project's files
+  - Everything Branch Space starts for the project gets them (tasks, chat commands, chat and Console jobs including typed ones, queued and re-run jobs, files Claude makes, evidence checks), after the environment's own settings so the person's values win, while PATH can't break the chosen environment
+  - When starting a job or keeping one in the Console (and on approval cards), the person can add or change variables for that job only; they are kept with the job and used again when it runs again
+  - Variables can be secret (names like keys, tokens or passwords start out secret); their values are hidden in the page (dots, with Show) and never written into anything Claude is told, only that they are set; the window warns that a script printing its settings can still show a secret
+  - With a .env file in the project folder, an "Also use the .env file" tick box (off by default)
+  - Each command card and Console job shows "Runs in … · N variables", opening to list the names (secret values hidden); the approval card shows the same before it runs
+  - Tests check that variables reach a started command, that per-job values win over the project's, and that secret values never appear in Claude's prompts; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The project's variables (and, when ticked, the .env file's) are saved in Branch Space's data folder in a file only the person can read, and a saved secret's value never comes back to the page unless the person presses Show
+    done: [1, 4, 5]
+    files: [server/projectVars.js, server/project.js]
+    evidence:
+      - { kind: test, what: Saving, reading, .env file and keeping a secret without sending it, test: server/projectVars.test.js }
+      - { kind: picture, what: The window with three variables, a secret revealed with Show, and the .env tick box, file: environment-window.png }
+  - claim: Tasks, chat commands, Console and queued jobs, files Claude makes and evidence checks all start with the variables, added after the environment's settings; PATH and PYTHONPATH folders go after the environment's own, and Claude's own process never gets ANTHROPIC_/CLAUDE_ settings
+    done: [2]
+    files: [server/jobs.js, server/chat.js, server/chatJobs.js, server/deliverables.js, server/evidence.js]
+    evidence:
+      - { kind: test, what: Variables reach a task's Claude, chat commands, Console jobs, files Claude makes and evidence checks, test: server/projectVars.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/projectVars.test.js", expect: "fail 0" }
+      - { kind: text, what: A Console job on a test server, text: "Project CUDA_VISIBLE_DEVICES=0, job's own 1, .env DATA_DIR=/data/runs: the job printed 'device 1' and 'key=•••••• data=/data/runs'", result: works as expected }
+  - claim: A job or command can have its own variables (Console New job, Edit and run again, approval cards), which win over the project's, are kept with the job and used again by Run again
+    done: [3]
+    files: [server/chat.js, server/chatJobs.js, server/project.js, web/src/Console.jsx, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: Per-job values win, survive re-runs, can be changed or removed, test: server/projectVars.test.js }
+      - { kind: picture, what: Edit and run again with CUDA_VISIBLE_DEVICES=1 for this job only, file: edit-and-run-again.png }
+      - { kind: picture, what: A chat command approved with CUDA_VISIBLE_DEVICES=1 for this command only printed "device 1", file: command-ran.png }
+  - claim: Secret values are never in Claude's instructions or job lists (only the names), are left out of what the page gets, and show as dots where a command's or job's output prints them
+    done: [4]
+    files: [server/projectVars.js, server/chatRuns.js, server/consoleTabs.js, server/chatJobs.js, server/chat.js, server/jobs.js, server/deliverables.js]
+    evidence:
+      - { kind: test, what: Task, chat and file-making prompts and the job lists name secrets but never hold their values; page views and saved output don't either, test: server/projectVars.test.js }
+      - { kind: text, what: What a stand-in Claude was given on a test server, text: "The chat's instructions said 'HF_TOKEN, WANDB_API_KEY (secret: they are set, but their values are never shown to you…)'; the secret values appeared 0 times in everything Claude was given", result: no secret value reached Claude }
+  - claim: The window, approval cards, command cards and Console jobs show the variables plainly, with secrets as dots, the .env choice, a warning about scripts printing secrets, and a "Runs in … · N variables" line that opens to list them
+    done: [1, 4, 5, 6]
+    files: [web/src/Environment.jsx, web/src/RunVars.jsx, web/src/runVars.js, web/src/styles.css, web/src/ChatRun.jsx, web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Rows, keep for hidden secrets, plain-language problems and the Runs in line, test: server/runVarsPage.test.js }
+      - { kind: picture, what: Approval card listing what it will run with before it runs, file: approval-card.png }
+      - { kind: picture, what: Console job showing "Ran in conda environment “fit” · 5 variables" opened, file: console-job.png }
+  - claim: README and Code Space descriptions explain the variables
+    done: [7]
+    files: [README.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Only an older, unrelated description is still out of date, command: "node bin/branch-space.js map status", expect: "ReportIssueDialog" }

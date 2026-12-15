@@ -204,7 +204,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   for good) or **Cancel**; new files you never committed are left alone. A chat command that needs the folder on
   another branch offers the same window on its card. New files that the other point would overwrite also stop the
   move; branches open in another folder (e.g. where Claude is working) are skipped.
-- **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
+- **Projects this one uses**: in Settings → Project (**Change…**), tick other projects (from the start screen's list) that this one
   uses, e.g. a library in a folder next to it. Every task then uses the **main line** of each, so nothing needs
   choosing for the usual case: tasks from the new-task and new-branch forms, from a chat, an idea or an issue alike.
   The forms let you pick another version instead: an existing branch, or **a new branch** made from one you pick,
@@ -243,7 +243,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   says it can't tell which. Once both branches are in their main lines, the "made for" line leaves the picture (the
   side panel still says what the branch was made for). Should Claude switch a copy onto the other project's main line
   anyway, what it did there is moved to a new branch and the main line is put back where it was.
-- **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
+- **How the code runs** (Python environments): in Settings → Project, **How the code runs** (**Change…**) says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or
   `pixi.lock`, `poetry.lock`, the name in `environment.yml`, a `.venv` folder), which Claude goes by until you save
@@ -268,6 +268,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
   conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
   `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
+- **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
+  (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
+  project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
+  the project gets them: tasks, the chat's commands, Console and queued jobs, files Claude makes and evidence checks.
+  They come after the environment's own settings, so your values win; `PATH` and `PYTHONPATH` folders go in front of
+  the usual ones but after the chosen environment's own, so it keeps working; and what Claude itself reads
+  (`ANTHROPIC_…`, `CLAUDE_…`) reaches your commands but never Claude, so it can't change which account Claude uses.
+  With a `.env` file in the project folder, **Also use the .env file** (off unless ticked) adds its variables too
+  (yours win). A variable marked **Secret** (names with KEY, TOKEN, SECRET or PASSWORD start out secret) shows as dots
+  (**Show** fetches it), Claude is only told that it is set, never its value, and Branch Space shows it as dots where a
+  command's or job's output prints it (not in what Claude's own tasks run). Approval cards, the Console's **New job**
+  and **Edit and run again…** can add or change **variables for this job only** (kept with the job, so running it again
+  uses them again), and every command card and Console job shows **Runs in: conda environment "fit" · 3 variables**,
+  which opens to list them.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

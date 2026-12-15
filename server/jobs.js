@@ -19,6 +19,7 @@ import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBro
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { varsFor, varsNote, withVars } from './projectVars.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
@@ -228,7 +229,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [] } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this uses a no-code tool and will not read the code, so:',
@@ -273,6 +274,9 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   }
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
   lines.push(...envPrompt(job.env, { work: job.worktree }));
+  // The person's own environment variables for the project (see projectVars.js): names, and values only of those not secret.
+  const varsLine = varsNote(vars, { where: 'for you and everything you run here' });
+  if (varsLine) lines.push('', varsLine);
   // The project installed editable from the person's own folder: this folder's code goes first on PYTHONPATH (ownImports.js).
   const code = importNote(imports, { who: 'your commands here' });
   if (code) lines.push(`- ${code}`);
@@ -584,6 +588,18 @@ export class Jobs extends EventEmitter {
       return effectiveEnv({ dataDir: own ? this.dataDir : this.ownDataDirFor(projectPath), projectPath });
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * The person's own environment variables for this project (and its .env file's, when ticked), see projectVars.js:
+   * [{ name, value, secret, from }], with `jobVars` (for one job only) on top. [] when they can't be read.
+   */
+  varsOf(jobVars = []) {
+    try {
+      return varsFor({ dataDir: this.dataDir, projectPath: this.repo?.path ?? null }, jobVars);
+    } catch {
+      return [];
     }
   }
 
@@ -985,7 +1001,7 @@ export class Jobs extends EventEmitter {
     const imports = this.importsOf(job);
     // (The project's name for the Branch Space tag in commits made in other projects' copies, unless turned off.)
     const tagAs = this.tagsOn ? this.projectName() : null;
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs });
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars: this.varsOf() });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1086,7 +1102,9 @@ export class Jobs extends EventEmitter {
   /**
    * Extra environment for Claude's process: the project's own environment (a conda environment or venv first on PATH,
    * see envProcess()), this project's own copy (when it is installed editable from the person's folder, see
-   * ownImports.js) and the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH.
+   * ownImports.js) and the other projects' copies first on PYTHONPATH, and the `branch-space` command on PATH. Then
+   * the person's own variables for the project (see projectVars.js), which win, except that their PATH and PYTHONPATH
+   * folders come after those put first here, and what Claude itself reads (its account) is left to Claude.
    */
   jobEnv(job, imports = null) {
     // (The task's own copies of other projects first, then the chosen branches of those installed in the environment.)
@@ -1099,7 +1117,7 @@ export class Jobs extends EventEmitter {
     } catch {
       /* without it, Claude can still edit the descriptions; fingerprints are stamped after the job anyway */
     }
-    return env;
+    return withVars(env, this.varsOf(), { claude: true });
   }
 
   /**

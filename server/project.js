@@ -42,6 +42,7 @@ import { LinkSuggestions } from './linkSuggest.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
+import { publicVars, readDotEnv, readVars, saveVars } from './projectVars.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
@@ -138,7 +139,7 @@ export async function openProject(repoArg, opts = {}) {
   const chatJobs = new ChatJobs(dataDir, { files: { claudeIn }, projectFolder: repo.path });
   // The shared Console, one for the whole project: jobs as tabs, each with its runs (see consoleTabs.js).
   // Files Claude makes for the person by itself (a deck, a report), with no branch; some are Console tabs too.
-  const made = new Deliverables(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
+  const made = new Deliverables(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf() });
   const consoleTabs = new ConsoleTabs(dataDir, chatJobs, { keepClosed: () => readChatSettings().keepClosedTabs, made });
   // One conversation per branch; the first message continues the Claude session that built the branch.
   // Which branch of each other project this one's commands (and Claude's work) run against (see runDeps.js): the
@@ -174,8 +175,9 @@ export async function openProject(repoArg, opts = {}) {
     buildSession: (branch) => jobs.buildSession(branch),
     folderFor: (branch) => jobs.worktreeFor(branch),
     // How the project's code runs (uv, a conda environment, …), as tasks go by: the chat's Claude is told it, and the
-    // commands it runs for the person get its environment (see Chats.envFor).
+    // commands it runs for the person get its environment (see Chats.envFor), with the person's own variables on top.
     projectEnv: () => jobs.envOf(repo.path),
+    projectVars: (jobVars) => jobs.varsOf(jobVars),
     // While Claude builds the branch, the chat goes to a separate read-only Claude that sees the work in progress.
     building: (branch) => jobs.liveWork(branch),
     // While Claude waits for an answer on a branch, its question is in the chat and can be talked over there.
@@ -249,7 +251,7 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path) });
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf() });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
@@ -1285,7 +1287,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
-    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, slot: req.body.slot ?? null }) });
+    res.json({ branch, chat: await chats.approveRun(branch, String(req.body.id ?? ''), { always: !!req.body.always, queue: !!req.body.queue, inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, slot: req.body.slot ?? null, vars: req.body.vars ?? null }) });
   }));
 
   // "Switch the folder to <branch> and run": the project folder (on another branch than the chat) is moved to the
@@ -1298,7 +1300,7 @@ export async function openProject(repoArg, opts = {}) {
       // `unsaved` ({ how, stamp }): from the "unsaved changes" window, what to do with the folder's edits first.
       const u = req.body.unsaved;
       const unsaved = u ? { how: String(u.how ?? ''), stamp: u.stamp ? String(u.stamp) : null } : null;
-      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, unsaved }) });
+      res.json({ branch, chat: await chats.switchFolderAndRun(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole, unsaved, vars: req.body.vars ?? null }) });
     } finally {
       // (The "Your project folder" pin in the picture moves along.)
       broadcast({ type: 'graph' });
@@ -1528,14 +1530,22 @@ export async function openProject(repoArg, opts = {}) {
   // "New job": a command the person typed, run on the latest version of `branch` in a tab of its own (no approval needed).
   router.post('/console/jobs', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
-    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
+    res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null, jobVars: chats.jobVarsFrom(req.body.vars ?? null) }));
   }));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null, vars: req.body.vars === undefined ? undefined : req.body.vars }));
+  }));
+
+  // A secret variable a job was given for itself only, shown when the person presses "Show" in "Edit and run again".
+  router.post('/console/vars/reveal', wrap(async (req, res) => {
+    const name = String(req.body?.name ?? '');
+    const found = chatJobs.ownVars(String(req.body?.job ?? '')).find((v) => v.name === name);
+    if (!found) return res.status(404).json({ error: `${name || 'That variable'} isn't kept with that job` });
+    res.json({ name, value: found.value });
   }));
 
   // ---- which branch of each other project commands run against (see runDeps.js) ---------------------------------
@@ -2969,6 +2979,32 @@ export async function openProject(repoArg, opts = {}) {
       return res.status(400).json({ error: err.message });
     }
     res.json(environmentReply());
+  }));
+
+  // ---- the person's own environment variables for the project (see projectVars.js) --------------------------------
+  // In the same window: NAME = value rows, kept in Branch Space's data folder (never the project's files). A secret's
+  // value never comes back to the page unless the person asks to see that one ("Show").
+  const variablesReply = () => {
+    const { vars, useDotEnv } = readVars(dataDir);
+    const dotEnv = readDotEnv(repoPath);
+    return { vars: publicVars(vars), useDotEnv, dotEnv: dotEnv ? { names: dotEnv.map((v) => v.name) } : null };
+  };
+  router.get('/variables', wrap(async (_req, res) => {
+    res.json(variablesReply());
+  }));
+  router.post('/variables', wrap(async (req, res) => {
+    try {
+      saveVars(dataDir, req.body ?? {});
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    res.json(variablesReply());
+  }));
+  router.post('/variables/reveal', wrap(async (req, res) => {
+    const name = String(req.body?.name ?? '');
+    const found = readVars(dataDir).vars.find((v) => v.name === name);
+    if (!found) return res.status(404).json({ error: `${name || 'That setting'} isn't saved` });
+    res.json({ name, value: found.value });
   }));
 
   // ---- linked projects ("this project uses project B") ------------------------------------------------------

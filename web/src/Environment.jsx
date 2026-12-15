@@ -1,14 +1,33 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { ENV_CHOICES, envBody, envFormFrom, envNote, linkedEnvWords } from './environment.js';
+import { ENV_CHOICES, envBody, envFormFrom, envNote, envSummary, linkedEnvWords } from './environment.js';
+import { VarRows, varsChanged } from './RunVars.jsx';
+import { rowsBody, rowsFrom } from './runVars.js';
 
-// The project menu's "How the code runs…": which Python environment tool or environment this project uses, so
+// "How the code runs…", opened from Settings (and the Console's "Runs in" line): which Python environment tool or environment this project uses, so
 // Claude's tasks run things that way and never change your own environments (see server/projectEnv.js).
+
+/** What the project's code runs in now, as { text, warn } (null while loading); asked again when `again` changes. */
+export function useEnvSummary(again = 0) {
+  const [summary, setSummary] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/environment').then((res) => live && setSummary(envSummary(res))).catch(() => live && setSummary(null));
+    return () => {
+      live = false;
+    };
+  }, [again]);
+  return summary;
+}
 
 export function EnvironmentDialog({ project, onClose }) {
   const [state, setState] = useState(null); // { saved, guess, effective, linked } from the server
   const [form, setForm] = useState(null);
+  // The person's own variables (see server/projectVars.js): rows, whether to use the .env file, and whether it has one.
+  const [rows, setRows] = useState(null);
+  const [useDotEnv, setUseDotEnv] = useState(false);
+  const [dotEnv, setDotEnv] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -19,21 +38,34 @@ export function EnvironmentDialog({ project, onClose }) {
         setForm(envFormFrom(res));
       })
       .catch((err) => setError(err.message));
+    api('/api/variables')
+      .then((res) => {
+        setRows(rowsFrom(res.vars));
+        setUseDotEnv(!!res.useDotEnv);
+        setDotEnv(res.dotEnv ?? null);
+      })
+      .catch((err) => setError(err.message));
   }, []);
 
   const save = async () => {
     const { body, error: missing } = envBody(form);
     if (missing) return setError(missing);
+    const vars = rowsBody(rows ?? []);
+    if (vars.error) return setError(vars.error);
     setBusy(true);
     setError(null);
     try {
+      if (rows) await api('/api/variables', { vars: vars.vars, useDotEnv });
       await api('/api/environment', body);
+      varsChanged();
       onClose();
     } catch (err) {
       setError(err.message);
       setBusy(false);
     }
   };
+  // A saved secret's value, shown only when the person asks ("Show").
+  const reveal = async (row) => (await api('/api/variables/reveal', { name: row.was ?? row.name })).value;
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const note = envNote(state);
@@ -96,6 +128,31 @@ export function EnvironmentDialog({ project, onClose }) {
           </ul>
         </div>
       )}
+      <h3 className="env-vars-head">Variables for {project}’s commands</h3>
+      <p className="muted small">
+        Settings your code reads from its environment, such as <code>CUDA_VISIBLE_DEVICES = 1</code> or an API key. Everything
+        Branch Space runs for {project} gets them: Claude’s tasks, the chat’s commands, jobs in the Console and the files Claude
+        makes. They are kept in Branch Space’s own folder, never in the project’s files. Your values win over the
+        environment’s own; for <code>PATH</code> and <code>PYTHONPATH</code>, the folders you give are added in front of the
+        usual ones but after the environment’s own, so the environment chosen above keeps working.
+      </p>
+      {!rows && !error && <p className="muted small">Loading…</p>}
+      {rows && <VarRows rows={rows} onChange={setRows} disabled={busy} reveal={reveal} />}
+      {(dotEnv || useDotEnv) && (
+        <label className="check env-dotenv small" title={dotEnv ? `The .env file in the project folder sets: ${dotEnv.names.join(', ') || 'nothing'}` : 'The project folder has no .env file now'}>
+          <input type="checkbox" checked={useDotEnv} disabled={busy} onChange={(e) => setUseDotEnv(e.target.checked)} />
+          <span>
+            Also use the .env file{dotEnv ? ` (${dotEnv.names.length} ${dotEnv.names.length === 1 ? 'variable' : 'variables'})` : ' (not there now)'}
+            <span className="env-hint">Read from the project folder each time something starts; the variables above win over it.</span>
+          </span>
+        </label>
+      )}
+      <p className="check-note env-secret-note small">
+        A variable marked <strong>Secret</strong> (names with KEY, TOKEN, SECRET or PASSWORD are, to start with) shows as dots
+        here and on cards, and Claude is only told that it is set, never its value. Branch Space also hides a secret’s value
+        when the output of a command or job shows it. But a script that prints its settings can still show a secret in its
+        output while Claude runs it during a task, and Claude would then see it there.
+      </p>
       {error && <p className="problem">{error}</p>}
       <div className="actions">
         <button onClick={onClose} disabled={busy}>Cancel</button>

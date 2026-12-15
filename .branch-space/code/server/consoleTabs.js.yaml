@@ -44,8 +44,8 @@ symbols:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a8e5f3a6
   consoleNote:
-    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. Nothing when the Console is empty."
-    fingerprint: "39717419"
+    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. Nothing when the Console is empty. Each run also names the variables it was given for itself only, never a secret's value."
+    fingerprint: "edfde182"
   runChatWhere:
     description: "Where the chat a Console run came from is now (the server's side of runChat in web/src/consoleTabs.js): open, closed with \"New chat\", or removed; nothing for a run the person started in the Console."
     fingerprint: "08496692"

@@ -59,3 +59,20 @@ export function envNote(state) {
 export function linkedEnvWords(linked) {
   return (linked ?? []).map((l) => `${l.name}: ${envWords(l.effective)}${l.effective?.guessed ? ' (a guess from its files)' : ''}`);
 }
+
+/**
+ * One line about what the project's code runs in now (`state` from GET /api/environment), for Settings and the
+ * Console: { text, warn }. `warn` is true when a conda environment or venv is set but not found on this computer.
+ */
+export function envSummary(state) {
+  const eff = state?.effective;
+  if (!eff) return { text: 'Not set', warn: false };
+  let what;
+  if (eff.kind === 'conda') what = `conda environment “${eff.name}”`;
+  else if (eff.kind === 'venv') what = `virtual environment “${eff.folder}”`;
+  else what = eff.kind === 'poetry' ? 'Poetry' : eff.kind;
+  const found = (eff.kind === 'conda' || eff.kind === 'venv') && eff.found && eff.prefix ? ` (${eff.prefix})` : '';
+  const warn = (eff.kind === 'conda' || eff.kind === 'venv') && !eff.found;
+  if (eff.guessed) return { text: `a guess: ${what}${eff.why ? `, from ${eff.why}` : ''}${found}`, warn };
+  return { text: warn ? `${what}, not found on this computer` : `${what}${found}`, warn };
+}

@@ -10,6 +10,7 @@ import { EVIDENCE_DIR } from './codespace.js';
 import { safeFileName } from './attachments.js';
 import { copiesEnv } from './deps.js';
 import { envProcess } from './projectEnv.js';
+import { withVars } from './projectVars.js';
 import { ownImports, importEnv } from './ownImports.js';
 
 /**
@@ -584,13 +585,15 @@ export function ranWithWords(env) {
  * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
-  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, imports = ownImports } = {}) {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.run = run;
     // How the project's code runs (see effectiveEnv in projectEnv.js), and how a copy's own code is found (ownImports.js).
     this.projectEnv = projectEnv;
+    // The person's own environment variables for the project (see projectVars.js): the checks run with them too.
+    this.projectVars = projectVars;
     this.imports = imports;
     this.tmpRoot = tmpRoot ?? path.join(dataDir, 'evidence-checks');
     this.file = path.join(dataDir, 'evidence-checks.json');
@@ -835,7 +838,13 @@ export class EvidenceChecks extends EventEmitter {
    * copies (`shared`, from copiesEnv). A warning that the copy's code couldn't be put first goes in the check's note.
    */
   envIn(check, dir, env, shared, seen = {}) {
-    const out = { ...envProcess(env), ...shared };
+    let vars = [];
+    try {
+      vars = this.projectVars() ?? [];
+    } catch {
+      vars = [];
+    }
+    const out = withVars({ ...envProcess(env), ...shared }, vars);
     // (pip then refuses to install into the person's own conda environment, as for files Claude makes.)
     if (env?.kind === 'conda' && env.found) out.PIP_REQUIRE_VIRTUALENV = '1';
     let info = null;

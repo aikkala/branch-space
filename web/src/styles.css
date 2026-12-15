@@ -58,6 +58,8 @@
   --c-conflict-bg: rgba(248, 113, 113, 0.08);
   --c-update: #fbbf24;
   --c-env-guess: #67e8f9; /* "How the code runs…": the choice guessed from the project's files */
+  --c-var-secret: #c4b5fd; /* a secret variable's value, shown as dots (RunVars.jsx) */
+  --c-var-row-bg: rgba(140, 160, 255, 0.06); /* the rows of "for this job only" variables */
   --c-choice-open: #4ade80; /* the start screen's three choices: open a project on this computer */
   --c-choice-download: #67e8f9; /* …download a project */
   --c-choice-new: #c4b5fd; /* …start a new project */
@@ -604,6 +606,31 @@ p.dep-unsaved { margin: 4px 0 0; }
 .modal .env-guess { color: var(--c-env-guess); font-size: 12px; font-weight: normal; }
 .modal .env-field { margin: 6px 0 0 26px; width: calc(100% - 26px); }
 .modal .env-linked { margin: 4px 0 0; padding-left: 20px; }
+/* Environment variables (RunVars.jsx): NAME = value rows, "for this job only", and the "Runs in: … · 3 variables" line */
+.modal .env-vars-head { margin: 18px 0 4px; font-size: 14px; }
+.modal .env-dotenv { margin-top: 8px; }
+.env-secret-note { color: var(--muted); }
+.var-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.var-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.var-row input.var-name, .var-row input.var-value {
+  min-width: 0; box-sizing: border-box; margin: 0; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--c-chat-code); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5;
+}
+.var-row input.var-name { flex: 3 1 170px; }
+.var-row input.var-value { flex: 2 1 150px; }
+.var-row .var-eq { color: var(--muted); }
+.var-row .var-secret { margin: 0; white-space: nowrap; }
+.var-row .var-remove { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; cursor: pointer; }
+.var-row .var-remove:hover:not(:disabled) { color: var(--text); }
+.var-add { align-self: flex-start; }
+.job-vars { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.job-vars .link { align-self: flex-start; }
+.job-vars-open { align-self: stretch; padding: 6px 8px; border-radius: 6px; background: var(--c-var-row-bg); }
+.ran-with { color: var(--muted); }
+.ran-with summary { cursor: pointer; width: fit-content; }
+.ran-with-list { margin: 4px 0 0; padding-left: 18px; word-break: break-all; }
+.ran-with-secret { color: var(--c-var-secret); letter-spacing: 1px; }
+.ran-with-value { color: var(--text); }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
 .here-pin.loose .ring { stroke-dasharray: 3 3; }
@@ -3757,3 +3784,11 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .rv-fold-body[hidden] { display: none; }
 .rv-fold-body { max-height: 45vh; overflow-y: auto; }
 .rv-fold .rv-reply { margin-top: 0; border-top: 0; padding-top: 6px; }
+
+/* The Console's "Runs in: …" line above the job list, and its warning when the environment isn't found. */
+.console-runs-in { margin: 0; padding: 0 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.console-runs-in button.link { padding: 0; font-size: inherit; }
+.console-runs-in.warn .console-runs-in-what { color: var(--c-warning); }
+/* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
+.settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
+.settings .setting-summary.warn { color: var(--c-warning); }

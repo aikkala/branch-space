@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useEnvSummary } from './Environment.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
@@ -14,6 +15,8 @@ import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
+import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
+import { rowsBody, rowsFrom } from './runVars.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -101,7 +104,20 @@ function useSplit(tabs) {
  * `slots`: how many slots the project's queue has (a slot is picked when adding a job to the queue, see Slots.jsx), and
  * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice.
  */
-export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null }) {
+/** "Runs in: …" above the job list: what the project's code runs in (see Environment.jsx), with a way to change it. */
+function RunsIn({ onChange, again }) {
+  const summary = useEnvSummary(again);
+  if (!summary) return null;
+  return (
+    <p className={`console-runs-in muted small${summary.warn ? ' warn' : ''}`}>
+      Runs in: <span className="console-runs-in-what">{summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</span>
+      {' · '}
+      <button type="button" className="link" onClick={onChange} title="Say which Python environment this project's code runs in">Change</button>
+    </p>
+  );
+}
+
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
@@ -178,6 +194,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   }
   return (
     <div className="console-body">
+      {onChangeEnv && <RunsIn onChange={onChangeEnv} again={envTick} />}
       <div className="term-bar">
         <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
         {/* (Always after the tabs and in sight, however many there are.) */}
@@ -309,6 +326,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {editing && !running && (
         <CommandForm
           command={latest.command}
+          vars={latest.jobVars}
+          varsOf={latest.id}
           branch={gone ? defaultBranch : latest.branch}
           branches={branches}
           defaultBranch={defaultBranch}
@@ -352,6 +371,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
           <RunDepsLine deps={run.deps} ran={!queued} />
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
+          {/* "Ran in: conda environment “fit” · 3 variables", opening to list them (before it starts: what it will run with). */}
+          {queued ? <WillRunWith own={rowsFrom(run.jobVars)} /> : <RanWithLine ran={run.ranWith} />}
         </div>
       )}
       {queued ? (
@@ -414,8 +435,13 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
   const [text, setText] = useState(command);
+  // Environment variables for this job only (see RunVars.jsx), starting from those of the run it repeats (`vars`, of
+  // job `varsOf`, whose secret values are fetched only when "Show" is pressed).
+  const [ownVars, setOwnVars] = useState(() => rowsFrom(vars));
+  const [varsError, setVarsError] = useState(null);
+  const reveal = varsOf ? async (row) => (await api('/api/console/vars/reveal', { job: varsOf, name: row.was ?? row.name })).value : null;
   // The slot "Add to queue" puts it in (with several, see Slots.jsx): `slot` (where it ran before), else the default.
   const [into, setInto] = useState(() => startSlot(jobs, slots, slot));
   // (The picker is shown with several slots, or when a new slot can be added; "new" is "+ New slot", a temporary one.)
@@ -437,9 +463,12 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
   const go = async (e, { queue = false } = {}) => {
     e?.preventDefault();
     if (!text.trim() || !on || sending) return;
+    const own = rowsBody(ownVars);
+    setVarsError(own.error ?? null);
+    if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}) });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }
@@ -473,6 +502,8 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
         </select>
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
+      <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />
+      {varsError && <span className="error small">{varsError}</span>}
       {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
       {queueable && <QueuePausedNotice />}
       <span className="muted small">{hint}</span>

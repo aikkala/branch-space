@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar } from './chatRuns.js';
+import { ownVarsWords } from './projectVars.js';
 import { FRESH_CHARS, FRESH_LINES, SEEN_CHARS, SEEN_LINES, jobState, versionNote } from './chatJobs.js';
 import { blankSecrets } from './secrets.js';
 
@@ -456,7 +457,9 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const file = j.file ? `; its whole output is in ${j.file}` : '';
     if (j.status === 'queued') return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}, on branch \`${j.branch}\`, added to the queue ${clock(j.queuedAt ?? now)}${who ? ` (${who})` : ''}: ${jobState(j, now)}.`;
     const queued = j.queue ? ', from the queue' : '';
-    return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
+    const own = ownVarsWords(j.ranWith);
+    const vars = own ? `, with environment variables set for it only: ${own}` : '';
+    return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${vars}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
   };
   const title = (t) => `Job ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``;
   const eachOpen = open.map((t) => {

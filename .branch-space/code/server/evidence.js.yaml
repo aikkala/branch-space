@@ -62,7 +62,7 @@ symbols:
       - Do it in fresh copies of the project (and of the other projects the work used) that are cleaned away afterwards
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: 950afedd
+    fingerprint: 33d6b9d8
   EvidenceChecks.start:
     description: Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on.
     fingerprint: 51f92a0e
@@ -76,8 +76,8 @@ symbols:
     description: Fresh copies of the other projects the work used, at the versions Claude worked with, so tests and commands can load them as Claude's did.
     fingerprint: 108a4cbd
   EvidenceChecks.envIn:
-    description: The settings for what runs in one fresh copy - the project's own Python environment, that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first.
-    fingerprint: c77e7f87
+    description: "The settings for what runs in one fresh copy - the project's own Python environment, that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, so the checks run as the person's commands do."
+    fingerprint: 1d0dfdd6
   ranWithWords:
     description: Where a check's tests and commands ran (the project's conda environment, its Python environment, or uv, pixi or poetry), in a few plain words for the review.
     fingerprint: 0a3dd085

@@ -1,0 +1,33 @@
+description: >
+  The pure parts of the person's own environment variables in the page: the NAME = value rows (a saved secret comes hidden and goes back as "keep", so its value never passes through the page), what is sent, and the "Runs in: … · 3 variables" line on command cards and Console jobs.
+symbols:
+  looksSecret:
+    description: Whether a name should start out secret, the same as on the server.
+    fingerprint: 9fe6406c
+  rowsFrom:
+    description: Rows for the form from a list as the page gets it, a saved secret hidden.
+    fingerprint: 28f329e6
+  emptyRow:
+    description: A new empty row.
+    fingerprint: c7b22304
+  changeRow:
+    description: A row changed - a name like a key or token makes it secret until the person decides, and typing into a hidden secret replaces it.
+    fingerprint: 9f1cd5c6
+  rowsBody:
+    description: What to send for the rows, or a plain-language problem (a bad or repeated name).
+    fingerprint: 723b89ab
+  namedRows:
+    description: How many rows have a name.
+    fingerprint: eafee61d
+  envName:
+    description: Short words for how the project's code runs.
+    fingerprint: c0d8a046
+  previewRanWith:
+    description: What a command will run with before it runs - the project's environment, its variables (and the .env file's, when ticked) and the ones set for that job only.
+    fingerprint: 87d00a79
+  ranWithWords:
+    description: "The one line - \"Runs in: conda environment “fit” · 3 variables\" (or \"Ran in\"), or nothing when there is nothing to say."
+    fingerprint: 1944eac7
+  ranWithList:
+    description: Each variable under that line - its name, its value (dots for a secret) and where it came from.
+    fingerprint: a280479d

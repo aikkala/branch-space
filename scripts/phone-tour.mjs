@@ -254,8 +254,6 @@ export const SCREENS = [
   { name: 'more', page: 'project', steps: [more], shows: ['Check GitHub now'], only: 'phone' },
   { name: 'project-menu', page: 'project', steps: [click('demo')], shows: ['Open another project'] },
   { name: 'project-open-another', page: 'project', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
-  { name: 'project-uses', page: 'project', steps: [click('demo'), tap('Projects this one uses')], shows: ['Projects demo uses'] },
-  { name: 'project-code-runs', page: 'project', steps: [click('demo'), tap('How the code runs')], shows: ['Say which Python environment'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
   { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
@@ -301,7 +299,7 @@ export const SCREENS = [
   { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
-  { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch'] },
+  { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
   { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')], shows: ['sleep 600'] },
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
@@ -330,6 +328,10 @@ export const SCREENS = [
   { name: 'settings', page: 'project', steps: settings(), shows: ['Theme'] },
   { name: 'settings-look', page: 'project', steps: settings('Look'), shows: ['Theme'] },
   { name: 'settings-project', page: 'project', steps: settings('Project'), shows: ['Saved for this project'] },
+  // Moved here from the project menu: the window behind each "Change…" in Settings → Project.
+  { name: 'settings-project-uses', page: 'project', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'How the code runs'); if (!h) throw new Error('No "How the code runs" section'); h.scrollIntoView({ block: 'start' }); })()`)], shows: ['How the code runs', 'Projects this one uses'] },
+  { name: 'project-uses', page: 'project', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
+  { name: 'project-code-runs', page: 'project', steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
   { name: 'settings-project-end', page: 'project', steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
   { name: 'settings-claude', page: 'project', steps: settings('Claude'), shows: ['Claude models'] },
   { name: 'settings-claude-end', page: 'project', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
