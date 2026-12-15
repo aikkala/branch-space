@@ -1,0 +1,2 @@
+description: >
+  Checks that secret values are hidden in what Claude's own commands print back to it: the filter (also for values arriving in pieces and output that isn't text), the settings that point Claude Code at it only when there is a secret, real commands run through it (exit codes, error output, the person's own prefix, a program left running in the background), and that tasks and files Claude makes get it.

@@ -16,6 +16,7 @@ import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envProcess, withoutEnvFolder } from './projectEnv.js';
 import { varsNote, withVars } from './projectVars.js';
+import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { binFor, moveToBin } from './recycleBin.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
@@ -535,7 +536,9 @@ export class Deliverables extends EventEmitter {
     const out = { ...envProcess(env), PIP_REQUIRE_VIRTUALENV: '1', GIT_CEILING_DIRECTORIES: path.dirname(scratch) };
     if (imports?.roots?.length) Object.assign(out, importEnv(imports.roots));
     // (Then the person's own variables, which win, except what Claude itself reads, see withVars.)
-    return withVars(out, this.vars(), { claude: true });
+    // (Secret values are hidden in what Claude's commands print back to it, see hideOutput.js.)
+    const vars = this.vars();
+    return hideSecretsEnv(withVars(out, vars, { claude: true }), vars, { dataDir: this.dataDir });
   }
 
   /** The person's own environment variables for the project (the `projectVars` option), or [] when they can't be read. */
@@ -575,7 +578,7 @@ export class Deliverables extends EventEmitter {
     // A project installed editable from the person's own folder loads the copy's code instead (see ownImports.js),
     // so the files come from the version they say they used.
     const imports = this.importsOf(folders.project, env);
-    const runs = [envHow(env), varsNote(this.vars(), { where: 'for you and what you run here' }), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
+    const runs = [envHow(env), varsNote(this.vars(), { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];

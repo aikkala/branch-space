@@ -1,0 +1,2 @@
+description: >
+  The small program Claude Code runs each of Claude's commands through when the project has secrets, so their values show as "[hidden: NAME]" in what Claude sees (see server/hideOutput.js).
