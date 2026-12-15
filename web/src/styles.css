@@ -1471,6 +1471,18 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 /* An earlier chat's main line is its topic title (or the first thing asked); the last thing said is a fainter, smaller line under it. */
 .chat-history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; font-size: 12px; }
+/* The list's top: "New chat" for the main line, then the chat on show; each group, and each branch's entry in "Branches". */
+.chat-history-top { display: flex; }
+.chat-history-section { display: flex; flex-direction: column; gap: 6px; }
+.chat-history .chat-history-group { margin-top: 12px; font-weight: 600; }
+.chat-history .chat-history-group .link { font-weight: normal; }
+.chat-history-here { border-color: var(--c-chat-accent); }
+.chat-history-branch { display: flex; flex-direction: column; gap: 4px; }
+.chat-history-branch + .chat-history-branch { margin-top: 6px; }
+.chat-history-branch-name { margin: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A set-aside chat under its branch's chat now: dimmer and slightly indented. */
+.chat-history-earlier { margin-left: 14px; opacity: 0.72; }
+.chat-history-earlier:hover, .chat-history-earlier:focus-within { opacity: 1; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
 @media (max-width: 700px) {

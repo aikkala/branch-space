@@ -1413,8 +1413,9 @@ export default function App() {
   // Close for good (delete) the chats about other branches not used for a day (or as Settings → Chats says), in one go
   // (errors are shown in the chat).
   // (`stop`: jobs still running from them are stopped; the chat asked first.)
-  const closeOldChats = async (except, { stop = false } = {}) => {
-    const res = await api('/api/chat/close-old', { except, stop });
+  // (`only`: just these branches' chats, those the "Branches" group of "Earlier chats" counted.)
+  const closeOldChats = async (except, { stop = false, only = null } = {}) => {
+    const res = await api('/api/chat/close-old', { except, stop, ...(only ? { only } : {}) });
     setSomeChats(res.chats);
     setChatArchive(res.archive);
   };
@@ -1423,9 +1424,10 @@ export default function App() {
     const res = await api('/api/chat/close', { branch, stop });
     setChat(res.branch, res.chat);
   };
-  // Delete for good, in one go, the closed chats closed longer ago than Settings → Chats says (errors shown in the chat).
-  const forgetOldClosedChats = async ({ stop = false } = {}) => {
-    setChatArchive((await api('/api/chat/forget-closed-old', { stop })).archive);
+  // Delete for good, in one go, the set-aside chats whose last message is older than Settings → Chats says (errors
+  // shown in the chat). (`ids`: just these, those one group of "Earlier chats" counted.)
+  const forgetOldClosedChats = async ({ stop = false, ids = null } = {}) => {
+    setChatArchive((await api('/api/chat/forget-closed-old', { stop, ...(ids ? { ids } : {}) })).archive);
   };
   // (Errors are shown in the chat.)
   const forgetClosedChat = async (id, { stop = false } = {}) => {

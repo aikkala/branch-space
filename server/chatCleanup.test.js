@@ -86,6 +86,31 @@ test('"Delete closed chats older than …" deletes every old closed chat in one 
     assert.deepEqual(make().archive.map((c) => c.id), ['recent'], 'the deleting is saved');
   }));
 
+test('"Delete N earlier chats older than …" in one group of the list deletes only that group\'s old chats', () =>
+  withChats(({ chats }) => {
+    chats.archive = [
+      closedChat('main-old', 'main', now - 2 * DAY_MS),
+      closedChat('main-new', 'main', now - 60_000),
+      closedChat('branch-old', 'feature/a', now - 3 * DAY_MS),
+    ];
+    assert.equal(chats.removeClosedOlderThan({ now, ids: ['main-old', 'main-new'] }), 1, "the main line's group: only its old one");
+    assert.deepEqual(chats.archive.map((c) => c.id), ['main-new', 'branch-old'], "the branch's old chat stays");
+    assert.equal(chats.removeClosedOlderThan({ now, ids: ['main-new'] }), 0, 'a chat named but not old stays');
+    assert.equal(chats.removeClosedOlderThan({ now, ids: ['branch-old'] }), 1);
+    assert.deepEqual(chats.archive.map((c) => c.id), ['main-new']);
+  }));
+
+test('"Close N branch chats older than …" closes only the branches named, so the main line\'s chat stays', () =>
+  withChats(async ({ chats }) => {
+    const put = (branch, messages) => chats.chats.set(branch, { ...chats.get(branch), messages });
+    put('main', said('old main talk', now - 5 * DAY_MS));
+    put('feature/a', said('old a talk', now - 5 * DAY_MS));
+    put('feature/b', said('old b talk', now - 5 * DAY_MS));
+    assert.deepEqual(await chats.closeOlderThan({ now, except: 'feature/b', only: ['feature/a', 'feature/b'] }), ['feature/a'],
+      'not the main line (not named), nor the chat on show');
+    assert.ok(chats.chats.get('main')?.messages.length, "the main line's chat is still there");
+  }));
+
 test('a closed chat is listed with its last message: when it was sent, and what was said', () =>
   withChats(({ chats }) => {
     const messages = [
