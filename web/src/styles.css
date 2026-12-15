@@ -1295,8 +1295,8 @@ button.link:hover { background: none; }
 .chat-input textarea:focus,.msg.question textarea.question-answer:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
 .chat-actions { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .chat-actions button[type="submit"] { margin-left: auto; }
-.chat-actions-left { display: flex; flex-wrap: nowrap; flex: 1 1 auto; overflow: hidden; gap: 6px; min-width: 0; }
-.chat-actions-left button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-actions-left { display: flex; flex-wrap: wrap; flex: 1 1 auto; gap: 6px; min-width: 0; }
+.chat-actions-left button { flex: 0 0 auto; }
 .chat-actions button { padding-left: 8px; padding-right: 8px; font-size: 13px; white-space: nowrap; }
 .chat-actions-left button.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 /* Send keeps one width whatever its label is ("Send", "Sending…", "Attaching…"), so the row does not
