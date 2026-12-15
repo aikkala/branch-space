@@ -29,34 +29,44 @@ export function chatTitle({ topic = null, asked = '', preview = '' } = {}) {
 }
 
 /**
- * The conversations the chat's "Earlier chats" list offers, newest first:
- * - `open`: other branches' conversations that are still going (picking one switches the chat to that branch; its ×
- *   deletes it);
- * - `closed`: conversations ended with "New chat" (picking one brings it back), by when their last message was sent.
- *   Those about removed branches are deleted by the server (see Chats.dropGone), so they aren't marked here.
- * Each has a `title` (see chatTitle), the main line, and a `preview` (the last thing said, where the talk left off),
- * the fainter second line, which is '' when it would only repeat the title.
- * `chats` is the server's conversations by branch, `archive` its list of closed ones.
+ * The conversations the chat's "Earlier chats" list offers, newest first. Each branch (the main line too) has one
+ * current chat; "New chat" sets it aside (the server's `archive`, "closed" in the code, "earlier" or "set aside" on
+ * screen) and a set-aside one can be reopened.
+ * - `open`: other branches' current conversations (picking one switches the chat to that branch; its × deletes it);
+ * - `closed`: the set-aside conversations (picking one brings it back as its branch's chat), by when their last
+ *   message was sent. Those about removed branches are deleted by the server (see Chats.dropGone), so they aren't
+ *   marked here.
+ * The same chats grouped as the list shows them:
+ * - `here`: the chat on show (`current`'s), even when it has no messages yet (`empty`), or null without a branch;
+ * - `mainLine`: { chat, earlier }: the main line's (`defaultBranch`) current chat when it isn't the one on show, and
+ *   its set-aside chats;
+ * - `branchGroups`: [{ branch, chat, earlier, at }], one per other branch with a chat: its current chat (null when it
+ *   is the one on show or has none) and its set-aside ones, the branch with the newest message first.
+ * Each chat has a `title` (see chatTitle), the main line, and a `preview` (the last thing said, where the talk left
+ * off), the fainter second line, which is '' when it would only repeat the title.
+ * `chats` is the server's conversations by branch, `archive` its list of set-aside ones.
  */
-export function chatHistory({ chats = {}, archive = [], branches = [], current = null } = {}) {
+export function chatHistory({ chats = {}, archive = [], branches = [], current = null, defaultBranch = null } = {}) {
   const names = new Set(branches.map((b) => b.name));
-  const lastAt = (c) => c.messages.at(-1)?.at ?? 0;
+  const lastAt = (c) => c.messages?.at(-1)?.at ?? 0;
+  const entry = (c) => {
+    const messages = c.messages ?? [];
+    const title = chatTitle({ topic: c.topic, asked: firstAsked(messages), preview: lastSaid(messages) });
+    return {
+      id: c.id,
+      branch: c.branch,
+      at: lastAt(c),
+      topic: c.topic || null,
+      title,
+      preview: secondLine(lastSaid(messages), title),
+      count: messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'handoff').length,
+      replying: c.status === 'thinking',
+    };
+  };
   const open = Object.values(chats ?? {})
     .filter((c) => c?.messages?.length && c.branch !== current && names.has(c.branch))
     .sort((a, b) => lastAt(b) - lastAt(a))
-    .map((c) => {
-      const title = chatTitle({ topic: c.topic, asked: firstAsked(c.messages), preview: lastSaid(c.messages) });
-      return {
-        id: c.id,
-        branch: c.branch,
-        at: lastAt(c),
-        topic: c.topic || null,
-        title,
-        preview: secondLine(lastSaid(c.messages), title),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'handoff').length,
-        replying: c.status === 'thinking',
-      };
-    });
+    .map(entry);
   const closedLast = (c) => c.lastAt ?? c.closedAt ?? 0;
   const closed = [...(archive ?? [])]
     .map((c) => {
@@ -64,7 +74,22 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
       return { ...c, lastAt: closedLast(c), title, preview: secondLine(c.preview, title) };
     })
     .sort((a, b) => b.lastAt - a.lastAt);
-  return { open, closed };
+
+  const shown = current ? chats?.[current] : null;
+  const here = current ? { ...entry(shown ?? { branch: current }), branch: current, empty: !shown?.messages?.length } : null;
+  const isMain = (branch) => !!defaultBranch && branch === defaultBranch;
+  const mainLine = { chat: open.find((c) => isMain(c.branch)) ?? null, earlier: closed.filter((c) => isMain(c.branch)) };
+  const groups = new Map();
+  const group = (branch) => {
+    if (!groups.has(branch)) groups.set(branch, { branch, chat: null, earlier: [], at: 0 });
+    return groups.get(branch);
+  };
+  for (const c of open) if (!isMain(c.branch)) group(c.branch).chat = c;
+  for (const c of closed) if (!isMain(c.branch)) group(c.branch).earlier.push(c);
+  const branchGroups = [...groups.values()]
+    .map((g) => ({ ...g, at: Math.max(g.chat?.at ?? 0, g.earlier[0]?.lastAt ?? 0) }))
+    .sort((a, b) => b.at - a.at);
+  return { open, closed, here, mainLine, branchGroups };
 }
 
 // The last thing said, under an entry's title: left out when it says the same.
@@ -90,7 +115,8 @@ export function olderThanText(settings) {
 }
 
 /**
- * The chats about other branches (`open` from chatHistory) that "Close N chats older than …" closes: last used
+ * The current chats about other branches (`open` from chatHistory, or the branches' ones in "Earlier chats") that
+ * "Close N branch chats older than …" closes: last used
  * longer ago than `olderThan` (Settings → Chats), Claude isn't replying in them, and their branch's work isn't
  * waiting on a question Claude asked (`jobs` by branch). The server checks the same before closing them.
  */
@@ -99,9 +125,9 @@ export function oldChats(open = [], { jobs = {}, now = Date.now(), olderThan = D
 }
 
 /**
- * The closed chats (`closed` from chatHistory) that "Delete N closed chats older than …" deletes: last message sent
- * longer ago than `olderThan` (Settings → Chats), the time the list shows. The server deletes the same ones (see
- * closedOlderThan in server/chat.js).
+ * The set-aside chats (`closed` from chatHistory, or one group's `earlier`) that "Delete N earlier chats older than …"
+ * deletes: last message sent longer ago than `olderThan` (Settings → Chats), the time the list shows. The server
+ * deletes the same ones (see closedOlderThan in server/chat.js; the page sends their ids so only that group's go).
  */
 export function oldClosedChats(closed = [], { now = Date.now(), olderThan = DAY_MS } = {}) {
   return closed.filter((c) => (c.lastAt ?? c.closedAt ?? 0) < now - olderThan);

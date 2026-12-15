@@ -20,7 +20,45 @@ test('earlier chats: other branches still going, newest first, and closed ones',
   assert.equal(open[0].count, 2);
   assert.deepEqual(closed.map((c) => c.id), ['x', 'y']);
   assert.ok(closed.every((c) => !('gone' in c)), 'closed chats are no longer marked as gone (the server deletes those)');
-  assert.deepEqual(chatHistory(), { open: [], closed: [] });
+  assert.deepEqual(chatHistory(), { open: [], closed: [], here: null, mainLine: { chat: null, earlier: [] }, branchGroups: [] });
+});
+
+test('earlier chats: grouped as the list shows them, the main line and then one entry per branch', () => {
+  const chats = {
+    main: { id: 'm', branch: 'main', status: 'idle', messages: msgs('on main', 10) },
+    'feature/a': { id: 'a', branch: 'feature/a', status: 'thinking', messages: msgs('about a', 50) },
+    'feature/b': { id: 'b', branch: 'feature/b', status: 'idle', messages: msgs('about b', 30) },
+  };
+  const archive = [
+    { id: 'main-old', branch: 'main', lastAt: 5, preview: 'older main talk' },
+    { id: 'main-new', branch: 'main', lastAt: 8, preview: 'newer main talk' },
+    { id: 'b-aside', branch: 'feature/b', lastAt: 70, preview: 'set aside on b' },
+    { id: 'c-aside', branch: 'feature/c', lastAt: 20, preview: 'only set aside on c' },
+  ];
+  const all = [...branches, { name: 'feature/c' }];
+  // On the main line: its chat is the current one, its set-aside chats are the "Main line" group.
+  const onMain = chatHistory({ chats, archive, branches: all, current: 'main', defaultBranch: 'main' });
+  assert.equal(onMain.here.id, 'm');
+  assert.equal(onMain.here.title, 'on main');
+  assert.equal(onMain.here.empty, false);
+  assert.equal(onMain.mainLine.chat, null, 'the chat on show is not listed again');
+  assert.deepEqual(onMain.mainLine.earlier.map((c) => c.id), ['main-new', 'main-old'], 'newest first');
+  assert.deepEqual(onMain.branchGroups.map((g) => [g.branch, g.chat?.id ?? null, g.earlier.map((c) => c.id)]), [
+    ['feature/b', 'b', ['b-aside']], // its set-aside chat is newer than feature/a's current one
+    ['feature/a', 'a', []],
+    ['feature/c', null, ['c-aside']], // a branch with only set-aside chats still has its entry
+  ]);
+  assert.equal(onMain.branchGroups[1].chat.replying, true);
+  assert.equal(onMain.branchGroups[0].at, 70);
+  // On a branch: that branch's chat is the current one, the main line's current chat is in its group.
+  const onB = chatHistory({ chats, archive, branches: all, current: 'feature/b', defaultBranch: 'main' });
+  assert.equal(onB.here.id, 'b');
+  assert.equal(onB.mainLine.chat.id, 'm');
+  assert.deepEqual(onB.branchGroups.map((g) => [g.branch, g.chat?.id ?? null]), [['feature/b', null], ['feature/a', 'a'], ['feature/c', null]],
+    "the branch on show keeps its set-aside chats in its entry, without its current chat");
+  // A branch with no chat yet is still the chat on show, empty.
+  const fresh = chatHistory({ chats, archive, branches: [...all, { name: 'feature/new' }], current: 'feature/new', defaultBranch: 'main' });
+  assert.deepEqual([fresh.here.branch, fresh.here.empty, fresh.here.count], ['feature/new', true, 0]);
 });
 
 test('earlier chats: the preview is the last thing said, and closed chats go by their last message', () => {

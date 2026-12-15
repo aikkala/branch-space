@@ -34,7 +34,7 @@ symbols:
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
       - Move the project folder when its pin is dragged onto a commit (with Undo); when unsaved edits there stop the move, open the "unsaved changes" window (UnsavedChanges.jsx) instead of an error, and after keeping or throwing them away there move as usual, saying where kept edits went
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js.
-    fingerprint: "ba5f2f22"
+    fingerprint: "77eba033"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.

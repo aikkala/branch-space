@@ -1,0 +1,13 @@
+done:
+  - The chat no longer has a Branch dropdown
+  - On a branch other than the main line, a quiet "About <branch> · Back to main line" line shows; the link switches to the main line; the line is hidden on the main line
+  - Dropdown-only styles and unused code are gone; Earlier chats still switches branches
+claims:
+  - claim: The Branch dropdown is replaced by a small "About <branch> · Back to main line" line shown only off the main line
+    done: [1, 2, 3]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: text, what: Full test run, result: "npm test: 1796 pass, 0 fail" }
+      - { kind: text, what: Phone, result: "Line is hidden while typing on a phone like the old dropdown (same rule); no screenshot taken. The phone tour's chat-branch screen is the branch panel beside the chat, not the dropdown, so it needed no change." }

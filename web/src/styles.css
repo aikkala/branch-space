@@ -994,7 +994,7 @@ button.link:hover { background: none; }
   position: fixed; inset: 12px; width: auto; height: auto; z-index: 15;
   box-shadow: 0 12px 40px var(--c-chat-shadow); transition: opacity 0.25s;
 }
-.chat.full .chat-messages, .chat.full .chat-intro, .chat.full .chat-branch, .chat.full .chat-input {
+.chat.full .chat-messages, .chat.full .chat-intro, .chat.full .chat-about, .chat.full .chat-input {
   width: 100%; max-width: 920px; margin-left: auto; margin-right: auto;
 }
 .chat.full .chat-messages { padding: 0 4px; }
@@ -1220,11 +1220,8 @@ button.link:hover { background: none; }
 .chat-intro-fold { margin: 4px 0 8px; }
 .chat-intro-fold > summary { cursor: pointer; padding: 4px 0; }
 .chat-intro-fold > .chat-intro { margin: 4px 0 0; }
-.chat-branch { display: flex; align-items: center; gap: 8px; }
-.chat-branch select {
-  flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text);
-  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
-}
+.chat-about { margin: 0 0 4px; }
+.chat-about b { font-weight: 600; word-break: break-all; }
 .chat-messages { flex: 1; overflow-y: auto; margin: 12px -4px 10px; padding: 0 4px; display: flex; flex-direction: column; gap: 10px; }
 .chat-empty { display: flex; flex-direction: column; gap: 6px; }
 .chat-empty p { margin: 0 0 2px; font-size: 13.5px; }
@@ -1474,6 +1471,18 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 /* An earlier chat's main line is its topic title (or the first thing asked); the last thing said is a fainter, smaller line under it. */
 .chat-history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; font-size: 12px; }
+/* The list's top: "New chat" for the main line, then the chat on show; each group, and each branch's entry in "Branches". */
+.chat-history-top { display: flex; }
+.chat-history-section { display: flex; flex-direction: column; gap: 6px; }
+.chat-history .chat-history-group { margin-top: 12px; font-weight: 600; }
+.chat-history .chat-history-group .link { font-weight: normal; }
+.chat-history-here { border-color: var(--c-chat-accent); }
+.chat-history-branch { display: flex; flex-direction: column; gap: 4px; }
+.chat-history-branch + .chat-history-branch { margin-top: 6px; }
+.chat-history-branch-name { margin: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A set-aside chat under its branch's chat now: dimmer and slightly indented. */
+.chat-history-earlier { margin-left: 14px; opacity: 0.72; }
+.chat-history-earlier:hover, .chat-history-earlier:focus-within { opacity: 1; }
 button.chat-toggle.active { border-color: var(--c-chat-accent); color: var(--c-chat-accent); }
 
 @media (max-width: 700px) {
@@ -3322,7 +3331,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   /* While typing (the phone's keyboard takes half the screen) the explanation and the branch picker make way for
      the earlier messages. */
   .chat.phone:has(.chat-input textarea:focus) .chat-intro-fold,
-  .chat.phone:has(.chat-input textarea:focus) .chat-branch { display: none; }
+  .chat.phone:has(.chat-input textarea:focus) .chat-about { display: none; }
   .chat-grip { display: none; } /* filling the screen, the chat isn't moved */
   /* The Console's window fills the screen too, over the chat ("Back to chat" closes it); see .console-win.narrow. */
   .console-win.win, .console-win.win.full {

@@ -159,8 +159,8 @@ symbols:
     description: "Starts a new conversation about a branch; the old one is kept among the closed chats, and a job still running from it goes on there, and its short topic title is written again to cover what it ended up being about. A question Claude still waits on comes along into the new one, and so do commands set up to run later that haven't finished."
     fingerprint: 30b4841d
   Chats.closeOlderThan:
-    description: "Closes for good the chats about other branches not used for a while; those where a program still runs are left unless the person said to stop them."
-    fingerprint: 19c32db2
+    description: "Closes for good the chats about other branches not used for a while (only the branches named, when the page names them: those in the \"Branches\" group of Earlier chats); those where a program still runs are left unless the person said to stop them."
+    fingerprint: 1433f369
   Chats.closeChat:
     description: "The × by another branch's chat: deletes it for good with its jobs, after asking while one of them still runs (then it is stopped). Jobs moved to the Console stay there."
     fingerprint: ef29922a
@@ -198,8 +198,8 @@ symbols:
     description: Puts a branch's conversation among the closed ones, keeping its id so its jobs still know it.
     fingerprint: 156fde73
   Chats.removeClosedOlderThan:
-    description: "Deletes for good the chats closed longer ago than Settings say; those where a program still runs are left unless the person said to stop them."
-    fingerprint: b667e3b6
+    description: "Deletes for good the set-aside chats whose last message is older than Settings say (only those the page names, when it does: one group of Earlier chats); those where a program still runs are left unless the person said to stop them."
+    fingerprint: c8d47cd9
   Chats.trimClosed:
     description: Keeps only the newest closed conversations, as many as Settings → Chats' "Closed chats to show" says, deleting the rest at once when that number was lowered.
     fingerprint: 67949fb3

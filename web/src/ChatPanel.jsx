@@ -89,9 +89,12 @@ function useTopBarBottom() {
  * Claude built, it continues the Claude session that built it, so Claude remembers the work.
  * The panel can be dragged by its title, resized from its edges and made to fill the window (`placement`, kept by
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
- * `chats` is the server's conversations by branch and `archive` the closed ones ("Earlier chats" lists both, to go
- * back to: the closed ones first, each by its short topic title, or the first thing asked until it has one, with the
- * last thing said fainter under it, see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete other branches' chats for good); `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
+ * `chats` is the server's conversations by branch and `archive` the ones set aside with "New chat" ("closed" in the
+ * code; "Earlier chats" lists both, to go back to: a "New chat" button for the main line and the chat on show, then
+ * the main line's set-aside chats, then one entry per branch with its chat now and its set-aside ones dimmer under it;
+ * each by its short topic title, or the first thing asked until it has one, with the last thing said fainter under it,
+ * see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete branches' chats for good, `onForgetClosed(id)` and
+ * `onForgetOldClosed({ ids })` set-aside ones). While the list is shown the message box is hidden. `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
  * straight away and `onShowTasks` opens the task list; `tasks` is the task list, to say where each task is now.
  * A question Claude stopped its work to ask is a message here, with its own answer box: `onAnswer(branch, answer,
  * { decide })` carries on the work. Meanwhile the person can chat about the question; that never counts as the answer.
@@ -137,7 +140,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
   const [starting, setStarting] = useState(null); // the task being started from the chat
   const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
-  const [deletingOld, setDeletingOld] = useState(false); // the closed chats older than a day are being deleted
+  const [deletingOld, setDeletingOld] = useState(false); // the set-aside chats older than a day (of one group) are being deleted
   const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
   const attach = useAttachments(); // pictures and files going with the next message
   const area = useArea(panelRef, open);
@@ -158,7 +161,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
   const asking = job?.status === 'question';
   const openQuestion = openQuestionIndex(messages, job);
-  const names = branches.map((b) => b.name);
   const current = branch;
   const runsWhere = chatRunsWhere(current, defaultBranch, checkout);
   const runningHere = chatRunning(chat?.id, chatJobs) + makingIn(chat?.id, made);
@@ -363,15 +365,22 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         : 'Talk about this branch or share ideas. Claude can look at it but won\'t change anything here.';
   const tasksHint = building ? ' You can still ask Claude to add a task to the task list, or to run a command by itself once the work is finished.' : asking ? '' : TASKS_HINT;
   const starters = building ? LIVE_STARTERS : job ? BUILD_STARTERS : STARTERS;
-  const history = chatHistory({ chats, archive, branches, current });
+  const history = chatHistory({ chats, archive, branches, current, defaultBranch });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
   const runningIn = (id) => chatRunning(id, chatJobs) + makingIn(id, made);
   // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
-  const old = oldChats(history.open, { jobs, olderThan });
-  const oldClosed = oldClosedChats(history.closed, { olderThan });
+  // Each group of the list has its own "older than" buttons, acting on that group's chats only.
+  const hasMainGroup = !!history.mainLine.chat || history.mainLine.earlier.length > 0;
+  const oldMain = oldClosedChats(history.mainLine.earlier, { olderThan });
+  const oldBranchChats = oldChats(history.branchGroups.map((g) => g.chat).filter(Boolean), { jobs, olderThan });
+  const oldBranchEarlier = oldClosedChats(history.branchGroups.flatMap((g) => g.earlier), { olderThan });
   const earlierCount = history.open.length + history.closed.length;
+  // The list's "New chat": a fresh chat on the main line, as the footer's "New chat" does there (the main line's chat,
+  // when it has anything, is set aside first), and the list makes way for it.
+  const mainChat = defaultBranch ? chats?.[defaultBranch] : null;
+  const mainThinking = mainChat?.status === 'thinking';
 
   const startTask = async (id) => {
     setStarting(id);
@@ -385,20 +394,20 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     }
   };
   const closeOld = async () => {
-    const n = old.length;
-    const busy = runningManyQuestion(old.filter((c) => runningIn(c.id)).length);
-    if (!window.confirm(`Close ${n} chat${n === 1 ? '' : 's'} about other branches for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept under Closed chats.${busy ? `\n\n${busy}` : ''}`)) return;
+    const n = oldBranchChats.length;
+    const busy = runningManyQuestion(oldBranchChats.filter((c) => runningIn(c.id)).length);
+    if (!window.confirm(`Close ${n} branch chat${n === 1 ? '' : 's'} for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept as earlier chats.${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setClosingOld(true);
     try {
-      await onCloseOld(current, { stop: !!busy });
+      await onCloseOld(current, { stop: !!busy, only: oldBranchChats.map((c) => c.branch) });
     } catch (err) {
       setError(err.message);
     } finally {
       setClosingOld(false);
     }
   };
-  // The × by a chat about another branch: that chat is deleted for good (asked first while a program runs there).
+  // The × by a branch's chat: that chat is deleted for good (asked first while a program runs there).
   const closeOne = async (name) => {
     const busy = runningIn(chats?.[name]?.id) > 0;
     if (busy && !window.confirm(RUNNING_QUESTION)) return;
@@ -412,21 +421,22 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setClosingOne(null);
     }
   };
-  const deleteOldClosed = async () => {
-    const n = oldClosed.length;
-    const busy = runningManyQuestion(oldClosed.filter((c) => runningIn(c.id)).length);
-    if (!window.confirm(`Delete ${n} closed chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.${busy ? `\n\n${busy}` : ''}`)) return;
+  // "Delete N earlier chats older than …" in one group: those set-aside chats (`list`) are deleted for good.
+  const deleteOldEarlier = async (list) => {
+    const n = list.length;
+    const busy = runningManyQuestion(list.filter((c) => runningIn(c.id)).length);
+    if (!window.confirm(`Delete ${n} earlier chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setDeletingOld(true);
     try {
-      await onForgetOldClosed({ stop: !!busy });
+      await onForgetOldClosed({ stop: !!busy, ids: list.map((c) => c.id) });
     } catch (err) {
       setError(err.message);
     } finally {
       setDeletingOld(false);
     }
   };
-  // The × by a closed chat: deleted for good (asked first while a program runs there).
+  // The × by a set-aside chat: deleted for good (asked first while a program runs there).
   const forgetClosed = async (id) => {
     const busy = runningIn(id) > 0;
     if (busy && !window.confirm(RUNNING_QUESTION)) return;
@@ -437,6 +447,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     }
   };
+  const startMainChat = async () => {
+    setError(null);
+    const used = mainChat?.messages?.length || chatRunning(mainChat?.id, chatJobs) + makingIn(mainChat?.id, made) > 0;
+    if (used) await onClear(defaultBranch);
+    setShowHistory(false);
+    if (current !== defaultBranch) onChangeBranch(defaultBranch);
+  };
   const reopen = async (id) => {
     setError(null);
     try {
@@ -446,6 +463,47 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     }
   };
+  // A set-aside chat in "Earlier chats" (`under`: shown dimmer and indented under its branch's chat now): picking it
+  // reopens it as its branch's chat; its × deletes it.
+  const earlierCard = (c, { under = false } = {}) => (
+    <div key={c.id} className={`chat-history-item has-close${under ? ' chat-history-earlier' : ''}`}>
+      <button className="chat-history-open" onClick={() => reopen(c.id)} title={under ? 'A chat set aside with “New chat”: go back to it and carry on where you left off (it becomes this branch\'s chat again)' : 'Go back to this chat and carry on where you left off'}>
+        <span className="chat-history-meta">
+          <span className="muted">
+            last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
+            {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
+          </span>
+          {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
+        </span>
+        <span className="chat-history-title">{c.title}</span>
+        {c.preview && <span className="chat-history-preview">{c.preview}</span>}
+      </button>
+      <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
+    </div>
+  );
+  // A branch's chat now (or the main line's, while another branch's chat is on show): picking it switches to it; its ×
+  // deletes it.
+  const branchChatCard = (c) => (
+    <div key={c.branch} className="chat-history-item has-close">
+      <button className="chat-history-open" onClick={() => onChangeBranch(c.branch)} title={c.branch === defaultBranch ? 'Switch to the main line\'s chat' : `Switch to the chat about ${c.branch}`}>
+        <span className="chat-history-meta">
+          <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
+          {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
+        </span>
+        <span className="chat-history-title">{c.title}</span>
+        {c.preview && <span className="chat-history-preview">{c.preview}</span>}
+      </button>
+      {onCloseChat && (
+        <button
+          className="close chat-history-forget"
+          disabled={c.replying || closingOne === c.branch}
+          onClick={() => closeOne(c.branch)}
+          title={c.replying ? 'Claude is replying in this chat' : 'Close this chat for good (it is deleted, not kept as an earlier chat)'}
+          aria-label="Close this chat"
+        >×</button>
+      )}
+    </div>
+  );
 
   return (
     <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={stack.style ? { ...style, ...stack.style } : style} {...stack.handlers}>
@@ -476,109 +534,110 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </div>
       </div>
       <div className="chat-body">
-      {phone ? (
+      {!showHistory && (phone ? (
         <details className="muted small chat-intro-fold">
           <summary>About this chat</summary>
           <p className="chat-intro">{intro}{tasksHint}</p>
         </details>
-      ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>}
-      {runsWhere && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
-      <label className="chat-branch small muted">
-        Branch
-        <select value={current} onChange={(e) => onChangeBranch(e.target.value)}>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}{n === defaultBranch ? ' (main line)' : ''}{chats?.[n]?.status === 'thinking' ? ' · replying…' : chats?.[n]?.messages?.length ? ' · has a chat' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>)}
+      {runsWhere && !showHistory && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
+      {current !== defaultBranch && !showHistory && (
+        <p className="chat-about small muted">
+          About <b>{current}</b> · <button className="link" onClick={() => onChangeBranch(defaultBranch)} title="Switch this chat to the main line">Back to main line</button>
+        </p>
+      )}
 
       <div className="chat-messages" ref={listRef}>
         {showHistory ? (
           <div className="chat-history">
-            <div className="chat-history-head">
-              <b>Earlier chats</b>
-              <span className="chat-history-actions">
-                <button className="link" onClick={() => setShowHistory(false)}>Back to this chat</button>
-              </span>
+            <div className="chat-history-top">
+              <button
+                type="button"
+                className="primary chat-history-new"
+                disabled={!defaultBranch || mainThinking}
+                onClick={startMainChat}
+                title={mainThinking ? 'Claude is replying in the main line\'s chat; wait for it to finish first' : 'Start a fresh chat on the main line; the chat it had is kept here (its jobs keep running)'}
+              >
+                New chat
+              </button>
             </div>
-            {!history.open.length && !history.closed.length && (
+            {error && <p className="error small">{error}</p>}
+            {history.here && (
+              <>
+                <p className="chat-history-group muted small">Current chat</p>
+                <div className="chat-history-item has-close chat-history-here">
+                  <button className="chat-history-open" onClick={() => setShowHistory(false)} title="Go back to this chat">
+                    <span className="chat-history-meta">
+                      <b>{current === defaultBranch ? 'Main line' : current}</b>
+                      <span className="muted">
+                        {history.here.replying ? 'Claude is replying…' : history.here.empty ? 'no messages yet' : `last message ${whenAgo(history.here.at)}`}
+                      </span>
+                      {runningHere > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningHere)}</span>}
+                    </span>
+                    <span className="chat-history-title">{history.here.empty ? 'A new chat' : history.here.title}</span>
+                    {!history.here.empty && history.here.preview && <span className="chat-history-preview">{history.here.preview}</span>}
+                  </button>
+                </div>
+              </>
+            )}
+            {!hasMainGroup && !history.branchGroups.length && (
               <p className="muted small">No earlier chats yet. When you start a new chat, the old one is kept here so you can come back to it.</p>
             )}
-            {history.closed.length > 0 && (
-              <p className="chat-history-group chat-history-group-row muted small">
-                <span>Closed chats</span>
-                {oldClosed.length > 0 && onForgetOldClosed && (
-                  <button
-                    className="link"
-                    disabled={deletingOld}
-                    onClick={deleteOldClosed}
-                    title={`Delete for good the chats you closed more than ${ageText} ago`}
-                  >
-                    Delete {oldClosed.length} closed chat{oldClosed.length === 1 ? '' : 's'} older than {ageText}
-                  </button>
-                )}
-              </p>
+            {hasMainGroup && (
+              <section className="chat-history-section chat-history-main">
+                <p className="chat-history-group chat-history-group-row muted small">
+                  <span>Main line</span>
+                  {oldMain.length > 0 && onForgetOldClosed && (
+                    <button
+                      className="link"
+                      disabled={deletingOld}
+                      onClick={() => deleteOldEarlier(oldMain)}
+                      title={`Delete for good the main line's earlier chats whose last message was sent more than ${ageText} ago`}
+                    >
+                      Delete {oldMain.length} earlier chat{oldMain.length === 1 ? '' : 's'} older than {ageText}
+                    </button>
+                  )}
+                </p>
+                {history.mainLine.chat && branchChatCard(history.mainLine.chat)}
+                {history.mainLine.earlier.map((c) => earlierCard(c, { under: !!history.mainLine.chat }))}
+              </section>
             )}
-            {history.closed.map((c) => (
-              <div key={c.id} className="chat-history-item has-close">
-                <button
-                  className="chat-history-open"
-                  onClick={() => reopen(c.id)}
-                  title="Go back to this chat and carry on where you left off"
-                >
-                  <span className="chat-history-meta">
-                    <b>{c.branch}</b>
-                    <span className="muted">
-                      last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
-                      {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
-                    </span>
-                    {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
+            {history.branchGroups.length > 0 && (
+              <section className="chat-history-section chat-history-branches">
+                <p className="chat-history-group chat-history-group-row muted small">
+                  <span>Branches</span>
+                  <span className="chat-history-actions">
+                    {oldBranchChats.length > 0 && onCloseOld && (
+                      <button
+                        className="link"
+                        disabled={closingOld}
+                        onClick={closeOld}
+                        title={`Close for good the branches' chats you haven't used for ${ageText} (they are deleted, not kept as earlier chats)`}
+                      >
+                        Close {oldBranchChats.length} branch chat{oldBranchChats.length === 1 ? '' : 's'} older than {ageText}
+                      </button>
+                    )}
+                    {oldBranchEarlier.length > 0 && onForgetOldClosed && (
+                      <button
+                        className="link"
+                        disabled={deletingOld}
+                        onClick={() => deleteOldEarlier(oldBranchEarlier)}
+                        title={`Delete for good the branches' set-aside chats whose last message was sent more than ${ageText} ago`}
+                      >
+                        Delete {oldBranchEarlier.length} set-aside chat{oldBranchEarlier.length === 1 ? '' : 's'} older than {ageText}
+                      </button>
+                    )}
                   </span>
-                  <span className="chat-history-title">{c.title}</span>
-                  {c.preview && <span className="chat-history-preview">{c.preview}</span>}
-                </button>
-                <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
-              </div>
-            ))}
-            {history.open.length > 0 && (
-              <p className="chat-history-group chat-history-group-row muted small">
-                <span>Chats about other branches</span>
-                {old.length > 0 && onCloseOld && (
-                  <button
-                    className="link"
-                    disabled={closingOld}
-                    onClick={closeOld}
-                    title={`Close for good the chats about other branches you haven't used for ${ageText}`}
-                  >
-                    Close {old.length} chat{old.length === 1 ? '' : 's'} older than {ageText}
-                  </button>
-                )}
-              </p>
+                </p>
+                {history.branchGroups.map((g) => (
+                  <div key={g.branch} className="chat-history-branch">
+                    <p className="chat-history-branch-name" title={g.branch}><b>{g.branch}</b>{g.branch === current && <span className="muted"> · its chat now is the current one above</span>}</p>
+                    {g.chat && branchChatCard(g.chat)}
+                    {g.earlier.map((c) => earlierCard(c, { under: true }))}
+                  </div>
+                ))}
+              </section>
             )}
-            {history.open.map((c) => (
-              <div key={c.branch} className="chat-history-item has-close">
-                <button className="chat-history-open" onClick={() => onChangeBranch(c.branch)} title={`Switch to the chat about ${c.branch}`}>
-                  <span className="chat-history-meta">
-                    <b>{c.branch}</b>
-                    <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
-                    {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
-                  </span>
-                  <span className="chat-history-title">{c.title}</span>
-                  {c.preview && <span className="chat-history-preview">{c.preview}</span>}
-                </button>
-                {onCloseChat && (
-                  <button
-                    className="close chat-history-forget"
-                    disabled={c.replying || closingOne === c.branch}
-                    onClick={() => closeOne(c.branch)}
-                    title={c.replying ? 'Claude is replying in this chat' : 'Close this chat for good (it is deleted, not kept under Closed chats)'}
-                    aria-label="Close this chat"
-                  >×</button>
-                )}
-              </div>
-            ))}
           </div>
         ) : (
           <>
@@ -756,6 +815,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         )}
       </div>
 
+      {/* (While "Earlier chats" is shown, no message box: the chat it would go to isn't in sight.) */}
+      {!showHistory && (
       <form className="chat-input" onSubmit={send}>
         <textarea
           ref={inputRef}
@@ -779,10 +840,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         )}
         <div className="chat-actions">
           <span className="chat-actions-left">
-            <button type="button" onClick={() => onClear(current)} disabled={thinking || (!messages.length && !runningHere)} title="Close this conversation and start a new one; the old one is kept under Earlier chats (its jobs keep running)">
+            <button type="button" onClick={() => onClear(current)} disabled={thinking || (!messages.length && !runningHere)} title="Set this conversation aside and start a new one; the old one is kept under Earlier chats (its jobs keep running)">
               New chat
             </button>
-            <button type="button" className={showHistory ? 'active' : ''} onClick={() => setShowHistory((v) => !v)} title="See your other and closed chats, and go back to one">
+            <button type="button" onClick={() => setShowHistory(true)} title="See the chats you set aside and the chats about branches, and go back to one">
               Earlier<span className="wide-only"> chats</span>{earlierCount ? ` (${earlierCount})` : ''}
             </button>
             <AttachButton onFiles={attach.add} />
@@ -792,6 +853,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           </button>
         </div>
       </form>
+      )}
       </div>
       {!full && !phone && RESIZE_EDGES.map((edge) => (
         <div key={edge} className={`chat-resize ${edge}`} onPointerDown={(e) => startDrag(e, edge)} aria-hidden="true" />
