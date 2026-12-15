@@ -1,0 +1,23 @@
+done:
+  - After the person removes branches (one, or many with "Clear merged") and the picture has redrawn without them, it is fitted again once, as when the project opens (phone fit on phones), even if they had panned or zoomed before.
+  - Ordinary updates (new commits, jobs finishing) do not re-fit; the person's panning and zoom stay.
+  - Whenever the picture changes so that it is out of sight or only a sliver shows, the view slides back to its nearest edge; a fair part in sight leaves the view exactly as it is. The check is a small pure helper with tests.
+  - The project peek strip, arrivalView and the "show more history" shift are unchanged and do not fight with the new rules.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A pure helper tells when the picture is out of sight or a sliver and slides the view to the nearest edge, otherwise leaving it untouched; another notices that lines were removed.
+    done: [3]
+    files: [web/src/viewKeep.js, server/viewKeep.test.js, .branch-space/code/web/src/viewKeep.js.yaml]
+    evidence:
+      - { kind: test, what: Helper tests (off right, off left, sliver, above/below, zoomed in, odd input, removed lines), test: server/viewKeep.test.js }
+  - claim: Removing a branch or clearing merged branches re-fits the picture once after it has redrawn without them, and nothing else triggers that re-fit.
+    done: [1, 2]
+    files: [web/src/App.jsx, .branch-space/system.yaml]
+    evidence:
+      - { kind: text, what: Code reading, text: "The refit is armed only in removeBranch and clearMerged with the lines drawn before the call; the effect fires only when one of those lines is gone from the new graph, lapses after 20 s, and resets userMoved before calling fit()." }
+      - { kind: command, what: Page lints and builds, command: "npm run lint && npx vite build" }
+  - claim: The safety net runs as a queued view update after the show-more-history shift, only for a view the person moved, and the peek strip and arrival placement are untouched.
+    done: [3, 4]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: text, what: Code reading, text: "Effect placed after the shownFrom layout effect so its updater is queued after the shift; unmoved views are handled by fit; no change to projectPeek.js or ProjectPeek.jsx." }
