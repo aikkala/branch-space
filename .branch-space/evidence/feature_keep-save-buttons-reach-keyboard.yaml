@@ -1,0 +1,44 @@
+done:
+  - On a phone with the on-screen keyboard open, "New task" keeps its "Add to the list" button in sight
+  - Editing a task keeps "Save changes" in sight with the keyboard open
+  - A new Console job keeps its text box and "Run" in sight with the keyboard open
+  - A new branch (and "Add more work to this branch") keeps "Let Claude build it" in sight with the keyboard open
+  - Nothing changes on a computer, and other phone screens get no new layout problems
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: On a phone, the button rows of New task, Edit this task, New branch and the Console's job form stay pinned to the bottom of their window while it scrolls, so the keyboard can't push them out of sight.
+    done: [1, 2, 3, 4]
+    workflow: new-console-job
+    files: [web/src/Dialogs.jsx, web/src/Console.jsx, web/src/styles.css, server/uiReview.test.js]
+    evidence:
+      - { kind: test, what: The four button rows are marked and pinned in the phone styles, test: server/keyboardGap.test.js }
+      - kind: command
+        what: The phone tour's keyboard-open shots of the four windows (the screen 300px shorter)
+        command: "npx vite build >/dev/null && node scripts/phone-tour.mjs --out .branch-space-run/kb-tour --phone-only --only new-task,task-edit,console-new-job,new-branch --no-compare && grep -q 'keyboard open' .branch-space-run/kb-tour/report.md && ! grep -q 'With the keyboard open[*][*]' .branch-space-run/kb-tour/report.md"
+        result: "Before: all 8 keyboard shots failed (button wholly or partly hidden, e.g. “Add to the list” at 724…768px with the screen ending at 440px). After: all 8 ok."
+      - { kind: picture, what: New task before (button hidden), file: before-new-task-keyboard-360x740.png }
+      - { kind: picture, what: New task after (Cancel, Add and build, Add to the list above the keyboard), file: after-new-task-keyboard-360x740.png }
+      - { kind: picture, what: Edit this task before, file: before-task-edit-keyboard-360x740.png }
+      - { kind: picture, what: Edit this task after, file: after-task-edit-keyboard-360x740.png }
+      - { kind: picture, what: New branch before, file: before-new-branch-keyboard-360x740.png }
+      - { kind: picture, what: New branch after, file: after-new-branch-keyboard-360x740.png }
+  - claim: While a new Console job is typed on a phone, the Console's explanation, load line, slots line and text-size buttons make way, so the command box and "Run" fit above the keyboard.
+    done: [3]
+    workflow: new-console-job
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: New Console job before (box half hidden, Run out of sight), file: before-console-new-job-keyboard-360x740.png }
+      - { kind: picture, what: New Console job after (box and Run in sight), file: after-console-new-job-keyboard-360x740.png }
+  - claim: Where the keyboard covers the page instead of making it shorter (an iPhone), the page measures how much it hides and the dialogs and the Console keep out from under it.
+    done: [1, 2, 3, 4]
+    files: [web/src/keyboardGap.js, web/src/main.jsx, web/src/styles.css, server/keyboardGap.test.js]
+    evidence:
+      - { kind: test, what: The keyboard measurement (no keyboard, iPhone keyboard, page slid up, browser bar, zoom) and the watcher, test: server/keyboardGap.test.js }
+      - kind: text
+        what: Not checked on a real iPhone
+        text: "The headless browser used for screenshots makes the page shorter like Android does, so this part is covered by the unit tests only; on Android and computers the measured gap is 0 and nothing moves."
+  - claim: The Code Space descriptions say the button rows stay above the keyboard, and describe the new keyboard helper.
+    done: [1, 2, 3, 4]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_keep-save-buttons-reach-keyboard.yaml]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
