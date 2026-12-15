@@ -105,9 +105,11 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
         start = idx.get(sha);
         sha = bySha.get(sha).parents[0];
       }
-      return { b, start: start + (owner.has(b.sha) ? 0.5 : 0) };
+      return { b, start: start + (owner.has(b.sha) ? 0.5 : 0), head: idx.get(b.sha) ?? Infinity };
     })
-    .sort((p, q) => p.start - q.start || p.b.name.localeCompare(q.b.name));
+    // Two lines that start at the same commit: the one whose newest commit is older claims first (the other one
+    // grew out of it), and the name only settles what is still tied.
+    .sort((p, q) => p.start - q.start || p.head - q.head || p.b.name.localeCompare(q.b.name));
 
   for (const { b } of rest) {
     const id = chains.length;

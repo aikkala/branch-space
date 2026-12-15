@@ -354,3 +354,28 @@ test('no drop line for the main line itself, without a drag, or when its end-dot
   const withRemote = [...lines, { name: 'origin/main', remote: true, tip: { x: main.tip.x + 300, y: 120 } }];
   assert.equal(mainDropLine({ ...base, lines: withRemote, source: 'origin/main' }).x1, main.tip.x);
 });
+
+test('two lines starting at the same commit: the one whose newest commit is older owns it, whatever the names', () => {
+  // main: base-m(merge of a1) · trimmed: a1 (merged into main) · saved: s1 on top of a1, not merged.
+  // "saved" sorts before "trimmed", but it grew out of "trimmed", so "trimmed" keeps a1.
+  const commits = [c('base'), c('a1', 'base'), c('m', 'base', 'a1'), c('s1', 'a1')];
+  const branches = [
+    { name: 'main', sha: 'm' },
+    { name: 'saved/2026-12-13', sha: 's1' },
+    { name: 'trimmed-video', sha: 'a1' },
+  ];
+  const g = layout({ commits, branches, defaultBranch: 'main' });
+  const byName = Object.fromEntries(g.lines.filter((l) => l.name).map((l) => [l.name, l]));
+
+  assert.equal(g.nodes.get('a1').branch, 'trimmed-video', 'the older line owns the shared commit');
+  assert.equal(g.nodes.get('s1').branch, 'saved/2026-12-13');
+  const ownedBy = (name) => [...g.nodes.values()].filter((n) => n.branch === name).map((n) => n.commit.sha);
+  assert.deepEqual(ownedBy('trimmed-video'), ['a1']);
+  assert.deepEqual(ownedBy('saved/2026-12-13'), ['s1'], 'the newer line owns only its own commit');
+  assert.equal(byName['saved/2026-12-13'].points[0], g.nodes.get('a1'), 'the newer line forks from the shared commit');
+  assert.equal(byName['saved/2026-12-13'].points[1], g.nodes.get('s1'));
+  assert.equal(g.merges.length, 1);
+  assert.equal(g.merges[0].from, g.nodes.get('a1'), 'the merge goes from the older line');
+  assert.equal(g.merges[0].to, g.nodes.get('m'));
+  assert.equal(g.merges[0].branch, 'main');
+});

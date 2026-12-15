@@ -1,0 +1,17 @@
+done:
+  - When two branches start at the same commit, the one whose newest commit is older claims first; name is only the last tie-breaker
+  - In the sam-video case the older branch owns the shared commit, the merge line comes off it, and the newer branch forks from it with only its own commit
+  - Remembered rows and the "+0.5 when head already owned" rule still behave
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Branches tied on their start are ordered by how old their newest commit is before the name
+    done: [1, 2]
+    files: [web/src/layout.js, .branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - { kind: test, what: New test (fails on old code, passes now), test: server/layout.test.js }
+  - claim: Row memory and the other layout behaviour are unchanged
+    done: [3]
+    files: [server/layout.test.js]
+    evidence:
+      - { kind: test, what: Existing layout and row-memory tests still pass, test: server/layoutLanes.test.js }
+      - { kind: command, what: Full test suite, command: npm test }
