@@ -1,9 +1,9 @@
 description: >
-  The badge on a version in the picture that commands ran on, and the small menu that clicking it opens, styled like the menus of the lines in the picture (a bottom sheet on a phone). The words and lists come from commitRuns.js.
+  The badge on a version in the picture that jobs ran on, and the small menu that clicking it opens, styled like the menus of the lines in the picture (a bottom sheet on a phone). The words and lists come from commitRuns.js.
 symbols:
   RunsBadge:
     description: The small "▶ 3" pill by a version's dot, solid, or hollow when one of its runs had changes not saved yet; it reports being pointed at (for the lines from other projects) and opens the menu on a click or tap, with a bigger spot to tap on touch screens.
     fingerprint: 7dc654cc
   RunsMenu:
-    description: Lists the runs on a version with name, command, when and how they ended (or running), and "plus changes not saved yet" where that applies. Its buttons show the tab in the Console (opening a closed one again), close a finished tab, or hand the run to the "Remove this command?" window.
+    description: Lists the runs on a version with name, command, when and how they ended (or running), and "plus changes not saved yet" where that applies. Its buttons show the tab in the Console (opening a closed one again), close a finished tab, or hand the run to the "Remove this job?" window.
     fingerprint: 0573d9ac

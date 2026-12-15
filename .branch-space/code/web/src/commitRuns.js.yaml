@@ -1,5 +1,5 @@
 description: >
-  The plain words and lists behind the badges on versions in the picture that commands ran on (only the runs in Console tabs, open or closed): which runs belong to which version, what the badge and each run in its list say, what can be done with each run, and which other projects they used. Like the Console, it says "version", never "commit".
+  The plain words and lists behind the badges on versions in the picture that jobs ran on (only the runs in Console tabs, open or closed): which runs belong to which version, what the badge and each run in its list say, what can be done with each run, and which other projects they used. Like the Console, it says "version", never "commit".
 symbols:
   runsByCommit:
     description: Groups every run that is in a Console tab (open or closed) by the version it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console.
@@ -17,7 +17,7 @@ symbols:
     description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
     fingerprint: 534f51ae
   runsHeading:
-    description: The list's heading - how many commands ran on which version.
+    description: The list's heading - how many jobs ran on which version.
     fingerprint: 1bd27bf5
   badgeAt:
     description: Where the badge sits next to a version's dot.

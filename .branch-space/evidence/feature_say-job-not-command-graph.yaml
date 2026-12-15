@@ -1,0 +1,10 @@
+done:
+  - The version badge's tooltip, the menu heading and the row fallback name say job/jobs
+  - The remove window opened from the graph says job everywhere
+claims:
+  - claim: The graph's badge, its menu and the remove window say "job" instead of "command"
+    done: [1, 2]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx, web/src/RemoveTab.jsx, web/src/jobFiles.js, server/commitRuns.test.js, server/jobFilesView.test.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Wording tests, test: [server/commitRuns.test.js, server/jobFilesView.test.js] }
+tests: { run: "node --test {files}", setup: "npm install" }

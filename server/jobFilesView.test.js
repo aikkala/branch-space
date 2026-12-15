@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  commandWords, keptWords, leftOutWords, notRecorded, nothingToDelete, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
+  commandWords, jobWords, keptWords, leftOutWords, notRecorded, nothingToDelete, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
 } from '../web/src/jobFiles.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
@@ -93,7 +93,10 @@ test('opened from a version\'s badge, the window talks about the command, not th
   const all = Object.values(removedWords({ moved: [], kept: [{ path: 'b', why: 'busy' }], gone: 0, removed: [] })).concat(keptWords('busy'), removedWords({ moved: [{ path: 'a', size: 1 }], kept: [], gone: 0, removed: [] }).tab);
   for (const text of all.filter(Boolean)) assert.doesNotMatch(commandWords(text), /\b(tab|job)s?\b/i, text);
   const dialog = read('RemoveTab.jsx');
-  assert.match(dialog, /command \? 'Remove this command\?' : 'Remove this tab\?'/);
+  assert.match(dialog, /command \? 'Remove this job\?' : 'Remove this tab\?'/);
+  assert.equal(jobWords('Tab removed'), 'Job removed');
+  assert.equal(jobWords('Made by this job'), 'Made by this job');
+  assert.doesNotMatch(dialog, /Remove this command|Command removed/);
   assert.match(dialog, /Its Console tab also holds/);
   assert.match(dialog, /'Remove this tab\?'/, 'from the Console it still says tab');
   assert.match(read('App.jsx'), /command: true/);

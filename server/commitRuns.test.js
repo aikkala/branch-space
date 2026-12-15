@@ -60,13 +60,13 @@ test('the badge counts the runs and is hollow when one had unsaved changes', () 
   assert.equal(clean.label, '▶ 3');
   assert.equal(clean.running, 1);
   assert.equal(clean.dirty, false);
-  assert.match(clean.title, /3 commands ran on this version \(1 still running\)/);
+  assert.match(clean.title, /3 jobs ran on this version \(1 still running\)/);
   assert.doesNotMatch(clean.title, /saved/);
 
   const dirty = runsBadge([{ job: job('a') }, { job: job('b', { dirty: true }) }]);
   assert.equal(dirty.dirty, true);
   assert.match(dirty.title, /One of them also had changes that weren't saved yet, so it didn't run exactly this version/);
-  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 command ran on this version\. It also had changes/);
+  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 job ran on this version\. It also had changes/);
 });
 
 test('a run in the list: name, command, when and how it ended, or running', () => {
@@ -134,7 +134,7 @@ test('the other projects the runs used, once each, with the branch they ran with
   assert.deepEqual(runsDeps([{ job: job('d') }]), []);
 });
 
-test('the menu heading says how many commands ran on which version', () => {
-  assert.equal(runsHeading([{ job: job('a') }], 'abcdef0123'), '1 command ran on version abcdef0');
-  assert.equal(runsHeading([{ job: job('a') }, { job: job('b') }], 'abcdef0123'), '2 commands ran on version abcdef0');
+test('the menu heading says how many jobs ran on which version', () => {
+  assert.equal(runsHeading([{ job: job('a') }], 'abcdef0123'), '1 job ran on version abcdef0');
+  assert.equal(runsHeading([{ job: job('a') }, { job: job('b') }], 'abcdef0123'), '2 jobs ran on version abcdef0');
 });

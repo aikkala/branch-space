@@ -23,6 +23,14 @@ export function commandWords(text) {
     .replace(/\btab\b/g, 'command').replace(/\bTab\b/g, 'Command');
 }
 
+/**
+ * The same sentence for the window opened from a version's badge in the picture (see CommitRuns.jsx): every entry there is
+ * a job of the Console, so it says "job" (never "tab" or "command"); each time it ran stays "run".
+ */
+export function jobWords(text) {
+  return String(text ?? '').replace(/\btab\b/g, 'job').replace(/\bTab\b/g, 'Job');
+}
+
 /** All files the server offers (see offer in server/jobFiles.js), those made by the job first. */
 export const offered = (offer) => [...(offer?.made ?? []), ...(offer?.appeared ?? [])];
 

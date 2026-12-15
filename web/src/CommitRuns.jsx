@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { badgeAt, runActions, runRow, runsBadge, runsHeading } from './commitRuns.js';
 
-// The commands that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
+// The jobs that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
 // picture ("▶ 3"), and the menu that opens when it is clicked (see commitRuns.js for the words and lists).
 
 /**
- * The badge on a version's dot: how many commands ran on it, solid, or hollow when one of them had changes not saved
+ * The badge on a version's dot: how many jobs ran on it, solid, or hollow when one of them had changes not saved
  * yet. Pointing at it (`onHover(true/false)`) shows the lines from the other projects those runs used; clicking or
  * tapping it calls `onOpen({ x, y })` with where, in page coordinates. Drawn inside the picture's moving layer.
  */
@@ -34,10 +34,10 @@ export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
 }
 
 /**
- * The menu of the commands that ran on version `sha` (`runs`, see runsByCommit), at `at` (page coordinates): each with
+ * The menu of the jobs that ran on version `sha` (`runs`, see runsByCommit), at `at` (page coordinates): each with
  * its name, command, when it ran and how it ended (or that it still runs), "plus changes not saved yet" when its folder
  * had some, and what can be done with it (see runActions): "Open in Console" (`onShowTab(id)` shows its tab), "Close
- * tab", and "Remove…", which hands the run to `onRemove(run)` (the app's own "Remove this command?" window, see
+ * tab", and "Remove…", which hands the run to `onRemove(run)` (the app's own "Remove this job?" window, see
  * RemoveTab.jsx). Looks like the menus of the lines in the picture (see DepLineMenu).
  */
 export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClose }) {
