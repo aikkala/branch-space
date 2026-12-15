@@ -1,4 +1,4 @@
-description: "The project's queue on the page: jobs lined up in slots, lines that run side by side (1 by default), within each of which jobs run one at a time, in order. Works out, from every job the page has, a job's slot and place in line, what to say about it (also while the person paused the queue: \"waiting (queue paused)\"), how each slot stands, the slot a new job goes to by default, and what to offer when a slot is free; the same rules as the server's (server/runQueue.js)."
+description: "The project's queue on the page: jobs lined up in slots, lines that run side by side (1 by default), within each of which jobs run one at a time, in order. Works out, from every job the page has, a job's slot and place in line, what to say about it (also while the person paused the queue: \"waiting (queue paused)\"), how each slot stands (temporary slots, added for now by the person, included and marked), the slot a new job goes to by default, and what to offer when a slot is free; the same rules as the server's (server/runQueue.js)."
 symbols:
   queueOrder:
     description: "The jobs waiting in the queue, slot by slot and in the order they start there; or only one slot's."
@@ -28,17 +28,17 @@ symbols:
     description: "The slot a job is in; 1 for jobs from before there were slots."
     fingerprint: ef3525e0
   slotLines:
-    description: "The slots to show, each with what runs and what waits there, and whether it is being closed (above the setting, after it was lowered)."
-    fingerprint: f8575129
+    description: "The slots there are now, each with what runs and what waits there and whether it is temporary (above the setting, there only while it or a temporary slot above it has a job)."
+    fingerprint: 5dc87a0a
   defaultSlot:
-    description: "The slot a new job goes to by default: the first empty one, else the one with the fewest waiting."
-    fingerprint: f939de7c
+    description: "The slot a new job goes to by default: the first empty one of the setting's slots, else the one with the fewest waiting."
+    fingerprint: e62a6631
   startSlot:
-    description: "The slot a picker starts on: Claude's suggestion when the project has that slot, else the default."
-    fingerprint: 0a21c7f1
+    description: "The slot a picker starts on: Claude's suggestion when there is that slot now (temporary ones too), else the default."
+    fingerprint: 1144aa5e
   slotOffers:
-    description: "What to offer when a slot is free while jobs wait behind a running one in another slot: the job that has waited longest at the front of a line, for each free slot."
-    fingerprint: 32c3c0df
+    description: "What to offer when one of the setting's slots is free while jobs wait behind a running one in another slot: the job that has waited longest at the front of a line, for each free slot."
+    fingerprint: fda284ea
   jobName:
     description: "A job's name for the slot lists: its own, else its Console tab's, else its command."
     fingerprint: 4a8d888a
@@ -46,8 +46,17 @@ symbols:
     description: "How a slot stands, in a few words: free, or what runs there and how many wait (\"2 waiting (queue paused)\" while the queue is paused)."
     fingerprint: da3631f3
   slotChoices:
-    description: "The choices of a slot picker, each saying how that slot stands (also whether the queue is paused)."
-    fingerprint: 018289c3
+    description: "The choices of a slot picker, every slot there is now, each saying how that slot stands (also whether the queue is paused), temporary ones marked \"(temporary)\"."
+    fingerprint: bbcaef46
   slotPickWords:
     description: "What picking a slot means, in a sentence: it starts at once there, or waits for the jobs before it there so it can use their results; while the queue is paused, that it waits until the person resumes the queue."
     fingerprint: 355a4dfd
+  newSlotNumber:
+    description: "The number a new temporary slot gets: the one after the last slot there is now, or none when there can't be more."
+    fingerprint: b7b7461b
+  newSlotWords:
+    description: "What adding a job to a new temporary slot means, in plain words: it starts right away (or once the queue is resumed), others can be added behind it, and the slot goes away by itself once empty."
+    fingerprint: d97fdf33
+  slotName:
+    description: "A slot's name: \"Slot 2\", or \"Slot 4 (temporary)\"."
+    fingerprint: b67fd0f9

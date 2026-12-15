@@ -417,10 +417,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   The queue can have several **slots** (Settings → Project → **Job slots**, 1 by default): lines that run side by
   side. Within a slot jobs still run one at a time, in order, and a job never starts before the earlier ones in its
   slot have ended, so put job B in the same slot as job A when B needs A's results, and an unrelated job in another
-  slot to run beside them. When you approve a job (or add one in the Console) you pick its slot: a free one is picked
-  for you, else the one with the fewest waiting, and Claude may suggest one ("this needs Job 1's output, so slot 1"),
-  but your pick wins. The computer's free memory, CPU and graphics card show beside the choice, since slots limit how
-  many jobs run at once, not how much they use. A waiting job can be moved to another slot (**Move to slot…**), and
+  slot to run beside them. A job's card in the chat shows the slots themselves, a row each with what runs and waits
+  there ("Slot 1 — running “train”, 2 waiting", "Slot 3 — free", with a dot for each), and clicking a row adds the job
+  to that slot; Claude may suggest one ("this needs Job 1's output, so slot 1"), which is marked, but your pick wins
+  (in the Console you pick from a list, a free one picked for you). The computer's free memory, CPU and graphics card
+  show beside the choice, since slots limit how many jobs run at once, not how much they use. A waiting job can be moved to another slot (**Move to slot…**), and
   when a slot frees up while jobs wait elsewhere, the Console offers to move the next one over; it never does so by
   itself. **Run again** on a job puts it back in the slot it ran in. The Console shows how each slot stands, with
   **Show the slots** for what runs and waits in each, and Claude is told the slots with every message (it names a
@@ -497,7 +498,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   isn't offered: the saved output of earlier runs is there to compare with.)
 
   **New chat** leaves the old chat's jobs running with it under **Earlier chats**, which marks chats where a job still
-  runs ("1 running"); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
+  runs ("1 running"). Commands, jobs and job requests still waiting for your OK keep waiting there: open that chat
+  again and they say "Asked in an earlier session", and you can still run, change or skip them (Claude hears how it
+  went only then); removing such a chat asks first ("A program is still running in this chat. Stop it and remove the
   chat?"). While jobs run in the Console, the top bar's button says so (**Console · 2 running**). Merging into a branch
   while a job runs there, in a chat or the Console, asks first ("Merge anyway, or wait until it finishes?"). The steps
   Claude takes while building a branch belong to no chat: they show under **Claude's steps** in the branch's side
@@ -560,6 +563,28 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     [ntfy.sh](https://ntfy.sh) topic address (subscribe to it in the ntfy app) or another push service that takes a
     plain-text message, and press **Send a test**. Each alert is one short line (project, task title, what happened),
     never code or file contents.
+
+## Jobs and the queue
+
+Claude can ask to run something in two ways, and you approve each on its card in the chat:
+
+- A **command** is for quick things (run the tests, run a short script). **Run now** runs it straight away on its
+  card, beside anything else running; its output stays in the chat. Once it has finished, **Keep as a job** keeps it
+  in the Console.
+- A **job** is for long or heavy runs (training, a benchmark). Approved, it goes to the **Console**, where it is kept
+  and can be run again later, also on another branch, and into the project's **queue**, where it waits its turn and
+  starts by itself once the queued jobs before it have ended, so heavy runs don't all start at once. **Start now**
+  skips the queue and starts it right away, beside whatever runs.
+
+The queue has one **slot** at first: jobs run one at a time, in the order they were added. With more slots (Settings
+→ Project → **Job slots**) that many lines run side by side; within a slot jobs still run one after another, so put a
+job in the same slot as one whose results it needs, and an unrelated one in another slot. With several slots, a job's
+card shows each slot with what runs and waits there, and a click on a slot adds the job to it. **+ New slot** there
+adds it to a temporary extra slot instead (with 3 slots, slot 4), which starts it right away and works like the others
+until nothing runs or waits in it, then goes away; if you find yourself adding one often, raise the number of slots
+in Settings. **Pause the queue** holds every slot until you resume it (running jobs go on). Each card says which branch's code it runs on ("Runs on
+main"), which you can change before it runs; skipping a card (**Skip**) runs nothing, and Claude hears so with your
+next message.
 
 ## Install and start
 

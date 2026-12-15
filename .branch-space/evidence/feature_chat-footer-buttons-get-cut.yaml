@@ -1,0 +1,8 @@
+done:
+  - On desktop widths the chat footer buttons (New chat, Earlier chats, Attach) show their full words
+claims:
+  - claim: The desktop chat footer lets the left buttons wrap onto a second line instead of being cut with "…"
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: Style change, text: "The buttons no longer shrink or hide overflow; the group wraps. Phone rules (max-width 700px) are unchanged. Not checked with a screenshot." }

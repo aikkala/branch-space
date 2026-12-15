@@ -311,11 +311,11 @@ test('slots: a new job goes to the first empty slot, else the one with the fewes
   assert.equal(page.startSlot(busy, 3, 9), 2);
 });
 
-test('slots: a slot above the setting runs what it has but takes no new jobs; the setting is kept with the project', async () => {
+test('slots: a slot above the setting (left after it was lowered) is a temporary one: it runs what it has, gets no jobs by default; the setting is kept with the project', async () => {
   const { slotLines, defaultSlot, readSlotCount, saveSlotCount, cleanSlotCount } = await import('./runQueue.js');
   const jobs = [inSlot('a', 3, { status: 'running' }), inSlot('b', 3)];
   const lines = slotLines(jobs, 2);
-  assert.deepEqual(lines.map((l) => [l.slot, l.running.length, l.waiting.length, l.closing]), [[1, 0, 0, false], [2, 0, 0, false], [3, 1, 1, true]]);
+  assert.deepEqual(lines.map((l) => [l.slot, l.running.length, l.waiting.length, l.temporary]), [[1, 0, 0, false], [2, 0, 0, false], [3, 1, 1, true]]);
   assert.equal(defaultSlot(jobs, 2), 1);
   assert.deepEqual(queueNext([{ ...jobs[0], status: 'done' }, jobs[1]])?.id, 'b', 'what waits there still runs');
   assert.deepEqual([cleanSlotCount(1), cleanSlotCount('4'), cleanSlotCount(8), cleanSlotCount(0), cleanSlotCount(9), cleanSlotCount(1.5), cleanSlotCount('x')], [1, 4, 8, null, null, null, null]);
@@ -348,8 +348,8 @@ test('slots: when a slot is free while jobs wait behind a running one elsewhere,
   assert.deepEqual(slotOffers(jobs, 4).map((o) => [o.slot, o.job.id]), [[3, 'e'], [4, 'b']]);
   // A line whose slot runs nothing is about to start by itself: nothing to offer for it.
   assert.deepEqual(slotOffers([inSlot('b', 1)], 2), []);
-  // A slot being closed is never offered.
-  assert.deepEqual(slotOffers([inSlot('a', 1, { status: 'running' }), inSlot('b', 1)], 1), []);
+  // A free temporary slot (about to go away) is never offered.
+  assert.deepEqual(slotOffers([inSlot('a', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 3)], 1), []);
 });
 
 test('slots: moving a waiting job up or down stays within its slot', async () => {
@@ -435,10 +435,85 @@ test('slots: a waiting job\'s card and Console tab say which slot it waits in', 
   assert.match(jobCard(jobs[1], jobs[1], 0, jobs).state, /^Waiting in slot 1: next in line/);
   // The picker's choices and what picking one means.
   assert.deepEqual(slotChoices(jobs, 3), [
-    { slot: 1, label: 'Slot 1: running “train”, 1 waiting' }, { slot: 2, label: 'Slot 2: 1 waiting' }, { slot: 3, label: 'Slot 3: free' },
+    { slot: 1, label: 'Slot 1: running “train”, 1 waiting', temporary: false }, { slot: 2, label: 'Slot 2: 1 waiting', temporary: false },
+    { slot: 3, label: 'Slot 3: free', temporary: false },
   ]);
   assert.equal(slotPickWords(jobs, 3), 'Slot 3 is free, so it starts right away.');
   assert.equal(slotPickWords(jobs, 1), 'It waits in slot 1 until the 2 jobs before it there have ended, so it can use their results.');
   assert.equal(slotPickWords(jobs, 2), 'It waits in slot 2 until the job before it there has ended, so it can use its results.');
   assert.equal(slotState(slotLines([], 1)[0]), 'free');
+});
+
+test('temporary slots: a new one comes after the last slot; it works like any other while a job runs or waits in it, and goes away once it and those after it are empty', async () => {
+  const { slotLines, slotTotal, newSlotNumber, defaultSlot, pickSlot, queueStarts, slotOffers, MAX_ALL_SLOTS, cleanSlot } = await import('./runQueue.js');
+  const page = await import('../web/src/runQueue.js');
+  const shape = (lines) => lines.map((l) => [l.slot, l.running.length, l.waiting.length, l.temporary]);
+  // Three usual slots, all busy: "+ New slot" is slot 4.
+  const busy = [inSlot('a', 1, { status: 'running' }), inSlot('b', 2, { status: 'running' }), inSlot('c', 3, { status: 'running' })];
+  assert.equal(slotTotal(busy, 3), 3);
+  assert.equal(newSlotNumber(busy, 3), 4);
+  assert.equal(page.newSlotNumber(busy, 3), 4, 'the page numbers it the same');
+  // A job in slot 4 makes it there; it starts right away, as it is free.
+  const four = [...busy, inSlot('d', 4, { queuedAt: 10 })];
+  assert.deepEqual(shape(slotLines(four, 3)), [[1, 1, 0, false], [2, 1, 0, false], [3, 1, 0, false], [4, 0, 1, true]]);
+  assert.deepEqual(shape(page.slotLines(four, 3)), shape(slotLines(four, 3)), 'the page sees the same slots');
+  assert.deepEqual(queueStarts(four).map((j) => j.id), ['d']);
+  // Another one after it is slot 5.
+  assert.equal(newSlotNumber(four, 3), 5);
+  // While it is there, it is a slot like the others: a job can be put in it (by the person, or as Claude suggests)…
+  const running4 = [...busy, inSlot('d', 4, { status: 'running' }), inSlot('e', 4, { queuedAt: 20 })];
+  assert.equal(pickSlot(running4, 3, 4), 4);
+  assert.equal(page.startSlot(running4, 3, 4), 4, 'the card starts on Claude\'s pick of it');
+  // …and the next one there waits for the one running in it.
+  assert.deepEqual(queueStarts(running4), []);
+  // But Claude can't make one: a slot that isn't there is never picked, the job goes to the usual default instead.
+  assert.equal(pickSlot(busy, 3, 4), 1, 'no slot 4: the default (all busy, the fewest waiting: slot 1)');
+  assert.equal(pickSlot(running4, 3, 5), 1);
+  // New jobs only go to a temporary slot when someone picks it: the default stays among the usual ones.
+  const freeTemp = [inSlot('a', 1, { status: 'running' }), inSlot('f', 3, { status: 'running' })];
+  assert.deepEqual(shape(slotLines(freeTemp, 1)), [[1, 1, 0, false], [2, 0, 0, true], [3, 1, 0, true]]);
+  assert.equal(defaultSlot(freeTemp, 1), 1);
+  assert.equal(page.defaultSlot(freeTemp, 1), 1);
+  // The rule: a temporary slot goes away once it and every temporary slot after it are empty. Slot 4 empties while 5
+  // still has a job: 4 stays (free), so slot 5 stays slot 5 and nothing waiting there changes slot.
+  const fiveOnly = [...busy, inSlot('d', 4, { status: 'done' }), inSlot('g', 5, { status: 'running' }), inSlot('h', 5, { queuedAt: 30 })];
+  assert.deepEqual(shape(slotLines(fiveOnly, 3)), [[1, 1, 0, false], [2, 1, 0, false], [3, 1, 0, false], [4, 0, 0, true], [5, 1, 1, true]]);
+  assert.equal(newSlotNumber(fiveOnly, 3), 6);
+  // Slot 5 empties too: both go; the usual slots are never touched.
+  const allDone = [...busy, inSlot('d', 4, { status: 'done' }), inSlot('g', 5, { status: 'done' }), inSlot('h', 5, { status: 'stopped' })];
+  assert.deepEqual(shape(slotLines(allDone, 3)), [[1, 1, 0, false], [2, 1, 0, false], [3, 1, 0, false]]);
+  assert.equal(newSlotNumber(allDone, 3), 4, 'the next new one is slot 4 again');
+  // A free usual slot is offered for a waiting job; a free temporary one is not (it is about to go away).
+  const offer = [inSlot('a', 1, { status: 'running' }), inSlot('b', 1, { queuedAt: 5 }), inSlot('g', 3, { status: 'running' })];
+  assert.deepEqual(slotOffers(offer, 1), []);
+  assert.deepEqual(slotOffers(offer, 2).map((o) => [o.slot, o.job.id]), [[2, 'b']]);
+  // There can't be more than MAX_ALL_SLOTS at once.
+  const full = Array.from({ length: MAX_ALL_SLOTS }, (_, i) => inSlot(`j${i}`, i + 1, { status: 'running' }));
+  assert.equal(newSlotNumber(full, 8), null);
+  assert.equal(page.newSlotNumber(full, 8), null);
+  assert.deepEqual([cleanSlot(16), cleanSlot('9'), cleanSlot(17), cleanSlot(0)], [16, 9, null, null]);
+  // A job kept in slot 12 (a temporary slot above a setting of 8) stays in slot 12.
+  const kept = new ChatJobs(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-temp-slot-')), { pty: false });
+  try {
+    assert.equal(kept.enqueue({ command: 'echo x', branch: 'main', slot: 12 }).slot, 12);
+  } finally {
+    kept.endAll();
+  }
+});
+
+test('temporary slots: Claude is told which slots are temporary and that only the person adds one; the page marks them and words "+ New slot"', async () => {
+  const { slotChoices, newSlotWords } = await import('../web/src/runQueue.js');
+  const now = new Date(2026, 11, 15, 9, 0).getTime();
+  const jobs = [inSlot('a', 1, { command: 'python train.py', status: 'running', startedAt: now }), inSlot('t', 2, { command: 'python extra.py', status: 'running', startedAt: now })];
+  const note = queueNote(jobs, { now, slots: 1 });
+  assert.match(note, /The project's job slots \(2 lines that run side by side/);
+  assert.match(note, /- Slot 1:\n {2}Running now: `python train\.py`/);
+  assert.match(note, /- Slot 2 \(temporary\):\n {2}Running now: `python extra\.py`/);
+  assert.match(note, /A slot marked \(temporary\) is one the person added for now[\s\S]*goes away by itself once it and the temporary slots above it are empty\. Only the person can add a slot/);
+  assert.doesNotMatch(queueNote([jobs[0]], { now, slots: 2 }), /temporary/, 'said only while there is one');
+  assert.match(runHowTo(), /The person may also add a TEMPORARY slot[\s\S]*never a slot that isn't, as only the person can\s+add a slot/);
+  // The page: temporary slots are choices too, marked so.
+  assert.deepEqual(slotChoices(jobs, 1).map((c) => c.label), ['Slot 1: running “python train.py”', 'Slot 2 (temporary): running “python extra.py”']);
+  assert.match(newSlotWords(4), /^Add it to a new slot 4, just for now\. It starts right away[\s\S]*goes away by itself once nothing runs or waits in it/);
+  assert.match(newSlotWords(4, true), /The queue is paused, so it starts only once you resume the queue\./);
 });

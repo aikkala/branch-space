@@ -13,7 +13,7 @@ import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { resourcesLine } from './resources.js';
-import { pickSlot, queueMove, queueNote, queueOrder, queuePlace, queueStarts, readQueuePaused, readSlotCount, saveQueuePaused, saveSlotCount, slotOf } from './runQueue.js';
+import { MAX_ALL_SLOTS, cleanSlot, newSlotNumber, pickSlot, queueMove, queueNote, queueOrder, queuePlace, queueStarts, readQueuePaused, readSlotCount, saveQueuePaused, saveSlotCount, slotOf, slotTotal } from './runQueue.js';
 import { actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
 import { LATER_BLOCKS, SETTLE_MS, laterCheck, laterHowTo, laterLive, laterSaid } from './chatLater.js';
 import { QUOTE_BLOCK_NOTE, takeBlocks } from './chatBlocks.js';
@@ -1274,7 +1274,8 @@ export class Chats extends EventEmitter {
    */
   reset(branch) {
     if (this.isThinking(branch)) throw new Error('Wait for Claude to finish replying, or stop it first');
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
+    // (Commands and job requests still waiting for the person stay waiting in the closed chat: reopened, they can still be
+    // approved, edited or skipped there, and Claude hears how they went only once the person decides.)
     // A question Claude still waits on comes along into the new chat, so it can be answered there, and so do the
     // commands set up to run later that haven't finished yet: they go on there.
     const waiting = this.waitingQuestion(branch);
@@ -1322,7 +1323,6 @@ export class Chats extends EventEmitter {
     const why = await this.whyNotClose(branch);
     if (why) throw new Error(why);
     this.checkRunning(chat.id, { stop });
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.dropChat(branch);
     this.endChat(chat.id);
     this.save();
@@ -1347,7 +1347,6 @@ export class Chats extends EventEmitter {
       if ((chat.messages.at(-1)?.at ?? 0) >= cutOff) continue;
       if (await this.whyNotClose(branch)) continue;
       if (!stop && this.chatBusy(chat.id).total) continue;
-      this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
       this.dropChat(branch);
       this.endChat(chat.id);
       closed.push(branch);
@@ -1374,14 +1373,14 @@ export class Chats extends EventEmitter {
     const { closedAt, ...saved } = this.archive[at];
     const { branch } = saved;
     if (this.isThinking(branch)) throw new Error('Claude is replying in the chat about this branch. Wait for it to finish, or stop it first.');
-    this.dropPendingRuns(branch, 'the chat was closed first', { approved: true });
     this.archive.splice(at, 1);
     const waiting = this.waitingQuestion(branch);
     const laters = this.takeLiveLaters(branch);
     const closed = this.close(branch);
     const chat = { ...emptyChat(branch), ...saved, id, status: 'idle', activity: null };
-    // A job of this chat still running is still running here; a command waiting for the person is skipped.
-    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, status: 'skipped', note: 'the chat was closed first', reported: false } : m));
+    // A job of this chat still running is still running here; a command or job request waiting for the person still
+    // waits, marked as asked in an earlier session (see settledRun).
+    chat.messages = chat.messages.map((m) => (m.role === 'run' ? this.settledRun(m) : m.role === 'job-action' && m.status === 'asking' ? { ...m, earlier: true } : m));
     chat.messages = chat.messages.map((m) => (laterLive(m) ? { ...m, status: 'cancelled', note: 'the chat was closed first' } : m));
     // Those set up to run later in the chat that was on show keep waiting in this one.
     chat.messages = [...chat.messages, ...laters];
@@ -1393,6 +1392,8 @@ export class Chats extends EventEmitter {
     this.save();
     this.saveArchive();
     this.emit('chat', branch, this.viewOf(branch));
+    // (One that was still being looked at when its chat was closed is looked at again now.)
+    if (chat.messages.some((m) => m.role === 'run' && m.status === 'asking' && m.checking)) this.nextRun(branch).catch(() => {});
     // (The chat that was on show went among the closed ones: its title is brought up to date, as with "New chat".)
     this.nameChat(closed);
     return branch;
@@ -2324,10 +2325,19 @@ export class Chats extends EventEmitter {
 
   /**
    * A command message from a chat that was closed, as it is now: one whose job still runs stays running,
-   * one that ended meanwhile says how (when the closed chat didn't hear it), one waiting for the person is skipped.
+   * one that ended meanwhile says how (when the closed chat didn't hear it). One waiting for the person still waits
+   * (`earlier`: asked in an earlier session), as does one approved that hadn't started (it waited for the command before
+   * it): it is asked about again, so the person can still approve, edit or skip it, and Claude hears only then.
    */
   settledRun(m) {
-    if (m.status === 'asking' || m.status === 'approved') return { ...m, status: 'skipped', checking: false, note: 'the chat was closed first', reported: false };
+    if (m.status === 'approved' && m.jobId) {
+      const j = this.jobs.get(m.jobId);
+      if (j) return { ...m, ...this.jobFields(j), reported: true };
+    }
+    if (m.status === 'asking' || m.status === 'approved') {
+      const { auto, always, starting, ...rest } = m;
+      return { ...rest, status: 'asking', earlier: true };
+    }
     // (One waiting in the queue keeps its place there, as a running one goes on running.)
     if (m.status === 'queued') {
       const j = m.jobId ? this.jobs.get(m.jobId) : null;
@@ -2344,12 +2354,12 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * Commands still waiting for the person become skipped (the chat goes on without them). `approved`: also those
-   * approved but waiting for the command before them (the chat is being closed).
+   * Commands still waiting for the person become skipped (the person wrote a new message instead, so the chat goes on
+   * without them). Closing the chat doesn't: those wait there until it is reopened (see settledRun).
    */
-  dropPendingRuns(branch, note = 'the chat went on without it', { approved = false } = {}) {
+  dropPendingRuns(branch, note = 'the chat went on without it') {
     for (const m of this.runs(branch)) {
-      if (m.status === 'asking' || (approved && m.status === 'approved')) this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
+      if (m.status === 'asking') this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
     }
     // (Likewise a request to stop, close or take a job off the queue that the person didn't approve.)
     for (const m of this.jobActions(branch)) {
@@ -2418,7 +2428,8 @@ export class Chats extends EventEmitter {
    * The person approved a command (`always`: and wants that exact command to run without asking from now on). A
    * command (```run) runs now ("Run now"), on its card. A job (```job) goes to a Console job of its own: with `queue`
    * ("Add to queue") it waits in the project's queue for its turn, in slot `slot` (the person's pick on the card, which
-   * wins over Claude's suggestion; see queueRun), else it starts at once ("Start now").
+   * wins over Claude's suggestion; 'new' for "+ New slot": a new temporary slot, see personSlot and queueRun), else it
+   * starts at once ("Start now").
    * (`inConsole`: true or false sends an older card's job to the Console or not; null leaves it. Plain commands never
    * go to the Console or the queue from here: once finished, "Keep as a job" makes one a job, see keepAsJob.)
    */
@@ -2432,6 +2443,8 @@ export class Chats extends EventEmitter {
       queue = false;
       inConsole = null;
     }
+    // (A slot that is gone, or a new one when there can't be more, is refused before anything else happens.)
+    if (queue) this.personSlot(slot);
     const on = this.runBranchOf(branch, m);
     // (It would run in the folder Claude is building in.)
     if (await this.liveWork(on)) throw new Error(busyBuildingWords(branch, on));
@@ -2548,7 +2561,8 @@ export class Chats extends EventEmitter {
   // ---- the project's queue: heavy commands run one at a time (see runQueue.js) --------------------------------
 
   /**
-   * Put the command `id` of `branch`'s chat in the project's queue, in slot `slot` (see slotFor) (`extra`: more to note
+   * Put the command `id` of `branch`'s chat in the project's queue, in slot `slot` (the person's pick, see personSlot;
+   * else Claude's suggestion or the default, see slotFor) (`extra`: more to note
    * on its card, such as how it was approved). It becomes a job that waits its turn (see ChatJobs.enqueue), shown on its card, or, for one Claude
    * asked to run in the Console, in a Console tab of its own at once. It doesn't hold up the other commands of its reply.
    */
@@ -2557,8 +2571,9 @@ export class Chats extends EventEmitter {
     if (!m) throw new Error('That command isn\'t in the chat any more');
     const chat = this.get(branch);
     const tab = m.toConsole ? this.console.newId() : null;
-    // (The slot the person picked on the card; else the one Claude suggested, if the project has it; else the default.)
-    const into = this.slotFor(slot ?? m.slotAsked ?? null);
+    // (The slot the person picked on the card, maybe a new one; else the one Claude suggested, if there is such a slot
+    // now; else the default.)
+    const into = this.personSlot(slot) ?? this.slotFor(m.slotAsked ?? null);
     const j = this.jobs.enqueue({ command: m.command, branch: this.runBranchOf(branch, m), chat: { id: chat.id, branch }, runId: m.id, name: m.console ?? null, type: m.consoleType ?? null, tab, depChoice: m.depChoice ?? null, slot: into });
     const moved = tab ? this.console.open({ id: tab, jobId: j.id, name: m.console ?? null, from: { chat: chat.id, branch }, byClaude: true }) : null;
     this.patchRun(branch, id, {
@@ -2598,14 +2613,49 @@ export class Chats extends EventEmitter {
     return this.queuePaused;
   }
 
-  /** The slot a new job goes to: `asked` when it is one of the project's slots, else the default (see pickSlot). */
+  /**
+   * The slot a new job goes to: `asked` when it is a slot there is now (temporary ones too), 'new' for a new temporary
+   * slot (see newSlot), else the default (see pickSlot).
+   */
   slotFor(asked = null) {
+    if (asked === 'new') return this.newSlot();
     return pickSlot(this.jobs.list(), this.slotCount, asked);
+  }
+
+  /** How many slots there are now: the setting's and the temporary ones above it (see slotLines in runQueue.js). */
+  slotsNow() {
+    return slotTotal(this.jobs.list(), this.slotCount);
+  }
+
+  /**
+   * "+ New slot" on a job's card: the number of a new temporary slot, after the last one there is now (with 3 slots,
+   * 4). It exists once a job is in it and goes away by itself once it is empty (see runQueue.js). Only the person adds
+   * one: Claude's suggestions and requests only name slots there are. Refused when there are MAX_ALL_SLOTS already.
+   */
+  newSlot() {
+    const n = newSlotNumber(this.jobs.list(), this.slotCount);
+    if (!n) throw new Error(`There are ${MAX_ALL_SLOTS} slots already, the most there can be at once. Add it to one of them instead.`);
+    return n;
+  }
+
+  /**
+   * The slot the person picked for a job (`asked`: a slot number, or 'new' for a new temporary slot, see newSlot), or
+   * null when they picked none. A slot that isn't there (any more: a temporary slot goes away once it empties) is refused
+   * in plain words rather than the job quietly going elsewhere.
+   */
+  personSlot(asked) {
+    if (asked == null || asked === '') return null;
+    if (asked === 'new') return this.newSlot();
+    const n = cleanSlot(asked);
+    const now = this.slotsNow();
+    if (n == null || n > now) throw new Error(`There is no slot ${asked} any more (a temporary slot goes away once it is empty). There ${now === 1 ? 'is 1 slot' : `are ${now} slots`} now: pick one of them, or a new slot.`);
+    return n;
   }
 
   /**
    * Settings → the number of slots (lines of the queue that run side by side). Lowering it never moves a job: a slot
-   * above the new number runs what it has, but takes no new jobs. Returns the number.
+   * above the new number that still has jobs becomes a temporary slot (see runQueue.js), which goes away once it is
+   * empty. Returns the number.
    */
   setSlotCount(n) {
     this.slotCount = saveSlotCount(this.dataDir, n);
@@ -2626,7 +2676,9 @@ export class Chats extends EventEmitter {
     if (j.status !== 'queued') throw new Error('That job isn\'t waiting in the queue any more');
     if (this.queueStarting.has(id)) throw new Error('It is starting already');
     const to = Math.trunc(Number(slot));
-    if (!(to >= 1 && to <= this.slotCount)) throw new Error(`There is no slot ${slot}: the project has ${this.slotCount === 1 ? '1 slot' : `${this.slotCount} slots`}`);
+    // (Any slot there is now, temporary ones too; never a new one.)
+    const now = this.slotsNow();
+    if (!(to >= 1 && to <= now)) throw new Error(`There is no slot ${slot}: the project has ${now === 1 ? '1 slot' : `${now} slots`}`);
     if (to === slotOf(j)) throw new Error(`It is in slot ${to} already`);
     const last = queueOrder(this.jobs.list(), to).at(-1);
     const at = Math.max(Date.now(), (last?.queuedAt ?? 0) + 1);
@@ -3069,7 +3121,7 @@ export class Chats extends EventEmitter {
         const latest = !t.closed && i === t.runs.length - 1;
         runs.push({
           ...j, text: latest ? this.jobs.tailText(id) : '', file: this.jobs.writeText(id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told && !t.closed,
-          head: await headOf(j.branch), fromChat: this.runChatOf(j), place: queuePlace(all, id), slots: this.slotCount, paused: this.queuePaused,
+          head: await headOf(j.branch), fromChat: this.runChatOf(j), place: queuePlace(all, id), slots: this.slotsNow(), paused: this.queuePaused,
         });
       }
       if (runs.length) out.push({ ...t, runs });
@@ -3281,7 +3333,7 @@ export class Chats extends EventEmitter {
       // (How its card came to run it: changed by the person, or always allowed.)
       const m = runs.find((r) => r.jobId === j.id);
       return {
-        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id), slots: this.slotCount, paused: this.queuePaused,
+        ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id), slots: this.slotsNow(), paused: this.queuePaused,
         suggested: m?.suggested ?? null, auto: !!m?.auto, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
         ...(numbers.has(j.runId ?? j.laterId) ? { n: numbers.get(j.runId ?? j.laterId) } : {}),
       };
@@ -3319,7 +3371,7 @@ export class Chats extends EventEmitter {
   jobActionMessage(branch, { action, force = false, want, to = null, dir = null }) {
     const told = this.toldJobs.get(branch);
     const jobs = told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id);
-    const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()), slots: this.slotCount });
+    const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()), slots: this.slotsNow() });
     const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), ...(action === 'move' ? { to } : {}), ...(action === 'reorder' ? { dir } : {}), want, branch, at: Date.now() };
     if (!found.target) return { ...base, status: 'unclear', why: found.why, ...(found.matches ? { matches: found.matches } : {}), reported: false };
     return { ...base, status: 'asking', target: found.target };
@@ -3334,7 +3386,7 @@ export class Chats extends EventEmitter {
     const place = (j) => (j ? queuePlace(all, j.id) ?? null : null);
     // (How many wait in the job's slot's line, for a request to move it down.)
     const line = (j) => (j && place(j) ? queueOrder(all, slotOf(j)).length : null);
-    const slots = this.slotCount;
+    const slots = this.slotsNow();
     if (t.kind === 'tab') {
       const tab = tabs.find((x) => x.id === t.tabId);
       return tab ? describeTarget({ kind: 'tab', n: tab.n, job: tab.latest, tab, place: place(tab.latest), line: line(tab.latest), slots }) : null;
@@ -3352,7 +3404,7 @@ export class Chats extends EventEmitter {
 
   /** What request `m` asks for besides its action and target (see actionProblem): a force stop, the slot to move to, where in its line. */
   actionOptions(m) {
-    return { force: !!m.force, to: m.to ?? null, dir: m.dir ?? null, slots: this.slotCount };
+    return { force: !!m.force, to: m.to ?? null, dir: m.dir ?? null, slots: this.slotsNow() };
   }
 
   /** A job or Console tab changed: the cards asking to stop, close or take one off the queue show it. */

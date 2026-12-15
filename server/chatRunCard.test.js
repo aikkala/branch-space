@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duration, outputLines, runCard, runWhere } from '../web/src/chatRun.js';
+import { askedWhy, duration, earlierNote, outputLines, runCard, runWhere } from '../web/src/chatRun.js';
 
 test('a command card says in plain words where it runs and how it went', () => {
   assert.equal(runWhere({}, 'main', 'main'), 'Runs in your project folder.');
@@ -31,4 +31,14 @@ test('a branch chat says where its commands run; the main line chat says nothing
   assert.equal(chatRunsWhere('feature/x', 'main', { branch: 'main' }), "Commands run in this branch's own copy");
   assert.equal(chatRunsWhere('feature/x', 'main', null), "Commands run in this branch's own copy");
   assert.equal(chatRunsWhere('feature/x', 'main', { branch: 'feature/x' }), 'Commands run in your project folder');
+});
+
+test('a waiting card from before its chat was closed says so, and why a command is asked every time goes in the run button\'s hover text', () => {
+  assert.equal(earlierNote({ status: 'asking', earlier: true }), 'Asked in an earlier session');
+  assert.equal(earlierNote({ status: 'asking' }), '');
+  assert.equal(earlierNote({ status: 'done', earlier: true }), '', 'once decided, nothing to say');
+  assert.equal(earlierNote({ role: 'job-action', status: 'asking', earlier: true }), 'Asked in an earlier session');
+  assert.equal(askedWhy({ canAlways: false, why: 'It runs code written right into the command.' }), '\n\nAsked about every time: It runs code written right into the command.');
+  assert.equal(askedWhy({ canAlways: true, why: null }), '');
+  assert.equal(askedWhy({ canAlways: false, why: null }), '');
 });

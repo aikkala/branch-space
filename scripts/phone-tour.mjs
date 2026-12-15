@@ -38,7 +38,8 @@
 // picks (never 3001), and only the demo project made by scripts/make-demo-repo.sh. Before any screenshot, the tour
 // asks the test copy which folder it uses and which projects it has open, and stops if that isn't exactly its own
 // temporary folder and the demo project. Only after that check does it open a second small project ("notes", another
-// demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project. Screenshots
+// demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project, and a third
+// ("solo", with a queue of one slot, for a job's card with a single slot). Screenshots
 // are taken with scripts/screenshot.mjs (a headless browser of its own). At the end the server and everything it
 // started are stopped and the temporary folders removed. Only --look uses the real `claude`, after the test copy has
 // stopped, on the screenshot folder alone.
@@ -240,7 +241,7 @@ const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' }
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
 
 /**
- * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes', steps, wait, shows, typing, only }.
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo', steps, wait, shows, typing, only }.
  * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
  * reached. `typing`: { input, button } where people type there, so it is also taken with the on-screen keyboard open.
  * `only`: 'phone' or 'desktop' for screens that only exist on one of them.
@@ -289,6 +290,15 @@ export const SCREENS = [
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
   { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job'] },
+  // A job's card in a project with several slots, some busy, one free, and a temporary one: a row per slot, clicked to
+  // add it there, then "+ New slot" for another temporary one (slot 5), with the computer's free memory under it.
+  { name: 'chat-job-card-slots', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here', 'temporary', '+ New slot', 'slot 5, just for now'] },
+  // …in a project whose queue is paused (on "notes"), where Claude suggested a slot that isn't there.
+  { name: 'chat-job-card-paused', page: 'notes', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-notes-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Queue paused', 'but the project has only 2'] },
+  // …and with a single slot (on "solo"), which is busy: a plain "Add to queue" beside "Start now" and "+ New slot".
+  { name: 'chat-job-card-one-slot', page: 'solo', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-solo-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Add to queue', 'Start now', '+ New slot', 'Runs on'] },
+  // A command Claude asked to run on another branch, still waiting from before its chat was closed and reopened.
+  { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
   { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch'] },
@@ -297,7 +307,7 @@ export const SCREENS = [
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3'] },
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
   { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
@@ -311,7 +321,7 @@ export const SCREENS = [
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
   { name: 'new-task', page: 'project', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 3 slots'] },
+  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
   { name: 'queue-paused', page: 'notes', steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
@@ -355,7 +365,8 @@ export const SCREENS = [
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
   { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer')], shows: ['Choose a folder'] },
+  // (Scrolled to "Choose a folder": with three projects open, the list above it is long.)
+  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`[...document.querySelectorAll('button, label, h3, h4, p, span')].find((e) => /Choose a folder/.test(e.textContent ?? '') && !e.children.length)?.scrollIntoView({ block: 'center' })`)], shows: ['Choose a folder'] },
   { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
@@ -534,6 +545,9 @@ function seedProject(dataDir) {
     { role: 'run', id: 'tour-run-1', command: 'npm test', status: 'asking', checking: false, output: '', branch: 'main', at: at(48), turn: 'tour-turn-1', canAlways: true, why: null, mismatch: null, codeWarning: null, where: 'project' },
     { role: 'claude', text: 'Training the greeting model takes a while, so I suggest it as a job: it waits its turn in the queue. Slot 1, as it needs the slow job\'s results.', branch: 'main', at: at(47) },
     { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, slotAsked: 1, canAlways: false, why: 'It is asked about every time in the tour.', mismatch: null, codeWarning: null, where: 'project' },
+    { role: 'claude', text: 'And the farewell test, on the branch where it was written:', branch: 'main', at: at(46) },
+    // (Asked before the chat was closed and reopened: it still waits, and says so.)
+    { role: 'run', id: 'tour-run-2', command: 'node --test farewell.test.js', status: 'asking', checking: false, output: '', branch: 'main', runOn: 'feature/farewell', at: at(46), turn: 'tour-turn-3', canAlways: false, why: "It runs on another branch than this chat's, so it is asked about every time.", mismatch: null, codeWarning: null, where: 'copy', earlier: true },
     { role: 'claude', text: 'The tests pass. I have put the farewell function on the task list so it can be built on a branch of its own.', branch: 'main', at: at(40) },
     { role: 'task', taskId: '1', title: 'Add a farewell function', prompt: 'Add farewell(name) next to greet(name), with a test.', text: 'Added the task "Add a farewell function" to the task list', branch: 'main', at: at(40) },
     { role: 'user', text: 'Also write up an issue about the greeting being too plain, with a really long title so we can see how it wraps on a small screen.', branch: 'main', at: at(30) },
@@ -617,6 +631,25 @@ function seedProject(dataDir) {
     { id: 'tour-tab-2', n: 2, name: null, runs: ['tour-cmd-3'], closed: false, openedAt: at(300), closedAt: null, from: null },
   ];
   fs.writeFileSync(path.join(dataDir, 'console-tabs.json'), JSON.stringify({ lastN: 2, order: tabs.map((t) => t.id), tabs }, null, 2));
+}
+
+/**
+ * A chat on the main line for another of the tour's projects ("notes", "solo"): Claude asking to run one job (`job`, a
+ * 'run' message's own fields), saved into the project's data folder before it is opened.
+ */
+function seedJobChat(dataDir, job) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const at = Date.now() - 5 * 60000;
+  const messages = [
+    { role: 'user', text: 'Can you retrain the greeting model?', branch: 'main', at },
+    { role: 'claude', text: 'Training takes a while, so I suggest it as a job: it waits its turn in the queue.', branch: 'main', at },
+    { role: 'run', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at, turn: `${job.id}-turn`, job: true, toConsole: true, queue: true, canAlways: true, why: null, mismatch: null, codeWarning: null, where: 'project', ...job },
+  ];
+  const chat = {
+    id: `${job.id}-chat`, branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
+    messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
+  };
+  fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat }, null, 2));
 }
 
 /** Records of the person's real Branch Space (to tell afterwards whether any changed while the tour ran). */
@@ -708,12 +741,15 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // The chat's command card: run it for real (npm test in the demo project), so it shows a finished job.
     await api(p, '/chat/run/approve', { branch: 'main', id: 'tour-run-1' }).catch((err) => log(`Couldn't run the chat's command: ${err.message}`));
     // The Console: a finished job with output, and the queue in three slots: one still running in slot 1 with one
-    // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered).
+    // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered); and a
+    // temporary slot 4 with a job running in it.
     await api(p, '/job-slots', { slots: 3 });
     await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output' });
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Slow job', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
+    // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
+    await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
@@ -723,6 +759,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // the demo then has a neighbour below it, for the peek at the next project (peek-next-project).
     const notesPath = path.join(root, 'notes');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), notesPath], { env, stdio: 'ignore' });
+    // (Its chat: a job Claude suggested for slot 5, which isn't there.)
+    seedJobChat(path.join(home, tourProjectId(notesPath)), { id: 'tour-notes-job', slotAsked: 5 });
     await api(base, '/api/projects/open', { target: notesPath });
     const opened = (await api(base, '/api/hello')).projects ?? [];
     const outside = opened.filter((o) => !String(o.path).startsWith(root));
@@ -736,7 +774,15 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(n, '/queue-paused', { paused: true });
     await api(n, '/console/jobs', { branch: 'main', command: 'echo evaluating', name: 'Evaluate', queue: true, slot: 1 });
     await api(n, '/console/jobs', { branch: 'main', command: 'echo plotting', name: 'Plots', queue: true, slot: 2 });
-    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, base, root, stop };
+    // A third project, "solo", with the queue's single slot busy, and its chat asking for a job.
+    const soloPath = path.join(root, 'solo');
+    execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), soloPath], { env, stdio: 'ignore' });
+    seedJobChat(path.join(home, tourProjectId(soloPath)), { id: 'tour-solo-job' });
+    await api(base, '/api/projects/open', { target: soloPath });
+    const solo = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === soloPath);
+    if (!solo) throw new Error('The "solo" project did not open.');
+    await api(`${base}/api/p/${solo.id}`, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Training', queue: true });
+    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, soloUrl: `${base}/p/${solo.id}/`, base, root, stop };
   } catch (err) {
     await stop();
     throw err;
@@ -813,7 +859,7 @@ async function main() {
           .map((s) => (s.eval ? { eval: `${steadyLive}; ${s.eval}` } : s));
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
             measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
