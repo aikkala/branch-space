@@ -4,7 +4,7 @@ import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
-import { slotLines, slotOf, startSlot } from './runQueue.js';
+import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
@@ -418,6 +418,10 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
   const [text, setText] = useState(command);
   // The slot "Add to queue" puts it in (with several, see Slots.jsx): `slot` (where it ran before), else the default.
   const [into, setInto] = useState(() => startSlot(jobs, slots, slot));
+  // (The picker is shown with several slots, or when a new slot can be added; "new" is "+ New slot", a temporary one.)
+  const newOffer = newSlotOffer(jobs, slots);
+  const picking = slots > 1 || slotLines(jobs, slots).length > 1 || !!newOffer;
+  const toNew = into === 'new' && !!newOffer;
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx).
   const [depChoice, setDepChoice] = useState(null);
@@ -435,7 +439,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
     if (!text.trim() || !on || sending) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && slots > 1 ? { slot: into } : {}), ...(depChoice ? { deps: depChoice } : {}) });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}) });
     } finally {
       setSending(false);
     }
@@ -477,7 +481,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
         {queueable && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
                   title="Put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">
-            {sending === 'queue' ? 'Adding…' : slots > 1 ? `Add to slot ${into}` : 'Add to queue'}
+            {sending === 'queue' ? 'Adding…' : toNew ? `Add to new slot ${newOffer}` : slotLines(jobs, slots).length > 1 ? `Add to slot ${into === 'new' ? startSlot(jobs, slots) : into}` : 'Add to queue'}
           </button>
         )}
         {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={!!sending}>Cancel</button>}

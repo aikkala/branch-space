@@ -122,6 +122,16 @@ export function slotChoices(jobs = [], count = 1, tabs = [], paused = false) {
 }
 
 /**
+ * The number of the new temporary slot the Console's picker offers as "+ New slot", or null when it isn't offered: when
+ * there can be no more, or when the project has a single slot and nothing runs or waits in the queue (a new slot would
+ * then do the same as the first, as on a job's card in the chat).
+ */
+export function newSlotOffer(jobs = [], count = 1) {
+  if (slotLines(jobs, count).length <= 1 && queueEmpty(jobs)) return null;
+  return newSlotNumber(jobs, count);
+}
+
+/**
  * What adding a job to a new temporary slot (number `slot`) means, in a sentence: it starts right away (or, while the
  * queue is paused, once it is resumed), and the slot goes away once it is empty.
  */

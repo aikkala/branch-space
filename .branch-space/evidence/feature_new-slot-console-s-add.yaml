@@ -1,0 +1,18 @@
+done:
+  - The Console's slot picker for "Add to queue" has a "+ New slot" choice, like the job card in the chat
+  - Picking it adds the job to a new temporary slot that starts right away
+  - It is offered with several slots, or with a single busy one, and not when it would change nothing
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console's slot picker lists "+ New slot" and its button reads "Add to new slot N" when picked
+    done: [1, 3]
+    files: [web/src/Slots.jsx, web/src/Console.jsx, web/src/runQueue.js, .branch-space/code/web/src/]
+    evidence:
+      - { kind: test, what: When the new-slot choice is offered, test: server/consoleNewSlot.test.js }
+      - { kind: command, what: Page builds and passes the hook rules, command: "npm run lint && npx vite build" }
+      - { kind: text, what: No screenshot of the picker was taken; the page code was only built and linted, not looked at in a browser }
+  - claim: A job added from the Console with the new slot goes into a new temporary slot and starts beside the running one
+    done: [2]
+    files: [server/consoleNewSlot.test.js]
+    evidence:
+      - { kind: test, what: Console job with slot "new" lands in slot 2 and the slot goes away when empty, test: server/consoleNewSlot.test.js }
