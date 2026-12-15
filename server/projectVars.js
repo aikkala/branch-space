@@ -16,7 +16,8 @@ import path from 'node:path';
  *
  * A secret (marked so, or with a name like a key, token or password) is never sent to the page unless the person asks
  * to see it, never written into anything Claude is told (only that it is set), and taken out of the output of the
- * commands Branch Space runs itself (see scrubStream in chatJobs.js).
+ * commands Branch Space runs itself (see scrubStream in chatJobs.js) and of those Claude runs in a task or while
+ * making files (see hideOutput.js).
  */
 
 export const VARS_FILE = 'variables.json';
@@ -236,9 +237,10 @@ export const publicJobVars = (list) => (list?.length ? publicVars(list) : undefi
 
 /**
  * What Claude is told about the settings in `list` (`where`: where they are set, in words): the names and the values
- * of those that aren't secret; of a secret only that it is set. '' when there are none.
+ * of those that aren't secret; of a secret only that it is set. `hidden`: Claude's own commands show secret values as
+ * "[hidden: NAME]" (see hideOutput.js), which it is told. '' when there are none.
  */
-export function varsNote(list, { where = 'where the project\'s commands run' } = {}) {
+export function varsNote(list, { where = 'where the project\'s commands run', hidden = false } = {}) {
   if (!list?.length) return '';
   const clip = (s) => (s.length > 200 ? `${s.slice(0, 200)}…` : s);
   const plain = list.filter((v) => !v.secret).map((v) => `\`${v.name}=${clip(String(v.value)).replace(/`/g, "'")}\``);
@@ -251,5 +253,6 @@ export function varsNote(list, { where = 'where the project\'s commands run' } =
         'never print, log or write a secret into a file, a commit or your replies, and never ask the person for it)',
     );
   }
-  return `The person set these environment variables for this project, and they are already set ${where}: ${parts.join('; ')}. Use them as they are; don't set them again in commands.`;
+  const marks = hidden && secret.length ? ' Where a secret\'s value comes up in what your commands print, you see `[hidden: NAME]` in its place: the value is set all the same.' : '';
+  return `The person set these environment variables for this project, and they are already set ${where}: ${parts.join('; ')}. Use them as they are; don't set them again in commands.${marks}`;
 }

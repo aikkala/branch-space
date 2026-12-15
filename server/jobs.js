@@ -20,6 +20,7 @@ import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolde
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
+import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
@@ -275,7 +276,7 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
   lines.push(...envPrompt(job.env, { work: job.worktree }));
   // The person's own environment variables for the project (see projectVars.js): names, and values only of those not secret.
-  const varsLine = varsNote(vars, { where: 'for you and everything you run here' });
+  const varsLine = varsNote(vars, { where: 'for you and everything you run here', hidden: process.platform !== 'win32' });
   if (varsLine) lines.push('', varsLine);
   // The project installed editable from the person's own folder: this folder's code goes first on PYTHONPATH (ownImports.js).
   const code = importNote(imports, { who: 'your commands here' });
@@ -1117,7 +1118,9 @@ export class Jobs extends EventEmitter {
     } catch {
       /* without it, Claude can still edit the descriptions; fingerprints are stamped after the job anyway */
     }
-    return withVars(env, this.varsOf(), { claude: true });
+    // (Secret values are hidden in what Claude's commands print back to it, see hideOutput.js.)
+    const vars = this.varsOf();
+    return hideSecretsEnv(withVars(env, vars, { claude: true }), vars, { dataDir: this.dataDir });
   }
 
   /**
