@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
-import { canMove, jobName, newSlotNumber, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
+import { canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -87,24 +87,31 @@ const tabWords = (j, tabs = []) => {
 /**
  * The slot picker of the Console's forms (a job's card in the chat shows the slots instead, see SlotChoice): which slot
  * a job goes into (`value`, `onChange(slot)`), its choices saying how each slot stands, what picking it means, Claude's suggestion (`suggested`, when it made one) and the computer's free memory, CPU and graphics
- * card (`resources`). Nothing is shown with one slot (`slots`: the setting; temporary slots are choices too). `tabs`: the
+ * card (`resources`). After the slots, "+ New slot" (the value 'new') adds the job to a new temporary slot, as on a job's card
+ * in the chat (see newSlotOffer). Nothing is shown with one slot that is idle (`slots`: the setting; temporary slots are choices too). `tabs`: the
  * Console's tabs, for the names given there.
  */
 export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, suggested = null, resources = null, disabled = false }) {
   const paused = useQueuePaused();
   const choices = slotChoices(jobs, slots, tabs, paused);
-  if (!(choices.length > 1)) return null;
+  const next = newSlotOffer(jobs, slots);
+  if (!(choices.length > 1 || next)) return null;
+  // ("New slot" picked, but it can no longer be offered: the queue emptied, or there are the most slots there can be.)
+  const isNew = value === 'new' && !!next;
   return (
     <div className="slot-picker">
       <label className="small">
         Slot{' '}
-        <select value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} aria-label="Slot to put it in"
+        <select value={isNew ? 'new' : value} disabled={disabled} onChange={(e) => onChange(e.target.value === 'new' ? 'new' : Number(e.target.value))} aria-label="Slot to put it in"
                 title="Jobs in the same slot run one after another, so a job waits for the results of the ones before it there. Different slots run side by side.">
           {choices.map((c) => <option key={c.slot} value={c.slot}>{c.label}</option>)}
+          {next && <option value="new">+ New slot: slot {next}, just for now ({paused ? 'waits until you resume the queue' : 'starts right away'})</option>}
         </select>
       </label>
       <span className="muted small">
-        {slotPickWords(jobs, value, paused)}
+        {isNew
+          ? <>{newSlotWords(next, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.</>
+          : slotPickWords(jobs, value, paused)}
         {suggested && suggested <= choices.length && <> Claude suggested slot {suggested}{suggested === value ? '.' : '; you picked another.'}</>}
         {suggested && suggested > choices.length && <> Claude suggested slot {suggested}, but there are only {choices.length}.</>}
       </span>

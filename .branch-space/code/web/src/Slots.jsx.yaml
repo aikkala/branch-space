@@ -4,8 +4,8 @@ symbols:
     description: "The slots on a job's card in the chat (with more than one, temporary ones included and marked \"temporary\"): a row per slot saying what runs and waits there, with a dot for each so busy and free slots are told apart at a glance; clicking a row adds the job to that slot. After them \"+ New slot\" adds it to a new temporary slot after the last one, which starts it right away and goes away once empty. The slot Claude suggested is marked (or, when there is no such slot, said plainly), with whether the queue is paused and the computer's free memory, CPU and graphics card right under the rows, so a new slot is added with those in view. Easy to tap on a phone."
     fingerprint: d4e0cb81
   SlotPicker:
-    description: "The Console's picker of which slot a new job goes into, every slot there is now (temporary ones marked), each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. Not shown with a single slot."
-    fingerprint: 4e91d653
+    description: "The Console's picker of which slot a new job goes into, every slot there is now (temporary ones marked), each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. After the slots, \"+ New slot\" adds the job to a new temporary slot that starts it right away, as on a job's card in the chat. Not shown with a single slot that is idle."
+    fingerprint: ecc268c3
   MoveSlot:
     description: "\"Move to slot…\" for a waiting job: moves it to the end of another slot's line (any slot there is now, temporary ones too, never a new one), so it no longer waits for what was before it in its slot."
     fingerprint: 3e25a457

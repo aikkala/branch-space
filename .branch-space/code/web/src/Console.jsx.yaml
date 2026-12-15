@@ -20,8 +20,8 @@ symbols:
     description: '"Run again on…": picks another branch, typically where Claude built a fix, and runs the job again on its latest version straight away.'
     fingerprint: 377d93d2
   CommandForm:
-    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue, in the slot picked beside it when the project has several (see Slots.jsx). It also shows which branch of each other project installed in the environment the run uses, changeable for this run only or for every command on the branch (see RunDeps.jsx). On a phone its buttons stay pinned to the bottom of the tab, above the on-screen keyboard."
-    fingerprint: "e7db4c49"
+    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue, in the slot picked beside it when the project has several, or in a new temporary slot (\"+ New slot\", also offered when the one slot is busy; see Slots.jsx). It also shows which branch of each other project installed in the environment the run uses, changeable for this run only or for every command on the branch (see RunDeps.jsx). On a phone its buttons stay pinned to the bottom of the tab, above the on-screen keyboard."
+    fingerprint: "558095bd"
   NewJob:
     description: "\"+ New job\": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step; run now or added to the project's queue, in the slot they pick."
     fingerprint: f0767c8f
