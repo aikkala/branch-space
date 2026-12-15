@@ -1,0 +1,2 @@
+description: >
+  Checks the person's own environment variables: kept in the project's data folder only, readable only by the person; the .env file only when ticked; given to tasks, chat commands, Console jobs, files Claude makes and evidence checks after the environment's own settings, with a job's own values winning and PATH keeping the environment's programs first; and secret values never in what Claude is told, nor in what the page gets or a command's saved output.

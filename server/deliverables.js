@@ -15,6 +15,7 @@ import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { varsNote, withVars } from './projectVars.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { binFor, moveToBin } from './recycleBin.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
@@ -207,13 +208,14 @@ const SAVED_RUN = ['n', 'request', 'by', 'from', 'retryOf', 'attachments', 'bran
  * Emits 'made' with a deliverable's view whenever it changes, 'run' with its id when a new run starts, 'started' and 'ended'
  * with (view, run), and 'gone' with its id when it was removed for good.
  *
- * Options: `projectEnv()`: how the project's code runs (see effectiveEnv), as for chats; `bin`: the Claude to start;
+ * Options: `projectEnv()`: how the project's code runs (see effectiveEnv), as for chats; `projectVars()`: the person's
+ * own environment variables for the project (see projectVars.js), set for Claude here too; `bin`: the Claude to start;
  * `now`, `binOptions` (see binFor), `opener` ({ open, show }) and `helpers` (see findHelpers): for tests.
  */
 export class Deliverables extends EventEmitter {
-  constructor(repo, dataDir, { bin, projectEnv = () => null, now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers } = {}) {
+  constructor(repo, dataDir, { bin, projectEnv = () => null, projectVars = () => [], now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers } = {}) {
     super();
-    Object.assign(this, { repo, dataDir, bin, projectEnv, now, binOptions, opener, helpers });
+    Object.assign(this, { repo, dataDir, bin, projectEnv, projectVars, now, binOptions, opener, helpers });
     this.root = path.join(dataDir, 'made');
     this.file = path.join(dataDir, 'made-files.json');
     this.items = new Map();
@@ -532,7 +534,17 @@ export class Deliverables extends EventEmitter {
   claudeEnv(env, imports, scratch) {
     const out = { ...envProcess(env), PIP_REQUIRE_VIRTUALENV: '1', GIT_CEILING_DIRECTORIES: path.dirname(scratch) };
     if (imports?.roots?.length) Object.assign(out, importEnv(imports.roots));
-    return out;
+    // (Then the person's own variables, which win, except what Claude itself reads, see withVars.)
+    return withVars(out, this.vars(), { claude: true });
+  }
+
+  /** The person's own environment variables for the project (the `projectVars` option), or [] when they can't be read. */
+  vars() {
+    try {
+      return this.projectVars() ?? [];
+    } catch {
+      return [];
+    }
   }
 
   /** The runs that led to run `r` of `d`, oldest first, for when Claude's conversation can't be picked up again. */
@@ -563,7 +575,7 @@ export class Deliverables extends EventEmitter {
     // A project installed editable from the person's own folder loads the copy's code instead (see ownImports.js),
     // so the files come from the version they say they used.
     const imports = this.importsOf(folders.project, env);
-    const runs = [envHow(env), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
+    const runs = [envHow(env), varsNote(this.vars(), { where: 'for you and what you run here' }), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];

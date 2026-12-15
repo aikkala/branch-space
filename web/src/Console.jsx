@@ -15,6 +15,8 @@ import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
+import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
+import { rowsBody, rowsFrom } from './runVars.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -324,6 +326,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {editing && !running && (
         <CommandForm
           command={latest.command}
+          vars={latest.jobVars}
+          varsOf={latest.id}
           branch={gone ? defaultBranch : latest.branch}
           branches={branches}
           defaultBranch={defaultBranch}
@@ -367,6 +371,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
           <RunDepsLine deps={run.deps} ran={!queued} />
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
+          {/* "Ran in: conda environment “fit” · 3 variables", opening to list them (before it starts: what it will run with). */}
+          {queued ? <WillRunWith own={rowsFrom(run.jobVars)} /> : <RanWithLine ran={run.ranWith} />}
         </div>
       )}
       {queued ? (
@@ -429,8 +435,13 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
   const [text, setText] = useState(command);
+  // Environment variables for this job only (see RunVars.jsx), starting from those of the run it repeats (`vars`, of
+  // job `varsOf`, whose secret values are fetched only when "Show" is pressed).
+  const [ownVars, setOwnVars] = useState(() => rowsFrom(vars));
+  const [varsError, setVarsError] = useState(null);
+  const reveal = varsOf ? async (row) => (await api('/api/console/vars/reveal', { job: varsOf, name: row.was ?? row.name })).value : null;
   // The slot "Add to queue" puts it in (with several, see Slots.jsx): `slot` (where it ran before), else the default.
   const [into, setInto] = useState(() => startSlot(jobs, slots, slot));
   // (The picker is shown with several slots, or when a new slot can be added; "new" is "+ New slot", a temporary one.)
@@ -452,9 +463,12 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
   const go = async (e, { queue = false } = {}) => {
     e?.preventDefault();
     if (!text.trim() || !on || sending) return;
+    const own = rowsBody(ownVars);
+    setVarsError(own.error ?? null);
+    if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}) });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }
@@ -488,6 +502,8 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
         </select>
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
+      <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />
+      {varsError && <span className="error small">{varsError}</span>}
       {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
       {queueable && <QueuePausedNotice />}
       <span className="muted small">{hint}</span>

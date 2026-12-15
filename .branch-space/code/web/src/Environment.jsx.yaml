@@ -5,5 +5,5 @@ symbols:
     description: Asks the server what the project's code runs in now and gives the one-line summary, asking again when told to.
     fingerprint: 78236bd2
   EnvironmentDialog:
-    description: Shows the choices with the guess from the project's files marked, a name or folder field for a conda environment or venv, how the projects this one uses run, and saves the choice.
-    fingerprint: 71ca2c2a
+    description: "Shows the choices with the guess from the project's files marked, a name or folder field for a conda environment or venv, how the projects this one uses run, and saves the choice. Below them, the person's own environment variables for the project's commands (NAME = value rows, secret ones as dots with Show), the \".env file\" choice when there is one, and a warning that a script printing its settings can still show a secret."
+    fingerprint: 674bddb6

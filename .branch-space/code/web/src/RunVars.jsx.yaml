@@ -1,0 +1,21 @@
+description: >
+  The parts of the page for the person's own environment variables: the NAME = value rows (in the "How the code runs" window and for one job), and the "Runs in: … · 3 variables" line on each command card and Console job, which opens to list them with secret values as dots.
+symbols:
+  varsChanged:
+    description: Tells every card that the project's variables changed, so what they show before running is asked for again.
+    fingerprint: 9e505c09
+  useRunSetup:
+    description: What a command of the project runs in and with right now, asked once and shared by every card.
+    fingerprint: 091a2457
+  RanWithLine:
+    description: The line saying what a command or job ran (or will run) in and with, opening to list the variables, each with its value (dots for a secret) and where it came from.
+    fingerprint: f11e195f
+  WillRunWith:
+    description: The same line before a command runs, from the project's setup now and the variables set for it only.
+    fingerprint: e579d3a8
+  VarRows:
+    description: The NAME = value rows to edit, with a Secret tick (a secret typed as dots, "Show" to see it, a saved one fetched only when asked), a remove button and "+ Add a variable".
+    fingerprint: 47ee7ecd
+  JobVars:
+    description: '"Variables for this job only" on approval cards and in the Console''s forms: folded away until opened, with what it will run with altogether above it.'
+    fingerprint: b53a5e0b

@@ -1,0 +1,2 @@
+description: >
+  Checks the page's side of the environment variables: the same names start out secret as on the server, a saved secret goes back as "keep" without its value, bad names are refused in plain words, and the "Runs in: … · 3 variables" line and its list.

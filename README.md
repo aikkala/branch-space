@@ -268,6 +268,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
   conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
   `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
+- **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
+  (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
+  project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
+  the project gets them: tasks, the chat's commands, Console and queued jobs, files Claude makes and evidence checks.
+  They come after the environment's own settings, so your values win; `PATH` and `PYTHONPATH` folders go in front of
+  the usual ones but after the chosen environment's own, so it keeps working; and what Claude itself reads
+  (`ANTHROPIC_…`, `CLAUDE_…`) reaches your commands but never Claude, so it can't change which account Claude uses.
+  With a `.env` file in the project folder, **Also use the .env file** (off unless ticked) adds its variables too
+  (yours win). A variable marked **Secret** (names with KEY, TOKEN, SECRET or PASSWORD start out secret) shows as dots
+  (**Show** fetches it), Claude is only told that it is set, never its value, and Branch Space shows it as dots where a
+  command's or job's output prints it (not in what Claude's own tasks run). Approval cards, the Console's **New job**
+  and **Edit and run again…** can add or change **variables for this job only** (kept with the job, so running it again
+  uses them again), and every command card and Console job shows **Runs in: conda environment "fit" · 3 variables**,
+  which opens to list them.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

@@ -3,10 +3,10 @@ description: >
 symbols:
   ChatJobs:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts."
-    fingerprint: e8eb4d83
+    fingerprint: 9920ed19
   ChatJobs.start:
-    description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js)."
-    fingerprint: a618561c
+    description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js). It also keeps the variables set for it only and what it ran with (its environment and the variables' names, no secret values), shown on its card and Console tab."
+    fingerprint: ee4f2df8
   ChatJobs.onOutput:
     description: "Takes what a job printed: what the person typed is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches."
     fingerprint: f6481218
@@ -69,8 +69,8 @@ symbols:
     description: "Forgets finished jobs beyond the newest few hundred or older than a month, with their saved output; running jobs and those waiting in the queue stay."
     fingerprint: c81e880b
   scrubStream:
-    description: "Takes what the person typed out of a job's output as it comes: a short answer's echo once (so the same letters elsewhere stay), every copy of a password or anything long; an end that may be the start of it is held back until more comes."
-    fingerprint: f9beacac
+    description: "Takes what the person typed out of a job's output as it comes: a short answer's echo once (so the same letters elsewhere stay), every copy of a password or anything long; an end that may be the start of it is held back until more comes. A secret value of the project's variables is taken out the same way wherever it shows, replaced by dots."
+    fingerprint: "13428239"
   jobsNote:
     description: "What Claude is told with each message about the chat's commands, each by the number the chat gave it (\"Command 2\"): its command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older ones a line each. It says Claude hears of them with each message, or by itself after quick ones, and warns when one may still print more."
     fingerprint: 5010b0a7
@@ -78,8 +78,8 @@ symbols:
     description: "How a job stands, in words for Claude: waiting in the queue (and where: its place in line, or its slot and place with several slots, and that it waits until the person resumes the queue when it is paused), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 90231a11
   jobAside:
-    description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or Python may have loaded the project folder's code instead of the branch's; and which branch and commit of each other project it ran with."
-    fingerprint: 5437a4db
+    description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or Python may have loaded the project folder's code instead of the branch's; and which branch and commit of each other project it ran with. Also the environment variables set for it only (names, and values only of those that aren't secret)."
+    fingerprint: a71c1fa7
   jobEnv:
     description: "The settings a job runs with: those of a real, colourful terminal, without Branch Space's own, with Python printing at once."
     fingerprint: b2c0e50d
@@ -96,14 +96,14 @@ symbols:
     description: The job of a command set up to run later.
     fingerprint: "21346815"
   ChatJobs.make:
-    description: "A new job's record before it starts, shared by jobs started at once and those put in the queue."
-    fingerprint: f5a8edfb
+    description: "A new job's record before it starts, shared by jobs started at once and those put in the queue. It keeps the variables set for that job only, so running it again uses them again."
+    fingerprint: c54241e7
   ChatJobs.enqueue:
     description: "Puts a command in the project's queue, in the slot given (1 by default; temporary slots above the setting too): a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
     fingerprint: 9cf80183
   ChatJobs.begin:
-    description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came."
-    fingerprint: 6482934f
+    description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came. With what it runs with, and the secret values to hide in its output."
+    fingerprint: 050951b7
   ChatJobs.leaveQueue:
     description: "A queued job no longer holds the queue up: the person pressed \"Start now\", so it runs as if run straight away."
     fingerprint: 028554d3
@@ -114,8 +114,8 @@ symbols:
     description: "The jobs waiting in the queue."
     fingerprint: 5e4de76e
   ChatJobs.launch:
-    description: "Runs a job's command: its folder's files are listed first (for a moment at most) and other jobs running in the same folder noted, so the files it makes can be found later (see jobFiles.js); then its program starts. A command meant to open a window on the screen is first given the desktop's screen settings, and its card gets a warning when no screen can be found."
-    fingerprint: 61db4b8b
+    description: "Runs a job's command: its folder's files are listed first (for a moment at most) and other jobs running in the same folder noted, so the files it makes can be found later (see jobFiles.js); then its program starts. A command meant to open a window on the screen is first given the desktop's screen settings, and its card gets a warning when no screen can be found. The secret values of its variables are shown as dots wherever its output prints them."
+    fingerprint: "028784e9"
   ChatJobs.spawn:
     description: "Starts a job's program, in a pseudo-terminal where the computer has one, follows its output and its end, and has its open files watched."
     fingerprint: bf41bf21
@@ -134,3 +134,9 @@ symbols:
   ChatJobs.setSlot:
     description: "Moves a waiting job to another slot of the queue, at the end of that slot's line."
     fingerprint: 738766f2
+  ChatJobs.ownVars:
+    description: "The variables a job was given for itself only, with their values, to run it again with them."
+    fingerprint: 28b2b705
+  ChatJobs.view:
+    description: "A job as the page and the chat see it, with the secret values of its own variables left out."
+    fingerprint: 605191ee

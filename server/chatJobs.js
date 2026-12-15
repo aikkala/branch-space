@@ -9,6 +9,7 @@ import { JobFiles, overlaps } from './jobFiles.js';
 import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 import { usedNote } from './runDeps.js';
+import { ownVarsWords, publicVars } from './projectVars.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
 // its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
@@ -91,14 +92,17 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // ownImports.js; its card and Claude are told.)
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot',
+// (`jobVars`: the environment variables the person set for this job only, see projectVars.js, used again when it runs
+// again; `ranWith`: what it ran with, its project environment and the names of its variables, without secret values.)
+const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
  * back from before, `chunk` the new output. A secret is a string or { text, all }: with `all` (a password, or anything
  * long) every copy of it goes; otherwise only the terminal's echo of it (the first copy followed by a line end), so a
- * short answer such as "y" doesn't take every y out of the output. Returns { out: what may be shown and saved, held: an
+ * short answer such as "y" doesn't take every y out of the output; with `mask`, what each copy is replaced by (a secret
+ * value of the project's settings shows as dots). Returns { out: what may be shown and saved, held: an
  * end that may be the start of a secret, held back until more comes (or shown as it is a moment later), used: the
  * indexes of the echo-only secrets that were found (each is taken out once) }.
  */
@@ -109,7 +113,7 @@ export function scrubStream(held, chunk, secrets = []) {
   if (!list.length) return { out: text, held: '', used };
   for (const s of list) {
     if (s.all) {
-      text = text.split(s.text).join('');
+      text = text.split(s.text).join(s.mask ?? '');
       continue;
     }
     let from = 0;
@@ -227,6 +231,9 @@ function jobAside(j) {
   if (j.codeWarning) parts.push(`careful, Python may have loaded the project folder's code, not this branch's: ${j.codeWarning}`);
   if (j.deps?.length) parts.push(`it ran ${usedNote(j.deps)}`);
   if (j.depWarning) parts.push(`careful: ${j.depWarning}`);
+  // (Its own environment variables, set for it only: names, and values only of those that aren't secret.)
+  const own = ownVarsWords(j.ranWith);
+  if (own) parts.push(`with environment variables set for it only: ${own}`);
   return parts.length ? ` (${parts.join('; ')})` : '';
 }
 
@@ -365,10 +372,11 @@ export class ChatJobs extends EventEmitter {
     }
   }
 
-  /** A job as the page and the chat see it. */
+  /** A job as the page and the chat see it (secret values of its own variables left out, see publicVars). */
   view(j) {
     if (!j) return null;
     const out = Object.fromEntries(SAVED.filter((k) => j[k] !== undefined).map((k) => [k, j[k]]));
+    if (out.jobVars) out.jobVars = publicVars(out.jobVars);
     return {
       ...out, stopping: !!j.stopping, password: j.password ? { prompt: j.password.prompt } : null,
       waiting: j.waiting && j.status === 'running' ? { question: j.waiting.question } : null, logFile: this.logFile(j.id),
@@ -472,17 +480,18 @@ export class ChatJobs extends EventEmitter {
    * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED); `deps`, `depWarning`: the other projects
    * it runs with (see runDeps.js). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null }) {
-    const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source });
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning));
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [] }) {
+    const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source, jobVars });
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
-    return this.launch(j, env);
+    return this.launch(j, env, secrets);
   }
 
   /** A new job's record, not started yet (see start and enqueue). */
-  make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat', depChoice = null }) {
+  make({ command, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, tab = null, source = 'chat', depChoice = null, jobVars = null }) {
     return {
       ...(depChoice && Object.keys(depChoice).length ? { depChoice } : {}),
+      ...(jobVars?.length ? { jobVars } : {}),
       id: newId(), chat, branch, runId, laterId, name: name || null, command, folder: null, where: null, mismatch: null, codeWarning: null, screenWarning: null, type: asType(type) ?? consoleTypeOf(command) ?? 'terminal',
       sha: null, dirty: false, tab: tab || null, source,
       status: 'running', startedAt: null, endedAt: null, exitCode: null, error: null, note: null, size: 0, truncated: false,
@@ -509,11 +518,16 @@ export class ChatJobs extends EventEmitter {
    * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
    * `mismatch`, `codeWarning`, `sha`, `dirty` as for start. Returns its view.
    */
-  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null }) {
+  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null, ranWith = null, secrets = [] }) {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning));
-    return this.launch(j, env);
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
+    return this.launch(j, env, secrets);
+  }
+
+  /** The variables job `id` was given for itself only, with their values (secret ones too): to run it again with them. */
+  ownVars(id) {
+    return this.items.get(id)?.jobVars ?? [];
   }
 
   /** Queued job `id` no longer holds the queue up (the person pressed "Start now": it runs as if run straight away). */
@@ -565,11 +579,13 @@ export class ChatJobs extends EventEmitter {
 
   /**
    * Run job `j` (already in the list, marked running) with `env`. Its folder's files are listed first (see jobFiles.js),
-   * which takes a moment at most; then its program starts (see spawn).
+   * which takes a moment at most; then its program starts (see spawn). `secrets`: the secret values of its settings,
+   * shown as dots wherever they come up in its output (see scrubStream).
    */
-  launch(j, env) {
+  launch(j, env, secrets = []) {
     const { id, command, folder } = j;
-    const live = { handle: null, pending: '', held: '', secrets: [], buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
+    const hidden = (secrets ?? []).filter(Boolean).map((text) => ({ text, all: true, mask: '••••••', until: Infinity }));
+    const live = { handle: null, pending: '', held: '', secrets: hidden, buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
     this.live.set(id, live);
     try {
       fs.mkdirSync(this.dir, { recursive: true });

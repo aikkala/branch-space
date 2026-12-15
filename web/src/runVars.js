@@ -1,0 +1,108 @@
+// The person's own settings for a project's commands (environment variables, see server/projectVars.js): the pure
+// parts of the list in the "How the code runs" window, of "for this job only" on cards and in the Console, and of the
+// "Runs in: … · 3 variables" line on each command and job.
+
+/** Whether a variable called `name` should be secret unless the person says otherwise (as looksSecret on the server). */
+export function looksSecret(name) {
+  const parts = String(name ?? '').toUpperCase().split(/_+/).filter(Boolean);
+  return parts.some((p) => /(KEY|KEYS|TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?)$/.test(p) || ['PASS', 'PWD', 'AUTH', 'PAT', 'DSN', 'COOKIE'].includes(p));
+}
+
+let nextKey = 0;
+const key = () => `v${++nextKey}`;
+
+/**
+ * Rows for the form from a list as the page gets it ([{ name, value, secret, hasValue }]): a secret whose value wasn't
+ * sent is `hidden` (shown as dots; "Show" asks for it, or typing a new one replaces it).
+ */
+export function rowsFrom(list) {
+  return (list ?? []).map((v) => ({ key: key(), name: v.name, value: v.secret ? '' : v.value ?? '', secret: !!v.secret, hidden: !!v.secret && v.hasValue !== false, was: v.name, show: false, auto: false }));
+}
+
+/** A new empty row. */
+export const emptyRow = () => ({ key: key(), name: '', value: '', secret: false, hidden: false, was: null, show: false, auto: true });
+
+/**
+ * A row with `patch` applied: a new name that looks like a key, token or password makes it secret, unless the person
+ * set that themselves (`auto` false once they did); typing a value into a hidden secret replaces it.
+ */
+export function changeRow(row, patch) {
+  const next = { ...row, ...patch };
+  if ('secret' in patch) next.auto = false;
+  else if ('name' in patch && row.auto) next.secret = looksSecret(next.name);
+  if ('value' in patch) next.hidden = false;
+  return next;
+}
+
+/**
+ * What to send for `rows` ({ vars: [...] }), or { error } in plain words: a name that can't be one, or used twice. A
+ * hidden secret is sent as `keep` (the server keeps its value). Empty rows are left out.
+ */
+export function rowsBody(rows) {
+  const out = [];
+  const seen = new Set();
+  for (const r of rows ?? []) {
+    const name = String(r.name ?? '').trim();
+    if (!name && !r.value && !r.hidden) continue;
+    if (!name) return { error: 'Give each setting a name' };
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return { error: `“${name}” can't be a name: use letters, digits and _ only, not starting with a digit` };
+    if (seen.has(name)) return { error: `${name} is there twice` };
+    seen.add(name);
+    out.push(r.hidden ? { name, was: r.was ?? name, keep: true, secret: true } : { name, value: String(r.value ?? ''), secret: !!r.secret });
+  }
+  return { vars: out };
+}
+
+/** How many rows have a name (for "Variables for this job only (2)"). */
+export const namedRows = (rows) => (rows ?? []).filter((r) => String(r.name ?? '').trim()).length;
+
+/** Short words for how the project's code runs (`effective` from GET /api/environment), as the server's envName. */
+export function envName(eff) {
+  if (!eff || eff.kind === 'none') return null;
+  if (eff.kind === 'conda') return `conda environment “${eff.name}”`;
+  if (eff.kind === 'venv') return `virtual environment “${eff.folder}”`;
+  return eff.kind === 'poetry' ? 'Poetry' : eff.kind;
+}
+
+/**
+ * What a command will run with, before it runs (the approval card, the Console's form): `env` (GET /api/environment),
+ * `vars` (GET /api/variables) and `own` (rows for this job only, see rowsFrom). As the server's ranWith: { env, vars }.
+ */
+export function previewRanWith(env, vars, own = []) {
+  const list = new Map();
+  if (vars?.useDotEnv) for (const n of vars.dotEnv?.names ?? []) list.set(n, { name: n, secret: looksSecret(n), from: '.env' });
+  for (const v of vars?.vars ?? []) {
+    list.delete(v.name);
+    list.set(v.name, v.secret ? { name: v.name, secret: true, from: 'project' } : { name: v.name, value: v.value, from: 'project' });
+  }
+  for (const r of own ?? []) {
+    const name = String(r.name ?? '').trim();
+    if (!name) continue;
+    const was = list.get(name);
+    list.delete(name);
+    list.set(name, r.secret || was?.secret ? { name, secret: true, from: 'job' } : { name, value: String(r.value ?? ''), from: 'job' });
+  }
+  return { env: envName(env?.effective), vars: [...list.values()] };
+}
+
+/**
+ * The one line about what a command or job ran with (`ran`: its ranWith), or will run with (`will`): "Runs in: conda
+ * environment “fit” · 3 variables" (or "Ran in: …"; "Variables: 2" with no environment). Null when there is nothing.
+ */
+export function ranWithWords(ran, { will = false } = {}) {
+  const n = ran?.vars?.length ?? 0;
+  if (!ran?.env && !n) return null;
+  const count = n ? `${n} ${n === 1 ? 'variable' : 'variables'}` : '';
+  if (!ran.env) return `${will ? 'Runs with' : 'Ran with'} ${count}`;
+  return `${will ? 'Runs in' : 'Ran in'}: ${ran.env}${count ? ` · ${count}` : ''}`;
+}
+
+const FROM = { project: '', job: 'for this one only', '.env': 'from the .env file' };
+
+/**
+ * Each variable in `ran`, for the list under that line: { name, value (dots for a secret; null when not known here, as
+ * for the .env file's before it runs), note }.
+ */
+export function ranWithList(ran) {
+  return (ran?.vars ?? []).map((v) => ({ name: v.name, value: v.secret ? '••••••' : v.value == null ? null : String(v.value), secret: !!v.secret, note: [FROM[v.from] ?? '', v.secret ? 'secret' : ''].filter(Boolean).join(', ') }));
+}

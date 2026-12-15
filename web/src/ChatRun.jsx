@@ -9,6 +9,8 @@ import { newSlotNumber, newSlotWords, queueEmpty, slotLines, startSlot } from '.
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
+import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
+import { namedRows, rowsBody, rowsFrom } from './runVars.js';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
@@ -57,6 +59,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const [big, setBig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(Date.now());
+  // Environment variables for this command only (see RunVars.jsx), sent when it is approved.
+  const [ownVars, setOwnVars] = useState(() => rowsFrom(m.jobVars));
   const running = m.status === 'running';
   useEffect(() => {
     if (!running) return undefined;
@@ -84,11 +88,18 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
+    // (Approving sends the variables set on the card for this command only, if any were.)
+    let vars = null;
+    if ((action === 'approve' || action === 'switch') && (namedRows(ownVars) || m.jobVars?.length)) {
+      const own = rowsBody(ownVars);
+      if (own.error) return setError(own.error);
+      vars = own.vars;
+    }
     setBusy(action + (body.always ? '-always' : '') + (body.queue ? '-queue' : '') + (body.queue && body.slot && !body.always ? `-${body.slot}` : ''));
     setError(null);
     setUnsaved(null);
     try {
-      await onRun?.(action, { id: m.id, ...body });
+      await onRun?.(action, { id: m.id, ...body, ...(vars ? { vars } : {}) });
     } catch (err) {
       setError(err.message);
       setUnsaved(unsavedOf(err));
@@ -175,6 +186,10 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                      onChoose={asking ? (path, use, remember) => onRun?.('deps', { id: m.id, path, use, remember }) : null} />
       )}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
+      {/* What it runs in and with: before it runs, with variables for this command only; once it ran, what it ran with. */}
+      {asking && !editing && <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} />}
+      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} />}
+      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
       {m.auto && (
         <span className="muted small">
           Ran without asking, because you chose “Always allow” for this command.{' '}
@@ -383,6 +398,8 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       )}
       {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
+      {(m.status === 'asking' || m.status === 'waiting') && <WillRunWith />}
+      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}

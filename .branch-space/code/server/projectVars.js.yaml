@@ -1,0 +1,53 @@
+description: >
+  The person's own environment variables for a project (NAME = value, such as CUDA_VISIBLE_DEVICES=1 or an API key), kept in Branch Space's own data folder for the project and never in its files, optionally with the project folder's .env file. Everything Branch Space starts for the project gets them after the environment's own settings, a job may have values of its own on top, and secret values are never told to Claude.
+notes: >
+  PATH and PYTHONPATH are lists of folders: the person's go in front of the usual ones but after what the chosen environment (and Branch Space) put first, so the environment keeps working. What Claude itself reads (ANTHROPIC_…, CLAUDE_…) reaches the person's commands but never Claude's own process, so it can't change which account Claude uses.
+symbols:
+  looksSecret:
+    description: Whether a variable should be secret unless the person says otherwise, by its name (a key, a token, a password and the like).
+    fingerprint: 9fe6406c
+  nameProblem:
+    description: Why a name can't be used, in plain words (not a valid name, one of Branch Space's own, or HOME and PWD), or nothing.
+    fingerprint: a21b6ee8
+  cleanVars:
+    description: A clean list from what the page sent, refusing bad or repeated names in plain words; a secret the page didn't get back keeps its saved value.
+    fingerprint: a18ac9f9
+  readVars:
+    description: The variables saved for a project and whether its .env file is used too.
+    fingerprint: dbb758e0
+  saveVars:
+    description: Saves the project's variables from the window, in a file only the person can read.
+    fingerprint: 38c5ec71
+  publicVars:
+    description: A list as the page may see it, with secret values left out (only that one is set).
+    fingerprint: b6c36bf9
+  parseDotEnv:
+    description: Reads the NAME=value lines of a .env file, with comments, quotes and "export" handled.
+    fingerprint: 0b0e01ea
+  readDotEnv:
+    description: The variables in the project folder's .env file, or nothing when it has none.
+    fingerprint: c54b6736
+  varsFor:
+    description: Everything a command of the project gets, in order - the .env file's (when ticked), then the person's own, then one job's own, later ones winning.
+    fingerprint: fc9cdae4
+  mergeVars:
+    description: Puts one job's own variables on top of the project's, its values winning and a secret staying secret.
+    fingerprint: ec59588c
+  withVars:
+    description: Adds the variables to a process's extra environment after the environment's own settings, merging PATH and PYTHONPATH so the environment's own folders stay first, and leaving out what Claude itself reads when the process is Claude's.
+    fingerprint: 8f103350
+  secretValues:
+    description: The secret values long enough to take out of a command's output safely.
+    fingerprint: decfa67b
+  envName:
+    description: Short words for how the project's code runs (a conda environment's name, uv, …).
+    fingerprint: ed065c7d
+  ranWith:
+    description: What a job or command ran (or will run) with, safe to keep, show and tell Claude - the environment's name and the variables' names, with values only for those that aren't secret.
+    fingerprint: edb2d910
+  ownVarsWords:
+    description: The variables a job was given for itself only, in words for Claude, a secret by name only.
+    fingerprint: 4f98f2e5
+  varsNote:
+    description: What Claude is told about the person's variables - their names and the values of those that aren't secret, that secrets are set but never shown to it, and never to print or write them anywhere.
+    fingerprint: bcd184d2

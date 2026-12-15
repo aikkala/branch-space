@@ -96,7 +96,10 @@ subsystems:
       the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
       project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in Settings or guessed from its
       files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
-      person's own environments. When the project itself is installed into its environment straight from the project
+      person's own environments. Also the person's own environment variables for the project (NAME = value, set in the
+      same window, kept in Branch Space's data folder, optionally with the project's .env file), which everything the
+      project runs gets after the environment's own settings, with values for one job on top (kept with the job), secret
+      values shown as dots and never told to Claude, and a "Runs in: … · 3 variables" line on every command and job. When the project itself is installed into its environment straight from the project
       folder (`pip install -e .`), commands run in a branch's copy load that copy's code instead, or their card warns
       when that can't be done. When another open project is installed into this project's environment straight from
       its folder, each branch here chooses which branch of it its commands (chat cards, the Console, the queue, run
@@ -107,7 +110,7 @@ subsystems:
       ("used bike-fit · feature/x"). When another project on the start screen's list is installed here straight from
       its folder but isn't linked yet, a quiet suggestion at the top of the picture offers to link it ("Not now" is
       remembered for the project); nothing is linked without asking.
-    files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/runDeps.js, web/src/runDeps.js, web/src/RunDeps.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
+    files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/runDeps.js, web/src/runDeps.js, web/src/RunDeps.jsx, server/projectVars.js, web/src/runVars.js, web/src/RunVars.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
       web/src/environment.js, web/src/Environment.jsx]
   - id: codespace
     name: Code Space
