@@ -4,6 +4,8 @@
 // in its slot's line from every job it has, and says it in plain words in the Console (or on an older command card
 // queued there). These are the same rules as the server's (the tests check both agree). The person can pause the whole
 // queue ("Pause the queue"): then nothing new starts from it until they resume it, and the words here say so (`paused`).
+// Temporary slots: the person can add a job to a new slot when approving it ("+ New slot"), numbered after the last one;
+// a slot above the setting exists only while a job runs or waits in it or in a temporary slot above it (see slotLines).
 
 /** The slot job `j` is in (1 for those from before there were slots). */
 export const slotOf = (j) => {
@@ -13,6 +15,9 @@ export const slotOf = (j) => {
 
 /** Whether job `j` came through the queue and runs now. */
 const queueRunning = (j) => !!j?.queue && j?.status === 'running';
+
+/** The most slots there can be at once, temporary ones included (as the server has it). */
+export const MAX_ALL_SLOTS = 16;
 
 /** A number of slots, as the project's setting has it (1 when unknown). */
 const countOf = (n) => (Number.isInteger(n) && n >= 1 ? n : 1);
@@ -39,8 +44,9 @@ export function ordinal(n) {
 }
 
 /**
- * The slots to show (`count`: the project's setting): each { slot, running: [jobs], waiting: [jobs in order], closing:
- * above the setting (it was lowered: such a slot runs what it has, but takes no new jobs) }.
+ * The slots there are now (`count`: the project's setting): the setting's, and the temporary ones above it, up to the
+ * highest one a job runs or waits in (a temporary slot goes away once it and every one above it are empty). Each is
+ * { slot, running: [jobs], waiting: [jobs in order], temporary: above the setting }.
  */
 export function slotLines(jobs = [], count = 1) {
   const n = countOf(count);
@@ -48,22 +54,31 @@ export function slotLines(jobs = [], count = 1) {
   const top = Math.max(n, ...used);
   return Array.from({ length: top }, (_, i) => {
     const slot = i + 1;
-    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), closing: slot > n };
+    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), temporary: slot > n };
   });
 }
 
-/** The slot a new job goes to by default: the first empty one, else the one with the fewest waiting (the lowest of ties). */
+/** The number a new temporary slot gets: the one after the last slot there is now, or null when there can't be more. */
+export function newSlotNumber(jobs = [], count = 1) {
+  const next = slotLines(jobs, count).length + 1;
+  return next <= MAX_ALL_SLOTS ? next : null;
+}
+
+/**
+ * The slot a new job goes to by default: the first empty one, else the one with the fewest waiting (the lowest of ties).
+ * Only the setting's slots: a temporary one gets jobs only when someone picks it.
+ */
 export function defaultSlot(jobs = [], count = 1) {
-  const lines = slotLines(jobs, count).filter((l) => !l.closing);
+  const lines = slotLines(jobs, count).filter((l) => !l.temporary);
   const empty = lines.find((l) => !l.running.length && !l.waiting.length);
   if (empty) return empty.slot;
   return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
 }
 
-/** The slot the picker starts on: `suggested` (Claude's) when it is one of the project's slots, else the default. */
+/** The slot the picker starts on: `suggested` (Claude's) when it is a slot there is now (temporary too), else the default. */
 export function startSlot(jobs = [], count = 1, suggested = null) {
   const n = Math.trunc(Number(suggested));
-  return n >= 1 && n <= countOf(count) ? n : defaultSlot(jobs, count);
+  return n >= 1 && n <= slotLines(jobs, count).length ? n : defaultSlot(jobs, count);
 }
 
 /**
@@ -73,7 +88,7 @@ export function startSlot(jobs = [], count = 1, suggested = null) {
  */
 export function slotOffers(jobs = [], count = 1) {
   const lines = slotLines(jobs, count);
-  const free = lines.filter((l) => !l.closing && !l.running.length && !l.waiting.length).map((l) => l.slot);
+  const free = lines.filter((l) => !l.temporary && !l.running.length && !l.waiting.length).map((l) => l.slot);
   const next = lines.filter((l) => l.running.length && l.waiting.length)
     .map((l) => ({ job: l.waiting[0], from: l.slot, behind: l.running[0] }))
     .sort((a, b) => (a.job.queuedAt ?? 0) - (b.job.queuedAt ?? 0) || a.from - b.from);
@@ -95,12 +110,24 @@ export function slotState(line, tabs = [], paused = false) {
   return parts.join(', ');
 }
 
+/** A slot's name: "Slot 2", or "Slot 4 (temporary)" for a temporary one. */
+export const slotName = (line) => `Slot ${line.slot}${line.temporary ? ' (temporary)' : ''}`;
+
 /**
- * The choices of a slot picker (`count`: the project's slots; the ones being closed can't be picked): [{ slot, label }],
- * such as "Slot 1: running “train”, 1 waiting" and "Slot 2: free".
+ * The choices of a slot picker (`count`: the project's setting): [{ slot, label, temporary }], every slot there is now,
+ * such as "Slot 1: running “train”, 1 waiting", "Slot 2: free" and "Slot 3 (temporary): 1 waiting".
  */
 export function slotChoices(jobs = [], count = 1, tabs = [], paused = false) {
-  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l, tabs, paused)}` }));
+  return slotLines(jobs, count).map((l) => ({ slot: l.slot, label: `${slotName(l)}: ${slotState(l, tabs, paused)}`, temporary: l.temporary }));
+}
+
+/**
+ * What adding a job to a new temporary slot (number `slot`) means, in a sentence: it starts right away (or, while the
+ * queue is paused, once it is resumed), and the slot goes away once it is empty.
+ */
+export function newSlotWords(slot, paused = false) {
+  const start = paused ? 'The queue is paused, so it starts only once you resume the queue.' : 'It starts right away, beside what runs in the other slots.';
+  return `Add it to a new slot ${slot}, just for now. ${start} Other jobs can be added behind it; the slot goes away by itself once nothing runs or waits in it (or in a temporary slot after it).`;
 }
 
 /**

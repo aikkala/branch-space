@@ -6,7 +6,7 @@ import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
 import { JobFiles, overlaps } from './jobFiles.js';
-import { cleanSlotCount, spotWords } from './runQueue.js';
+import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 import { usedNote } from './runDeps.js';
 
@@ -497,7 +497,7 @@ export class ChatJobs extends EventEmitter {
    */
   enqueue(opts) {
     const j = this.make(opts);
-    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now(), slot: cleanSlotCount(opts?.slot) ?? 1 });
+    Object.assign(j, { status: 'queued', queue: true, queuedAt: this.now(), slot: cleanSlot(opts?.slot) ?? 1 });
     this.items.set(j.id, j);
     this.save();
     this.emit('job', this.view(j));

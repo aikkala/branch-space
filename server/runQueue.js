@@ -20,6 +20,14 @@ import { blankSecrets } from './secrets.js';
 // The person can also pause the whole queue ("Pause the queue", kept in queue-paused.json): then nothing new starts from
 // it in any slot until they resume it, while what runs goes on to the end and "Start now" still lets a single job through.
 //
+// Temporary slots: when approving a job the person can also add it to a new slot ("+ New slot"), numbered after the last
+// one (with 3 slots, slot 4), which starts it right away. Such a slot works as any other while it exists (jobs can be
+// added behind it or moved into it, pausing the queue holds it too), but it isn't kept anywhere of its own: a slot above
+// the setting exists only while a job runs or waits in it or in a temporary slot above it. So the rule is: a temporary
+// slot goes away once it and every temporary slot above it are empty; slots are never renumbered, and a waiting job never
+// changes slot by itself. It survives a restart while jobs wait in it, as the queue does. Only the person adds one:
+// Claude may only name slots that exist. (Slots left above a lowered setting are temporary slots in the same way.)
+//
 // These are the pure parts (and the setting's file): the order, whose turn it is, a job's place in its slot, the
 // default slot, what to offer, and what Claude is told.
 
@@ -29,8 +37,17 @@ export const isQueued = (j) => j?.status === 'queued';
 /** Whether job `j` came through the queue and runs now (so the next one in its slot waits for it). */
 export const queueRunning = (j) => !!j?.queue && j.status === 'running';
 
-/** The most slots a project can have. */
+/** The most slots a project's setting can have. */
 export const MAX_SLOTS = 8;
+
+/** The most slots there can be at once, temporary ones included (a limit for the computer's sake). */
+export const MAX_ALL_SLOTS = 16;
+
+/** A slot number a job can be in (1 to MAX_ALL_SLOTS, temporary slots included), else null. */
+export function cleanSlot(value) {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ALL_SLOTS ? n : null;
+}
 
 /** The slot job `j` is in (1 for those from before there were slots). */
 export const slotOf = (j) => {
@@ -159,47 +176,62 @@ export function queueSpot(jobs = [], id) {
 }
 
 /**
- * The slots to show: those the setting has (`count`), and any higher one a job still runs or waits in (the setting was
- * lowered meanwhile: such a slot runs what it has, but takes no new jobs). Each is { slot, running: [jobs], waiting:
- * [jobs in order], closing: above the setting }.
+ * The slots there are now: those the setting has (`count`), and the temporary ones above it (see the top of this file):
+ * every slot up to the highest one a job runs or waits in. Each is { slot, running: [jobs], waiting: [jobs in order],
+ * temporary: above the setting }.
  */
 export function slotLines(jobs = [], count = 1) {
-  const used = jobs.filter((j) => isQueued(j) || queueRunning(j)).map(slotOf);
-  const top = Math.max(cleanSlotCount(count) ?? 1, ...used);
+  const n = cleanSlotCount(count) ?? 1;
+  const top = Math.max(n, ...jobs.filter((j) => isQueued(j) || queueRunning(j)).map(slotOf));
   return Array.from({ length: top }, (_, i) => {
     const slot = i + 1;
-    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), closing: slot > (cleanSlotCount(count) ?? 1) };
+    return { slot, running: jobs.filter((j) => queueRunning(j) && slotOf(j) === slot), waiting: queueOrder(jobs, slot), temporary: slot > n };
   });
+}
+
+/** How many slots there are now, temporary ones included (see slotLines). */
+export const slotTotal = (jobs = [], count = 1) => slotLines(jobs, count).length;
+
+/**
+ * The number a new temporary slot gets ("+ New slot"): the one after the last slot there is now, or null when there
+ * are MAX_ALL_SLOTS already.
+ */
+export function newSlotNumber(jobs = [], count = 1) {
+  const next = slotTotal(jobs, count) + 1;
+  return next <= MAX_ALL_SLOTS ? next : null;
 }
 
 /**
  * The slot a new job goes to unless the person (or Claude) picks one: the first empty slot (nothing runs or waits
- * there); when all are busy, the one with the fewest waiting (the lowest of those that tie).
+ * there); when all are busy, the one with the fewest waiting (the lowest of those that tie). Only the setting's slots:
+ * a temporary one gets jobs only when someone picks it.
  */
 export function defaultSlot(jobs = [], count = 1) {
-  const lines = slotLines(jobs, count).filter((l) => !l.closing);
+  const lines = slotLines(jobs, count).filter((l) => !l.temporary);
   const empty = lines.find((l) => !l.running.length && !l.waiting.length);
   if (empty) return empty.slot;
   return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
 }
 
 /**
- * The slot job `asked` goes to: `asked` when it is one of the project's slots, else the default (see defaultSlot).
+ * The slot job `asked` goes to: `asked` when it is a slot there is now (temporary ones too), else the default (see
+ * defaultSlot). Never a new slot: that only the person adds (see newSlotNumber).
  */
 export function pickSlot(jobs = [], count = 1, asked = null) {
-  const n = cleanSlotCount(asked);
-  return n != null && n <= (cleanSlotCount(count) ?? 1) ? n : defaultSlot(jobs, count);
+  const n = cleanSlot(asked);
+  return n != null && n <= slotTotal(jobs, count) ? n : defaultSlot(jobs, count);
 }
 
 /**
  * What to offer the person when a slot is free while jobs wait in another slot behind a job running there: for each free
  * slot, the job that has waited longest at the front of another slot's line, to move over ({ slot: the free one, job,
  * from: its slot now, behind: the job running in its slot }). Never done by itself: the person decides, as moving it
- * means it no longer waits for what runs in its slot now. Each waiting job is offered for one free slot at most.
+ * means it no longer waits for what runs in its slot now. Each waiting job is offered for one free slot at most. Only
+ * the setting's slots are offered (a free temporary slot is about to go away).
  */
 export function slotOffers(jobs = [], count = 1) {
   const lines = slotLines(jobs, count);
-  const free = lines.filter((l) => !l.closing && !l.running.length && !l.waiting.length).map((l) => l.slot);
+  const free = lines.filter((l) => !l.temporary && !l.running.length && !l.waiting.length).map((l) => l.slot);
   const next = lines.filter((l) => l.running.length && l.waiting.length)
     .map((l) => ({ job: l.waiting[0], from: l.slot, behind: l.running[0] }))
     .sort((a, b) => (a.job.queuedAt ?? 0) - (b.job.queuedAt ?? 0) || a.from - b.from);
@@ -242,11 +274,18 @@ const took = (ms) => {
 const PAUSED_NOTE = '\nThe person has PAUSED the queue: nothing new starts from it, in any slot, until they press "Resume the queue" in the Console (jobs already running go on to the end, and "Start now" still starts a single waiting job at once). So a job you suggest now, once approved, waits in its slot and does not start until they resume the queue: tell them so when you suggest one. Only the person can pause or resume the queue; you cannot.';
 
 /**
+ * What Claude is told when there are temporary slots (see slotLines): what they are, that it may name them while they
+ * exist, and that it can't add one.
+ */
+const TEMPORARY_NOTE = 'A slot marked (temporary) is one the person added for now, above the project\'s usual number of slots: it works like the others while it is there (you may suggest it for a job or move a waiting job to it), and goes away by itself once it and the temporary slots above it are empty. Only the person can add a slot, when approving a job: you cannot, so only ever name a slot listed here.';
+
+/**
  * What Claude is told with each message about the project's queue (`jobs`: every job of the project; `tabN(tabId)`: a
  * Console tab's number; `slots`: the project's number of slots; `paused`: the person paused it), so it can say how far it
  * is and suggest a slot: with one slot, what from the queue runs now and what waits, in order (as before there were
  * slots; '' when nothing is in it and it isn't paused); with several, each slot with what runs and what waits there, in
- * order, also the free ones. Each job says where it came from. When paused, it says so (also when the queue is empty).
+ * order, also the free ones, temporary ones marked so (with what they are, and that only the person adds one). Each job
+ * says where it came from. When paused, it says so (also when the queue is empty).
  */
 export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slots = 1, paused = false } = {}) {
   const lines = slotLines(jobs, slots);
@@ -278,7 +317,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slot
     'straight away are not part of them):',
   ];
   for (const l of lines) {
-    const head = `\n- Slot ${l.slot}${l.closing ? ' (being closed: it runs what it has, but takes no new jobs)' : ''}:`;
+    const head = `\n- Slot ${l.slot}${l.temporary ? ' (temporary)' : ''}:`;
     if (!l.running.length && !l.waiting.length) {
       out.push(`${head} free.`);
       continue;
@@ -289,6 +328,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slot
     l.waiting.forEach((j, i) => out.push(`\n  ${ordinal(i + 1)} waiting: ${waitingWords(j)}`));
   }
   out.push('\nThe person can start a waiting one at once ("Start now"), move it to another slot or up, down or to the front of its line, or take it out in the Console; when they ask you to, you can ask to take one off, to move it to another slot, or to move it up, down or to the front, with a job block naming it by its slot and place (slot 2, 1st waiting).');
+  if (lines.some((l) => l.temporary)) out.push(`\n${TEMPORARY_NOTE}`);
   return out.join(' ').replace(/ \n/g, '\n') + pausedNote;
 }
 

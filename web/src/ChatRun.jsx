@@ -5,7 +5,7 @@ import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { askedWhy, codeWarning, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { queueEmpty, startSlot } from './runQueue.js';
+import { newSlotNumber, newSlotWords, queueEmpty, slotLines, startSlot } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
@@ -40,9 +40,11 @@ import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, oth
  * then a quieter Skip at the end of the row. One still waiting from before its chat was closed and reopened says so.
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
  * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
- * `slots`: how many slots the project's queue has: with several, a job's card shows them, a row each saying what runs
- * and waits there, and a click on one adds the job to that slot (see SlotChoice), with the computer's free memory, CPU
- * and graphics card (`resources`) under them. `tabs`: the Console's tabs, for the names given there.
+ * `slots`: how many slots the project's queue has (its setting): with several (temporary ones counted too), a job's
+ * card shows them, a row each saying what runs and waits there, and a click on one adds the job to that slot, or to a
+ * new temporary one with "+ New slot" (see SlotChoice), with the computer's free memory, CPU and graphics card
+ * (`resources`) under them. With a single slot that is busy, "+ New slot" is a button beside "Add to queue". `tabs`: the
+ * Console's tabs, for the names given there.
  */
 export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null, tabs = [] }) {
   const [busy, setBusy] = useState(null);
@@ -68,9 +70,12 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
   const asJob = !!m.job;
   const queued = m.status === 'queued';
-  // With several slots the card shows them, and a click on one adds the job there (see SlotChoice); "Always allow this
-  // one" puts it in Claude's suggestion when the project has that slot, else the first free one (see startSlot).
-  const several = slots > 1;
+  // With several slots (temporary ones too) the card shows them, and a click on one adds the job there, or to a new
+  // temporary slot (see SlotChoice); "Always allow this one" puts it in Claude's suggestion when there is that slot, else
+  // the first free one (see startSlot).
+  const several = slotLines(jobs, slots).length > 1;
+  // (With a single slot and something running or waiting in it, "+ New slot" is a button of its own: a temporary slot 2.)
+  const newSlot = !several && asJob && !queueEmpty(jobs) ? newSlotNumber(jobs, slots) : null;
   const alwaysSlot = startSlot(jobs, slots, m.slotAsked);
   // (With one slot and nothing running or waiting in the queue, "Start now" and "Add to queue" do the same: then "Start
   // now" comes first. Not while the queue is paused: then "Add to queue" waits until it is resumed.)
@@ -188,7 +193,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {/* With several slots: the slots themselves, a row each; clicking one adds the job there. */}
       {asking && !editing && asJob && several && (
         <SlotChoice jobs={jobs} slots={slots} tabs={tabs} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} anyway={mismatched}
-                    busySlot={busy?.startsWith('approve-queue-') ? Number(busy.slice('approve-queue-'.length)) : null}
+                    busySlot={busy?.startsWith('approve-queue-') ? (busy === 'approve-queue-new' ? 'new' : Number(busy.slice('approve-queue-'.length))) : null}
                     onPick={(slot) => act('approve', { queue: true, slot })} />
       )}
       {asking && !editing && asJob && !several && <QueuePausedNotice short />}
@@ -214,6 +219,12 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                         title={`Send it to the Console as a job, where it is kept and can be run again later, and start it right away: “Start now” skips the queue and runs it beside whatever runs now.${several ? askedWhy(m) : ''}`}>
                   {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
                 </button>,
+                newSlot && (
+                  <button key="new" className="msg-build new-slot" onClick={() => act('approve', { queue: true, slot: 'new' })} disabled={!!busy}
+                          title={`${newSlotWords(newSlot, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.`}>
+                    {busy === 'approve-queue-new' ? 'Adding…' : '+ New slot'}
+                  </button>
+                ),
               ].filter(Boolean)[emptyQueue ? 'reverse' : 'slice']()
             ) : (
               <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
