@@ -157,6 +157,15 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           ＋ Add more work to this branch
         </button>
       )}
+      {job && job.status !== 'running' && (
+        <button
+          className="wide"
+          onClick={() => onChat(branch)}
+          title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
+        >
+          {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
+        </button>
+      )}
       {onCodeSpace && (
         <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
                 title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
@@ -298,15 +307,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
           {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
           {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
-          {job.status !== 'running' && (
-            <button
-              className="wide"
-              onClick={() => onChat(branch)}
-              title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
-            >
-              {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
-            </button>
-          )}
           {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
           {canContinue(job) && !held && (
             <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
