@@ -1,10 +1,23 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { ENV_CHOICES, envBody, envFormFrom, envNote, linkedEnvWords } from './environment.js';
+import { ENV_CHOICES, envBody, envFormFrom, envNote, envSummary, linkedEnvWords } from './environment.js';
 
-// The project menu's "How the code runs…": which Python environment tool or environment this project uses, so
+// "How the code runs…", opened from Settings (and the Console's "Runs in" line): which Python environment tool or environment this project uses, so
 // Claude's tasks run things that way and never change your own environments (see server/projectEnv.js).
+
+/** What the project's code runs in now, as { text, warn } (null while loading); asked again when `again` changes. */
+export function useEnvSummary(again = 0) {
+  const [summary, setSummary] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/environment').then((res) => live && setSummary(envSummary(res))).catch(() => live && setSummary(null));
+    return () => {
+      live = false;
+    };
+  }, [again]);
+  return summary;
+}
 
 export function EnvironmentDialog({ project, onClose }) {
   const [state, setState] = useState(null); // { saved, guess, effective, linked } from the server

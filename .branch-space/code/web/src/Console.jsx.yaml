@@ -1,9 +1,9 @@
 description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good (optionally with the files their runs made, see RemoveTab.jsx). Each tab shows its runs as a history, each with the branch and version it ran on in plain words, who started it (for a run that came from a chat, a link that opens that chat at the message holding its command), the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console (or its own half). Two tabs can be on show at once, side by side or top and bottom (consoleSplit.js, ConsoleSplit.jsx)."
 symbols:
   Console:
-    description: 'The Console: the row of open tabs (ConsoleTabRow.jsx), "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all. A tab with files Claude made is drawn by MadeCard.jsx.'
+    description: 'The Console: a small "Runs in: …" line above the tabs (what the code runs in, in a warning colour when it is not found, with Change), the row of open tabs (ConsoleTabRow.jsx), "+ New job" and "Closed", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all. A tab with files Claude made is drawn by MadeCard.jsx.'
     notes: "Each half keeps its key however the halves are laid out, so its output goes on and what was typed stays; on a phone or narrow page the other half is only hidden."
-    fingerprint: "dbd1902c"
+    fingerprint: "bc3e3dc3"
   useSplit:
     description: What the Console shows in its halves, remembered in this browser for the project and kept in line with the open tabs.
     fingerprint: 3efa8776

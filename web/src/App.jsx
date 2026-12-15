@@ -44,7 +44,7 @@ import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } fro
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
+import { DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
 import { LinkedProjects } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
 import { queueLabel } from './runQueue.js';
@@ -209,8 +209,8 @@ export default function App() {
   const openNewBranch = (v) => setNewBranch({ ...v, seq: ++formSeq.current });
   const [openTask, setOpenTask] = useState(null); // id of the task the "Build it or remove it?" question is about
   const [editTask, setEditTask] = useState(false); // that window opens straight in edit mode (the list's "Edit")
-  const [linksOpen, setLinksOpen] = useState(false); // the "Projects this one uses" dialog
-  const [envOpen, setEnvOpen] = useState(false); // the "How the code runs" dialog
+  const [envOpen, setEnvOpen] = useState(false); // the "How the code runs" dialog (from the Console's "Runs in" line)
+  const [envTick, setEnvTick] = useState(0); // counts the times it closed, so the Console's line asks again
   const [puttingOnGithub, setPuttingOnGithub] = useState(false); // the project menu's "Put it on GitHub…" window
   const [settingsOpen, setSettingsOpen] = useState(false);
   const theme = useTheme();
@@ -1662,7 +1662,6 @@ export default function App() {
   // The project chooser: in the top bar, and on a phone also in the chat's header, as the chat covers the top bar there.
   const projectSwitcher = (
     <ProjectSwitcher current={state.repo} projects={state.projects ?? []} busyHere={busyCount} onClose={closeProject}
-                     linkedCount={state.links?.length ?? 0} onLinks={() => setLinksOpen(true)} onEnvironment={() => setEnvOpen(true)}
                      onPutOnGithub={() => setPuttingOnGithub(true)} />
   );
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
@@ -2393,10 +2392,7 @@ export default function App() {
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />
       )}
-      {linksOpen && (
-        <LinkedProjectsDialog project={state.repo.name} onClose={() => setLinksOpen(false)} onSaved={refresh} />
-      )}
-      {envOpen && <EnvironmentDialog project={state.repo.name} onClose={() => setEnvOpen(false)} />}
+      {envOpen && <EnvironmentDialog project={state.repo.name} onClose={() => { setEnvOpen(false); setEnvTick((n) => n + 1); }} />}
       {prMenu && (() => {
         const p = proposed.find((o) => o.branch === prMenu.key);
         return p ? (
@@ -2506,6 +2502,8 @@ export default function App() {
           onShowChat={showRunChat}
           resources={resources}
           slots={state.jobSlots ?? 1}
+          onChangeEnv={() => setEnvOpen(true)}
+          envTick={envTick}
         />
       )}
 

@@ -13,7 +13,8 @@ import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
 import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
-import { useShowDepLines } from './Linked.jsx';
+import { useShowDepLines, LinkedProjectsDialog } from './Linked.jsx';
+import { EnvironmentDialog, useEnvSummary } from './Environment.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
   loadHiddenPrLines, saveHiddenPrLines, setPrLineHidden, HIDDEN_PR_LINES_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
@@ -89,6 +90,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
   const [showingLog, setShowingLog] = useState(false);
+  const [editing, setEditing] = useState(null); // 'env' | 'links': that window takes Settings' place
   // The settings are grouped into tabs; "Project" only shows when a project is open.
   const hasProject = !!(project?.mainLine || (autopilot && onAutopilot) || project?.repo?.path);
   const tabs = [
@@ -103,6 +105,8 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
   if (managingAccounts) return <AccountsDialog onClose={() => setManagingAccounts(false)} />;
   if (showingLog) return <AppLogDialog onClose={() => setShowingLog(false)} />;
+  if (editing === 'env') return <EnvironmentDialog project={project?.repo?.name} onClose={() => setEditing(null)} />;
+  if (editing === 'links') return <LinkedProjectsDialog project={project?.repo?.name} onClose={() => setEditing(null)} onSaved={onChanged} />;
   return (
     <Modal onCancel={onClose} name="settings">
       <div className="settings">
@@ -159,8 +163,17 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
           <AccountSection path={project.repo.path} current={project.account?.id} onChanged={onChanged}
                           onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
         )}
+        {project?.repo?.path && <HowCodeRunsSection onChange={() => setEditing('env')} />}
         {project?.repo?.path && (
           <SettingsSection title="Projects this one uses" scope="Saved in this browser, for this project">
+            <div className="setting-row">
+              <p className="muted setting-summary">
+                {project.links?.length
+                  ? <>In use: {project.links.map((l) => l.name).join(', ')}{project.links.some((l) => l.missing) ? ' (one or more could not be found)' : ''}</>
+                  : 'None picked. Pick other projects this one uses (for example a library in a folder next to it); tasks then use the main line of each, unless you pick another branch.'}
+              </p>
+              <button onClick={() => setEditing('links')}>Change…</button>
+            </div>
             <SettingSwitch checked={showDepLines} onChange={setShowDepLines}
                            title="Show lines from the projects this one uses"
                            hint="Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used." />
@@ -201,6 +214,24 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         <button className="primary" onClick={onClose}>Done</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "How the code runs": one line about the Python environment the project's code runs in (uv, a conda environment, …),
+ * with "Change…" to open its window (see Environment.jsx). Claude runs the code that way and never changes your own.
+ */
+function HowCodeRunsSection({ onChange }) {
+  const summary = useEnvSummary();
+  return (
+    <SettingsSection title="How the code runs" scope="Saved for this project">
+      <div className="setting-row">
+        <p className={`muted setting-summary${summary?.warn ? ' warn' : ''}`}>
+          {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
+        </p>
+        <button onClick={onChange}>Change…</button>
+      </div>
+    </SettingsSection>
   );
 }
 

@@ -3757,3 +3757,11 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .rv-fold-body[hidden] { display: none; }
 .rv-fold-body { max-height: 45vh; overflow-y: auto; }
 .rv-fold .rv-reply { margin-top: 0; border-top: 0; padding-top: 6px; }
+
+/* The Console's "Runs in: …" line above the job list, and its warning when the environment isn't found. */
+.console-runs-in { margin: 0; padding: 0 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.console-runs-in button.link { padding: 0; font-size: inherit; }
+.console-runs-in.warn .console-runs-in-what { color: var(--c-warning); }
+/* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
+.settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
+.settings .setting-summary.warn { color: var(--c-warning); }

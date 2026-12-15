@@ -1,0 +1,33 @@
+done:
+  - The project chooser no longer has "Projects this one uses…" or "How the code runs…", and App no longer passes onLinks/onEnvironment/linkedCount
+  - Settings → Project has a "How the code runs" section with a one-line summary and a Change… button that opens the existing dialog
+  - Settings → "Projects this one uses" lists the linked projects and has a Change… button that opens the existing links dialog
+  - The Console shows "Runs in: … · Change" above the job list, with a warning colour when the environment is not found
+  - Only existing server routes are used; no new setting
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The one-line summary of what the code runs in (uv, conda environment with path, a guess, Not set, not-found warning) is worked out in one tested place
+    done: [2, 4]
+    files: [web/src/environment.js, web/src/Environment.jsx, server/environmentPage.test.js]
+    evidence:
+      - { kind: test, what: envSummary cases, test: server/environmentPage.test.js }
+  - claim: Both setup entries are gone from the project chooser and App's wiring for them is removed
+    done: [1]
+    files: [web/src/Projects.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: command, what: no trace of the entries in the chooser, command: "! grep -n 'onLinks\\|onEnvironment\\|linkedCount' web/src/Projects.jsx web/src/App.jsx" }
+  - claim: Settings → Project shows both sections with Change… buttons, fine on phone widths
+    done: [2, 3]
+    files: [web/src/Settings.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: Settings sections on a phone, file: tour-su/settings-project-uses-390x844.png }
+  - claim: The Console has the "Runs in" line with Change
+    done: [4]
+    files: [web/src/Console.jsx, web/src/ConsoleWindow.jsx]
+    evidence:
+      - { kind: picture, what: Console on a phone, file: tour-console/console-390x844.png }
+  - claim: Docs and descriptions follow the move
+    done: [1, 2, 3, 4]
+    files: [README.md, .branch-space]
+    evidence:
+      - { kind: command, what: descriptions valid, command: "node bin/branch-space.js map status" }

@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useEnvSummary } from './Environment.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
@@ -101,7 +102,20 @@ function useSplit(tabs) {
  * `slots`: how many slots the project's queue has (a slot is picked when adding a job to the queue, see Slots.jsx), and
  * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice.
  */
-export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null }) {
+/** "Runs in: …" above the job list: what the project's code runs in (see Environment.jsx), with a way to change it. */
+function RunsIn({ onChange, again }) {
+  const summary = useEnvSummary(again);
+  if (!summary) return null;
+  return (
+    <p className={`console-runs-in muted small${summary.warn ? ' warn' : ''}`}>
+      Runs in: <span className="console-runs-in-what">{summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</span>
+      {' · '}
+      <button type="button" className="link" onClick={onChange} title="Say which Python environment this project's code runs in">Change</button>
+    </p>
+  );
+}
+
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
@@ -178,6 +192,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   }
   return (
     <div className="console-body">
+      {onChangeEnv && <RunsIn onChange={onChangeEnv} again={envTick} />}
       <div className="term-bar">
         <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
         {/* (Always after the tabs and in sight, however many there are.) */}

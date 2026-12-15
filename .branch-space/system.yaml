@@ -94,7 +94,7 @@ subsystems:
       into each task's copy of them, exact instructions for Claude when this project loads one of them from its own
       folder (npm link, "file:" dependencies, editable Python installs, Cargo path or go.mod replace lines) so it uses
       the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
-      project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in the project menu or guessed from its
+      project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in Settings or guessed from its
       files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
       person's own environments. When the project itself is installed into its environment straight from the project
       folder (`pip install -e .`), commands run in a branch's copy load that copy's code instead, or their card warns

@@ -9,7 +9,7 @@ import { WaitingWarning } from './Suggest.jsx';
  * The project menu in the top bar: which projects are open, whether Claude is working in them, and a quick way to
  * go to one, open another or close this one.
  */
-export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCount = 0, onLinks, onEnvironment, onPutOnGithub }) {
+export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnGithub }) {
   const [open, setOpen] = useState(false);
   const [customisation, setCustomisation] = useState(null);
   const [askCustomise, setAskCustomise] = useState(false);
@@ -101,30 +101,6 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, linkedCo
             <a className="menu-action" href={projectPage(null)} target="_blank" rel="noreferrer" title="Opens the start screen in a new tab">
               Open another project…
             </a>
-            {onLinks && (
-              <button
-                className="menu-action"
-                onClick={() => {
-                  setOpen(false);
-                  onLinks();
-                }}
-                title="Pick other projects this one uses (for example one in a folder next to it); tasks then use the main line of each, unless you pick another branch"
-              >
-                Projects this one uses{linkedCount > 0 ? ` (${linkedCount})` : ''}…
-              </button>
-            )}
-            {onEnvironment && (
-              <button
-                className="menu-action"
-                onClick={() => {
-                  setOpen(false);
-                  onEnvironment();
-                }}
-                title="Say which Python environment this project uses (uv, pixi, Poetry, a conda environment or a venv), so Claude runs its code that way and never changes your own"
-              >
-                How the code runs…
-              </button>
-            )}
             {current.onlyHere && onPutOnGithub && (
               <button
                 className="menu-action"

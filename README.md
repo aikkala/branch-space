@@ -204,7 +204,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   for good) or **Cancel**; new files you never committed are left alone. A chat command that needs the folder on
   another branch offers the same window on its card. New files that the other point would overwrite also stop the
   move; branches open in another folder (e.g. where Claude is working) are skipped.
-- **Projects this one uses**: in the project menu, tick other projects (from the start screen's list) that this one
+- **Projects this one uses**: in Settings → Project (**Change…**), tick other projects (from the start screen's list) that this one
   uses, e.g. a library in a folder next to it. Every task then uses the **main line** of each, so nothing needs
   choosing for the usual case: tasks from the new-task and new-branch forms, from a chat, an idea or an issue alike.
   The forms let you pick another version instead: an existing branch, or **a new branch** made from one you pick,
@@ -243,7 +243,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   says it can't tell which. Once both branches are in their main lines, the "made for" line leaves the picture (the
   side panel still says what the branch was made for). Should Claude switch a copy onto the other project's main line
   anyway, what it did there is moved to a new branch and the main line is put back where it was.
-- **How the code runs** (Python environments): in the project menu, **How the code runs…** says which environment
+- **How the code runs** (Python environments): in Settings → Project, **How the code runs** (**Change…**) says which environment
   the project's code uses: **uv**, **pixi**, **Poetry**, **a conda environment** (by name), **a virtual environment
   folder** (venv), or **none / don't know**. It starts with a guess from the project's files (`uv.lock`, `pixi.toml` or
   `pixi.lock`, `poetry.lock`, the name in `environment.yml`, a `.venv` folder), which Claude goes by until you save

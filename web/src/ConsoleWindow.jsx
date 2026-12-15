@@ -62,7 +62,7 @@ function measureChat() {
  * `slots`: how many slots the project's queue has; under the computer's strip, a strip says how each slot stands, with
  * the full list of what runs and waits in each and any offer to move a waiting job to a free slot (see Slots.jsx).
  */
-export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1 }) {
+export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1, onChangeEnv = null, envTick = 0 }) {
   const phone = usePhone();
   const narrow = useNarrow();
   // The full list of the queue's slots, shown in place of the jobs (which keep running, only hidden meanwhile).
@@ -141,7 +141,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       )}
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
-                       chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} />
+                       chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick} />
     </Window>
   );
 }
