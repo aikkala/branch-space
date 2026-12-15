@@ -419,7 +419,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
         )}
         {confirming && <p className="report-confirm">This puts the issue on GitHub where anyone can read it. Send it now?</p>}
       </div>
-      <div className="actions">
+      <div className="actions keep-in-reach">
         <button onClick={confirming ? () => setConfirming(false) : onClose}>{confirming ? 'Not yet' : 'Cancel'}</button>
         {canSend && (mode === 'write' || drafted) && (
           confirming
