@@ -57,7 +57,7 @@ symbols:
     description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
     notes: >
       First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 8e7a6b19
+    fingerprint: 3966bd9a
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.

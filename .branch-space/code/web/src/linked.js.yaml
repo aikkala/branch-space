@@ -18,12 +18,12 @@ symbols:
       Whether a branch's use of another project gets a line in the picture: only when it used a branch there other than that project's main line, or when something needs a look. Using the main line, as most tasks do, shows only in the side panel.
     fingerprint: a74fc038
   withMadeFor:
-    description: Adds each branch made for another project's branch to the list of other projects' branches drawn with lines, so it gets its line from space like the others.
-    fingerprint: 1db266cd
+    description: Adds each branch made for another project's branch to the list of other projects' branches drawn with lines, so it gets its line from space like the others, until both branches are in their main lines.
+    fingerprint: eae6708b
   madeForText:
     description: >
-      The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet.
-    fingerprint: c920ccd3
+      The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet, and a note when two projects on this computer have the name it was made for.
+    fingerprint: c86892aa
   madeForMergeWarnings:
     description: The note in "Merge these branches?" when a branch made for another project's branch goes into the main line before that branch is in its own project's main line.
     fingerprint: ac1b0ca9

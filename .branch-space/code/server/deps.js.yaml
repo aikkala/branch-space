@@ -1,5 +1,5 @@
 description: >
-  Gives each Claude job its own copy of every project this one uses (only ones the task chose to use; tasks added from a chat, idea or issue use none), on the branch the task chose, with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
+  Gives each Claude job its own copy of every project this one uses (by default its main line, for every task including ones from a chat, an idea, an issue or autopilot; a task can pick another branch or say it doesn't use it), with that project's chosen files and folders git doesn't keep brought along, and tidies those copies up afterwards so the other projects' own folders are never switched.
 symbols:
   openCopies:
     description: Makes the copies for a job, and brings into each the files and folders chosen for that project (.env, data, installed packages), never replacing what is there.
@@ -7,8 +7,8 @@ symbols:
       A branch already open elsewhere, and the project's main line always, gets a detached copy; Claude is told to make a branch there before changing it, so nothing is committed straight onto the other project's main line. Each copy remembers whether the project's own folder had unsaved edits Claude won't see, for the branch's card.
     fingerprint: 7f4827be
   closeCopies:
-    notes: What was brought along is taken out first (a shared item only loses its link) and never saved; anything else Claude left uncommitted is then saved, so no work is lost when the copy is removed. Changes in a detached copy (such as the main line's) go on a new branch named after the task's branch, and the job's record follows it.
-    fingerprint: 925fba5c
+    notes: Should Claude have switched a main-line copy onto the other project's main line itself, its work there goes on a new branch and the main line is put back where it was, so that line is never changed. What was brought along is taken out first (a shared item only loses its link) and never saved; anything else Claude left uncommitted is then saved, so no work is lost when the copy is removed. Changes in a detached copy (such as the main line's) go on a new branch named after the task's branch, and the job's record follows it.
+    fingerprint: ef0abbfd
   ownFolder:
     description: >
       Says which branch another project's own folder has open and how many files there have changes that aren't saved yet (ignoring files git ignores), since Claude's copy is made from saved history only.
@@ -35,24 +35,39 @@ symbols:
     fingerprint: 4194b03d
   madeForBranches:
     description: >
-      Says which of this project's branches were made for a task in another project, and for which: from the marks in its git settings, else from the Branch Space tags in a branch's own commits (a branch pulled from someone else), finding that project on this computer by name.
-    fingerprint: 928b433a
+      Says which of this project's branches were made for a task in another project, and for which: from the marks in its git settings, else from the Branch Space tags in a branch's own commits (a branch pulled from someone else), finding that project on this computer by name (see projectNamed).
+    fingerprint: 93f4ba29
   madeForStatus:
     description: How the branch a marked branch was made for is doing in its own project (there, removed, or already in that project's main line), for the reminder that the two go in together; unknown when that project isn't on this computer.
     fingerprint: e6589e64
   tagsValue:
     description: >
       Writes Branch Space tags ("made-for=bike-fit:fix-saddle-height; uses=…"), the link between branches of two projects as it travels in commit messages and PR descriptions.
-    fingerprint: f52cf7e8
+    fingerprint: "47723452"
   parseTags:
-    description: Reads Branch Space tags back.
-    fingerprint: 5866e3c3
+    description: Reads Branch Space tags back. Characters that would break a tag (';', '=', ':', '%', line breaks) are written escaped, so any name reads back as it was.
+    fingerprint: 66f90146
   madeForTrailer:
     description: The line that ends each commit made in another project's copy for a task here, `Branch-Space-Tags made-for=…`, so the link travels with the branch.
     fingerprint: 80e8cd30
   madeForInCommits:
-    description: Finds the made-for tag in a branch's own commits (those not in the main line), remembering the answer while the branch and main line stay where they are.
-    fingerprint: d65dfc6a
+    description: Finds the made-for tags in all branches' own commits (those not in the main line) with one search through history, which costs little in a project with no such commits, remembering the answer until a branch or the main line moves.
+    fingerprint: 13a21a49
+  tagsOn:
+    description: Whether this project writes Branch Space tags into commits made in other projects' copies and into its PR descriptions; on unless turned off in Settings → Project, since they name the project and its branches where others may see them.
+    fingerprint: 07c22e51
+  setTagsOn:
+    description: Turns Branch Space tags on or off for this project, kept in its own git settings. The "made for" marks on this computer are kept either way.
+    fingerprint: 134b9ab4
+  projectNamed:
+    description: Finds the project on this computer a Branch Space tag names. When several share the name, the one that uses this project is taken if it is the only one; otherwise none is, and the page says it can't tell, so nothing is linked to the wrong project.
+    fingerprint: 5af619cb
+  madeForState:
+    description: The page's "made for" part for this project's branches, with how the other project's branch is doing, whether that project is open here, and whether the branch here is already in the main line (so the line can go once both are in).
+    fingerprint: 1b217122
+  prTagsFor:
+    description: The Branch Space tags line for a branch's PR description, what it was made for and the non-main branches of other projects its work needs.
+    fingerprint: c9ccc0cf
   taskLine:
     description: The first line of a task, short, for the "made for" mark.
     fingerprint: d3f27ccf
