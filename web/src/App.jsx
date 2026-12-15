@@ -25,6 +25,7 @@ import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { useProjectPeek } from './ProjectPeek.jsx';
 import { arrivalView } from './projectPeek.js';
+import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
 import { ConsoleWindow } from './ConsoleWindow.jsx';
@@ -329,6 +330,38 @@ export default function App() {
   useEffect(() => {
     if (!userMoved.current) fit();
   }, [fit]);
+
+  // The person removed branches: once the picture has redrawn without them it is fitted again, once, like when the
+  // project first opens (the lines of the picture at that time are kept in `refitAfterRemoval`). Ordinary updates
+  // (new commits, jobs finishing) never do this, and a removal that changes nothing in the picture lapses.
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  const refitAfterRemoval = useRef(null);
+  const refitAfterRemovalSoon = () => {
+    refitAfterRemoval.current = { lines: pictureKeys(graphRef.current), until: Date.now() + 20_000 };
+  };
+  useEffect(() => {
+    const pending = refitAfterRemoval.current;
+    if (!pending || !graph) return;
+    if (Date.now() > pending.until) refitAfterRemoval.current = null;
+    else if (lostLines(pending.lines, graph)) {
+      refitAfterRemoval.current = null;
+      userMoved.current = false;
+      fit();
+    }
+  }, [graph, fit]);
+
+  // Safety net: whenever the picture changes (less history shown, branches removed elsewhere, ...) and the view is
+  // left with the picture out of sight, or only a sliver of it, slide back to its nearest edge. A view with a fair
+  // part of the picture still in sight is not touched. Runs after the "show more history" shift above (both are
+  // queued updates of the view, in this order), and the fit by itself covers a view the person never moved.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!graph || !svg || !userMoved.current) return;
+    const { width, height } = svg.getBoundingClientRect();
+    if (!width || !height) return;
+    setView((v) => keepInSight(v, graph, { width, height }, { top: phone ? 100 : 60, bottom: phone ? 60 : 0 }));
+  }, [graph, phone]);
 
   // The model pickers mark a model whose own usage limit is used up (see useUsedUpModels in ModelPick.jsx).
   useEffect(() => shareLimits(state?.limits ?? null), [state?.limits]);
@@ -921,6 +954,7 @@ export default function App() {
   // ---- removing a branch -------------------------------------------------
   // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
   const removeBranch = async (branch, also = {}) => {
+    refitAfterRemovalSoon(); // note the picture as it is now, before the page can hear of the change
     const res = await api('/api/branches/remove', { branch, ...also });
     setRemoving(null);
     if (selected === branch) setSelected(null);
@@ -933,6 +967,7 @@ export default function App() {
   // ---- clearing away branches whose work is all in the main line ----------
   const failedNote = (failed) => failed.map((f) => f.error).join(' ');
   const clearMerged = async ({ local, remote }) => {
+    refitAfterRemovalSoon();
     const res = await api('/api/branches/clear-merged', { local, remote });
     setClearingMerged(false);
     if ([...res.local, ...res.remote].includes(selected)) setSelected(null);
