@@ -1,10 +1,10 @@
 description: >
-  Decides where each open PR's "PR #N" badge and "Hide this line" button go on the picture, so they stay readable and clickable.
+  Decides where each open PR's "PR #N" badge (with Claude's small mark beside it, when Claude has reviewed the PR) and "Hide this line" button go on the picture, so they stay readable and clickable.
 symbols:
   placePrBadges:
     description: >
-      Puts each PR's badge on the clear spot of its dashed line nearest the middle, or just above or below the line when all of it is covered (failing that, where it covers the least), and its "Hide this line" button right by the badge.
-    fingerprint: b6535202
+      Puts each PR's badge, together with Claude's mark beside it, on the clear spot of its dashed line nearest the middle, or just above or below the line when all of it is covered (failing that, where it covers the least), and its "Hide this line" button right by the badge.
+    fingerprint: 52c6c22d
   pictureObstacles:
     description: >
       Lists what a badge should not sit on: branch names and the small text under them, end-dots, commits, remote markers, release flags, the "Your project folder" pin and the rings where PRs would come in.
@@ -15,3 +15,6 @@ symbols:
   pillWidth:
     description: How wide the rounded box around a badge's or button's words is.
     fingerprint: 8620fc27
+  badgeRow:
+    description: How a PR's badge and Claude's mark beside it sit in a row, side by side, with room for the pulsing dot while Claude is busy.
+    fingerprint: 906a0c84

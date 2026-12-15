@@ -64,3 +64,23 @@ test("in a drawn picture, a badge keeps off the name of a branch whose row lies 
   const box = boxOf(badge, 'PR #12');
   assert.deepEqual(obstacles.filter((o) => overlaps(o, box)), []);
 });
+
+test("Claude's mark sits right of the PR's badge, and the badge keeps room for it", async () => {
+  const { badgeRow } = await import('../web/src/prBadges.js');
+  const plain = badgeRow('PR #3');
+  assert.deepEqual(plain, { width: pillWidth('PR #3'), badgeX: 0, markX: null, markWidth: 0 });
+  const row = badgeRow('PR #3', 'Claude: 2');
+  assert.ok(row.width > pillWidth('PR #3') + pillWidth('Claude: 2'), 'both pills and a gap');
+  assert.ok(row.badgeX < 0 && row.markX > 0, 'badge on the left, mark on the right');
+  assert.ok(row.badgeX + pillWidth('PR #3') / 2 < row.markX - row.markWidth / 2, 'they do not overlap');
+  assert.ok(badgeRow('PR #3', 'Claude: 2', true).markWidth > row.markWidth, 'room for the pulsing dot');
+  // Another branch's name right where the mark would go: the whole row moves off it, not just the badge.
+  const l = link(3);
+  // (near the mark's right end, well past the badge alone)
+  const markAt = { x: l.mid.x + row.width / 2 - 8, y: l.mid.y };
+  const name = { x0: markAt.x - 5, x1: markAt.x + 5, y0: markAt.y - 5, y1: markAt.y + 5 };
+  assert.deepEqual(placePrBadges([l], [name]).get(l).badge, l.mid, 'without a mark the badge stays put');
+  const { badge } = placePrBadges([l], [name], { mark: () => ({ short: 'Claude: 2' }) }).get(l);
+  const rowBox = { x0: badge.x - row.width / 2, x1: badge.x + row.width / 2, y0: badge.y - 9, y1: badge.y + 9 };
+  assert.ok(!overlaps(rowBox, name));
+});

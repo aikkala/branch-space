@@ -17,6 +17,24 @@ export const prBadgeText = (link) => (link.number != null ? `PR #${link.number}$
 /** How wide the rounded box around a badge's or button's words is (px). */
 export const pillWidth = (text) => textWidth(text, 10.5) + 12;
 
+/** Room for the pulsing dot in front of the words of Claude's mark while Claude is busy (px). */
+const DOT_ROOM = 9;
+/** The space between a PR's badge and Claude's mark beside it (px). */
+const MARK_GAP = 3;
+
+/**
+ * How a PR's badge and Claude's small mark beside it (see claudeReviewSummary's `short`; none when `mark` is null)
+ * sit in a row: its whole width, and the centres of the badge and the mark from the row's middle, with the mark's
+ * own width. `busy` leaves room for the pulsing dot in the mark.
+ */
+export function badgeRow(text, mark = null, busy = false) {
+  const badge = pillWidth(text);
+  if (!mark) return { width: badge, badgeX: 0, markX: null, markWidth: 0 };
+  const markWidth = pillWidth(mark) + (busy ? DOT_ROOM : 0);
+  const width = badge + MARK_GAP + markWidth;
+  return { width, badgeX: -width / 2 + badge / 2, markX: width / 2 - markWidth / 2, markWidth };
+}
+
 const box = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
 const around = (x, y, halfW, halfH = halfW) => box(x - halfW, y - halfH, x + halfW, y + halfH);
 
@@ -95,10 +113,15 @@ function clearest(spots, width, taken) {
 /**
  * Places each PR line's badge on the clear spot of its own line nearest the middle; when the whole line is covered,
  * just above or below it, and failing that where it covers the least. `links` are prLinks'; `obstacles` the boxes to
- * keep clear of (see pictureObstacles). Resolves to a Map from each link to { badge, hide }: the centres of its badge
- * (null without a PR number) and of its "Hide this line" button, which goes right by the badge.
+ * keep clear of (see pictureObstacles); `mark(link)` (optional) is Claude's mark beside the badge ({ short, busy } or
+ * null), which the badge keeps room for. Resolves to a Map from each link to { badge, hide }: the centres of its badge
+ * row (badge and mark together; null without a PR number) and of its "Hide this line" button, which goes right by it.
  */
-export function placePrBadges(links, obstacles = []) {
+export function placePrBadges(links, obstacles = [], { mark = () => null } = {}) {
+  const rowWidth = (link) => {
+    const m = mark(link);
+    return badgeRow(prBadgeText(link), m?.short ?? null, !!m?.busy).width;
+  };
   const taken = [...obstacles];
   const places = new Map();
   for (const link of links) {
@@ -111,8 +134,9 @@ export function placePrBadges(links, obstacles = []) {
       ...nearest([mid, ...line]),
       ...OFF_LINE.flatMap((dy) => nearest(line.flatMap((p) => [{ x: p.x, y: p.y - dy }, { x: p.x, y: p.y + dy }]))),
     ];
-    const badge = clearest(spots, pillWidth(text), taken);
-    taken.push(around(badge.x, badge.y, pillWidth(text) / 2, HEIGHT / 2));
+    const width = rowWidth(link);
+    const badge = clearest(spots, width, taken);
+    taken.push(around(badge.x, badge.y, width / 2, HEIGHT / 2));
     places.set(link, { badge });
   }
   // The buttons come after every badge, so a button (shown for the picked line only) never pushes a badge about.
@@ -121,7 +145,7 @@ export function placePrBadges(links, obstacles = []) {
     const badge = places.get(link)?.badge ?? null;
     let spots = [link.mid];
     if (badge) {
-      const beside = (pillWidth(prBadgeText(link)) + width) / 2 + 6;
+      const beside = (rowWidth(link) + width) / 2 + 6;
       spots = [[0, 22], [0, -22], [beside, 0], [-beside, 0], [0, 44], [0, -44]].map(([dx, dy]) => ({ x: badge.x + dx, y: badge.y + dy }));
     }
     places.set(link, { badge, hide: clearest(spots, width, taken) });
