@@ -48,6 +48,7 @@ import { LinkedProjectsDialog, DepLineMenu, LinkSuggestion, useShowDepLines } fr
 import { LinkedProjects } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
 import { queueLabel } from './runQueue.js';
+import { QueuePaused } from './Slots.jsx';
 import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
@@ -1601,10 +1602,14 @@ export default function App() {
                 : 'PRs & issues'}
             </button>
   );
-  const queueText = queueLabel(state?.chatJobs ?? []);
+  // (While the person paused the queue, it shows even when empty, so they can see that and resume it.)
+  const queuePaused = !!state?.queuePaused;
+  const queueText = queueLabel(state?.chatJobs ?? [], queuePaused);
   const queueButton = (
-    <button className={`fit queue-toggle${queueOpen ? ' active' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
-            title="The queue: heavy commands that run one at a time. Click to see what waits, in order, and to reorder it.">
+    <button className={`fit queue-toggle${queueOpen ? ' active' : ''}${queuePaused ? ' paused' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
+            title={queuePaused
+              ? 'The queue is paused: nothing new starts from it until you resume it. Click to see what waits and to resume it.'
+              : 'The queue: heavy commands that run one at a time. Click to see what waits, in order, to reorder it, or to pause it.'}>
       {queueText}
     </button>
   );
@@ -1639,7 +1644,7 @@ export default function App() {
     usage: <UsageLimits limits={state.limits} account={state.account} />,
     // On a phone, PRs & issues and the queue open from "More" (on a wider screen they stand in the middle of the bar).
     prs: phone && prsButton,
-    queue: phone && queueLabel(state?.chatJobs ?? []) && queueButton,
+    queue: phone && queueText && queueButton,
     // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
     codespace: phone && (
       <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space`}>
@@ -1665,6 +1670,7 @@ export default function App() {
   return (
     <WindowOrder.Provider value={windowStack}>
     <LinkedProjects.Provider value={linkedList}>
+    <QueuePaused.Provider value={queuePaused}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
       <div className={`branch-world${codeSpace?.open ? ' away' : ''}`} aria-hidden={codeSpace?.open || undefined}>
@@ -2707,6 +2713,7 @@ export default function App() {
         ))}
       </div>
     </div>
+    </QueuePaused.Provider>
     </LinkedProjects.Provider>
     </WindowOrder.Provider>
   );

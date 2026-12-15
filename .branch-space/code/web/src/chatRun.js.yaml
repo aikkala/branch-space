@@ -14,7 +14,7 @@ symbols:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
   runCard:
-    description: "The heading and the state of a command card (waiting for the person, or for a job \"Claude wants to run this as a job\", approved and waiting in the queue with its place in line, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour."
+    description: "The heading and the state of a command card (waiting for the person, or for a job \"Claude wants to run this as a job\", approved and waiting in the queue with its place in line, or \"waiting (queue paused)\" while the person paused the queue, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour."
     fingerprint: "40300727"
   outputLines:
     description: How many lines of output a command printed, in words.
@@ -44,7 +44,7 @@ symbols:
     description: "Why Claude wrote by itself, in a sentence, shown when the person points at that note."
     fingerprint: 8cb162f6
   jobCard:
-    description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line) or taken out of it before its turn, running (or stopping, waiting for a password, or waiting for an answer to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
+    description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line, or \"waiting (queue paused)\" while the queue is paused) or taken out of it before its turn, running (or stopping, waiting for a password, or waiting for an answer to be typed), finished OK, failed with its exit code, or stopped, with how long it took."
     fingerprint: 4250c03f
 
   commandNumbers:

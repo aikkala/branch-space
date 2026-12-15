@@ -190,7 +190,7 @@ const clock = (t) => {
 
 /** How a job stands, in words for Claude. */
 export function jobState(j, now = Date.now()) {
-  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${spotWords({ slot: j.slot ?? 1, place: j.place }, j.slots ?? 1)})` : ''}, not started yet`;
+  if (j.status === 'queued') return `WAITING IN THE QUEUE${j.place ? ` (${spotWords({ slot: j.slot ?? 1, place: j.place }, j.slots ?? 1)})` : ''}, not started yet${j.paused ? ' (the queue is paused, so it waits until the person resumes it)' : ''}`;
   if (j.queuedAt && !j.startedAt && j.status === 'stopped') return `was taken out of the queue before it started${j.note ? ` (${j.note})` : ''}`;
   const time = took((j.endedAt ?? now) - (j.startedAt ?? now));
   if (j.status === 'running') {

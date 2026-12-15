@@ -128,7 +128,7 @@ test('the phone tour stops unless its test copy is sealed off', () => {
 
 test('the phone tour covers every screen the task named, and its report says what went wrong where', () => {
   const names = SCREENS.map((s) => s.name);
-  for (const want of ['launcher', 'main', 'more', 'project-menu', 'branch-done', 'chat', 'console', 'queue', 'tasks', 'new-task',
+  for (const want of ['launcher', 'main', 'more', 'project-menu', 'branch-done', 'chat', 'console', 'queue', 'queue-paused', 'console-queue-paused', 'tasks', 'new-task',
     'settings-look', 'settings-project', 'settings-claude', 'settings-app', 'app-log', 'report-issue', 'review', 'diff',
     'project-put-on-github', 'github-prs', 'pr-review', 'pr-review-claude', 'pr-review-said', 'codespace', 'chat-issue-check', 'peek-next-project', 'peek-opened']) {
     assert.ok(names.includes(want), `tours ${want}`);

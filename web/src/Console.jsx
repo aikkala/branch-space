@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
-import { MoveSlot, SlotPicker } from './Slots.jsx';
+import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { codeWarning, jobCard } from './chatRun.js';
@@ -231,9 +231,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
+  // (Whether the person paused the queue: a waiting run then says so, and starts only once it is resumed.)
+  const paused = useQueuePaused();
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   const at = runs.indexOf(run);
-  const card = jobCard(run, run, now, jobs);
+  const card = jobCard(run, run, now, jobs, paused);
   const act = async (what, path, body = {}) => {
     setBusy(what);
     setError(null);
@@ -330,7 +332,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {!expanded && runs.length > 1 && (
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
           {runs.map((j, i) => (
-            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now, jobs).tone}${j === run ? ' active' : ''}`}
+            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now, jobs, paused).tone}${j === run ? ' active' : ''}`}
                     onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
               Run {i + 1}{j.status === 'running' && <span className="spinner" />}
             </button>
@@ -354,7 +356,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       )}
       {queued ? (
         <p className="console-empty muted small">
-          {slotLines(jobs, slots).length > 1
+          {paused
+            ? <>It hasn't started yet: it waits (queue paused) in {slotLines(jobs, slots).length > 1 ? `slot ${slotOf(run)} of ` : ''}the project's
+              queue, which you paused, so nothing new starts from it. Once you resume the queue it starts by itself, on the
+              latest version of {run.branch}, when its turn comes. “Start now” lets just this one through.</>
+            : slotLines(jobs, slots).length > 1
             ? <>It hasn't started yet: it waits in slot {slotOf(run)} of the project's queue, where jobs run one at a time.
               It starts by itself, on the latest version of {run.branch}, once the jobs before it in slot {slotOf(run)} have ended.</>
             : <>It hasn't started yet: it waits in the project's queue, where heavy commands run one at a time. It starts by
@@ -464,6 +470,7 @@ function CommandForm({ command = '', branch, branches, defaultBranch, ownWord = 
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
+      {queueable && <QueuePausedNotice />}
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons keep-in-reach">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>

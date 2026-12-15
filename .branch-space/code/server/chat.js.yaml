@@ -433,7 +433,7 @@ symbols:
     description: "The finished files Claude still has to tell about in a chat: not those it heard of meanwhile, removed, or gone on with in another run."
     fingerprint: 7accf793
   Chats.jobsFor:
-    description: "The chat's commands still shown as cards there (not those kept or sent to the Console), as Claude is told them with each message: the number the chat gave each (\"Command 2\"), their output so far, the file with all of it, the version each ran on, and the slot and place in the queue of any still waiting there."
+    description: "The chat's commands still shown as cards there (not those kept or sent to the Console), as Claude is told them with each message: the number the chat gave each (\"Command 2\"), their output so far, the file with all of it, the version each ran on, and the slot and place in the queue of any still waiting there (and whether the queue is paused)."
     fingerprint: "41ea2311"
   Chats.jobsOf:
     description: "The jobs of the commands a Stop names in a branch's chat (one, or all those running)."
@@ -451,7 +451,7 @@ symbols:
     description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run. One whose latest run came through the queue goes back into it, in the slot it ran in, unless the person runs it straight away or picks another slot. Refused while it still runs or waits in the queue."
     fingerprint: f24870d9
   Chats.consoleTabsFor:
-    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, where the chat it came from is now, its slot and place in the queue while it waits there, and each branch's version now."
+    description: "The Console's tabs as Claude is told them with each message: open ones and the latest closed ones, with each run's version, saved output file, whether Claude has heard how it ended, where the chat it came from is now, its slot and place in the queue while it waits there (and whether the queue is paused), and each branch's version now."
     fingerprint: fd86a3e9
   Chats.runChatOf:
     description: "Where the chat a Console run came from is now: still open, closed with \"New chat\", or removed (its job stays in the Console), so Claude can be told which chat it was."
@@ -471,7 +471,7 @@ symbols:
     description: "Nothing more starts from the queue (the project is being closed); the commands waiting there keep waiting for when it is open again."
     fingerprint: 84f8c010
   Chats.kickQueue:
-    description: "Starts the next job of each slot of the project's queue whose turn it is: in each slot where nothing from the queue runs or is being started, so slots run side by side and within one jobs go one at a time. Called whenever something is queued, moved or ends, and a moment after the app starts when jobs still wait from before."
+    description: "Starts the next job of each slot of the project's queue whose turn it is: in each slot where nothing from the queue runs or is being started, so slots run side by side and within one jobs go one at a time. Called whenever something is queued, moved or ends, and a moment after the app starts when jobs still wait from before. Starts nothing while the project is being closed or the person paused the queue."
     fingerprint: 84deb517
   Chats.startQueued:
     description: "Starts a queued command when its turn comes (or on \"Start now\"): in its branch's folder, on the version that has then, as an approved command or a Console run starts. One that can't start (Claude is building on that branch, or its folder couldn't be opened) fails with a plain reason, and the queue goes on."
@@ -498,7 +498,7 @@ symbols:
     description: "The one line Claude is told about the computer's memory, CPU and graphics card with each message, also in the side chat while Claude builds (see resourcesLine in resources.js); nothing when they can't be read."
     fingerprint: 7702751d
   Chats.queueNote:
-    description: "What Claude is told about the project's queue and its slots with each message, so it can say how far they are and suggest a slot (see queueNote in runQueue.js)."
+    description: "What Claude is told about the project's queue and its slots with each message, so it can say how far they are and suggest a slot, and whether the person paused it (see queueNote in runQueue.js)."
     fingerprint: e8c95d6f
   Chats.moveInQueue:
     description: "Moves a waiting command up, down or first in the project's queue."
@@ -539,3 +539,5 @@ symbols:
   Chats.moveToSlot:
     description: "\"Move to another slot\" on a waiting job: it goes to the end of that slot's line, so it waits for what runs and waits there and no longer for what was before it in its old slot, and starts at once when that slot is free. Only to one of the project's slots."
     fingerprint: 4fb50021
+  Chats.setQueuePaused:
+    description: "\"Pause the queue\" / \"Resume the queue\" for the whole queue, all slots together: while paused nothing new starts from it (running jobs go on to the end, new ones join their slot's line and wait, \"Start now\" still starts a single one); resuming starts the first waiting job in each free slot. Kept with the project across restarts. Only the person does this, from the page; Claude has no way to."

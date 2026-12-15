@@ -2,7 +2,8 @@
 // side by side (a project setting, 1 by default). Within a slot jobs run one at a time, in order, each starting by itself
 // when the one before it there has ended. A queued job has status 'queued' and a `slot`; the page works out its place
 // in its slot's line from every job it has, and says it in plain words in the Console (or on an older command card
-// queued there). These are the same rules as the server's (the tests check both agree).
+// queued there). These are the same rules as the server's (the tests check both agree). The person can pause the whole
+// queue ("Pause the queue"): then nothing new starts from it until they resume it, and the words here say so (`paused`).
 
 /** The slot job `j` is in (1 for those from before there were slots). */
 export const slotOf = (j) => {
@@ -84,13 +85,13 @@ export const jobName = (j, tabs = []) => j?.name || (j?.tab ? tabs.find((t) => t
 
 /**
  * How a slot stands, in a few words for a picker or the Console's strip: "free", "running “train”, 2 waiting" (`tabs`:
- * the Console's tabs, for the names given there).
+ * the Console's tabs, for the names given there), or "2 waiting (queue paused)" while the person paused the queue.
  */
-export function slotState(line, tabs = []) {
+export function slotState(line, tabs = [], paused = false) {
   if (!line.running.length && !line.waiting.length) return 'free';
   const parts = [];
   if (line.running.length) parts.push(`running “${jobName(line.running[0], tabs)}”`);
-  if (line.waiting.length) parts.push(`${line.waiting.length} waiting`);
+  if (line.waiting.length) parts.push(`${line.waiting.length} waiting${paused ? ' (queue paused)' : ''}`);
   return parts.join(', ');
 }
 
@@ -98,15 +99,16 @@ export function slotState(line, tabs = []) {
  * The choices of a slot picker (`count`: the project's slots; the ones being closed can't be picked): [{ slot, label }],
  * such as "Slot 1: running “train”, 1 waiting" and "Slot 2: free".
  */
-export function slotChoices(jobs = [], count = 1, tabs = []) {
-  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l, tabs)}` }));
+export function slotChoices(jobs = [], count = 1, tabs = [], paused = false) {
+  return slotLines(jobs, count).filter((l) => !l.closing).map((l) => ({ slot: l.slot, label: `Slot ${l.slot}: ${slotState(l, tabs, paused)}` }));
 }
 
 /**
  * What picking slot `slot` for a new job means, in a sentence: it starts at once (free) or waits for what runs and waits
- * there.
+ * there; while the queue is paused (`paused`), that it waits until the person resumes it.
  */
-export function slotPickWords(jobs = [], slot) {
+export function slotPickWords(jobs = [], slot, paused = false) {
+  if (paused) return `The queue is paused, so it waits in slot ${slot} and starts only once you resume the queue.`;
   const line = slotLines(jobs, slot).find((l) => l.slot === slot);
   if (!line || (!line.running.length && !line.waiting.length)) return `Slot ${slot} is free, so it starts right away.`;
   const before = line.running.length + line.waiting.length;
@@ -119,8 +121,9 @@ const slotsIn = (jobs, count) => (count ? slotLines(jobs, count).length : Math.m
 /**
  * How a queued job `id` stands, for its card or tab: "Waiting: 2nd in line. …" (with several slots, "Waiting in slot 2:
  * …"), or '' when it doesn't wait in the queue (`jobs`: every job the page has; `count`: the project's slots, when known).
+ * While the person paused the queue (`paused`): "Waiting (queue paused): …", starting only once they resume it.
  */
-export function queueWords(jobs = [], id, count = null) {
+export function queueWords(jobs = [], id, count = null, paused = false) {
   const place = queuePlace(jobs, id);
   if (!place) return '';
   const slot = slotOf(jobs.find((j) => j?.id === id));
@@ -128,6 +131,7 @@ export function queueWords(jobs = [], id, count = null) {
   const busy = jobs.some((j) => queueRunning(j) && slotOf(j) === slot);
   const head = several ? `Waiting in slot ${slot}` : 'Waiting';
   const where = several ? ` in slot ${slot}` : '';
+  if (paused) return `${head} (queue paused): ${place === 1 ? 'next' : ordinal(place)} in line. Nothing new starts from the queue until you resume it.`;
   if (place === 1) return `${head}: next in line. ${busy ? `It starts by itself when the queued job running now${where} ends.` : 'It is about to start.'}`;
   return `${head}: ${ordinal(place)} in line. It starts by itself when the queued jobs before it${where} have ended.`;
 }
@@ -151,8 +155,13 @@ export function queueEmpty(jobs = []) {
   return !jobs.some(queueRunning) && queueOrder(jobs).length === 0;
 }
 
-/** The queue's count for the top bar: "Queue: 3 waiting", or '' when nothing waits (a running one shows in the Console). */
-export function queueLabel(jobs = []) {
+/**
+ * The queue's count for the top bar: "Queue: 3 waiting", or '' when nothing waits (a running one shows in the Console).
+ * While the person paused the queue (`paused`) it shows even when empty, so they can see it and resume it: "Queue
+ * paused: 3 waiting", or "Queue paused".
+ */
+export function queueLabel(jobs = [], paused = false) {
   const { waiting } = queueCount(jobs);
+  if (paused) return waiting ? `Queue paused: ${waiting} waiting` : 'Queue paused';
   return waiting ? `Queue: ${waiting} waiting` : '';
 }

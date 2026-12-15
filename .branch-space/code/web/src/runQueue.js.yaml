@@ -1,4 +1,4 @@
-description: "The project's queue on the page: jobs lined up in slots, lines that run side by side (1 by default), within each of which jobs run one at a time, in order. Works out, from every job the page has, a job's slot and place in line, what to say about it, how each slot stands, the slot a new job goes to by default, and what to offer when a slot is free; the same rules as the server's (server/runQueue.js)."
+description: "The project's queue on the page: jobs lined up in slots, lines that run side by side (1 by default), within each of which jobs run one at a time, in order. Works out, from every job the page has, a job's slot and place in line, what to say about it (also while the person paused the queue: \"waiting (queue paused)\"), how each slot stands, the slot a new job goes to by default, and what to offer when a slot is free; the same rules as the server's (server/runQueue.js)."
 symbols:
   queueOrder:
     description: "The jobs waiting in the queue, slot by slot and in the order they start there; or only one slot's."
@@ -10,7 +10,7 @@ symbols:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueWords:
-    description: "How a waiting job stands, for its card or Console tab, such as \"Waiting: 2nd in line\" or, with several slots, \"Waiting in slot 2: next in line\", and what it waits for."
+    description: "How a waiting job stands, for its card or Console tab, such as \"Waiting: 2nd in line\" or, with several slots, \"Waiting in slot 2: next in line\", and what it waits for; while the queue is paused, \"Waiting (queue paused)\", starting only once the person resumes it."
     fingerprint: 9dc6cc63
   queueCount:
     description: "How many jobs wait in the queue, and whether one from it runs."
@@ -19,7 +19,7 @@ symbols:
     description: "Whether a waiting job can move up, down or first within its slot."
     fingerprint: 7524aa10
   queueLabel:
-    description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console)."
+    description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console). While the queue is paused, \"Queue paused: 3 waiting\" or, when empty, \"Queue paused\", so the person sees it and can resume it."
     fingerprint: f0cf2a77
   queueEmpty:
     description: "Whether nothing from the queue runs or waits, in any slot."
@@ -43,11 +43,11 @@ symbols:
     description: "A job's name for the slot lists: its own, else its Console tab's, else its command."
     fingerprint: 4a8d888a
   slotState:
-    description: "How a slot stands, in a few words: free, or what runs there and how many wait."
+    description: "How a slot stands, in a few words: free, or what runs there and how many wait (\"2 waiting (queue paused)\" while the queue is paused)."
     fingerprint: fa813b6a
   slotChoices:
-    description: "The choices of a slot picker, each saying how that slot stands."
+    description: "The choices of a slot picker, each saying how that slot stands (also whether the queue is paused)."
     fingerprint: 4df48426
   slotPickWords:
-    description: "What picking a slot means, in a sentence: it starts at once there, or waits for the jobs before it there so it can use their results."
+    description: "What picking a slot means, in a sentence: it starts at once there, or waits for the jobs before it there so it can use their results; while the queue is paused, that it waits until the person resumes the queue."
     fingerprint: 0903cf2b

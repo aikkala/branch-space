@@ -75,7 +75,7 @@ symbols:
     description: "What Claude is told with each message about the chat's commands, each by the number the chat gave it (\"Command 2\"): its command, how it stands (also waiting in the queue, with its place, or run from it), the end of its output (more of it for one running or new to Claude) and the file with all of it; older ones a line each. It says Claude hears of them with each message, or by itself after quick ones, and warns when one may still print more."
     fingerprint: 5010b0a7
   jobState:
-    description: "How a job stands, in words for Claude: waiting in the queue (and where: its place in line, or its slot and place with several slots), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
+    description: "How a job stands, in words for Claude: waiting in the queue (and where: its place in line, or its slot and place with several slots, and that it waits until the person resumes the queue when it is paused), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 47ef9057
   jobAside:
     description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or Python may have loaded the project folder's code instead of the branch's; and which branch and commit of each other project it ran with."

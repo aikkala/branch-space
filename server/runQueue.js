@@ -17,6 +17,9 @@ import { blankSecrets } from './secrets.js';
 // be moved to another slot (to the end of that slot's line), and when a slot is free while jobs wait in another, the
 // person is offered to move the next one over (never done by itself).
 //
+// The person can also pause the whole queue ("Pause the queue", kept in queue-paused.json): then nothing new starts from
+// it in any slot until they resume it, while what runs goes on to the end and "Start now" still lets a single job through.
+//
 // These are the pure parts (and the setting's file): the order, whose turn it is, a job's place in its slot, the
 // default slot, what to offer, and what Claude is told.
 
@@ -60,6 +63,29 @@ export function saveSlotCount(dataDir, value) {
 }
 
 const SLOTS_FILE = 'job-slots.json';
+
+/**
+ * Whether the person paused the project's queue ("Pause the queue"): nothing new starts from it, in any slot, until
+ * they resume it; jobs already running go on to the end. Kept in queue-paused.json in the project's data folder, next to
+ * the queue's own jobs, so it survives a restart (false when never paused).
+ */
+export function readQueuePaused(dataDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir, PAUSED_FILE), 'utf8'))?.paused === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keep whether the project's queue is paused; returns it. */
+export function saveQueuePaused(dataDir, paused) {
+  const on = paused === true;
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, PAUSED_FILE), JSON.stringify({ paused: on }, null, 2));
+  return on;
+}
+
+const PAUSED_FILE = 'queue-paused.json';
 
 /**
  * The jobs waiting in the queue, in the order they start: by slot, and within a slot in the order they were added (the
@@ -210,20 +236,27 @@ const took = (ms) => {
 };
 
 /**
- * What Claude is told with each message about the project's queue (`jobs`: every job of the project; `tabN(tabId)`: a
- * Console tab's number; `slots`: the project's number of slots), so it can say how far it is and suggest a slot: with
- * one slot, what from the queue runs now and what waits, in order (as before there were slots; '' when nothing is in
- * it); with several, each slot with what runs and what waits there, in order, also the free ones. Each job says where it
- * came from.
+ * What Claude is told when the person paused the queue (see readQueuePaused): nothing new starts, so a job it suggests
+ * waits until they resume it, and only the person can do that.
  */
-export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slots = 1 } = {}) {
+const PAUSED_NOTE = '\nThe person has PAUSED the queue: nothing new starts from it, in any slot, until they press "Resume the queue" in the Console (jobs already running go on to the end, and "Start now" still starts a single waiting job at once). So a job you suggest now, once approved, waits in its slot and does not start until they resume the queue: tell them so when you suggest one. Only the person can pause or resume the queue; you cannot.';
+
+/**
+ * What Claude is told with each message about the project's queue (`jobs`: every job of the project; `tabN(tabId)`: a
+ * Console tab's number; `slots`: the project's number of slots; `paused`: the person paused it), so it can say how far it
+ * is and suggest a slot: with one slot, what from the queue runs now and what waits, in order (as before there were
+ * slots; '' when nothing is in it and it isn't paused); with several, each slot with what runs and what waits there, in
+ * order, also the free ones. Each job says where it came from. When paused, it says so (also when the queue is empty).
+ */
+export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slots = 1, paused = false } = {}) {
   const lines = slotLines(jobs, slots);
+  const pausedNote = paused ? PAUSED_NOTE : '';
   const cmd = (j) => `\`${blankSecrets(j.command)}\``;
   const runningWords = (j) => `${cmd(j)} (for ${took(now - (j.startedAt ?? now))}, from ${fromWhere(j, tabN(j.tab))})`;
   const waitingWords = (j) => `${cmd(j)} (from ${fromWhere(j, tabN(j.tab))}, added at ${clock(j.queuedAt ?? now)})`;
   if (lines.length === 1) {
     const [{ running, waiting }] = lines;
-    if (!running.length && !waiting.length) return '';
+    if (!running.length && !waiting.length) return paused ? `\n\nThe project's queue (jobs the person lines up to run one at a time, shared by every chat and the Console) is empty.${pausedNote}` : '';
     const out = [
       '\n\nThe project\'s queue (jobs the person lined up to run one at a time, shared by every chat and the Console:',
       'each starts by itself when the one before it has ended, whether that went well or not; commands and jobs started',
@@ -236,7 +269,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slot
       waiting.forEach((j, i) => out.push(`\n  ${i + 1}. ${waitingWords(j)}`));
     } else out.push('\n- Nothing else waits in it.');
     out.push('\nThe person can start a waiting one at once ("Start now") or take it out of the queue in the Console; when they ask you to, you can ask to take one off with a job block naming its place (queue 1 for the first).');
-    return out.join(' ').replace(/ \n/g, '\n');
+    return out.join(' ').replace(/ \n/g, '\n') + pausedNote;
   }
   const out = [
     `\n\nThe project's job slots (${lines.length} lines that run side by side, shared by every chat and the Console: within a`,
@@ -256,7 +289,7 @@ export function queueNote(jobs = [], { now = Date.now(), tabN = () => null, slot
     l.waiting.forEach((j, i) => out.push(`\n  ${ordinal(i + 1)} waiting: ${waitingWords(j)}`));
   }
   out.push('\nThe person can start a waiting one at once ("Start now"), move it to another slot or up, down or to the front of its line, or take it out in the Console; when they ask you to, you can ask to take one off, to move it to another slot, or to move it up, down or to the front, with a job block naming it by its slot and place (slot 2, 1st waiting).');
-  return out.join(' ').replace(/ \n/g, '\n');
+  return out.join(' ').replace(/ \n/g, '\n') + pausedNote;
 }
 
 /** A time of day for Claude ("14:05"). */

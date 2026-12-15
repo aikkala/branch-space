@@ -1,4 +1,4 @@
-description: "The project's queue for jobs, heavy or long runs, made of slots: lines that run side by side (a project setting, 1 by default, kept in job-slots.json). Within a slot jobs run one at a time in the order they were added, each starting by itself when the one before it there has ended, however that went, so a job put in the same slot as another waits for its results. These are its pure parts and the setting's file: the order, whose turn it is in each slot, a job's place in its slot, the default slot for a new job, what to offer when a slot is free, and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
+description: "The project's queue for jobs, heavy or long runs, made of slots: lines that run side by side (a project setting, 1 by default, kept in job-slots.json). Within a slot jobs run one at a time in the order they were added, each starting by itself when the one before it there has ended, however that went, so a job put in the same slot as another waits for its results. The person can pause the whole queue (kept in queue-paused.json): then nothing new starts from it until they resume it. These are its pure parts and the settings' files: the order, whose turn it is in each slot, a job's place in its slot, the default slot for a new job, what to offer when a slot is free, and what Claude is told; Chats starts them (see Chats.kickQueue in chat.js)."
 symbols:
   isQueued:
     description: "Whether a job waits in the project's queue."
@@ -19,7 +19,7 @@ symbols:
     description: "A place in a line in words, such as \"2nd\"."
     fingerprint: 5069cf10
   queueNote:
-    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks."
+    description: "What Claude is told about the queue with each message. With one slot, as before there were slots: what runs from it and for how long, and what waits, in order (nothing when it is empty and not paused). With several: every slot, free ones too, with what runs and what waits in each, in order, each job with where it came from, and that Claude may ask to take one off, move it to another slot or move it up, down or to the front of its line by its slot and place (\"slot 2, 1st waiting\") when the person asks. While the person paused the queue it says so, also when the queue is empty, so Claude tells them a job it suggests won't start until they resume it (and that it can't do that itself)."
     fingerprint: df162b4b
   queueMove:
     description: "Works out the new order when a waiting job is moved up, down or first within its slot; the other slots are left alone."
@@ -60,3 +60,7 @@ symbols:
   spotWords:
     description: "Where a waiting job stands, in words: \"slot 2, 1st waiting\" with several slots, \"1st in line\" with one."
     fingerprint: 6295fd27
+  readQueuePaused:
+    description: "Whether the person paused the project's queue, from its data folder; not paused when never chosen."
+  saveQueuePaused:
+    description: "Keeps whether the project's queue is paused, so it survives a restart of Branch Space."

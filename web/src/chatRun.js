@@ -69,10 +69,10 @@ export function duration(ms) {
 
 /**
  * The card's heading and what happened, for a command message `m` (`now`: the time, for how long it has run; `jobs`:
- * every job the page has, for a queued command's place in the line). Returns { label, state, tone } where tone is one
- * of asking, queued, running, ok, failed, off.
+ * every job the page has, for a queued command's place in the line; `paused`: the person paused the queue). Returns
+ * { label, state, tone } where tone is one of asking, queued, running, ok, failed, off.
  */
-export function runCard(m, now = Date.now(), jobs = []) {
+export function runCard(m, now = Date.now(), jobs = [], paused = false) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
   switch (m.status) {
     case 'asking':
@@ -81,7 +81,7 @@ export function runCard(m, now = Date.now(), jobs = []) {
     case 'approved':
       return { label: 'Will run:', state: 'Waits for the command before it to finish.', tone: 'asking' };
     case 'queued':
-      return { label: 'Approved, in the queue:', state: queueWords(jobs, m.jobId ?? m.id) || 'Waiting for its turn in the queue.', tone: 'queued' };
+      return { label: 'Approved, in the queue:', state: queueWords(jobs, m.jobId ?? m.id, null, paused) || (paused ? 'Waiting (queue paused) until you resume the queue.' : 'Waiting for its turn in the queue.'), tone: 'queued' };
     case 'running':
       if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Still running… ${took}`, tone: 'running' };
@@ -102,11 +102,12 @@ export function runCard(m, now = Date.now(), jobs = []) {
 /**
  * The card's heading and how it stands, for a command that runs as a job (`m`, a 'run' message with a jobId; `job`: the
  * job as the page has it, for what only it knows: stopping, asking for a password, waiting for an answer; `now`: the
- * time; `jobs`: every job the page has, for a queued one's place in the line). Returns { label, state, tone } like
+ * time; `jobs`: every job the page has, for a queued one's place in the line; `paused`: the person paused the queue).
+ * Returns { label, state, tone } like
  * runCard: waiting in the queue, running, finished OK, failed with its exit code, or stopped (or taken out of the queue
  * before it ran).
  */
-export function jobCard(m, job = null, now = Date.now(), jobs = []) {
+export function jobCard(m, job = null, now = Date.now(), jobs = [], paused = false) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
   // (Taken out of the queue before its turn came: it never ran.)
   if (m.status === 'stopped' && m.startedAt == null && (m.queuedAt != null || job?.queuedAt != null)) {
@@ -128,7 +129,7 @@ export function jobCard(m, job = null, now = Date.now(), jobs = []) {
     case 'stopped':
       return { label: 'Ran:', state: `Stopped${m.note ? `: ${m.note}` : ''}${took ? ` after ${took}` : ''}.`, tone: 'off' };
     default:
-      return runCard(m, now, jobs);
+      return runCard(m, now, jobs, paused);
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { canMove, jobName, slotChoices, slotLines, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
@@ -8,8 +8,56 @@ import { canMove, jobName, slotChoices, slotLines, slotOf, slotOffers, slotPickW
 // for its results. Here: the picker used when approving a job or adding one in the Console (with the computer's free
 // memory, CPU and graphics card beside it, as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
-// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), and the
-// setting itself.
+// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), the setting
+// itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together).
+
+/**
+ * Whether the person paused the project's queue (nothing new starts from it until they resume it), given by the page
+ * (App) to everything that shows the queue, so each says so without passing it down through every window.
+ */
+export const QueuePaused = createContext(false);
+
+/** Whether the project's queue is paused (see QueuePaused). */
+export const useQueuePaused = () => useContext(QueuePaused);
+
+/**
+ * "Pause the queue" / "Resume the queue": the whole queue, every slot together. While paused nothing new starts from it;
+ * what runs goes on to the end, new jobs still join their slot's line and wait, and "Start now" still starts a single
+ * one. Resuming starts the first waiting job in each free slot. Kept for the project, also across a restart.
+ */
+export function QueuePause({ toast, small = false }) {
+  const paused = useQueuePaused();
+  const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    setBusy(true);
+    try {
+      await api('/api/queue-paused', { paused: !paused });
+    } catch (err) {
+      toast?.(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className={`queue-pause${paused ? ' paused primary' : ''}${small ? ' small' : ''}`} disabled={busy} onClick={flip} aria-pressed={paused}
+            title={paused
+              ? 'Let the queue carry on: each slot starts its first waiting job if nothing runs there, then goes on in order'
+              : 'Hold the queue: nothing new starts from it until you resume it. Jobs running now go on to the end; new ones wait in their slot.'}>
+      {busy ? (paused ? 'Resuming…' : 'Pausing…') : paused ? '▶ Resume the queue' : '❚❚ Pause the queue'}
+    </button>
+  );
+}
+
+/** While the queue is paused, a plain notice saying so (nothing when it isn't). */
+export function QueuePausedNotice({ className = '' }) {
+  if (!useQueuePaused()) return null;
+  return (
+    <p className={`queue-paused-note small${className ? ` ${className}` : ''}`} role="status">
+      Queue paused: nothing new starts until you resume it. Jobs already running go on to the end, and “Start now” still
+      starts a single waiting job.
+    </p>
+  );
+}
 
 /** Do `what` with waiting job `id` on the server (`url`: 'move', 'slot', 'start-now' or 'unqueue'). */
 const jobAct = (id, url, body = {}) => api(`/api/chat-jobs/${encodeURIComponent(id)}/${url}`, body);
@@ -26,8 +74,9 @@ const tabWords = (j, tabs = []) => {
  * card (`resources`). Nothing is shown with one slot (`slots`). `tabs`: the Console's tabs, for the names given there.
  */
 export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, suggested = null, resources = null, disabled = false }) {
+  const paused = useQueuePaused();
   if (!(slots > 1)) return null;
-  const choices = slotChoices(jobs, slots, tabs);
+  const choices = slotChoices(jobs, slots, tabs, paused);
   return (
     <div className="slot-picker">
       <label className="small">
@@ -38,7 +87,7 @@ export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, s
         </select>
       </label>
       <span className="muted small">
-        {slotPickWords(jobs, value)}
+        {slotPickWords(jobs, value, paused)}
         {suggested && suggested <= slots && <> Claude suggested slot {suggested}{suggested === value ? '.' : '; you picked another.'}</>}
         {suggested && suggested > slots && <> Claude suggested slot {suggested}, but there are only {slots}.</>}
       </span>
@@ -53,9 +102,10 @@ export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, s
  */
 export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabled = false }) {
   const [busy, setBusy] = useState(false);
+  const paused = useQueuePaused();
   if (!(slots > 1) || job?.status !== 'queued') return null;
   const here = slotOf(job);
-  const others = slotChoices(jobs, slots, tabs).filter((c) => c.slot !== here);
+  const others = slotChoices(jobs, slots, tabs, paused).filter((c) => c.slot !== here);
   if (!others.length) return null;
   const move = async (slot) => {
     setBusy(true);
@@ -79,12 +129,14 @@ export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabl
 
 /**
  * The offers to move a waiting job to a free slot (see slotOffers): "Slot 2 is free. Move “eval” there?" with "Move it"
- * and "Not now" (remembered on this page until the job or slot changes). Nothing moves until the person says so.
+ * and "Not now" (remembered on this page until the job or slot changes). Nothing moves until the person says so. None
+ * while the queue is paused: moved, it wouldn't start either.
  */
 export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
   const [dismissed, setDismissed] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
-  const offers = slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`));
+  const paused = useQueuePaused();
+  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`));
   if (!offers.length) return null;
   const move = async (o) => {
     setBusy(o.job.id);
@@ -121,10 +173,12 @@ export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
 /**
  * Every slot with what runs and what waits there, in order (`slots`: the project's setting; `tabs`: the Console's tabs,
  * to say "Job 3"; `onShowTab(id)`: opens a job's tab). Each waiting job can be moved up or down in its slot, put first,
- * moved to another slot, started now or taken out. With one slot it reads as the queue always did.
+ * moved to another slot, started now or taken out. With one slot it reads as the queue always did. On top, "Pause the
+ * queue" / "Resume the queue", and while paused a notice saying so; waiting jobs then read "waiting (queue paused)".
  */
 export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = null }) {
   const [busy, setBusy] = useState(null);
+  const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
   const several = lines.length > 1;
   const act = async (id, what, url, body) => {
@@ -147,7 +201,11 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
     : <span className="queue-cmd" title={words(j)}>{words(j)}<span className="menu-hint">{where(j)}</span></span>);
   const empty = lines.every((l) => !l.running.length && !l.waiting.length);
   return (
-    <div className="slot-list">
+    <div className={`slot-list${paused ? ' paused' : ''}`}>
+      <div className="queue-pause-row">
+        <QueuePause toast={toast} />
+      </div>
+      <QueuePausedNotice />
       {!several && empty && <p className="menu-hint">Nothing runs or waits in the queue.</p>}
       <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />
       {lines.map((l) => (
@@ -155,6 +213,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
           {several && (
             <h4 className="slot-head small">
               Slot {l.slot}{l.closing && <span className="muted"> · being closed: it runs what it has, but takes no new jobs</span>}
+              {paused && l.waiting.length > 0 && <span className="queue-paused-word"> · waiting (queue paused)</span>}
               {!l.running.length && !l.waiting.length && <span className="muted"> · free</span>}
             </h4>
           )}
@@ -165,8 +224,8 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
             </div>
           ))}
           {l.waiting.map((j, i) => (
-            <div key={j.id} className="queue-row">
-              <span className="queue-place">{i + 1}.</span>
+            <div key={j.id} className={`queue-row${paused ? ' paused' : ''}`}>
+              <span className="queue-place" title={paused ? 'Waiting (queue paused): it starts only once you resume the queue' : undefined}>{i + 1}.</span>
               {nameOf(j)}
               <span className="queue-buttons">
                 <button disabled={!!busy || !canMove(jobs, j.id, 'up')} onClick={() => act(j.id, 'first', 'move', { to: 'first' })}
@@ -177,7 +236,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
                         title="Move it one place down" aria-label="Move down">↓</button>
                 <MoveSlot job={j} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={(m) => toast?.(m, 'error')} />
                 <button disabled={!!busy} onClick={() => act(j.id, 'start', 'start-now')}
-                        title="Skip the queue: start it right away, beside whatever runs now.">Start now</button>
+                        title={paused ? 'Let just this one through: start it right away, while the rest of the queue stays paused.' : 'Skip the queue: start it right away, beside whatever runs now.'}>Start now</button>
                 <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove</button>
               </span>
             </div>
@@ -190,24 +249,28 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 
 /**
  * The Console's strip about the slots, under the computer's memory and CPU: how each slot stands ("Slot 1: running
- * “train”, 1 waiting · Slot 2: free"), any offer to move a waiting job to a free slot, and "Show the slots" (`open`,
- * `onToggle()`), with which the Console shows the full list (see SlotList) in place of its jobs. Shown when the project
- * has several slots, or something runs or waits in the queue.
+ * “train”, 1 waiting · Slot 2: free"), "Pause the queue" / "Resume the queue" (so the queue can be paused before jobs
+ * are lined up), a notice while paused, any offer to move a waiting job to a free slot, and "Show the slots" (`open`,
+ * `onToggle()`), with which the Console shows the full list (see SlotList, which has the same button) in place of its jobs.
  */
 export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false, onToggle }) {
+  const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
   const used = lines.some((l) => l.running.length || l.waiting.length);
-  if (lines.length < 2 && !used) return null;
   return (
-    <div className="slot-strip">
+    <div className={`slot-strip${paused ? ' paused' : ''}`}>
       <div className="slot-strip-line small">
         {lines.length > 1
-          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}: {slotState(l, tabs)}</span>)
-          : <span className="slot-chip busy">Queue: {slotState(lines[0], tabs)}</span>}
-        <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
-          {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
-        </button>
+          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}: {slotState(l, tabs, paused)}</span>)
+          : <span className={`slot-chip${used ? ' busy' : ''}`}>Queue: {used ? slotState(lines[0], tabs, paused) : 'empty'}</span>}
+        {(used || open || lines.length > 1) && (
+          <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
+            {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
+          </button>
+        )}
+        {!open && <QueuePause toast={toast} small />}
       </div>
+      {!open && <QueuePausedNotice />}
       {!open && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}
     </div>
   );
