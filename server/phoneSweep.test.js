@@ -79,7 +79,7 @@ test('the phone sweep\'s styles are phone-only, apart from touch tap areas and o
   const block = css.slice(at);
   // The same rule as the rest of the phone layout (touch.js's PHONE_QUERY).
   assert.ok(block.includes(`@media ${PHONE_QUERY.replace(/\s+/g, ' ')}`) || block.includes(`@media ${PHONE_QUERY}`));
-  for (const fix of ['.console-win-head { flex-wrap: wrap', '.task-move button, .task-edit { min-width: 40px', '.queue-row { flex-wrap: wrap', '.restart-row { flex-direction: column', '.tb-sub']) {
+  for (const fix of ['.console-win-head { flex-wrap: wrap', '.task-move button, .task-edit { min-width: 40px', '.gh-panel a.gh-title, .rv-meta a, .rv-msg-top a { display: inline-flex; align-items: center; min-height: 44px', '.restart-row { flex-direction: column', '.tb-sub']) {
     assert.ok(block.includes(fix), `has ${fix}`);
   }
   // Wide chat tables keep words whole on every screen (this rule moved out of the phone-only block on purpose).
@@ -88,6 +88,15 @@ test('the phone sweep\'s styles are phone-only, apart from touch tap areas and o
   assert.match(block, /@media \(pointer: coarse\) \{\s*button\.link \{ position: relative; \}\s*button\.link::after \{ content: ''; position: absolute; inset: -12px -4px; \}/);
   assert.match(block, /\.report a:not\(\[class\]\) \{ color: var\(--c-link\); \}/);
   assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b|rgba?\(/i, 'colours come from the CSS variables');
+});
+
+test('the queue gives a waiting job\'s name room on every screen, and the terminal\'s padding is where the fitting counts it', () => {
+  const at = css.indexOf('/* Found with the phone tour');
+  const rest = css.slice(0, at);
+  assert.match(rest, /\.queue-row \{ display: flex; flex-wrap: wrap;/);
+  assert.match(rest, /\.queue-cmd \{ flex: 1 1 12em; min-width: min\(8em, 100%\);[^}]*text-overflow: ellipsis;/);
+  assert.match(rest, /\.job-terminal \{[^}]*padding: 0;/);
+  assert.match(rest, /\.job-terminal \.xterm \{[^}]*padding: var\(--term-pad\);[^}]*box-sizing: border-box;/);
 });
 
 test('the phone tour reads its command line', () => {
