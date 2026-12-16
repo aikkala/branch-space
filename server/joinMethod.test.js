@@ -28,6 +28,17 @@ test('the merge button offers a choice only for work joining the main line, star
   assert.equal(joinChoice({ source: 'x', target: 'main', state: null }), null);
 });
 
+test("GitHub's own copy of the main line brought into it offers no choice: it always keeps every step", () => {
+  assert.equal(joinChoice({ source: 'origin/main', target: 'main', state: state({ mergeMethod: 'squash' }) }), null);
+  assert.equal(joinChoice({ source: 'origin/main', target: 'main', state: state() }), null);
+  // Another remote's copy too, when the picture shows branches from it.
+  const upstream = state({ mergeMethod: 'squash', remoteBranches: [{ name: 'upstream/main', remote: 'upstream', branch: 'main' }] });
+  assert.equal(joinChoice({ source: 'upstream/main', target: 'main', state: upstream }), null);
+  // A branch whose name merely ends in "/main" is not GitHub's copy.
+  assert.equal(joinChoice({ source: 'feature/main', target: 'main', state: state({ mergeMethod: 'squash' }) }), 'squash');
+  assert.equal(joinChoice({ source: 'origin/feature/main', target: 'main', state: state({ mergeMethod: 'squash' }) }), 'squash');
+});
+
 test('the words: plain, with the current way on the button', () => {
   assert.equal(joinButtonText('Merge', 'main', 'merge'), 'Merge into main · all steps');
   assert.equal(joinButtonText('Merge', 'main', 'squash', { anyway: true }), 'Merge into main anyway · as one step');

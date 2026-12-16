@@ -1,0 +1,21 @@
+done:
+  - Dragging GitHub's copy of the main line (origin/main) onto main keeps every step, even when the project is set to combine merges into one step
+  - The merge window offers no "combine into one step" choice for it, matching what will happen
+  - Other branches (including other branches from GitHub) still follow the project's setting
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server always keeps every step when a remote's own copy of a branch (origin/main) is merged into that branch, whatever the setting or the choice sent
+    done: [1, 3]
+    files: [server/squash.js, server/project.js, server/squash.test.js, .branch-space/code/server/squash.js.yaml]
+    evidence:
+      - { kind: test, what: Join rule tests, test: server/squash.test.js, result: "pass with the change; the new test fails on the old code" }
+  - claim: The page's merge window shows no combine choice for GitHub's copy of the main line, using the same rule
+    done: [2, 3]
+    files: [web/src/joinMethod.js, server/joinMethod.test.js, .branch-space/code/web/src/joinMethod.js.yaml]
+    evidence:
+      - { kind: test, what: Page join choice tests, test: server/joinMethod.test.js, result: "pass with the change; the new test fails on the old code" }
+  - claim: The whole suite, lint and build still pass
+    done: [1, 2, 3]
+    files: [.branch-space/evidence/feature_keep-every-step-when-dragging.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1901 tests, 0 failing" }

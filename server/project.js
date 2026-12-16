@@ -603,8 +603,11 @@ export async function openProject(repoArg, opts = {}) {
   };
 
   /** How `source` joins `target`: the project's setting, or `choice` for this merge (see mergeMethodFor). */
-  const methodFor = async (source, target, choice = null) =>
-    mergeMethodFor({ source, target, defaultBranch: await currentDefault(), setting: await repo.mergeMethod(), choice, rounds: roundBranches(tasks.view()) });
+  // (`remotes`: so GitHub's own copy of the target, `origin/main` into `main`, always keeps every step.)
+  const methodFor = async (source, target, choice = null) => {
+    const remotes = new Set(['origin', ...(await repo.remoteBranches().catch(() => [])).map((r) => r.remote).filter(Boolean)]);
+    return mergeMethodFor({ source, target, defaultBranch: await currentDefault(), setting: await repo.mergeMethod(), choice, rounds: roundBranches(tasks.view()), remotes });
+  };
 
   /**
    * The message for combining `source` into `target` (at `before`): Claude writes one plain summary of what the branch
