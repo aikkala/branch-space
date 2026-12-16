@@ -301,3 +301,15 @@ test('a terminal\'s tab is called "Terminal · <branch>", and an open one doesn\
   assert.equal(consoleRunning(tabs, jobs), 1, 'only the job');
   assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0 });
 });
+
+test('newTabName: what is typed as a tab name, as the server keeps it, or null when nothing changes', async () => {
+  const { newTabName, TAB_NAME_MAX } = await import('../web/src/consoleTabs.js');
+  const tab = { id: 'a', n: 1, name: 'server' };
+  assert.equal(newTabName(tab, '  training   run '), 'training run');
+  assert.equal(newTabName(tab, 'server'), null);
+  assert.equal(newTabName(tab, ' server '), null);
+  assert.equal(newTabName(tab, ''), '', 'an empty name clears it');
+  assert.equal(newTabName({ id: 'b', n: 2, name: null }, '   '), null, 'no name stays no name');
+  assert.equal(newTabName({ id: 'b', n: 2, name: null }, 'x'.repeat(100)).length, TAB_NAME_MAX);
+  assert.equal(newTabName(tab, 'a\nb\tc'), 'a b c');
+});

@@ -72,6 +72,18 @@ export function tabTitle(t, jobs = []) {
   return `Job ${t.n} · ${t.name || shortCommand(last?.command) || 'command'}`;
 }
 
+/** The longest name a tab can be given (the server keeps the same limit). */
+export const TAB_NAME_MAX = 40;
+
+/**
+ * What the person typed as a tab's name, as the server will keep it ("" for none), or null when it is the name the tab
+ * already has (nothing to save).
+ */
+export function newTabName(t, typed) {
+  const name = String(typed ?? '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim().slice(0, TAB_NAME_MAX);
+  return name === (t?.name ?? '') ? null : name;
+}
+
 /**
  * The Console's open tabs, in the order the person put them in (`order`: ids, kept by the server; ones no longer there
  * are skipped), then those it doesn't mention, in the order they were opened; and its closed ones (the latest closed first).
