@@ -1,0 +1,65 @@
+done:
+  - A collecting branch (one that features are merged into with merge commits, later merged into main) is drawn as the trunk coming off main, and each feature splits off it and rejoins it at its merge commit
+  - A brand-new branch with nothing of its own, sitting on the collecting branch's newest commit, is drawn starting from that commit
+  - It works from the history alone, whatever the collecting branch is called (autopilot/…, version/1.4, release/2.0)
+  - After the collecting branch is merged into main, main stays the trunk, the collecting branch splits off and rejoins it, and the features hang off it
+  - Guessing rules (older branch first, names) only apply where merges leave it open; issue 26's case still works
+  - Tests for the minimal example (every moment), the real 2026-12-16 round, a hand-made version branch, and all of them after merging into main; npm test, lint and vite build pass; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Merge commits now decide which branch owns shared commits, so the branch others were merged into keeps its own line and the merged-in branches fork off it, instead of the branch with the older newest commit taking it over
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/layout.js]
+    evidence:
+      - kind: test
+        what: Minimal example, autopilot round, version/1.4 and release/2.0 rounds, each also after merging into main, plus issue 26
+        test: server/layoutCollecting.test.js
+        result: 12 tests pass; on the old layout.js 10 of them fail and only the issue 26 one passes (checked with a scratch copy of the old file)
+      - kind: test
+        what: Existing layout tests, including issue 26's "two lines starting at the same commit"
+        test: [server/layout.test.js, server/layoutLanes.test.js]
+        result: all pass unchanged
+      - kind: text
+        what: This project's real 2026-12-16 history laid out before and after the fix (script and output kept in the branch's results folder, real-history-check.mjs and real-history-2026-12-16.txt)
+        text: |
+          BEFORE: feature/open-terminal-shell-make-job owns [28f0251 f05b3c8 00afc04] forks off main
+                  feature/refresh-two-out-date-code owns [90562ca 79aafd4] forks off feature/open-terminal… at 28f0251
+                  feature/fit-waiting-job-s-console owns [7dd5963 b5944a1] forks off feature/refresh… at 90562ca
+                  autopilot/2026-12-16 owns [6f6d620] forks off feature/fit-waiting… at 7dd5963
+          AFTER:  autopilot/2026-12-16 owns [28f0251 90562ca 7dd5963 6f6d620] forks off main at 15f059a
+                  feature/log-terminal-view-switch-jobs owns [7025ff3] forks off main at 15f059a
+                  feature/open-terminal-shell-make-job owns [f05b3c8 00afc04] forks off autopilot at 28f0251
+                  feature/refresh-two-out-date-code owns [79aafd4] forks off autopilot at 90562ca
+                  feature/fit-waiting-job-s-console owns [b5944a1] forks off autopilot at 7dd5963
+                  feature/rename-console-tabs-from-page owns [] forks off autopilot at 6f6d620
+      - kind: picture
+        what: A hand-made version/1.4 round (real git merges) in a sealed-off test copy, the features hanging off version/1.4 and brand-new starting at its tip
+        file: version-branch-round.png
+      - kind: picture
+        what: The same after version/1.4 was merged into main, main the trunk with version/1.4 splitting off and rejoining it
+        file: version-branch-merged-into-main.png
+      - kind: command
+        what: Full test suite
+        command: npm test
+        result: 1873 tests pass
+      - kind: command
+        what: Lint (rules of hooks)
+        command: npm run lint
+        result: no problems
+      - kind: command
+        what: Web build
+        command: npx vite build
+        result: builds
+  - claim: The Code Space descriptions say how the picture decides who owns shared commits
+    done: [6]
+    files: [.branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - kind: command
+        what: No layout.js description left out of date
+        command: node bin/branch-space.js map status | grep -c "web/src/layout.js" || true
+        expect: "0"
+  - claim: This evidence file
+    done: [6]
+    files: [.branch-space/evidence/feature_graph-draw-collecting-branches-as.yaml]
+    evidence:
+      - { kind: text, what: Written alongside the work, text: lists what was checked and how }

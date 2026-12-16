@@ -101,17 +101,20 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     .map((b) => {
       let sha = b.sha;
       let start = idx.get(sha) ?? Infinity;
+      const run = new Set(); // the commits this line would claim if it went first
       while (sha && bySha.has(sha) && !owner.has(sha)) {
+        run.add(sha);
         start = idx.get(sha);
         sha = bySha.get(sha).parents[0];
       }
-      return { b, start: start + (owner.has(b.sha) ? 0.5 : 0), head: idx.get(b.sha) ?? Infinity };
+      return { b, run, start: start + (owner.has(b.sha) ? 0.5 : 0), head: idx.get(b.sha) ?? Infinity };
     })
     // Two lines that start at the same commit: the one whose newest commit is older claims first (the other one
-    // grew out of it), and the name only settles what is still tied.
+    // grew out of it), and the name only settles what is still tied. This is only a guess, for when git kept no trail
+    // (a fast-forward, or two names on one commit): what merge commits say comes first (see claimOrder).
     .sort((p, q) => p.start - q.start || p.head - q.head || p.b.name.localeCompare(q.b.name));
 
-  for (const { b } of rest) {
+  for (const { b } of claimOrder(rest, bySha)) {
     const id = chains.length;
     chains.push({ id, name: b.name, headSha: b.sha, ...claim(id, b.sha) });
   }
@@ -399,6 +402,61 @@ function packLanes(order, remembered) {
     while (!free(lane, ch.busy)) lane++;
     put(ch, lane);
   }
+  return out;
+}
+
+/** The branch a merge commit's own message says it was made on ("Merge branch 'x' into release/2.0"), or null. */
+const mergedIntoName = (commit) => (commit?.parents?.length > 1 ? (commit.subject ?? '').match(/^Merge\b.* into (\S+)$/)?.[1] ?? null : null);
+
+/**
+ * The order in which branch lines claim their commits (`lines`: [{ b, run, start }] in the guessing order, `run` the
+ * commits the line would claim going first). Lines that start at the same commit share history, and what merge commits
+ * say decides who owns it: a merge's first parent is the branch merged into, the rest are what was merged in. So a line
+ * whose own run holds a merge that took in commits of another line's run is the one that line was merged into (like a
+ * release or autopilot branch that features are merged into), and claims first; the other then forks off it. Where no
+ * merge joins two such lines (a just-made branch on the other's newest commit, or a fast-forward), the branch the shared
+ * merges name as where they were made ("… into release/2.0") goes first. Only after that does the guessing order count,
+ * and it also settles merges that point both ways.
+ */
+export function claimOrder(lines, bySha) {
+  const groups = new Map(); // start -> lines starting there
+  for (const p of lines) groups.set(p.start, [...(groups.get(p.start) ?? []), p]);
+  const before = new Map(lines.map((p) => [p, new Set()])); // line -> lines that must claim before it
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (const p of group) {
+      for (const sha of p.run) {
+        for (const taken of bySha.get(sha).parents.slice(1)) {
+          if (p.run.has(taken)) continue;
+          for (const x of group) if (x !== p && x.run.has(taken)) before.get(x).add(p);
+        }
+      }
+    }
+    // Merges both ways (each took the other in at some point) say nothing about which is the trunk.
+    for (const p of group) {
+      for (const x of group) {
+        if (before.get(x).has(p) && before.get(p).has(x)) before.get(x).delete(p) && before.get(p).delete(x);
+      }
+    }
+    for (const p of group) {
+      for (const x of group) {
+        if (x === p || before.get(x).has(p) || before.get(p).has(x)) continue;
+        const [small, big] = p.run.size <= x.run.size ? [p, x] : [x, p];
+        const targets = new Set([...small.run].filter((sha) => big.run.has(sha)).map((sha) => mergedIntoName(bySha.get(sha))));
+        if (targets.has(p.b.name) && !targets.has(x.b.name)) before.get(x).add(p);
+      }
+    }
+  }
+  const out = [];
+  const state = new Map();
+  const visit = (p) => {
+    if (state.has(p)) return; // (a line already on the way: merges point both ways, the guessing order settles it)
+    state.set(p, 'busy');
+    for (const w of lines) if (before.get(p).has(w)) visit(w);
+    state.set(p, 'done');
+    out.push(p);
+  };
+  for (const p of lines) visit(p);
   return out;
 }
 
