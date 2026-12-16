@@ -52,6 +52,7 @@ import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, 
 import { fileRole } from './codemap.js';
 import { applyCleanup, cleanableItems, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
+import { buildTimeOverview } from './buildTime.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -257,6 +258,8 @@ export async function openProject(repoArg, opts = {}) {
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
+  // (The time overview names its longest tasks: by the title the task had when it finished, see Jobs.recordTime.)
+  jobs.titleOf = (job) => tasks.tasks.find((t) => t.branch === job.branch)?.title ?? titleFor(originalTask(job) ?? job.branch);
   for (const job of jobs.interruptedAtStart ?? []) {
     if (job.kind !== 'task') continue;
     notify({
@@ -603,8 +606,11 @@ export async function openProject(repoArg, opts = {}) {
   };
 
   /** How `source` joins `target`: the project's setting, or `choice` for this merge (see mergeMethodFor). */
-  const methodFor = async (source, target, choice = null) =>
-    mergeMethodFor({ source, target, defaultBranch: await currentDefault(), setting: await repo.mergeMethod(), choice, rounds: roundBranches(tasks.view()) });
+  // (`remotes`: so GitHub's own copy of the target, `origin/main` into `main`, always keeps every step.)
+  const methodFor = async (source, target, choice = null) => {
+    const remotes = new Set(['origin', ...(await repo.remoteBranches().catch(() => [])).map((r) => r.remote).filter(Boolean)]);
+    return mergeMethodFor({ source, target, defaultBranch: await currentDefault(), setting: await repo.mergeMethod(), choice, rounds: roundBranches(tasks.view()), remotes });
+  };
 
   /**
    * The message for combining `source` into `target` (at `before`): Claude writes one plain summary of what the branch
@@ -2342,6 +2348,9 @@ export async function openProject(repoArg, opts = {}) {
       .finally(() => { measuring = null; });
     return measuring;
   };
+  // Settings → Project → "Where build time goes": worked out here from the finished tasks' saved times (see
+  // buildTime.js), so the page gets the averages, not every job.
+  router.get('/build-time', (_req, res) => res.json(buildTimeOverview(jobs.timeHistory())));
   router.get('/disk-use', wrap(async (req, res) => {
     res.json(await diskUse());
   }));

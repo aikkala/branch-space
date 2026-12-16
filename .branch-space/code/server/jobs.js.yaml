@@ -18,8 +18,15 @@ symbols:
       - Note which model's usage limit ran out when Claude's stop message names one, for "Continue with another model…"
       - Keep job records across restarts, noting which logs were cleaned up to free space
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
+      - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "4f88514d"
+    fingerprint: "71026f3c"
+  Jobs.timeHistory:
+    description: Where the time went in the project's finished tasks, kept apart from the job records so it outlasts branches cleared away once merged; the overview in Settings is worked out from it.
+    fingerprint: 9989acb5
+  Jobs.recordTime:
+    description: When a task finishes, keeps where its time went (all its attempts together) with its title in the history, the latest hundred or so.
+    fingerprint: 7fe2450f
   Jobs.liveWork:
     description: >
       While Claude works on a branch, what the side chat may know about the work in progress: its folder, what it was asked, what it is doing now, its latest steps, the commits so far and the files changed since. It only reads, without taking git's locks, so the running work is never disturbed.
@@ -38,8 +45,8 @@ symbols:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
   Jobs.onEvent:
-    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, its session and its final result.
-    fingerprint: 36d0dd23
+    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result.
+    fingerprint: b8c90e8a
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -62,7 +69,7 @@ symbols:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "2cf88761"
+    fingerprint: "9d2a7655"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.

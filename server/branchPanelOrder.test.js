@@ -21,7 +21,7 @@ function panelParts() {
 
 test('a branch Claude worked on reads top to bottom: needs you, the task, checking, sending in, building more, details', () => {
   assert.deepEqual(branchPanelOrder({ task: true }),
-    ['header', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove']);
+    ['header', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
 });
 
 test('the main line and branches without a task keep "New branch from here" first, then the main line\'s pieces', () => {
@@ -65,6 +65,7 @@ test('each part holds what the task asks for', () => {
     assert.ok(p.details.includes(piece), piece);
   }
   assert.match(p.remove, /Remove branch…/);
+  assert.match(p.time, /<BranchTime key=\{job\.id\} job=\{job\} \/>/);
 });
 
 test('"New branch from here" is primary only at the top; on a task\'s branch it is an ordinary button lower down', () => {

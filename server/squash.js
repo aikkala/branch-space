@@ -37,16 +37,29 @@ export function roundBranches(view) {
  * - Only work joining the main line (`defaultBranch`) or an autopilot round (`rounds`, a Set or list) can be
  *   combined; merges between other branches always keep all steps.
  * - An autopilot round itself always joins with a normal merge, so its separate features stay separate steps.
+ * - GitHub's own copy of the target (`origin/main` into `main`; `remotes` are the remote names, 'origin' if not
+ *   given) always keeps every step: combining them would make a new step GitHub doesn't have, so the line could no
+ *   longer be sent there without overwriting GitHub's steps.
  * - Otherwise `choice` (picked just for this merge) wins over `setting` (the project's usual way).
  */
-export function mergeMethodFor({ source, target, defaultBranch, setting = 'merge', choice = null, rounds = [] }) {
+export function mergeMethodFor({ source, target, defaultBranch, setting = 'merge', choice = null, rounds = [], remotes = null }) {
   const has = (b) => (rounds instanceof Set ? rounds.has(b) : rounds.includes(b));
   // GitHub's copy of a round (origin/autopilot/…) is a round too.
   const isRound = (b) => has(b) || has(String(b).replace(/^[^/]+\/(?=autopilot\/)/, ''));
   if (!source || !target || source === target) return 'merge';
   if (isRound(source) || source === defaultBranch) return 'merge';
+  if (isRemoteCopyOf(source, target, remotes)) return 'merge';
   if (target !== defaultBranch && !isRound(target)) return 'merge';
   return normalMethod(choice ?? setting);
+}
+
+/**
+ * Whether `source` is a remote's copy of `target` (`origin/main` for `main`). `remotes`: the remote names (a Set or
+ * list; 'origin' when not given). Keep in step with isRemoteCopyOf in web/src/joinMethod.js.
+ */
+export function isRemoteCopyOf(source, target, remotes = null) {
+  const names = remotes == null ? ['origin'] : [...remotes];
+  return names.some((r) => r && String(source) === `${r}/${target}`);
 }
 
 /** A branch name as plain words for a title: `feature/dark-mode_toggle` -> "Dark mode toggle". */

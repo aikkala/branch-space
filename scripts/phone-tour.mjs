@@ -246,8 +246,32 @@ const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop for
  * reached. `typing`: { input, button } where people type there, so it is also taken with the on-screen keyboard open.
  * `only`: 'phone' or 'desktop' for screens that only exist on one of them.
  */
+/** A made-up record of where a task's time went (see server/buildTime.js), about 20 minutes times `scale`. */
+function tourTime(scale = 1) {
+  const m = (ms) => Math.round(ms * scale);
+  const totals = { setup: m(45000), thinking: m(420000), reading: m(150000), editing: m(90000), install: 95000, tests: m(260000), build: m(80000), screens: m(60000) };
+  return {
+    ms: Object.values(totals).reduce((a, b) => a + b, 0),
+    totals,
+    slowest: [
+      { command: 'npm test 2>&1 | tee .branch-space-run/tests.log', key: 'npm test', kind: 'tests', ms: m(110000) },
+      { command: 'npm install', key: 'npm install', kind: 'install', ms: 95000 },
+      { command: 'npm test', key: 'npm test', kind: 'tests', ms: m(90000) },
+      { command: 'npm run phone-tour -- --out /tmp/tour', key: 'npm run phone-tour -- --out /tmp/tour', kind: 'screens', ms: m(60000) },
+      { command: 'npx vite build', key: 'npx vite build', kind: 'build', ms: m(50000) },
+    ],
+    commands: {
+      'npm test': { n: 3, ms: m(260000), kind: 'tests' },
+      'npm install': { n: 1, ms: 95000, kind: 'install' },
+      'npx vite build': { n: 2, ms: m(80000), kind: 'build' },
+      'npm run phone-tour -- --out /tmp/tour': { n: 1, ms: m(60000), kind: 'screens' },
+      'git status': { n: 6, ms: 1800, kind: 'commands' },
+    },
+  };
+}
+
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on'] },
+  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
   { name: 'launcher-end', page: 'launcher', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
@@ -258,6 +282,7 @@ export const SCREENS = [
   { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
   { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-done-time', page: 'project', steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited'] },
   { name: 'branch-failed-end', page: 'project', steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-plain', page: 'project', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
@@ -345,6 +370,7 @@ export const SCREENS = [
   { name: 'project-uses', page: 'project', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
   { name: 'project-code-runs', page: 'project', steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
   { name: 'settings-project-end', page: 'project', steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
+  { name: 'settings-project-time', page: 'project', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
   { name: 'settings-claude', page: 'project', steps: settings('Claude'), shows: ['Claude models'] },
   { name: 'settings-claude-end', page: 'project', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
   { name: 'settings-app', page: 'project', steps: settings('App'), shows: ['Notifications'] },
@@ -623,6 +649,8 @@ function seedProject(dataDir) {
       plan: { steps: [{ text: 'Add the farewell function', done: true }, { text: 'Add a test for it', done: true }, { text: 'Run the tests and commit', done: true }], done: 3, total: 3, updatedAt: at(101) },
       model: { model: 'sonnet', effort: 'medium' }, ranWith: { model: 'sonnet', effort: 'medium' }, modelUsed: 'claude-sonnet-5-5',
       costUsd: 0.42, usage: { input: 10, cacheWrite: 10000, cacheRead: 200000, output: 4000, turns: 12 },
+      // Where its 20 minutes went (see server/buildTime.js), for "Where the time went" at the end of its panel.
+      time: tourTime(1),
     },
     {
       id: 'tour-job-2', branch: 'feature/excited', base: 'main', kind: 'task', prompt: 'Make the greeting excited, with three exclamation marks.',
@@ -632,6 +660,11 @@ function seedProject(dataDir) {
     },
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
+  // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
+  const titles = ['Add a farewell function', 'Dark mode and the settings window, with a very long title that goes on', 'Faster tests', 'Greeting for people who come back',
+    'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];
+  const history = titles.map((title, i) => ({ id: `tour-time-${i}`, branch: `feature/tour-${i}`, title, endedAt: at(100 + i * 60), attempts: 1, time: tourTime(1 + (i % 4) * 0.4 + (i === 1 ? 2 : 0)) }));
+  fs.writeFileSync(path.join(dataDir, 'build-times.json'), JSON.stringify(history.reverse()));
   // A command on feature/formal's chat card and one in a Console tab, so removing that branch has something to ask about;
   // and a tab kept from a branch that was removed since, which says so.
   const commands = [

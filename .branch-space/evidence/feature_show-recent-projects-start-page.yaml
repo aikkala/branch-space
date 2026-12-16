@@ -1,0 +1,38 @@
+done:
+  - The start screen has a "Recent projects" section instead of "Open now"; newest first, about 5 with "Show all", open projects always at the top.
+  - A click opens a project (or goes to its page when already open); open badge, "Claude is working (N)", remote/path line, greyed "folder no longer there" and the × all kept.
+  - The section shows only when it has something; the tiles' heading becomes "Or work on another project"; the open tile's blurb is updated, the "N recent projects" line is gone and the folder browser shows straight away.
+  - The Claude account picker is a quiet line under the project's name inside the row, hidden with only one usable account, not opening the project when used, with 44px tap targets on phones; Settings picker unchanged.
+  - Checked with screenshots on desktop and phone widths with 0, 1+ and many recent projects, one open, and one vs two accounts.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Which projects the Recent projects section lists (open first, newest first, about five, the rest behind "Show all") and the line under each name are worked out in one small tested helper.
+    done: [1, 2]
+    files: [web/src/recentProjects.js, server/recentProjects.test.js]
+    evidence:
+      - { kind: test, what: Row order, limit, open projects always shown, line text, test: server/recentProjects.test.js }
+  - claim: The start screen shows "Recent projects" in place of "Open now", with one-click opening, the badge, busy text, greyed missing folders and the ×, and the tiles below it with the new heading and blurb and the folder browser straight away.
+    done: [1, 2, 3]
+    files: [web/src/Launcher.jsx, web/src/launcherChoice.js, server/launcherChoice.test.js, README.md, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Start screen layout checks, test: server/launcherChoice.test.js }
+      - { kind: picture, what: Many recent projects, one open, two accounts (desktop), file: many-2acc-desktop.png }
+      - { kind: picture, what: Same on a phone, file: many-2acc-phone.png }
+      - { kind: picture, what: One account, a missing folder, one open (desktop), file: few-1acc-desktop.png }
+      - { kind: picture, what: One account on a phone, file: few-1acc-phone.png }
+      - { kind: picture, what: No recent projects, file: none-desktop.png }
+      - { kind: picture, what: Show all with eight projects, file: show-all-desktop.png }
+      - { kind: picture, what: Open a project view on a phone, folder browser first, file: open-view-phone.png }
+  - claim: The account picker is a quiet "Claude account: name ▾" line inside each project's row (only with two or more accounts), outside the link that opens the project, with phone-sized tap targets; the Settings picker is unchanged.
+    done: [4]
+    files: [web/src/Accounts.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Picker placement, colours and tap sizes, test: server/recentProjects.test.js }
+      - { kind: test, what: Settings picker rules still hold, test: server/uiReview.test.js }
+      - { kind: picture, what: Two accounts, desktop, file: many-2acc-desktop.png }
+      - { kind: picture, what: One account, no picker, file: few-1acc-desktop.png }
+  - claim: Code Space descriptions and the map follow the change.
+    done: [1, 4]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Only an older unrelated entry is flagged, command: "node bin/branch-space.js map status", expect: TabView }

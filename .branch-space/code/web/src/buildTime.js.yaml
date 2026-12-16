@@ -1,0 +1,15 @@
+description: >
+  Where the time went while Claude built a task, in plain words for the page: the categories in the bar's order with their plain names ("Running tests", "Installing packages", "Claude thinking", "Waiting/retrying"…; which one is approximate), whose colours are CSS variables, times and shares in plain words, a task's attempts added together, and what the branch panel can show for a job.
+symbols:
+  timeParts:
+    description: The categories that took any time, with their shares of the whole, in the bar's order.
+    fingerprint: 524f83a6
+  jobTimeChoices:
+    description: What "Where the time went" can show for a job - nothing while Claude works or for an older job without times; otherwise the one record, or all attempts together and each attempt alone.
+    fingerprint: 0a6a86bb
+  formatTime:
+    description: A time in plain words, such as "40 s", "3 min 20 s" or "1 h 5 min".
+    fingerprint: bb7ce9f0
+  slowCommandText:
+    description: The overview's words for a command that is often slow, such as "40 s on average, in 18 of 20 tasks".
+    fingerprint: c712666f

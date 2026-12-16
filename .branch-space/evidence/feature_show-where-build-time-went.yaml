@@ -1,0 +1,53 @@
+done:
+  - While Claude builds a task, running totals of where the time goes are kept on the job and saved with it (commands split into tests, building/checks, installing packages, phone tour/screenshots and other; reading/searching; editing; Claude thinking; time not spent working), counted as it goes rather than from the Console's limited steps
+  - The five slowest single commands (text and time) are kept with each job
+  - Times are kept per attempt; older jobs without times show nothing
+  - At the very end of the branch panel, a quiet, folded "Where the time went" shows a thin stacked bar, the categories with times and percentages and the slowest commands; not while Claude is still working, nor without data
+  - Settings → Project has "Where build time goes" for the latest ~20 finished tasks of this project, worked out on the server by a project route - the average split, the commands most often slow (how often and their average time) and the median and longest tasks naming them; with no data, a plain line saying it fills in
+  - One shared bar-and-list component, colours as CSS variables, fitting phone widths
+  - Tests for the time grouping and the overview's averages; Code Space descriptions updated; the usual checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A timer follows Claude's stream while a job runs and keeps per-category totals, command groups and the five slowest commands on the job, saved with it and added up across an answered question
+    done: [1, 2]
+    files: [server/buildTime.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Command grouping, time split, slowest commands and a real job run with a stand-in Claude, test: server/buildTime.test.js }
+      - { kind: command, what: The time tests pass, command: "node --test server/buildTime.test.js", expect: "fail 0" }
+  - claim: Each earlier attempt keeps its own times, and the branch panel can show each attempt or all together; jobs from before show nothing
+    done: [3]
+    files: [server/continue.js, server/continue.test.js, web/src/buildTime.js]
+    evidence:
+      - { kind: test, what: Attempt records and the panel's choices, test: [server/buildTime.test.js, server/continue.test.js] }
+  - claim: Finished tasks' times go into a short history that outlasts cleared-away branches, and a project route works the overview out from it on the server
+    done: [5]
+    files: [server/jobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: History saved after a real job, and GET /api/build-time averages, test: server/buildTime.test.js }
+  - claim: The branch panel ends with a folded, muted "Where the time went" showing the bar, the categories with times and shares, and the slowest commands
+    done: [4, 6]
+    files: [web/src/TimeBreakdown.jsx, web/src/SidePanel.jsx, web/src/branchPanelOrder.js, server/branchPanelOrder.test.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: It is the last part of a task branch's panel, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Folded at the end of the panel (phone), file: branch-panel-time-folded-phone.png }
+      - { kind: picture, what: Opened on a phone, file: branch-panel-time-phone.png }
+      - { kind: picture, what: Opened on a computer, file: branch-panel-time-desktop.png }
+  - claim: Settings → Project shows "Where build time goes" with the typical and average task time, the average split, the often slow commands and the longest tasks
+    done: [5, 6]
+    files: [web/src/TimeBreakdown.jsx, web/src/Settings.jsx, web/src/buildTime.js]
+    evidence:
+      - { kind: picture, what: On a phone (360 px wide), file: settings-build-time-phone.png }
+      - { kind: picture, what: On a computer, file: settings-build-time-desktop.png }
+      - { kind: test, what: Plain names, shares and the "in 18 of 20 tasks" wording, test: server/buildTime.test.js }
+  - claim: The phone tour has sample times and two new screens, so both places are checked at phone sizes
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour of the new screens, command: "npm run phone-tour -- --out /tmp/bs-time-tour --only branch-done-time,settings-project-time --no-compare", result: "8 screenshots at 360, 390, 1280 and 1920 wide; only note is the long task title cut with … on a phone, as intended" }
+  - claim: Code Space descriptions cover the new and changed code, and the usual checks pass
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_show-where-build-time-went.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "1919 tests, all pass" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Page builds, command: "npx vite build" }

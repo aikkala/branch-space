@@ -2,11 +2,14 @@ description: >
   The page's side of how finished branches join the main line, keeping all steps or combining them into one, in plain words, and when a merge or PR accept offers the choice.
 symbols:
   joinChoice:
-    description: The way a branch would join the main line when the person can choose it (the project's setting to start with), or none for merges between other branches and for autopilot rounds.
-    fingerprint: fc9de9a9
+    description: The way a branch would join the main line when the person can choose it (the project's setting to start with), or none for merges between other branches, for autopilot rounds, and for GitHub's own copy of the main line, which always keeps every step.
+    fingerprint: c41c1707
   joinButtonText:
     description: The merge button's words, with how the branch joins when there is a choice.
     fingerprint: 2852517d
   roundBranches:
     description: The autopilot rounds, from the task list; kept in step with the server's.
     fingerprint: 9a1bb2c5
+  isRemoteCopyOf:
+    description: Whether a branch is GitHub's (a remote's) own copy of another, such as origin/main for main; kept in step with the server's.
+    fingerprint: 94ca6cfb

@@ -30,6 +30,7 @@ import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
 import { branchPanelOrder, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { BranchTime } from './TimeBreakdown.jsx';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -453,6 +454,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         </button>
       </section>
     ),
+
+    // Quietly at the very end: where the time went while Claude built it (folded; none while it works, see buildTime.js).
+    time: job && <BranchTime key={job.id} job={job} />,
   };
 
   return (
