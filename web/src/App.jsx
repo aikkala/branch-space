@@ -1179,6 +1179,31 @@ export default function App() {
     refresh();
   };
 
+  // "Bring in GitHub's changes": `branch` here and its copy there have both changed. The server downloads that copy,
+  // checks whether the two fit together and only then merges it in (see /branches/bring-in-remote); a clash changes
+  // nothing and opens "These branches clash", as dragging the copy's end-dot onto the branch does. Sending the result
+  // to GitHub is offered afterwards (on the notice, and in the branch's panel until it is sent), never done by itself.
+  const [broughtIn, setBroughtIn] = useState(null); // the server's answer after it went in: { branch, after, message, … }
+  const bringInRemote = async (branch) => {
+    try {
+      const res = await api('/api/branches/bring-in-remote', { branch });
+      if (res.result === 'clash') {
+        setConflict({ source: res.source, target: res.target, files: res.files ?? [], unresolved: !!res.unresolved, unrelated: !!res.unrelated });
+      } else if (res.result === 'merged') {
+        setBroughtIn(res);
+        const send = res.isDefault ? sendMain : () => sendBranch(branch);
+        toast(res.message, 'ok', { label: `Send ${branch} to ${res.label}`, run: send });
+        setSelected(branch);
+      } else {
+        toast(res.message, 'ok');
+        setSelected(branch);
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    refresh();
+  };
+
   const catchUpPr = async (branch) => {
     try {
       await api('/api/prs/catch-up', { branch });
@@ -2252,6 +2277,8 @@ export default function App() {
         onSelectBranch={setSelected}
         onCatchUp={catchUpPr}
         onGetNewest={getNewest}
+        onBringIn={bringInRemote}
+        broughtIn={broughtIn}
         onContinue={continueTask}
         onCarryOn={carryOnNow}
         onStop={stopTask}

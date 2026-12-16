@@ -1,0 +1,33 @@
+done:
+  - On desktop the queue list shows each waiting job's name with readable room (long names end in "…", the full name shows on hover)
+  - The Console's live terminal shows its whole last row, also after the window is resized
+  - On phones the "Open on GitHub" links in the PR list and review window have a tap area about 44px high, desktop unchanged
+  - The phone tour no longer reports these three problems and nothing else changed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The queue's rows wrap, so a job's name keeps at least about 8 characters of room (buttons move under it when tight)
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Styles test, test: server/phoneSweep.test.js }
+      - { kind: picture, what: Queue before, file: queue-before.png }
+      - { kind: picture, what: Queue after, file: queue-after.png }
+      - { kind: text, what: Phone tour report, text: '"Text cut off" for the queue went from 4 screens to none' }
+  - claim: The terminal's padding moved to the screen element, which the fitting code subtracts, so no row is cut off
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Terminal before, file: terminal-before.png }
+      - { kind: picture, what: Terminal after, file: terminal-after.png }
+      - { kind: text, what: Phone tour report, text: '"Cut off at the bottom" went from 2 screens to none' }
+  - claim: On phone-sized screens the GitHub links in the PR list and the review window get a 44px-high tap area
+    done: [3]
+    files: [web/src/styles.css, server/phoneSweep.test.js]
+    evidence:
+      - { kind: picture, what: Review window on a phone, file: review-phone-after.png }
+      - { kind: text, what: Phone tour report, text: '"Too small to tap" went from 23 screens to 15; no GitHub link left in it' }
+  - claim: Nothing else changed in the phone tour (the other changed pictures are the three fixed screens plus the app log and code-space screens that changed in the baseline run too)
+    done: [4]
+    files: [server/phoneSweep.test.js]
+    evidence:
+      - { kind: command, what: All tests, command: npm test }

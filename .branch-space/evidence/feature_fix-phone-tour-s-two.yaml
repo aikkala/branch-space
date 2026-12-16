@@ -1,0 +1,15 @@
+done:
+  - The commit-runs tour screen expects the wording the badge's panel really shows now ("N jobs ran on version")
+  - Tapping in the tour waits for the button to appear instead of failing at once, so console-shell-new-job passes every time
+  - Three full phone tours and npm test all pass
+claims:
+  - claim: commit-runs now looks for "ran on version", matching the heading from runsHeading in web/src/commitRuns.js
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Three tour runs, result: "commit-runs reported no problem in any of 3 runs" }
+  - claim: The tour's tap helper and the typed-command pick wait up to 8 seconds for their element, with no fixed sleeps
+    done: [2, 3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Three tour runs, result: "console-shell-new-job passed in 3 of 3 runs; npm test 1882 pass, lint clean" }

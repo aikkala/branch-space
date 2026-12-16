@@ -31,7 +31,7 @@ import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText, withTagsLine } from './prText.js';
 import { GithubSquashes, followedHere } from './githubSquashes.js';
 import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
-import { checkRemoteBranch, compareWithRemote, sendBranch } from './publish.js';
+import { bringInRemote, checkRemoteBranch, compareWithRemote, sendBranch } from './publish.js';
 import { catchUpState, unreachedWords } from './prCatchUp.js';
 import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
@@ -454,6 +454,9 @@ export async function openProject(repoArg, opts = {}) {
 
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
+    // Where each branch was first made (`started`), so the picture draws a just-made branch from the one it came from.
+    const starts = await repo.branchStarts(branches).catch(() => ({}));
+    for (const b of branches) if (starts[b.name]) b.started = starts[b.name];
     const defaultBranch = await repo.defaultBranch(branches);
     // The "Your project folder" pin: what the project's own folder has open. A remote project's clone is ours, not the
     // user's, so it gets no pin.
@@ -1128,6 +1131,65 @@ export async function openProject(repoArg, opts = {}) {
       busy: `Claude is busy with ${branch}. Wait for it to finish first.`,
       failed: `Couldn't bring ${branch} up to date (something in its folder is in the way). Nothing was changed.`,
     }[result] ?? `Couldn't bring ${branch} up to date. Nothing was changed.`;
+    throw new Error(why);
+  }));
+
+  // "Bring in GitHub's changes": a branch here and its copy on GitHub have both changed. Downloads the copy's newest
+  // version, tries joining the two in memory, and only when nothing clashes merges it in (as dragging the copy's
+  // end-dot onto the branch does; see bringInRemote). A clash changes nothing and is answered with `result: 'clash'`
+  // and the files, so the page opens "These branches clash". Sending the result to GitHub stays a separate press.
+  // When it turns out only GitHub has changed, the branch simply takes its newest version (as get-newest does).
+  router.post('/branches/bring-in-remote', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!branch || !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
+    const busy = busyWith(branch);
+    if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
+    const where = (await prs.githubRepo().catch(() => null)) ? 'GitHub' : 'the shared copy';
+    const done = await bringInRemote(repo, branch);
+    broadcast({ type: 'graph' }); // what was downloaded may have changed the picture anyway
+    const n = (count) => `${count} ${count === 1 ? 'change' : 'changes'}`;
+    if (done.result === 'merged') {
+      log.log(`branch-space: brought ${where}'s changes into ${branch}`);
+      const isDefault = branch === (await currentDefault());
+      return res.json({
+        branch, result: 'merged', brought: done.brought, before: done.before, after: done.after, isDefault, label: where,
+        message: `Brought in ${n(done.brought)} from ${where}. Nothing clashed.`,
+      });
+    }
+    if (done.result === 'clash') {
+      return res.json({
+        branch, result: 'clash', source: done.source, target: branch, files: done.files, unresolved: done.unresolved, unrelated: done.unrelated,
+        message: `${where}'s changes clash with ${branch} here, so nothing was changed.`,
+      });
+    }
+    if (done.result === 'only-theirs') {
+      // Nothing of its own is missing there after all: the existing "Get the newest version" way.
+      const moved = await catchUpFromRemote(repoPath, branch, { skip: (b) => !!busyWith(b) }).catch(() => 'failed');
+      if (moved === 'moved') {
+        prs.tookNewest(branch, await repo.resolve(`refs/heads/${branch}`));
+        broadcast({ type: 'graph' });
+        return res.json({ branch, result: 'moved', label: where, message: `${branch} now has the newest version from ${where}.` });
+      }
+      done.result = moved === 'dirty' ? 'dirty' : moved === 'offline' ? 'offline' : 'failed';
+    }
+    // Is it the project's own folder that has it open (rather than one of the app's temporary ones)?
+    const real = (p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    const here = done.result === 'dirty' && !remote && (done.folder
+      ? real(done.folder) === real(repoPath)
+      : (await repo.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true })).stdout.trim() === branch);
+    const why = {
+      current: `${branch} here already has everything from ${where}. Nothing was changed.`,
+      missing: `${where} has no copy of ${branch}, so there is nothing to bring in.`,
+      'no-remote': `This project has no shared copy to bring changes in from.`,
+      offline: `Couldn't reach ${where} to get its newest changes. Check the connection and try again. Nothing was changed.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+    }[done.result] ?? `Couldn't bring ${where}'s changes into ${branch}. Nothing was changed.`;
     throw new Error(why);
   }));
 

@@ -11,8 +11,11 @@ symbols:
     fingerprint: 50dec733
   claimOrder:
     description: >
-      Decides which branch line claims shared commits first, following the merge commits: a merge's first parent is the branch merged into and its others are what was merged in, so a branch that took another's commits in through a merge (or that the shared merges name as where they were made, "… into release/2.0") goes before it, and the other forks off it. Works from the history alone, whatever the branches are called; the older-newest-commit guess and the name only settle what the merges leave open.
-    fingerprint: 99ab9bcb
+      Decides which branch line claims shared commits first, following the merge commits: a merge's first parent is the branch merged into and its others are what was merged in, so a branch that took another's commits in through a merge (or that the shared merges name as where they were made, "… into release/2.0") goes before it, and the other forks off it. Works from the history alone, whatever the branches are called; where the merges say nothing (merges made on GitHub's website don't name their branch), where each branch was first made decides; the older-newest-commit guess and the name only settle what is still open.
+    fingerprint: 13deaaef
+  madeFrom:
+    description: Whether one branch line was made from another, judged by where its branch was first made (git's record of branch moves, sent by the server) - on a commit of the other's line, and from that branch by name or after it existed. Lets a just-made branch on its collecting branch's newest commit be drawn starting from it.
+    fingerprint: 982ae1ca
   packLanes:
     description: >
       Puts the lines on rows: with remembered rows, each line first gets its old row where that is still free (of two that now overlap, the older one keeps it), then the rest take the free row nearest the main line. Without them it is the plain fresh packing.
@@ -30,6 +33,10 @@ symbols:
     notes: >
       A PR whose branch is here only as GitHub's copy, or whose branch here is only behind GitHub's copy (newer changes, such as a fixed clash, were sent from another copy of the project), is drawn from its origin/… line, and then coloured by what is known of that copy, not of the older version here; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
     fingerprint: c568f3dd
+  bothChangedRemote:
+    description: >
+      Says whether a branch here and its copy on GitHub have both changed, each with changes the other lacks, so the panels offer "Bring in GitHub's changes". Gives that copy's name in the picture (origin/…), or nothing.
+    fingerprint: 170588b2
   newerRemoteCopy:
     description: >
       Says whether a branch here is simply behind its copy on GitHub: the copy has newer changes and the branch here has none of its own that the copy lacks. Gives that copy's name in the picture (origin/…), or nothing.

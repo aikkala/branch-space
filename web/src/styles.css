@@ -1505,8 +1505,10 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 /* (Its size never comes from the screen drawn in it (contain), only from the room it is given: the screen is then fitted
    to that, see JobTerminal.jsx.) */
 .job-terminal-wrap { --term-h: min(60vh, 460px); }
-.job-terminal { height: var(--term-h); min-height: 160px; padding: 6px 4px 6px 8px; border-radius: 6px; background: var(--c-term-bg); overflow: hidden; contain: size; box-sizing: border-box; }
-.job-terminal .xterm { height: 100%; }
+/* (The padding is on the screen's own element, not on this box: the fitting code takes the room from this box and takes the screen's
+   padding off it, so padding here counted as room and the last row was cut off.) */
+.job-terminal { --term-pad: 6px 4px 6px 8px; height: var(--term-h); min-height: 160px; padding: 0; border-radius: 6px; background: var(--c-term-bg); overflow: hidden; contain: size; box-sizing: border-box; }
+.job-terminal .xterm { height: 100%; padding: var(--term-pad); box-sizing: border-box; }
 .job-terminal .xterm:focus, .job-terminal .xterm .xterm-helper-textarea:focus { outline: none; }
 .job-terminal:focus-within { box-shadow: 0 0 0 1px var(--c-focus); }
 .job-terminal-wrap.fill, .job-terminal-wrap.big { flex: 1 1 auto; }
@@ -1523,7 +1525,7 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .job-terminal-note { opacity: 0.8; }
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   .job-terminal-wrap { --term-h: 45vh; }
-  .job-terminal { min-height: 140px; padding: 4px; }
+  .job-terminal { min-height: 140px; --term-pad: 4px; }
   .console-job.terminal > .job-terminal-wrap .job-terminal { min-height: 45vh; }
   .job-terminal-wrap.big .job-terminal { min-height: 40vh; }
 }
@@ -1941,6 +1943,11 @@ h3.question-head { color: var(--c-question); }
 .commit-branches li { padding: 3px 0; }
 .from-commit .wide { margin-top: 6px; }
 .files.neutral { color: var(--muted); }
+/* "Bring in GitHub's changes" (a branch here and its copy there have both changed), and what to do once they are in. */
+.bring-in-remote { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-remote); }
+.bring-in-remote.compact { margin-top: 6px; padding: 6px 0 2px 10px; border-radius: 0; }
+.bring-in-remote.done { border-left-color: var(--c-clean); }
+.bring-in-remote h3 { margin-top: 0; }
 .pr-clash { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
 
 /* ---- waiting on GitHub: open PRs and issues ------------------------------ */
@@ -3674,11 +3681,11 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 }
 .queue-list .menu-heading { margin: 2px 8px 6px; font-size: 12px; color: var(--muted); }
 .queue-list .menu-hint { display: block; font-size: 11.5px; color: var(--muted); }
-.queue-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+.queue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-radius: 8px; }
 .queue-row:hover { background: var(--c-menu-hover); }
 .queue-place { flex: none; min-width: 2.2em; font-size: 12px; color: var(--muted); }
-.queue-cmd { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-buttons { flex: none; display: flex; gap: 4px; }
+.queue-cmd { flex: 1 1 12em; min-width: min(8em, 100%); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-buttons { flex: none; display: flex; gap: 4px; margin-left: auto; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
 /* The slots of the queue (Slots.jsx): lines of jobs that run side by side. Each slot's heading in the lists, the
@@ -3801,6 +3808,10 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* Found with the phone tour (scripts/phone-tour.mjs), phone only: */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  /* The "Open on GitHub" links of the PR list and the review window: a tap area about 44px high (the words stay as small
+     as before; on a computer they are untouched). */
+  .gh-panel a.gh-title, .rv-meta a, .rv-msg-top a { display: inline-flex; align-items: center; min-height: 44px; }
+  .gh-panel a.gh-title { gap: 0.3em; }
   /* The top bar's chat and Console buttons: how they stand goes on a small second line instead of being cut off
      ("Console · 1 running · 1 queued"). */
   .branch-topbar.phone > .topbar-middle > button { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding-top: 4px; padding-bottom: 4px; }
@@ -3817,7 +3828,6 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   .task-move button, .task-edit { min-width: 40px; }
   /* The queue's list: the command on its own line (it was cut to a few letters), its buttons under it, big enough
      to press. */
-  .queue-row { flex-wrap: wrap; row-gap: 4px; }
   .queue-cmd { flex: 1 1 60%; }
   .queue-buttons { flex: 1 1 100%; justify-content: flex-end; }
   .queue-buttons button { min-width: 44px; font-size: 13px; padding: 2px 10px; }

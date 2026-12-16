@@ -1,0 +1,23 @@
+done:
+  - The server sends, with each branch, where it was first made (commit, time and, when git's record names one, the branch it was made from), read from git's record of branch moves
+  - A just-made branch on the same commit as its collecting branch is drawn starting from the collecting branch even when the merges came from GitHub's website (no "into …"), whatever the names' alphabetical order
+  - New branches Branch Space makes for jobs record the branch they were made from by name
+  - Nothing else in the picture changes when there is no such record
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server reads where each branch was first made from git's record of branch moves and sends it with the branches
+    done: [1]
+    files: [server/repo.js, server/project.js, server/branchStarts.test.js, .branch-space/code/server/repo.js.yaml, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: Reading the making line and real git branches, test: server/branchStarts.test.js, result: 2 tests pass }
+  - claim: The picture draws a just-made branch from the branch it was made from when merge messages don't say, instead of by alphabetical order
+    done: [2, 4]
+    files: [web/src/layout.js, server/layoutCollecting.test.js, .branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - { kind: test, what: Collecting-branch layout tests with GitHub-style merges, test: server/layoutCollecting.test.js, result: "17 tests pass; without the record the new branch still takes the collecting branch's commits (shown by a test), with it it starts from the collecting branch's tip" }
+  - claim: Branches made for jobs from a branch record that branch's name in git's record of moves, not just the commit
+    done: [3]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: createBranch writes "Created from <branch>", test: server/branchStarts.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1890 tests pass; lint and build also pass" }

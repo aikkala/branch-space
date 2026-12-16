@@ -551,7 +551,7 @@ export class Jobs extends EventEmitter {
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: originalPrompt ?? prompt });
     try {
-      await repo.run(['branch', branch, baseSha]);
+      await repo.createBranch(branch, baseSha, (await repo.branchExists(base)) ? base : null);
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
       await closeCopies(deps, { save: false, dropCreated: true });
