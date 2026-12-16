@@ -307,7 +307,13 @@ export const SCREENS = [
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
   // one that opened last, as with several windows on one terminal, so a big screen may show less drawn for a phone.)
-  { name: 'console-terminal', page: 'project', steps: [tap('Console'), tap('Live screen'), tap('Terminal'), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
+  // (The tab's own Log | Terminal switch: "+ Terminal" and a terminal's tab start with that word too.)
+  { name: 'console-terminal', page: 'project', steps: [tap('Console'), tap('Live screen'), js(`(() => { const b = [...document.querySelectorAll('.console-tab .job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the tab'); b.click(); })()`), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
+  // A terminal of the person's own (their shell, "+ Terminal"), open on the main line in its Terminal view; then the commands
+  // typed in it ("Make a job from a command here"), and the New job form filled in with one of them.
+  { name: 'console-shell', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.console-terminal .job-terminal .xterm-screen', 'Make a job from a command here', 'Close terminal'] },
+  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
+  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here'), js(`(() => { const b = [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'Open terminal', 'css:textarea.msg-run-command-edit'] },
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
@@ -755,6 +761,15 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output' });
     // …a full-screen program left running, for the Terminal view (with `cat` where the computer has no `less`)…
     await api(p, '/console/jobs', { branch: 'main', command: 'if command -v less >/dev/null; then less README.md; else cat README.md; sleep 600; fi', name: 'Live screen' });
+    // …a terminal of the person's own ("+ Terminal"), with two commands typed in it, for "Make a job from a command here"…
+    const shell = await api(p, '/console/terminals', { branch: 'main' }).catch((err) => log(`Couldn't open a terminal: ${err.message}`));
+    if (shell?.job) {
+      await sleep(1500);
+      for (const keys of ['ls\r', 'echo "ready to train"\r']) {
+        await api(p, `/chat-jobs/${encodeURIComponent(shell.job.id)}/keys`, { data: keys }).catch((err) => log(`Couldn't type in the terminal: ${err.message}`));
+        await sleep(700);
+      }
+    }
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Slow job', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'echo waited in line', name: 'Next in line', queue: true, slot: 1 });
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });

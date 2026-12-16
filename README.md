@@ -471,8 +471,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     command on that line to read all of it, or click it to unfold it.
   - Ask Claude for a job (or let it suggest one for something heavy): once you approve it, it goes straight to a job of
     its own, waiting in the queue or started at once.
-  - **+ New job**: type a command of your own and pick the branch it runs on (the chat's branch by default). It runs
-    straight away, without the approval step.
+  - **+ New job**: type a command of your own (and a name for it, if you like) and pick the branch it runs on (the
+    chat's branch by default). It runs straight away, without the approval step.
+  - **Make a job from a command here** in a terminal's tab (see **A terminal of your own** below).
 
   Every run says which version of the code it ran on, in plain words: its branch, its version and whether the folder
   had unsaved changes when it started, for example "main, version abc1234" or "fix-parser, latest, plus unsaved
@@ -498,6 +499,22 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   (**Type to it** still opens it). While a Terminal view of a job is open, you aren't notified that it waits for you.
   On a phone the terminal is smaller but works the same way. Jobs that run without a terminal (on Windows, or without
   Python 3) have no switch.
+
+  **A terminal of your own**: **+ Terminal** beside the Console's tabs (or the small **Open terminal** link in the
+  **New job** form) opens your usual shell (bash or zsh, from `$SHELL`; bash otherwise) as a tab of its own, labelled
+  "Terminal · main", in the folder of the branch picked (the chat's branch by default, or the one picked in the form).
+  It has exactly the environment a job there gets: the project's environment (a conda environment, say) and its
+  variables, with secret values hidden in what it shows. Your own start-up file (`~/.bashrc`, `~/.zshrc`) still runs,
+  for your prompt and aliases, but whatever it changes in the environment is put back afterwards, so commands typed
+  there run as a job would run them. Pagers are off (`PAGER`, `GIT_PAGER` and `MANPAGER` are `cat`), so `git log` or
+  `man` print and return instead of waiting for a key. A terminal never goes into the queue or a slot: it starts at
+  once, beside whatever runs, shows its Terminal view (switch to Log at any time), has no **Run again**, and isn't
+  counted as a job running (an update of the app doesn't wait for it, and the picture's run badges leave it out).
+  **Close terminal** ends the shell and puts the tab under **Closed**; while something still runs in it, it asks first.
+  Each terminal keeps the commands typed in it in a history of its own (your own history files are never touched), and
+  **Make a job from a command here** lists them, newest first: picking one opens the usual **New job** form filled in
+  with that command and the terminal's branch, where you can name it, pick a slot or start it like any job you type
+  yourself. The terminal stays open. (Not on Windows, or without Python 3.)
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
   **Remove** there deletes a closed tab and its saved output for good, after asking. Tick **Also delete files** to
   also clear away the files its runs made in the project: Branch Space notes the new files in the job's folder before

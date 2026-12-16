@@ -22,7 +22,8 @@ export function runsByCommit(jobs = [], tabs = []) {
   const out = new Map();
   for (const j of jobs ?? []) {
     const tab = tabOf.get(j?.id);
-    if (!tab || !j.sha || j.status === 'queued' || j.startedAt == null) continue;
+    // (A terminal, the person's own shell, is no run of a job: it gets no badge.)
+    if (!tab || !j.sha || j.terminal || j.status === 'queued' || j.startedAt == null) continue;
     const list = out.get(j.sha) ?? [];
     list.push({ job: j, tab });
     out.set(j.sha, list);

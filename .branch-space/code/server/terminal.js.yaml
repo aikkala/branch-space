@@ -1,0 +1,24 @@
+description: >-
+  A terminal in the Console: the person's own shell (bash or zsh, from $SHELL; bash otherwise) run as a job in a branch's folder with exactly the environment a job there gets. Their own start-up file still runs (prompt, aliases), but what it changes in the environment is put back afterwards; pagers are off; and each terminal keeps the commands typed in it in a history file of its own, never touching the person's own history files.
+symbols:
+  shQuote:
+    description: "A text quoted for the shell, for the paths written into a terminal's start-up files."
+    fingerprint: 6271ef1e
+  terminalShell:
+    description: "Which shell a terminal runs: the person's own when it is bash or zsh and is there, else bash, else plain sh."
+    fingerprint: 5bf11a79
+  bashRc:
+    description: "A bash terminal's start-up file: notes the job's environment, runs the person's ~/.bashrc, puts the environment back as the job had it, and gives the terminal its own history, written before every prompt."
+    fingerprint: 0e3585ca
+  zshRcs:
+    description: "A zsh terminal's start-up files (in a folder of their own that ZDOTDIR points at): the same as bashRc for zsh, with the person's own .zshenv and .zshrc, the history written as each command is entered, and ZDOTDIR as the person had it afterwards."
+    fingerprint: 2ef4f9e5
+  prepareTerminal:
+    description: "Gets a terminal ready to start: writes its start-up files and empty history in its own folder, and says how to start the shell and what to add to its environment."
+    fingerprint: 0c1c3ca5
+  parseHistory:
+    description: "The commands in a terminal's history file, newest first and each once, from bash's file (with or without time lines) or zsh's (with its time stamps and commands of several lines)."
+    fingerprint: 596fa935
+  readHistory:
+    description: "The commands typed in a terminal, from its history file; none when there is none yet."
+    fingerprint: ea8471a2

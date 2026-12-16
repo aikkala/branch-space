@@ -210,6 +210,17 @@ export function keepEnd(text, max = REPLAY) {
 const READ_CALLS = { x64: [0, 17, 19, 295], arm64: [63, 65, 67, 69] };
 
 /** The processes that process `pid` started and that still run (their numbers), as Linux's /proc says; none when it can't be told. */
+/**
+ * Whether the program the helper `helperPid` started (a shell) has anything running under it: true or false, or null
+ * where that can't be told (not on Linux, or the shell isn't found).
+ */
+export function runsUnder(helperPid, { proc = '/proc', platform = process.platform } = {}) {
+  if (platform !== 'linux' || !helperPid) return null;
+  const shells = childPids(helperPid, { proc });
+  if (!shells.length) return null;
+  return shells.some((p) => childPids(p, { proc }).length > 0);
+}
+
 export function childPids(pid, { proc = '/proc' } = {}) {
   let tasks;
   try {
@@ -360,6 +371,15 @@ export class PtySession extends EventEmitter {
   readsInput() {
     if (this.exited || !this.child?.pid) return null;
     return readsTerminal(this.child.pid);
+  }
+
+  /**
+   * For a shell in the terminal (a Console terminal, see terminal.js): whether something runs under it, a command typed
+   * there or one left running in the background. True or false, or null where that can't be told (not on Linux).
+   */
+  runsSomething() {
+    if (this.exited || !this.child?.pid) return null;
+    return runsUnder(this.child.pid);
   }
 
   /** The page's terminal changed size: programs in it redraw for the new size. */

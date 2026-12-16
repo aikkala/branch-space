@@ -4,15 +4,18 @@ symbols:
   canTerminal:
     description: "Whether a job can show a Terminal view: it runs or ran in a pseudo-terminal, which one still waiting in the queue hasn't yet."
     fingerprint: 0f38dbec
+  usualView:
+    description: "The view a job shows until the person picks another: Terminal for a terminal (the person's own shell), Log for everything else."
+    fingerprint: aeaef31f
   rememberView:
-    description: "The list of jobs shown in their Terminal view with one more changed, keeping only the latest (the Log view, the usual one, isn't kept)."
-    fingerprint: ecbf922f
+    description: "The list of jobs shown in the view the person picked, with one more changed, keeping only the latest (a job's usual view isn't kept)."
+    fingerprint: f3c0fec3
   jobViewOf:
-    description: "The view a job shows: Log unless the person picked Terminal in this browser tab."
-    fingerprint: de59a080
+    description: "The view a job shows: its usual one (see usualView) unless the person picked the other in this browser tab."
+    fingerprint: 88eaf7a1
   setJobView:
     description: "Shows a job in the view picked, everywhere it is on the page, and remembers it for the browser tab."
-    fingerprint: 7fe87606
+    fingerprint: d498245f
   onJobViews:
     description: "Lets a part of the page hear whenever a job's view changes."
     fingerprint: 67c27f35

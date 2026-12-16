@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, apiUrl, JOB_OUTPUT_EVENT } from './api.js';
 import { outputFits } from './jobScreen.js';
-import { canTerminal, jobViewOf, keySender, LOG, newViewer, onJobViews, setJobView, TERMINAL, termTheme } from './jobView.js';
+import { canTerminal, jobViewOf, keySender, LOG, newViewer, onJobViews, setJobView, TERMINAL, termTheme, usualView } from './jobView.js';
 import { PHONE_QUERY } from './touch.js';
 
-/** Which view job `jobId` shows ('log' or 'terminal'), the same wherever it is on the page; and a way to change it. */
-export function useJobView(jobId) {
-  const view = useSyncExternalStore(onJobViews, () => jobViewOf(jobId), () => LOG);
-  return [view, (v) => setJobView(jobId, v)];
+/**
+ * Which view job `jobId` shows ('log' or 'terminal'), the same wherever it is on the page; and a way to change it.
+ * `usual`: the view it shows until the person picks another (see usualView: Terminal for a terminal).
+ */
+export function useJobView(jobId, usual = LOG) {
+  const view = useSyncExternalStore(onJobViews, () => jobViewOf(jobId, undefined, usual), () => usual);
+  return [view, (v) => setJobView(jobId, v, undefined, usual)];
 }
 
 /**
@@ -15,7 +18,7 @@ export function useJobView(jobId) {
  * screen, typed to directly). Only for a job that runs (or ran) in a pseudo-terminal (see canTerminal).
  */
 export function ViewSwitch({ job }) {
-  const [view, setView] = useJobView(job?.id);
+  const [view, setView] = useJobView(job?.id, usualView(job));
   if (!canTerminal(job)) return null;
   const running = job.status === 'running';
   return (
@@ -204,7 +207,7 @@ export function JobTerminal({ jobId, running, fill = false, big = false }) {
  * (see ViewSwitch): the Terminal view, or `children`, its Log view (JobOutput).
  */
 export function JobView({ job, jobId, running, children, fill = false, big = false }) {
-  const [view] = useJobView(jobId);
+  const [view] = useJobView(jobId, usualView(job));
   if (view === TERMINAL && canTerminal(job)) return <JobTerminal key={jobId} jobId={jobId} running={running} fill={fill} big={big} />;
   return children;
 }

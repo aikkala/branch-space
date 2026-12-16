@@ -7,9 +7,9 @@ symbols:
     description: "Puts an open tab just before another, or at the end, saves the order with the project and tells every open page. Only how the row looks: the jobs and the queue don't follow it."
     fingerprint: 14b7e6fd
   ConsoleTabs:
-    description: The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number ("tab 3", never reused), name, runs, the chat it came from and whether Claude started it there (any other tab is one the person chose to keep), and the order the person put the open ones in (new and reopened tabs go at the end). Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes.
+    description: "The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number (\"tab 3\", never reused), name, runs, the chat it came from and whether Claude started it there (any other tab is one the person chose to keep), and the order the person put the open ones in (new and reopened tabs go at the end). Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes. Open terminals don't count among the Console's jobs running, so an update of the app doesn't wait for them."
     notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output. A tab can instead hold files Claude made for the person (see deliverables.js); those limits never apply to it or its runs.
-    fingerprint: b6106fa3
+    fingerprint: 8c9211c3
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console (marked so, until the person runs it again or renames it), or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: 3070ae93
@@ -22,6 +22,9 @@ symbols:
   ConsoleTabs.close:
     description: Closes a tab once nothing runs in it; it goes to the closed tabs, from where it can be opened again.
     fingerprint: a3dea0a7
+  ConsoleTabs.closeTerminal:
+    description: "\"Close terminal\": ends the terminal's shell as closing a terminal window would, then closes its tab (kept under Closed). While something still runs in it, or that can't be told, it only says what to ask the person, until they are sure."
+    fingerprint: a6d4e486
   ConsoleTabs.reopen:
     description: Opens a closed tab again.
     fingerprint: ef2863f6
@@ -44,8 +47,8 @@ symbols:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a8e5f3a6
   consoleNote:
-    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. Nothing when the Console is empty. Each run also names the variables it was given for itself only, never a secret's value."
-    fingerprint: "edfde182"
+    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. A terminal is said to be the person's own shell where they type commands themselves. Nothing when the Console is empty. Each run also names the variables it was given for itself only, never a secret's value."
+    fingerprint: "866b6fb7"
   runChatWhere:
     description: "Where the chat a Console run came from is now (the server's side of runChat in web/src/consoleTabs.js): open, closed with \"New chat\", or removed; nothing for a run the person started in the Console."
     fingerprint: "08496692"

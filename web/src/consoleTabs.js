@@ -57,9 +57,18 @@ export function shortCommand(command, max = 32) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-/** A tab's title: "Job 3 · server" (its name) or "Job 3 · npm test" (its command, shortened). */
+/** Whether tab `t` is a terminal (the person's own shell, see server/terminal.js) rather than a job's runs. */
+export function isTerminalTab(t, jobs = []) {
+  return !!tabRuns(t, jobs).at(-1)?.terminal;
+}
+
+/**
+ * A tab's title: "Job 3 · server" (its name) or "Job 3 · npm test" (its command, shortened); a terminal's
+ * "Terminal · main" (its branch, or the name the person gave it).
+ */
 export function tabTitle(t, jobs = []) {
   const last = tabRuns(t, jobs).at(-1);
+  if (last?.terminal) return `Terminal · ${t.name || last.branch || 'project'}`;
   return `Job ${t.n} · ${t.name || shortCommand(last?.command) || 'command'}`;
 }
 
@@ -128,10 +137,10 @@ export function withTab(list = [], t) {
 /** The list of tabs without tab `id`. */
 export const withoutTab = (list = [], id) => list.filter((t) => t.id !== id);
 
-/** How many of the Console's jobs run right now. */
+/** How many of the Console's jobs run right now (an open terminal is no job running, see server/terminal.js). */
 export function consoleRunning(tabs = [], jobs = []) {
   const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
-  return jobs.filter((j) => ids.has(j.id) && j.status === 'running').length;
+  return jobs.filter((j) => ids.has(j.id) && j.status === 'running' && !j.terminal).length;
 }
 
 /**
@@ -142,7 +151,7 @@ export function consoleRunning(tabs = [], jobs = []) {
 export function consoleWork(tabs = [], jobs = []) {
   const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
   const running = new Set();
-  for (const j of jobs) if (j?.status === 'running' && (ids.has(j.id) || j.queue)) running.add(j.id);
+  for (const j of jobs) if (j?.status === 'running' && !j.terminal && (ids.has(j.id) || j.queue)) running.add(j.id);
   return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length };
 }
 

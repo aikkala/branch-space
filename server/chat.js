@@ -12,6 +12,8 @@ import { AllowedCommands, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, 
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
+import { terminalShell } from './terminal.js';
+import { ptyUnavailable } from './pty.js';
 import { resourcesLine } from './resources.js';
 import { MAX_ALL_SLOTS, cleanSlot, newSlotNumber, pickSlot, queueMove, queueNote, queueOrder, queuePlace, queueStarts, readQueuePaused, readSlotCount, saveQueuePaused, saveSlotCount, slotOf, slotTotal } from './runQueue.js';
 import { actionProblem, describeTarget, doneWords, findTarget, jobActionReport, jobActionSaid } from './chatJobActions.js';
@@ -3123,6 +3125,52 @@ export class Chats extends EventEmitter {
   }
 
   /**
+   * "+ Terminal" in the Console (or "Open terminal" in its New job form): the person's own shell (see terminal.js), in
+   * `branch`'s folder (the project's folder for the main line, `defaultBranch`) with exactly the environment a job there
+   * gets (the project's environment and variables, secret values hidden in its output), as a new tab. It never goes in
+   * the queue: it starts at once, beside whatever runs. `shell`: which shell (see terminalShell; the person's by default).
+   * Returns { tab, job }.
+   */
+  async openTerminal({ branch, defaultBranch = null, shell = null }) {
+    if (!branch) throw new Error('Pick the branch to open the terminal on');
+    if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
+    if (!this.jobs.usesPty()) throw new Error(`A terminal can't open on this computer. ${ptyUnavailable() ?? ''}`.trim());
+    // (It would run in the folder Claude is building in.)
+    if (await this.liveWork(branch)) throw new Error(`Claude is working on ${branch} right now. Wait for it to finish, or pick another branch.`);
+    if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
+    let folder;
+    try {
+      folder = await this.runFolder(branch);
+    } catch (err) {
+      throw new Error(`Couldn't open the branch for a terminal: ${err.message}`);
+    }
+    const version = await this.versionOf(folder);
+    const mismatch = await this.folderMismatchFor(branch, folder);
+    const deps = await this.depsFor(branch, folder, null, null);
+    this.runDeps?.noteRan(branch, deps.used);
+    const tabId = this.console.newId();
+    const j = this.jobs.start({
+      command: '',
+      terminal: shell ?? terminalShell(),
+      folder,
+      env: { ...withoutInternalEnv(), ...deps.env },
+      deps: deps.used,
+      depWarning: deps.warning,
+      ranWith: deps.ranWith,
+      secrets: deps.secrets,
+      branch,
+      where: this.runWhereOf(folder),
+      mismatch,
+      codeWarning: this.codeWarningFor(folder),
+      ...version,
+      tab: tabId,
+      source: 'person',
+    });
+    const t = this.console.open({ id: tabId, jobId: j.id });
+    return { tab: t, job: this.jobs.get(j.id) ?? j };
+  }
+
+  /**
    * "Re-run" on Console tab `tab`: its command again (or `command`, changed by the person), on the latest version of
    * `branch` (by default the branch of its latest run), as the tab's next run. Refused while its latest run still runs.
    * One whose latest run came through the queue goes back into the queue, in the slot it ran in (`queue` false runs it
@@ -3133,6 +3181,7 @@ export class Chats extends EventEmitter {
     const last = this.console.latest(tab);
     if (!last) throw new Error('That Console tab has nothing to run again');
     if (this.console.busy(t)) throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    if (last.terminal) throw new Error('A terminal can\'t be run again. Open a new one with “+ Terminal”.');
     // (A run that went through the queue goes back to the slot it ran in, unless the person said otherwise.)
     const fromQueue = !!last.queuedAt && last.status !== 'queued';
     const wait = queue ?? fromQueue;

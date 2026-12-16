@@ -1,9 +1,9 @@
 description: "The row of the Console's open tabs. A click shows a tab, and the person can put the tabs in another order: by dragging with the mouse, with Ctrl+Shift+Left/Right on the focused tab, or on a touch screen by pressing and holding a tab."
 symbols:
   ConsoleTabRow:
-    description: The row itself, which slides sideways when the tabs don't fit. While a tab is dragged a bar shows where it will land and the row slides when the mouse is at its end; Escape leaves it where it was. While the Console is split, both tabs on show are marked, the active half's the clearest. A tab whose latest run used other projects has a dot in each one's colour, naming it on hover.
+    description: "The row itself, which slides sideways when the tabs don't fit. While a tab is dragged a bar shows where it will land and the row slides when the mouse is at its end; Escape leaves it where it was. While the Console is split, both tabs on show are marked, the active half's the clearest. A tab whose latest run used other projects has a dot in each one's colour, naming it on hover. A terminal's tab is marked with \">_\" and has no spinner, however long it stays open."
     notes: A new order shows at once while the server saves it; the server then tells every open page. The tab on show, the jobs and the queue are never touched.
-    fingerprint: "74ba126f"
+    fingerprint: "87511850"
   TabMenu:
     description: What pressing and holding a tab offers on a touch screen, "Move left" and "Move right", staying open so a tab can be moved several places.
     fingerprint: 9bc4becf

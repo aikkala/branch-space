@@ -186,21 +186,24 @@ export function ConsoleTabRow({ tabs: saved, jobs, active, other = null, onPick,
           const command = tabRuns(t, jobs).at(-1)?.command ?? '';
           const latest = tabRuns(t, jobs).at(-1);
           const queued = latest?.status === 'queued';
+          // (A terminal, the person's own shell: marked as one, with no spinner however long it stays open.)
+          const shell = latest?.terminal ?? null;
           const on = t.id === active;
           const also = t.id === other;
           const mark = !lands ? '' : drag.before === t.id ? ' drop-before' : drag.before == null && i === tabs.length - 1 ? ' drop-after' : '';
           return (
             <button key={t.id} type="button" role="tab" aria-selected={on || also} data-tab={t.id} data-hold-menu={movable || undefined}
-                    className={`term-tab${on ? ' active' : ''}${also ? ' also' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}${drag?.id === t.id ? ' dragged' : ''}${mark}`}
+                    className={`term-tab${shell ? ' shell' : ''}${on ? ' active' : ''}${also ? ' also' : ''}${busy ? ' busy' : ''}${queued ? ' queued' : ''}${drag?.id === t.id ? ' dragged' : ''}${mark}`}
                     onPointerDown={(e) => startDrag(e, t.id)} onKeyDown={(e) => onKeyDown(e, t.id)}
                     aria-keyshortcuts={movable ? 'Control+Shift+ArrowLeft Control+Shift+ArrowRight' : undefined}
                     // (The click the browser sends after a drag isn't one; one from the keyboard, with no `detail`, always is.)
                     onClick={(e) => !(dragged.current && e.detail) && onPick(t.id)}
-                    title={`${command}${queued ? (paused ? '\n(waiting in the queue, which is paused)' : '\n(waiting in the queue)') : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
+                    title={`${shell ? `Your own shell (${shell}) in the folder of ${latest.branch}${latest.status === 'running' ? '' : ' (ended)'}` : command}${queued ? (paused ? '\n(waiting in the queue, which is paused)' : '\n(waiting in the queue)') : ''}${also ? '\n(on show in the other half)' : ''}${movable ? '\nDrag to move this tab, or press Ctrl+Shift+Left or Right' : ''}`}>
+              {shell && <span className="term-tab-shell" aria-hidden="true">&gt;_</span>}
               <span className="term-tab-name">{tabTitle(t, jobs)}</span>
               {/* A coloured dot for each other project its latest run used ("used bike-fit · feature/x" on hover). */}
               {!queued && <UsedTags deps={latest?.deps} dots />}
-              {busy && !queued && <span className="spinner" aria-label="running" />}
+              {busy && !queued && !shell && <span className="spinner" aria-label="running" />}
               {queued && <span className={`term-tab-queued${paused ? ' paused' : ''}`}>{paused ? 'waiting (queue paused)' : 'waiting'}</span>}
             </button>
           );
