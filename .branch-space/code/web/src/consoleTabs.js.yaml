@@ -18,6 +18,9 @@ symbols:
   tabTitle:
     description: "A tab's title: \"Job 3 · server\" (its name) or \"Job 3 · npm test\" (its command, shortened); a terminal's \"Terminal · main\" (its branch, or the name given to it)."
     fingerprint: f70cdd37
+  newTabName:
+    description: What the person typed as a tab's name, tidied the way the server keeps it (an empty one clears the name), or nothing when it is the name the tab already has.
+    fingerprint: 7db8df96
   shortCommand:
     description: A command on one short line.
     fingerprint: 47fb3063

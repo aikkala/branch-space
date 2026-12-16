@@ -1087,6 +1087,9 @@ button.link:hover { background: none; }
 .msg-made-preview-table table { border-collapse: collapse; font-size: 12px; }
 .msg-made-preview-table th, .msg-made-preview-table td { padding: 2px 8px; border: 1px solid var(--c-made-preview-line); text-align: left; white-space: nowrap; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
 .msg-made-preview-table th { font-weight: 600; }
+.term-tab.renaming { cursor: text; }
+.term-tab-prefix { color: var(--muted); white-space: nowrap; }
+.term-tab-input { font: inherit; color: var(--text); background: var(--c-console-input-bg); border: 1px solid var(--c-console-border); border-radius: 4px; padding: 0 4px; min-width: 8em; max-width: 14em; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }
