@@ -1943,6 +1943,11 @@ h3.question-head { color: var(--c-question); }
 .commit-branches li { padding: 3px 0; }
 .from-commit .wide { margin-top: 6px; }
 .files.neutral { color: var(--muted); }
+/* "Bring in GitHub's changes" (a branch here and its copy there have both changed), and what to do once they are in. */
+.bring-in-remote { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-remote); }
+.bring-in-remote.compact { margin-top: 6px; padding: 6px 0 2px 10px; border-radius: 0; }
+.bring-in-remote.done { border-left-color: var(--c-clean); }
+.bring-in-remote h3 { margin-top: 0; }
 .pr-clash { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-conflict); background: var(--c-conflict-bg); }
 
 /* ---- waiting on GitHub: open PRs and issues ------------------------------ */

@@ -33,6 +33,10 @@ symbols:
     notes: >
       A PR whose branch is here only as GitHub's copy, or whose branch here is only behind GitHub's copy (newer changes, such as a fixed clash, were sent from another copy of the project), is drawn from its origin/… line, and then coloured by what is known of that copy, not of the older version here; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
     fingerprint: c568f3dd
+  bothChangedRemote:
+    description: >
+      Says whether a branch here and its copy on GitHub have both changed, each with changes the other lacks, so the panels offer "Bring in GitHub's changes". Gives that copy's name in the picture (origin/…), or nothing.
+    fingerprint: 170588b2
   newerRemoteCopy:
     description: >
       Says whether a branch here is simply behind its copy on GitHub: the copy has newer changes and the branch here has none of its own that the copy lacks. Gives that copy's name in the picture (origin/…), or nothing.

@@ -1,0 +1,42 @@
+done:
+  - When a branch here and its copy on GitHub have both changed, the GitHub copy's panel and the branch's own panel show a "Bring in GitHub's changes" button (not shown when only GitHub has changed; "Get the newest version" stays for that)
+  - Pressing it first downloads GitHub's newest copy, tries joining the two without changing anything, and, when nothing clashes, merges it in the same way as dragging the end-dot (no rewriting, nothing forced), saying e.g. "Brought in 2 changes from GitHub. Nothing clashed."
+  - Afterwards sending to GitHub is offered as a separate button, never done by itself
+  - When the two would clash, nothing changes and the existing "These branches clash" window opens with "Resolve with Claude"
+  - A branch Claude is busy with, or one open with unsaved changes, is refused and left untouched, in plain words
+  - The advice when sending is refused because GitHub has newer changes points to the new button
+  - Dragging the end-dot still works as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A new server step downloads GitHub's copy of a branch, tries the merge in memory, merges it in only when nothing clashes (with the same merge the drag uses, always keeping every step), and otherwise changes nothing and reports the clashing files.
+    done: [2, 4, 5, 7]
+    files: [server/publish.js, server/project.js, server/bringInRemote.test.js]
+    evidence:
+      - { kind: test, what: Clean case merges and main then has both sides; sending afterwards works, test: server/bringInRemote.test.js, result: pass }
+      - { kind: test, what: Clashing case leaves main and the folder untouched and names list of clashing files, test: server/bringInRemote.test.js, result: pass }
+      - { kind: test, what: Busy branch and unsaved changes are refused untouched; only-GitHub-changed takes the newest version, test: server/bringInRemote.test.js, result: pass }
+      - { kind: test, what: Existing "Get the newest version" checks still pass, test: server/getNewest.test.js, result: pass }
+      - { kind: command, what: The new tests, command: "node --test server/bringInRemote.test.js", expect: "fail 0" }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1899 tests, 1899 pass" }
+  - claim: The advice after a refused send now names the "Bring in GitHub's changes" button (and, when only GitHub has changed and there is nothing to send, the existing "Get the newest version" button), still mentioning dragging the end-dot.
+    done: [6, 7]
+    files: [server/publish.js]
+    evidence:
+      - { kind: test, what: Refused-send advice mentions the new button (on its own and from a real refused push), test: server/bringInRemote.test.js, result: pass }
+  - claim: Both panels show the button when both sides have changed, the clash window opens on a clash, and once the changes are in a notice and the branch's panel offer "Send main to GitHub" as a separate press; the panel's other drag-only hints now point to the button.
+    done: [1, 3, 4]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx, web/src/layout.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The button shows only when both have changed, test: server/bringInRemote.test.js, result: pass }
+      - { kind: picture, what: main's panel when it changed here and on the shared copy, file: main-panel-both-changed.png }
+      - { kind: picture, what: The shared copy's panel with the button under its comparison, file: github-copy-panel.png }
+      - { kind: picture, what: After pressing it - changes in, "Send main" offered in the panel and on the notice, nothing sent, file: after-bring-in.png }
+      - { kind: picture, what: A clashing case opens "These branches clash" with "Resolve with Claude", main unchanged, file: clash-window.png }
+      - { kind: picture, what: The same panel at phone size, file: phone-main-panel.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+  - claim: The Code Space descriptions cover the new and changed functions and the new test file.
+    done: [1, 2, 6]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Only an older, unrelated description is listed as possibly out of date, command: "node bin/branch-space.js map status", result: "only web/src/Console.jsx#TabView, which this work didn't touch" }

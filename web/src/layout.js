@@ -669,6 +669,18 @@ export function newerRemoteCopy(branch, remoteVsLocal, remote = 'origin') {
 }
 
 /**
+ * GitHub's copy of `branch` (its drawn name, e.g. `origin/main`) when it and the branch here have both changed: each
+ * has changes the other lacks, so "Bring in GitHub's changes" is offered (rather than "Get the newest version", for a
+ * branch here that is only behind; see newerRemoteCopy). Null otherwise.
+ */
+export function bothChangedRemote(branch, remoteVsLocal, remote = 'origin') {
+  if (!branch) return null;
+  const name = `${remote}/${branch}`;
+  const cmp = remoteVsLocal?.[name];
+  return cmp?.local === branch && cmp.ahead > 0 && cmp.behind > 0 ? name : null;
+}
+
+/**
  * Which drawn line an open PR's dashed line starts from: its branch here, or GitHub's copy (`<remote>/<branch>`) when
  * there is no branch here or the one here is only behind that copy (see newerRemoteCopy), so the PR is shown as it
  * stands on GitHub rather than as the older version here. `find(name)` gives the drawn line or chain of that name.
