@@ -45,13 +45,23 @@ test('a download still running shows the download view when the start screen loa
   assert.equal(initialChoice(), null);
 });
 
-test('the start screen shows the choices under "Open now", and each choice\'s own view with a way back', () => {
+test('the start screen shows the choices under "Recent projects", and each choice\'s own view with a way back', () => {
   const src = fs.readFileSync(path.join(root, 'web', 'src', 'Launcher.jsx'), 'utf8');
-  const openNow = src.indexOf('<h2>Open now</h2>');
+  const recent = src.indexOf('<h2>Recent projects</h2>');
   const tiles = src.indexOf('className="choice-tiles"');
-  assert.ok(openNow > 0 && tiles > openNow, '"Open now" comes before the choices');
+  assert.ok(recent > 0 && tiles > recent, '"Recent projects" comes before the choices');
+  assert.doesNotMatch(src, /Open now/);
+  assert.match(src, /Or work on another project/);
   assert.match(src, /choice === 'open' &&/);
   assert.match(src, /choice === 'download' &&/);
   assert.match(src, /choice === 'new' &&/);
   assert.match(src, /← All choices/);
+});
+
+test('the "open a project" tile is for folders not on the list, and shows the folder browser straight away', () => {
+  const open = CHOICES.find((c) => c.id === 'open');
+  assert.match(open.blurb, /isn't on the recent list/);
+  const src = fs.readFileSync(path.join(root, 'web', 'src', 'Launcher.jsx'), 'utf8');
+  assert.doesNotMatch(src, /recent projects`/, 'no "N recent projects" line on the tile');
+  assert.doesNotMatch(src, /Choose a folder…/, 'no extra click before the browser');
 });

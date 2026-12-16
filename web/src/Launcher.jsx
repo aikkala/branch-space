@@ -3,16 +3,17 @@ import { Logo } from './Logo.jsx';
 import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
 import { MyVersionNotice } from './MyVersion.jsx';
-import { AccountPicker, AccountsDialog } from './Accounts.jsx';
+import { AccountPicker, AccountsDialog, usableAccounts } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
 import { GithubVisibility } from './PutOnGithub.jsx';
 import { CHOICES, choiceFromHash, hashFor, initialChoice } from './launcherChoice.js';
+import { recentLine, recentRows } from './recentProjects.js';
 
-// The start screen: projects already open are listed first; below them are three choices (open a project folder on
-// this computer, download one from a remote repository, or start a new one, optionally also put on GitHub), and
-// picking one shows its own view (see launcherChoice.js). A chosen folder that isn't a project yet can be made one.
-// Opening another project keeps the open ones open. Each project shows the Claude account it uses and can
-// switch to another (see Accounts.jsx).
+// The start screen: recent projects (the open ones first) are listed at the top, one click opens one; below them are
+// three choices (open a project folder on this computer, download one from a remote repository, or start a new one,
+// optionally also put on GitHub), and picking one shows its own view (see launcherChoice.js). A chosen folder that
+// isn't a project yet can be made one. Opening another project keeps the open ones open. Each project shows the Claude
+// account it uses and can switch to another when there is more than one (see Accounts.jsx).
 
 const nameFromUrl = (url) =>
   url.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop() || '';
@@ -21,7 +22,7 @@ export default function Launcher() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   const [opening, setOpening] = useState(null);
-  const [browsing, setBrowsing] = useState(false);
+  const [showAll, setShowAll] = useState(false); // the whole recent list, not only the first few
   const [managingAccounts, setManagingAccounts] = useState(false);
   const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, help }
   const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
@@ -70,8 +71,9 @@ export default function Launcher() {
     const keep = (p) => (ids.has(p.account) ? p : { ...p, account: 'default' });
     setInfo((i) => ({ ...i, accounts, open: i.open.map(keep), recent: i.recent.map(keep) }));
   };
-  const picker = (p) => (
-    <AccountPicker path={p.path} value={p.account} accounts={info.accounts}
+  // Only worth a choice when there is more than one account to pick from.
+  const picker = (p) => (usableAccounts(info.accounts)?.length ?? 0) > 1 && (
+    <AccountPicker path={p.path} value={p.account} accounts={info.accounts} quiet
                    onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
   );
 
@@ -125,6 +127,7 @@ export default function Launcher() {
   if (opening) return <div className="splash">Opening {opening}…</div>;
   if (!info) return <div className="splash">{error ? `Can't reach Branch Space: ${error}` : 'Starting Branch Space…'}</div>;
 
+  const shown = recentRows(info, showAll);
   const problems = info.checks.filter((c) => !c.ok || c.warn);
   // After the Claude accounts window closes, ask again whether everything is signed in (one may have been just now).
   const closeAccounts = () => {
@@ -168,27 +171,45 @@ export default function Launcher() {
         ))}
         {error && <p className="problem">{error}</p>}
         <p className="muted small">
-          Each project uses a Claude account, chosen next to it below.{' '}
+          Each project uses a Claude account{choice === null && shown.rows.length > 0 && (usableAccounts(info.accounts)?.length ?? 0) > 1 ? ', chosen under its name below' : ''}.{' '}
           <button className="link" onClick={() => setManagingAccounts(true)}>Claude accounts…</button>
         </p>
       </header>
       {managingAccounts && <AccountsDialog onClose={closeAccounts} onChanged={accountsChanged} />}
 
-      {info.open.length > 0 && (
-        <section className="card open-now">
-          <h2>Open now</h2>
-          <p className="muted">These projects are open in Branch Space. Each has its own page, so you can keep them in separate tabs.</p>
+      {choice === null && shown.rows.length > 0 && (
+        <section className="card open-now recent-projects">
+          <h2>Recent projects</h2>
           <ul className="recent">
-            {info.open.map((p) => (
-              <li key={p.id} className="recent-row">
-                <a className="recent-item" href={projectPage(p.id)} title={p.path}>
-                  <span className="recent-name">{p.name}</span>
-                  <span className="recent-path">{p.busy > 0 ? `Claude is working (${p.busy})` : (p.remote ?? p.path)}</span>
-                </a>
-                {picker(p)}
+            {shown.rows.map((r) => (
+              <li key={r.key} className={`recent-row${r.exists ? '' : ' gone'}`}>
+                <div className="recent-body">
+                  {r.open ? (
+                    <a className="recent-item" href={projectPage(r.id)} title={r.path}>
+                      <span className="recent-name">{r.name}<span className="open-badge">open</span></span>
+                      <span className="recent-path">{recentLine(r)}</span>
+                    </a>
+                  ) : (
+                    <button className="recent-item" disabled={!r.exists} onClick={() => openFolder(r.path)} title={r.path}>
+                      <span className="recent-name">{r.name}</span>
+                      <span className="recent-path">{recentLine(r)}</span>
+                    </button>
+                  )}
+                  {r.exists && picker(r)}
+                </div>
+                {r.recent && (
+                  <button className="recent-forget" aria-label={`Remove ${r.name} from the list`}
+                          title="Remove from this list (the project itself is not deleted)" onClick={() => forgetRecent(r)}>×</button>
+                )}
               </li>
             ))}
           </ul>
+          {shown.hidden > 0 && (
+            <button className="link recent-show-all" onClick={() => setShowAll(true)}>Show all ({shown.hidden} more)</button>
+          )}
+          {showAll && (
+            <button className="link recent-show-all" onClick={() => setShowAll(false)}>Show fewer</button>
+          )}
         </section>
       )}
 
@@ -207,16 +228,13 @@ export default function Launcher() {
 
       {choice === null ? (
         <section className="launcher-choices" aria-label="What would you like to do?">
-          <h2>{info.open.length > 0 ? 'Or work on another project' : 'What would you like to do?'}</h2>
+          <h2>{shown.rows.length > 0 ? 'Or work on another project' : 'What would you like to do?'}</h2>
           <div className="choice-tiles">
             {CHOICES.map((c) => (
               <button key={c.id} className={`choice-tile choice-${c.id}`} onClick={() => choose(c.id)}>
                 <span className="choice-icon" aria-hidden="true">{c.icon}</span>
                 <span className="choice-title">{c.title}</span>
                 <span className="choice-blurb">{c.blurb}</span>
-                {c.id === 'open' && info.recent.length > 0 && (
-                  <span className="choice-extra">{info.recent.length === 1 ? '1 recent project' : `${info.recent.length} recent projects`}</span>
-                )}
               </button>
             ))}
           </div>
@@ -227,31 +245,9 @@ export default function Launcher() {
           {choice === 'open' && (
             <section className="card">
               <h2>Open a project on this computer</h2>
-              <p className="muted">A folder with a git project in it, ideally connected to GitHub.</p>
-              {info.recent.length > 0 && (
-                <>
-                  <h3>Recent</h3>
-                  <ul className="recent">
-                    {info.recent.map((r) => (
-                      <li key={r.path} className="recent-row">
-                        <button className="recent-item" disabled={!r.exists} onClick={() => (r.openId ? goTo({ id: r.openId, name: r.name }) : openFolder(r.path))} title={r.path}>
-                          <span className="recent-name">{r.name}{r.openId && <span className="open-badge">open</span>}</span>
-                          <span className="recent-path">{r.exists ? (r.remote ?? 'no remote repository') : 'folder no longer there'}</span>
-                        </button>
-                        {r.exists && picker(r)}
-                        <button className="recent-forget" aria-label={`Remove ${r.name} from the list`}
-                                title="Remove from this list (the project itself is not deleted)" onClick={() => forgetRecent(r)}>×</button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {browsing || info.recent.length === 0 ? (
-                <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder}
-                               onClose={info.recent.length === 0 ? () => choose(null) : () => setBrowsing(false)} />
-              ) : (
-                <button className="primary wide" onClick={() => setBrowsing(true)}>Choose a folder…</button>
-              )}
+              <p className="muted">Pick a folder with a git project in it, ideally connected to GitHub.</p>
+              <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder}
+                             onClose={() => choose(null)} />
             </section>
           )}
           {choice === 'download' && (

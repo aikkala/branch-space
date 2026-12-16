@@ -1705,7 +1705,7 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 button.link { background: none; border: 0; padding: 0; color: var(--c-default); font-size: inherit; text-decoration: underline; }
 .open-badge { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--c-clean); border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; }
 .open-now { max-width: 920px; margin: 0 auto 18px; }
-/* The three choices below "Open now"; picking one shows its own view (.launcher-detail) with a way back. */
+/* The three choices below "Recent projects"; picking one shows its own view (.launcher-detail) with a way back. */
 .launcher-choices { max-width: 920px; margin: 0 auto; }
 .launcher-choices > h2 { margin: 6px 0 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .choice-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
@@ -1722,7 +1722,6 @@ button.choice-tile.choice-new { --accent: var(--c-choice-new); }
 .choice-icon { font-size: 26px; line-height: 1; color: var(--accent); margin-bottom: 6px; }
 .choice-title { font-size: 17px; font-weight: 600; }
 .choice-blurb { font-size: 14px; color: var(--muted); line-height: 1.4; }
-.choice-extra { margin-top: 4px; font-size: 12.5px; color: var(--accent); }
 .launcher-detail { max-width: 920px; margin: 0 auto; }
 .launcher-detail > .card { max-width: 640px; border-top: 3px solid var(--accent, var(--border)); }
 .launcher-detail.choice-open { --accent: var(--c-choice-open); }
@@ -3241,12 +3240,34 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 /* ---- Claude accounts (start screen, Settings, the accounts window) ------- */
 .recent-row { display: flex; align-items: stretch; gap: 8px; }
-.recent-row .recent-item { flex: 1; min-width: 0; }
+/* One project: a box holding the link that opens it and, under its name, the quiet Claude account line. */
+.recent-body {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  background: var(--c-button); border: 1px solid var(--border); border-radius: 8px;
+}
+.recent-body:hover { background: var(--c-button-hover); }
+.recent-row.gone .recent-body { opacity: 0.55; }
+.recent-body .recent-item { flex: none; min-width: 0; background: none; border: 0; border-radius: 8px; padding: 9px 12px; }
+.recent-body .recent-item:hover { background: none; }
+.recent-body .recent-item:disabled { opacity: 1; cursor: default; }
+.recent-body:has(.account-picker) .recent-item { padding-bottom: 2px; }
 .recent-forget { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; border-radius: 50%; }
+.recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
 .account-picker .plain-select { margin: 0; min-width: 120px; max-width: 170px; }
-.recent-account { padding-left: 2px; }
+/* On the start screen: a small muted line, "Claude account: Personal ▾", that only looks like a control when pointed at. */
+.account-picker.quiet { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 12px 6px; color: var(--muted); }
+.account-picker.quiet .account-picker-label { font-size: 12px; }
+.account-picker-select { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.account-picker-select::after { content: '▾'; position: absolute; right: 4px; font-size: 11px; color: var(--muted); pointer-events: none; }
+.account-picker.quiet .plain-select {
+  appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; margin: 0; cursor: pointer;
+  font-size: 12px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px;
+  padding: 1px 15px 1px 4px; text-overflow: ellipsis;
+}
+.account-picker.quiet .plain-select:hover, .account-picker.quiet .plain-select:focus-visible { color: var(--text); background: var(--c-button); border-color: var(--border); }
+.account-picker.quiet .plain-select:disabled { cursor: default; opacity: 0.6; }
 .accounts > p { font-size: 13.5px; line-height: 1.45; }
 .account-list { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
 .account-list > li { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
@@ -3541,9 +3562,13 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .choice-tiles { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   button.choice-tile { padding: 16px; }
   .card { padding: 16px; min-width: 0; }
-  .recent-row { flex-direction: column; gap: 6px; }
-  .recent-row .account-picker { flex-direction: row; align-items: center; gap: 8px; }
-  .recent-row .account-picker .plain-select { flex: 1; max-width: none; }
+  /* Tap targets about 44px tall: the project, its account line, and the x that takes it off the list. */
+  .recent-body .recent-item { min-height: 44px; justify-content: center; }
+  .recent-body .account-picker.quiet { min-height: 44px; padding-bottom: 0; }
+  .recent-body .account-picker.quiet .account-picker-label { font-size: 13px; }
+  .recent-body .account-picker.quiet .plain-select { font-size: 14px; min-height: 36px; padding-right: 22px; }
+  .recent-forget { width: 44px; height: 44px; font-size: 22px; }
+  .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
   .browser-path { flex-wrap: wrap; }
   .browser-path input { flex: 1 1 100%; }
