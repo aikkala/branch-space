@@ -3,12 +3,13 @@
 // the scenes, with its whole output saved; it can be typed to (its card offers an answer box when it seems to wait for
 // one), nothing typed is ever saved or given to Claude, and Claude is told each of the chat's jobs with every message
 // (jobsNote).
+import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ChatJobs, GUESS_QUIET_MS, jobsNote, jobState, lastLine, scrubStream, seemsWaiting, SEEN_LINES } from './chatJobs.js';
+import { ChatJobs, GUESS_QUIET_MS, JOB_COLS, JOB_ROWS, jobsNote, jobState, lastLine, scrubStream, seemsWaiting, SEEN_LINES, typedLines, VIEWER_MS, viewSize } from './chatJobs.js';
 import { ptyUnavailable, readsTerminal } from './pty.js';
 
 const posix = process.platform !== 'win32';
@@ -321,6 +322,134 @@ test('a job that keeps waiting for an answer tells the person once per wait; a q
     assert.equal(told.length, 1, 'a password prompt is not told again as an answer');
     jobs.send(p.id, 'hunter22');
     await until(jobs, p.id, (x) => x.status === 'done');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('keys typed in a Terminal view are followed as a line, only to hide a password: Enter ends it, Backspace and Ctrl+U edit it, arrows don\'t count', () => {
+  assert.deepEqual(typedLines('', 'hun'), { line: 'hun', done: [] });
+  assert.deepEqual(typedLines('hun', 'ter\r'), { line: '', done: ['hunter'] });
+  assert.deepEqual(typedLines('', 'ab\x7fc\rnext'), { line: 'next', done: ['ac'] });
+  assert.deepEqual(typedLines('abc', '\x15x'), { line: 'x', done: [] });
+  assert.deepEqual(typedLines('abc', '\x03'), { line: '', done: [] });
+  assert.deepEqual(typedLines('a', '\x1b[A\x1bOB\tb'), { line: 'ab', done: [] }, 'arrows and Tab add nothing');
+  assert.deepEqual(typedLines('', 'one\rtwo\n'), { line: '', done: ['one', 'two'] });
+});
+
+test('a job\'s terminal takes the size of the Terminal view that set it last, and goes back to the usual size once none is open', () => {
+  assert.deepEqual(viewSize(new Map()), { cols: JOB_COLS, rows: JOB_ROWS });
+  assert.deepEqual(viewSize(null), { cols: JOB_COLS, rows: JOB_ROWS });
+  const views = new Map([['a', { cols: 80, rows: 20, n: 1 }], ['b', { cols: 140, rows: 40, n: 2 }]]);
+  assert.deepEqual(viewSize(views), { cols: 140, rows: 40 });
+  views.delete('b');
+  assert.deepEqual(viewSize(views), { cols: 80, rows: 20 });
+});
+
+test('a Terminal view sizes the job\'s terminal and types to it key by key; closing it brings the usual size back, without restarting it', { skip: !posix || noPty ? 'needs a pseudo-terminal' : false, timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    const started = [];
+    jobs.on('started', (x) => started.push(x.id));
+    const j = jobs.start({ command: 'stty size; read -r a; stty size; IFS= read -rsn3 k; [ "$k" = $\'\\e[A\' ] && echo arrow-up; stty size', folder: dir });
+    await until(jobs, j.id, (x) => /^30 100$/m.test(x.text));
+    assert.deepEqual(jobs.terminalSize(j.id, 'view-1', { cols: 120, rows: 40 }), { cols: 120, rows: 40 });
+    jobs.keys(j.id, 'go\r');
+    await until(jobs, j.id, (x) => /^40 120$/m.test(x.text));
+    // A second view, then closing it: the first one's size again; closing that too: the usual size.
+    assert.deepEqual(jobs.terminalSize(j.id, 'view-2', { cols: 9000, rows: 2 }), { cols: 500, rows: 3 }, 'kept within bounds');
+    assert.deepEqual(jobs.terminalSize(j.id, 'view-2', null), { cols: 120, rows: 40 });
+    assert.deepEqual(jobs.terminalSize(j.id, 'view-1', null), { cols: JOB_COLS, rows: JOB_ROWS });
+    assert.throws(() => jobs.terminalSize(j.id, '', { cols: 80, rows: 24 }), /Which view/);
+    // Keys go through exactly as pressed (an arrow is an escape sequence).
+    jobs.keys(j.id, '\x1b[A');
+    const done = await until(jobs, j.id, (x) => x.status !== 'running');
+    assert.equal(done.status, 'done');
+    assert.match(jobs.tailText(j.id), /arrow-up\n30 100\n?$/);
+    assert.deepEqual(started, [j.id], 'it ran once, never restarted');
+    assert.equal(jobs.terminalSize(j.id, 'view-1', { cols: 80, rows: 24 }), null, 'a finished job has no terminal to size');
+    assert.throws(() => jobs.keys(j.id, 'x'), /has finished/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a password typed key by key in a Terminal view is never shown, saved or put in Claude\'s copy', { skip: !posix || noPty ? 'needs a pseudo-terminal' : false, timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    // (`read` without -s: the terminal shows each key back as it is typed.)
+    const j = jobs.start({ command: 'read -p "Password: " pw; echo "got ${#pw} characters"', folder: dir });
+    await until(jobs, j.id, (x) => !!x.password);
+    for (const key of ['h', 'u', 'n']) {
+      jobs.keys(j.id, key);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    jobs.keys(j.id, 'ter22-secret\r');
+    const done = await until(jobs, j.id, (x) => x.status === 'done');
+    const text = jobs.tailText(j.id);
+    assert.match(text, /got 15 characters/);
+    for (const where of [text, jobs.output(j.id).text, fs.readFileSync(done.logFile, 'utf8'), fs.readFileSync(jobs.writeText(j.id), 'utf8')]) {
+      assert.doesNotMatch(where, /hun|ter22|secret/);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a job with a Terminal view open doesn\'t tell the person it waits: they are at its screen', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'), { pty: false, tellWaitMs: 500 });
+    const told = [];
+    jobs.on('waiting', (x) => told.push(x));
+    const j = jobs.start({ command: 'printf "Go on? "; read a; echo "ok $a"', folder: dir });
+    jobs.terminalSize(j.id, 'view-1', { cols: 80, rows: 24 });
+    await until(jobs, j.id, (x) => !!x.waiting);
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(told.length, 0);
+    jobs.terminalSize(j.id, 'view-1', null);
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(told.length, 1, 'once it is closed, it is told as before');
+    jobs.keys(j.id, 'yes\n');
+    await until(jobs, j.id, (x) => x.status === 'done');
+    assert.match(jobs.tailText(j.id), /ok yes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a Terminal view not heard from for a while is forgotten, so a page that went away doesn\'t keep the job\'s terminal at its size', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const dir = tmp();
+  try {
+    let clock = 1_000_000;
+    const sizes = [];
+    const fake = () => {
+      const s = new (class extends EventEmitter {})();
+      Object.assign(s, { exited: null, child: { pid: null }, write: () => true, resize: (c, r) => sizes.push(`${r} ${c}`), signalAll: () => true, end: () => {}, readsInput: () => null });
+      return s;
+    };
+    const jobs = new ChatJobs(path.join(dir, 'data'), { now: () => clock, pty: fake });
+    const j = jobs.start({ command: 'true', folder: dir });
+    // (Its program starts a moment later, once its folder's files are listed.)
+    for (let i = 0; i < 200 && jobs.live.get(j.id)?.handle?.resize?.length !== 2; i++) await new Promise((r) => setTimeout(r, 20));
+    jobs.terminalSize(j.id, 'old', { cols: 80, rows: 20 });
+    clock += VIEWER_MS / 2;
+    jobs.terminalSize(j.id, 'new', { cols: 120, rows: 40 });
+    jobs.terminalSize(j.id, 'old', { cols: 80, rows: 20 });
+    assert.deepEqual(sizes, ['20 80', '40 120', '40 120'], 'the same size said again doesn\'t make it the latest');
+    clock += VIEWER_MS * 0.75;
+    jobs.noteWaiting(j.id);
+    assert.equal(sizes.at(-1), '40 120', 'both still count');
+    jobs.terminalSize(j.id, 'old', { cols: 80, rows: 20 });
+    clock += VIEWER_MS * 0.5;
+    jobs.noteWaiting(j.id);
+    assert.equal(sizes.at(-1), '20 80', '"new" not heard from for a minute: "old" (heard from since) has its size again');
+    clock += VIEWER_MS * 2;
+    jobs.noteWaiting(j.id);
+    assert.equal(sizes.at(-1), `${JOB_ROWS} ${JOB_COLS}`, 'none left: the usual size');
+    jobs.end(j.id);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

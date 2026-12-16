@@ -121,12 +121,13 @@ export function runCard(m, now = Date.now(), jobs = [], paused = false) {
 /**
  * The card's heading and how it stands, for a command that runs as a job (`m`, a 'run' message with a jobId; `job`: the
  * job as the page has it, for what only it knows: stopping, asking for a password, waiting for an answer; `now`: the
- * time; `jobs`: every job the page has, for a queued one's place in the line; `paused`: the person paused the queue).
+ * time; `jobs`: every job the page has, for a queued one's place in the line; `paused`: the person paused the queue;
+ * `terminal`: it shows its Terminal view, typed to directly, where no answer box comes up for a mere wait).
  * Returns { label, state, tone } like
  * runCard: waiting in the queue, running, finished OK, failed with its exit code, or stopped (or taken out of the queue
  * before it ran).
  */
-export function jobCard(m, job = null, now = Date.now(), jobs = [], paused = false) {
+export function jobCard(m, job = null, now = Date.now(), jobs = [], paused = false, terminal = false) {
   const took = m.startedAt != null ? duration((m.endedAt ?? now) - m.startedAt) : '';
   // (Taken out of the queue before its turn came: it never ran.)
   if (m.status === 'stopped' && m.startedAt == null && (m.queuedAt != null || job?.queuedAt != null)) {
@@ -138,7 +139,7 @@ export function jobCard(m, job = null, now = Date.now(), jobs = [], paused = fal
     case 'running':
       if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Stopping… it is finishing up (${took}).`, tone: 'running' };
       if (job?.password) return { label: running, state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
-      if (job?.waiting) return { label: running, state: `Waiting for your answer below (${took}).`, tone: 'running' };
+      if (job?.waiting) return { label: running, state: terminal ? `Waiting for you to type in its terminal (${took}).` : `Waiting for your answer below (${took}).`, tone: 'running' };
       return { label: running, state: `Running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran:', state: `Finished OK${took ? ` in ${took}` : ''}.`, tone: 'ok' };

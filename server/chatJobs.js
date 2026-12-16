@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PtySession, keepEnd, plainText, ptyEnv, ptyUnavailable } from './pty.js';
+import { PtySession, keepEnd, plainText, ptyEnv, ptySize, ptyUnavailable } from './pty.js';
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
 import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
@@ -49,6 +49,8 @@ export const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** How often new output goes to the page at most, and how long what the person typed is looked for in what a job prints back. */
 export const FLUSH_MS = 80;
 export const HIDE_MS = 5000;
+/** How long after a key of a password typed in a Terminal view what the job prints is dropped at most (see ChatJobs.keys). */
+export const HUSH_MS = 60_000;
 /**
  * How often a running job is looked at to tell whether it waits for an answer, and how long it must be quiet first: when
  * the computer says it reads from its terminal, and when that is guessed from an unfinished last line.
@@ -165,6 +167,46 @@ export function seemsWaiting({ reads = null, quietMs = 0, midLine = false } = {}
   if (reads === true) return quietMs >= READ_QUIET_MS;
   if (reads === false) return false;
   return midLine && quietMs >= GUESS_QUIET_MS;
+}
+
+/**
+ * Keys pressed in a job's Terminal view, followed as a line being typed: `line` is what was typed on the line so far,
+ * `keys` what came now (as a terminal sends them: Enter as a carriage return, Backspace as DEL, arrows and the like as
+ * escape sequences, which are left out). Returns { line: the line now, done: the lines Enter finished }. Used only to
+ * hide a password typed there from what the job prints back (see ChatJobs.keys); nothing of it is kept.
+ */
+export function typedLines(line = '', keys = '') {
+  let now = String(line ?? '');
+  const done = [];
+  const text = String(keys ?? '').replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|[^[O])/g, '');
+  for (const ch of text) {
+    if (ch === '\r' || ch === '\n') {
+      done.push(now);
+      now = '';
+    } else if (ch === '\x7f' || ch === '\b') now = Array.from(now).slice(0, -1).join('');
+    else if (ch === '\x15' || ch === '\x03') now = ''; // (Ctrl+U clears the line, Ctrl+C gives it up)
+    else if (ch >= ' ') now += ch;
+  }
+  return { line: now.slice(-MAX_INPUT), done };
+}
+
+/** How many Terminal views of one job are followed at most (the latest win). */
+export const MAX_VIEWERS = 20;
+/**
+ * How long a Terminal view counts as open without being heard from (an open one says so every 20 seconds, see
+ * JobTerminal.jsx), so one whose page went away without saying so doesn't keep the job's terminal at its size.
+ */
+export const VIEWER_MS = 60_000;
+
+/**
+ * The size a job's terminal should have (see ChatJobs.terminalSize): that of the Terminal view that set its size last,
+ * of those still open (`viewers`: viewer -> { cols, rows, n }, `n` counting up), or the usual JOB_COLS × JOB_ROWS
+ * when none is open, so the Log view reads as before.
+ */
+export function viewSize(viewers) {
+  let best = null;
+  for (const v of viewers?.values?.() ?? []) if (!best || v.n > best.n) best = v;
+  return best ? { cols: best.cols, rows: best.rows } : { cols: JOB_COLS, rows: JOB_ROWS };
 }
 
 /** The shell a job's command runs through (bash where there is one, as the chat's commands always did). */
@@ -330,7 +372,8 @@ export class ChatJobs extends EventEmitter {
     // Finished jobs kept however old they are (those in the Console's open tabs, see ConsoleTabs).
     this.keeps = () => false;
     // id -> what only a running job has: { handle, pending, held, secrets, buffer, timer, heldTimer, fd, logBytes,
-    // watch: the timer that looks whether it waits for an answer, lastAt: when it last printed or was typed to }
+    // watch: the timer that looks whether it waits for an answer, lastAt: when it last printed or was typed to,
+    // viewers: its open Terminal views and their sizes (see terminalSize), typing, hush: until when a password is being typed in one (see keys) }
     this.live = new Map();
     this.load();
   }
@@ -585,7 +628,7 @@ export class ChatJobs extends EventEmitter {
   launch(j, env, secrets = []) {
     const { id, command, folder } = j;
     const hidden = (secrets ?? []).filter(Boolean).map((text) => ({ text, all: true, mask: '••••••', until: Infinity }));
-    const live = { handle: null, pending: '', held: '', secrets: hidden, buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now() };
+    const live = { handle: null, pending: '', held: '', secrets: hidden, buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now(), viewers: new Map(), typing: '', hush: 0 };
     this.live.set(id, live);
     try {
       fs.mkdirSync(this.dir, { recursive: true });
@@ -595,7 +638,7 @@ export class ChatJobs extends EventEmitter {
     }
     // (Stopped before its program has started: it ends without having run.)
     const cancel = () => queueMicrotask(() => this.finish(id));
-    live.handle = { send: () => false, stop: cancel, force: cancel, end: cancel, reads: () => null };
+    live.handle = { send: () => false, keys: () => false, resize: () => {}, stop: cancel, force: cancel, end: cancel, reads: () => null };
     j.pty = this.usesPty();
     j.recorded = true;
     const listed = this.files.before(id, { folder, earlier: this.earlierRuns(j) });
@@ -632,7 +675,8 @@ export class ChatJobs extends EventEmitter {
     if (j.pty) {
       let session;
       try {
-        session = this.makePty({ argv: [jobShell(), '-c', command], cwd: folder, env: jobEnv(env), cols: JOB_COLS, rows: JOB_ROWS });
+        // (A Terminal view open before it started: its size from the start.)
+        session = this.makePty({ argv: [jobShell(), '-c', command], cwd: folder, env: jobEnv(env), ...viewSize(live.viewers) });
       } catch (err) {
         this.finish(id, { exitCode: null, error: err.message });
         return;
@@ -641,6 +685,9 @@ export class ChatJobs extends EventEmitter {
       session.on('exit', ({ code }) => this.finish(id, { exitCode: code ?? null, error: code == null ? 'It could not be started.' : null }));
       live.handle = {
         send: (text) => !session.exited && (session.write(`${text}\r`), true),
+        // (The Terminal view: keys exactly as pressed, and its size.)
+        keys: (data) => !session.exited && (session.write(data), true),
+        resize: (cols, rows) => session.resize(cols, rows),
         // (Ctrl+C, as in a terminal: what runs there may finish up first.)
         stop: () => session.write('\x03'),
         force: () => session.signalAll('KILL'),
@@ -662,7 +709,7 @@ export class ChatJobs extends EventEmitter {
         onOutput: (chunk) => this.onOutput(id, chunk),
         onDone: ({ exitCode, signal, error }) => this.finish(id, { exitCode, signal, error }),
       });
-      live.handle = { send: (text) => run.write(`${text}\n`), stop: run.stop, force: run.force, end: run.end, reads: () => null };
+      live.handle = { send: (text) => run.write(`${text}\n`), keys: (data) => run.write(data), resize: () => {}, stop: run.stop, force: run.force, end: run.end, reads: () => null };
       this.files.started(id, run.pid ?? null);
     }
     live.lastAt = this.now();
@@ -684,6 +731,8 @@ export class ChatJobs extends EventEmitter {
     if (!live) return;
     const now = this.now();
     live.lastAt = now;
+    // (A password being typed in the Terminal view: see keys.)
+    if (live.hush > now) return;
     live.secrets = live.secrets.filter((s) => s.until > now);
     const { out, held, used } = scrubStream(live.held, data, live.secrets);
     if (used.length) live.secrets = live.secrets.filter((_, i) => !used.includes(i));
@@ -758,6 +807,7 @@ export class ChatJobs extends EventEmitter {
     const j = this.items.get(id);
     const live = this.live.get(id);
     if (!j || !live || j.status !== 'running' || !live.handle) return;
+    this.dropStaleViewers(id);
     let reads = null;
     try {
       reads = live.handle.reads?.() ?? null;
@@ -775,7 +825,8 @@ export class ChatJobs extends EventEmitter {
     const changed = !!j.waiting !== waiting || (j.waiting?.question ?? null) !== question;
     j.waiting = waiting ? { question, since, told } : null;
     if (changed) this.emit('job', this.view(j));
-    if (waiting && !told && !j.password && this.now() - since >= this.tellWaitMs) {
+    // (Not while a Terminal view of it is open: the person is at its screen, where a program such as vim always waits.)
+    if (waiting && !told && !j.password && !live.viewers?.size && this.now() - since >= this.tellWaitMs) {
       j.waiting.told = true;
       this.emit('waiting', this.view(j));
     }
@@ -919,6 +970,82 @@ export class ChatJobs extends EventEmitter {
       this.emit('job', this.view(j));
     }
     return this.view(j);
+  }
+
+  /**
+   * Keys the person pressed in running job `id`'s Terminal view (see web/src/JobTerminal.jsx): they go straight to its
+   * program, exactly as a terminal sends them (arrows, Tab, Ctrl+C), so full-screen programs and prompts that redraw
+   * work. Branch Space keeps none of it; what the program shows back is its output, as in any terminal. While the job
+   * asks for a password, the line typed there is still taken out of what it prints back for a few seconds (as with send),
+   * though such prompts show nothing typed anyway.
+   */
+  keys(id, data) {
+    const j = this.mustGet(id);
+    const live = this.live.get(id);
+    if (j.status !== 'running' || !live?.handle) throw new Error('That job has finished.');
+    const text = typeof data === 'string' ? data : '';
+    if (text.length > MAX_INPUT) throw new Error('That is too much to type at once');
+    if (!text) return this.view(j);
+    if (j.password) {
+      // (A password typed here: what the job prints while it is typed is dropped (the terminal's echo of it, when the
+      // program shows it at all), and the whole line, and the echo of what was typed with the Enter, once it is entered.)
+      const { line, done } = typedLines(live.typing, text);
+      const until = this.now() + HIDE_MS;
+      for (const typed of done) if (typed) live.secrets.push({ text: typed, all: true, until });
+      const now = done.length ? typedLines('', text.slice(0, text.search(/[\r\n]/))).line : '';
+      if (now) live.secrets.push({ text: now, all: false, until });
+      live.typing = done.length ? '' : line;
+      live.hush = !done.length && line ? this.now() + HUSH_MS : 0;
+    } else {
+      live.typing = '';
+      live.hush = 0;
+    }
+    if (!live.handle.keys?.(text)) throw new Error('That job isn\'t taking any more typing.');
+    live.lastAt = this.now();
+    if (j.password && /[\r\n]/.test(text)) {
+      j.password = null;
+      this.emit('job', this.view(j));
+    }
+    return this.view(j);
+  }
+
+  /**
+   * A Terminal view of running job `id` (`viewer`: its own id, made by the page) is open with `size` ({ cols, rows }),
+   * or closed (`size` null): the job's terminal takes the size of the one that set it last, and goes back to the usual
+   * JOB_COLS × JOB_ROWS once none is open (so the Log view reads as before). Programs in it redraw for the new size.
+   * Returns the size it has now, or null for a job that doesn't run (nothing to resize).
+   */
+  terminalSize(id, viewer, size = null) {
+    const j = this.mustGet(id);
+    const live = this.live.get(id);
+    if (j.status !== 'running' || !live) return null;
+    const key = String(viewer ?? '').slice(0, 100);
+    if (!key) throw new Error('Which view is it?');
+    const was = live.viewers.get(key);
+    live.viewers.delete(key);
+    if (size) {
+      const now = ptySize(size.cols, size.rows);
+      // (The same size again, as an open view says every so often: it doesn't count as the latest.)
+      const same = was && was.cols === now.cols && was.rows === now.rows;
+      if (!same) this.viewerCount = (this.viewerCount ?? 0) + 1;
+      live.viewers.set(key, { ...now, n: same ? was.n : this.viewerCount, at: this.now() });
+      // (A page that went away without saying so: the oldest are forgotten.)
+      while (live.viewers.size > MAX_VIEWERS) live.viewers.delete(live.viewers.keys().next().value);
+    }
+    const want = viewSize(live.viewers);
+    live.handle?.resize?.(want.cols, want.rows);
+    return want;
+  }
+
+  /** Forget job `id`'s Terminal views not heard from for VIEWER_MS (see terminalSize), resizing its terminal if any went. */
+  dropStaleViewers(id) {
+    const live = this.live.get(id);
+    if (!live?.viewers?.size) return;
+    const before = live.viewers.size;
+    for (const [key, v] of [...live.viewers]) if (this.now() - (v.at ?? 0) > VIEWER_MS) live.viewers.delete(key);
+    if (live.viewers.size === before) return;
+    const want = viewSize(live.viewers);
+    live.handle?.resize?.(want.cols, want.rows);
   }
 
   /** Stop job `id` as Ctrl+C would (it may take a while to finish up); force ends it at once. */
