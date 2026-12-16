@@ -247,7 +247,7 @@ const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop for
  * `only`: 'phone' or 'desktop' for screens that only exist on one of them.
  */
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on'] },
+  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
   { name: 'launcher-end', page: 'launcher', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).

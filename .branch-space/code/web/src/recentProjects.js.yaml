@@ -1,0 +1,11 @@
+description: >
+  Works out which projects the start screen's Recent projects section lists and what each row says.
+symbols:
+  recentRows:
+    description: >
+      The rows to show: the projects open right now first (always, even when missing from the recent list), then the recent ones that aren't open, newest first, about five in all, with a count of how many Show all would reveal.
+    fingerprint: "511e0695"
+  recentLine:
+    description: >
+      The line under a project's name on the start screen: that Claude is working, its remote or folder, or that its folder is gone.
+    fingerprint: bd88bc87

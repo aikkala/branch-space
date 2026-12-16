@@ -654,9 +654,14 @@ you if Node.js, git or Claude Code is missing. It installs the latest release, n
 released versions from the first day; to get every change instead, choose **Every change** in **Settings → App
 updates** afterwards. If Branch Space has no release yet, it installs the newest version.)
 
-Your browser opens on the start screen, where you can:
+Your browser opens on the start screen. At the top, **Recent projects** lists the projects you used lately, newest
+first (about five; **Show all** lists the rest). Click one to open it in one click, or to go to its page if it is
+already open (it is marked "open", and says "Claude is working" when Claude is busy there). Projects open right now are
+always listed first. The little **×** takes a project off the list (the folder is left alone). When you have more than
+one Claude account, each project has a quiet "Claude account: …" line under its name to change it. Below the list you
+can:
 
-- **Open a project on this computer**: pick a recent one, or browse to a folder with a git project in it. If the
+- **Open a project on this computer**: browse to a folder with a git project in it that isn't on the list. If the
   project isn't connected to a remote repository (like GitHub), the app tells you what that means before opening it.
   A folder that isn't a git project yet gets **Make this folder a project…**: after you confirm, Branch Space sets up
   git in it (with `main` as the main line), saves everything already in it as the first version (adding a short
@@ -769,7 +774,7 @@ tabs. Each project is still drawn in its own space: branches from different proj
   open, sliding in from that side (it opens at its edge facing the one you came from). Let go early and it springs
   back. Clicking or tapping the strip opens that project at once. A finger has to go a little further than a mouse.
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
-  there under **Open now**.
+  there under **Recent projects**, marked "open".
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
   the others) instead of starting a second copy (unless that one keeps its things in another folder, see
   [`--home`](#a-separate-test-copy---home)).

@@ -6,7 +6,7 @@ export const CHOICES = [
     id: 'open',
     icon: '◆',
     title: 'Open a project on this computer',
-    blurb: 'Pick a project folder you already have, or one you opened before.',
+    blurb: 'Pick a project folder that isn\'t on the recent list.',
   },
   {
     id: 'download',
