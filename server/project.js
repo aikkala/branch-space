@@ -1377,6 +1377,24 @@ export async function openProject(repoArg, opts = {}) {
       res.status(400).json({ error: err.message });
     }
   });
+  // Keys pressed in a job's Terminal view, straight to its program (see ChatJobs.keys). Never kept, nor in the error.
+  router.post('/chat-jobs/:id/keys', (req, res) => {
+    try {
+      res.json({ job: chatJobs.keys(req.params.id, typeof req.body?.data === 'string' ? req.body.data : '') });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  // A job's Terminal view opened or changed size ({ viewer, cols, rows }), or closed ({ viewer, close: true }).
+  // (Not logged when it fails: a view closing after its job was removed is nothing to note.)
+  router.post('/chat-jobs/:id/size', (req, res) => {
+    try {
+      const { viewer, cols, rows, close } = req.body ?? {};
+      res.json({ size: chatJobs.terminalSize(req.params.id, viewer, close ? null : { cols, rows }) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
   router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
   // The same for a job waiting in the queue in a Console tab (`id`: the job).

@@ -484,6 +484,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   back). Runs stay in the same tab as a history (**Run 1**,
   **Run 2**, …) that you can switch between, each showing its own branch and version; they run without the approval
   step, as you chose them yourself. While a job runs, its tab has the same answer box and **Stop** button as a card.
+
+  **Log or Terminal**: every job, in its Console tab and on a command's card in the chat (and its **Bigger view**),
+  has a small **Log | Terminal** switch. **Log** is the usual view: the whole run, readable from the start. **Terminal**
+  shows the same running program as a live terminal screen, where what you type goes straight to it (arrows, Tab,
+  Ctrl+C and all), so full-screen and interactive programs such as htop, vim, less or a debugger look and work as in a
+  terminal of your own, and prompts that redraw or complete with Tab work too. Switching never restarts or interrupts
+  the job, and you can switch at any time, also while it runs. In Terminal view the job's terminal takes the size of
+  the view (programs redraw to fit); back in Log view, or once the view is closed, it goes back to its usual size so the
+  log reads as before. A finished job can still be looked at in Terminal view, read-only, showing how its screen
+  ended. Secret values stay hidden there too (the Terminal view shows the same output as the Log view), a password
+  typed there is never shown or kept, and the answer box only comes up by itself for a password in Terminal view
+  (**Type to it** still opens it). While a Terminal view of a job is open, you aren't notified that it waits for you.
+  On a phone the terminal is smaller but works the same way. Jobs that run without a terminal (on Windows, or without
+  Python 3) have no switch.
   **Close tab** puts a finished job away under **Closed**, from where it can be opened again, so tabs don't pile up.
   **Remove** there deletes a closed tab and its saved output for good, after asking. Tick **Also delete files** to
   also clear away the files its runs made in the project: Branch Space notes the new files in the job's folder before

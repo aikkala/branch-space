@@ -91,6 +91,15 @@
   --c-ansi-13: #dcbcff; /* …bright magenta */
   --c-ansi-14: #9cf0f2; /* …bright cyan */
   --c-ansi-15: #ffffff; /* …bright white */
+  /* A job's Terminal view (JobTerminal.jsx, drawn by xterm.js, which reads these and the 16 colours above). */
+  --c-term-bg: var(--c-console-bg); /* …behind its screen */
+  --c-term-fg: var(--c-console-text); /* …its text */
+  --c-term-cursor: var(--c-console-text); /* …its cursor */
+  --c-term-selection: rgba(140, 160, 255, 0.32); /* …text selected with the mouse */
+  --c-term-scrollbar: var(--c-scroll-thumb); /* …its scrollbar */
+  --c-term-scrollbar-hover: var(--c-scroll-thumb-hover);
+  --c-view-switch-border: var(--border); /* the small Log | Terminal switch on a job */
+  --c-view-switch-on: rgba(140, 160, 255, 0.18); /* …the view on show */
   --c-console-command: #8fe3b0; /* …what Claude ran */
   --c-console-label: #7c86a8; /* …small notes ("Still running…", "No output") */
   --c-console-said: #b8c4ff; /* …Claude's short messages */
@@ -1448,6 +1457,41 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .job-output-grip { flex: none; height: 10px; margin-top: -2px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
 .job-output-grip::after { content: ''; width: 44px; height: 3px; border-radius: 2px; background: var(--c-job-grip); }
 .job-output-grip:hover::after, .job-output-grip:active::after { background: var(--c-job-grip-hover); }
+/* The small Log | Terminal switch on a job, and its Terminal view (JobTerminal.jsx). */
+.job-view-tools { display: inline-flex; align-items: center; gap: 10px; }
+.job-view-switch { display: inline-flex; flex: none; border: 1px solid var(--c-view-switch-border); border-radius: 999px; overflow: hidden; vertical-align: middle; }
+.job-view-switch button { padding: 1px 9px; font-size: 11.5px; line-height: 1.5; border: 0; border-radius: 0; background: transparent; color: var(--muted); }
+.job-view-switch button + button { border-left: 1px solid var(--c-view-switch-border); }
+.job-view-switch button:hover { color: var(--text); }
+.job-view-switch button.on { background: var(--c-view-switch-on); color: var(--text); }
+.run-output-window-state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.run-output-window-state .job-view-switch { margin-left: auto; }
+.job-terminal-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; }
+/* (Its size never comes from the screen drawn in it (contain), only from the room it is given: the screen is then fitted
+   to that, see JobTerminal.jsx.) */
+.job-terminal-wrap { --term-h: min(60vh, 460px); }
+.job-terminal { height: var(--term-h); min-height: 160px; padding: 6px 4px 6px 8px; border-radius: 6px; background: var(--c-term-bg); overflow: hidden; contain: size; box-sizing: border-box; }
+.job-terminal .xterm { height: 100%; }
+.job-terminal .xterm:focus, .job-terminal .xterm .xterm-helper-textarea:focus { outline: none; }
+.job-terminal:focus-within { box-shadow: 0 0 0 1px var(--c-focus); }
+.job-terminal-wrap.fill, .job-terminal-wrap.big { flex: 1 1 auto; }
+.job-terminal-wrap.fill .job-terminal, .job-terminal-wrap.big .job-terminal { flex: 1 1 0; height: auto; }
+.job-terminal-wrap.big .job-terminal { min-height: 50vh; }
+/* (In the Console the terminal takes the room left in the tab, so all of its screen is in sight and its size fits what
+   shows; when that is very little, it keeps a usable least height and the tab scrolls.) */
+.console-job.terminal { flex: 1 1 0; }
+.console-job.terminal > .job-terminal-wrap { flex: 1 1 0; min-height: auto; }
+.console-job.terminal > .job-terminal-wrap .job-terminal { flex: 1 1 0; height: auto; min-height: 180px; }
+.console-halves:not(.single) .console-job.terminal > .job-terminal-wrap { flex: 1 1 auto; min-height: 150px; }
+.console-halves:not(.single) .console-job.terminal > .job-terminal-wrap .job-terminal { min-height: 120px; }
+.console-halves:not(.single) .console-job > .job-terminal-wrap .job-terminal { flex: 1 1 0; height: auto; min-height: 120px; }
+.job-terminal-note { opacity: 0.8; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .job-terminal-wrap { --term-h: 45vh; }
+  .job-terminal { min-height: 140px; padding: 4px; }
+  .console-job.terminal > .job-terminal-wrap .job-terminal { min-height: 45vh; }
+  .job-terminal-wrap.big .job-terminal { min-height: 40vh; }
+}
 .job-type-link { align-self: flex-start; opacity: 0.75; }
 .job-type-link:hover { opacity: 1; }
 .job-output-dropped { display: block; margin-bottom: 4px; }

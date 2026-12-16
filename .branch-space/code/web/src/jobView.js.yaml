@@ -1,0 +1,30 @@
+description: >-
+  The parts of a job's two views, Log and Terminal, that need no page: which jobs can show a terminal, which view each job shows (the same on its card, its bigger view and its Console tab, remembered in the browser tab), keys sent to the job in the order they were pressed, and the terminal's colours taken from the app's theme.
+symbols:
+  canTerminal:
+    description: "Whether a job can show a Terminal view: it runs or ran in a pseudo-terminal, which one still waiting in the queue hasn't yet."
+    fingerprint: 0f38dbec
+  rememberView:
+    description: "The list of jobs shown in their Terminal view with one more changed, keeping only the latest (the Log view, the usual one, isn't kept)."
+    fingerprint: ecbf922f
+  jobViewOf:
+    description: "The view a job shows: Log unless the person picked Terminal in this browser tab."
+    fingerprint: de59a080
+  setJobView:
+    description: "Shows a job in the view picked, everywhere it is on the page, and remembers it for the browser tab."
+    fingerprint: 7fe87606
+  onJobViews:
+    description: "Lets a part of the page hear whenever a job's view changes."
+    fingerprint: 67c27f35
+  cutKeys:
+    description: "Cuts a big paste into pieces the server takes, never in the middle of a character."
+    fingerprint: "88e84549"
+  keySender:
+    description: "Sends keys pressed in a Terminal view in the order they were pressed: one request at a time, what is pressed meanwhile with the next, a big paste in pieces; a request that fails because the job just ended is let go."
+    fingerprint: ae516d4b
+  termTheme:
+    description: "The Terminal view's colours from the page's theme (its CSS variables), so it looks like the rest of the app and changes with it."
+    fingerprint: 76059cbf
+  newViewer:
+    description: "A name for one Terminal view, so the server can tell several apart."
+    fingerprint: fddc9836

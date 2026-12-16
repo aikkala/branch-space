@@ -7,6 +7,8 @@ import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
+import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
+import { canTerminal } from './jobView.js';
 import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
@@ -226,7 +228,8 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
- * output, the answer box when it waits for one (see JobInput) and what it made. `half`: it is in one half of a split Console.
+ * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
+ * and what it made. `half`: it is in one half of a split Console.
  */
 function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [] }) {
   const runs = tabRuns(tab, jobs);
@@ -248,11 +251,13 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
+  // (Its Log or Terminal view, see ViewSwitch.)
+  const [view] = useJobView(run?.id);
   // (Whether the person paused the queue: a waiting run then says so, and starts only once it is resumed.)
   const paused = useQueuePaused();
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   const at = runs.indexOf(run);
-  const card = jobCard(run, run, now, jobs, paused);
+  const card = jobCard(run, run, now, jobs, paused, view === 'terminal' && canTerminal(run));
   const act = async (what, path, body = {}) => {
     setBusy(what);
     setError(null);
@@ -317,6 +322,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
             </>
           )}
+          <ViewSwitch job={run} />
           <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
                   title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
             {expanded ? 'Shrink' : 'Expand'}
@@ -388,9 +394,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
               itself, on the latest version of {run.branch}, once the queued jobs before it have ended.</>}
         </p>
       ) : (
-        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}`}>
-          <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
-          {run.status === 'running' && <JobInput job={run} />}
+        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
+          <JobView job={run} jobId={run.id} running={run.status === 'running'} fill={expanded}>
+            <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
+          </JobView>
+          {run.status === 'running' && <JobInput job={run} quiet={view === 'terminal'} />}
           {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
         </div>
       )}

@@ -55,7 +55,7 @@ test('the top bar has a Console button beside "Chat with Claude" that opens and 
 test('a tab offers Run again, Run again on…, Edit and run again and Close; runs show as a history; New job and Closed are there', () => {
   for (const words of ['Run again', 'Run again on…', 'Edit and run again…', 'Close tab', '+ New job', 'Closed (', 'Run {i + 1}']) assert.ok(panel.includes(words), words);
   assert.doesNotMatch(panel, /Re-run/);
-  assert.match(panel, /<JobInput job=\{run\} \/>/, 'a running job can still be typed to');
+  assert.match(panel, /<JobInput job=\{run\}(?: quiet=\{[^}]+\})? \/>/, 'a running job can still be typed to (in its Terminal view too)');
   assert.match(panel, /\/stop`/);
   assert.match(card, /Keep as a job/);
   assert.match(card, /<MovedLine m=\{m\} state=\{tabState\} onShowTab=\{onShowTab\} \/>/);

@@ -199,9 +199,10 @@ function typingElsewhere(own) {
  * for a password, with its question (its last line) above it, and is ready to type in (unless the person is typing
  * somewhere else). Otherwise a quiet "Type to it" link opens the same box, for when that isn't noticed. What is typed
  * goes to the job only: it is never kept in its output or given to Claude. An answer shows as typed while typing; a
- * password shows as dots.
+ * password shows as dots. `quiet`: the job shows its Terminal view, where the person types to it directly: the box then
+ * comes up by itself only for a password.
  */
-export function JobInput({ job }) {
+export function JobInput({ job, quiet = false }) {
   const [text, setText] = useState('');
   const [manual, setManual] = useState(false);
   const [linger, setLinger] = useState(false);
@@ -211,7 +212,8 @@ export function JobInput({ job }) {
   const box = useRef(null);
   const running = job?.status === 'running';
   const asks = running && !!job?.password;
-  const need = running && (asks || !!job?.waiting);
+  // (`quiet`: the job is in its Terminal view, typed to there, so only a password still brings the box up by itself.)
+  const need = running && (asks || (!quiet && !!job?.waiting));
   const question = asks ? job.password.prompt : job?.waiting?.question ?? '';
   // (It asks: the box shows and is ready to type in; once it stops asking, it stays a moment longer.)
   useEffect(() => {
