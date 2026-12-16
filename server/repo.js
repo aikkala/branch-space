@@ -25,6 +25,21 @@ export function withFixesLines(message, issues = []) {
   return `${text}\n\n${missing.map((n) => `Fixes #${n}`).join('\n')}`;
 }
 
+/**
+ * A branch's oldest reflog line (`sha SEP name@{time} SEP message`) as where it was made: { sha, time, from }, or null
+ * when that line isn't the branch's making ("branch: Created from …"; older lines may have expired). `from` is the
+ * branch named there (refs/heads/ dropped), or null for a commit id or HEAD.
+ */
+export function parseBranchStart(line) {
+  const [sha, selector = '', message = ''] = String(line ?? '').split(SEP);
+  const made = message.match(/^branch: Created from (.+)$/);
+  const time = Number(selector.match(/@\{(\d+)\}$/)?.[1]);
+  if (!made || !/^[0-9a-f]{7,}$/.test(sha) || !Number.isFinite(time)) return null;
+  let from = made[1].trim().replace(/^refs\/heads\//, '');
+  if (from === 'HEAD' || /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(from)) from = null;
+  return { sha, time, from };
+}
+
 /** The error code the page recognises a move refused for unsaved changes by (it then opens a window, not a toast). */
 export const UNSAVED_CODE = 'unsaved-changes';
 /** At most this many changed files are sent to the page (the rest are only counted). */
@@ -672,6 +687,35 @@ export class Repo {
   }
 
   /**
+   * Where each branch was first made, from git's record of branch moves (the reflog): { [name]: { sha, time, from } },
+   * `sha` the commit it was made on, `time` when (in seconds), `from` the branch it was made from when the record names
+   * one (else null: made from a bare commit or from whatever was open). Branches whose record doesn't go back to their
+   * making (none kept, or the oldest entries expired) are left out. Lets the picture draw a just-made branch starting
+   * from the branch it came from, even when both sit on the same commit.
+   */
+  async branchStarts(branches) {
+    this.startsCache ??= new Map(); // `${name}:${sha}` -> start or null
+    const out = {};
+    await Promise.all(
+      branches.map(async (b) => {
+        const key = `${b.name}:${b.sha}`;
+        if (!this.startsCache.has(key)) {
+          const { code, stdout } = await this.run(
+            ['log', '-g', '--date=unix', `--format=%H${SEP}%gd${SEP}%gs`, `refs/heads/${b.name}`, '--'],
+            { allowFail: true },
+          );
+          const oldest = code === 0 ? stdout.split('\n').filter(Boolean).pop() : null;
+          this.startsCache.set(key, oldest ? parseBranchStart(oldest) : null);
+          if (this.startsCache.size > 2000) this.startsCache.delete(this.startsCache.keys().next().value);
+        }
+        const start = this.startsCache.get(key);
+        if (start) out[b.name] = start;
+      }),
+    );
+    return out;
+  }
+
+  /**
    * Was branch `b` ({ name, sha }) fast-forwarded into branch `holder` (which already contains b's latest commit)?
    * Only when all of these hold, judged from where each branch has pointed over time (branchHistory):
    * - b has commits of its own: its latest commit is not where it was started, but comes after it;
@@ -867,6 +911,18 @@ export class Repo {
   async validBranchName(name) {
     const { code } = await this.run(['check-ref-format', '--branch', name], { allowFail: true });
     return code === 0;
+  }
+
+  /**
+   * Make branch `name` on commit `sha`. With `from` (the branch it is made from), git's record of branch moves says
+   * so by name ("branch: Created from autopilot/…", where plain `git branch name sha` would only give the commit), and
+   * a record is kept even where git keeps none by default, so the picture can tell which branch it came from (see
+   * branchStarts). Fails when the branch already exists.
+   */
+  async createBranch(name, sha, from = null) {
+    if (!from) return this.run(['branch', name, sha]);
+    if (!(await this.validBranchName(name))) throw new Error(`'${name}' is not a valid branch name`);
+    return this.run(['update-ref', '--create-reflog', '-m', `branch: Created from ${from}`, `refs/heads/${name}`, sha, '']);
   }
 
   async branchExists(name) {

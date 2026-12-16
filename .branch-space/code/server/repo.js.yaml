@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "cc5d7f1b"
+    fingerprint: "dc5e7a56"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -76,6 +76,12 @@ symbols:
   Repo.branchHistory:
     description: Where a branch has pointed over time and when, from git's own record of branch moves.
     fingerprint: d46d16e0
+  Repo.branchStarts:
+    description: Where each branch was first made, on which commit, when, and from which branch when git's record of branch moves names one. Sent with the branches so the picture draws a just-made branch starting from the branch it came from.
+    fingerprint: ca84c562
+  Repo.createBranch:
+    description: Makes a new branch on a commit and, when it is made from a branch, writes that branch's name into git's record of branch moves (kept even where git keeps none by default), so the picture can tell where it came from.
+    fingerprint: 7727a01c
   Repo.fastForwardedInto:
     description: Whether a branch's own work was fast-forwarded into another branch, rather than that branch merely being started from it or the branch catching up with it.
     notes: Answers no when git kept no record of the branch moves, so unclear cases keep showing as not merged.
@@ -109,6 +115,9 @@ symbols:
   Repo.untrackedInTheWay:
     description: The new, untracked files a move would overwrite, checked before any edits are kept or thrown away.
     fingerprint: 9335abbd
+  parseBranchStart:
+    description: Reads the oldest line of a branch's record of moves as where it was made (commit, time, and the branch it was made from), or nothing when that line is not its making.
+    fingerprint: 1171323a
   parseUnsaved:
     description: Reads git's status of the tracked files into the list of changed files with their kinds.
     fingerprint: 72f9e73f

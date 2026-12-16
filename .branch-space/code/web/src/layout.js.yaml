@@ -11,8 +11,11 @@ symbols:
     fingerprint: 50dec733
   claimOrder:
     description: >
-      Decides which branch line claims shared commits first, following the merge commits: a merge's first parent is the branch merged into and its others are what was merged in, so a branch that took another's commits in through a merge (or that the shared merges name as where they were made, "… into release/2.0") goes before it, and the other forks off it. Works from the history alone, whatever the branches are called; the older-newest-commit guess and the name only settle what the merges leave open.
-    fingerprint: 99ab9bcb
+      Decides which branch line claims shared commits first, following the merge commits: a merge's first parent is the branch merged into and its others are what was merged in, so a branch that took another's commits in through a merge (or that the shared merges name as where they were made, "… into release/2.0") goes before it, and the other forks off it. Works from the history alone, whatever the branches are called; where the merges say nothing (merges made on GitHub's website don't name their branch), where each branch was first made decides; the older-newest-commit guess and the name only settle what is still open.
+    fingerprint: 13deaaef
+  madeFrom:
+    description: Whether one branch line was made from another, judged by where its branch was first made (git's record of branch moves, sent by the server) - on a commit of the other's line, and from that branch by name or after it existed. Lets a just-made branch on its collecting branch's newest commit be drawn starting from it.
+    fingerprint: 982ae1ca
   packLanes:
     description: >
       Puts the lines on rows: with remembered rows, each line first gets its old row where that is still free (of two that now overlap, the older one keeps it), then the rest take the free row nearest the main line. Without them it is the plain fresh packing.
