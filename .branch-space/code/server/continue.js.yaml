@@ -1,6 +1,9 @@
 description: >
   The wording and records for "Continue this task", when Claude carries on unfinished work (failed, interrupted or stopped by the person) on the same branch, and the rules for starting such a task over from another branch.
 symbols:
+  attemptRecord:
+    description: What is kept of an earlier, unfinished attempt when the task carries on on the same branch - how it ended, its summary, log, conversation, cost, model and where its time went.
+    fingerprint: a4ca10f9
   earlierTask:
     description: What is kept of a branch's last task when Claude starts a new request on that same branch, so the branch's history still shows it, including the model it was built with.
     fingerprint: 87d55d46

@@ -11,6 +11,7 @@ import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
+import { BuildTimeSection } from './TimeBreakdown.jsx';
 import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
 import { useShowDepLines, LinkedProjectsDialog } from './Linked.jsx';
@@ -183,6 +184,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
+        {project?.repo?.path && <BuildTimeSection Section={SettingsSection} />}
         {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
         </>)}
         {tab === 'claude' && (<>
