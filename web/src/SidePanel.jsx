@@ -23,7 +23,7 @@ import { offersPr } from './mergeAdvice.js';
 import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
-import { newerRemoteCopy } from './layout.js';
+import { bothChangedRemote, newerRemoteCopy } from './layout.js';
 import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
@@ -84,7 +84,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -113,7 +113,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   if (!open || !branch) return <aside className="panel closed" />;
   if (remote) {
     return <RemotePanel remote={remote} state={state} prLink={prLink} prLine={prLine} details={details} onClose={onClose} onNewBranch={onNewBranch} onReviewBranch={onReviewBranch}
-                        onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} onGetNewest={onGetNewest} />;
+                        onCodeSpace={onCodeSpace} onTry={onTry} onReviewPr={onReviewPr} onFixPrClash={onFixPrClash} onGetNewest={onGetNewest} onBringIn={onBringIn} />;
   }
   const vs = state.vsDefault[branch];
   const isDefault = branch === state.defaultBranch;
@@ -125,6 +125,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   // Only behind its copy on GitHub (newer changes were made in another copy): what is known about the older
   // version here (a clash, changes not sent yet) says nothing about the PR as it stands there.
   const newer = newerRemoteCopy(branch, state.remoteVsLocal);
+  // Changed here and on GitHub: "Bring in GitHub's changes"; just after that went in (and until it is sent), what to do next.
+  const bothChanged = bothChangedRemote(branch, state.remoteVsLocal);
+  const shared = state.remoteVsLocal?.[`origin/${branch}`];
+  const justBrought = broughtIn?.branch === branch && broughtIn.after === head && shared?.local === branch && !shared.ahead && shared.behind > 0 ? broughtIn : null;
   const proposal = !isDefault && (canCreatePr || pr) && (
     <PullRequest
       branch={branch}
@@ -163,6 +167,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {newer && onGetNewest && (
           <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
                          busy={running} onGetNewest={onGetNewest} />
+        )}
+        {bothChanged && onBringIn && (
+          <BringInRemote branch={branch} remoteName={bothChanged} theirs={shared.ahead} ours={shared.behind} github={onGitHub}
+                         busy={running} onBringIn={onBringIn} />
+        )}
+        {justBrought && (
+          <BringInRemote branch={branch} remoteName={`origin/${branch}`} github={onGitHub} busy={running} done={justBrought}
+                         onSend={isDefault ? onSendMain : onSendBranch && (() => onSendBranch(branch))} />
         )}
       </>
     ),
@@ -743,7 +755,7 @@ function ReviewButton({ branch, details, onReviewBranch }) {
   );
 }
 
-function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest }) {
+function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest, onBringIn }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
   const cmp = state.remoteVsLocal?.[remote.name];
@@ -789,10 +801,18 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
           <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'change', 'changes')} that are not on GitHub yet.</p>
         )}
         {cmp?.local && cmp.ahead > 0 && cmp.behind > 0 && (
-          <p>Both have changed: {plural(cmp.ahead, 'change', 'changes')} only on GitHub, {plural(cmp.behind, 'change', 'changes')} only in <b>{cmp.local}</b> here.</p>
+          <>
+            <p>Both have changed: {plural(cmp.ahead, 'change', 'changes')} only on GitHub, {plural(cmp.behind, 'change', 'changes')} only in <b>{cmp.local}</b> here.</p>
+            {onBringIn && remote.remote === 'origin' && cmp.local === remote.branch && (
+              <BringInRemote branch={cmp.local} remoteName={remote.name} github={!!state.repo.github} compact
+                             busy={state.jobs?.[cmp.local]?.status === 'running'} onBringIn={onBringIn} />
+            )}
+          </>
         )}
         {vs?.status === 'merged' && <p>Everything in it is already in <b>{def}</b>.</p>}
-        {vs?.status === 'clean' && <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>}
+        {vs?.status === 'clean' && !(onBringIn && remote.remote === 'origin' && cmp?.local === def && cmp.ahead > 0 && cmp.behind > 0) && (
+          <p>Can be brought into <b>{def}</b> cleanly: drag its end-dot onto <b>{def}</b>.</p>
+        )}
         {vs?.status === 'conflict' && vs.unrelated && <p>Can't be brought into <b>{def}</b>: the two have no history in common.</p>}
         {vs?.status === 'conflict' && !vs.unrelated && (
           <>
@@ -1065,12 +1085,13 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
       )}
       {cmp.behind > 0 && (
         <p>
-          {where} has {plural(cmp.behind, 'change', 'changes')} that aren't here. Bring them in first: drag the end-dot of{' '}
-          <b>{remoteName}</b> onto <b>{branch}</b>.
+          {where} has {plural(cmp.behind, 'change', 'changes')} that aren't here. Bring them in first with{' '}
+          <b>{cmp.ahead > 0 ? bringInWords(where === 'GitHub') : `Get the newest version from ${where}`}</b> at the top of
+          this panel (or drag the end-dot of <b>{remoteName}</b> onto <b>{branch}</b>).
         </p>
       )}
       {canSend && (
-        <button className="primary wide" onClick={onSend} disabled={sending}>
+        <button className={cmp.behind > 0 ? 'wide' : 'primary wide'} onClick={onSend} disabled={sending}>
           {sending ? `Sending to ${where}…` : `⇪ Send ${branch} to ${where}`}
         </button>
       )}
@@ -1145,7 +1166,8 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
       {!fresh.missing && fresh.behind > 0 ? (
         <p className="muted small">
           This branch and its copy on {where} each have changes the other doesn't, so it can't be sent as it is. Bring{' '}
-          {where}'s changes in first: drag the end-dot of <b>{fresh.remote}/{branch}</b> onto <b>{branch}</b>.
+          {where}'s changes in first with <b>{bringInWords(where === 'GitHub')}</b> at the top of this panel (or drag the
+          end-dot of <b>{fresh.remote}/{branch}</b> onto <b>{branch}</b>).
         </p>
       ) : (
         <>
@@ -1217,6 +1239,73 @@ function NewerOnRemote({ branch, remoteName, ahead, github, busy, fromRemote = f
               title={busy ? 'Wait for Claude to finish this branch first' : `Bring ${branch} here up to date with ${where}`}>
         {working ? 'Getting it…' : `⤓ Get the newest version from ${where}`}
       </button>
+    </section>
+  );
+}
+
+/** The button's words (keep in step with bringInWords in server/publish.js, which the sending advice names). */
+const bringInWords = (github) => (github ? "Bring in GitHub's changes" : "Bring in the shared copy's changes");
+
+/**
+ * A branch here and its copy on GitHub have both changed (`theirs`: changes only there, `ours`: only here). One button
+ * downloads GitHub's newest version, checks whether the two fit together, and only then adds GitHub's changes to the
+ * branch here (POST /branches/bring-in-remote); when they would clash nothing changes and "These branches clash" opens.
+ * `compact`: inside the GitHub copy's own panel, under its comparison (no heading or counts of its own).
+ * `done` (the server's answer after it went in, while the result isn't on GitHub yet): says so, and offers sending it
+ * there, which always stays a separate press.
+ */
+function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact = false, done = null, onBringIn, onSend }) {
+  const [working, setWorking] = useState(false);
+  const where = github ? 'GitHub' : 'the shared copy';
+  const press = (fn) => async () => {
+    setWorking(true);
+    try {
+      await fn();
+    } finally {
+      setWorking(false);
+    }
+  };
+  const waitTitle = busy ? 'Wait for Claude to finish this branch first' : undefined;
+  if (done) {
+    return (
+      <section className="bring-in-remote done">
+        <h3>{where === 'GitHub' ? 'GitHub' : 'The shared copy'}'s changes are in</h3>
+        <p>{done.message}</p>
+        <p className="muted small">
+          <b>{branch}</b> here now has your changes and {where}'s. {where === 'GitHub' ? 'GitHub' : 'The shared copy'} doesn't
+          have them together yet: send <b>{branch}</b> when you're ready.
+        </p>
+        {onSend && (
+          <button className="primary wide" onClick={press(onSend)} disabled={working || busy} title={waitTitle ?? `Send ${branch} to ${where}; nothing there is overwritten`}>
+            {working ? 'Sending…' : `⤒ Send ${branch} to ${where}`}
+          </button>
+        )}
+      </section>
+    );
+  }
+  const button = (
+    <button className={compact ? 'wide bring-in-button' : 'primary wide bring-in-button'} onClick={press(() => onBringIn(branch))} disabled={working || busy}
+            title={waitTitle ?? `Add ${where}'s newest changes to ${branch} here, if the two fit together`}>
+      {working ? 'Bringing them in…' : `⇣ ${bringInWords(github)}`}
+    </button>
+  );
+  const how = (
+    <p className="muted small">
+      This gets {where}'s newest version and first checks whether it fits together with <b>{branch}</b> here. If it
+      does, {where}'s changes are added to <b>{branch}</b>; nothing of yours is lost or redone. If they clash, nothing is
+      changed and Claude can sort it out. Nothing is sent to {where} until you press Send.
+    </p>
+  );
+  if (compact) return <div className="bring-in-remote compact">{how}{button}</div>;
+  return (
+    <section className="bring-in-remote">
+      <h3>Changed here and on {where}</h3>
+      <p>
+        <b>{branch}</b> here and {where}'s copy (<b>{remoteName}</b>) have both changed: {plural(theirs, 'change', 'changes')}{' '}
+        only on {where}, {plural(ours, 'change', 'changes')} only here.
+      </p>
+      {how}
+      {button}
     </section>
   );
 }

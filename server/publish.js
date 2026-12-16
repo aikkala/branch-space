@@ -54,7 +54,7 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
   }
   if (/non-fast-forward|fetch first|tip of your current branch is behind|updates were rejected/i.test(t)) {
     return `${label} has newer changes on ${branch} that aren't here yet, so sending now would overwrite them. ` +
-      `Get them first: drag the end-dot of ${remote}/${branch} onto ${branch} to bring them in, then send again.`;
+      `Get them first: press "${bringInWords(label)}" in ${branch}'s panel (or drag the end-dot of ${remote}/${branch} onto ${branch}), then send again.`;
   }
   if (/could not read username|authentication failed|terminal prompts disabled|publickey|could not read from remote/i.test(t)) {
     return `${label} doesn't know who you are yet, so nothing could be sent. Sign in (for example by running ` +
@@ -81,7 +81,8 @@ export async function sendBranch(repo, branch, remote = 'origin', { customisatio
   const { label } = before;
   if (!before.missing && before.ahead === 0) {
     if (before.behind > 0) {
-      throw new Error(`${branch} here has nothing new to send; ${label} has newer changes. Drag the end-dot of ${remote}/${branch} onto ${branch} to bring them in.`);
+      // Only the remote has changed: the branch's panel offers to take its newest version (see catchUpFromRemote).
+      throw new Error(`${branch} here has nothing new to send; ${label} has newer changes. Press "Get the newest version from ${label}" in ${branch}'s panel to bring them in.`);
     }
     return { sent: 0, ...before };
   }
@@ -113,6 +114,43 @@ export async function checkRemoteBranch(repo, branch, remote = 'origin') {
   }
   const cmp = await compareWithRemote(repo, branch, remote);
   return cmp && { ...cmp, checked };
+}
+
+/** The words on the button that brings the shared copy's changes in (keep in step with BringInRemote in SidePanel.jsx). */
+export function bringInWords(label = 'GitHub') {
+  return label === 'GitHub' ? "Bring in GitHub's changes" : "Bring in the shared copy's changes";
+}
+
+/**
+ * "Bring in GitHub's changes": `branch` here and its copy on `remote` have both changed. Downloads the copy's newest
+ * version first, then tries joining the two without changing anything; only when nothing clashes is the copy merged
+ * into the branch here, with `repo.merge` as dragging the copy's end-dot onto the branch does (a normal merge that
+ * keeps every step: nothing is rewritten, nothing forced). Resolves to { result, ...comparison } where `result` is
+ * 'merged' (with `brought`, `before`, `after`), 'clash' (with `source`, `files`, and `unresolved`/`unrelated` when so),
+ * 'only-theirs' (nothing here is missing there: take its newest version instead), 'current' (nothing to bring in),
+ * 'missing' (the remote has no copy), 'offline', 'dirty' (the branch is open in `folder` with unsaved changes) or
+ * 'no-remote'. Only 'merged' changes the branch.
+ */
+export async function bringInRemote(repo, branch, remote = 'origin') {
+  const cmp = await checkRemoteBranch(repo, branch, remote);
+  if (!cmp) return { result: 'no-remote' };
+  if (!cmp.checked) return { result: 'offline', ...cmp };
+  if (cmp.missing) return { result: 'missing', ...cmp };
+  if (!cmp.behind) return { result: 'current', ...cmp };
+  if (!cmp.ahead) return { result: 'only-theirs', ...cmp };
+  const source = `${remote}/${branch}`;
+  const check = await repo.mergeCheck(branch, `refs/remotes/${source}`);
+  if (check.status === 'conflict') return { result: 'clash', ...cmp, source, files: check.files, unresolved: !!check.unresolved, unrelated: !!check.unrelated };
+  if (check.status !== 'clean') return { result: 'current', ...cmp };
+  // Open in a folder with unsaved changes: left alone (merge() would refuse too, in less plain words).
+  const open = (await repo.worktrees()).find((w) => w.branch === branch);
+  if (open) {
+    const { stdout } = await repo.run(['-C', open.path, 'status', '--porcelain'], { allowFail: true });
+    if (stdout.trim()) return { result: 'dirty', ...cmp, folder: open.path };
+  }
+  const merged = await repo.merge(source, branch, { method: 'merge' });
+  if (merged.status !== 'clean') return { result: 'clash', ...cmp, source, files: merged.files ?? [], unresolved: !!merged.unresolved, unrelated: !!merged.unrelated };
+  return { result: 'merged', brought: cmp.behind, before: merged.before, after: merged.after, ...(await compareWithRemote(repo, branch, remote)) };
 }
 
 async function remoteUrl(repo, name) {

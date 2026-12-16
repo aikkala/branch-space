@@ -1,11 +1,21 @@
 description: >
-  Sends the main line (or another branch) to the shared copy, usually on GitHub, after merges here have put it ahead, and explains in plain words when that is refused.
+  Sends the main line (or another branch) to the shared copy, usually on GitHub, after merges here have put it ahead, and explains in plain words when that is refused. Also brings the shared copy's changes into a branch here when both have changed.
 symbols:
   explainRefusal:
     description: >
-      Turns git's reason for refusing a send into plain advice. The advice fits what was sent: the main line (go through a PR), a branch sent on its own (ask the project's owner, or use "Create a PR…"), or the customised copy (use Suggest).
-    fingerprint: 39398eb2
+      Turns git's reason for refusing a send into plain advice. The advice fits what was sent: the main line (go through a PR), a branch sent on its own (ask the project's owner, or use "Create a PR…"), or the customised copy (use Suggest). When the shared copy has newer changes, it points to the "Bring in GitHub's changes" button in the branch's panel.
+    fingerprint: 6434f7aa
   checkRemoteBranch:
     description: >
       Downloads what the shared copy has of one branch right now (forgetting its copy if it was removed there), so the branch panel doesn't judge from an older download, and compares the branch with it.
     fingerprint: effe6287
+  bringInWords:
+    description: >
+      The words on the "Bring in GitHub's changes" button (or "the shared copy's", when it isn't on GitHub), so the advice after a refused send names the button exactly as the panel shows it.
+    fingerprint: 4702f17c
+  bringInRemote:
+    description: >
+      "Bring in GitHub's changes" for a branch here whose copy there has also changed: downloads the copy's newest version, tries joining the two without changing anything, and only when nothing clashes merges it in the same way as dragging the copy's end-dot onto the branch (a normal merge that keeps every step; nothing rewritten or forced).
+    notes: >
+      A clash, a branch open with unsaved changes, nothing to bring in, or no connection change nothing and are told apart in its answer; when only the copy has changed it says so, so the caller can take the newest version instead.
+    fingerprint: 30ac9001

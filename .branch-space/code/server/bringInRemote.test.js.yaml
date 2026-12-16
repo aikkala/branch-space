@@ -1,0 +1,2 @@
+description: >
+  Checks "Bring in GitHub's changes" with a shared copy and a second clone: changes on both sides merge in and the branch then has both, a clash changes nothing and names the files, a busy branch or unsaved changes are refused untouched, and the advice after a refused send names the button.
