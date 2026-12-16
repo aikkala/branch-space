@@ -84,11 +84,13 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
   const head = (local ?? remote)?.sha;
+  // Where the branch's copy on GitHub is (as last downloaded): the details' comparison with it changes with it.
+  const sharedHead = (state.remoteBranches ?? []).find((r) => r.name === `origin/${branch}`)?.sha;
   const job = branch ? state.jobs[branch] : null;
   // Autopilot carries on the task Claude's usage limit stopped here: it is the only one to do so (see HeldByAutopilot).
   const held = autopilotHolds(state.tasks, branch);
@@ -102,7 +104,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     return () => {
       stale = true;
     };
-  }, [branch, head, job?.status]);
+  }, [branch, head, job?.status, sharedHead]);
 
   if (open && commit) {
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} onFixRelease={onFixRelease} />;
@@ -351,6 +353,13 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </section>
         )}
         {!onGitHub && proposal}
+        {!isDefault && local && !running && onSendBranch && (
+          <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
+                      onSend={async () => {
+                        const res = await onSendBranch(branch);
+                        if (res) setDetails((d) => (d?.branch === branch ? { ...d, shared: res } : d));
+                      }} />
+        )}
       </>
     ),
 
@@ -1062,6 +1071,65 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
       {canSend && (
         <button className="primary wide" onClick={onSend} disabled={sending}>
           {sending ? `Sending to ${where}…` : `⇪ Send ${branch} to ${where}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/**
+ * A branch's own copy on GitHub (or another shared copy), sent without a PR: to keep it there, carry on from another
+ * computer or show it to someone, without proposing it for the main line. Shown below the ways into the main line,
+ * as a quieter choice. Nothing to offer when an open PR already carries the branch ("Send the newest changes"), when its
+ * work is in the main line already, or when only the copy there is newer (the panel's top offers to take that).
+ */
+function BranchCopy({ branch, cmp, state, onSend }) {
+  const [sending, setSending] = useState(false);
+  if (!cmp || state.customisation?.isCustomisation) return null;
+  if (state.prs?.[branch]?.state === 'open') return null;
+  if (state.vsDefault?.[branch]?.status === 'merged') return null;
+  if (!cmp.missing && cmp.ahead === 0) {
+    // Only behind: "Newer version on GitHub" at the top covers that.
+    return cmp.behind > 0 ? null : (
+      <section className="branch-copy">
+        <h3>Copy on {cmp.label}</h3>
+        <p className="muted small">{cmp.label} has the same copy of this branch. Nothing new to send.</p>
+      </section>
+    );
+  }
+  const where = cmp.label;
+  const send = async () => {
+    setSending(true);
+    try {
+      await onSend();
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <section className="branch-copy">
+      <h3>Copy on {where}</h3>
+      {cmp.missing && (
+        <p className="muted small">
+          {where} doesn't have this branch yet. Sending it keeps a copy there, to carry on from another computer or to
+          show someone, without proposing it for <b>{state.defaultBranch}</b>.
+        </p>
+      )}
+      {!cmp.missing && cmp.behind === 0 && (
+        <p className="muted small">
+          Has {plural(cmp.ahead, 'change', 'changes')} that {where}'s copy of this branch doesn't have yet. Nothing there
+          is overwritten.
+        </p>
+      )}
+      {!cmp.missing && cmp.behind > 0 ? (
+        <p className="muted small">
+          This branch and its copy on {where} each have changes the other doesn't, so it can't be sent as it is. Bring
+          {where}'s changes in first: drag the end-dot of <b>{cmp.remote}/{branch}</b> onto <b>{branch}</b>.
+        </p>
+      ) : (
+        <button className="wide" onClick={send} disabled={sending}
+                title={`Send ${branch} to ${where} as a branch of its own. It doesn't go into ${state.defaultBranch} and no PR is made.`}>
+          {sending ? `Sending to ${where}…` : cmp.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(cmp.ahead, 'new change', 'new changes')} to ${where}`}
         </button>
       )}
     </section>

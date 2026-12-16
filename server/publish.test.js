@@ -72,6 +72,26 @@ test('explains plainly when GitHub has newer changes, and downloads them', async
   assert.equal(cmp.behind, 1);
 });
 
+test('sends a branch GitHub has no copy of yet, then its new changes', async () => {
+  const { work, origin, repo } = await setup();
+  await git(['checkout', '-q', '-b', 'idea'], { cwd: work });
+  await commit(work, 'idea.txt', '1');
+  assert.deepEqual(await compareWithRemote(repo, 'idea'), { remote: 'origin', label: 'GitHub', ahead: 0, behind: 0, missing: true });
+
+  const first = await sendBranch(repo, 'idea');
+  assert.equal(first.sent, null); // a new copy there: no count of changes
+  assert.equal(first.missing, false);
+  assert.equal(await remoteSha(origin, 'idea'), (await git(['rev-parse', 'idea'], { cwd: work })).stdout.trim());
+
+  await commit(work, 'idea.txt', '2');
+  assert.equal((await compareWithRemote(repo, 'idea')).ahead, 1);
+  const second = await sendBranch(repo, 'idea');
+  assert.equal(second.sent, 1);
+  assert.equal(second.ahead, 0);
+  // Main was left as it was.
+  assert.equal((await compareWithRemote(repo, 'main')).ahead, 0);
+});
+
 test('no shared copy: says so', async () => {
   const { work, repo } = await setup();
   await git(['remote', 'remove', 'origin'], { cwd: work });

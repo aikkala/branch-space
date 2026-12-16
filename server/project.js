@@ -804,7 +804,10 @@ export async function openProject(repoArg, opts = {}) {
     // Default branch: just its recent history. Other branches: what changed since they started (see branchBase).
     const compared = branch === defaultBranch ? null : await branchBase(branch, branch, defaultBranch);
     const details = await repo.details(branch, compared?.base ?? null);
-    res.json({ branch, comparedTo: compared?.label ?? null, unreviewable: compared?.unreviewable ?? null, ...details, job: job ?? null });
+    // A branch's copy on the shared copy (GitHub): what "Send this branch to GitHub" would send. The main line's
+    // comparison is in the state already (defaultVsShared).
+    const shared = branch === defaultBranch ? null : await compareWithRemote(repo, branch).catch(() => null);
+    res.json({ branch, comparedTo: compared?.label ?? null, unreviewable: compared?.unreviewable ?? null, ...details, shared, job: job ?? null });
   }));
 
   // The review view of a branch (see server/reviewView.js): what was asked, what changed in the design, where to
@@ -2977,6 +2980,29 @@ export async function openProject(repoArg, opts = {}) {
       res.json({ branch: defaultBranch, ...result });
     } finally {
       sendingMain = null;
+      broadcast({ type: 'graph' });
+    }
+  }));
+
+  // Send one branch (not the main line: that is /send-main) to its shared copy, without a PR: a copy there to keep, to
+  // carry on from another computer or to show someone. A normal push: it never overwrites anything there.
+  const sendingBranches = new Set();
+  router.post('/send-branch', wrap(async (req, res) => {
+    const branch = String(req.body?.branch ?? '');
+    const branches = await repo.branches();
+    if (!branches.some((b) => b.name === branch)) throw new Error(`There is no branch called '${branch}' here`);
+    const defaultBranch = await repo.defaultBranch(branches);
+    if (branch === defaultBranch) throw new Error(`'${branch}' is the main line: use "Send ${branch}" instead`);
+    if (currentCustomisation()?.path === repoPath) {
+      throw new Error('This is your customised copy, so its branches can\'t be sent to Branch Space directly. Use "Suggest this to Branch Space" on the branch instead.');
+    }
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    if (sendingBranches.has(branch)) throw new Error(`${branch} is being sent already`);
+    sendingBranches.add(branch);
+    try {
+      res.json({ branch, ...(await sendBranch(repo, branch, 'origin')) });
+    } finally {
+      sendingBranches.delete(branch);
       broadcast({ type: 'graph' });
     }
   }));

@@ -77,7 +77,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   is just behind sits as a **dashed ring** on the commit it points at. Next to each branch here, a short note says
   how it compares with the remote (`same on origin`, `2 not on origin`, `origin has 1 newer`). Click a remote
   branch for details, or **drag its end-dot onto a branch here** to bring its changes in. Remote branches are
-  never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR or send main, below).
+  never changed: you can't drop anything onto them, and nothing is pushed (except when you create a PR, send main or send a branch, below).
 - **Create a PR…** (side panel; not in your [customised copy](#customise-branch-space) of Branch Space, which has
   **Suggest this to Branch Space** instead) proposes a branch's changes to the project on GitHub: it sends the branch there and
   opens a pull request into the default branch, with a title and description you can edit first. As soon as the
@@ -195,6 +195,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the main line's side panel). It is a normal push that never overwrites anything: if GitHub has newer changes, it
   says so and downloads them so you can drag `origin/main` onto `main` first; if main is protected on GitHub, it
   tells you to go through a PR instead. Nothing is sent unless you press the button.
+- **Send this branch to GitHub**: a branch's side panel has a quieter **Copy on GitHub** part, under the ways into
+  the main line, that sends just that branch there as a branch of its own, without a PR and without putting it into
+  main: to keep a copy, carry on from another computer or show someone. Once it is there, the same place offers
+  **Send N new changes to GitHub** when the branch gets more work. It is the same normal push as for main, so nothing
+  there is overwritten. It isn't offered while Claude works on the branch, once its work is in main, or while an open
+  PR carries the branch (**Send the newest changes** does that).
 - **Move "Your project folder"**: the pin labelled "Your project folder · <branch>" marks what your project folder
   has open. Drag it onto another commit dot to open that point in the folder instead. If a branch ends exactly there, the folder goes onto that branch (the main
   line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes
@@ -1046,7 +1052,7 @@ on that copy's branches. It fetches from the remote when it starts, every two mi
 - branches with commits of their own here (for example merges you made in Branch Space) are left untouched, and so
   are branches Claude is working on.
 
-It never pushes by itself: what you build and merge stays in the local copy until you create a PR or press **Send main to GitHub**. Private repositories work if `git clone` of that
+It never pushes by itself: what you build and merge stays in the local copy until you create a PR or press **Send main to GitHub** or **Send this branch to GitHub**. Private repositories work if `git clone` of that
 URL works in your terminal (SSH key or credential helper); there is no password prompt. A token in the URL works
 too, and is hidden in the UI and logs.
 
