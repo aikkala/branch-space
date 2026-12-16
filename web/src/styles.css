@@ -3871,3 +3871,4 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 /* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
 .settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
 .settings .setting-summary.warn { color: var(--c-warning); }
+.branch-copy-public { color: var(--c-warning); }

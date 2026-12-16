@@ -31,7 +31,7 @@ import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText, withTagsLine } from './prText.js';
 import { GithubSquashes, followedHere } from './githubSquashes.js';
 import { Squashes, combinedLanded, combinedMarks, mergeMethodFor, roundBranches, writeSquashMessage } from './squash.js';
-import { compareWithRemote, sendBranch } from './publish.js';
+import { checkRemoteBranch, compareWithRemote, sendBranch } from './publish.js';
 import { catchUpState, unreachedWords } from './prCatchUp.js';
 import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
@@ -804,7 +804,10 @@ export async function openProject(repoArg, opts = {}) {
     // Default branch: just its recent history. Other branches: what changed since they started (see branchBase).
     const compared = branch === defaultBranch ? null : await branchBase(branch, branch, defaultBranch);
     const details = await repo.details(branch, compared?.base ?? null);
-    res.json({ branch, comparedTo: compared?.label ?? null, unreviewable: compared?.unreviewable ?? null, ...details, job: job ?? null });
+    // A branch's copy on the shared copy (GitHub): what "Send this branch to GitHub" would send. The main line's
+    // comparison is in the state already (defaultVsShared).
+    const shared = branch === defaultBranch ? null : await compareWithRemote(repo, branch).catch(() => null);
+    res.json({ branch, comparedTo: compared?.label ?? null, unreviewable: compared?.unreviewable ?? null, ...details, shared, job: job ?? null });
   }));
 
   // The review view of a branch (see server/reviewView.js): what was asked, what changed in the design, where to
@@ -2979,6 +2982,59 @@ export async function openProject(repoArg, opts = {}) {
       sendingMain = null;
       broadcast({ type: 'graph' });
     }
+  }));
+
+  // Send one branch (not the main line: that is /send-main) to its shared copy, without a PR: a copy there to keep, to
+  // carry on from another computer or to show someone. A normal push: it never overwrites anything there.
+  const sendingBranches = new Set();
+  // A branch that may be sent on its own: here, not the main line, not the customised copy's. Resolves to its name.
+  const sendableBranch = async (body) => {
+    const branch = String(body?.branch ?? '');
+    const branches = await repo.branches();
+    if (!branches.some((b) => b.name === branch)) throw new Error(`There is no branch called '${branch}' here`);
+    const defaultBranch = await repo.defaultBranch(branches);
+    if (branch === defaultBranch) throw new Error(`'${branch}' is the main line: use "Send ${branch}" instead`);
+    if (currentCustomisation()?.path === repoPath) {
+      throw new Error('This is your customised copy, so its branches can\'t be sent to Branch Space directly. Use "Suggest this to Branch Space" on the branch instead.');
+    }
+    return branch;
+  };
+  router.post('/send-branch', wrap(async (req, res) => {
+    const branch = await sendableBranch(req.body);
+    if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}'. Wait for it to finish first.`);
+    if (sendingBranches.has(branch)) throw new Error(`${branch} is being sent already`);
+    sendingBranches.add(branch);
+    try {
+      res.json({ branch, ...(await sendBranch(repo, branch, 'origin', { ownBranch: true })) });
+    } finally {
+      sendingBranches.delete(branch);
+      broadcast({ type: 'graph' });
+    }
+  }));
+
+  // Before the side panel offers to send a branch: what GitHub has of it now (not as last downloaded: it may have been
+  // sent there from another computer since), and who can see it there ("public" or "private"; null when unknown or
+  // not on GitHub), so the panel can say who will see the branch once it is sent.
+  let githubVisibility = null; // a promise, kept once GitHub has answered
+  const visibilityOnGithub = async () => {
+    const github = await prs.githubRepo().catch(() => null);
+    if (!github) return null;
+    githubVisibility ??= prs.gh(['repo', 'view', github, '--json', 'visibility', '--jq', '.visibility'])
+      .then((v) => v.trim().toLowerCase() || null);
+    try {
+      return await githubVisibility;
+    } catch {
+      githubVisibility = null; // ask again next time
+      return null;
+    }
+  };
+  router.post('/branch-copy', wrap(async (req, res) => {
+    const branch = await sendableBranch(req.body);
+    const copyThere = () => repo.resolve(`refs/remotes/origin/${branch}`).catch(() => null);
+    const before = await copyThere();
+    const [shared, visibility] = await Promise.all([checkRemoteBranch(repo, branch), visibilityOnGithub()]);
+    if ((await copyThere()) !== before) broadcast({ type: 'graph' }); // the picture shows GitHub's copy as it is now
+    res.json({ branch, shared, visibility });
   }));
 
   // Get the latest branches from the remote the project was opened from.

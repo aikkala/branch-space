@@ -72,6 +72,26 @@ test('explains plainly when GitHub has newer changes, and downloads them', async
   assert.equal(cmp.behind, 1);
 });
 
+test('sends a branch GitHub has no copy of yet, then its new changes', async () => {
+  const { work, origin, repo } = await setup();
+  await git(['checkout', '-q', '-b', 'idea'], { cwd: work });
+  await commit(work, 'idea.txt', '1');
+  assert.deepEqual(await compareWithRemote(repo, 'idea'), { remote: 'origin', label: 'GitHub', ahead: 0, behind: 0, missing: true });
+
+  const first = await sendBranch(repo, 'idea');
+  assert.equal(first.sent, null); // a new copy there: no count of changes
+  assert.equal(first.missing, false);
+  assert.equal(await remoteSha(origin, 'idea'), (await git(['rev-parse', 'idea'], { cwd: work })).stdout.trim());
+
+  await commit(work, 'idea.txt', '2');
+  assert.equal((await compareWithRemote(repo, 'idea')).ahead, 1);
+  const second = await sendBranch(repo, 'idea');
+  assert.equal(second.sent, 1);
+  assert.equal(second.ahead, 0);
+  // Main was left as it was.
+  assert.equal((await compareWithRemote(repo, 'main')).ahead, 0);
+});
+
 test('no shared copy: says so', async () => {
   const { work, repo } = await setup();
   await git(['remote', 'remove', 'origin'], { cwd: work });
@@ -92,5 +112,15 @@ test('turns push refusals into plain advice', () => {
     assert.match(advice, /Suggest this to Branch Space/);
     assert.doesNotMatch(advice, /create a PR/i);
   }
+  // A branch sent on its own ("Send this branch to GitHub"): it is a branch already, and "Create a PR…" still works
+  // without permission (it goes through the person's own copy), so the advice says that instead.
+  const own = { branch: 'idea', label: 'GitHub', ownBranch: true };
+  const protectedBranch = explainRefusal('remote: error: GH006: Protected branch update failed for refs/heads/idea.', own);
+  assert.match(protectedBranch, /doesn't let idea be sent there directly/);
+  assert.doesNotMatch(protectedBranch, /make a branch/i);
+  const noPermission = explainRefusal('remote: Permission to owner/project.git denied to someone.\nfatal: The requested URL returned error: 403', own);
+  assert.match(noPermission, /permission to add branches.*Create a PR….*your own account/);
+  assert.doesNotMatch(noPermission, /from a branch instead/);
+  assert.match(explainRefusal('remote: Permission to owner/project.git denied', { ...own, customisation: true }), /Suggest this to Branch Space/);
   assert.match(explainRefusal('fatal: https://user:secret@example.com broke', opts), /^Couldn't send main to GitHub: fatal: https:\/\/example\.com broke/);
 });

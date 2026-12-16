@@ -1,0 +1,2 @@
+description: >
+  Checks "Send this branch to GitHub" through the server itself: it refuses the main line, the customised copy, a branch Claude is working on, a branch that isn't there and a second send while one is under way; the panel's check sees what GitHub has of the branch now; and the panel's words.

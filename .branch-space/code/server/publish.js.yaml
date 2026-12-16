@@ -1,3 +1,11 @@
 description: >
-  Sends the main line (or another branch) to the shared copy, usually on GitHub, after merges here have put it
-  ahead, and explains in plain words when that is refused.
+  Sends the main line (or another branch) to the shared copy, usually on GitHub, after merges here have put it ahead, and explains in plain words when that is refused.
+symbols:
+  explainRefusal:
+    description: >
+      Turns git's reason for refusing a send into plain advice. The advice fits what was sent: the main line (go through a PR), a branch sent on its own (ask the project's owner, or use "Create a PR…"), or the customised copy (use Suggest).
+    fingerprint: 39398eb2
+  checkRemoteBranch:
+    description: >
+      Downloads what the shared copy has of one branch right now (forgetting its copy if it was removed there), so the branch panel doesn't judge from an older download, and compares the branch with it.
+    fingerprint: effe6287
