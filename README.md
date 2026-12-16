@@ -199,8 +199,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   the main line, that sends just that branch there as a branch of its own, without a PR and without putting it into
   main: to keep a copy, carry on from another computer or show someone. Once it is there, the same place offers
   **Send N new changes to GitHub** when the branch gets more work. It is the same normal push as for main, so nothing
-  there is overwritten. It isn't offered while Claude works on the branch, once its work is in main, or while an open
-  PR carries the branch (**Send the newest changes** does that).
+  there is overwritten. Before offering it, the panel asks GitHub what it has of the branch right now (it may have been
+  sent from another computer), and says who will be able to see it there: on a public project, anyone. It isn't
+  offered while Claude works on the branch, once its work is in main, or while an open PR carries the branch (**Send
+  the newest changes** does that).
 - **Move "Your project folder"**: the pin labelled "Your project folder · <branch>" marks what your project folder
   has open. Drag it onto another commit dot to open that point in the folder instead. If a branch ends exactly there, the folder goes onto that branch (the main
   line first); otherwise it shows that point on no branch. A message with **Undo** puts it back. Files with changes

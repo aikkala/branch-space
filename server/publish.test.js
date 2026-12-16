@@ -112,5 +112,15 @@ test('turns push refusals into plain advice', () => {
     assert.match(advice, /Suggest this to Branch Space/);
     assert.doesNotMatch(advice, /create a PR/i);
   }
+  // A branch sent on its own ("Send this branch to GitHub"): it is a branch already, and "Create a PR…" still works
+  // without permission (it goes through the person's own copy), so the advice says that instead.
+  const own = { branch: 'idea', label: 'GitHub', ownBranch: true };
+  const protectedBranch = explainRefusal('remote: error: GH006: Protected branch update failed for refs/heads/idea.', own);
+  assert.match(protectedBranch, /doesn't let idea be sent there directly/);
+  assert.doesNotMatch(protectedBranch, /make a branch/i);
+  const noPermission = explainRefusal('remote: Permission to owner/project.git denied to someone.\nfatal: The requested URL returned error: 403', own);
+  assert.match(noPermission, /permission to add branches.*Create a PR….*your own account/);
+  assert.doesNotMatch(noPermission, /from a branch instead/);
+  assert.match(explainRefusal('remote: Permission to owner/project.git denied', { ...own, customisation: true }), /Suggest this to Branch Space/);
   assert.match(explainRefusal('fatal: https://user:secret@example.com broke', opts), /^Couldn't send main to GitHub: fatal: https:\/\/example\.com broke/);
 });

@@ -1,0 +1,30 @@
+done:
+  - The server's "send this branch" action is tested to refuse the main line, the customised copy, a branch Claude is working on, a branch that isn't there, and a second send while one is under way
+  - When GitHub refuses a branch sent on its own, the advice fits a branch (not the main line's "make a branch / create a PR from a branch")
+  - The "both sides have changed" sentence reads "Bring GitHub's changes in first", with the space
+  - Before sending, the panel says who will be able to see the branch on GitHub, with a warning on a public project
+  - The panel asks GitHub what it has of the branch now before offering to send it, instead of trusting the last download
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The send-branch action's refusals are checked through the server itself, including a second send held up mid-push by a slow shared copy
+    done: [1]
+    files: [server/sendBranchRoute.test.js, .branch-space/code/server/sendBranchRoute.test.js.yaml]
+    evidence:
+      - { kind: test, what: Route tests for sending a branch, test: server/sendBranchRoute.test.js }
+  - claim: Refusal advice for a branch sent on its own asks the owner (protected) or points to "Create a PR…", which goes through the person's own copy (no permission)
+    done: [2]
+    files: [server/publish.js, server/publish.test.js, .branch-space/code/server/publish.js.yaml]
+    evidence:
+      - { kind: test, what: Plain advice for push refusals, test: server/publish.test.js }
+  - claim: The panel keeps the space in "Bring GitHub's changes in first", shows who can see the branch, and doesn't offer the send button before GitHub has been asked
+    done: [3, 4]
+    files: [web/src/SidePanel.jsx, web/src/styles.css, .branch-space/code/web/src/SidePanel.jsx.yaml, README.md]
+    evidence:
+      - { kind: test, what: The panel's words rendered to HTML, test: server/sendBranchRoute.test.js }
+  - claim: A new check asks GitHub what it has of the branch right now (and whether the project is public), refreshing the picture when that differs, and falls back to the last download when GitHub can't be reached
+    done: [5, 4]
+    files: [server/project.js, server/publish.js, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: Fresh check sees a branch sent or removed from another computer, test: server/sendBranchRoute.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1870 tests, all pass" }
+      - { kind: text, what: Not checked against real GitHub, text: "The public/private answer comes from GitHub's own tool (gh repo view); tests use a local shared copy, so only the wording for each answer is tested, not the call to GitHub." }
