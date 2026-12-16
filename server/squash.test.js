@@ -9,7 +9,7 @@ import { Repo } from './repo.js';
 import { findMerged } from './cleanup.js';
 import { Tasks } from './tasks.js';
 import {
-  Squashes, combinedLanded, combinedMarks, fallbackSquashMessage, matchingRecords, mergeMethodFor, plainBranchTitle,
+  Squashes, combinedLanded, combinedMarks, fallbackSquashMessage, isRemoteCopyOf, matchingRecords, mergeMethodFor, plainBranchTitle,
   roundBranches, squashPrompt, writeSquashMessage,
 } from './squash.js';
 
@@ -59,6 +59,20 @@ test('how a branch joins: the setting for the main line, the per-merge choice ov
   assert.equal(mergeMethodFor({ ...base, source: 'origin/autopilot/2026-12-09', target: 'main', setting: 'squash' }), 'merge');
   // Lists work as well as sets.
   assert.equal(mergeMethodFor({ source: 'r', target: 'main', defaultBranch: 'main', rounds: ['r'], setting: 'squash' }), 'merge');
+});
+
+test("GitHub's own copy of a line always joins it keeping every step, even when the project combines", () => {
+  const base = { defaultBranch: 'main', rounds: new Set(['autopilot/2026-12-09']), setting: 'squash' };
+  assert.equal(mergeMethodFor({ ...base, source: 'origin/main', target: 'main' }), 'merge');
+  assert.equal(mergeMethodFor({ ...base, source: 'origin/main', target: 'main', choice: 'squash' }), 'merge');
+  assert.equal(mergeMethodFor({ ...base, source: 'origin/autopilot/2026-12-09', target: 'autopilot/2026-12-09' }), 'merge');
+  assert.equal(mergeMethodFor({ ...base, source: 'upstream/main', target: 'main', remotes: new Set(['origin', 'upstream']) }), 'merge');
+  // Only a remote's copy of that same branch: other branches from GitHub, or local names ending in "/main", still combine.
+  assert.equal(mergeMethodFor({ ...base, source: 'origin/feature/x', target: 'main' }), 'squash');
+  assert.equal(mergeMethodFor({ ...base, source: 'feature/main', target: 'main' }), 'squash');
+  assert.equal(mergeMethodFor({ ...base, source: 'upstream/main', target: 'main', remotes: ['origin'] }), 'squash');
+  assert.equal(isRemoteCopyOf('origin/main', 'main'), true);
+  assert.equal(isRemoteCopyOf('origin/main', 'dev'), false);
 });
 
 test('autopilot rounds come from the task list', () => {

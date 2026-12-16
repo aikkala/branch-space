@@ -42,7 +42,16 @@ export function joinChoice({ source, target, state }) {
   // GitHub's copy of a round (origin/autopilot/…) is a round too.
   const plain = String(source).replace(/^[^/]+\/(?=autopilot\/)/, '');
   if (rounds.has(source) || rounds.has(plain)) return null;
+  // GitHub's own copy of the main line (origin/main into main) always keeps every step.
+  const remotes = new Set(['origin', ...(state.remoteBranches ?? []).map((r) => r.remote).filter(Boolean)]);
+  if (isRemoteCopyOf(source, target, remotes)) return null;
   return normalJoin(state.mergeMethod);
+}
+
+/** Whether `source` is a remote's copy of `target` (`origin/main` for `main`). Keep in step with server/squash.js. */
+export function isRemoteCopyOf(source, target, remotes = null) {
+  const names = remotes == null ? ['origin'] : [...remotes];
+  return names.some((r) => r && String(source) === `${r}/${target}`);
 }
 
 /** The merge button's words: "Merge into main" (perhaps "… anyway"), with how it joins when there is a choice. */

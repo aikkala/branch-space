@@ -2,8 +2,11 @@ description: >
   How finished branches join the main line: keeping all their steps, or combining them into one step with one plain summary message. Also Branch Space's own record of which branch went in as which combined step, since git can't tell, used to count such branches as finished and to mark the step in the picture.
 symbols:
   mergeMethodFor:
-    description: Decides how a branch joins another, from the project's setting and the choice made for this one merge. Only work joining the main line or an autopilot round can be combined; a round itself always joins with a normal merge, so separate features are never combined together.
-    fingerprint: a9bcff8a
+    description: Decides how a branch joins another, from the project's setting and the choice made for this one merge. Only work joining the main line or an autopilot round can be combined; a round itself always joins with a normal merge, so separate features are never combined together. GitHub's own copy of a line (origin/main into main) always keeps every step, so the line can still be sent to GitHub.
+    fingerprint: 71f2d6fa
+  isRemoteCopyOf:
+    description: Whether a branch is GitHub's (a remote's) own copy of another, such as origin/main for main.
+    fingerprint: 94ca6cfb
   roundBranches:
     description: The autopilot rounds, the branches autopilot gathers finished work on.
     fingerprint: 2ddc28ae
