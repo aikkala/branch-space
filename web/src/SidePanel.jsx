@@ -84,11 +84,13 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
   const head = (local ?? remote)?.sha;
+  // Where the branch's copy on GitHub is (as last downloaded): the details' comparison with it changes with it.
+  const sharedHead = (state.remoteBranches ?? []).find((r) => r.name === `origin/${branch}`)?.sha;
   const job = branch ? state.jobs[branch] : null;
   // Autopilot carries on the task Claude's usage limit stopped here: it is the only one to do so (see HeldByAutopilot).
   const held = autopilotHolds(state.tasks, branch);
@@ -102,7 +104,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     return () => {
       stale = true;
     };
-  }, [branch, head, job?.status]);
+  }, [branch, head, job?.status, sharedHead]);
 
   if (open && commit) {
     return <CommitPanel sha={commit} state={state} onClose={onClose} onNewBranch={onNewBranchFromCommit} onSelectBranch={onSelectBranch} onRollback={onRollback} onFixRelease={onFixRelease} />;
@@ -351,6 +353,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </section>
         )}
         {!onGitHub && proposal}
+        {!isDefault && local && !running && onSendBranch && (
+          <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
+                      onSend={async () => {
+                        const res = await onSendBranch(branch);
+                        if (res) setDetails((d) => (d?.branch === branch ? { ...d, shared: res } : d));
+                        return res;
+                      }} />
+        )}
       </>
     ),
 
@@ -1065,6 +1075,110 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * A branch's own copy on GitHub (or another shared copy), sent without a PR: to keep it there, carry on from another
+ * computer or show it to someone, without proposing it for the main line. Shown below the ways into the main line,
+ * as a quieter choice. Nothing to offer when an open PR already carries the branch ("Send the newest changes"), when its
+ * work is in the main line already, or when only the copy there is newer (the panel's top offers to take that).
+ * `cmp` (from the branch's details) is as of the last download from GitHub, so the part asks GitHub what it has of
+ * the branch now (and who can see the project there) before offering to send it.
+ */
+export function BranchCopy({ branch, cmp, state, onSend }) {
+  const [sending, setSending] = useState(false);
+  // What GitHub has of the branch now: { branch, key, shared, visibility }, null until asked.
+  const [checked, setChecked] = useState(null);
+  const key = cmp ? `${cmp.missing}/${cmp.ahead}/${cmp.behind}` : null;
+  const skip = !cmp || state.customisation?.isCustomisation;
+  useEffect(() => {
+    if (skip) return undefined;
+    let stale = false;
+    api('/api/branch-copy', { branch })
+      .then((res) => !stale && setChecked({ branch, key, shared: res.shared?.checked ? res.shared : null, visibility: res.visibility ?? null }))
+      .catch(() => !stale && setChecked({ branch, key, shared: null, visibility: null }));
+    return () => {
+      stale = true;
+    };
+  }, [branch, key, skip]);
+  if (skip) return null;
+  if (state.prs?.[branch]?.state === 'open') return null;
+  if (state.vsDefault?.[branch]?.status === 'merged') return null;
+  const asked = checked?.branch === branch ? checked : null;
+  // GitHub's answer, unless the branch changed here (or was sent) since: then the details are newer.
+  const fresh = asked?.key === key && asked.shared ? asked.shared : cmp;
+  const where = fresh.label;
+  if (!fresh.missing && fresh.ahead === 0) {
+    // Only behind: "Newer version on GitHub" at the top covers that.
+    return fresh.behind > 0 ? null : (
+      <section className="branch-copy">
+        <h3>Copy on {where}</h3>
+        <p className="muted small">{where} has the same copy of this branch. Nothing new to send.</p>
+      </section>
+    );
+  }
+  const send = async () => {
+    setSending(true);
+    try {
+      const res = await onSend();
+      if (res) setChecked((c) => (c?.branch === branch ? { ...c, key: `${res.missing}/${res.ahead}/${res.behind}`, shared: res } : c));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <section className="branch-copy">
+      <h3>Copy on {where}</h3>
+      {fresh.missing && (
+        <p className="muted small">
+          {where} doesn't have this branch yet. Sending it keeps a copy there, to carry on from another computer or to
+          show someone, without proposing it for <b>{state.defaultBranch}</b>.
+        </p>
+      )}
+      {!fresh.missing && fresh.behind === 0 && (
+        <p className="muted small">
+          Has {plural(fresh.ahead, 'change', 'changes')} that {where}'s copy of this branch doesn't have yet. Nothing there
+          is overwritten.
+        </p>
+      )}
+      {!fresh.missing && fresh.behind > 0 ? (
+        <p className="muted small">
+          This branch and its copy on {where} each have changes the other doesn't, so it can't be sent as it is. Bring{' '}
+          {where}'s changes in first: drag the end-dot of <b>{fresh.remote}/{branch}</b> onto <b>{branch}</b>.
+        </p>
+      ) : (
+        <>
+          <WhoSeesBranch visibility={asked?.visibility} where={where} />
+          <button className="wide" onClick={send} disabled={sending || !asked}
+                  title={`Send ${branch} to ${where} as a branch of its own. It doesn't go into ${state.defaultBranch} and no PR is made.`}>
+            {sending
+              ? `Sending to ${where}…`
+              : !asked
+                ? `Checking ${where}…`
+                : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new change', 'new changes')} to ${where}`}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Who will see a branch sent to `where` ("GitHub"): on a public project anyone, said as a warning. */
+export function WhoSeesBranch({ visibility, where }) {
+  if (visibility === 'public') {
+    return (
+      <p className="small branch-copy-public">
+        This project is <b>public</b> on {where}: once sent, anyone on the internet can see this branch there.
+      </p>
+    );
+  }
+  return (
+    <p className="muted small">
+      {visibility === 'private'
+        ? `This project is private on ${where}: only people who can see the project there will see this branch.`
+        : `Once sent, everyone who can see the project on ${where} can see this branch there.`}
+    </p>
   );
 }
 

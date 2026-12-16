@@ -2,7 +2,7 @@ import { githubRepoFromUrl } from './prs.js';
 import { scrubCredentials } from './remote.js';
 
 /**
- * Sending the main line (the default branch) itself to the shared copy (`origin`, usually on GitHub).
+ * Sending the main line (the default branch), or another branch on its own, to the shared copy (`origin`, usually on GitHub).
  *
  * Merging branches into main here makes main get ahead of the shared copy. This sends those changes with a normal
  * push, which never overwrites anything on the shared copy: if it has changes that are not here, the push is
@@ -39,11 +39,16 @@ const SUGGEST_INSTEAD = 'To offer your changes to Branch Space, use "Suggest all
 
 /**
  * Turn git's reason for refusing a push into plain advice. `customisation`: the project is the customised copy of
- * Branch Space, so the advice is to suggest the changes rather than to create a PR.
+ * Branch Space, so the advice is to suggest the changes rather than to create a PR. `ownBranch`: a branch other than
+ * the main line is being sent on its own ("Send this branch to GitHub"), so the advice isn't to make a branch of it.
  */
-export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origin', customisation = false }) {
+export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origin', customisation = false, ownBranch = false }) {
   const t = String(text);
   if (/protected branch|GH006/i.test(t)) {
+    if (ownBranch && !customisation) {
+      return `${label} doesn't let ${branch} be sent there directly (a rule there protects branches named like it). ` +
+        `Ask whoever looks after the project on ${label} to allow it, or start a new branch from this one with another name and send that.`;
+    }
     return `${label} only lets ${branch} change through a PR (it is protected there), so it can't be sent directly. ` +
       (customisation ? SUGGEST_INSTEAD : `Make a branch with these changes and create a PR from it instead.`);
   }
@@ -56,6 +61,11 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
       `"gh auth login" and then "gh auth setup-git" in a terminal), then try again.`;
   }
   if (/permission|denied|403|forbidden|not allowed/i.test(t)) {
+    if (ownBranch && !customisation) {
+      // "Create a PR…" still works then: it sends the branch to the person's own copy of the project (a fork).
+      return `You don't have permission to add branches to this project on ${label}. Ask its owner for access, or use ` +
+        `"Create a PR…", which sends the branch to a copy of the project under your own account.`;
+    }
     return `You don't have permission to change ${branch} on ${label}. ${customisation ? SUGGEST_INSTEAD : 'Create a PR from a branch instead.'}`;
   }
   return `Couldn't send ${branch} to ${label}: ${scrubCredentials(t.trim() || 'the push failed')}`;
@@ -65,7 +75,7 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
  * Send `branch` to `remote` (a normal push: nothing on the remote is overwritten).
  * Resolves to { sent, ...comparison } and throws an Error with plain advice when the push is refused.
  */
-export async function sendBranch(repo, branch, remote = 'origin', { customisation = false } = {}) {
+export async function sendBranch(repo, branch, remote = 'origin', { customisation = false, ownBranch = false } = {}) {
   const before = await compareWithRemote(repo, branch, remote);
   if (!before) throw new Error(`This project has no shared copy to send ${branch} to (no "${remote}" remote)`);
   const { label } = before;
@@ -79,12 +89,30 @@ export async function sendBranch(repo, branch, remote = 'origin', { customisatio
   if (r.code !== 0) {
     // Download what the remote has, so the graph shows what got in the way.
     await repo.run(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { allowFail: true });
-    throw new Error(explainRefusal(r.stderr || r.stdout, { branch, label, remote, customisation }));
+    throw new Error(explainRefusal(r.stderr || r.stdout, { branch, label, remote, customisation, ownBranch }));
   }
   // Make sure the remote-tracking copy reflects the push (git usually does this itself).
   const sha = await revParse(repo, `refs/heads/${branch}`);
   await repo.run(['update-ref', `refs/remotes/${remote}/${branch}`, sha], { allowFail: true });
   return { sent: before.missing ? null : before.ahead, ...(await compareWithRemote(repo, branch, remote)) };
+}
+
+/**
+ * Download what `remote` has of `branch` now (only that branch), so its comparison isn't from an older download: it may
+ * have been sent there from another computer since, or removed there. Resolves to compareWithRemote's answer plus
+ * `checked`: false when the remote couldn't be reached (the comparison is then from the last download).
+ */
+export async function checkRemoteBranch(repo, branch, remote = 'origin') {
+  if (!(await remoteUrl(repo, remote))) return null;
+  const r = await repo.run(['fetch', '--quiet', '--no-tags', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { allowFail: true });
+  let checked = r.code === 0;
+  if (!checked && /couldn't find remote ref|could not find remote ref/i.test(`${r.stderr}${r.stdout}`)) {
+    // Reached, and it has no such branch (any more): forget the old copy, as a download with pruning would.
+    await repo.run(['update-ref', '-d', `refs/remotes/${remote}/${branch}`], { allowFail: true });
+    checked = true;
+  }
+  const cmp = await compareWithRemote(repo, branch, remote);
+  return cmp && { ...cmp, checked };
 }
 
 async function remoteUrl(repo, name) {

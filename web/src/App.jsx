@@ -809,6 +809,26 @@ export default function App() {
     }
   };
 
+  // A branch other than main, sent to GitHub without a PR (the side panel's "Send this branch to GitHub").
+  // Resolves to the branch's new comparison with its copy there, or null when it was refused.
+  const sendBranch = async (branch) => {
+    try {
+      const res = await api('/api/send-branch', { branch });
+      toast(
+        res.sent === 0
+          ? `${branch} is already the same on ${res.label}`
+          : `Sent ${res.sent ? plural(res.sent, 'change', 'changes') + ' on ' : ''}${branch} to ${res.label}`,
+        'ok',
+      );
+      refresh();
+      return res;
+    } catch (err) {
+      toast(err.message, 'error');
+      refresh();
+      return null;
+    }
+  };
+
   // ---- updating the app itself ------------------------------------------
   const update = state?.update;
   // After a restart the server runs a newer version: load its new page too.
@@ -2249,6 +2269,7 @@ export default function App() {
         onAskBeforeMerging={setAskBeforeMerging}
         onSendMain={sendMain}
         sendingMain={sendingMain}
+        onSendBranch={sendBranch}
         onReviewBranch={setBranchReview}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
         onFixPrClash={async (pr) => {
