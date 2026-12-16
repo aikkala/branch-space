@@ -1,0 +1,66 @@
+done:
+  - '"+ Terminal" beside the Console''s tabs and a low-key "Open terminal" in the New job form start the person''s shell (bash or zsh from $SHELL, else bash) as a Console tab, shown in its Terminal view'
+  - It runs in the picked branch's folder with exactly the environment a job there gets (project environment such as conda, the project's variables, secret values hidden), with PAGER and GIT_PAGER set to cat
+  - It never goes into the queue or a slot, is labelled "Terminal · <branch>", has no Run again or other runs, and closing it ends the shell, asking first while something runs in it
+  - Terminals stay out of the graph's run badges and don't hold up self-updates
+  - Each terminal keeps its own command history (written as commands are entered, the person's own history files untouched), and "Make a job from a command here" lists them newest first and opens the New job form filled in with the command and the terminal's branch, where the job can be named, put in a slot or started; the terminal stays open
+  - Plain-language text, colours in CSS variables, works on phones; tests, Code Space descriptions, phone tour screens and the README's Console section updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A terminal starts at once in the branch's folder, with the project's conda environment and variables first (the person's own start-up file runs, but what it changes in the environment is put back), secret values hidden and pagers off
+    done: [1, 2]
+    files: [server/terminal.js, server/chatJobs.js, server/chat.js, server/pty.js, server/project.js]
+    evidence:
+      - { kind: test, what: Terminal tests (folder, environment, secret hidden, pagers, own rc file put back), test: server/terminal.test.js }
+      - kind: command
+        what: The terminal tests pass
+        command: node --test server/terminal.test.js
+        expect: "with the environment a job there gets"
+        result: 7 of 7 pass
+  - claim: A terminal is no part of the queue or its slots, starts beside a job running from the queue, can't be run again, and doesn't count as a job running (so updates don't wait for it); Claude is told it is the person's own shell
+    done: [3, 4]
+    files: [server/consoleTabs.js, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Queue, slots, update waits and Claude's note, test: server/terminal.test.js }
+  - claim: Closing a terminal ends its shell and closes the tab; while something runs in it the person is asked first
+    done: [3]
+    files: [server/consoleTabs.js, server/chatJobs.js, server/pty.js, server/project.js]
+    evidence:
+      - { kind: test, what: Close asks while sleep 60 runs, closes at once at the prompt, test: server/terminal.test.js }
+  - claim: Each terminal's commands are kept in a history file of its own (bash and zsh), read back newest first and each once, and the person's own ~/.bash_history is never written
+    done: [5]
+    files: [server/terminal.js, server/chatJobs.js]
+    evidence:
+      - { kind: test, what: History read back, bash and zsh file formats, own history untouched, test: server/terminal.test.js }
+  - claim: The Console has "+ Terminal", the New job form a small "Open terminal" link and an optional Name; a terminal's tab is labelled "Terminal · main" with a >_ mark and no spinner, shows its Terminal view by default, and has "Make a job from a command here", "Close terminal" (with an inline question), Log | Terminal and Expand, but no Run again
+    done: [1, 3, 5, 6]
+    files: [web/src/Console.jsx, web/src/ConsoleTabRow.jsx, web/src/JobTerminal.jsx, web/src/jobView.js, web/src/consoleTabs.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Terminal view by default and remembered choice, test: server/jobView.test.js }
+      - { kind: test, what: Tab title and Console counts, test: server/consolesView.test.js }
+      - { kind: picture, what: A terminal tab on the desktop, file: terminal-tab-desktop.png }
+      - { kind: picture, what: The commands typed in it, newest first, file: terminal-commands-desktop.png }
+      - { kind: picture, what: The New job form filled in from a picked command, file: terminal-new-job-desktop.png }
+      - { kind: picture, what: A terminal tab on a phone, file: terminal-tab-phone.png }
+      - { kind: picture, what: The command list on a small phone, file: terminal-commands-phone.png }
+      - { kind: picture, what: The filled-in New job form on a phone, file: terminal-new-job-phone.png }
+  - claim: Terminals get no run badge in the branch picture
+    done: [4]
+    files: [web/src/commitRuns.js]
+    evidence:
+      - { kind: test, what: No badge for a terminal, test: server/commitRuns.test.js }
+  - claim: The phone tour opens a sample terminal with typed commands and screenshots it, its command list and the filled-in form; the existing Terminal-view screen now presses the tab's own switch
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: text
+        what: Phone tour run for the Console's terminal screens
+        text: "npm run phone-tour -- --only console-shell,console-new-job,console-terminal: 22 screenshots, every screen reached; left: buttons in two rows on phones (as on other Console tabs) and 4px cut off under the command list on desktop"
+  - claim: Code Space descriptions, the system map and the README's Console section describe terminals
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_open-terminal-shell-make-job.yaml]
+    evidence:
+      - kind: command
+        what: No description of the changed code is out of date (two flagged in untouched files remain)
+        command: node bin/branch-space.js map status
+        result: only web/src/RemoveTab.jsx#Outcome and web/src/ReportIssue.jsx#ReportIssueDialog, files this work didn't touch

@@ -1128,12 +1128,20 @@ button.link:hover { background: none; }
 .term-tab-shell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--c-shell-mark); }
 .term-add-terminal:disabled { opacity: 0.6; }
 .console-form-branch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.console-form-name { display: flex; align-items: center; gap: 6px; }
+.console-form-name input { font: inherit; flex: 0 1 18em; min-width: 0; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
 .console-open-terminal { opacity: 0.85; }
 .console-term-error { margin: 4px 0; }
-.terminal-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--c-shell-confirm-border); border-radius: 6px; }
+.terminal-confirm { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--c-shell-confirm-border); border-radius: 6px; }
 .terminal-confirm .msg-build { margin-top: 0; }
-.terminal-commands { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-console-border); border-radius: 6px; max-height: 40vh; overflow: auto; }
+.terminal-commands { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-console-border); border-radius: 6px; max-height: 40vh; overflow: auto; }
 .terminal-commands-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.terminal-commands-head > span { flex: 1 1 auto; min-width: 0; }
+.terminal-commands-head .link { flex: none; white-space: nowrap; padding: 2px 4px; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .terminal-commands-head .link { padding: 10px 8px; margin: -8px -4px 0 0; }
+  .terminal-command { padding: 8px 10px; }
+}
 .terminal-command-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .terminal-command { display: block; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--c-console-border); background: var(--c-shell-command-bg); color: var(--text); cursor: pointer; }
 .terminal-command:hover { background: var(--c-shell-command-hover); }

@@ -2,17 +2,17 @@ description: >
   The plain words and lists behind the badges on versions in the picture that jobs ran on (only the runs in Console tabs, open or closed): which runs belong to which version, what the badge and each run in its list say, what can be done with each run, and which other projects they used. Like the Console, it says "version", never "commit".
 symbols:
   runsByCommit:
-    description: Groups every run that is in a Console tab (open or closed) by the version it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console.
-    fingerprint: 863fb381
+    description: "Groups every run that is in a Console tab (open or closed) by the version it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console. A terminal gets no badge."
+    fingerprint: 84a0b3a2
   runsBadge:
     description: What a version's badge shows ("▶ 3"), how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that version.
     fingerprint: dd742f57
   runRow:
     description: "One run in the list, in plain words - its name, its command shortened, when it started, how it ended or that it still runs, which job in the Console it is in now (\"Job 3 in the Console\"), and whether it had changes not saved yet."
-    fingerprint: efd382f0
+    fingerprint: 9b4e9c2f
   runActions:
     description: "What the list offers for a run, which is always a job in the Console - open it in the Console, close the job once its runs finished, or remove it (asking first)."
-    fingerprint: 532aa812
+    fingerprint: 17b653ce
   runsDeps:
     description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
     fingerprint: 534f51ae

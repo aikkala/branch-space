@@ -557,6 +557,11 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
 function TerminalCommands({ tabId, onPick, onClose }) {
   const [found, setFound] = useState(null); // { branch, commands }
   const [error, setError] = useState(null);
+  const box = useRef(null);
+  // (In sight once filled in: on a phone it may open below the screen's edge.)
+  useEffect(() => {
+    if (found || error) box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [found, error]);
   useEffect(() => {
     let gone = false;
     api(`/api/console/tabs/${encodeURIComponent(tabId)}/history`)
@@ -567,11 +572,11 @@ function TerminalCommands({ tabId, onPick, onClose }) {
     };
   }, [tabId]);
   return (
-    <div className="terminal-commands" role="group" aria-label="Commands typed in this terminal">
+    <div ref={box} className="terminal-commands" role="group" aria-label="Commands typed in this terminal">
       <div className="terminal-commands-head small">
         <span>
           Pick a command you typed here (newest first). It opens the New job form filled in with it
-          {found?.branch ? <>, on <b>{found.branch}</b></> : ''}, to name it, put it in the queue or start it.
+          {found?.branch ? <>, on <b>{found.branch}</b></> : ''}, where you can name it, put it in the queue or start it.
         </span>
         <button type="button" className="link small" onClick={onClose}>Cancel</button>
       </div>
@@ -632,8 +637,10 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], onTerminal = null, opening = false }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], onTerminal = null, opening = false, named = false }) {
   const [text, setText] = useState(command);
+  // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
+  const [name, setName] = useState('');
   // Environment variables for this job only (see RunVars.jsx), starting from those of the run it repeats (`vars`, of
   // job `varsOf`, whose secret values are fetched only when "Show" is pressed).
   const [ownVars, setOwnVars] = useState(() => rowsFrom(vars));
@@ -665,7 +672,7 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
     if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }
@@ -692,6 +699,13 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
           }
         }}
       />
+      {named && (
+        <label className="small console-form-name">
+          Name{' '}
+          <input type="text" value={name} maxLength={40} placeholder="optional, for example: Training run" onChange={(e) => setName(e.target.value)}
+                 aria-label="A name for this job (optional)" />
+        </label>
+      )}
       <span className="console-form-branch-row">
         <label className="small console-form-branch">
           On branch{' '}
@@ -739,6 +753,7 @@ function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCa
       <h3 className="small">New job{command ? ' from a command typed in a terminal' : ''}</h3>
       <CommandForm
         command={command}
+        named
         onTerminal={onTerminal}
         opening={opening}
         branch={branch}
