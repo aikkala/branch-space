@@ -91,6 +91,22 @@
   --c-ansi-13: #dcbcff; /* …bright magenta */
   --c-ansi-14: #9cf0f2; /* …bright cyan */
   --c-ansi-15: #ffffff; /* …bright white */
+  /* A job's Terminal view (JobTerminal.jsx, drawn by xterm.js, which reads these and the 16 colours above). */
+  --c-term-bg: var(--c-console-bg); /* …behind its screen */
+  --c-term-fg: var(--c-console-text); /* …its text */
+  --c-term-cursor: var(--c-console-text); /* …its cursor */
+  --c-term-selection: rgba(140, 160, 255, 0.32); /* …text selected with the mouse */
+  --c-term-scrollbar: var(--c-scroll-thumb); /* …its scrollbar */
+  --c-term-scrollbar-hover: var(--c-scroll-thumb-hover);
+  /* A terminal in the Console, the person's own shell (Console.jsx TerminalTab): the ">_" on its tab, */
+  --c-shell-mark: var(--c-term-you);
+  /* …the commands typed in it, listed by "Make a job from a command here" (and when pointed at), */
+  --c-shell-command-bg: var(--c-field-bg);
+  --c-shell-command-hover: var(--c-menu-hover);
+  /* …and the question before closing one where something still runs. */
+  --c-shell-confirm-border: var(--c-danger);
+  --c-view-switch-border: var(--border); /* the small Log | Terminal switch on a job */
+  --c-view-switch-on: rgba(140, 160, 255, 0.18); /* …the view on show */
   --c-console-command: #8fe3b0; /* …what Claude ran */
   --c-console-label: #7c86a8; /* …small notes ("Still running…", "No output") */
   --c-console-said: #b8c4ff; /* …Claude's short messages */
@@ -1071,6 +1087,9 @@ button.link:hover { background: none; }
 .msg-made-preview-table table { border-collapse: collapse; font-size: 12px; }
 .msg-made-preview-table th, .msg-made-preview-table td { padding: 2px 8px; border: 1px solid var(--c-made-preview-line); text-align: left; white-space: nowrap; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
 .msg-made-preview-table th { font-weight: 600; }
+.term-tab.renaming { cursor: text; }
+.term-tab-prefix { color: var(--muted); white-space: nowrap; }
+.term-tab-input { font: inherit; color: var(--text); background: var(--c-console-input-bg); border: 1px solid var(--c-console-border); border-radius: 4px; padding: 0 4px; min-width: 8em; max-width: 14em; }
 .term-tab-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-tab .spinner { margin: 0; }
 .term-add.active { background: var(--c-console-tab-active); }
@@ -1107,6 +1126,29 @@ button.link:hover { background: none; }
 .console-run-top .console-buttons { margin-left: auto; }
 .console-run-top .msg-build { margin-top: 0; }
 .console-run-top .msg-build.active { background: var(--c-console-tab-active); }
+/* A terminal in the Console (the person's own shell): its tab's mark, "Open terminal" in the New job form, the question
+   before closing it, and the commands typed in it to make a job of. */
+.term-tab-shell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--c-shell-mark); }
+.term-add-terminal:disabled { opacity: 0.6; }
+.console-form-branch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.console-form-name { display: flex; align-items: center; gap: 6px; }
+.console-form-name input { font: inherit; flex: 0 1 18em; min-width: 0; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
+.console-open-terminal { opacity: 0.85; }
+.console-term-error { margin: 4px 0; }
+.terminal-confirm { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--c-shell-confirm-border); border-radius: 6px; }
+.terminal-confirm .msg-build { margin-top: 0; }
+.terminal-commands { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-console-border); border-radius: 6px; max-height: 40vh; overflow: auto; }
+.terminal-commands-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.terminal-commands-head > span { flex: 1 1 auto; min-width: 0; }
+.terminal-commands-head .link { flex: none; white-space: nowrap; padding: 2px 4px; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .terminal-commands-head .link { padding: 10px 8px; margin: -8px -4px 0 0; }
+  .terminal-command { padding: 8px 10px; }
+}
+.terminal-command-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.terminal-command { display: block; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--c-console-border); background: var(--c-shell-command-bg); color: var(--text); cursor: pointer; }
+.terminal-command:hover { background: var(--c-shell-command-hover); }
+.terminal-command code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
 .console-expand { padding: 3px 4px; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
@@ -1144,6 +1186,8 @@ button.link:hover { background: none; }
 @container (max-width: 460px) {
   .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
   .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+  /* (A job waiting in the queue: its command comes first, above the state and the queue's buttons, so a small phone shows what waits.) */
+  .console-tab.waiting .console-run-head { order: -1; }
 }
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -1448,6 +1492,41 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .job-output-grip { flex: none; height: 10px; margin-top: -2px; cursor: ns-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
 .job-output-grip::after { content: ''; width: 44px; height: 3px; border-radius: 2px; background: var(--c-job-grip); }
 .job-output-grip:hover::after, .job-output-grip:active::after { background: var(--c-job-grip-hover); }
+/* The small Log | Terminal switch on a job, and its Terminal view (JobTerminal.jsx). */
+.job-view-tools { display: inline-flex; align-items: center; gap: 10px; }
+.job-view-switch { display: inline-flex; flex: none; border: 1px solid var(--c-view-switch-border); border-radius: 999px; overflow: hidden; vertical-align: middle; }
+.job-view-switch button { padding: 1px 9px; font-size: 11.5px; line-height: 1.5; border: 0; border-radius: 0; background: transparent; color: var(--muted); }
+.job-view-switch button + button { border-left: 1px solid var(--c-view-switch-border); }
+.job-view-switch button:hover { color: var(--text); }
+.job-view-switch button.on { background: var(--c-view-switch-on); color: var(--text); }
+.run-output-window-state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.run-output-window-state .job-view-switch { margin-left: auto; }
+.job-terminal-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 0; }
+/* (Its size never comes from the screen drawn in it (contain), only from the room it is given: the screen is then fitted
+   to that, see JobTerminal.jsx.) */
+.job-terminal-wrap { --term-h: min(60vh, 460px); }
+.job-terminal { height: var(--term-h); min-height: 160px; padding: 6px 4px 6px 8px; border-radius: 6px; background: var(--c-term-bg); overflow: hidden; contain: size; box-sizing: border-box; }
+.job-terminal .xterm { height: 100%; }
+.job-terminal .xterm:focus, .job-terminal .xterm .xterm-helper-textarea:focus { outline: none; }
+.job-terminal:focus-within { box-shadow: 0 0 0 1px var(--c-focus); }
+.job-terminal-wrap.fill, .job-terminal-wrap.big { flex: 1 1 auto; }
+.job-terminal-wrap.fill .job-terminal, .job-terminal-wrap.big .job-terminal { flex: 1 1 0; height: auto; }
+.job-terminal-wrap.big .job-terminal { min-height: 50vh; }
+/* (In the Console the terminal takes the room left in the tab, so all of its screen is in sight and its size fits what
+   shows; when that is very little, it keeps a usable least height and the tab scrolls.) */
+.console-job.terminal { flex: 1 1 0; }
+.console-job.terminal > .job-terminal-wrap { flex: 1 1 0; min-height: auto; }
+.console-job.terminal > .job-terminal-wrap .job-terminal { flex: 1 1 0; height: auto; min-height: 180px; }
+.console-halves:not(.single) .console-job.terminal > .job-terminal-wrap { flex: 1 1 auto; min-height: 150px; }
+.console-halves:not(.single) .console-job.terminal > .job-terminal-wrap .job-terminal { min-height: 120px; }
+.console-halves:not(.single) .console-job > .job-terminal-wrap .job-terminal { flex: 1 1 0; height: auto; min-height: 120px; }
+.job-terminal-note { opacity: 0.8; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .job-terminal-wrap { --term-h: 45vh; }
+  .job-terminal { min-height: 140px; padding: 4px; }
+  .console-job.terminal > .job-terminal-wrap .job-terminal { min-height: 45vh; }
+  .job-terminal-wrap.big .job-terminal { min-height: 40vh; }
+}
 .job-type-link { align-self: flex-start; opacity: 0.75; }
 .job-type-link:hover { opacity: 1; }
 .job-output-dropped { display: block; margin-bottom: 4px; }

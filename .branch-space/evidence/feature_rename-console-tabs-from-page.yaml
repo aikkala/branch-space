@@ -1,0 +1,24 @@
+done:
+  - A Console tab can be renamed from the page by double-clicking its name, pressing F2 on it, or choosing "Rename…" in its menu (right-click, or press and hold on a touch screen).
+  - Enter keeps the name, Escape leaves it, an empty name shows the command again, and nothing is sent when the name did not change.
+  - It works for jobs and terminals, and the new name shows in the tab at once.
+  - Nothing existing breaks (tests, lint, build pass).
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The page can send a new name for a Console tab to the server's existing rename route, with the typed text tidied the way the server keeps it.
+    done: [2]
+    files: [web/src/consoleTabs.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: newTabName cases (tidying, unchanged, empty, too long), test: server/consolesView.test.js }
+  - claim: Double-click, F2 and a "Rename…" menu item (right-click or press and hold) turn a tab's name into a text field in the tab row.
+    done: [1, 2, 3]
+    files: [web/src/ConsoleTabRow.jsx, web/src/styles.css, .branch-space/]
+    evidence:
+      - { kind: picture, what: A double-clicked tab turned into a name field, file: rename-field.png }
+      - { kind: picture, what: After typing "Big log" and Enter the tab reads "Job 3 · Big log", file: rename-done.png }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build" }
+  - claim: The whole existing test suite still passes.
+    done: [4]
+    files: [server/]
+    evidence:
+      - { kind: text, what: Full npm test run, result: "1861 tests, 1861 passed, 0 failed" }

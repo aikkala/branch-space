@@ -7,6 +7,8 @@ import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
+import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
+import { canTerminal, usualView } from './jobView.js';
 import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
@@ -22,7 +24,7 @@ import {
   shownHalves, split, unsplit,
 } from './consoleSplit.js';
 import {
-  closedTabs, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
+  closedTabs, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -124,6 +126,11 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const [live, setLive] = useState(null); // the first half's share while the divider is dragged
   // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
+  // "Make a job from a command here" on a terminal's tab: the New job form, filled in ({ command, branch, n }).
+  const [draft, setDraft] = useState(null);
+  // A terminal being started ("+ Terminal" or "Open terminal"), and why it couldn't be.
+  const [opening, setOpening] = useState(false);
+  const [termError, setTermError] = useState(null);
   const area = useRef(null);
   const size = useSize(area);
   const open = openTabs(tabs, order);
@@ -135,6 +142,25 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
     onLook?.(null);
   }, [look]);
   const pick = (id) => change((s, now) => showTab(s, id, now));
+  // A terminal on `on` (the chat's branch, else the main line, unless the form picked another), shown in half `key`.
+  const openTerminal = async (on, key = null) => {
+    if (opening) return null;
+    setOpening(true);
+    setTermError(null);
+    try {
+      const res = await api('/api/console/terminals', { branch: on || branch || defaultBranch || '' });
+      change((s, now) => {
+        const k = key ?? s.active;
+        return showTab(setView(s, 'tab', k), res.tab.id, now, k);
+      });
+      return res;
+    } catch (err) {
+      setTermError(err.message);
+      return null;
+    } finally {
+      setOpening(false);
+    }
+  };
   // (A tab just made, or opened again, from half `key`: it shows there, also once the person went on in the other half.)
   const showIn = (key, id) => change((s, now) => showTab(setView(s, 'tab', key), id, now, key));
   const on = shownHalves(state, one);
@@ -144,6 +170,15 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const layout = drawnLayout(state, size.w);
   const total = layout === 'side' ? size.w : size.h;
   const share = clampShare(live ?? state.sizes[layout], total, MIN_HALF[layout]);
+
+  // (A command typed in a terminal: the usual New job form, filled in with it and the terminal's branch, in that half. The
+  // same function every time, so tabs aren't drawn again for it.)
+  const changeNow = useRef(change);
+  changeNow.current = change;
+  const [makeJob] = useState(() => (command, on, key) => {
+    setDraft({ command, branch: on, n: Date.now() });
+    changeNow.current((s) => setView(s, 'new', key));
+  });
 
   const drawHalf = (h, i) => {
     const shown = halfTab(state, h, tabs);
@@ -157,8 +192,16 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
            role={two ? 'group' : undefined} aria-label={two ? `${name}${active ? ' (tabs open here)' : ''}` : undefined}
            onPointerDownCapture={use} onFocusCapture={use}>
         {h.view === 'new' && (
-          <NewJob branches={branches} defaultBranch={defaultBranch} branch={branch} jobs={commands} slots={slots} resources={resources} tabs={tabs}
-                  onStarted={(tab) => showIn(h.key, tab.id)} onCancel={open.length ? () => change((s) => setView(s, 'tab', h.key)) : null} />
+          <NewJob key={draft?.n ?? 'new'} branches={branches} defaultBranch={defaultBranch} branch={draft?.branch ?? branch} command={draft?.command ?? ''} jobs={commands} slots={slots} resources={resources} tabs={tabs}
+                  onStarted={(tab) => {
+                    setDraft(null);
+                    showIn(h.key, tab.id);
+                  }}
+                  onCancel={open.length ? () => {
+                    setDraft(null);
+                    change((s) => setView(s, 'tab', h.key));
+                  } : null}
+                  onTerminal={(on) => openTerminal(on, h.key)} opening={opening} />
         )}
         {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
                                              onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length, files: !!t.made })} />}
@@ -180,7 +223,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} />
+                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} />
         )}
       </div>
     );
@@ -199,8 +242,15 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
         {/* (Always after the tabs and in sight, however many there are.) */}
         <div className="term-after">
-          <button type="button" className={`term-add${view === 'new' ? ' active' : ''}`} onClick={() => change((s) => setView(s, 'new'))}
+          <button type="button" className={`term-add${view === 'new' ? ' active' : ''}`} onClick={() => {
+            setDraft(null);
+            change((s) => setView(s, 'new'));
+          }}
                   title="Run a command of your own, on the branch you choose">+ New job</button>
+          <button type="button" className="term-add term-add-terminal" disabled={opening} onClick={() => openTerminal(null)}
+                  title={`Open a terminal of your own (your usual shell) in the folder of ${branch || defaultBranch || 'the main line'}, with the same environment its jobs get. It starts at once, never in the queue.`}>
+            {opening ? 'Opening…' : '+ Terminal'}
+          </button>
           {closed.length > 0 && (
             <button type="button" className={`term-add${view === 'closed' ? ' active' : ''}`}
                     onClick={() => change((s) => setView(s, activeHalf(s).view === 'closed' ? 'tab' : 'closed'))}
@@ -212,6 +262,11 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
           )}
         </div>
       </div>
+      {termError && (
+        <p className="error small console-term-error" role="alert">
+          {termError}{' '}<button type="button" className="link small" onClick={() => setTermError(null)}>OK</button>
+        </p>
+      )}
       <div className="console-view">
         <div ref={area} className={`console-halves ${two ? layout : 'single'}`}>{halves}</div>
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
@@ -226,9 +281,10 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
- * output, the answer box when it waits for one (see JobInput) and what it made. `half`: it is in one half of a split Console.
+ * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
+ * and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [] }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -248,11 +304,15 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
+  // (Its Log or Terminal view, see ViewSwitch.)
+  const [view] = useJobView(run?.id, usualView(run));
   // (Whether the person paused the queue: a waiting run then says so, and starts only once it is resumed.)
   const paused = useQueuePaused();
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
+  // (A terminal, the person's own shell: a tab of its own kind, see TerminalTab.)
+  if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
   const at = runs.indexOf(run);
-  const card = jobCard(run, run, now, jobs, paused);
+  const card = jobCard(run, run, now, jobs, paused, view === 'terminal' && canTerminal(run));
   const act = async (what, path, body = {}) => {
     setBusy(what);
     setError(null);
@@ -273,7 +333,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   // (The tab outlives its branch: it can't run on it again, only on another branch.)
   const gone = branchRemoved(latest, branches);
   return (
-    <section className={`console-tab${expanded ? ' expanded' : ''}`} aria-label={`Job ${tab.n}`}>
+    <section className={`console-tab${expanded ? ' expanded' : ''}${queued ? ' waiting' : ''}`} aria-label={`Job ${tab.n}`}>
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
       <div className="console-run-top">
         <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
@@ -317,6 +377,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
             </>
           )}
+          <ViewSwitch job={run} />
           <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
                   title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
             {expanded ? 'Shrink' : 'Expand'}
@@ -388,9 +449,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
               itself, on the latest version of {run.branch}, once the queued jobs before it have ended.</>}
         </p>
       ) : (
-        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}`}>
-          <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
-          {run.status === 'running' && <JobInput job={run} />}
+        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
+          <JobView job={run} jobId={run.id} running={run.status === 'running'} fill={expanded}>
+            <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
+          </JobView>
+          {run.status === 'running' && <JobInput job={run} quiet={view === 'terminal'} />}
           {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
         </div>
       )}
@@ -400,6 +463,145 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
 
 // (Drawn again only when what it shows changes, so moving the divider between two halves doesn't redraw their outputs.)
 const TabContents = memo(TabView);
+
+/**
+ * A terminal's tab (see Chats.openTerminal in server/chat.js): the person's own shell, in the folder of its branch with the
+ * environment a job there gets, shown in its Terminal view unless the person picks Log. Its top bar has "Make a job from
+ * a command here" (see TerminalCommands), "Close terminal" (which ends the shell, asking first while something still runs
+ * in it), the Log | Terminal switch and Expand; never "Run again" or the other runs, as a terminal has only the one.
+ * `onMakeJob(command, branch)` opens the New job form filled in; the terminal stays open.
+ */
+function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [ask, setAsk] = useState(null); // what to ask before closing, while something still runs in it
+  const [picking, setPicking] = useState(false);
+  const [view] = useJobView(run.id, usualView(run));
+  const running = run.status === 'running';
+  const enc = encodeURIComponent(tab.id);
+  const close = async (sure = false) => {
+    setBusy('close');
+    setError(null);
+    try {
+      const res = running ? await api(`/api/console/tabs/${enc}/close-terminal`, { sure }) : await api(`/api/console/tabs/${enc}/close`, {});
+      setAsk(res?.ask ?? null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className={`console-tab console-terminal${expanded ? ' expanded' : ''}`} aria-label={tabTitle(tab, [run])}>
+      <div className="console-run-top">
+        <span className="msg-run-label">Terminal</span>
+        <span className={`msg-run-state small${running ? ' live' : ''}`}>{running ? `open on ${run.branch}` : jobCard(run, run).state}</span>
+        <span className="msg-task-buttons console-buttons">
+          <button type="button" className={`msg-build${picking ? ' active' : ''}`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}
+                  title="Pick a command you typed in this terminal: it opens the New job form filled in with it, to name it, put it in the queue or start it. The terminal stays open.">
+            Make a job from a command here
+          </button>
+          <button type="button" className="msg-build" disabled={!!busy} onClick={() => close(false)}
+                  title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again.'}>
+            {busy === 'close' ? 'Closing…' : running ? 'Close terminal' : 'Close tab'}
+          </button>
+          <ViewSwitch job={run} />
+          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                  title={expanded ? 'Show the terminal at its usual size again, with the details' : 'Let the terminal fill the Console (or this half of it)'}>
+            {expanded ? 'Shrink' : 'Expand'}
+          </button>
+        </span>
+      </div>
+      {ask && (
+        <div className="terminal-confirm small" role="alertdialog" aria-label="Close this terminal?">
+          <span>{ask}</span>
+          <span className="msg-task-buttons">
+            <button type="button" className="msg-build danger" disabled={!!busy} onClick={() => close(true)}>{busy === 'close' ? 'Closing…' : 'Close it anyway'}</button>
+            <button type="button" className="msg-build" disabled={!!busy} onClick={() => setAsk(null)}>Keep it open</button>
+          </span>
+        </div>
+      )}
+      {picking && (
+        <TerminalCommands tabId={tab.id} onClose={() => setPicking(false)}
+                          onPick={(command, on) => {
+                            setPicking(false);
+                            onMakeJob?.(command, on);
+                          }} />
+      )}
+      {error && <span className="error small">{error}</span>}
+      {!expanded && (
+        <div className="console-run-head">
+          <span className="console-version small" title={versionTitle(run, branches)}>
+            Your own shell ({run.terminal}), in the folder of <b>{versionWords(run, branches, { quiet: true }) || run.branch}</b>
+            {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
+          </span>
+          <RanWithLine ran={run.ranWith} />
+        </div>
+      )}
+      <div className={`job-card console-job${running ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
+        <JobView job={run} jobId={run.id} running={running} fill={expanded}>
+          <JobOutput key={run.id} jobId={run.id} running={running} fill={expanded} half={half} />
+        </JobView>
+        {running && <JobInput job={run} quiet={view === 'terminal'} />}
+        {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * "Make a job from a command here": the commands typed in terminal tab `tabId`, newest first (from its own history, see
+ * ChatJobs.history in server/chatJobs.js). Picking one calls `onPick(command, branch)` with the terminal's branch.
+ */
+function TerminalCommands({ tabId, onPick, onClose }) {
+  const [found, setFound] = useState(null); // { branch, commands }
+  const [error, setError] = useState(null);
+  const box = useRef(null);
+  // (In sight once filled in: on a phone it may open below the screen's edge.)
+  useEffect(() => {
+    if (found || error) box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [found, error]);
+  useEffect(() => {
+    let gone = false;
+    api(`/api/console/tabs/${encodeURIComponent(tabId)}/history`)
+      .then((res) => !gone && setFound(res))
+      .catch((err) => !gone && setError(err.message));
+    return () => {
+      gone = true;
+    };
+  }, [tabId]);
+  return (
+    <div ref={box} className="terminal-commands" role="group" aria-label="Commands typed in this terminal">
+      <div className="terminal-commands-head small">
+        <span>
+          Pick a command you typed here (newest first). It opens the New job form filled in with it
+          {found?.branch ? <>, on <b>{found.branch}</b></> : ''}, where you can name it, put it in the queue or start it.
+        </span>
+        <button type="button" className="link small" onClick={onClose}>Cancel</button>
+      </div>
+      {error && <span className="error small">{error}</span>}
+      {!found && !error && <span className="muted small">Looking…</span>}
+      {found && !found.commands.length && (
+        <p className="muted small">
+          No commands typed here yet. Type one in the terminal and press Enter: it shows up here once the terminal is ready
+          for the next one.
+        </p>
+      )}
+      {found?.commands?.length > 0 && (
+        <ul className="terminal-command-list">
+          {found.commands.map((c) => (
+            <li key={c}>
+              <button type="button" className="terminal-command" onClick={() => onPick(c, found.branch)} title={`Make a job of: ${c}`}>
+                <code>{c}</code>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /**
  * Who started a run (see runWho): for one that came from a chat still there, a link that opens that chat at the message
@@ -435,8 +637,10 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [] }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], onTerminal = null, opening = false, named = false }) {
   const [text, setText] = useState(command);
+  // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
+  const [name, setName] = useState('');
   // Environment variables for this job only (see RunVars.jsx), starting from those of the run it repeats (`vars`, of
   // job `varsOf`, whose secret values are fetched only when "Show" is pressed).
   const [ownVars, setOwnVars] = useState(() => rowsFrom(vars));
@@ -468,7 +672,7 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
     if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }
@@ -495,12 +699,28 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
           }
         }}
       />
-      <label className="small console-form-branch">
-        On branch{' '}
-        <select value={on} onChange={(e) => setOn(e.target.value)}>
-          {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
-        </select>
-      </label>
+      {named && (
+        <label className="small console-form-name">
+          Name{' '}
+          <input type="text" value={name} maxLength={40} placeholder="optional, for example: Training run" onChange={(e) => setName(e.target.value)}
+                 aria-label="A name for this job (optional)" />
+        </label>
+      )}
+      <span className="console-form-branch-row">
+        <label className="small console-form-branch">
+          On branch{' '}
+          <select value={on} onChange={(e) => setOn(e.target.value)}>
+            {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+          </select>
+        </label>
+        {/* (Low-key: a terminal of the person's own on the branch picked here, to try things out first.) */}
+        {onTerminal && (
+          <button type="button" className="link small console-open-terminal" disabled={!!sending || opening || !on} onClick={() => onTerminal(on)}
+                  title={`Open a terminal of your own (your usual shell) in the folder of ${on || 'this branch'}, with the same environment a job there gets. Commands you type there can be made into a job later.`}>
+            {opening ? 'Opening terminal…' : 'Open terminal'}
+          </button>
+        )}
+      </span>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />
       {varsError && <span className="error small">{varsError}</span>}
@@ -521,17 +741,25 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
   );
 }
 
-/** "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own. */
-function NewJob({ branches, defaultBranch, branch, onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [] }) {
+/**
+ * "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own.
+ * `command`: what it starts with (a command typed in a terminal, see TerminalCommands); `onTerminal(branch)`: "Open
+ * terminal", a terminal of the person's own on the branch picked in the form.
+ */
+function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [], onTerminal = null, opening = false }) {
   const [error, setError] = useState(null);
   return (
     <section className="console-tab console-new" aria-label="New job">
-      <h3 className="small">New job</h3>
+      <h3 className="small">New job{command ? ' from a command typed in a terminal' : ''}</h3>
       <CommandForm
+        command={command}
+        named
+        onTerminal={onTerminal}
+        opening={opening}
         branch={branch}
         branches={branches}
         defaultBranch={defaultBranch}
-        ownWord="this chat's"
+        ownWord={command ? "the terminal's" : "this chat's"}
         submit="Run"
         hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a job of its own. Claude can see it, and you can run it again later. “Add to queue” lets it wait until the queued jobs before it have ended, so heavy runs go one at a time."
         onCancel={onCancel}

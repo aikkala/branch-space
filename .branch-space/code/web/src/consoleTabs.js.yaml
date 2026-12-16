@@ -12,9 +12,15 @@ symbols:
   tabRuns:
     description: A tab's runs as the page has them, oldest first.
     fingerprint: b0feb402
+  isTerminalTab:
+    description: "Whether a tab is a terminal, the person's own shell, rather than a job's runs."
+    fingerprint: df4fe766
   tabTitle:
-    description: "A job's title in the Console: \"Job 3\" and its name, or its command shortened."
-    fingerprint: e79f83c2
+    description: "A tab's title: \"Job 3 · server\" (its name) or \"Job 3 · npm test\" (its command, shortened); a terminal's \"Terminal · main\" (its branch, or the name given to it)."
+    fingerprint: f70cdd37
+  newTabName:
+    description: What the person typed as a tab's name, tidied the way the server keeps it (an empty one clears the name), or nothing when it is the name the tab already has.
+    fingerprint: 7db8df96
   shortCommand:
     description: A command on one short line.
     fingerprint: 47fb3063
@@ -46,8 +52,8 @@ symbols:
     description: The list of tabs without one.
     fingerprint: 21c5eeb5
   consoleRunning:
-    description: How many of the Console's jobs run right now, for the top bar and the Console's edge button.
-    fingerprint: 4a3bb596
+    description: "How many of the Console's jobs run right now, for the Console button; an open terminal doesn't count."
+    fingerprint: a83f14a6
   tabBusy:
     description: "Whether a run of a tab still runs or waits in the queue."
     fingerprint: 309b75bb
@@ -76,8 +82,8 @@ symbols:
     description: "The line in the chat about files Claude made that are in the Console, naming the job and saying when it is closed."
     fingerprint: 91721ad1
   consoleWork:
-    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue.
-    fingerprint: b3d69b25
+    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue. An open terminal doesn't count.
+    fingerprint: 276d35c4
   consoleWorkLabel:
     description: 'The phone Console button''s text, such as "Console · 1 running · 2 queued", leaving out each part that is zero.'
     fingerprint: 26111dbc

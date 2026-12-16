@@ -13,7 +13,8 @@ const css = read('styles.css');
 const input = jobCard.slice(jobCard.indexOf('export function JobInput'));
 
 test('the answer box shows only when the job waits (or asks for a password), with its question; otherwise "Type to it"', () => {
-  assert.match(input, /const need = running && \(asks \|\| !!job\?\.waiting\)/);
+  // (In a job's Terminal view, where it is typed to directly, a mere wait doesn't bring the box up; a password still does.)
+  assert.match(input, /const need = running && \(asks \|\| \(!quiet && !!job\?\.waiting\)\)/);
   assert.match(input, /const shown = need \|\| linger \|\| manual \|\| text !== ''/);
   assert.match(input, /if \(!shown\) \{[\s\S]*?Type to it[\s\S]*?\}/, 'a quiet link opens it');
   assert.match(input, /onClick=\{\(\) => setManual\(true\)\}/);

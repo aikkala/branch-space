@@ -1377,6 +1377,24 @@ export async function openProject(repoArg, opts = {}) {
       res.status(400).json({ error: err.message });
     }
   });
+  // Keys pressed in a job's Terminal view, straight to its program (see ChatJobs.keys). Never kept, nor in the error.
+  router.post('/chat-jobs/:id/keys', (req, res) => {
+    try {
+      res.json({ job: chatJobs.keys(req.params.id, typeof req.body?.data === 'string' ? req.body.data : '') });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+  // A job's Terminal view opened or changed size ({ viewer, cols, rows }), or closed ({ viewer, close: true }).
+  // (Not logged when it fails: a view closing after its job was removed is nothing to note.)
+  router.post('/chat-jobs/:id/size', (req, res) => {
+    try {
+      const { viewer, cols, rows, close } = req.body ?? {};
+      res.json({ size: chatJobs.terminalSize(req.params.id, viewer, close ? null : { cols, rows }) });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
   router.post('/chat-jobs/:id/stop', wrap(async (req, res) => res.json({ job: chatJobs.stop(req.params.id) })));
   router.post('/chat-jobs/:id/force', wrap(async (req, res) => res.json({ job: chatJobs.force(req.params.id) })));
   // The same for a job waiting in the queue in a Console tab (`id`: the job).
@@ -1532,6 +1550,22 @@ export async function openProject(repoArg, opts = {}) {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null, jobVars: chats.jobVarsFrom(req.body.vars ?? null) }));
   }));
+  // "+ Terminal" (or "Open terminal" in the New job form): the person's own shell in `branch`'s folder, with the environment a
+  // job there gets, in a tab of its own; never queued (see Chats.openTerminal).
+  router.post('/console/terminals', wrap(async (req, res) => {
+    const defaultBranch = await repo.defaultBranch(await repo.branches());
+    res.json(await chats.openTerminal({ branch: String(req.body.branch ?? ''), defaultBranch }));
+  }));
+  // "Make a job from a command here" on a terminal's tab: the commands typed in it, newest first (see ChatJobs.history),
+  // with the branch it runs on.
+  router.get('/console/tabs/:id/history', wrap(async (req, res) => {
+    const t = consoleTabs.mustGet(req.params.id);
+    const last = chatJobs.items.get(t.runs.at(-1));
+    if (!last?.terminal) throw new Error('That tab is no terminal');
+    res.json({ branch: last.branch, commands: chatJobs.history(last.id) });
+  }));
+  // "Close terminal": ends its shell and closes the tab; while something still runs there, asks first ({ ask }), unless `sure`.
+  router.post('/console/tabs/:id/close-terminal', wrap(async (req, res) => res.json(await consoleTabs.closeTerminal(req.params.id, { sure: !!req.body?.sure }))));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {

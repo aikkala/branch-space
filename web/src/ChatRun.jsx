@@ -13,6 +13,8 @@ import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
+import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
+import { canTerminal } from './jobView.js';
 import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 
 /**
@@ -70,6 +72,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
 
   // (Whether the person paused the queue: a job added to it then waits until they resume it.)
   const paused = useQueuePaused();
+  // (Its job's Log or Terminal view, see ViewSwitch.)
+  const [view] = useJobView(m.jobId);
   const isJob = !!m.jobId;
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
   const asJob = !!m.job;
@@ -84,7 +88,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (With one slot and nothing running or waiting in the queue, "Start now" and "Add to queue" do the same: then "Start
   // now" comes first. Not while the queue is paused: then "Add to queue" waits until it is resumed.)
   const emptyQueue = !paused && !several && queueEmpty(jobs);
-  const card = isJob ? jobCard(m, job, now, jobs, paused) : runCard(m, now, jobs, paused);
+  const card = isJob ? jobCard(m, job, now, jobs, paused, view === 'terminal' && canTerminal(job)) : runCard(m, now, jobs, paused);
   // (Its job is in the Console now: one line here, which opens its tab.)
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action, body = {}) => {
@@ -290,10 +294,15 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               {/* (Once it has finished: it becomes a job in the Console, kept and run again from there.) */}
               {onKeep && ['done', 'failed', 'stopped'].includes(m.status) && <KeepButton onKeep={() => onKeep(m.id)} />}
             </span>
-            <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+            <span className="job-view-tools">
+              <ViewSwitch job={job} />
+              <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+            </span>
           </div>
-          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
-          {running && <JobInput job={job} />}
+          <JobView job={job} jobId={m.jobId} running={running}>
+            <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
+          </JobView>
+          {running && <JobInput job={job} quiet={view === 'terminal'} />}
           {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} onPage={onPage} />}
         </div>
       )}
@@ -325,9 +334,18 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {big && createPortal(
         <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
           <h2>{stopping ? 'Stopping' : running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
-          {card.state && <p className="muted small">{card.state}</p>}
-          {isJob ? <JobOutput jobId={m.jobId} running={running} big fallback={m.output} /> : <OutputBox text={m.output} live={running} big />}
-          {isJob && running && <JobInput job={job} />}
+          {(card.state || isJob) && (
+            <p className="muted small run-output-window-state">
+              {card.state}
+              {isJob && <ViewSwitch job={job} />}
+            </p>
+          )}
+          {isJob ? (
+            <JobView job={job} jobId={m.jobId} running={running} big>
+              <JobOutput jobId={m.jobId} running={running} big fallback={m.output} />
+            </JobView>
+          ) : <OutputBox text={m.output} live={running} big />}
+          {isJob && running && <JobInput job={job} quiet={view === 'terminal'} />}
           <div className="actions">
             <button className="primary" onClick={() => setBig(false)}>Close</button>
           </div>
@@ -361,6 +379,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
     return () => clearInterval(t);
   }, [running]);
   const card = laterCard(m, now);
+  const [view] = useJobView(m.jobId);
   if (m.movedTo) return <MovedLine m={m} state={tabState} onShowTab={onShowTab} />;
   const act = async (action) => {
     setBusy(action);
@@ -425,16 +444,19 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       )}
       {m.jobId && (
         <div className="job-card">
-          {(laterStop || keepable) && (
+          {(laterStop || keepable || canTerminal(job)) && (
             <div className="msg-run-output-head">
               <span className="msg-run-output-buttons">
                 {laterStop}
                 {keepable && <KeepButton onKeep={() => onKeep(m.id)} />}
               </span>
+              <ViewSwitch job={job} />
             </div>
           )}
-          <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
-          {running && <JobInput job={job} />}
+          <JobView job={job} jobId={m.jobId} running={running}>
+            <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
+          </JobView>
+          {running && <JobInput job={job} quiet={view === 'terminal'} />}
           {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} onPage={onPage} />}
         </div>
       )}

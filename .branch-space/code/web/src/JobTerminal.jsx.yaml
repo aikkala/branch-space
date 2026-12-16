@@ -1,0 +1,15 @@
+description: >-
+  A job's Terminal view: a live terminal screen (xterm.js) of the same running program its Log view shows, typed to directly so full-screen and interactive programs (htop, vim, less, a debugger, tab completion) look and work as in a terminal, and the small Log | Terminal switch on Console tabs and chat cards. Switching never restarts or interrupts the job; a finished job's screen shows read-only.
+symbols:
+  useJobView:
+    description: "Which view a job shows (Log or Terminal), the same wherever it is on the page, and a way to change it; until the person picks one, its usual view (Terminal for a terminal, Log otherwise)."
+    fingerprint: 1810aeb1
+  ViewSwitch:
+    description: "The small Log | Terminal switch on a job, only for jobs that run (or ran) in a pseudo-terminal."
+    fingerprint: 2100e2c8
+  JobTerminal:
+    description: "The Terminal view: starts with the end of what the job printed (the same output as the Log view, secret values already hidden), then adds what comes live; while the job runs, keys go straight to it and the job's terminal takes the view's size (saying every so often that it is still open, and when it closes); a finished job's screen shows read-only. Its colours follow the app's theme."
+    fingerprint: 09baa7ac
+  JobView:
+    description: "A job's output in the view picked for it: the Terminal view, or its Log view as before."
+    fingerprint: 60b8eab0

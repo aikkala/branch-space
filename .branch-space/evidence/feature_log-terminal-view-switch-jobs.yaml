@@ -1,0 +1,60 @@
+done:
+  - Every job in the Console's tabs and on a chat's command cards (also their bigger view) has a small Log | Terminal switch; Log is today's view, unchanged
+  - The Terminal view is a live terminal screen (xterm.js) of the same running job; what is typed there goes straight to the program, so full-screen and interactive programs (htop/top, vim, less, prompts that redraw) look and work right
+  - Switching never restarts or interrupts the job and works at any time, mid-run too; a finished job can still be seen in Terminal view, read-only
+  - The Terminal view starts from the job's kept output (the replay) and then streams live output; the job's terminal is resized to fit the view and goes back to the usual 100 x 30 in Log view
+  - Existing behaviour kept - secret values hidden, the answer box, Stop / Force stop, phone layouts; colours come from the CSS variables and follow the app's theme; plain-language text
+  - Tests added where similar ones exist; Code Space descriptions, the phone tour's SCREENS and README's Console section updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server lets a Terminal view type keys straight to a running job and size its terminal, back to the usual size once no Terminal view is open, without restarting it
+    done: [2, 3, 4]
+    files: [server/chatJobs.js, server/project.js, server/chatJobs.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: Keys go through as pressed (an arrow key too), sizes follow the views and reset, the job runs once, test: server/chatJobs.test.js }
+      - { kind: command, what: The new server tests, command: "node --test --test-name-pattern=\"Terminal view|typed in a Terminal|terminal takes the size|not heard from\" server/chatJobs.test.js", expect: "fail 0" }
+      - { kind: picture, what: "The job printed its terminal size each half second - 30 100 in Log view, 41 84 while the Terminal view was open, then 30 100 again after switching back", file: 4-sizes-log-after-terminal.png }
+  - claim: A password typed in a Terminal view is never shown, saved or given to Claude, a view whose page went away is forgotten after a minute, and the "it waits for you" notification isn't sent while a Terminal view is open
+    done: [5]
+    files: [server/chatJobs.js, server/chatJobs.test.js]
+    evidence:
+      - { kind: test, what: "Password typed key by key with an echoing prompt never appears in the output, the saved log or Claude's copy; stale views are dropped; no wait notification while a view is open", test: server/chatJobs.test.js }
+  - claim: The page has a Log | Terminal switch on Console tabs, chat command cards (and their bigger view) and later-run cards, and an xterm.js Terminal view that starts from the job's kept output, streams live output, sends keys in order and fits itself to the visible area
+    done: [1, 2, 3, 4]
+    files: [web/src/JobTerminal.jsx, web/src/jobView.js, web/src/Console.jsx, web/src/ChatRun.jsx, web/src/JobCard.jsx, web/src/chatRun.js, package.json, package-lock.json, server/jobView.test.js, server/consoleLook.test.js, server/jobCardLook.test.js]
+    workflow: chat-command-job
+    evidence:
+      - { kind: test, what: "Which jobs can show a terminal, the view choice shared across the page, keys sent in order one request at a time, big pastes cut safely, the waiting text", test: server/jobView.test.js }
+      - { kind: picture, what: "vi in the Console's Terminal view, with text typed in the browser's terminal", file: 1-vi-terminal-typing.png }
+      - { kind: picture, what: "The same running vi job switched to its Log view (unchanged view, nothing restarted)", file: 2-vi-log-view-mid-run.png }
+      - { kind: picture, what: "After Escape and :wq typed in the Terminal view, vi saved the file and the job finished", file: 3-vi-saved-terminal-finished.png }
+      - { kind: picture, what: "top running full-screen in the Terminal view on a desktop", file: 6-top-terminal-desktop.png }
+      - { kind: picture, what: "A finished job in Terminal view, read-only, with colours and its progress bar as it ended", file: 7-finished-terminal-readonly.png }
+      - { kind: picture, what: "A chat command card switched to its Terminal view on a phone", file: chat-command-terminal-390x844.png }
+      - kind: table
+        what: End-to-end check in a sealed-off test copy with its own headless browser (script kept in the branch's results folder, e2e/terminal-e2e.mjs)
+        table:
+          - [check, result]
+          - [vi kept running across the switches (no restart), OK]
+          - [what was typed in the Terminal view reached vi, which saved it, OK]
+          - [the job then finished by itself, OK]
+          - [the terminal took the Terminal view's size then went back to 30 x 100 in Log view, "OK (30 100 → 41 84 → 30 100)"]
+          - [top still running after its Terminal views closed, OK]
+        file: e2e-results.json
+  - claim: The terminal's colours come from new CSS variables that follow the app's theme, and the layout works on phones and in the Console (filling the room left, never overlapping the answer box)
+    done: [5]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Every colour the terminal reads is set in styles.css, test: server/jobView.test.js }
+      - { kind: picture, what: "top in the Terminal view at phone size", file: 5-top-terminal-phone.png }
+      - { kind: picture, what: "The phone tour's new Console Terminal screen at phone size", file: console-terminal-390x844.png }
+      - { kind: picture, what: "The phone tour's new Console Terminal screen at 1280 x 800 - the terminal fills the Console", file: console-terminal-1280x800.png }
+      - { kind: picture, what: "A chat command card on a phone with the switch (Log view, unchanged)", file: chat-command-done-390x844.png }
+  - claim: The phone tour has the new screens, README's Console section explains Log and Terminal, and the Code Space descriptions cover what was added or changed
+    done: [6]
+    files: [scripts/phone-tour.mjs, README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/feature_log-terminal-view-switch-jobs.yaml]
+    evidence:
+      - { kind: command, what: The new tour screens are listed, command: "grep -c \"console-terminal\\|chat-command-terminal\" scripts/phone-tour.mjs", expect: "2" }
+      - { kind: text, what: Phone tour run, text: "npm run phone-tour --only console-terminal,chat-command-terminal,... - console-terminal and chat-command-terminal reached at 360x740, 390x844, 1280x800 and 1920x1080. console-waiting at 360x740 fails the same way on the code before this change (checked), so it is not caused by it." }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0" }

@@ -1,0 +1,33 @@
+description: >-
+  The parts of a job's two views, Log and Terminal, that need no page: which jobs can show a terminal, which view each job shows (the same on its card, its bigger view and its Console tab, remembered in the browser tab), keys sent to the job in the order they were pressed, and the terminal's colours taken from the app's theme.
+symbols:
+  canTerminal:
+    description: "Whether a job can show a Terminal view: it runs or ran in a pseudo-terminal, which one still waiting in the queue hasn't yet."
+    fingerprint: 0f38dbec
+  usualView:
+    description: "The view a job shows until the person picks another: Terminal for a terminal (the person's own shell), Log for everything else."
+    fingerprint: aeaef31f
+  rememberView:
+    description: "The list of jobs shown in the view the person picked, with one more changed, keeping only the latest (a job's usual view isn't kept)."
+    fingerprint: f3c0fec3
+  jobViewOf:
+    description: "The view a job shows: its usual one (see usualView) unless the person picked the other in this browser tab."
+    fingerprint: 88eaf7a1
+  setJobView:
+    description: "Shows a job in the view picked, everywhere it is on the page, and remembers it for the browser tab."
+    fingerprint: d498245f
+  onJobViews:
+    description: "Lets a part of the page hear whenever a job's view changes."
+    fingerprint: 67c27f35
+  cutKeys:
+    description: "Cuts a big paste into pieces the server takes, never in the middle of a character."
+    fingerprint: "88e84549"
+  keySender:
+    description: "Sends keys pressed in a Terminal view in the order they were pressed: one request at a time, what is pressed meanwhile with the next, a big paste in pieces; a request that fails because the job just ended is let go."
+    fingerprint: ae516d4b
+  termTheme:
+    description: "The Terminal view's colours from the page's theme (its CSS variables), so it looks like the rest of the app and changes with it."
+    fingerprint: 76059cbf
+  newViewer:
+    description: "A name for one Terminal view, so the server can tell several apart."
+    fingerprint: fddc9836
