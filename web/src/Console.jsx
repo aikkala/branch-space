@@ -333,7 +333,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   // (The tab outlives its branch: it can't run on it again, only on another branch.)
   const gone = branchRemoved(latest, branches);
   return (
-    <section className={`console-tab${expanded ? ' expanded' : ''}`} aria-label={`Job ${tab.n}`}>
+    <section className={`console-tab${expanded ? ' expanded' : ''}${queued ? ' waiting' : ''}`} aria-label={`Job ${tab.n}`}>
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
       <div className="console-run-top">
         <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
