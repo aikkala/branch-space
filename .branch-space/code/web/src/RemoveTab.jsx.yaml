@@ -7,8 +7,8 @@ symbols:
     description: "One group of files (\"Made by this job\" or \"Appeared while it ran\"): what it means, a tick for each file with its path, size and run, and the group's total, with Tick all or Untick all. Also used by the window that removes a branch (RemoveBranch.jsx)."
     fingerprint: 4d3eb350
   Outcome:
-    description: "How it went: the files moved to the bin, those that stayed and why, and whether the tab went or was kept so the person can try again."
-    fingerprint: b9c611e2
+    description: "How it went after a removal: the files moved to the bin (which can be taken back from there), the files that were already gone, those left where they are and why, and whether the tab went or was kept, with \"Try again\" when it was. When the removal was asked for from the picture, it says \"job\" rather than \"tab\"."
+    fingerprint: 69b44779
   RemoveAllTabsDialog:
     description: "\"Remove all\" on the closed Console tabs: lists the tabs about to go with their runs, then removes them all with their saved output once confirmed. Never deletes files, and says which tabs stay because they hold files Claude made."
     fingerprint: "fd18bfb2"
