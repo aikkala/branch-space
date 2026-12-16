@@ -1,0 +1,2 @@
+description: >
+  Checks grouping commands by their text and tools into categories, recognising the same command across tasks, a job's time going to what was going on and adding up to how long it took (also with tools running at once, retries and an answered question), the overview's averages, median, longest tasks and often slow commands, the page's plain names and shares, what the branch panel offers per attempt, a real job's time being saved and kept in the history, and the project route.

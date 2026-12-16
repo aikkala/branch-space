@@ -17,6 +17,7 @@ import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
 import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
+import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
@@ -164,6 +165,9 @@ const RELEASE_NOTE_RULES = [
 const RESOLVE_NOTE_RULE =
   `Complete the merge with \`git commit --no-edit\`, keeping the prepared message: it lists the merged work's \`${NOTE_KEY}:\` ` +
   `lines. Any further commit of your own ends with \`${NOTE_KEY}: none\` unless it changes what people see.`;
+
+/** How many finished tasks' times the history keeps (the overview uses the latest of them). */
+const TIME_HISTORY = 100;
 
 // Clash marks committed by an earlier attempt that stopped half way don't show up as a git conflict, so say so.
 const LEFTOVER_MARKERS =
@@ -318,6 +322,9 @@ export class Jobs extends EventEmitter {
     this.repo = repo;
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'jobs.json');
+    this.timeFile = path.join(dataDir, 'build-times.json'); // where finished tasks' time went (see recordTime)
+    // The title a task's job goes by (set by the project, from the task list), for the time overview.
+    this.titleOf = () => null;
     this.jobs = new Map(); // branch -> job
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
     // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
@@ -359,8 +366,41 @@ export class Jobs extends EventEmitter {
   }
 
   save() {
-    // gotWork and planSeen only matter while Claude runs (see spawnClaude and notePlan).
-    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' || key === 'planSeen' ? undefined : value), 2));
+    // gotWork, planSeen and timer only matter while Claude runs (see spawnClaude, notePlan and BuildTimer).
+    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' || key === 'planSeen' || key === 'timer' ? undefined : value), 2));
+  }
+
+  /**
+   * Where the time went in finished tasks, latest last: [{ id, branch, title, endedAt, attempts, time }] (see
+   * recordTime), for the project's overview (buildTimeOverview in buildTime.js). Kept apart from the job records, so
+   * it outlasts branches that are cleared away once merged.
+   */
+  timeHistory() {
+    try {
+      const list = JSON.parse(fs.readFileSync(this.timeFile, 'utf8'));
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** A task finished: keep where its time went (all its attempts together) in the history. */
+  recordTime(job) {
+    const time = mergeTimes([...(job.attempts ?? []).map((a) => a.time), job.time]);
+    if (!hasTime(time)) return;
+    let title = null;
+    try {
+      title = this.titleOf(job);
+    } catch {
+      /* none */
+    }
+    const entry = { id: job.id, branch: job.branch, title, endedAt: job.endedAt ?? Date.now(), attempts: (job.attempts?.length ?? 0) + 1, time };
+    const list = [...this.timeHistory().filter((e) => e.id !== job.id), entry].slice(-TIME_HISTORY);
+    try {
+      fs.writeFileSync(this.timeFile, JSON.stringify(list));
+    } catch {
+      /* the overview just misses it */
+    }
   }
 
   list() {
@@ -532,7 +572,13 @@ export class Jobs extends EventEmitter {
   }
 
   update(job, patch) {
+    // The job ended: its time is counted up to then (see BuildTimer), and a finished task's goes into the history.
+    if (patch.endedAt && job.timer) {
+      job.timer.stop(patch.endedAt);
+      job.timer = undefined;
+    }
     Object.assign(job, patch);
+    if (patch.endedAt && patch.status === 'done' && job.kind === 'task') this.recordTime(job);
     this.emit('job', job);
   }
 
@@ -816,6 +862,7 @@ export class Jobs extends EventEmitter {
       questions,
       log: previous.log,
       plan: previous.plan,
+      time: previous.time, // the same attempt goes on: its time keeps adding up (Claude waiting for the answer not counted)
       resumeSession: sessionId,
       deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
@@ -825,7 +872,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice, time }) {
     const env = this.envOf(this.repo?.path);
     // (Work carrying on on the branch keeps the choice made for its task only, see runDeps.js.)
     if (runDepChoice === undefined) runDepChoice = this.jobs.get(branch)?.runDepChoice ?? null;
@@ -904,6 +951,10 @@ export class Jobs extends EventEmitter {
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
+    // Where the time goes, counted as Claude works (see buildTime.js); carrying on after an answer goes on counting in
+    // the same record, since it is the same attempt. Saved with the job; the timer itself only lives while it runs.
+    job.timer = new BuildTimer(time ? JSON.parse(JSON.stringify(time)) : null);
+    job.time = job.timer.time;
     this.jobs.set(branch, job);
     this.save();
     this.emit('job', job);
@@ -1051,6 +1102,7 @@ export class Jobs extends EventEmitter {
       if (resuming && !job.gotWork && !startError && !job.stopRequested) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
+        job.timer?.pause('setup'); // starting Claude again is getting ready, not work
         this.update(job, { resumed: false, summary: null, costUsd: null, usage: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
         this.save();
         log.on('close', () => {
@@ -1162,6 +1214,8 @@ export class Jobs extends EventEmitter {
       return;
     }
     this.notePlan(job);
+    // Where the time goes: running totals on the job (see buildTime.js).
+    job.timer?.event(ev);
     // The console: what Claude ran and its output (tool_result events come in `user` messages).
     const con = this.consoles.get(job.branch);
     if (con?.jobId === job.id) {
