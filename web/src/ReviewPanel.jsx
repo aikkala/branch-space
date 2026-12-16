@@ -104,9 +104,11 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
               <li key={i} className={`level-${c.level}${ticking && left.has(i) ? ' left-out' : ''}`}>
                 <div className="rv-concern-top">
                   {ticking && (
-                    <input type="checkbox" className="rv-tick" checked={!left.has(i)} onChange={() => toggle(i)}
-                           aria-label={`Have Claude fix “${c.title}”`}
-                           title={left.has(i) ? 'Left out: Claude won\'t fix this one' : 'Claude fixes this one (untick to leave it out)'} />
+                    <label className="rv-tick-hit">
+                      <input type="checkbox" className="rv-tick" checked={!left.has(i)} onChange={() => toggle(i)}
+                             aria-label={`Have Claude fix “${c.title}”`}
+                             title={left.has(i) ? 'Left out: Claude won\'t fix this one' : 'Claude fixes this one (untick to leave it out)'} />
+                    </label>
                   )}
                   <span className={`rv-level level-${c.level}`}>{LEVEL_TEXT[c.level]}</span>
                   <b>{c.title}</b>

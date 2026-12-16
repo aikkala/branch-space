@@ -1,0 +1,11 @@
+done:
+  - On phones, tick boxes and round choices the phone tour flagged get a tap area of about 44px
+  - The phone tour lists no more "too small to tap" screens
+  - Computers with a mouse look as before
+claims:
+  - claim: On phones, tick boxes and round choices sit in 44px-high tap areas, and the "Have Claude fix" boxes are wrapped in a 44px label.
+    done: [1, 2, 3]
+    files: [web/src/styles.css, web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: text, what: Phone tour before and after, result: "Before: 13 screens flagged (13×22 and 15×15 boxes). After: none flagged (tour3 report)." }
+      - { kind: command, what: Phone tour, command: "npm run phone-tour -- --out /tmp/tour-check" }
