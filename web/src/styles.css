@@ -1183,6 +1183,8 @@ button.link:hover { background: none; }
 @container (max-width: 460px) {
   .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
   .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+  /* (A job waiting in the queue: its command comes first, above the state and the queue's buttons, so a small phone shows what waits.) */
+  .console-tab.waiting .console-run-head { order: -1; }
 }
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }

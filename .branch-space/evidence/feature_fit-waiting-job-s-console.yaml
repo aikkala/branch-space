@@ -1,0 +1,10 @@
+done:
+  - On a 360x740 phone, a waiting job's Console tab shows its command on screen
+  - Other screens and tests are unaffected
+claims:
+  - claim: A job waiting in the queue shows its command first in its Console tab on narrow screens, above the state and queue buttons
+    done: [1, 2]
+    files: [web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Phone tour for console-waiting at phone sizes, command: "npm run phone-tour -- --out /tmp/tour --phone-only --only console-waiting --no-compare", result: "360x740 went from 'couldn't reach it' to showing the command" }
+      - { kind: command, what: Full test suite, command: "npm test", result: 1860 pass, 0 fail }
