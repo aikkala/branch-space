@@ -235,3 +235,59 @@ test('claimOrder: merges pointing both ways fall back to the guessing order, wit
   bySha.set('x2', c('x2', ['x1']));
   assert.deepEqual(claimOrder([x, w], bySha), [w, x]);
 });
+
+// ---- 4. A just-made branch on the collecting branch's newest commit, merges from GitHub's website ------------------
+// Nothing in the commits tells the two apart (no "into …"), so where each branch was first made (`started`, from git's
+// record of branch moves) does.
+
+function githubRound() {
+  const { commits, branches } = round('version/1.4', BY_HAND);
+  for (const x of commits) if (x.parents.length > 1) x.subject = `Merge pull request #1 from someone/${x.sha}`;
+  return { commits, branches };
+}
+const fresh = (branches, started) => branches.map((b) => (b.name === 'brand-new' ? { ...b, started } : b));
+const collecting = (branches, started) => branches.map((b) => (b.name === 'version/1.4' ? { ...b, started } : b));
+
+test('without a record of where it was made, a just-made branch is placed by name only (what this adds to)', () => {
+  const { commits, branches } = githubRound();
+  // brand-new sorts first and takes the collecting branch's commits: the picture is wrong, as before.
+  assert.notDeepEqual(drawn(layout({ commits, branches, defaultBranch: 'main' }))['brand-new'], { own: [], fork: '6f6d620', from: 'version/1.4' });
+});
+
+test('a just-made branch whose record names the collecting branch starts from it', () => {
+  const { commits, branches } = githubRound();
+  const b = fresh(branches, { sha: '6f6d620', time: 2000, from: 'version/1.4' });
+  for (const list of [b, [...b].reverse()]) expectRound(layout({ commits, branches: list, defaultBranch: 'main' }), 'version/1.4', BY_HAND);
+});
+
+test('made from a bare commit, after the collecting branch was made (or when that one has no record), it starts from it', () => {
+  const { commits, branches } = githubRound();
+  const made = { sha: '6f6d620', time: 2000, from: null };
+  for (const older of [null, { sha: '15f059a', time: 1000, from: 'main' }]) {
+    const b = collecting(fresh(branches, made), older ?? undefined);
+    for (const list of [b, [...b].reverse()]) expectRound(layout({ commits, branches: list, defaultBranch: 'main' }), 'version/1.4', BY_HAND, {}, `${older ? 'older record' : 'no record'}: `);
+  }
+});
+
+test('a record that names another branch, or a commit the line never had, changes nothing', () => {
+  const { commits, branches } = githubRound();
+  const before = drawn(layout({ commits, branches, defaultBranch: 'main' }));
+  for (const started of [{ sha: '6f6d620', time: 2000, from: 'main' }, { sha: 'elsewhere', time: 2000, from: null }]) {
+    assert.deepEqual(drawn(layout({ commits, branches: fresh(branches, started), defaultBranch: 'main' })), before, JSON.stringify(started));
+  }
+});
+
+test('claimOrder: the branch made later from the other one claims after it; a newer collecting branch does not', () => {
+  const bySha = new Map([['s', c('s')]]);
+  const line = (name, started) => ({ b: { name, sha: 's', started }, run: new Set(['s']), start: 0 });
+  const a = line('a', { sha: 's', time: 1, from: null });
+  const z = line('z', { sha: 's', time: 2, from: null });
+  assert.deepEqual(claimOrder([a, z], bySha), [a, z]);
+  assert.deepEqual(claimOrder([z, a], bySha), [a, z]);
+  // a made after z: z goes first, whatever the names say.
+  const a2 = line('a', { sha: 's', time: 3, from: null });
+  assert.deepEqual(claimOrder([a2, z], bySha), [z, a2]);
+  // Same moment, no names: the guessing order stays.
+  const z2 = line('z', { sha: 's', time: 3, from: null });
+  assert.deepEqual(claimOrder([a2, z2], bySha), [a2, z2]);
+});

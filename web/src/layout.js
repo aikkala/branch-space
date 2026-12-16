@@ -409,14 +409,30 @@ function packLanes(order, remembered) {
 const mergedIntoName = (commit) => (commit?.parents?.length > 1 ? (commit.subject ?? '').match(/^Merge\b.* into (\S+)$/)?.[1] ?? null : null);
 
 /**
+ * Was line `x`'s branch made from line `p`'s, judged by where it was first made (`b.started`: { sha, time, from })?
+ * Yes when it was made on a commit of p's line and either its record names p's branch, or it names none and p's
+ * branch existed already then (made earlier, or so long ago that git kept no record of it).
+ */
+function madeFrom(x, p) {
+  const s = x.b.started;
+  if (!s || !(p.run.has(s.sha) || p.b.sha === s.sha)) return false;
+  if (s.from) return s.from === p.b.name;
+  const t = p.b.started;
+  if (t?.from === x.b.name) return false;
+  return !t || t.time < s.time;
+}
+
+/**
  * The order in which branch lines claim their commits (`lines`: [{ b, run, start }] in the guessing order, `run` the
  * commits the line would claim going first). Lines that start at the same commit share history, and what merge commits
  * say decides who owns it: a merge's first parent is the branch merged into, the rest are what was merged in. So a line
  * whose own run holds a merge that took in commits of another line's run is the one that line was merged into (like a
  * release or autopilot branch that features are merged into), and claims first; the other then forks off it. Where no
  * merge joins two such lines (a just-made branch on the other's newest commit, or a fast-forward), the branch the shared
- * merges name as where they were made ("… into release/2.0") goes first. Only after that does the guessing order count,
- * and it also settles merges that point both ways.
+ * merges name as where they were made ("… into release/2.0") goes first. When those say nothing (merges made on
+ * GitHub's website don't name their branch), where each branch was first made does (`b.started`, see madeFrom): the
+ * branch a new one was made from goes first. Only after that does the guessing order count, and it also settles merges
+ * that point both ways.
  */
 export function claimOrder(lines, bySha) {
   const groups = new Map(); // start -> lines starting there
@@ -444,6 +460,15 @@ export function claimOrder(lines, bySha) {
         const [small, big] = p.run.size <= x.run.size ? [p, x] : [x, p];
         const targets = new Set([...small.run].filter((sha) => big.run.has(sha)).map((sha) => mergedIntoName(bySha.get(sha))));
         if (targets.has(p.b.name) && !targets.has(x.b.name)) before.get(x).add(p);
+      }
+    }
+    // Still undecided (e.g. the merges came from GitHub's website, without "into …"): where a branch was first made
+    // (`started`, from git's record of branch moves). One made on a commit of the other's line, from that branch by
+    // name or after it, grew out of it, so the other claims first and the new one is drawn starting from it.
+    for (const p of group) {
+      for (const x of group) {
+        if (x === p || before.get(x).has(p) || before.get(p).has(x)) continue;
+        if (madeFrom(x, p)) before.get(x).add(p);
       }
     }
   }

@@ -454,6 +454,9 @@ export async function openProject(repoArg, opts = {}) {
 
   router.get('/state', wrap(async (_req, res) => {
     const [branches, remoteBranches] = await Promise.all([repo.branches(), repo.remoteBranches()]);
+    // Where each branch was first made (`started`), so the picture draws a just-made branch from the one it came from.
+    const starts = await repo.branchStarts(branches).catch(() => ({}));
+    for (const b of branches) if (starts[b.name]) b.started = starts[b.name];
     const defaultBranch = await repo.defaultBranch(branches);
     // The "Your project folder" pin: what the project's own folder has open. A remote project's clone is ours, not the
     // user's, so it gets no pin.
