@@ -165,10 +165,15 @@ export class ConsoleTabs extends EventEmitter {
     return t ? this.busy(t) : false;
   }
 
-  /** How many of the Console's jobs run right now. */
+  /** How many of the Console's jobs run right now (terminals left out: see ChatJobs.runningCount). */
   get runningCount() {
     let n = 0;
-    for (const t of this.tabs.values()) for (const id of t.runs) if (this.jobs.items.get(id)?.status === 'running') n++;
+    for (const t of this.tabs.values()) {
+      for (const id of t.runs) {
+        const j = this.jobs.items.get(id);
+        if (j?.status === 'running' && !j.terminal) n++;
+      }
+    }
     return n;
   }
 
@@ -267,6 +272,30 @@ export class ConsoleTabs extends EventEmitter {
     this.save();
     if (this.tabs.has(id)) this.emit('tab', this.view(t));
     return this.view(t);
+  }
+
+  /**
+   * Close terminal tab `id` (see Chats.openTerminal): its shell is ended first, as closing a terminal window would. While
+   * something still runs in it (or that can't be told), nothing happens without `sure`: { ask: what to ask the person }.
+   * Otherwise { tab } once it is closed.
+   */
+  async closeTerminal(id, { sure = false } = {}) {
+    const t = this.mustGet(id);
+    const last = this.jobs.items.get(t.runs.at(-1));
+    if (!last?.terminal) throw new Error('That tab is no terminal');
+    if (last.status === 'running') {
+      const busy = this.jobs.shellBusy(last.id);
+      if (busy !== false && !sure) {
+        return {
+          ask: busy
+            ? 'Something is still running in this terminal. Closing it ends that too.'
+            : 'Something may still be running in this terminal. Closing it ends that too.',
+        };
+      }
+      await this.jobs.endAndWait(last.id, { note: 'the terminal was closed' });
+      if (this.busy(t)) throw new Error('The terminal hasn\'t ended yet. Try again in a moment.');
+    }
+    return { tab: this.close(id) };
   }
 
   /** Open closed tab `id` again. */
@@ -461,7 +490,9 @@ export function consoleNote(tabs = [], now = Date.now()) {
     const vars = own ? `, with environment variables set for it only: ${own}` : '';
     return `Run ${i + 1}${i === all.length - 1 ? ' (the latest)' : ''}${changed}${version ? `, ${version}` : ''}, started ${clock(j.startedAt ?? now)}${queued}${vars}${who ? ` (${who})` : ''}: ${jobState(j, now)}${file}.${j.fresh ? ' (This is new to you.)' : ''}`;
   };
-  const title = (t) => `Job ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``;
+  const title = (t) => (t.runs[0].terminal
+    ? `Job ${t.n}${t.name ? ` "${t.name}"` : ''}: a terminal, the person's own interactive ${t.runs[0].terminal} shell where they type commands themselves (it can't be run again; its output shows what they typed and what it printed)`
+    : `Job ${t.n}${t.name ? ` "${t.name}"` : ''}${t.byClaude ? ' (you started it here)' : ''}: \`${blankSecrets(t.runs[0].command)}\``);
   const eachOpen = open.map((t) => {
     const runs = t.runs;
     const shown = runs.slice(-NOTE_RUNS);

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { PtySession, keepEnd, plainText, ptyEnv, ptySize, ptyUnavailable } from './pty.js';
 import { blankSecrets } from './secrets.js';
@@ -10,6 +11,7 @@ import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
 import { usedNote } from './runDeps.js';
 import { ownVarsWords, publicVars } from './projectVars.js';
+import { prepareTerminal, readHistory } from './terminal.js';
 
 // Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat (the command,
 // its live output, whether it still runs and how it ended), unless it was moved to the shared Console (or started
@@ -96,7 +98,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
 // (`jobVars`: the environment variables the person set for this job only, see projectVars.js, used again when it runs
 // again; `ranWith`: what it ran with, its project environment and the names of its variables, without secret values.)
-const SAVED = ['id', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
+// (`terminal`: it is a terminal, the person's own shell ('bash', 'zsh' or 'sh') typed to directly, see terminal.js; its
+// command is that shell's name.)
+const SAVED = ['id', 'terminal', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
@@ -475,10 +479,13 @@ export class ChatJobs extends EventEmitter {
     return this.textDir ? path.join(this.textDir, `${id}.txt`) : null;
   }
 
-  /** How many jobs run right now. */
+  /**
+   * How many jobs run right now. Terminals don't count: one open for a while is no work going on, and so doesn't hold
+   * up an update of the app (which ends it; see restartWaitsFor in update.js).
+   */
   get runningCount() {
     let n = 0;
-    for (const j of this.items.values()) if (j.status === 'running') n++;
+    for (const j of this.items.values()) if (j.status === 'running' && !j.terminal) n++;
     return n;
   }
 
@@ -523,8 +530,10 @@ export class ChatJobs extends EventEmitter {
    * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED); `deps`, `depWarning`: the other projects
    * it runs with (see runDeps.js). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [] }) {
-    const j = this.make({ command, branch, chat, runId, laterId, name, type, tab, source, jobVars });
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [], terminal = null }) {
+    const j = this.make({ command: terminal ? terminal.name : command, branch, chat, runId, laterId, name, type, tab, source, jobVars });
+    // (A terminal: the person's shell, `terminal` { path, name } (see terminalShell), started interactive, see spawn.)
+    if (terminal) Object.assign(j, { terminal: terminal.name, shellPath: terminal.path, type: 'terminal' });
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
     return this.launch(j, env, secrets);
@@ -675,8 +684,11 @@ export class ChatJobs extends EventEmitter {
     if (j.pty) {
       let session;
       try {
+        // (A terminal: the person's shell with its own start-up file and history, see terminal.js; otherwise the command.)
+        const shell = j.terminal ? prepareTerminal(this.terminalDir(id), { path: j.shellPath ?? '/bin/sh', name: j.terminal }, env) : null;
+        const argv = shell ? shell.argv : [jobShell(), '-c', command];
         // (A Terminal view open before it started: its size from the start.)
-        session = this.makePty({ argv: [jobShell(), '-c', command], cwd: folder, env: jobEnv(env), ...viewSize(live.viewers) });
+        session = this.makePty({ argv, cwd: folder, env: { ...jobEnv(env), ...(shell?.env ?? {}) }, ...viewSize(live.viewers) });
       } catch (err) {
         this.finish(id, { exitCode: null, error: err.message });
         return;
@@ -700,6 +712,7 @@ export class ChatJobs extends EventEmitter {
           }, 3000).unref?.();
         },
         reads: () => session.readsInput?.() ?? null,
+        busy: () => session.runsSomething?.() ?? null,
       };
       this.files.started(id, session.child?.pid ?? null);
     } else {
@@ -709,7 +722,7 @@ export class ChatJobs extends EventEmitter {
         onOutput: (chunk) => this.onOutput(id, chunk),
         onDone: ({ exitCode, signal, error }) => this.finish(id, { exitCode, signal, error }),
       });
-      live.handle = { send: (text) => run.write(`${text}\n`), keys: (data) => run.write(data), resize: () => {}, stop: run.stop, force: run.force, end: run.end, reads: () => null };
+      live.handle = { send: (text) => run.write(`${text}\n`), keys: (data) => run.write(data), resize: () => {}, stop: run.stop, force: run.force, end: run.end, reads: () => null, busy: () => null };
       this.files.started(id, run.pid ?? null);
     }
     live.lastAt = this.now();
@@ -808,6 +821,8 @@ export class ChatJobs extends EventEmitter {
     const live = this.live.get(id);
     if (!j || !live || j.status !== 'running' || !live.handle) return;
     this.dropStaleViewers(id);
+    // (A terminal's shell always waits for the next command: nothing to point out, nor to tell the person.)
+    if (j.terminal) return;
     let reads = null;
     try {
       reads = live.handle.reads?.() ?? null;
@@ -1223,10 +1238,67 @@ export class ChatJobs extends EventEmitter {
     this.emit('gone', id);
   }
 
-  /** Delete job `id`'s saved output. Only the record of the files it made: the files themselves are never touched here, see removeFiles. */
+  /**
+   * Delete job `id`'s saved output (and a terminal's start-up files and history). Only the record of the files it made:
+   * the files themselves are never touched here, see removeFiles.
+   */
   dropFiles(id) {
     for (const f of [this.logFile(id), this.textFile(id)]) if (f) fs.rm(f, { force: true }, () => {});
+    if (this.dir) fs.rm(this.terminalDir(id), { recursive: true, force: true }, () => {});
     this.files.drop(id);
+  }
+
+  /** The folder of terminal `id`'s start-up files and history (see terminal.js). */
+  terminalDir(id) {
+    return path.join(this.dir ?? path.join(os.tmpdir(), 'branch-space-terminals'), 'terminals', id);
+  }
+
+  /**
+   * The commands typed in terminal `id`, newest first, each once (see readHistory): for "Make a job from a command here".
+   * [] for a job that is no terminal.
+   */
+  history(id) {
+    const j = this.mustGet(id);
+    if (!j.terminal) return [];
+    return readHistory(path.join(this.terminalDir(id), 'history'));
+  }
+
+  /**
+   * Whether something runs in terminal `id` besides its shell (a command typed there, or one left running in the
+   * background): true or false, or null where that can't be told. False once it has ended.
+   */
+  shellBusy(id) {
+    const j = this.mustGet(id);
+    if (j.status !== 'running') return false;
+    try {
+      return this.live.get(id)?.handle?.busy?.() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * End running job `id` as closing a terminal window would (hung up, ended at once after a moment), resolving once it
+   * has ended (at most `ms` later). `note`: why, on its tab.
+   */
+  endAndWait(id, { note = null, ms = 5000 } = {}) {
+    const j = this.items.get(id);
+    if (!j || j.status !== 'running') return Promise.resolve(this.view(j));
+    return new Promise((resolve) => {
+      const done = (v) => {
+        if (v.id !== id) return;
+        clearTimeout(timer);
+        this.off('ended', done);
+        resolve(v);
+      };
+      const timer = setTimeout(() => {
+        this.off('ended', done);
+        resolve(this.get(id));
+      }, ms);
+      timer.unref?.();
+      this.on('ended', done);
+      this.end(id, note);
+    });
   }
 
   /**

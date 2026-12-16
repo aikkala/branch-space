@@ -98,6 +98,13 @@
   --c-term-selection: rgba(140, 160, 255, 0.32); /* …text selected with the mouse */
   --c-term-scrollbar: var(--c-scroll-thumb); /* …its scrollbar */
   --c-term-scrollbar-hover: var(--c-scroll-thumb-hover);
+  /* A terminal in the Console, the person's own shell (Console.jsx TerminalTab): the ">_" on its tab, */
+  --c-shell-mark: var(--c-term-you);
+  /* …the commands typed in it, listed by "Make a job from a command here" (and when pointed at), */
+  --c-shell-command-bg: var(--c-field-bg);
+  --c-shell-command-hover: var(--c-menu-hover);
+  /* …and the question before closing one where something still runs. */
+  --c-shell-confirm-border: var(--c-danger);
   --c-view-switch-border: var(--border); /* the small Log | Terminal switch on a job */
   --c-view-switch-on: rgba(140, 160, 255, 0.18); /* …the view on show */
   --c-console-command: #8fe3b0; /* …what Claude ran */
@@ -1116,6 +1123,21 @@ button.link:hover { background: none; }
 .console-run-top .console-buttons { margin-left: auto; }
 .console-run-top .msg-build { margin-top: 0; }
 .console-run-top .msg-build.active { background: var(--c-console-tab-active); }
+/* A terminal in the Console (the person's own shell): its tab's mark, "Open terminal" in the New job form, the question
+   before closing it, and the commands typed in it to make a job of. */
+.term-tab-shell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--c-shell-mark); }
+.term-add-terminal:disabled { opacity: 0.6; }
+.console-form-branch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.console-open-terminal { opacity: 0.85; }
+.console-term-error { margin: 4px 0; }
+.terminal-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--c-shell-confirm-border); border-radius: 6px; }
+.terminal-confirm .msg-build { margin-top: 0; }
+.terminal-commands { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--c-console-border); border-radius: 6px; max-height: 40vh; overflow: auto; }
+.terminal-commands-head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
+.terminal-command-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.terminal-command { display: block; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--c-console-border); background: var(--c-shell-command-bg); color: var(--text); cursor: pointer; }
+.terminal-command:hover { background: var(--c-shell-command-hover); }
+.terminal-command code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
 .console-expand { padding: 3px 4px; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }

@@ -9,7 +9,7 @@ import {
   RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
 } from '../web/src/consoles.js';
 import {
-  closedTabs, consoleRunning, filesTabWords, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, versionTitle,
+  closedTabs, consoleRunning, consoleWork, filesTabWords, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, versionTitle,
   versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
@@ -285,4 +285,19 @@ test('the line on the page: a link while open, "Open again" once closed, only wo
   } finally {
     await server.close();
   }
+});
+
+test('a terminal\'s tab is called "Terminal · <branch>", and an open one doesn\'t count as a job running', () => {
+  const jobs = [
+    { id: 'sh', command: 'bash', terminal: 'bash', branch: 'feature/x', status: 'running' },
+    { id: 'j', command: 'npm test', branch: 'main', status: 'running' },
+  ];
+  const tabs = [{ id: 't1', n: 4, name: null, runs: ['sh'], closed: false }, { id: 't2', n: 5, name: null, runs: ['j'], closed: false }];
+  assert.equal(tabTitle(tabs[0], jobs), 'Terminal · feature/x');
+  assert.equal(tabTitle({ ...tabs[0], name: 'scratch' }, jobs), 'Terminal · scratch', 'or the name the person gave it');
+  assert.equal(tabTitle(tabs[1], jobs), 'Job 5 · npm test');
+  assert.equal(isTerminalTab(tabs[0], jobs), true);
+  assert.equal(isTerminalTab(tabs[1], jobs), false);
+  assert.equal(consoleRunning(tabs, jobs), 1, 'only the job');
+  assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0 });
 });

@@ -138,3 +138,9 @@ test('the menu heading says how many jobs ran on which version', () => {
   assert.equal(runsHeading([{ job: job('a') }], 'abcdef0123'), '1 job ran on version abcdef0');
   assert.equal(runsHeading([{ job: job('a') }, { job: job('b') }], 'abcdef0123'), '2 jobs ran on version abcdef0');
 });
+
+test('a terminal (the person\'s own shell in the Console) gets no badge on the version it was opened on', () => {
+  const jobs = [job('t', { terminal: 'bash', status: 'running' }), job('ran')];
+  const by = runsByCommit(jobs, [tabFor(['t']), tabFor(['ran'], { id: 't-ran', n: 2 })]);
+  assert.deepEqual(by.get('aaaaaaa1111').map((r) => r.job.id), ['ran']);
+});

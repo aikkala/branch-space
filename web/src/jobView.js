@@ -15,12 +15,18 @@ const KEY = 'branch-space:job-views';
 export const canTerminal = (job) => !!job?.pty && job.status !== 'queued';
 
 /**
- * `list` ([[job id, view]…], oldest first) with `id` now showing `view`: the Log view, the usual one, isn't kept, and
- * only the latest `max` choices are.
+ * The view job `job` shows until the person picks another: the Terminal view for a terminal (the person's own shell,
+ * see server/terminal.js), the Log view for everything else.
  */
-export function rememberView(list, id, view, max = MAX_REMEMBERED) {
+export const usualView = (job) => (job?.terminal ? TERMINAL : LOG);
+
+/**
+ * `list` ([[job id, view]…], oldest first) with `id` now showing `view`: the job's usual view (`usual`, see usualView)
+ * isn't kept, and only the latest `max` choices are.
+ */
+export function rememberView(list, id, view, max = MAX_REMEMBERED, usual = LOG) {
   const rest = (Array.isArray(list) ? list : []).filter((e) => Array.isArray(e) && e[0] !== id);
-  if (view === TERMINAL) rest.push([id, TERMINAL]);
+  if (view !== usual && (view === TERMINAL || view === LOG)) rest.push([id, view]);
   return rest.slice(-max);
 }
 
@@ -46,14 +52,15 @@ const session = () => {
   }
 };
 
-/** The view job `id` shows: LOG unless the person picked TERMINAL (remembered in this browser tab). */
-export function jobViewOf(id, storage = session()) {
-  return load(storage).some((e) => e[0] === id) ? TERMINAL : LOG;
+/** The view job `id` shows: its usual one (`usual`, see usualView) unless the person picked the other (remembered in this browser tab). */
+export function jobViewOf(id, storage = session(), usual = LOG) {
+  const e = load(storage).find((x) => x[0] === id);
+  return e?.[1] === TERMINAL || e?.[1] === LOG ? e[1] : usual;
 }
 
-/** Show job `id` in `view` everywhere it is on the page. */
-export function setJobView(id, view, storage = session()) {
-  chosen = rememberView(load(storage), id, view);
+/** Show job `id` in `view` everywhere it is on the page (`usual`: the view it shows by itself, see usualView). */
+export function setJobView(id, view, storage = session(), usual = LOG) {
+  chosen = rememberView(load(storage), id, view, MAX_REMEMBERED, usual);
   try {
     storage?.setItem(KEY, JSON.stringify(chosen));
   } catch {

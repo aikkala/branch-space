@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ANSI_NAMES, canTerminal, cutKeys, jobViewOf, keySender, LOG, MAX_SEND, onJobViews, rememberView, setJobView, TERMINAL, termTheme } from '../web/src/jobView.js';
+import { ANSI_NAMES, canTerminal, cutKeys, jobViewOf, keySender, LOG, MAX_SEND, onJobViews, rememberView, setJobView, TERMINAL, termTheme, usualView } from '../web/src/jobView.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -118,4 +118,18 @@ test('a job waiting to be typed to says where: the answer box below in the Log v
   assert.match(jobCard(m, job, 5000).state, /Waiting for your answer below/);
   assert.match(jobCard(m, job, 5000, [], false, true).state, /Waiting for you to type in its terminal/);
   assert.match(jobCard(m, { ...job, password: { prompt: 'Password' } }, 5000, [], false, true).state, /password below/, 'a password still has its box');
+});
+
+test('a terminal shows its Terminal view until the person picks Log; other jobs their Log view', () => {
+  assert.equal(usualView({ id: 'j-t', terminal: 'bash' }), TERMINAL);
+  assert.equal(usualView({ id: 'j-c', command: 'npm test' }), LOG);
+  assert.equal(usualView(null), LOG);
+  const s = store();
+  assert.equal(jobViewOf('j-t', s, TERMINAL), TERMINAL, 'a terminal starts in its Terminal view');
+  setJobView('j-t', LOG, s, TERMINAL);
+  assert.equal(jobViewOf('j-t', s, TERMINAL), LOG, 'Log, once picked, is remembered for it');
+  setJobView('j-t', TERMINAL, s, TERMINAL);
+  assert.equal(jobViewOf('j-t', s, TERMINAL), TERMINAL);
+  assert.ok(!JSON.parse(s.getItem('branch-space:job-views')).some((e) => e[0] === 'j-t'), 'its usual view isn\'t kept');
+  assert.deepEqual(rememberView([], 'j-t', LOG, 3, TERMINAL), [['j-t', LOG]]);
 });
