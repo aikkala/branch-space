@@ -3081,6 +3081,22 @@ button.cs-review-button { margin-top: 6px; }
 .disk-use-confirm p { margin: 0 0 6px; }
 .disk-use-which { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; }
 .disk-use-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* Where the time went (TimeBreakdown.jsx): one colour per category, in the bar's order. The eight kinds of work are
+   distinct hues stepped for the dark themes; time not spent working (getting ready, waiting, clashes) stays grey. */
+:root, [data-theme] {
+  --c-time-tests: #3987e5;
+  --c-time-build: #d95926;
+  --c-time-install: #199e70;
+  --c-time-screens: #c98500;
+  --c-time-commands: #d55181;
+  --c-time-reading: #0ca30c;
+  --c-time-editing: #9085e9;
+  --c-time-thinking: #e66767;
+  --c-time-setup: #7c8293;
+  --c-time-retry: #a3a8b6;
+  --c-time-clashes: #565b6a;
+}
 /* Settings → Bring along into branch copies: the chosen files and folders, each copied or shared. */
 .bring-along-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .settings .bring-along-item .setting-row { gap: 10px; }
@@ -3907,3 +3923,30 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
 .settings .setting-summary.warn { color: var(--c-warning); }
 .branch-copy-public { color: var(--c-warning); }
+
+/* Where the time went: its bar and list (colours above, by the disk use). */
+.side-time { margin-top: 10px; color: var(--muted); }
+.side-time h3 { margin-bottom: 4px; }
+.side-time .console-toggle { color: var(--muted); font-size: 12.5px; }
+.time-choices { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 6px; }
+.time-choices .link.on { color: var(--text); text-decoration: none; font-weight: 600; }
+.time-breakdown { margin: 4px 0 6px; min-width: 0; }
+/* A thin bar; a 2px gap between the parts lets each read on its own. */
+.time-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 4px 0 8px; }
+.time-bar-part { display: block; min-width: 2px; flex-basis: 0; }
+.time-list, .time-slowest { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 12.5px; }
+.time-list li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 40px; align-items: center; gap: 8px; }
+.time-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.time-label { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.time-approx { color: var(--muted); margin-left: 1px; }
+.time-ms, .time-pct { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-pct { color: var(--muted); }
+.time-note { margin: 6px 0 0; }
+.time-subhead { margin: 10px 0 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.time-slowest li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.time-slowest code, .time-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Settings: a command that is often slow, with how often and how long under it. */
+.time-slowest li.time-often-row { display: block; }
+.time-often-row code { display: block; }
+.time-often { display: block; }
+.build-time { min-width: 0; }

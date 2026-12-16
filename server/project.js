@@ -52,6 +52,7 @@ import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, 
 import { fileRole } from './codemap.js';
 import { applyCleanup, cleanableItems, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
+import { buildTimeOverview } from './buildTime.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -257,6 +258,8 @@ export async function openProject(repoArg, opts = {}) {
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
+  // (The time overview names its longest tasks: by the title the task had when it finished, see Jobs.recordTime.)
+  jobs.titleOf = (job) => tasks.tasks.find((t) => t.branch === job.branch)?.title ?? titleFor(originalTask(job) ?? job.branch);
   for (const job of jobs.interruptedAtStart ?? []) {
     if (job.kind !== 'task') continue;
     notify({
@@ -2345,6 +2348,9 @@ export async function openProject(repoArg, opts = {}) {
       .finally(() => { measuring = null; });
     return measuring;
   };
+  // Settings → Project → "Where build time goes": worked out here from the finished tasks' saved times (see
+  // buildTime.js), so the page gets the averages, not every job.
+  router.get('/build-time', (_req, res) => res.json(buildTimeOverview(jobs.timeHistory())));
   router.get('/disk-use', wrap(async (req, res) => {
     res.json(await diskUse());
   }));

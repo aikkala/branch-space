@@ -87,6 +87,7 @@ export function attemptRecord(job, n) {
     ranWith: job.ranWith ?? null,
     modelUsed: job.modelUsed ?? null,
     unfinishedReason: job.unfinishedReason ?? null,
+    time: job.time ?? null, // where this attempt's time went (see buildTime.js)
   };
 }
 
