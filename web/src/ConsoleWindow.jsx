@@ -13,6 +13,8 @@ import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './ch
 // asking for a password, a web page a job made). It can be moved, resized, folded away and made to fill the page like
 // every other window, and remembers where it was put. Until then it sits beside the chat when the chat is open (so it
 // doesn't cover it), or on the right of the page, and moves along with the chat while the chat is dragged or resized.
+// On a computer the queue's strip sits above the jobs, and the computer's memory and CPU and what jobs run in are folded
+// under each job's output ("Technical details", see Console.jsx).
 // On a phone or a narrow screen it fills the screen, with a button back, and the jobs come first: the row of tabs and the
 // job on show right under the title, and everything else (the queue's slots, "Pause the queue", the computer's memory and
 // CPU, what the jobs run in and the text size) in a "Queue and settings" section at the bottom, folded away at first.
@@ -140,7 +142,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       {!small && (
         <>
           <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
-          <Resources resources={resources} />
+          {/* (The computer's memory and CPU and what jobs run in are under each job's output, in "Technical details".) */}
           {strip}
         </>
       )}

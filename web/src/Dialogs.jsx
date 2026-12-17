@@ -13,6 +13,8 @@ import { MarkdownField } from './MarkdownField.jsx';
 import { Markdown } from './Markdown.jsx';
 import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
+import { isSendKey } from './sendKey.js';
+import { SendKeyHint } from './SendKeyHint.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -139,8 +141,13 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
           value={prompt}
           placeholder={EXAMPLES.join('\n')}
           onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+          onKeyDown={(e) => {
+            if (!isSendKey(e)) return;
+            e.preventDefault();
+            if (!busy && prompt.trim() && (here || effectiveName.trim())) submit(e);
+          }}
         />
+        <SendKeyHint does="starts it" />
         {!here && (
           <label>
             Branch name
@@ -713,11 +720,12 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           value={prompt}
           placeholder={EXAMPLES.join('\n')}
           onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && submit(e)}
+          onKeyDown={(e) => { if (isSendKey(e)) submit(e); }}
           onPaste={attach.onPaste}
           onDrop={attach.onDrop}
           onDragOver={attach.onDragOver}
         />
+        <SendKeyHint does="adds it" />
         <div className="task-attach">
           <AttachButton onFiles={attach.add} disabled={busy} />
           {!attach.items.length && <span className="muted small">Pictures or files for Claude to look at, such as a screenshot or a design.</span>}
@@ -1022,8 +1030,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             rows={8}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.currentTarget.form.requestSubmit()}
+            onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}
           />
+          <SendKeyHint does="saves" />
           <AttachedFiles attachments={task.attachments} />
           <label>
             Start from

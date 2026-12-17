@@ -13,7 +13,7 @@ import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
 import { addToTyped } from './talkItOver.js';
 import { chatTitle } from './chatBranch.js';
-import { isSendKey } from './sendKey.js';
+import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 import { ReportIssueDialog } from './ReportIssue.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
@@ -25,7 +25,7 @@ import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './c
 import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
-import { TASKS_HINT } from './chatIntro.js';
+import { TASKS_HINT, chatIntroLine } from './chatIntro.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -272,6 +272,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     if (open && !minimised) raise();
   }, [open, minimised, ping, find, draft, raise]);
 
+  // The message box's keys (Shift+Enter sends, Enter starts a new line, see SendKeyHint.jsx), sending with `send` below.
+  // (A hook, so before the closed chat returns early.)
+  const sendNow = useRef(null);
+  const keys = useSendKeys((e) => sendNow.current?.(e));
+
   if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
 
   // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
@@ -347,12 +352,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       await onSend(text.trim(), current, files);
       setText('');
       attach.clear();
+      keys.clear();
     } catch (err) {
       setError(err.message);
     } finally {
       setSending(false);
     }
   };
+
+  sendNow.current = send;
 
   const intro = building
     ? 'Claude is still working on this branch. You can ask about it here; this won\'t interrupt or change the work. A separate Claude answers, looking at the work as it is so far. It can\'t pass anything on to the Claude doing the work, so you can\'t steer the work from here: wait for it to finish (then this chat carries on with the Claude that did the work), or stop it.'
@@ -534,12 +542,14 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
         </div>
       </div>
       <div className="chat-body">
-      {!showHistory && (phone ? (
+      {/* (One short line that opens to the whole intro; once a message is sent, only "About this chat", so the
+          conversation is not pushed down. A phone always shows that.) */}
+      {!showHistory && (
         <details className="muted small chat-intro-fold">
-          <summary>About this chat</summary>
+          <summary>{chatIntroLine({ building, asking, built: !!(chat?.fromBuild || job), sent: phone || messages.length > 0 })}</summary>
           <p className="chat-intro">{intro}{tasksHint}</p>
         </details>
-      ) : <p className="muted small chat-intro">{intro}{tasksHint}</p>)}
+      )}
       {runsWhere && !showHistory && <p className="chat-runs-where small" title="Where the commands Claude runs for you in this chat happen">{runsWhere}</p>}
       {current !== defaultBranch && !showHistory && (
         <p className="chat-about small muted">
@@ -822,16 +832,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           ref={inputRef}
           rows={3}
           value={text}
-          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea (Shift+Enter to send, Enter for a new line)'}
+          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea'}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (isSendKey(e)) send(e);
-          }}
+          onKeyDown={keys.onKeyDown}
           onPaste={attach.onPaste}
           onDrop={attach.onDrop}
           onDragOver={attach.onDragOver}
         />
         <AttachmentList attach={attach} />
+        <SendKeyHint nudge={keys.nudge && !!text} />
         {error && <div className="error small">{error}</div>}
         {asking && (
           <button type="button" className="link small question-jump" onClick={() => document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
@@ -848,7 +857,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
-          <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)}>
+          <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)} title="Send the message to Claude (Shift+Enter)">
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>

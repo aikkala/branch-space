@@ -4,7 +4,7 @@ import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
 import { chatRequest, detailsRequest, fullIssueBody, needsPlace } from './reportShare.js';
-import { isSendKey } from './sendKey.js';
+import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 
 // "Report an issue" (opened from Settings): tell the people who make Branch Space about a problem or an idea. The
 // person writes it themselves, or tells Claude about it and Claude writes it; either way they see the finished text
@@ -47,6 +47,10 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   const [messages, setMessages] = useState([]); // [{ role: 'user' | 'claude', text }]
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
+  // (Shift+Enter sends what is typed to Claude, as in the chat; see SendKeyHint.jsx.)
+  const keys = useSendKeys(() => {
+    if (input.trim() && !thinking && !waiting) talk(input.trim());
+  });
   const [drafted, setDrafted] = useState(false); // Claude has written the issue into the fields
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
@@ -380,14 +384,10 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
             </div>
             <form className="report-input" onSubmit={(e) => { e.preventDefault(); if (input.trim() && !thinking && !waiting) talk(input.trim()); }}>
               <textarea rows={2} value={input} disabled={thinking || waiting} onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (isSendKey(e)) {
-                            e.preventDefault();
-                            if (input.trim() && !thinking && !waiting) talk(input.trim());
-                          }
-                        }}
+                        onKeyDown={keys.onKeyDown}
                         placeholder={waiting ? 'Answer the question above first' : messages.length ? 'Answer Claude, or ask for changes to the issue' : kind === 'idea' ? 'What would you like?' : 'What happened?'} />
               <div className="report-input-buttons">
+                <SendKeyHint nudge={keys.nudge && !!input} />
                 <button type="submit" disabled={!input.trim() || thinking || waiting}>Send to Claude</button>
                 {messages.length > 0 && (
                   <button type="button" disabled={thinking} onClick={() => talk(input.trim(), { writeNow: true })}

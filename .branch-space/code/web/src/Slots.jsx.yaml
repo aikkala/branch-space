@@ -19,8 +19,8 @@ symbols:
     description: "The dots of a slot: one for each job running there, a hollow one for each waiting (in the warning colour while the queue is paused, \"+N\" past the first few), an empty one when it is free. Drawn the same on a job's card and in the Console's strip."
     fingerprint: 2ac17c1e
   SlotStrip:
-    description: "The Console's strip about the queue: a small chip for each slot (one for the queue with a single slot) with its name, a \"temporary\" mark where it applies and the same dots as a job's card, on one line that wraps into a grid on a phone; each chip says in words how its slot stands for screen readers. Pressing a chip opens the full list at that slot in place of the Console's jobs, with \"Back to the jobs\" to return. Also \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), a notice while paused and, when a slot is free while a job waits in another, a short line that opens the slots' list where the offer is (see SlotOfferHint). On a phone it sits in the Console's folded \"Queue and settings\" section."
-    fingerprint: f1f100ef
+    description: "The Console's strip about the queue: a small chip for each slot (one for the queue with a single slot) with its name, a \"temporary\" mark where it applies and the same dots as a job's card, on one line that wraps into a grid on a phone; each chip says in words how its slot stands for screen readers. Pressing a chip opens the full list at that slot in place of the Console's jobs, with \"Back to the jobs\" to return. Also \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), and a notice while paused. When a slot is free while a job waits in another, that slot's chip is marked \"free\" and says so in words; the offer itself is in the slots' list it opens, never on a line above whatever job is on show. On a phone it sits in the Console's folded \"Queue and settings\" section."
+    fingerprint: 7c2ce8db
   SlotsSection:
     description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use, and that the card's \"+ New slot\" adds a slot just for now, so someone who adds one often may want to raise the number here."
     fingerprint: 1b332530
@@ -33,6 +33,3 @@ symbols:
   QueuePausedNotice:
     description: "While the queue is paused, a plain notice: \"Queue paused: nothing new starts until you resume it\", and that running jobs go on and \"Start now\" still lets one through. On a job's card in the chat: that a job added now waits, that \"Start now\" runs it outside the slots while the jobs waiting keep waiting, and \"Resume the queue\" right there."
     fingerprint: d312583c
-  SlotOfferHint:
-    description: "A short line in the Console's strip, \"Slot 3 is free: a waiting job could move there\", which opens the slots' list at that slot, where the offer itself is, so the full offer never sits above an unrelated job's output."
-    fingerprint: 592d8761

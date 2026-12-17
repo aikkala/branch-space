@@ -1,2 +1,7 @@
 description: >
-  The sentence added to a chat's intro line saying what Claude can do there: add a task, make a file, run one of the project's scripts, and send long or heavy runs to the Console as jobs.
+  The chat's intro: the sentence saying what Claude can do there (add a task, make a file, run one of the project's scripts, and send long or heavy runs to the Console as jobs), and the one short line the intro is folded behind.
+symbols:
+  chatIntroLine:
+    description: >
+      The chat's intro in one short line, opening to the whole of it, fitting what Claude is doing on the branch; once the person has sent a message (and always on a phone) just "About this chat", so the conversation starts higher up.
+    fingerprint: 54993d92

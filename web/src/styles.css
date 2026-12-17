@@ -143,6 +143,11 @@
   --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's, a job's answer line and the Console's */
+  --c-send-key: #b9c0dc; /* "Shift + Enter sends · Enter new line" under a box where a message to Claude is typed */
+  --c-send-key-nudge: #fcd34d; /* …after plain Enter only started a new line, in case the person meant to send */
+  --c-slot-offer: #fcd34d; /* a free slot's chip in the Console when a waiting job could move there */
+  --c-kbd-bg: rgba(255, 255, 255, 0.08); /* a key drawn as a key (<kbd>) */
+  --c-kbd-border: rgba(255, 255, 255, 0.28);
   --c-browser-bar: rgba(125, 211, 252, 0.08); /* …the line above a web page shown beside the Console */
   --c-since-ok: #86efac; /* the branch panel's "Since then, in the chat": a command that worked */
   --c-since-failed: #f87171; /* …a command that failed */
@@ -1284,6 +1289,7 @@ button.link:hover { background: none; }
      "Make a job…" here.) */
   .console-run-top .console-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .console-run-top .console-buttons > * { width: 100%; min-width: 0; max-width: none; margin: 0; }
+  .console-run-top .console-buttons > .rerun-group > .rerun-more { flex: none; min-width: 44px; } /* (big enough for a finger) */
   .console-run-top .console-buttons > :nth-last-child(2):nth-child(odd), .console-run-top .console-buttons > .console-view-buttons { grid-column: 1 / -1; }
   .console-run-top .console-buttons > .console-view-buttons { display: flex; }
   .console-run-top .console-view-buttons .console-expand { margin-left: auto; }
@@ -1294,6 +1300,18 @@ button.link:hover { background: none; }
 }
 .console-buttons { flex-wrap: wrap; align-items: center; }
 .console-rerun-on { font: inherit; font-size: 12.5px; padding: 3px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
+/* One "Run again" (RerunMenu.jsx): the button runs it again as it was, the ▾ joined to it opens the ways to run it
+   again, each with a hint saying how it differs; "Run again on another branch…" then shows the branch picker under the bar. */
+.rerun-group { display: inline-flex; align-items: stretch; gap: 1px; }
+.rerun-group > .msg-build { margin: 0; }
+.rerun-group:not(.gone) > .rerun-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rerun-group:not(.gone) > .rerun-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 7px; padding-right: 7px; min-width: 28px; }
+@media (pointer: coarse) {
+  .rerun-group:not(.gone) > .rerun-more { min-width: 44px; }
+}
+.console-run-top .console-buttons > .rerun-group > .rerun-main { flex: 1 1 auto; min-width: 0; }
+.dep-menu.console-rerun-menu { background: var(--c-modal-bg); width: 300px; transform: none; }
+.console-rerun-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
 .console-form-branch select { font: inherit; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
 .console-new h3, .console-closed h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
@@ -1496,6 +1514,18 @@ button.link:hover { background: none; }
   .chat-actions .wide-only { display: none; }
   .chat-actions-left .attach-button { order: -1; }
   .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
+}
+/* "Shift + Enter sends · Enter new line" under every box where a message to Claude is typed (SendKeyHint.jsx): always in
+   sight while typing, not only as the box's placeholder, and brighter once plain Enter only started a new line. Hidden on
+   touch screens without a keyboard, where the button sends. */
+.send-key-hint { display: block; margin: 5px 2px 0; color: var(--c-send-key); line-height: 1.5; text-align: right; }
+.send-key-hint kbd { display: inline-block; padding: 0 5px; font: inherit; font-size: 11.5px; line-height: 1.45; color: inherit; background: var(--c-kbd-bg); border: 1px solid var(--c-kbd-border); border-bottom-width: 2px; border-radius: 4px; }
+.send-key-hint.nudge { color: var(--c-send-key-nudge); }
+.send-key-hint.nudge kbd { border-color: var(--c-send-key-nudge); }
+.report-input-buttons .send-key-hint { margin: 0 auto 0 0; align-self: center; }
+.backdrop form > .send-key-hint, .backdrop .win-body form > .send-key-hint { margin-top: -4px; }
+@media (hover: none) and (pointer: coarse) {
+  .send-key-hint { display: none; }
 }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
@@ -3906,6 +3936,10 @@ button.slot-chip { cursor: pointer; }
 button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
 .slot-chip.current { border-color: var(--c-slot-suggested); }
 .slot-chip.temporary { border-style: dashed; border-color: var(--c-slot-temp); }
+/* A free slot a waiting job could move to: its chip is marked "free" in the offer colour (its words say so too); the offer
+   itself is in the slots' list it opens, never on a line above whatever job is on show. */
+.slot-chip.offer { border-color: var(--c-slot-offer); }
+.slot-chip.offer::after { content: 'free'; font-size: 10.5px; color: var(--c-slot-offer); }
 .slot-chip-name { font-weight: 600; }
 .slot-chip.busy .slot-chip-name { color: var(--c-slot-busy); }
 .slot-chip .slot-temp { font-size: 10px; }
@@ -3917,7 +3951,6 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
   border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
 .slot-offer > .small { flex: 1 1 260px; min-width: 0; }
 /* The strip's line saying a slot is free while a job waits elsewhere: it opens the slots' list, where the offer is. */
-button.link.slot-offer-hint { align-self: flex-start; text-align: left; color: var(--c-slot-busy); }
 /* "‹ Back to the jobs" over the slots' list on a phone (the strip with its own one is folded away at the bottom there). */
 .slot-pane-back { display: inline-block; margin: 0 0 6px; }
 /* On a phone or a narrow page: "Queue and settings" under the jobs (ConsoleWindow.jsx), folded away at first, with how
@@ -4082,6 +4115,15 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* The Console's "Runs in: …" line above the job list, and its warning when the environment isn't found. */
 .console-runs-in { margin: 0; padding: 0 2px; line-height: 1.4; overflow-wrap: anywhere; }
+/* "Technical details" under a job's output in the Console (TechDetails in Console.jsx): one quiet line, folded at first,
+   holding the run's variables, what it ran in and, on a computer, the computer's load and what jobs run in. */
+.console-tech { flex: none; margin: 0; color: var(--muted); border-top: 1px solid var(--border); padding-top: 4px; }
+.console-tech > summary { cursor: pointer; padding: 2px 0; }
+.console-tech-name { color: var(--text); }
+.console-tech.low .console-tech-what { color: var(--c-warning); }
+.console-tech-body { display: flex; flex-direction: column; gap: 5px; padding: 4px 0 2px 14px; }
+.console-tech-body .console-resources { margin: 0; }
+.console-empty .console-tech { margin-top: 10px; }
 .console-runs-in button.link { padding: 0; font-size: inherit; }
 .console-runs-in.warn .console-runs-in-what { color: var(--c-warning); }
 /* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */

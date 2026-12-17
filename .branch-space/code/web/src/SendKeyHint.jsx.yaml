@@ -1,0 +1,11 @@
+description: >
+  The keys and the always-visible hint of a box where a message to Claude is typed: "Shift + Enter sends · Enter new line" with the keys drawn as keys, shown under every such box on a computer (hidden on touch screens, where the button sends).
+symbols:
+  useSendKeys:
+    description: >
+      Gives a message box its key handling: Shift+Enter (or Ctrl/Cmd+Enter) sends, and plain Enter turns on a nudge so the hint stands out until the message is sent.
+    fingerprint: 7c00edf8
+  SendKeyHint:
+    description: >
+      The hint line itself, saying what Shift+Enter does there ("sends", "adds it", "saves"), drawn brighter while nudged.
+    fingerprint: 3886d1dd
