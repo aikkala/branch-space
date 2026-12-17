@@ -94,7 +94,11 @@ test('the queue gives a waiting job\'s name room on every screen, and the termin
   const at = css.indexOf('/* Found with the phone tour');
   const rest = css.slice(0, at);
   assert.match(rest, /\.queue-row \{ display: flex; flex-wrap: wrap;/);
-  assert.match(rest, /\.queue-cmd \{ flex: 1 1 12em; min-width: min\(8em, 100%\);[^}]*text-overflow: ellipsis;/);
+  assert.match(rest, /\.queue-cmd \{ flex: 1 1 12em; min-width: min\(8em, 100%\);/);
+  // The name itself wraps onto a second line before anything is cut; only the smaller line under it is shortened.
+  assert.match(rest, /\.queue-name \{[^}]*-webkit-line-clamp: 2;[^}]*overflow-wrap: anywhere;/);
+  assert.match(rest, /\.queue-cmd \.menu-hint \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  assert.doesNotMatch(rest.match(/\.queue-cmd \{[^}]*\}/)[0], /white-space: nowrap/, 'the name is not kept to one line');
   assert.match(rest, /\.job-terminal \{[^}]*padding: 0;/);
   assert.match(rest, /\.job-terminal \.xterm \{[^}]*padding: var\(--term-pad\);[^}]*box-sizing: border-box;/);
 });

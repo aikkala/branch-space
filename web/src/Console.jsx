@@ -347,6 +347,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             {card.state}
           </span>
         )}
+        {!running && gone && (
+          <span className="muted small console-gone-note" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
+        )}
         <span className="msg-task-buttons console-buttons">
           {queued && (
             <QueueButtons inline busy={busy}
@@ -364,9 +367,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {!running && (
             <>
-              {gone ? (
-                <span className="muted small" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
-              ) : (
+              {!gone && (
                 <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
                         title={backTo
                           ? `Run ${latest.command} again, on the latest version of ${latest.branch}. It goes back into the queue, in slot ${backTo}, where it ran, so it waits for what runs and waits there.`
@@ -381,11 +382,13 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
             </>
           )}
-          <ViewSwitch job={run} />
-          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                  title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
-            {expanded ? 'Shrink' : 'Expand'}
-          </button>
+          <span className="console-view-buttons">
+            <ViewSwitch job={run} />
+            <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                    title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
+              {expanded ? 'Shrink' : 'Expand'}
+            </button>
+          </span>
         </span>
       </div>
       {editing && !running && (
@@ -546,18 +549,22 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
         <span className={`msg-run-state small${running ? ' live' : ''}`}>{running ? `open on ${run.branch}` : jobCard(run, run).state}</span>
         <span className="msg-task-buttons console-buttons">
           <button type="button" className={`msg-build${picking ? ' active' : ''}`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}
+                  aria-label="Make a job from a command here"
                   title="Pick a command you typed in this terminal: it opens the New job form filled in with it, to name it, put it in the queue or start it. The terminal stays open.">
-            Make a job from a command here
+            <span className="console-label-long">Make a job from a command here</span>
+            <span className="console-label-short">Make a job…</span>
           </button>
           <button type="button" className="msg-build" disabled={!!busy} onClick={() => close(false)}
                   title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again.'}>
             {busy === 'close' ? 'Closing…' : running ? 'Close terminal' : 'Close tab'}
           </button>
-          <ViewSwitch job={run} />
-          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                  title={expanded ? 'Show the terminal at its usual size again, with the details' : 'Let the terminal fill the Console (or this half of it)'}>
-            {expanded ? 'Shrink' : 'Expand'}
-          </button>
+          <span className="console-view-buttons">
+            <ViewSwitch job={run} />
+            <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                    title={expanded ? 'Show the terminal at its usual size again, with the details' : 'Let the terminal fill the Console (or this half of it)'}>
+              {expanded ? 'Shrink' : 'Expand'}
+            </button>
+          </span>
         </span>
       </div>
       {ask && (
