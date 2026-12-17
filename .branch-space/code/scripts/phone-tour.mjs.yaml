@@ -24,6 +24,8 @@ symbols:
   seedJobChat:
     description: Writes a main-line chat for one of the tour's extra projects ("notes", "solo") in which Claude asks to run a job, before that project is opened, so the job's card can be screenshotted there.
     fingerprint: ce62ffe7
+  partialNote:
+    description: A sentence saying a run was partial (which screens were not re-run with --only, and that desktop sizes were left out with --phone-only), shown at the top of report.md and index.html so a partial run is not read as a full pass.
   report:
     description: report.md, whether the tour passed and its failing checks first, then a summary and per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw), with the screenshots that fail marked.
     fingerprint: 0030b7a4

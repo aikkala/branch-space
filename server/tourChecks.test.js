@@ -296,3 +296,14 @@ test("the computer's live memory and CPU use are written the same way every time
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a partial run says which screens were not re-run', async () => {
+  const { report, gallery, partialNote } = await import('../scripts/phone-tour.mjs');
+  const rows = [{ screen: 'chat', size: '390x844', file: 'chat-390x844.png', shot: true, sideways: false, off: [], small: [] }];
+  const meta = { skipped: ['queue', 'settings'], phoneOnly: true };
+  assert.match(partialNote(rows, meta), /2 were NOT re-run.*queue, settings.*Desktop sizes were not run/);
+  assert.match(report(rows, meta), /PARTIAL RUN.*queue, settings/);
+  assert.match(gallery(rows, meta), /class="partial">PARTIAL RUN.*queue, settings/);
+  assert.equal(partialNote(rows, {}), null);
+  assert.doesNotMatch(report(rows, {}), /PARTIAL RUN/);
+});
