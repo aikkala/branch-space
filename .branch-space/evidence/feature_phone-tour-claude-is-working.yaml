@@ -1,0 +1,46 @@
+done:
+  - The phone tour's sealed-off test copy can keep a sample job showing as running, without changing how real projects (or any job not marked as the tour's sample) behave
+  - The tour's sample data has a demo branch whose job is running, seeded like the finished and failed ones, with a plan partly ticked off, an activity line, Claude's steps with output and kept results from an earlier run; no real claude runs and nothing points at a project folder
+  - New screens branch-working and branch-working-end show that branch panel, top and bottom, with shows checks, and work at phone sizes
+  - Every screen in SCREENS has a plain-words situation line
+  - A separate --sense option (off unless asked) has the real claude -p, read-only, judge each screen with a situation from its screenshot and its headings and buttons top to bottom, and writes the findings into the report; --look is unchanged
+  - The README's phone tour section covers the new screens and --sense
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job saved as running stays running at start only when it is marked as the phone tour's sample, the app runs with BRANCH_SPACE_SAMPLE_JOBS=1 and it is a test copy with its own --home folder; everywhere else it is marked interrupted as before, and Stop just ends the sample
+    done: [1]
+    files: [server/jobs.js, server/tourSample.test.js, .branch-space/code/server/jobs.js.yaml]
+    evidence:
+      - { kind: test, what: Sample stays running only in the test copy; ordinary and real-home jobs still interrupted, test: server/tourSample.test.js }
+      - { kind: command, what: The sample-job tests, command: "node --test server/tourSample.test.js", expect: "pass 3" }
+  - claim: The tour seeds feature/time-of-day, whose job is running (plan 3 of 5 steps done, activity "Running the tests again", Claude's steps with output, the last command still running with live output, results kept from an earlier run), and adds the branch-working and branch-working-end screens
+    done: [2, 3]
+    workflow: plan-progress
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: picture, what: The branch panel of the branch Claude is still building (390x844), file: branch-working-390x844.png }
+      - { kind: picture, what: The same at 360x740, file: branch-working-360x740.png }
+      - { kind: picture, what: The end of that panel, with the kept results (390x844), file: branch-working-end-390x844.png }
+      - { kind: test, what: The new screens and what they must show, test: server/tourSense.test.js }
+      - { kind: command, what: Run just the new screens at phone sizes, command: "npm run phone-tour -- --out /tmp/tour-working --only branch-working --phone-only --no-compare", expect: "branch-working-end 360x740: ok" }
+      - { kind: text, what: First run of the new screen, result: "At 360x740 the plan's progress line (3 of 5 steps done · now: Run the tests and fix what breaks) wraps onto two lines; it holds a sentence naming the current step, so it went on WRAP_OK with a comment. After that all four shots pass." }
+  - claim: Every screen in SCREENS has a situation line, and --sense (with --sense-model) has the real claude -p, read-only with only Read and Glob, judge whether each such screen makes sense from one phone screenshot plus its headings, buttons, links and text boxes top to bottom, a few screens at a time, writing a verdict and findings into report.md ("Does it make sense") and index.html
+    done: [4, 5]
+    files: [scripts/tour-sense.mjs, scripts/tour-look.mjs, scripts/phone-tour.mjs, server/tourSense.test.js, .branch-space/code/scripts/tour-sense.mjs.yaml, .branch-space/code/scripts/tour-look.mjs.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Situations, picking shots, prompt, reading the answer with a stand-in claude, the report part, and the outline read in a real headless browser, test: server/tourSense.test.js }
+      - { kind: command, what: The --sense tests, command: "node --test server/tourSense.test.js", expect: "fail 0" }
+      - { kind: file, what: The report of a real --sense run on branch-working and tasks screens, file: sense-report.md, result: "Claude judged 5 screens in one group; e.g. branch-working 'mostly clear' (raw commands among Claude's steps, the current step said twice), tasks-end 'confusing'. Findings are listed under Does it make sense." }
+  - claim: The README's phone tour section, CLAUDE.md's note on adding screens and the Code Space descriptions cover the still-building branch, its safety switch and --sense
+    done: [6]
+    files: [README.md, CLAUDE.md, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: README mentions the new screens and --sense, command: "grep -q -- '--sense-model' README.md && grep -q 'branch-working-end' README.md && grep -q 'BRANCH_SPACE_SAMPLE_JOBS' README.md" }
+  - claim: The whole project still passes its checks
+    done: [1, 2, 3, 4, 5, 6]
+    files: [.branch-space/evidence/feature_phone-tour-claude-is-working.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "1965 tests, 1965 pass, 0 fail" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }
+      - { kind: text, what: Full phone tour (the change touches the tour itself), result: "434 screenshots at phone and desktop sizes, every screen reached; Phone tour passed with no failing checks. The 8 branch-working shots are new; 181 others changed since the earlier run, mostly because the picture now has one more branch. Results in the branch's outputs folder, tour-full/." }
