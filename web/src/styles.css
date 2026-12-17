@@ -3937,7 +3937,8 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   .slot-list .slot-move { width: 9em; }
   /* The Console's slot chips: a neat grid of two or three across, the pause button on a row under them. */
   .slot-chips { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4em, 1fr)); gap: 4px; }
-  .slot-chip { min-height: 30px; padding: 2px 6px; justify-content: flex-start; }
+  /* A chip whose name, "temporary" mark and dots don't fit one row (a temporary slot) puts the rest under the name. */
+  .slot-chip { min-height: 30px; padding: 2px 6px; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
   .slot-strip-actions { flex: 1 1 100%; }
   .console-tab .slot-move { min-height: 36px; font-size: 14px; padding: 2px 8px; }
   /* "Start over from" in a branch's panel: the button over the branch picker, which gets the fields' own look (it

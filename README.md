@@ -1022,7 +1022,9 @@ Just before each picture the page is checked for:
 - button labels on two or more lines, and rows of buttons broken onto two rows (a row meant to stack can be marked
   with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour, and a button whose label may
   wrap with `data-tour-wrap-ok` or in `WRAP_OK`, each with a comment saying why; links inside a sentence flow
-  with its words and are not counted). These two are **failing checks**: when either finds anything not on those
+  with its words and are not counted);
+- buttons in a fixed grid that don't fit their cell (wider than the grid, a label spilling past the button's edge, or
+  one on top of its neighbour; a grid meant to may be marked `data-tour-grid-ok`). These three are **failing checks**: when either finds anything not on those
   lists, the tour says so in its last line ("Phone tour FAILED: …"), lists them under "Failing checks" at the top of
   `report.md` and `index.html`, and ends with exit code 1. Everything else here is a finding to look at;
 - buttons too small for a finger (phone sizes only);
