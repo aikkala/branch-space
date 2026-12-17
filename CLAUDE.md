@@ -89,7 +89,7 @@ A full tour takes about 18 minutes, so it is not run after every task. When choo
   itself (`scripts/phone-tour.mjs` and its helpers). Otherwise skip it.
 - **A full run on main about once a day** (for example after the day's autopilot work is merged) catches the rest,
   such as two changes that clash only once both are in. Its comparison with the previous run shows what changed since then.
-When adding a screen, add it to `SCREENS` there. Never point sample data at a project folder: a chat's folder is its
+When adding a screen, add it to `SCREENS` there, with a `situation` line (what the person most wants there, for `--sense`). Never point sample data at a project folder: a chat's folder is its
 own scratch copy, which the app clears before Claude replies there.
 
 ## Conventions

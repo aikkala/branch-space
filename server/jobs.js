@@ -24,6 +24,7 @@ import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
+import { homeFrom, isTestCopy } from './home.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
 export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -316,10 +317,28 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   return lines.join('\n');
 }
 
+/** What marks a job as the phone tour's sample of Claude still at work (see keepsSampleRunning). */
+export const TOUR_SAMPLE = 'phone-tour';
+
+/**
+ * Whether `job`, saved as running, stays running when the app starts: only the phone tour's sample of Claude still at
+ * work (see scripts/phone-tour.mjs), so its branch panel can be looked at. All three must hold: the job is marked
+ * `sample: 'phone-tour'` (the app never writes that itself), the app was started with BRANCH_SPACE_SAMPLE_JOBS=1, and
+ * it is a test copy (its own --home folder, never ~/.branch-space). Anywhere else, a job saved as running was
+ * interrupted when the app stopped, as always. `env` and `homedir`: as the app sees them.
+ */
+export function keepsSampleRunning(job, { env = process.env, homedir = undefined } = {}) {
+  if (job?.status !== 'running' || job.sample !== TOUR_SAMPLE || env.BRANCH_SPACE_SAMPLE_JOBS !== '1') return false;
+  if (!String(env.BRANCH_SPACE_HOME ?? '').trim()) return false;
+  return isTestCopy(homeFrom(env, homedir), homedir);
+}
+
 /** Runs one headless Claude Code session per branch, each in its own git worktree. */
 export class Jobs extends EventEmitter {
-  constructor(repo, dataDir) {
+  // `sampleEnv`: the environment (and home folder) keepsSampleRunning() goes by; the app's own unless a test gives one.
+  constructor(repo, dataDir, { sampleEnv = {} } = {}) {
     super();
+    this.sampleEnv = sampleEnv;
     this.repo = repo;
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'jobs.json');
@@ -354,7 +373,9 @@ export class Jobs extends EventEmitter {
     this.interruptedAtStart = [];
     try {
       for (const job of JSON.parse(fs.readFileSync(this.file, 'utf8'))) {
-        if (job.status === 'running') {
+        // (The phone tour's sample of Claude at work, only in its sealed-off test copy: it stays running.)
+        if (keepsSampleRunning(job, this.sampleEnv)) this.showSample(job);
+        else if (job.status === 'running') {
           job.status = 'interrupted';
           this.interruptedAtStart.push(job);
         }
@@ -364,6 +385,19 @@ export class Jobs extends EventEmitter {
       /* first run */
     }
     if (this.interruptedAtStart.length) this.save();
+  }
+
+  /**
+   * The phone tour's sample of Claude still at work (see keepsSampleRunning): no Claude runs for it, so its console is
+   * built from its log once, with the command it is on (one without its output yet) still running, and the live output
+   * the log keeps.
+   */
+  showSample(job) {
+    const steps = new StepLog();
+    const { live } = job.log ? stepsFromLog(job.log, { into: steps }) : { live: null };
+    const last = steps.steps.at(-1);
+    if (last?.kind === 'ran' && last.output === undefined) last.running = true;
+    this.consoles.set(job.branch, { jobId: job.id, steps, tail: null, live });
   }
 
   save() {
@@ -457,6 +491,12 @@ export class Jobs extends EventEmitter {
     job.stopRequested = true;
     this.update(job, { activity: 'Stopping…' });
     const child = this.children.get(branch);
+    // The phone tour's sample (see keepsSampleRunning) has no Claude to stop: it just ends as stopped.
+    if (!child && job.sample === TOUR_SAMPLE) {
+      this.update(job, { status: 'stopped', endedAt: Date.now(), activity: 'Stopped', stopRequested: undefined });
+      this.save();
+      return job;
+    }
     if (child) {
       child.kill('SIGTERM');
       // Claude normally ends at once; make sure it does.
