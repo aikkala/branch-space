@@ -81,7 +81,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
     if (building.length) bits.push(`${building.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
-    if (waiting.length) bits.push(`${waiting.length} waiting`);
+    if (waiting.length) bits.push(`${waiting.length} to build`);
     return (
       <div className={`tasks-dock${side}`}>
         <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">

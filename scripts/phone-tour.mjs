@@ -310,13 +310,13 @@ function tourTime(scale = 1) {
 }
 
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
+  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Status', 'Recent projects', 'is already open in Branch Space'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
-  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now'], only: 'phone' },
+  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', 'GitHub: 2 PRs', 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project'] },
-  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
+  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['It opens beside this one', 'Start a new project…'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
@@ -333,7 +333,7 @@ export const SCREENS = [
   { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review')], wait: 2500, shows: ['What was asked'] },
   { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500, shows: ['css:.backdrop'] },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('2 PRs')], shows: ['Waiting on GitHub'] },
+  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('GitHub: 2 PRs')], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
@@ -412,10 +412,10 @@ export const SCREENS = [
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
   { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
+  { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Job queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
-  { name: 'queue-paused', page: 'notes', situation: "The project's queue is paused; the person wants to understand that and start it again.", steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
+  { name: 'queue-paused', page: 'notes', situation: "The project's queue is paused; the person wants to understand that and start it again.", steps: [more, tap('Job queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
   { name: 'console-queue-paused', page: 'notes', situation: "In the Console of a project whose queue is paused, the person wonders why jobs don't start.", steps: [tap('Console'), openQueue, js(`document.querySelector('.console-more, .slot-strip')?.scrollIntoView({ block: 'end' })`)], wait: 300, shows: ['Resume the queue', 'paused'] },
   { name: 'codespace', page: 'project', situation: "The person wants to explore how the project's code is organised, without reading code.", steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
   { name: 'settings', page: 'project', situation: 'The person opened Settings to change how Branch Space works.', steps: settings(), shows: ['Theme'] },

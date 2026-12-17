@@ -1783,6 +1783,25 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher-head { max-width: 920px; margin: 0 auto 24px; }
 .launcher-head h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 0.01em; }
 .launcher-head h1 .logo { height: 0.95em; margin-right: 4px; }
+/* The start screen's status: one line of chips (git, Claude Code, test copy), with the details folded under it. */
+.launcher-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; }
+.launcher-status { font-size: 13.5px; }
+.launcher-status > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; color: var(--muted); }
+.launcher-status > summary::-webkit-details-marker { display: none; }
+.launcher-status > summary::after { content: "▾"; font-size: 11px; }
+.launcher-status[open] > summary::after { content: "▴"; }
+.launcher-status > summary b { color: var(--text); font-weight: 600; }
+.status-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.status-chip .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; }
+.status-chip.ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
+.status-chip.bad .mark { background: rgba(248, 113, 113, 0.2); color: var(--c-conflict); }
+.status-chip.warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
+.launcher-accounts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.launcher-accounts .accounts-button { padding: 3px 12px; font-size: 13px; }
+.recent-legend { margin: 10px 2px 4px; line-height: 1.5; }
+.recent-legend .open-badge { margin-left: 0; }
+.recent-forget.unavailable { opacity: 0.4; }
+.recent-projects { border-top: 3px solid var(--c-choice-open); }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .checks .ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
@@ -1860,6 +1879,18 @@ button.choice-tile.choice-new { --accent: var(--c-choice-new); }
 .choice-icon { font-size: 26px; line-height: 1; color: var(--accent); margin-bottom: 6px; }
 .choice-title { font-size: 17px; font-weight: 600; }
 .choice-blurb { font-size: 14px; color: var(--muted); line-height: 1.4; }
+/* On a phone the start screen starts higher and the three choices are compact (icon beside the title), so the
+   recent projects and the ways to start a new one come first. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .launcher { padding-top: 20px; }
+  .launcher-head { margin-bottom: 14px; }
+  .launcher-head h1 { font-size: 26px; }
+  .launcher .card.recent-projects { padding: 14px 14px 16px; }
+  .launcher-choices > h2 { margin: 4px 0 8px; }
+  .choice-tiles { gap: 10px; }
+  button.choice-tile { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: center; padding: 12px 14px; }
+  .choice-icon { grid-row: 1 / span 2; margin: 0; font-size: 22px; }
+}
 .launcher-detail { max-width: 920px; margin: 0 auto; }
 .launcher-detail > .card { max-width: 640px; border-top: 3px solid var(--accent, var(--border)); }
 .launcher-detail.choice-open { --accent: var(--c-choice-open); }
@@ -1898,6 +1929,12 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-menu .project-note { font-size: 12px; color: var(--muted); }
 .project-menu .new-tab { display: grid; place-items: center; padding: 0 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
 .project-menu .menu-actions { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; }
+.project-menu .project-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-menu button.project-link { background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.project-menu button.project-link:disabled { opacity: 0.6; cursor: default; }
+.project-menu .project-menu-note { margin: 0 8px 8px; line-height: 1.4; white-space: normal; max-width: 260px; }
+.project-menu .menu-actions .menu-heading { margin-top: 2px; }
+.project-menu .menu-back { color: var(--muted); }
 .project-menu .menu-action {
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
@@ -3577,6 +3614,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .tb-more-menu > .tb-item:not(:empty) { display: flex; flex-direction: column; align-items: stretch; white-space: normal; }
   .tb-more-menu > .tb-item:not(:empty) > * { width: 100%; }
   .tb-more-menu > .tb-item button.fit { width: 100%; justify-content: flex-start; text-align: left; }
+  /* A line of what the button is for under its name (Code Space). */
+  .tb-more-menu .tb-label { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .tb-more-menu .tb-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
   .project-menu { min-width: 0; width: max-content; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; }
   /* What clicking a line from another project offers: a sheet along the bottom rather than at the finger. */
   .dep-menu { left: calc(12px + env(safe-area-inset-left)) !important; right: calc(12px + env(safe-area-inset-right)); top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; min-width: 0; max-width: none; max-height: 70dvh; overflow-y: auto; }
