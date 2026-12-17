@@ -73,7 +73,7 @@ function AccountSwitchNote({ note, onDone }) {
       const problem = res.problems?.[0];
       setResult(problem ? `${went ? `Claude carries on with ${went}. ` : ''}${problem.branch}: ${problem.error}` : went ? 'Claude carries on from where it stopped.' : 'Nothing was waiting to carry on any more.');
     } catch (e) {
-      setResult(e.message);
+      setResult(/^unknown request$/i.test(e.message) ? "Couldn't carry on just now. Try again from the branch's own page." : e.message);
     } finally {
       setBusy(false);
     }

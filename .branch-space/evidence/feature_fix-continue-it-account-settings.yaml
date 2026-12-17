@@ -1,0 +1,16 @@
+done:
+  - An address already starting /api/p/<id>/ is not given the page's project prefix again
+  - A test covers scoped, normal and app-wide addresses through apiUrl
+  - If the continue request fails, the note shows a plain message, not "Unknown request"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: "Continue it on <account>" now reaches the right address
+    done: [1, 2]
+    files: [web/src/api.js, server/apiUrl.test.js, .branch-space/code/web/src/api.js.yaml]
+    evidence:
+      - { kind: test, what: apiUrl tests, test: server/apiUrl.test.js }
+  - claim: A failed continue shows a plain message
+    done: [3]
+    files: [web/src/Accounts.jsx]
+    evidence:
+      - { kind: text, what: Only caller of /api/p/ was Accounts.jsx; full npm test, lint and build pass, text: "1973 pass, 0 fail" }

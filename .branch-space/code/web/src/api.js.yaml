@@ -1,5 +1,7 @@
 description: How the page talks to the server, both single requests and the live state of the project it shows.
 symbols:
+  apiUrl:
+    description: Works out where a request goes - the page's project for ordinary requests, left as it is for app-wide ones and for addresses already aimed at one project (/api/p/<id>/…).
   api:
     description: Sends one request to the server (a read, or a change when there is something to send) and gives back its answer.
     notes: Fails with the server's own message, or, when Branch Space itself didn't answer (a 502 while it restarts, or no answer at all), a plain one pointing to the app log; marks the error when the project isn't open any more, and passes on the server's error code and details (such as the changed files of a move refused for unsaved edits).
