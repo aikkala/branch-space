@@ -1,4 +1,4 @@
-description: "Opening a file with the computer's own program, and showing it in its folder, on Linux, macOS and Windows."
+description: "Opening a file with the computer's own program, showing it in its folder, and opening a folder in the file manager, on Linux, macOS and Windows, and telling whether a request comes from that computer itself."
 symbols:
   isProgram:
     description: "Whether opening a file would run it as a program; such a file is only shown in its folder."
@@ -15,3 +15,9 @@ symbols:
   showCommands:
     description: "The commands that show a file in its folder on each system, best first."
     fingerprint: 3fd05615
+  openFolder:
+    description: "Opens a folder in the computer's file manager (xdg-open on Linux, open on a Mac), for \"Open folder\" on a command's \"Also made\" list. Nothing in it is run."
+    fingerprint: ca7cd118
+  fromThisComputer:
+    description: "Whether a request comes from a browser on the computer Branch Space runs on: a loopback address both as where it came from and as the address the page was opened at, and not through a proxy. Opening folders is only done for such requests."
+    fingerprint: 4ba82eb8

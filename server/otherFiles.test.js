@@ -307,3 +307,48 @@ test('files of a copy made just before the command started are not listed as mad
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the page groups the files by folder, with how many and their size, and shows the first few of a long list', async () => {
+  const { folderTree, listRows, openAtFirst, filesWord, openFolderPath, SHOW_FIRST } = await import('../web/src/otherFiles.js');
+  const f = (p, size = 10) => ({ path: p, size, mtime: 1 });
+  const files = [
+    f('summary.csv', 100), f('results/run10/metrics.json'), f('results/run2/metrics.json'), f('results/run2/plot-data.csv', 30),
+    f('logs/train.log', 5), f('deep/a/b/model.pt', 1000), f('notes.txt', 1),
+  ];
+  const tree = folderTree(files);
+  assert.equal(tree.count, 7);
+  assert.equal(tree.size, 1156);
+  assert.deepEqual(tree.files.map((x) => x.path), ['summary.csv', 'notes.txt'], 'loose files keep their order (newest first)');
+  assert.deepEqual(tree.folders.map((x) => x.name), ['deep/a/b', 'logs', 'results'], 'by name; a folder holding only one folder shown as one');
+  const results = tree.folders[2];
+  assert.deepEqual({ count: results.count, size: results.size }, { count: 3, size: 50 });
+  assert.deepEqual(results.folders.map((x) => [x.name, x.path, x.count]), [['run2', 'results/run2', 2], ['run10', 'results/run10', 1]],
+    'names from the folder they are shown in, numbers in order');
+  // Two files with the same name in different folders are told apart by where they are.
+  const rows = (opts) => listRows(tree, opts).map((r) => `${'  '.repeat(r.depth)}${r.kind === 'folder' ? `${r.folder.name}/${r.open ? ' (open)' : ''}` : r.kind === 'file' ? r.file.path : `Show all ${r.count}`}`);
+  assert.deepEqual(rows(), ['deep/a/b/', 'logs/', 'results/', 'summary.csv', 'notes.txt'], 'closed folders first, then the loose files');
+  assert.deepEqual(rows({ open: new Set(['results', 'results/run2']) }), [
+    'deep/a/b/', 'logs/', 'results/ (open)', '  run2/ (open)', '    results/run2/metrics.json', '    results/run2/plot-data.csv', '  run10/', 'summary.csv', 'notes.txt',
+  ]);
+
+  // A long folder (and long loose files) shows the first few, then "Show all N"; one more than that isn't cut.
+  const many = folderTree([...Array.from({ length: 12 }, (_, i) => f(`out/step-${i}.ckpt`)), ...Array.from({ length: SHOW_FIRST + 1 }, (_, i) => f(`file-${i}.txt`))]);
+  const cut = listRows(many, { open: new Set(['out']) });
+  assert.equal(cut.filter((r) => r.kind === 'file' && r.file.path.startsWith('out/')).length, SHOW_FIRST);
+  assert.deepEqual(cut.filter((r) => r.kind === 'all').map((r) => [r.folder, r.count]), [['out', 12]]);
+  assert.equal(cut.filter((r) => r.kind === 'file' && !r.file.path.includes('/')).length, SHOW_FIRST + 1, 'one more than the first few is shown whole');
+  const whole = listRows(many, { open: new Set(['out']), all: new Set(['out']) });
+  assert.equal(whole.filter((r) => r.kind === 'file').length, 12 + SHOW_FIRST + 1);
+  assert.equal(whole.some((r) => r.kind === 'all'), false);
+  const loose = folderTree(Array.from({ length: 9 }, (_, i) => f(`r-${i}.csv`)));
+  assert.deepEqual(listRows(loose).map((r) => r.kind), ['file', 'file', 'file', 'file', 'file', 'all']);
+  assert.deepEqual(listRows(loose, { all: new Set(['']) }).length, 9);
+
+  // Everything in one folder: that folder is open at first; otherwise nothing is.
+  assert.deepEqual([...openAtFirst(folderTree([f('out/a.csv'), f('out/b.csv')]))], ['out']);
+  assert.deepEqual([...openAtFirst(tree)], []);
+  assert.deepEqual(listRows(folderTree([])), []);
+  assert.equal(filesWord(1), '1 file');
+  assert.equal(filesWord(3), '3 files');
+  assert.equal(openFolderPath('j 1'), '/api/chat-jobs/j%201/open-folder');
+});
