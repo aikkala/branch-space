@@ -1,0 +1,10 @@
+done:
+  - On an unfinished or failed branch, "Create a PR…" is no longer the highlighted button
+  - The panel explains how a PR differs from sending the branch to GitHub
+claims:
+  - claim: Unfinished branches show a plain Create a PR button with a note contrasting it with sending a copy to GitHub
+    done: [1, 2]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: Lint passes, command: npm run lint }
+      - { kind: command, what: Page builds, command: npx vite build }
