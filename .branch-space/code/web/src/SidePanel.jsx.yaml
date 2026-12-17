@@ -67,5 +67,5 @@ symbols:
     fingerprint: bfe857f5
   ContinueAfterLimit:
     description: >
-      For work Claude's usage limit stopped - says on which account and when the limit resets, with "Continue" (the same conversation carries on, on the account the project uses now). When that is still the account that ran out and its limit hasn't reset, it says so and offers to carry on by itself at the reset time, or now anyway; once that is set it says when, with a way to cancel it.
-    fingerprint: 377aec3b
+      For work Claude's usage limit stopped - says on which account and when the limit resets, with "Continue" (the same conversation carries on, on the account the project uses now; when that is another account, a line says Claude picks up its earlier conversation there, or starts fresh but keeps the work). When that is still the account that ran out and its limit hasn't reset, it says so and offers to carry on by itself at the reset time, or now anyway; once that is set it says when, with a way to cancel it.
+    fingerprint: f59d99f6

@@ -1,10 +1,16 @@
 description: >
   Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats, ideas, planning, PR texts and reviews. Every run uses the Claude account chosen for the project it is for.
 symbols:
+  accountFor:
+    description: The Claude account a run for a project uses now (its chosen one, or the default account).
+    fingerprint: cdc24124
+  accountById:
+    description: Finds a saved Claude account (with its settings folder) from the id a run noted, or nothing when the account is gone; used to find where a conversation was kept before carrying it over to another account.
+    fingerprint: ff6920b2
   spawnClaude:
     description: Starts one Claude run with the model chosen for its kind of work (or a task's own model, where it has one) and the settings folder of its project's Claude account, and passes its usage-limit reports on to that account's limits, noting which sign-in the run really used. It notes the account on the run, and ends a run that stays open after the usage limit stopped it (see watchUsageLimit). Chats, planning, reviews and PR texts start without MCP servers or claude.ai connectors (see mcpOptions).
-    notes: The account is looked up when the run starts, so choosing another one only affects runs started afterwards.
-    fingerprint: d6e9cbb5
+    notes: The account is looked up when the run starts (or given by the caller, who looked it up just before), so choosing another one only affects runs started afterwards.
+    fingerprint: e91bac3d
   mcpOptions:
     description: The extra options and environment spawnClaude adds to keep a run free of MCP servers and claude.ai connectors, for chatting, planning and ideas, reviewing and PR texts, which only use the tools Branch Space allows them; building keeps them, as a task may rely on one. It only changes how Branch Space starts Claude, never the person's own Claude settings.
     fingerprint: 2264a74e

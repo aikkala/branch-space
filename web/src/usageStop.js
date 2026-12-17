@@ -42,10 +42,19 @@ export function continueChoice(job, current, now = Date.now()) {
 }
 
 /**
+ * What carrying stopped work on on another Claude account (`to`: its name) does with Claude's conversation: one
+ * short line for wherever that is offered. (Branch Space copies the conversation over to that account first, see
+ * server/carryConversation.js.)
+ */
+export function carryOverText(to) {
+  return `Claude picks up its earlier conversation on ${to ?? 'the new account'}; if it can't, it starts fresh but keeps all the work on the branch.`;
+}
+
+/**
  * After the person chose another Claude account (`switched`, from POST /api/accounts/project: { from, running,
- * stopped }): what to tell them, or null when nothing is going on. { text, stopped }: Claude work already going keeps
- * the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them on
- * the new account (`to`: its name).
+ * stopped }): what to tell them, or null when nothing is going on. { text, stopped, carry }: Claude work already going
+ * keeps the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them
+ * on the new account (`to`: its name), and `carry` says what then happens to Claude's conversation (null when none).
  */
 export function switchNote(switched, to) {
   if (!switched) return null;
@@ -60,5 +69,5 @@ export function switchNote(switched, to) {
   if (stopped.length) {
     parts.push(`${stopped.length === 1 ? `The work on ${stopped[0]} was` : `The work on ${stopped.length} branches was`} stopped when Claude ran out of usage.`);
   }
-  return { text: parts.join(' '), stopped };
+  return { text: parts.join(' '), stopped, carry: stopped.length ? carryOverText(to) : null };
 }
