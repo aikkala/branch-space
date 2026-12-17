@@ -29,10 +29,10 @@ symbols:
     fingerprint: 78e198ca
   report:
     description: report.md, whether the tour passed and its failing checks first, then a summary, the findings that turn up on three or more screenshots (likely one thing to fix), and per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw), with the screenshots that fail marked; a partial run is flagged at the top.
-    fingerprint: 0030b7a4
+    fingerprint: 4a329060
   gallery:
     description: One page showing every screen's screenshots side by side with what the report says about each, changed ones before and after with the changes marked, and a switch to show only those with something to look at; whether the tour passed (and a note if the run was partial) is at the top and failing screenshots are marked in red.
-    fingerprint: "11901306"
+    fingerprint: "8cd40864"
   tourJobs:
     description: Every screenshot to take, each screen at each phone and desktop size (leaving out screens only the other kind of screen has), plus the screens where people type once more at the phone sizes with the keyboard open.
     fingerprint: 6f269d73
