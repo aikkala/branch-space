@@ -329,11 +329,9 @@ export const SCREENS = [
   { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
-  // The same card switched to its Terminal view: the finished command's screen as it ended, read-only.
-  { name: 'chat-command-terminal', page: 'project', steps: [tap('Chat'), js(`(() => { const card = document.querySelector('[data-msg="tour-run-1"]'); const b = card && [...card.querySelectorAll('.job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the command card'); b.click(); card.scrollIntoView({ block: 'center' }); })()`)], wait: 1500, shows: ['css:[data-msg="tour-run-1"] .job-terminal .xterm-screen'] },
   { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
-  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')], shows: ['sleep 600'] },
+  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
   // one that opened last, as with several windows on one terminal, so a big screen may show less drawn for a phone.)
@@ -352,7 +350,7 @@ export const SCREENS = [
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Slot 3')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
   { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },

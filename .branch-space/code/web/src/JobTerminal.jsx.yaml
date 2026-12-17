@@ -5,7 +5,7 @@ symbols:
     description: "Which view a job shows (Log or Terminal), the same wherever it is on the page, and a way to change it; until the person picks one, its usual view (Terminal for a terminal, Log otherwise)."
     fingerprint: 1810aeb1
   ViewSwitch:
-    description: "The small Log | Terminal switch on a job, only for jobs that run (or ran) in a pseudo-terminal."
+    description: "The small Log | Terminal switch on a job, only for jobs that run in a pseudo-terminal, and only while they run (a finished job shows just its Log)."
     fingerprint: 2100e2c8
   JobTerminal:
     description: "The Terminal view: starts with the end of what the job printed (the same output as the Log view, secret values already hidden), then adds what comes live; while the job runs, keys go straight to it and the job's terminal takes the view's size (saying every so often that it is still open, and when it closes); a finished job's screen shows read-only. Its colours follow the app's theme."

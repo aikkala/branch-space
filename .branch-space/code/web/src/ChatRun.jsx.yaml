@@ -13,8 +13,8 @@ symbols:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
   MadeFiles:
-    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, its other files as \"Also made\", and the pictures it saved outside the branch's copy."
-    fingerprint: "4e761515"
+    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, its other files as \"Also made\", and the pictures it saved outside the branch's copy, all in a section of their own under the log, on the page's background, under the heading \"Files it made\"."
+    fingerprint: "c75dc12d"
   OutsidePictures:
     description: "The pictures a command saved outside the branch's copy (say, figures next to the data in the project's main folder), set apart under the command's own files with how many and where, each shown and opening on its own, with \"Show in folder\" to see it on the computer."
     fingerprint: 1278406b
