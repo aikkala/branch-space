@@ -106,4 +106,8 @@ own scratch copy, which the app clears before Claude replies there.
 
 - Keep dependencies minimal; ask before adding a UI framework or state library.
 - Colours go in the CSS variables in `web/src/styles.css`, not inline.
-- The UI is for people who don't read code: user-facing text should be plain language, with no git jargon where avoidable.
+- The audience is developers. Use normal developer terms freely (branch, commit, merge, PR, push, class, function, diff,
+  venv/uv, environment variable names, …); don't invent plain-language replacements for them and don't explain them.
+  Still be clear and concise: a label must say what its button really does, and confusing layout or wording is still a
+  problem. The person may choose not to read the code and trust Claude, so the app and Claude make that unnecessary:
+  summarise what changed, why, and how it was checked (tests, evidence), and point out risks.

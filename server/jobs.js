@@ -170,8 +170,8 @@ const UNFINISHED_RULES = [
 const RELEASE_NOTE_RULES = [
   '',
   `Release note: end the message of the last commit of this task with a line \`${NOTE_KEY}: <text>\`, where the text is`,
-  'one or two plain-language sentences saying what changed for someone who uses the app (not a developer), with no',
-  `git or code jargon, for example \`${NOTE_KEY}: You can now see how much disk space a project uses, and clean it up.\``,
+  'one or two concise sentences saying what changed for someone who uses the app, in normal developer terms (no',
+  `need to explain them), for example \`${NOTE_KEY}: You can now see how much disk space a project uses, and clean it up.\``,
   `When the change makes no difference people can see (internal clean-up, tests only), write \`${NOTE_KEY}: none\`.`,
   'Write one note for this task\'s own work, even when the branch already has notes from earlier tasks (do not repeat',
   'theirs). The notes are gathered when the branch is merged and become the release notes.',
@@ -253,12 +253,12 @@ export function issuePrompt(issues = []) {
 export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [] } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
-    'The person who asked for this uses a no-code tool and will not read the code, so:',
+    'The person who asked for this is a developer who may not read the code and trusts you to write it well, so:',
     '- Implement the request completely; make sensible decisions and note them (stop to ask only as described below).',
     '- If the project has tests, run them, and add tests for what you build when that is practical.',
     '- Commit all of your work to this branch with clear commit messages (git add + git commit).',
     '- Never push, never switch branches, never modify other branches.',
-    '- Finish with a short plain-language summary: what changed, how you checked it, anything left open.',
+    '- Finish with a short, concise summary: what changed and why, how you checked it (tests, evidence), the risks, anything left open.',
     ...PROJECT_FILE_RULES,
   ];
   if (job.kind === 'catch-up') {

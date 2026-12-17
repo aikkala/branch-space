@@ -108,7 +108,7 @@ test('what Claude is told says it isn\'t the person, which files, and to be shor
   const said = filesEndedText([{ n: 2, name: 'Q4 deck', run: 3, status: 'done' }, { n: 4, name: 'Report', run: 1, status: 'failed' }]);
   assert.match(said, /not a message from the person/);
   assert.match(said, /"Q4 deck" \(number 2, run 3\) is finished; "Report" \(number 4, run 1\) ended without being finished/);
-  assert.match(said, /one to three sentences/);
+  assert.match(said, /one to three concise sentences/);
   assert.match(said, /Never say more than what was reported/);
 });
 

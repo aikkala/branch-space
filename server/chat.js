@@ -379,8 +379,8 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'with a short offer to put it on the task list (for example "Want me to add this as a task?"). The app has no',
     'other way to turn this chat into a task, so do not leave it to the person to ask. Do not offer again for',
     'something already added or declined.',
-    'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
-    'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
+    'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
+    'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
     ...(asking ? [askingNote(asking)] : []),
   ].join(' ');
@@ -412,8 +412,8 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     makeHowTo(),
     QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
-    'The person does not read code. Reply in plain, friendly language without jargon, keep answers short unless asked',
-    'for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
+    'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
+    'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
   ].join(' ');
 }
 

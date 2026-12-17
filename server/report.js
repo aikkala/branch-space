@@ -117,7 +117,7 @@ export function reportPrompt(messages, { repo = ISSUES_REPO, version = null, wri
     ...(kind === 'idea' ? ['While talking about an idea you don\'t need to look at Branch Space\'s code.'] : [
       'While you are still finding out what happened, just talk with the person: don\'t look at the code for every message, so the conversation stays quick.',
     ]),
-    'The person may not read code. Talk to them in plain, friendly language, keep replies short, and ask at most one or two questions at a time.',
+    'The person is a developer. Talk to them concisely, technical terms are fine, keep replies short, and ask at most one or two questions at a time.',
     'To write a useful issue you usually need: for a problem, what they did, what they expected and what happened instead (and any message they saw); for an idea, what they would like and why it would help.',
     'When you know enough (or when asked to write it now), write the issue in a block exactly like this, after a short sentence saying it is ready for them to check:',
     '```issue',

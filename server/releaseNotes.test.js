@@ -39,7 +39,7 @@ test('Claude is told to write a release note for each task, and to keep them whe
   const task = systemPrompt(job);
   assert.match(task, /Release-note: <text>/);
   assert.match(task, /Release-note: none/);
-  assert.match(task, /someone who uses the app \(not a developer\)/);
+  assert.match(task, /someone who uses the app, in normal developer terms/);
   assert.match(systemPrompt({ ...job, followUp: true, earlier: [{ prompt: 'first' }] }), /Write one note for this task's own work/);
   assert.match(systemPrompt({ ...job, attempts: [{}] }), /earlier attempt already wrote this task's note/);
   const resolve = systemPrompt({ ...job, kind: 'resolve', mergeSource: 'feature/y' });

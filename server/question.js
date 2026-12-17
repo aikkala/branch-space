@@ -19,7 +19,7 @@ export function questionRules({ store = null } = {}) {
     'they can make (e.g. what something should say or look like, or whether to remove something), and no sensible',
     'default exists. Small choices you can make yourself. Before asking, do the parts that don\'t depend on the answer',
     'and commit them. To ask: commit what you have, and make the last line of your final message',
-    `\`${QUESTION_MARK} <your question, in plain language without code or jargon; offer the options you see>\`.`,
+    `\`${QUESTION_MARK} <your question, concise and clear; offer the options you see>\`.`,
     'The question may go on over the next lines (for example a short list of the options).',
   ];
   if (store) {

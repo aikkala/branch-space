@@ -1,0 +1,22 @@
+done:
+  - CLAUDE.md, the prompts Claude is given (jobs, chat, review, make-files, PR text, tasks, suggestions, report, questions) and the tour's "makes sense" check no longer assume the person does not read code
+  - The new stance is worded the same way everywhere (developer terms are fine, be clear and concise, summarise what changed, why, how it was checked and the risks)
+  - No UI text was changed; tests that check prompt wording were updated and the checks in CLAUDE.md pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Project guidance and Claude's prompts now treat the audience as developers who may not read every change, and ask for concise summaries with checks and risks
+    done: [1, 2]
+    files: [CLAUDE.md, README.md, server/, web/src/chatRun.js, .branch-space/code/]
+    evidence:
+      - { kind: test, what: Prompt wording tests, test: [server/chatFilesReady.test.js, server/releaseNotes.test.js, server/clearJobCards.test.js] }
+      - { kind: command, what: No old assumption left in prompts, command: "! grep -rn \"does not read code\\|reads no code\\|no-code tool\" server scripts CLAUDE.md" }
+  - claim: The tour's "does it make sense" check no longer flags technical terms
+    done: [1, 2]
+    files: [scripts/tour-sense.mjs]
+    evidence:
+      - { kind: command, what: Prompt says technical terms are fine, command: "grep -n 'technical terms are fine' scripts/tour-sense.mjs", expect: technical terms }
+  - claim: Whole test suite, lint and build pass
+    done: [3]
+    files: [server/]
+    evidence:
+      - { kind: text, what: npm test, result: all pass, lint clean, vite build ok }
