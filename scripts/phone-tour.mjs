@@ -4,7 +4,8 @@
 //
 //   node scripts/phone-tour.mjs [--out <folder>] [--sizes 390x844,360x740] [--desktop-sizes 1280x800,1920x1080]
 //                               [--phone-only] [--only <name,…>] [--mouse] [--compare <folder> | --no-compare]
-//                               [--look [--look-model <model>]] [--serve] [--list] [--app <folder>]
+//                               [--look [--look-model <model>]] [--sense [--sense-model <model>]] [--serve] [--list]
+//                               [--app <folder>]
 //
 // --out           where the screenshots, report.md and index.html go (default: phone-tour-<date> in the system's
 //                 temporary folder)
@@ -18,6 +19,9 @@
 //                 folder, never in a project); --no-compare skips that
 // --look          afterwards, have Claude (the real `claude -p`, read-only) look at every screenshot and say what
 //                 looks wrong; this uses your Claude usage, so it is off unless asked for. --look-model picks the model
+// --sense         afterwards, have Claude (the real `claude -p`, read-only, see tour-sense.mjs) judge whether each screen
+//                 with a `situation` makes sense for it: one phone screenshot each, with the headings and buttons on it
+//                 top to bottom. Also uses your Claude usage, so it is off unless asked for. --sense-model picks the model
 // --serve         start the test copy, fill it with the sample data and wait (Ctrl-C ends it), to look around by hand
 // --list          print the screens' names and stop
 // --app           run the server and page of another copy of Branch Space (for example an export of main, with its page
@@ -46,8 +50,8 @@
 // demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project, and a third
 // ("solo", with a queue of one slot, for a job's card with a single slot). Screenshots
 // are taken with scripts/screenshot.mjs (a headless browser of its own). At the end the server and everything it
-// started are stopped and the temporary folders removed. Only --look uses the real `claude`, after the test copy has
-// stopped, on the screenshot folder alone.
+// started are stopped and the temporary folders removed. Only --look and --sense use the real `claude`, after the test
+// copy has stopped, on the screenshot folder alone.
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -60,6 +64,7 @@ import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
 import { lookAtScreenshots } from './tour-look.mjs';
+import { outlineScript, senseOfScreens } from './tour-sense.mjs';
 
 const ownAppDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REAL_HOME = os.homedir();
@@ -76,13 +81,14 @@ const parseSizes = (text) => text.split(',').map((s) => {
 });
 
 /**
- * The command line as { out, sizes, desktopSizes, phoneOnly, only, mouse, compare, noCompare, look, lookModel, serve,
- * list, app }; throws on mistakes.
+ * The command line as { out, sizes, desktopSizes, phoneOnly, only, mouse, compare, noCompare, look, lookModel, sense,
+ * senseModel, serve, list, app }; throws on mistakes.
  */
 export function parseTourArgs(argv) {
   const opts = {
     out: null, sizes: PHONE_SIZES, desktopSizes: DESKTOP_SIZES, phoneOnly: false, only: [], mouse: false,
-    compare: null, noCompare: false, look: false, lookModel: null, serve: false, list: false, app: ownAppDir,
+    compare: null, noCompare: false, look: false, lookModel: null, sense: false, senseModel: null, serve: false, list: false,
+    app: ownAppDir,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -102,6 +108,8 @@ export function parseTourArgs(argv) {
     else if (a === '--no-compare') opts.noCompare = true;
     else if (a === '--look') opts.look = true;
     else if (a === '--look-model') { opts.look = true; opts.lookModel = value(); }
+    else if (a === '--sense') opts.sense = true;
+    else if (a === '--sense-model') { opts.sense = true; opts.senseModel = value(); }
     else if (a === '--serve') opts.serve = true;
     else if (a === '--list') opts.list = true;
     else if (a === '--app') opts.app = path.resolve(value());
@@ -248,12 +256,17 @@ function prReview() {
   return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
 }
 
+/** The demo branch Claude is still building (see seedWorkingJob), made in the demo by addWorkingBranch. */
+export const WORKING_BRANCH = 'feature/time-of-day';
+
 // Where people type: the text box and its send or save button, for the shots with the on-screen keyboard open.
 const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' };
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
 
 /**
- * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo', steps, wait, shows, typing, only }.
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo', situation, steps, wait, shows, typing, only }.
+ * `situation`: in plain words, where the person is and what they most want there; --sense asks Claude whether the
+ * screen makes sense for it (screens without one are skipped by --sense).
  * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
  * reached. `typing`: { input, button } where people type there, so it is also taken with the on-screen keyboard open.
  * `only`: 'phone' or 'desktop' for screens that only exist on one of them.
@@ -283,157 +296,161 @@ function tourTime(scale = 1) {
 }
 
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
-  { name: 'launcher-end', page: 'launcher', steps: [scrollEnd], shows: ['Make a new, empty project'] },
-  { name: 'main', page: 'project', steps: [], shows: ['css:svg.graph'] },
+  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
+  { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
+  { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
-  { name: 'more', page: 'project', steps: [more], shows: ['Check GitHub now'], only: 'phone' },
-  { name: 'project-menu', page: 'project', steps: [click('demo')], shows: ['Open another project'] },
-  { name: 'project-open-another', page: 'project', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
+  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now'], only: 'phone' },
+  { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project'] },
+  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
-  { name: 'project-put-on-github', page: 'notes', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
-  { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
-  { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
-  { name: 'branch-done-time', page: 'project', steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
-  { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
-  { name: 'branch-failed-end', page: 'project', steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
-  { name: 'branch-plain', page: 'project', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
-  { name: 'branch-main', page: 'project', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
-  { name: 'review', page: 'project', steps: [branch('feature/farewell'), tap('Review')], wait: 2500, shows: ['What was asked'] },
-  { name: 'review-end', page: 'project', steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500, shows: ['css:.backdrop'] },
+  { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
+  { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
+  { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
+  { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
+  { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what changed so far and what they can do with it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
+  // The branch Claude is still building (the tour's sample, see seedWorkingJob): its plan's progress bar, what it is
+  // doing now, "Stop Claude" and its steps; at the end, the results kept from an earlier run.
+  { name: 'branch-working', page: 'project', situation: 'Claude is halfway through building this branch; the person mainly wants to follow along, see how far it has got, or stop it.', steps: [branch(WORKING_BRANCH)], shows: [WORKING_BRANCH, '3 of 5 steps done', 'Running the tests again', 'Stop'] },
+  { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else is here, such as results kept from an earlier run.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Results kept from its folder', 'once Claude finishes'] },
+  { name: 'branch-plain', page: 'project', situation: 'A branch nobody asked Claude to build; the person wants to see what is on it and decide what to do with it.', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
+  { name: 'branch-main', page: 'project', situation: 'The person tapped the main line and wants to see where the project stands and start something new from it.', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
+  { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review')], wait: 2500, shows: ['What was asked'] },
+  { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500, shows: ['css:.backdrop'] },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', steps: [more, tap('2 PRs')], shows: ['Waiting on GitHub'] },
+  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('2 PRs')], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
-  { name: 'pr-line-picture', page: 'project', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
-  { name: 'pr-line-badge', page: 'project', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
-  { name: 'pr-review', page: 'project', steps: prReview(), wait: 3000, shows: ['What people said'] },
+  { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
+  { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
+  { name: 'pr-review', page: 'project', situation: 'Someone else proposed a change on GitHub; the person wants to understand it and decide whether to accept it.', steps: prReview(), wait: 3000, shows: ['What people said'] },
   // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
-  { name: 'pr-review-claude', page: 'project', steps: [...prReview(), tap("Claude's review")], wait: 3000, shows: ['Needs changes first'] },
-  { name: 'pr-review-claude-end', page: 'project', steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000, shows: ['Fix these with Claude'] },
-  { name: 'pr-review-said', page: 'project', steps: [...prReview(), tap('What people said')], wait: 3000, shows: ['Could the list live in a separate file'] },
-  { name: 'chat', page: 'project', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
-  { name: 'chat-top', page: 'project', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
-  { name: 'chat-middle', page: 'project', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
+  { name: 'pr-review-claude', page: 'project', situation: "The person reads Claude's review of someone else's proposed change, to decide what to ask for before accepting it.", steps: [...prReview(), tap("Claude's review")], wait: 3000, shows: ['Needs changes first'] },
+  { name: 'pr-review-claude-end', page: 'project', situation: "Having read Claude's review, the person wants Claude to fix the problems it found, or to reply to the author.", steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000, shows: ['Fix these with Claude'] },
+  { name: 'pr-review-said', page: 'project', situation: 'The person wants to read what other people said about a proposed change on GitHub.', steps: [...prReview(), tap('What people said')], wait: 3000, shows: ['Could the list live in a separate file'] },
+  { name: 'chat', page: 'project', situation: 'The person wants to ask Claude something or talk an idea over, typing at the bottom.', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
+  { name: 'chat-top', page: 'project', situation: 'The person scrolled to the start of the chat to see how the conversation began.', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
+  { name: 'chat-middle', page: 'project', situation: 'The person is reading back through a longer chat with Claude.', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
   // "Earlier chats": "New chat" and the chat on show at the top, then the main line's set-aside chats, and further down
   // one entry per branch with its chat and its set-aside ones dimmer under it.
-  { name: 'chat-earlier', page: 'project', steps: [tap('Chat'), tap('Earlier')], shows: ['Current chat', 'Main line', 'css:.chat-history-new'] },
-  { name: 'chat-earlier-branches', page: 'project', steps: [tap('Chat'), tap('Earlier'), js(`document.querySelector('.chat-history-branches')?.scrollIntoView({ block: 'start' })`)], shows: ['Branches', 'css:.chat-history-earlier'] },
-  { name: 'chat-earlier-end', page: 'project', steps: [tap('Chat'), tap('Earlier'), scrollEnd], shows: ['last message'] },
+  { name: 'chat-earlier', page: 'project', situation: 'The person wants to go back to an earlier chat, or start a new one.', steps: [tap('Chat'), tap('Earlier')], shows: ['Current chat', 'Main line', 'css:.chat-history-new'] },
+  { name: 'chat-earlier-branches', page: 'project', situation: 'The person looks for a chat they had about a particular branch.', steps: [tap('Chat'), tap('Earlier'), js(`document.querySelector('.chat-history-branches')?.scrollIntoView({ block: 'start' })`)], shows: ['Branches', 'css:.chat-history-earlier'] },
+  { name: 'chat-earlier-end', page: 'project', situation: 'The person scrolled to the bottom of the list of earlier chats, perhaps to tidy up old ones.', steps: [tap('Chat'), tap('Earlier'), scrollEnd], shows: ['last message'] },
   // On a branch's chat (picked from the list), that chat is the current one and the main line's chat heads its group.
-  { name: 'chat-earlier-on-branch', page: 'project', steps: [tap('Chat'), tap('Earlier'), tap('Farewell function and its test'), tap('Earlier')], shows: ['feature/farewell', 'Main line'] },
+  { name: 'chat-earlier-on-branch', page: 'project', situation: "While in a branch's chat, the person opened the list of earlier chats to switch to another one.", steps: [tap('Chat'), tap('Earlier'), tap('Farewell function and its test'), tap('Earlier')], shows: ['feature/farewell', 'Main line'] },
   // On a desktop the chat's introduction is always shown, so there is nothing to unfold.
-  { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
+  { name: 'chat-about', page: 'project', situation: 'The person wants to know what this chat is for and what Claude can do here.', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
-  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job', 'Environment', 'CUDA_VISIBLE_DEVICES='] },
+  { name: 'chat-job-card', page: 'project', situation: 'Claude suggests running a long command as a job; the person decides whether to let it run, and how.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job', 'Environment', 'CUDA_VISIBLE_DEVICES='] },
   // A job's card in a project with several slots, some busy, one free, and a temporary one: a row per slot, clicked to
   // add it there, then "+ New slot" for another temporary one (slot 5), with the computer's free memory under it.
-  { name: 'chat-job-card-slots', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here', 'temporary', '+ New slot', 'slot 5, just for now'] },
+  { name: 'chat-job-card-slots', page: 'project', situation: "Claude suggests a job and the project's queue has several slots; the person picks where it should run.", steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here', 'temporary', '+ New slot', 'slot 5, just for now'] },
   // …in a project whose queue is paused (on "notes"), where Claude suggested a slot that isn't there.
-  { name: 'chat-job-card-paused', page: 'notes', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-notes-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Queue paused', 'but the project has only 2'] },
+  { name: 'chat-job-card-paused', page: 'notes', situation: "Claude suggests a job while the project's queue is paused; the person needs to understand when it would run.", steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-notes-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Queue paused', 'but the project has only 2'] },
   // …and with a single slot (on "solo"), which is busy: a plain "Add to queue" beside "Start now" and "+ New slot".
-  { name: 'chat-job-card-one-slot', page: 'solo', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-solo-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Add to queue', 'Start now', '+ New slot', 'Runs on'] },
+  { name: 'chat-job-card-one-slot', page: 'solo', situation: 'Claude suggests a job in a project whose queue has a single, busy slot; the person decides whether to wait or start it now.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-solo-job"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Add to queue', 'Start now', '+ New slot', 'Runs on'] },
   // A command Claude asked to run on another branch, still waiting from before its chat was closed and reopened.
-  { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
+  { name: 'chat-command-other-branch', page: 'project', situation: 'Claude asked earlier to run a command on another branch and it still waits; the person decides whether to run it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
-  { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
-  { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
-  { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
+  { name: 'chat-command-done', page: 'project', situation: 'A command Claude ran from the chat has finished; the person wants to see how it went, and maybe keep it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
+  { name: 'console', page: 'project', situation: 'The person opened the Console to see the jobs running or finished in this project.', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
+  { name: 'console-output', page: 'project', situation: 'The person wants to read the output of a finished job.', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
   // (The variables set for that job only, on their own "Environment" line under its command.)
-  { name: 'console-job-environment', page: 'project', steps: [tap('Console'), tap('Long output'), js(`document.querySelector('.console-tab .run-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Environment', 'WANDB_MODE=offline'] },
+  { name: 'console-job-environment', page: 'project', situation: 'The person checks which settings a job ran with.', steps: [tap('Console'), tap('Long output'), js(`document.querySelector('.console-tab .run-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Environment', 'WANDB_MODE=offline'] },
   // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
-  { name: 'console-made-files', page: 'project', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
-  { name: 'console-made-files-open', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
-  { name: 'console-made-files-run', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
-  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
+  { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
+  { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
+  { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
+  { name: 'console-running', page: 'project', situation: 'A job is still running; the person wants to see that it is going and what it prints.', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
   // one that opened last, as with several windows on one terminal, so a big screen may show less drawn for a phone.)
   // (The tab's own Log | Terminal switch: "+ Terminal" and a terminal's tab start with that word too.)
-  { name: 'console-terminal', page: 'project', steps: [tap('Console'), tap('Live screen'), js(`(() => { const b = [...document.querySelectorAll('.console-tab .job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the tab'); b.click(); })()`), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
+  { name: 'console-terminal', page: 'project', situation: 'A running program shows a live screen; the person wants to watch it or type to it.', steps: [tap('Console'), tap('Live screen'), js(`(() => { const b = [...document.querySelectorAll('.console-tab .job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the tab'); b.click(); })()`), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
   // "+ Terminal" first asks which branch's folder to open the terminal in, starting on the chat's branch (else the main line).
-  { name: 'console-terminal-pick', page: 'project', steps: [tap('Console'), press('.term-add-terminal')], wait: 300, shows: ['Open a terminal in the folder of', 'css:.terminal-pick select', 'css:.terminal-pick-open'] },
+  { name: 'console-terminal-pick', page: 'project', situation: "The person wants to open a terminal and must pick which branch's folder it opens in.", steps: [tap('Console'), press('.term-add-terminal')], wait: 300, shows: ['Open a terminal in the folder of', 'css:.terminal-pick select', 'css:.terminal-pick-open'] },
   // A terminal of the person's own (their shell, "+ Terminal"), open on the main line in its Terminal view; then the commands
   // typed in it ("Make a job from a command here"), and the New job form filled in with one of them.
-  { name: 'console-shell', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.console-terminal .job-terminal .xterm-screen', 'Make a job from a command here', 'Close terminal'] },
+  { name: 'console-shell', page: 'project', situation: 'The person typed commands in a terminal of their own and may want to turn one into a job.', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.console-terminal .job-terminal .xterm-screen', 'Make a job from a command here', 'Close terminal'] },
   // …and its top bar ("Make a job from a command here", "Close terminal", Log | Terminal, Expand) in sight, which the
   // shot above scrolls past on a phone to show the terminal itself.
-  { name: 'console-shell-top', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .console-run-top')?.scrollIntoView({ block: 'center' })`)], wait: 800, shows: ['css:.console-terminal .console-buttons', 'Make a job', 'Close terminal'] },
-  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
-  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
-  { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
+  { name: 'console-shell-top', page: 'project', situation: 'The person looks for what they can do with their terminal, such as making a job from it or closing it.', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .console-run-top')?.scrollIntoView({ block: 'center' })`)], wait: 800, shows: ['css:.console-terminal .console-buttons', 'Make a job', 'Close terminal'] },
+  { name: 'console-shell-commands', page: 'project', situation: 'The person wants to make a job from a command they typed earlier in the terminal.', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
+  { name: 'console-shell-new-job', page: 'project', situation: 'The person turns a command they typed into a job, and checks it before starting it.', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
+  { name: 'console-new-job', page: 'project', situation: 'The person wants to start a new job by typing a command.', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Slot 3')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
-  { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
+  { name: 'console-slots', page: 'project', situation: "The person wants to see what runs and waits in each of the queue's slots, and use a free one.", steps: [tap('Console'), tap('Slot 3')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
+  { name: 'console-waiting', page: 'project', situation: 'A job waits its turn in the queue; the person wants to know why, and when it will run.', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
-  { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
-  { name: 'chat-console-output', page: 'project', steps: [tap('Chat'), tap('Console'), tap('Long output')], shows: ['css:.chat-input textarea', 'of a long output'], only: 'desktop' },
+  { name: 'chat-console', page: 'project', situation: 'On a computer, the person chats with Claude while keeping an eye on the jobs in the Console beside it.', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
+  { name: 'chat-console-output', page: 'project', situation: "On a computer, the person reads a job's output while chatting with Claude.", steps: [tap('Chat'), tap('Console'), tap('Long output')], shows: ['css:.chat-input textarea', 'of a long output'], only: 'desktop' },
   // …and the branch panel beside the chat.
-  { name: 'chat-branch', page: 'project', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
-  { name: 'tasks', page: 'project', steps: [tap('Tasks')], shows: ['Up next'] },
-  { name: 'tasks-end', page: 'project', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks'] },
-  { name: 'task-open', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?'] },
-  { name: 'task-edit', page: 'project', steps: [tap('Tasks'), tap('Add a farewell function'), tap('Edit')], shows: ['Edit this task'],
+  { name: 'chat-branch', page: 'project', situation: 'On a computer, the person talks with Claude while looking at a finished branch beside the chat.', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
+  { name: 'tasks', page: 'project', situation: 'The person wants to see what is planned for Claude to build next.', steps: [tap('Tasks')], shows: ['Up next'] },
+  { name: 'tasks-end', page: 'project', situation: 'The person scrolled to the end of the task list to see what is done or set aside.', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks'] },
+  { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?'] },
+  { name: 'task-edit', page: 'project', situation: 'The person wants to change what a task asks for before it is built.', steps: [tap('Tasks'), tap('Add a farewell function'), tap('Edit')], shows: ['Edit this task'],
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
-  { name: 'new-task', page: 'project', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
-  { name: 'new-task-end', page: 'project', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'queue', page: 'project', steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
+  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
+  { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
+  { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
-  { name: 'queue-paused', page: 'notes', steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
-  { name: 'console-queue-paused', page: 'notes', steps: [tap('Console')], shows: ['Resume the queue', 'waiting (queue paused)'] },
-  { name: 'codespace', page: 'project', steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
-  { name: 'settings', page: 'project', steps: settings(), shows: ['Theme'] },
-  { name: 'settings-look', page: 'project', steps: settings('Look'), shows: ['Theme'] },
-  { name: 'settings-project', page: 'project', steps: settings('Project'), shows: ['Saved for this project'] },
+  { name: 'queue-paused', page: 'notes', situation: "The project's queue is paused; the person wants to understand that and start it again.", steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
+  { name: 'console-queue-paused', page: 'notes', situation: "In the Console of a project whose queue is paused, the person wonders why jobs don't start.", steps: [tap('Console')], shows: ['Resume the queue', 'waiting (queue paused)'] },
+  { name: 'codespace', page: 'project', situation: "The person wants to explore how the project's code is organised, without reading code.", steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
+  { name: 'settings', page: 'project', situation: 'The person opened Settings to change how Branch Space works.', steps: settings(), shows: ['Theme'] },
+  { name: 'settings-look', page: 'project', situation: 'The person wants to change how Branch Space looks, such as its theme.', steps: settings('Look'), shows: ['Theme'] },
+  { name: 'settings-project', page: 'project', situation: 'The person wants to change settings for this project only.', steps: settings('Project'), shows: ['Saved for this project'] },
   // Moved here from the project menu: the window behind each "Change…" in Settings → Project.
-  { name: 'settings-project-uses', page: 'project', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'How the code runs'); if (!h) throw new Error('No "How the code runs" section'); h.scrollIntoView({ block: 'start' }); })()`)], shows: ['How the code runs', 'Projects this one uses'] },
-  { name: 'project-uses', page: 'project', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
-  { name: 'project-code-runs', page: 'project', steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
-  { name: 'settings-project-end', page: 'project', steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
-  { name: 'settings-project-time', page: 'project', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
-  { name: 'settings-claude', page: 'project', steps: settings('Claude'), shows: ['Claude models'] },
-  { name: 'settings-claude-end', page: 'project', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'settings-app', page: 'project', steps: settings('App'), shows: ['Notifications'] },
-  { name: 'settings-app-end', page: 'project', steps: [...settings('App'), scrollEnd], shows: ['App log'] },
-  { name: 'app-log', page: 'project', steps: [...settings('App'), tap('Show the app log')], shows: ['What Branch Space itself did lately'] },
-  { name: 'report-issue', page: 'project', steps: [...settings('App'), tap('Report an issue')], shows: ['Tell the people who make Branch Space'] },
-  { name: 'report-issue-write', page: 'project', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like'],
+  { name: 'settings-project-uses', page: 'project', situation: "The person checks how this project's code runs and which other projects it uses.", steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'How the code runs'); if (!h) throw new Error('No "How the code runs" section'); h.scrollIntoView({ block: 'start' }); })()`)], shows: ['How the code runs', 'Projects this one uses'] },
+  { name: 'project-uses', page: 'project', situation: 'The person wants to change which other projects this one uses.', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
+  { name: 'project-code-runs', page: 'project', situation: "The person wants to tell Branch Space which environment the project's code runs in.", steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
+  { name: 'settings-project-end', page: 'project', situation: "The person wants to see how much room the project's data takes and whether to clean it up.", steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
+  { name: 'settings-project-time', page: 'project', situation: 'The person wants to know where the time goes when Claude builds in this project.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
+  { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
+  { name: 'settings-claude-end', page: 'project', situation: 'The person scrolled to the end of the Claude settings, looking for more options.', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
+  { name: 'settings-app', page: 'project', situation: 'The person wants to change how the whole app behaves, such as its notifications.', steps: settings('App'), shows: ['Notifications'] },
+  { name: 'settings-app-end', page: 'project', situation: "The person scrolled to the end of the app's settings, looking for the app log or other help.", steps: [...settings('App'), scrollEnd], shows: ['App log'] },
+  { name: 'app-log', page: 'project', situation: 'Something went wrong with the app, and the person wants to see what it did lately.', steps: [...settings('App'), tap('Show the app log')], shows: ['What Branch Space itself did lately'] },
+  { name: 'report-issue', page: 'project', situation: 'The person wants to tell the makers of Branch Space about a problem or an idea.', steps: [...settings('App'), tap('Report an issue')], shows: ['Tell the people who make Branch Space'] },
+  { name: 'report-issue-write', page: 'project', situation: 'The person writes their report to the makers of Branch Space in their own words.', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like'],
     typing: { input: 'css:.backdrop textarea', button: 'css:.backdrop .actions.keep-in-reach button' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
-  { name: 'commit', page: 'project', steps: [press('svg circle.commit')], shows: ['What it changed'] },
+  { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
-  { name: 'commit-runs', page: 'project', steps: [press('svg g.runs-badge')], shows: ['ran on version'] },
-  { name: 'new-branch', page: 'project', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
-  { name: 'add-more-work', page: 'project', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
+  { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['ran on version'] },
+  { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
+  { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
-  { name: 'merge-unfinished', page: 'project', steps: [branch('feature/excited'), tap('Merge into main')], shows: ['Create a PR instead?'], only: 'phone' },
-  { name: 'remove-branch', page: 'project', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
-  { name: 'console-branch-removed', page: 'project', steps: [tap('Console'), tap('python plot_greetings')], shows: ['plot_greetings'] },
+  { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge into main')], shows: ['Create a PR instead?'], only: 'phone' },
+  { name: 'remove-branch', page: 'project', situation: 'The person wants to remove a branch and needs to know what goes with it, and whether it can be undone.', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
+  { name: 'console-branch-removed', page: 'project', situation: 'The person looks at a job that ran on a branch that has since been removed.', steps: [tap('Console'), tap('python plot_greetings')], shows: ['plot_greetings'] },
   // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
-  { name: 'remove-branch-with-jobs', page: 'project', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
-  { name: 'create-pr', page: 'project', steps: [branch('feature/formal'), tap('Create a PR')], shows: ['This sends feature/formal to the project on GitHub'] },
-  { name: 'continue-other-model', page: 'project', steps: [branch('feature/excited'), tap('Continue with another model')], shows: ['css:.model-pick'] },
-  { name: 'release', page: 'project', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
-  { name: 'unsaved-changes', page: 'project', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
-  { name: 'unsaved-changes-discard', page: 'project', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
-  { name: 'unsaved-changes-diff', page: 'project', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
-  { name: 'diff', page: 'project', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
-  { name: 'chat-issue-check', page: 'project', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain'] },
-  { name: 'chat-output-window', page: 'project', steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
-  { name: 'tasks-autopilot', page: 'project', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
-  { name: 'new-task-model', page: 'project', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
+  { name: 'remove-branch-with-jobs', page: 'project', situation: 'The person removes a branch that has jobs in the Console, and picks which of them go too.', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
+  { name: 'create-pr', page: 'project', situation: 'The person wants to send this branch to the project on GitHub as a proposed change (a PR).', steps: [branch('feature/formal'), tap('Create a PR')], shows: ['This sends feature/formal to the project on GitHub'] },
+  { name: 'continue-other-model', page: 'project', situation: 'Claude stopped on this branch; the person wants another model to carry on.', steps: [branch('feature/excited'), tap('Continue with another model')], shows: ['css:.model-pick'] },
+  { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
+  { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
+  { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
+  { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
+  { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
+  { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain'] },
+  { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
+  { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
+  { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
   // On a desktop the key and summary are always shown in Code Space.
-  { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
-  { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
+  { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
+  { name: 'launcher-accounts', page: 'launcher', situation: 'The person wants to set up which Claude account each project uses.', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
   // (Scrolled to the folder it shows, with ↑ and ⌂ beside it: with three projects open, the list above it is long.)
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
-  { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
-  { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
+  { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
+  { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [tap('Download a project')], shows: ['Repository address'] },
+  { name: 'launcher-new', page: 'launcher', situation: 'The person wants to start a brand new, empty project.', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
-  { name: 'peek-next-project', page: 'project', steps: [pushToNext(0.6)], wait: 400, shows: ['css:.project-peek.below'] },
+  { name: 'peek-next-project', page: 'project', situation: 'The person pushes the picture up, part of the way towards the next open project, to peek at it.', steps: [pushToNext(0.6)], wait: 400, shows: ['css:.project-peek.below'] },
   // …and all the way: "notes" opens, its picture sliding in from below.
-  { name: 'peek-opened', page: 'project', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500, shows: ['css:svg.graph'] },
+  { name: 'peek-opened', page: 'project', situation: 'The person has just moved to the next open project by pushing the picture past its edge.', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500, shows: ['css:svg.graph'] },
 ];
 
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
@@ -466,8 +483,12 @@ export const STACK_OK = [
 
 // Buttons whose label may take two lines or more (CSS selectors of the button or something around it). In the app a
 // button can also be marked with a data-tour-wrap-ok attribute (as the slot rows on a job's card are: they hold a
-// sentence, not a label). Nothing is listed yet.
-export const WRAP_OK = [];
+// sentence, not a label).
+export const WRAP_OK = [
+  // The progress line of Claude's plan in a branch panel ("3 of 5 steps done · now: <the step it is on>"): it opens the
+  // list of steps, but holds a sentence naming the current step, which may take two lines on a narrow phone.
+  '.plan-progress summary',
+];
 
 /**
  * The failing checks in a run: every button row broken in two and button label on two lines that the allowed lists
@@ -632,7 +653,70 @@ function seedOwnPr(dataDir, headSha) {
   fs.writeFileSync(path.join(dataDir, 'prs.json'), JSON.stringify({ [TOUR_OWN_PR.branch]: record }, null, 2));
 }
 
-/** The sample history the test copy starts with: a chat, a finished and a failed piece of Claude's work. */
+/** Make WORKING_BRANCH in the demo project: main plus the first step Claude committed there. */
+function addWorkingBranch(demoPath, env) {
+  const git = (...args) => execFileSync('git', args, { cwd: demoPath, env, stdio: 'ignore' });
+  git('switch', '-q', '-c', WORKING_BRANCH, 'main');
+  fs.writeFileSync(path.join(demoPath, 'timeOfDay.js'), "export function timeOfDay(hour) {\n  if (hour < 12) return 'morning';\n  return hour < 18 ? 'afternoon' : 'evening';\n}\n");
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add timeOfDay() with tests');
+  git('switch', '-q', 'main');
+}
+
+/**
+ * The job of the branch Claude is still building (WORKING_BRANCH), seeded like the finished and failed ones but saved
+ * as running: marked as the tour's sample, so the test copy (started with BRANCH_SPACE_SAMPLE_JOBS=1) keeps it showing
+ * as running instead of interrupted (see keepsSampleRunning in server/jobs.js). No Claude runs for it, and it has no
+ * folder of its own: its steps come from a made-up log in the test copy's data folder, with the last command still
+ * going and its live output; a plan partly ticked off; and results kept from an earlier run (see server/outputs.js).
+ * `at(minutesAgo)`: a time. Returns the job's record.
+ */
+function seedWorkingJob(dataDir, at) {
+  const slug = WORKING_BRANCH.replace(/[^\w.-]+/g, '_');
+  const log = path.join(dataDir, 'logs', `${slug}-tour.jsonl`);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const said = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+  const tool = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (id, content) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+  const events = [
+    said("I'll start by reading how the greeting is built and how it is tested."),
+    tool('tour-w1', 'Read', { file_path: 'greet.js' }), result('tour-w1', '1\texport function greet(name) {\n2\t  return `Hello, ${name}`;\n3\t}'),
+    tool('tour-w2', 'Write', { file_path: 'timeOfDay.js', content: '…' }), result('tour-w2', 'File created successfully at: timeOfDay.js'),
+    tool('tour-w3', 'Bash', { command: 'npm test', description: 'Run the tests' }),
+    result('tour-w3', '> demo@ test\n> node --test\n\n✔ greets by name (0.6ms)\n✔ morning before noon (0.2ms)\n✔ evening after six (0.1ms)\nℹ tests 3\nℹ pass 3\nℹ fail 0'),
+    tool('tour-w4', 'Bash', { command: 'git add -A && git commit -m "Add timeOfDay() with tests"', description: 'Save the first step' }),
+    result('tour-w4', '[feature/time-of-day 3f2a9c1] Add timeOfDay() with tests\n 2 files changed, 18 insertions(+)'),
+    said('The helper works. Now greet() uses it: "Good morning, Ada" instead of "Hello, Ada".'),
+    tool('tour-w5', 'Edit', { file_path: 'greet.js', old_string: 'Hello', new_string: 'Good ${timeOfDay(hour)}' }), result('tour-w5', 'The file greet.js has been updated.'),
+    // The command it is on: no output yet (so it shows as running), and its live output so far.
+    tool('tour-w6', 'Bash', { command: 'npm test 2>&1 | tee .branch-space-run/tests.log', description: 'Run the tests again' }),
+    { type: 'branch-space-live', file: '.branch-space-run/tests.log', text: '> demo@ test\n> node --test\n\n✔ greets by name (0.5ms)\n✔ morning before noon (0.2ms)\n' },
+  ];
+  fs.writeFileSync(log, `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+  // Results kept from an earlier run of this branch (a table it made while trying the greeting at every hour).
+  const kept = path.join(dataDir, 'outputs', slug, 'results');
+  fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, 'greetings-by-hour.csv'), `hour,greeting\n${Array.from({ length: 24 }, (_, h) => `${h},Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}`).join('\n')}\n`);
+  fs.writeFileSync(path.join(kept, 'notes.txt'), 'First try: the evening started at five; moved it to six.\n');
+  return {
+    id: 'tour-job-3', branch: WORKING_BRANCH, base: 'main', kind: 'task', sample: 'phone-tour',
+    prompt: 'Greet people by the time of day: "Good morning", "Good afternoon" or "Good evening" instead of "Hello".',
+    status: 'running', startedAt: at(14), activity: 'Running the tests again', log, keptOutputs: true,
+    plan: {
+      steps: [
+        { text: 'Read how the greeting is built', done: true },
+        { text: 'Add a timeOfDay() helper with tests', done: true },
+        { text: 'Use it in greet()', done: true },
+        { text: 'Run the tests and fix what breaks', done: false },
+        { text: 'Update the README and commit', done: false },
+      ],
+      done: 3, total: 5, updatedAt: at(2),
+    },
+    model: { model: 'sonnet', effort: 'medium' }, ranWith: { model: 'sonnet', effort: 'medium' }, modelUsed: 'claude-sonnet-5-5',
+  };
+}
+
+/** The sample history the test copy starts with: a chat, a finished, a failed and a still running piece of Claude's work. */
 function seedProject(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const now = Date.now();
@@ -723,6 +807,7 @@ function seedProject(dataDir) {
       plan: { steps: [{ text: 'Change the greeting', done: true }, { text: 'Update the test', done: false }, { text: 'Run the tests and commit', done: false }], done: 1, total: 3, updatedAt: at(81) },
       model: { model: 'opus', effort: 'high' }, ranWith: { model: 'opus', effort: 'high' }, modelUsed: 'claude-opus-5-5',
     },
+    seedWorkingJob(dataDir, at),
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
   // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
@@ -804,8 +889,12 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     BRANCH_SPACE_HOME: home, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, CLAUDE_BIN: path.join(binDir, 'claude'),
     GH_BIN: path.join(binDir, 'gh'), GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Demo', GIT_AUTHOR_EMAIL: 'demo@example.com',
     GIT_COMMITTER_NAME: 'Demo', GIT_COMMITTER_EMAIL: 'demo@example.com',
+    // Keeps the sample of Claude at work (WORKING_BRANCH) showing as running: only counts in a test copy like this
+    // one, for a job marked as the tour's sample (see keepsSampleRunning in server/jobs.js).
+    BRANCH_SPACE_SAMPLE_JOBS: '1',
   });
   execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), demoPath], { env, stdio: 'ignore' });
+  addWorkingBranch(demoPath, env);
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
   seedPrReview(path.join(home, tourProjectId(demoPath)), prSha);
@@ -998,7 +1087,8 @@ async function main() {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
-            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })}; })()`,
+            // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
+            measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''} return found; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];
@@ -1016,7 +1106,7 @@ async function main() {
       log(`Compared with the earlier run in ${earlier}: ${rows.filter((r) => r.change?.status === 'changed' || r.change?.status === 'size').length} pictures changed.`);
     }
     const skipped = opts.only.length ? SCREENS.map((s) => s.name).filter((n) => !screens.some((s) => s.name === n)) : [];
-    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look, skipped };
+    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look, sense: opts.sense, skipped };
     const write = () => {
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
       fs.writeFileSync(path.join(out, 'report.md'), report(rows, meta));
@@ -1030,6 +1120,12 @@ async function main() {
       await lookAtScreenshots(rows.filter((r) => r.shot), { folder: out, model: opts.lookModel, log });
       write();
     }
+    if (opts.sense) {
+      log('Claude is judging whether the screens make sense (this uses your Claude usage)…');
+      const judged = await senseOfScreens(rows, { screens, folder: out, model: opts.senseModel, log });
+      if (!judged) log('No screen in this run has a situation, so there was nothing to judge.');
+      write();
+    }
     log(`\nScreenshots, report.md and index.html (all of them on one page) are in ${out}`);
     // Loud, and last: a failing check makes the tour end with exit code 1.
     log(verdict(rows));
@@ -1041,8 +1137,8 @@ async function main() {
 
 /**
  * What was found on one screenshot, as [label, [items]] pairs in the report's order (empty when all is well): not
- * reached, sideways scrolling, each kind of problem from tour-measure.mjs, the change since the earlier run, and what
- * Claude saw (--look).
+ * reached, sideways scrolling, each kind of problem from tour-measure.mjs, the change since the earlier run, what
+ * Claude saw (--look) and whether it thought the screen makes sense for its situation (--sense).
  */
 export function findings(r) {
   const out = [];
@@ -1052,6 +1148,8 @@ export function findings(r) {
   if (r.change && r.change.status !== 'same') out.push(['Since the earlier run', [describeChange(r.change)]]);
   if (r.look?.error) out.push(["Claude couldn't look", [r.look.error]]);
   else if (r.look?.length) out.push(['Claude saw', r.look]);
+  if (r.sense?.error) out.push(["Claude couldn't judge whether it makes sense", [r.sense.error]]);
+  else if (r.sense?.findings?.length) out.push([`Claude on whether it makes sense (${r.sense.verdict})`, r.sense.findings]);
   return out;
 }
 
@@ -1068,6 +1166,27 @@ export function partialNote(rows, meta = {}) {
   return parts.length ? `PARTIAL RUN. ${parts.join(' ')}` : null;
 }
 
+/**
+ * The report's "Does it make sense" part (--sense): per screen Claude judged, its situation, Claude's verdict and
+ * findings, the confusing ones first. Empty when --sense wasn't asked for.
+ */
+export function senseSection(rows, meta = {}) {
+  if (!meta.sense) return [];
+  const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
+  const judged = rows.filter((r) => r.sense);
+  const lines = ['', '## Does it make sense', ''];
+  if (!judged.length) return [...lines, '- No screen in this run has a situation, so Claude judged none.'];
+  const order = { confusing: 0, 'mostly clear': 1, clear: 2 };
+  const rank = (r) => (r.sense.error ? 3 : order[r.sense.verdict] ?? 2);
+  lines.push('Claude looked at one phone screenshot of each screen with the headings and buttons on it, and judged whether it makes sense for the situation:', '');
+  for (const r of [...judged].sort((a, b) => rank(a) - rank(b))) {
+    const what = r.sense.error ? `couldn't judge it (${md(r.sense.error)})` : r.sense.verdict;
+    lines.push(`- **${md(r.screen)}**: ${what} · _${md(r.sense.situation)}_`);
+    for (const f of r.sense.findings ?? []) lines.push(`  - ${md(f)}`);
+  }
+  return lines;
+}
+
 /** report.md: a summary, then per screen and size a short list of each kind of problem found. */
 export function report(rows, meta = {}) {
   const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
@@ -1077,6 +1196,7 @@ export function report(rows, meta = {}) {
   lines.push(`${rows.length} screenshots of ${screens.length} screens at ${sizes.join(', ')}${rows.some((r) => r.keyboardOpen) ? ', and the screens where people type once more with the on-screen keyboard open (300px shorter)' : ''}.`);
   lines.push(meta.earlier ? `Compared with the earlier run in ${meta.earlier}.` : 'Not compared with an earlier run.');
   if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
+  if (meta.sense) lines.push('Claude judged whether each screen with a situation makes sense for it (see "Does it make sense" below).');
   // The failing checks first, so they can't be missed in the long list of findings.
   const failing = failingChecks(rows);
   const partial = partialNote(rows, meta);
@@ -1093,6 +1213,7 @@ export function report(rows, meta = {}) {
     ['Changed since the earlier run', count((r) => r.change?.status === 'changed' || r.change?.status === 'size')],
     ['New since the earlier run', count((r) => r.change?.status === 'new')],
     ['Claude saw something', count((r) => Array.isArray(r.look) && r.look.length)],
+    ['Claude found something unclear', count((r) => r.sense?.findings?.length)],
   ];
   for (const [label, list] of summary) {
     if (!list.length) continue;
@@ -1116,6 +1237,7 @@ export function report(rows, meta = {}) {
     if (common.length > 15) lines.push(`- and ${common.length - 15} more`);
   }
   if (summary.every(([, l]) => !l.length) && !meta.gone?.length) lines.push('- Nothing found.');
+  lines.push(...senseSection(rows, meta));
   lines.push('', 'What the kinds mean: "Sticks out sideways" and "Cut off at the bottom": partly off the screen (or out of a pane that',
     'does not scroll); "On top of each other": buttons or text drawn over one another, or hidden under a bar that does not',
     'scroll away; "Text cut off": clipped by its box; "Text shortened with “…”": often on purpose, worth a look where the',
