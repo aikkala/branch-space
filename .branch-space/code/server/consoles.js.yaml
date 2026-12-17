@@ -2,7 +2,7 @@ description: >-
   What jobs still need from the old consoles: finding the pictures, web pages and other files a job made or changed in its folder (and the pictures it saved outside it), serving such a file safely (with a quick look at simple kinds), and where a command runs when that isn't an ordinary terminal (it uses the computer's screen, or a container), from what Claude said or guessed from the command.
 symbols:
   findMadeFiles:
-    description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 20 with how many more there were. Leaves out tools' folders such as .git, node_modules, virtual environments and caches."
+    description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 100 with how many more there were. Leaves out tools' folders such as .git, node_modules, virtual environments and caches."
     fingerprint: d1cfbf7d
   findPictures:
     description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first (the pictures part of findMadeFiles)."
@@ -34,3 +34,12 @@ symbols:
   consoleTypeOf:
     description: "Guesses from a command alone where it runs: a program that opens a window, a browser or a plot is desktop, one that starts a program inside a container (docker run, docker exec, podman, devcontainer…) is container, anything else nothing. Only a guess; Claude can say otherwise on its run block."
     fingerprint: 8c9cabd6
+  madeFolders:
+    description: "The folders a job's \"Also made\" files are in, with the folders above them up to the job's folder: the only folders \"Open folder\" may open."
+    fingerprint: de299639
+  madeFolder:
+    description: "A folder of a job to open on the computer, or nothing: it must be one of madeFolders (asked for as a path inside the job's folder), still a folder, and inside the job's folder, also not through a link. The path opened is the server's own."
+    fingerprint: fc979a07
+  madeFile:
+    description: "A file of a job to show in its folder (\"Open in folder\"), or nothing: one of the files on its \"Also made\" list, asked for as listed, still inside the job's folder."
+    fingerprint: b160ebb8

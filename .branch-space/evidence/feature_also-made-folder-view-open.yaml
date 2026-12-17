@@ -1,0 +1,46 @@
+done:
+  - The "Also made" list groups a command's other files by folder, one row per folder with its path, how many files and their total size, opening to show its files and folders
+  - Files show as a tidy table (name, size, actions in aligned columns); opening a PDF and previewing tables and text still work
+  - Loose top-level files and long folders show the first five, then "Show all N"; "and N more" stays when the server cut the list short
+  - On the computer running Branch Space, each folder has "Open folder" and each file "Open in folder", which the server opens in the file manager, only for folders and files the job made inside its own folder, and only for requests from that computer
+  - On other devices (a phone) there are no Open buttons; each file keeps a Download link
+  - Server tests for the new route (including refusing paths outside the job's folder), Code Space descriptions updated, checked at phone sizes with the phone tour
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server opens a folder, or shows a file in its folder, only when it is one the job made inside its own folder, and only for a page on the same computer; any other path or another device is refused and nothing runs.
+    done: [4, 6]
+    files: [server/consoles.js, server/openFile.js, server/project.js, server/openFolder.test.js]
+    evidence:
+      - { kind: test, what: "Open folder route: allowed folders and files, refused outside paths, links, other jobs and other devices", test: server/openFolder.test.js }
+      - kind: command
+        what: The route tests pass
+        command: node --test server/openFolder.test.js
+        expect: "pass 4"
+        result: "4 tests pass: listed folders and files open; '..', '../outside', absolute paths, '/', a link out of the folder, unlisted folders and files, another job, and requests through a proxy or at another address are refused (404 or 403) with nothing opened"
+  - claim: The page groups the files by folder with counts and total sizes, shows the first five of a long list with "Show all N", and opens the only folder at first when everything is in one.
+    done: [1, 3]
+    files: [web/src/otherFiles.js, server/otherFiles.test.js]
+    evidence:
+      - { kind: test, what: Grouping, folder names, counts, sizes and Show all, test: server/otherFiles.test.js }
+  - claim: The "Also made" list is a tidy table of folders and files, with Open folder / Open in folder and a small download arrow on the computer running Branch Space, and Download links on other devices; on a narrow window with Open buttons the size and buttons go under the name.
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Desktop, folders open (logs with Show all 8, results/run1)", file: desktop-open.png }
+      - { kind: picture, what: Desktop, folders closed with counts and sizes, file: desktop-closed.png }
+      - { kind: picture, what: "Phone size on another device: Download links, no Open buttons", file: phone-other-device-open.png }
+      - { kind: picture, what: Phone size on another device, folders closed, file: phone-other-device-closed.png }
+      - { kind: picture, what: "Phone size on the same computer: size and Open buttons under each name", file: phone-size-this-computer.png }
+      - { kind: command, what: Lint (rules of hooks), command: npm run lint }
+  - claim: The phone tour has a finished job that made files in several folders and three screens of its list (closed, a long folder open, a nested folder open), and allows the narrow stacked rows (and a finished job's wrapped buttons in the version's job list) on purpose.
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: text
+        what: Phone tour of the new screens at all four sizes
+        text: "npm run phone-tour -- --out <folder> --only console-made-files,commit-runs: 16 screenshots, all ok apart from two shortened Console tab names at 1920 wide that were already there; tour passed. A full tour (all 109 screens) failed only on commit-runs 360x740, where the new sample job put a finished job's three buttons (which wrap on the narrowest phones) at the top of the list; that row is now on STACK_OK and the recheck passes."
+  - claim: Code Space descriptions and the system map describe the grouped list and the Open folder route.
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: The new and changed entries are confirmed, command: node bin/branch-space.js map status, result: "only three entries flagged, for code this task did not touch (phone-tour report/gallery, App)" }

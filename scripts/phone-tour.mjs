@@ -338,6 +338,10 @@ export const SCREENS = [
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
   { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
+  // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
+  { name: 'console-made-files', page: 'project', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
+  { name: 'console-made-files-open', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
+  { name: 'console-made-files-run', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
   { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
@@ -433,6 +437,12 @@ export const SCREENS = [
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
 // In the app a row can also be marked with a data-tour-stack attribute.
 export const STACK_OK = [
+  // A row of a command's "Also made" list in a narrow window with the Open buttons: its size and buttons go on a line
+  // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
+  '.also-made.here tr',
+  // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
+  // and "Remove…" don't fit side by side on the narrowest phones, so "Remove…" goes under them.
+  '.runs-actions',
   // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
   '.console-win-head',
   // The queue's buttons for a waiting job: the arrows and slot on one row, "Start now" and "Remove" under them.
@@ -857,6 +867,18 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
     // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
+    // …and a finished job that made files in several folders, for its "Also made" list (grouped by folder). Git is told to
+    // look past them (in .git/info/exclude, which the list never shows), so the demo has no new unsaved changes from them.
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'Made files', command: [
+        "printf 'results/\\nlogs/\\nsummary.csv\\nreport.pdf\\nnotes.txt\\n' >> .git/info/exclude",
+        'mkdir -p results/run1 results/run2 results/run3 logs',
+        'for r in 1 2 3; do echo \'{"loss": 0.1}\' > results/run$r/metrics.json; printf \'step,loss\\n1,0.5\\n2,0.3\\n\' > results/run$r/history.csv; head -c 2400000 /dev/zero > results/run$r/model.pt; done',
+        'for i in 1 2 3 4 5 6 7 8; do echo "epoch $i done" > logs/epoch-$i.log; done',
+        "printf 'run,loss\\n1,0.1\\n2,0.2\\n' > summary.csv; printf '%%PDF-1.4' > report.pdf; echo 'All three runs finished.' > notes.txt",
+        'echo "Saved the results of 3 runs"',
+      ].join('; '),
+    });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.

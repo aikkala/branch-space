@@ -19,8 +19,9 @@ symbols:
     description: "The pictures a command saved outside the branch's copy (say, figures next to the data in the project's main folder), set apart under the command's own files with how many and where, each shown and opening on its own, with \"Show in folder\" to see it on the computer."
     fingerprint: 1278406b
   OtherFiles:
-    description: "\"Also made\": the other files a job made, newest first with their sizes and \"and N more\" past the list; a PDF opens in the browser, a table or text file shows its start below the list, anything else downloads, and each can be downloaded."
-    fingerprint: 839cf6c8
+    description: "\"Also made\": the other files a job made, grouped by folder as a tidy table of names, sizes and actions. Each folder is a row with how many files and their total size that opens to show its files and folders; long lists show the first few, then \"Show all N\", and \"and N more\" when the server cut the list short. A PDF opens in the browser, a table or text file shows its start below the list, anything else downloads."
+    notes: "On the computer Branch Space runs on, folders get \"Open folder\" and files \"Open in folder\" (opened by the server in the file manager there), with Download kept as a small arrow; on another device, such as a phone, each file has a Download link instead."
+    fingerprint: 6618b2f7
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400

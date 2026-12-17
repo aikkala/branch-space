@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 
-// "Open" and "Show in folder" for a file Claude made (see deliverables.js), on the computer Branch Space runs on, with
-// the program that computer uses for that kind of file. Only ever given a file the server itself found on a job's record.
+// "Open" and "Show in folder" for a file Claude made (see deliverables.js), and "Open folder" and "Open in folder" on a
+// command's "Also made" list, on the computer Branch Space runs on, with the program that computer uses for that kind of
+// file. Only ever given a file or folder the server itself found on a job's record.
 
 /** Kinds of files that are programs: opening one would run it, so it is only shown in its folder. */
 const PROGRAMS = new Set([
@@ -87,6 +88,32 @@ async function firstThatWorks(commands, file, { spawnIt = spawn, env = process.e
 export async function openFile(file, { platform = process.platform, ...opts } = {}) {
   if (isProgram(file)) throw new Error('This kind of file runs as a program when opened, so Branch Space doesn\'t open it. Use "Show in folder" instead.');
   await firstThatWorks(openCommands(file, platform), file, opts);
+}
+
+/** Open `folder` (an existing folder, its full path) in the computer's file manager. Nothing in it is run. */
+export async function openFolder(folder, { platform = process.platform, ...opts } = {}) {
+  await firstThatWorks(openCommands(folder, platform), folder, opts);
+}
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Whether request `req` comes from the computer Branch Space runs on (a browser there, at a loopback address), so
+ * opening a folder there makes sense: not through a proxy (which says whom it forwards for), and with a loopback
+ * address both as where it came from and as the address the page was opened at. A phone reaching Branch Space through
+ * a proxy or tunnel on this computer fails the last two.
+ */
+export function fromThisComputer(req) {
+  const h = req?.headers ?? {};
+  if (h['x-forwarded-for'] || h['x-forwarded-host'] || h.forwarded || h['x-real-ip']) return false;
+  if (!LOOPBACK.has(String(req?.socket?.remoteAddress ?? ''))) return false;
+  let host;
+  try {
+    host = new URL(`http://${h.host}`).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return LOOPBACK.has(host);
 }
 
 /** Show `file` in the computer's file manager. */

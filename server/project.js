@@ -8,8 +8,8 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { askTopic } from './chatTopic.js';
-import { consoleFile, isOtherFile, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
-import { showInFolder } from './openFile.js';
+import { consoleFile, isOtherFile, madeFile, madeFolder, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
+import { fromThisComputer, openFolder, showInFolder } from './openFile.js';
 import { ChatJobs } from './chatJobs.js';
 import { RunDeps } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
@@ -115,6 +115,8 @@ export async function openProject(repoArg, opts = {}) {
     limitHit = () => {},
     limits = () => null,
     resources = async () => null,
+    // How "Open folder" and "Open in folder" reach the computer's file manager (tests give stand-ins).
+    folders = { open: openFolder, show: showInFolder },
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -1522,6 +1524,25 @@ export async function openProject(repoArg, opts = {}) {
     const full = outsideFile(chatJobs.items.get(req.params.id), req.params.n);
     if (!full) throw new Error('That picture isn\'t there any more.');
     await showInFolder(full);
+    res.json({ ok: true });
+  }));
+  // "Open folder" (`folder`) and "Open in folder" (`file`) on a job's "Also made" list: opens that folder, or the folder a
+  // file is in with the file picked out, in the file manager of the computer Branch Space runs on. Only for a page open
+  // on that computer, and only a folder the job's listed files are in or one of those files (see madeFolder and
+  // consoleFile): the path that is opened is the server's own, never the one in the request.
+  router.post('/chat-jobs/:id/open-folder', wrap(async (req, res) => {
+    if (!fromThisComputer(req)) return res.status(403).json({ error: 'Folders can only be opened from the computer Branch Space runs on. Download the files instead.' });
+    const j = chatJobs.items.get(req.params.id);
+    const { folder, file } = req.body ?? {};
+    if (file != null) {
+      const full = j ? madeFile(j, file) : null;
+      if (!full) return res.status(404).json({ error: 'That file isn\'t there any more.' });
+      await folders.show(full);
+    } else {
+      const full = j ? madeFolder(j, folder) : null;
+      if (!full) return res.status(404).json({ error: 'That folder isn\'t there any more.' });
+      await folders.open(full);
+    }
     res.json({ ok: true });
   }));
   // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why

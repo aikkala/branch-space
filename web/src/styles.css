@@ -232,6 +232,7 @@
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Also made") */
   --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
+  --c-also-made-line: rgba(255, 255, 255, 0.06); /* …the faint lines between the rows of the "Also made" list */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
   --c-chat-job-action: rgba(251, 191, 36, 0.06); /* Claude asking to stop, close or take a job off the queue */
@@ -1077,12 +1078,49 @@ button.link:hover { background: none; }
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
 /* "Also made": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
 .msg-made-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.msg-made-others-label { color: var(--muted); }
-.msg-made-others-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; }
-.msg-made-others-list li { overflow-wrap: anywhere; }
-.msg-made-others-list a { color: var(--c-default); }
-.msg-made-others-list li.open > button { text-decoration: underline; }
-.msg-made-others-download { margin-left: 6px; }
+.msg-made-others-label { color: var(--muted); flex: 1 1 100%; }
+/* "Also made", grouped by folder: name, size and actions in aligned columns (see OtherFiles in ChatRun.jsx). */
+.also-made { flex: 1 1 100%; width: 100%; border-collapse: collapse; table-layout: auto; }
+.also-made td { padding: 2px 6px; vertical-align: baseline; border-top: 1px solid var(--c-also-made-line); }
+.also-made tr:first-child td { border-top: none; }
+.also-made-name { width: 100%; max-width: 0; overflow: hidden; white-space: nowrap; padding-left: calc(var(--depth, 0) * 1.1em + 6px) !important; }
+.also-made-file .also-made-name, .also-made-all .also-made-name { padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px) !important; }
+.also-made-name > * { display: flex; max-width: 100%; }
+.also-made-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.also-made a { color: var(--c-default); }
+.also-made-file.open .also-made-text { text-decoration: underline; }
+.also-made-toggle { display: flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.also-made-toggle:hover .also-made-text { text-decoration: underline; }
+.also-made-toggle .also-made-text { flex: 0 1 auto; min-width: 0; font-weight: 600; }
+.also-made-caret { flex: none; width: 0.9em; color: var(--muted); }
+.also-made-count { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.also-made-count::before { content: '· '; }
+.also-made-size { white-space: nowrap; text-align: right; color: var(--muted); }
+.also-made-actions { white-space: nowrap; text-align: right; }
+.also-made-actions > * + * { margin-left: 10px; }
+.also-made-download { text-decoration: none; }
+.also-made-more td, .also-made-problem { color: var(--muted); }
+.also-made-problem { flex: 1 1 100%; margin: 2px 0 0; }
+/* In a narrow window with the Open buttons, each row's size and buttons go on a line under its name. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .also-made.here, .also-made.here tbody { display: block; }
+  .also-made.here tr { display: flex; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--c-also-made-line); }
+  .also-made.here tr:first-child { border-top: none; }
+  .also-made.here td { display: block; border-top: none; }
+  .also-made.here .also-made-name { flex: 1 1 100%; width: auto; max-width: 100%; }
+  .also-made.here .also-made-size { flex: 1 1 auto; text-align: left; padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px); }
+  .also-made.here .also-made-actions { flex: none; }
+}
+@media (pointer: coarse) {
+  /* Every row as tall as a finger needs: the names and Download take the row's height (a folder's row is a button,
+     which would otherwise be taller still); "Open folder" reaches around itself as every link button does. */
+  .also-made td { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
+  .also-made-text, button.link.also-made-text, a.also-made-download { padding-top: 9px; padding-bottom: 9px; }
+  button.link.also-made-text::after { content: none; }
+  a.also-made-download { display: inline-block; min-width: 28px; text-align: center; }
+  .also-made-toggle { min-height: 36px; align-items: center; }
+  .also-made.here .also-made-size, .also-made.here .also-made-actions { padding-top: 2px; padding-bottom: 2px; }
+}
 .msg-made-preview { flex: 1 1 100%; min-width: 0; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--c-made-preview-bg); }
 .msg-made-preview p { margin: 4px 0 0; }
 .msg-made-preview-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
