@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Markdown } from './Markdown.jsx';
 import { AttachedFiles } from './Attachments.jsx';
 import { questionPictureFiles, questionState } from './chatQuestion.js';
+import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 
 /**
  * The answer box under Claude's question in the chat: a box for the answer, "Answer and carry on" and "Let Claude
@@ -22,6 +23,10 @@ export function AnswerQuestion({ onAnswer, blocked = null }) {
       setBusy(null);
     }
   };
+  // (Shift+Enter, or Ctrl+Enter, answers, as a message is sent everywhere else; see SendKeyHint.jsx.)
+  const keys = useSendKeys(() => {
+    if (answer.trim() && !busy && !blocked) send(false)();
+  });
   return (
     <div className="question-answer-box">
       <textarea
@@ -30,10 +35,9 @@ export function AnswerQuestion({ onAnswer, blocked = null }) {
         onChange={(e) => setAnswer(e.target.value)}
         placeholder="Your answer…"
         aria-label="Your answer to Claude"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && answer.trim() && !busy && !blocked) send(false)();
-        }}
+        onKeyDown={keys.onKeyDown}
       />
+      <SendKeyHint does="answers" nudge={keys.nudge && !!answer} />
       {error && <div className="error small">{error}</div>}
       {blocked && <div className="muted small">{blocked}</div>}
       <div className="question-buttons">

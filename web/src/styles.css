@@ -143,6 +143,10 @@
   --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's, a job's answer line and the Console's */
+  --c-send-key: #b9c0dc; /* "Shift + Enter sends · Enter new line" under a box where a message to Claude is typed */
+  --c-send-key-nudge: #fcd34d; /* …after plain Enter only started a new line, in case the person meant to send */
+  --c-kbd-bg: rgba(255, 255, 255, 0.08); /* a key drawn as a key (<kbd>) */
+  --c-kbd-border: rgba(255, 255, 255, 0.28);
   --c-browser-bar: rgba(125, 211, 252, 0.08); /* …the line above a web page shown beside the Console */
   --c-since-ok: #86efac; /* the branch panel's "Since then, in the chat": a command that worked */
   --c-since-failed: #f87171; /* …a command that failed */
@@ -1496,6 +1500,18 @@ button.link:hover { background: none; }
   .chat-actions .wide-only { display: none; }
   .chat-actions-left .attach-button { order: -1; }
   .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
+}
+/* "Shift + Enter sends · Enter new line" under every box where a message to Claude is typed (SendKeyHint.jsx): always in
+   sight while typing, not only as the box's placeholder, and brighter once plain Enter only started a new line. Hidden on
+   touch screens without a keyboard, where the button sends. */
+.send-key-hint { display: block; margin: 5px 2px 0; color: var(--c-send-key); line-height: 1.5; text-align: right; }
+.send-key-hint kbd { display: inline-block; padding: 0 5px; font: inherit; font-size: 11.5px; line-height: 1.45; color: inherit; background: var(--c-kbd-bg); border: 1px solid var(--c-kbd-border); border-bottom-width: 2px; border-radius: 4px; }
+.send-key-hint.nudge { color: var(--c-send-key-nudge); }
+.send-key-hint.nudge kbd { border-color: var(--c-send-key-nudge); }
+.report-input-buttons .send-key-hint { margin: 0 auto 0 0; align-self: center; }
+.backdrop form > .send-key-hint, .backdrop .win-body form > .send-key-hint { margin-top: -4px; }
+@media (hover: none) and (pointer: coarse) {
+  .send-key-hint { display: none; }
 }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
