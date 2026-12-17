@@ -12,5 +12,5 @@ symbols:
     description: Whether only the tab shows; an error message is never folded away.
     fingerprint: 83487abe
   infoTabText:
-    description: The tab's short summary, such as "12 files · not described yet" or how many descriptions are up to date.
-    fingerprint: ddc4e608
+    description: The tab's short summary, such as "12 files · not described yet · click to add" (pointing at the box with the way to get descriptions) or how many descriptions are up to date.
+    fingerprint: 81a4216d

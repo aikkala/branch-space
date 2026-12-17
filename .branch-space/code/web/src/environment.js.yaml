@@ -1,9 +1,12 @@
 description: >
-  The pure parts of the "How the code runs" window and its one-line summary: the choices offered (uv, pixi, Poetry, a conda environment, a venv folder, none / don't know), what it starts with, what is sent, and the plain-language notes it shows.
+  The pure parts of the "How the code runs" window and its one-line summary: the choices offered (uv, pixi, Poetry, conda, venv, none / don't know, each named by its tool), what it starts with, what is sent, and the plain-language notes it shows.
 symbols:
   envSummary:
     description: 'The one line about what the code runs in now (uv, a conda environment with its path, a guess, or Not set), with a warning flag when a conda environment or venv is not found on this computer.'
-    fingerprint: 0497200a
+    fingerprint: 1c64773a
+  notPythonProject:
+    description: Whether the project is known not to be Python and has nothing saved, so the window has no environment to ask about.
+    fingerprint: 92b6eb22
   envFormFrom:
     description: What the window starts with - the saved setting, else the guess from the project's files.
     fingerprint: a66ff45c

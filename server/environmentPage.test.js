@@ -1,7 +1,7 @@
 // Run with: npm test — the pure parts of the project menu's "How the code runs…" window (web/src/environment.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ENV_CHOICES, envBody, envFormFrom, envNote, envWords, linkedEnvWords } from '../web/src/environment.js';
+import { ENV_CHOICES, envBody, envFormFrom, envNote, envWords, linkedEnvWords, notPythonProject } from '../web/src/environment.js';
 
 test('the window offers uv, pixi, Poetry, a conda environment, a venv folder and "none / don\'t know"', () => {
   assert.deepEqual(ENV_CHOICES.map((c) => c.kind), ['uv', 'pixi', 'poetry', 'conda', 'venv', 'none']);
@@ -40,4 +40,16 @@ test('the one-line summary: what is in use, a guess, "Not set", and a warning wh
   assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'sam', found: true, prefix: '/c/envs/sam' } }), { text: 'conda environment “sam” (/c/envs/sam)', warn: false });
   assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'x', guessed: true, why: 'environment.yml', found: false } }), { text: 'a guess: conda environment “x”, from environment.yml', warn: true });
   assert.deepEqual(envSummary({ effective: { kind: 'conda', name: 'gone', found: false } }), { text: 'conda environment “gone”, not found on this computer', warn: true });
+});
+
+test('the tool names are the labels, and a project that is not Python has nothing to pick', async () => {
+  assert.deepEqual(ENV_CHOICES.map((c) => c.label).slice(0, 5), ['uv', 'pixi', 'Poetry', 'conda', 'venv']);
+  assert.equal(notPythonProject({ python: false, saved: null, guess: { kind: 'none' } }), true);
+  assert.equal(notPythonProject({ python: false, saved: { kind: 'none' }, guess: null }), true);
+  assert.equal(notPythonProject({ python: true, saved: null, guess: { kind: 'none' } }), false, 'Python files: ask');
+  assert.equal(notPythonProject({ python: false, saved: { kind: 'uv' }, guess: null }), false, 'something is saved: keep it editable');
+  assert.equal(notPythonProject({ python: false, saved: null, guess: { kind: 'uv' } }), false);
+  assert.equal(notPythonProject(null), false, 'still loading');
+  const { envSummary } = await import('../web/src/environment.js');
+  assert.deepEqual(envSummary({ effective: null, python: false, saved: null, guess: { kind: 'none' } }), { text: 'Not set', warn: false, notPython: true });
 });

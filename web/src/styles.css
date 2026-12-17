@@ -630,6 +630,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .modal .env-choice label.check { margin-top: 10px; }
 .modal .env-hint { display: block; color: var(--muted); font-size: 12px; }
 .modal .env-guess { color: var(--c-env-guess); font-size: 12px; font-weight: normal; }
+.modal .env-why { color: var(--muted); }
 .modal .env-field { margin: 6px 0 0 26px; width: calc(100% - 26px); }
 .modal .env-linked { margin: 4px 0 0; padding-left: 20px; }
 /* Environment variables (RunVars.jsx): NAME = value rows, "for this job only", and the "Runs in: … · 3 variables" line */
@@ -2618,6 +2619,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-title .spinner { margin: 0; }
 .cs-back { margin-left: 0; }
 .cs-heading { letter-spacing: 0.02em; }
+.cs-branch-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cs-branch-label { color: var(--muted); font-size: 12px; flex: none; }
 .cs-branch { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; max-width: 240px; }
 .cs-lines { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; }
 .cs-tests-only { margin-top: 4px; font-style: italic; }
@@ -3675,6 +3678,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .toast { max-width: none; }
   .win-tab-text { max-width: 40vw; }
   .hint, .legend { display: none; }
+  /* Code Space keeps its one line on how to read the picture, above the task buttons at the bottom. */
+  .codespace .hint.cs-hint { display: block; bottom: calc(72px + env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 12px; border-radius: 14px; max-width: calc(100% - 24px); }
 
   /* Code Space: a compact bar, in two rows upright (back, title, "Key & summary" and "More"; whose code, search
      and "Show all") and one row sideways (below), with the less-used controls in "More". The key and the summary
@@ -3692,9 +3697,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-topbar .cs-boxes-button { order: 4; flex: none; margin-left: auto; }
   .cs-topbar .cs-more { order: 5; display: inline-flex; flex: none; }
   .cs-topbar::after { content: ''; order: 6; flex: 1 1 100%; height: 0; } /* the second row starts here */
-  .cs-topbar .cs-branch { order: 7; flex: 1 1 0; min-width: 0; max-width: none; }
+  .cs-topbar .cs-branch-pick { order: 7; flex: 1.6 1 0; min-width: 0; }
+  .cs-topbar .cs-branch { flex: 1 1 0; min-width: 0; max-width: none; }
   .cs-topbar .cs-search, .cs-topbar .cs-search-button { order: 8; }
-  .cs-topbar .cs-search { flex: 1.4 1 0; min-width: 0; max-width: none; }
+  .cs-topbar .cs-search { flex: 1 1 0; min-width: 0; max-width: none; }
   .cs-topbar .cs-show-all { order: 9; flex: none; }
   .cs-boxes-button.on { background: var(--c-menu-hover); }
   .cs-legend { display: none; }
@@ -3772,7 +3778,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-topbar { flex-wrap: nowrap; }
   .cs-topbar::after { content: none; }
   .cs-topbar .cs-heading { display: none; }
-  .cs-topbar .cs-branch { order: 2; flex: 1 1 120px; }
+  .cs-topbar .cs-branch-pick { order: 2; flex: 1 1 120px; }
   .cs-topbar .cs-search, .cs-topbar .cs-search-button { order: 3; }
   .cs-topbar .cs-show-all { order: 4; }
   .cs-topbar .cs-boxes-button { order: 5; }

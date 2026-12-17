@@ -424,7 +424,9 @@ export const SCREENS = [
   // Moved here from the project menu: the window behind each "Change…" in Settings → Project.
   { name: 'settings-project-uses', page: 'project', situation: "The person checks how this project's code runs and which other projects it uses.", steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'How the code runs'); if (!h) throw new Error('No "How the code runs" section'); h.scrollIntoView({ block: 'start' }); })()`)], shows: ['How the code runs', 'Projects this one uses'] },
   { name: 'project-uses', page: 'project', situation: 'The person wants to change which other projects this one uses.', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
-  { name: 'project-code-runs', page: 'project', situation: "The person wants to tell Branch Space which environment the project's code runs in.", steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
+  // The demo project is JavaScript, so its window says there is no Python environment to pick; "solo" has a Python project file.
+  { name: 'project-code-runs', page: 'project', situation: "The person opens the settings for how the project's code runs, in a project that isn't Python.", steps: [...settings('Project'), tap('Change…')], shows: ['doesn’t look like a Python project'] },
+  { name: 'project-code-runs-python', page: 'solo', situation: "The person wants to tell Branch Space which Python tool the project's code runs with.", steps: [...settings('Project'), tap('Change…')], shows: ['Pick the tool this project’s Python uses', 'recommended'] },
   { name: 'settings-project-end', page: 'project', situation: "The person wants to see how much room the project's data takes and whether to clean it up.", steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
   { name: 'settings-project-time', page: 'project', situation: 'The person wants to know where the time goes when Claude builds in this project.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
   { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
@@ -1027,6 +1029,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const soloPath = path.join(root, 'solo');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), soloPath], { env, stdio: 'ignore' });
     seedJobChat(path.join(home, tourProjectId(soloPath)), { id: 'tour-solo-job' });
+    // A Python project file (not saved to git), so its "How the code runs" window has a tool to recommend.
+    fs.writeFileSync(path.join(soloPath, 'pyproject.toml'), '[project]\nname = "solo"\nversion = "0.1.0"\n\n[tool.uv]\ndev-dependencies = []\n');
     await api(base, '/api/projects/open', { target: soloPath });
     const solo = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === soloPath);
     if (!solo) throw new Error('The "solo" project did not open.');

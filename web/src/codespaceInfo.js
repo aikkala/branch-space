@@ -32,12 +32,13 @@ const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 /**
  * The tab's short summary, as parts to join with " · ": the number of files, then either "not described yet"
- * or how many descriptions are up to date (and how many may be out of date, marked `stale`).
+ * or how many descriptions are up to date (and how many may be out of date, marked `stale`). Without
+ * descriptions it points at the box behind the tab (`canDescribe`: where they get made).
  */
-export function infoTabText(counts, hasFolder) {
+export function infoTabText(counts, hasFolder, canDescribe = false) {
   const parts = [];
   if (counts) parts.push({ text: plural(counts.files, 'file', 'files') });
-  if (!hasFolder) parts.push({ text: 'not described yet' });
+  if (!hasFolder) parts.push({ text: canDescribe ? 'not described yet · click to add' : 'not described yet' });
   else if (counts?.described > 0) {
     parts.push({ text: `${plural(counts.fresh, 'description', 'descriptions')} up to date` });
     if (counts.stale > 0) parts.push({ text: `${counts.stale.toLocaleString()} may be out of date`, stale: true });
