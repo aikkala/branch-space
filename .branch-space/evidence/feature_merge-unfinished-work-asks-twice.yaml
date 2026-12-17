@@ -1,0 +1,10 @@
+done:
+  - Choosing "Merge here anyway" in the unfinished-work window merges at once, without a second "Merge unfinished work?" window
+  - The unfinished warning is still shown (in the first window) and the server still gets the unfinishedOk confirmation
+claims:
+  - claim: The unfinished-work window's "Merge here anyway" merges directly (with unfinishedOk and the chosen join method) instead of opening a second window; a running program on the target is still asked about.
+    done: [1, 2]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: command, what: Build and existing tests pass, command: "npx vite build", result: builds }
+      - { kind: text, what: Not exercised in a browser, text: "UI flow checked by reading the code only; no screenshot taken." }
