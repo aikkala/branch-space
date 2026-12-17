@@ -144,6 +144,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       defaultBranch={state.defaultBranch}
       update={state.update}
       busy={job?.status === 'running'}
+      unfinished={!!unfinishedWork(job) || job?.status === 'failed'}
       clash={newer ? null : state.prVsBase?.[branch]}
       behindRemote={!!newer}
       onCatchUp={() => onCatchUp(branch)}
@@ -1404,7 +1405,7 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
   );
 }
 
-function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update, busy, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update, busy, unfinished = false, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -1443,7 +1444,13 @@ function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update
             {update?.canSwitch && ' You can try it in the app until it is accepted.'}
           </p>
         )}
-        <button className="primary wide" onClick={onCreate} disabled={busy} title={waitTitle}>
+        {unfinished && pr?.state !== 'closed' && (
+          <p className="muted small">
+            Claude hasn't finished this branch. A PR asks for it to be added to <b>{defaultBranch}</b>; to only keep a copy
+            on GitHub, use <b>Send this branch to GitHub</b> instead.
+          </p>
+        )}
+        <button className={unfinished ? 'wide' : 'primary wide'} onClick={onCreate} disabled={busy} title={waitTitle}>
           ⇪ Create a PR…
         </button>
       </section>
