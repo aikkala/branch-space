@@ -52,7 +52,7 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * `question` says what; the work so far stays on its branch, and Claude carries on there once it is answered, see
  * answered(). Meanwhile it takes no place among the tasks Claude works on, so autopilot goes on with others).
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
- * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
+ * 'building', so the page lists it under "In progress" with the others, its row saying it is continued); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
  * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
@@ -1227,8 +1227,8 @@ export class Tasks extends EventEmitter {
 
   /**
    * "Continue this task": Claude picks up the unfinished work on `from`, on `branch` (the same branch; older
-   * versions used a new one). The task built on `from` follows the work: it shows as being continued (still under "didn't finish" until
-   * Claude is done) and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
+   * versions used a new one). The task built on `from` follows the work: it shows as being continued (in progress, like any building task)
+   * and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
    * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
    * `title`/`prompt`/`base` describe the task for that case. `model`: the model and reasoning level picked with
    * "Continue with another model…" (see cleanTaskModel), kept as the task's own choice, as if picked in its details,

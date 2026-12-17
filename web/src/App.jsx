@@ -2594,6 +2594,7 @@ export default function App() {
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
         knownIssues={githubIssueList}
+        jobs={state.jobs}
       />
 
       {newTask && (

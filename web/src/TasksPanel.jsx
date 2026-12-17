@@ -4,7 +4,7 @@ import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope, autopilotSwitches, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
-import { canEditTask, canPlanOneTask, resetText } from './taskActions.js';
+import { canEditTask, canPlanOneTask, continuingText, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
 import { taskIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
@@ -16,7 +16,7 @@ const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Don
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch, knownIssues = [] }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch, knownIssues = [], jobs = {} }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
@@ -44,10 +44,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const scope = autopilot.on && Array.isArray(autopilot.only) ? autopilotScope(all, autopilot.only) : null;
   // While autopilot runs: the "Autopilot: on / off" switch on each waiting task (see autopilotSwitches).
   const switches = autopilot.on ? autopilotSwitches(all, autopilot.only) : null;
-  const building = all.filter((t) => t.status === 'building' && !t.continuing);
-  // Unfinished work Claude is picking up again ("Continue this task") stays with the unfinished tasks until it is done.
-  const continuing = all.filter((t) => t.status === 'building' && t.continuing);
-  const failed = all.filter((t) => t.status === 'failed' || (t.status === 'building' && t.continuing));
+  // Work Claude is picking up again ("Continue this task") is in progress like the rest; its row says it is continued.
+  // If that run ends unfinished it is back under "Didn't finish".
+  const building = all.filter((t) => t.status === 'building');
+  const continuing = building.filter((t) => t.continuing);
+  const failed = all.filter((t) => t.status === 'failed');
   const finished = all.filter((t) => t.status === 'done');
   // Claude looked and didn't build these (too vague, can't be done, or already there); each says why.
   const skipped = all.filter((t) => t.status === 'skipped');
@@ -77,13 +78,12 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     if (drafts.length) bits.push(`${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'}`);
     if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
-    if (building.length) bits.push(`${building.length} in progress`);
-    if (continuing.length) bits.push(`${continuing.length} being continued`);
+    if (building.length) bits.push(`${building.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
     if (waiting.length) bits.push(`${waiting.length} waiting`);
     return (
       <div className={`tasks-dock${side}`}>
         <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
-          {building.length + continuing.length > 0 && <span className="spinner" />}
+          {building.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
           {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : leftover ? 'Autopilot · using leftover allowance' : 'Autopilot'}</span>}
@@ -161,7 +161,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <span className="task-meta">
               <span className={`task-status ${t.status}`}>
                 {t.status === 'building' && <span className="spinner" />}
-                {t.continuing ? 'Claude continuing' : STATUS_TEXT[t.status]}
+                {t.continuing ? continuingText(t, jobs[t.branch]) : STATUS_TEXT[t.status]}
               </span>
               {t.status === 'draft'
                 ? <> · from {t.base}</>
@@ -181,7 +181,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                 <> · <span className="task-continued" title={`The work on ${t.movedFrom} was already in ${t.startedFrom}, so it started from the newer ${t.startedFrom}`}>started from {t.startedFrom}, which already has {t.movedFrom}</span></>
               )}
               {t.continuedFrom && <> · <span className="task-continued">picks up from {t.continuedFrom}</span></>}
-              {t.attempt > 1 && t.status !== 'waiting' && <> · <span className="task-continued">attempt {t.attempt}</span></>}
+              {t.attempt > 1 && t.status !== 'waiting' && !t.continuing && <> · <span className="task-continued">attempt {t.attempt}</span></>}
               {t.gatherInto && t.gathered === 'merged' && <> · <span className="task-gathered">added to {t.gatherInto}</span></>}
               {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
               {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}

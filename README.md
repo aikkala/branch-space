@@ -62,7 +62,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Claude expects: when a bug or a surprise turns up, Claude adds or changes steps, so the bar can move back a little.
 - **Stop Claude**: while Claude works on a branch, its side panel has a **Stop Claude** button. Claude stops at once,
   the work done so far is kept on the branch, and the branch counts as unfinished: continue it, or start it over
-  from another branch.
+  from another branch. While Claude continues it, the task shows under **In progress** in the task list ("Claude
+  continuing", with why or which try, such as "after a usage limit" or "2nd try"); if that run ends unfinished it
+  is back under **Didn't finish**, and when it finishes it is **Done**.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the

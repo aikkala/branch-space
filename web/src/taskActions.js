@@ -12,6 +12,26 @@ export function canEditTask(task) {
   return task?.status === 'suggested' || task?.status === 'draft' || (task?.status === 'waiting' && !task.resumeFrom);
 }
 
+/** 2 -> "2nd", 3 -> "3rd", 4 -> "4th", 11 -> "11th". */
+function ordinal(n) {
+  const last = n % 10;
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen || last > 3 || last === 0 ? 'th' : ['th', 'st', 'nd', 'rd'][last]}`;
+}
+
+/**
+ * What the task list says for a task Claude is continuing: "Claude continuing", with the reason or the try when it
+ * is known, e.g. "Claude continuing (after a usage limit)" or "Claude continuing (2nd try)". The reason is the
+ * earlier attempt's status in `job` (the job on the task's branch); the try is the task's own `attempt`.
+ */
+export function continuingText(task, job) {
+  const earlier = job?.attempts?.[job.attempts.length - 1];
+  const bits = [];
+  if (earlier?.status === 'limit') bits.push('after a usage limit');
+  if (task?.attempt > 1) bits.push(`${ordinal(task.attempt)} try`);
+  return bits.length ? `Claude continuing (${bits.join(', ')})` : 'Claude continuing';
+}
+
 /**
  * Can this unfinished task be continued on its own branch, from where Claude stopped (for example after a usage
  * limit)? It must have failed, its branch must still be there and Claude's job on it must be one that can be
