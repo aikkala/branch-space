@@ -8,14 +8,14 @@ symbols:
     description: What a command of the project runs in and with right now, asked once and shared by every card.
     fingerprint: 091a2457
   RanWithLine:
-    description: The line saying what a command or job ran (or will run) in and with, opening to list the variables, each with its value (dots for a secret) and where it came from. Where the run's own variables show on its Environment line already, it leaves them out (\"· 1 more variable\"), so each is shown once.
-    fingerprint: 54c45e66
+    description: The line saying what a command or job ran (or will run) in and with, opening to list the variables, each with its value (dots for a secret) and where it came from. Beside a "Variables" line it counts only the project's own ("3 variables from the project"), so no variable is counted twice.
+    fingerprint: 024b8a40
   WillRunWith:
-    description: The same line before a command runs, from the project's setup now and the variables set for it only.
+    description: The same line before a command runs, from the project's setup now and the variables set for it only (or, beside a "Variables" line, the project's own only).
     fingerprint: d7063d49
   EnvLine:
-    description: "\"Environment: CUDA_VISIBLE_DEVICES= (empty)\": the variables set for one run only (by Claude on its block, or by the person), on a line of their own under the command, never folded away, each saying when it replaces the project's value."
-    fingerprint: 65a99fd8
+    description: "\"Variables: CUDA_VISIBLE_DEVICES= (empty)\": the variables set for one run only (by Claude on its block, or by the person), on a line of their own under the command, never folded away, each saying when it replaces the project's value; a card can end it with its \"Change\"."
+    fingerprint: bd3482d8
   WillEnvLine:
     description: "The same line before a command runs, from the rows set for it only, against the project's setup now, so it changes as the person edits them."
     fingerprint: 4b7876c9
@@ -23,5 +23,8 @@ symbols:
     description: The NAME = value rows to edit, with a Secret tick (a secret typed as dots, "Show" to see it, a saved one fetched only when asked), a remove button and "+ Add a variable".
     fingerprint: 47ee7ecd
   JobVars:
-    description: "\"Variables for this job only\" on approval cards and in the Console's forms: folded away until opened (or open when it has some, unless they show on the card's Environment line already), with what it will run with altogether above it (without its own rows when the card's Environment line shows them)."
+    description: "\"Variables for this job only\" on approval cards and in the Console's forms: folded away until opened (or open when it has some, unless they show on a Variables line already), with what it will run with altogether above it (without its own rows when a Variables line shows them)."
     fingerprint: "75d2c040"
+  CardVars:
+    description: "The variables on a waiting command's or job's card, said once under one name: the \"Variables\" line with those set for it only, ending in \"Change\" to edit them (\"+ Variables for this job only\" when it has none), and under it, only when the project has an environment or variables of its own, what those are."
+    fingerprint: 394b2fcd

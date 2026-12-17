@@ -28,7 +28,7 @@ test('the chat\'s commands are numbered in order; jobs are left out, and a comma
   assert.equal(runCard({ status: 'asking' }).label, 'Claude wants to run:');
 });
 
-test('a command\'s card offers only "Run now" before it runs, and "Keep as a job" once it has finished; a job\'s offers the queue and "Start now"', async (t) => {
+test('a command\'s card offers only "Start now" before it runs, and "Keep as a job" once it has finished; a job\'s offers the queue and "Start now"', async (t) => {
   let vite;
   try {
     vite = await import('vite');
@@ -50,11 +50,15 @@ test('a command\'s card offers only "Run now" before it runs, and "Keep as a job
     const { renderToStaticMarkup } = await import('react-dom/server');
     const html = (m, props = {}) => renderToStaticMarkup(createElement(RunMessage, { m: { id: 'm1', role: 'run', command: 'npm test', branch: 'main', ...m }, branch: 'main', defaultBranch: 'main', onRun: () => {}, onKeep: () => {}, ...props }));
 
-    // A command waiting for the person: run now (or always allow, edit, skip); never the Console or the queue.
+    // A command waiting for the person: "Start now", the same word as a job's (or always allow, edit, skip); never the
+    // Console or the queue. Under the buttons, what Skip and "Always allow" do, exactly.
     const asking = html({ status: 'asking', canAlways: true });
-    assert.match(asking, />Run now</);
-    assert.match(asking, />Always allow this one</);
-    assert.doesNotMatch(asking, /Add to queue|In the Console|Move to Console|Start now/);
+    assert.match(asking, />Start now</);
+    assert.doesNotMatch(asking, /Run now/);
+    assert.match(asking, />Edit command</);
+    assert.match(asking, />Always allow</);
+    assert.doesNotMatch(asking, /Add to queue|In the Console|Move to Console/);
+    assert.match(asking, /class="run-choice-hint small"><span>“Skip” doesn&#x27;t run it; Claude hears that you skipped it\. <\/span><span>“Always allow” runs it now and, from now on, runs exactly this command, as written above, without asking you/);
     // …even one an older Claude marked for them.
     assert.doesNotMatch(html({ status: 'asking', queue: true }), /Add to queue|In the Console/);
 
@@ -69,6 +73,7 @@ test('a command\'s card offers only "Run now" before it runs, and "Keep as a job
     assert.match(job, /title="[^"]*kept and can be run again later[^"]*skips the queue[^"]*"[^>]*>Start now</);
     assert.match(job, /class="msg-build primary"[^>]*>Add to queue<\/button><button class="msg-build"[^>]*>Start now</);
     assert.doesNotMatch(job, /Run now|In the Console/);
+    assert.match(job, /“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away, beside them\./);
     assert.match(html({ status: 'asking', job: true, toConsole: true, queue: true }), /class="msg-build primary"[^>]*>Start now<\/button><button class="msg-build"[^>]*>Add to queue</, 'an empty queue: both start it at once');
 
     // Running: its number and Stop, but neither "Move to Console" nor "Keep as a job" yet.
@@ -122,13 +127,13 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     // A command asked about every time: no "Asked every time" line, the reason is in the run button's hover text.
     const cmd = html({ status: 'asking', canAlways: false, why: 'It runs code written right into the command.' }, { branches });
     assert.doesNotMatch(cmd, /Asked every time/);
-    assert.match(cmd, /title="Run this command now[^"]*Asked about every time: It runs code written right into the command\."[^>]*>Run now</);
+    assert.match(cmd, /title="Run this command now[^"]*Asked about every time: It runs code written right into the command\."[^>]*>Start now</);
     // The branch once: "Runs on" with the picker (no separate "On another branch" or "Runs in …'s own copy" line).
     assert.match(cmd, /class="msg-run-on small"[^>]*>Runs on <select class="run-on-picker"/);
     assert.doesNotMatch(text(cmd), /On another branch|own copy\.|output comes back/);
     assert.match(cmd, /<option value="main" selected="">main \(this chat\)<\/option>/);
     // The groups: the main choice, then Edit (and Always allow), then Skip, last, in the same group as Edit.
-    assert.match(cmd, /<span class="run-choice-group main"><button[^>]*>Run now<\/button><\/span><span class="run-choice-group rest"><button[^>]*>Edit<\/button><button class="msg-build run-skip"[^>]*>Skip<\/button><\/span>/);
+    assert.match(cmd, /<span class="run-choice-group main"><button[^>]*>Start now<\/button><\/span><span class="run-choice-group rest"><button[^>]*>Edit command<\/button><button class="msg-build run-skip"[^>]*>Skip<\/button><\/span>/);
 
     // On another branch than the chat's: the output comes back here, said once on the same line; no warning box.
     const other = html({ status: 'asking', canAlways: false, runOn: 'feature/tool' }, { branches });
@@ -141,7 +146,8 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     // The folder mismatch is still a warning, and Skip reads Cancel.
     const mm = html({ status: 'asking', canAlways: true, mismatch: { folderBranch: 'feature/tool' }, where: 'project' });
     assert.match(mm, /class="msg-run-warning small" role="alert"/);
-    assert.match(mm, />Run anyway<\/button>/);
+    assert.match(mm, />Start anyway<\/button>/);
+    assert.match(mm, /“Cancel” doesn&#x27;t run it\./);
     assert.match(mm, /run-skip"[^>]*>Cancel</);
 
     // Asked before the chat was closed and reopened.
@@ -150,8 +156,9 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     const action = renderToStaticMarkup(createElement(JobActionMessage, { m: { id: 'a1', role: 'job-action', what: 'stop', status: 'asking', earlier: true, target: { command: 'sleep 9', status: 'running', branch: 'main' } }, branch: 'main', onRun: () => {} }));
     assert.match(action, /Asked in an earlier session/);
 
-    // A job with several slots, some busy, one free: a row per slot (no dropdown, no "Add to slot N" button), with a
-    // dot for what runs and each that waits, Claude's suggestion marked; "Start now" stays a button of its own.
+    // A job with several slots, some busy, one free: one plain line on what a slot is, then a row per slot to pick (no
+    // dropdown, no "Add here" on each row), with a dot for what runs and each that waits, Claude's suggestion marked and
+    // picked to start with; one "Add to slot N" button names where it goes, and "Start now" says it takes no slot.
     const jobs = [
       { id: 'r1', status: 'running', queue: true, slot: 1, name: 'train-1' },
       { id: 'w1', status: 'queued', slot: 1, queuedAt: 1 },
@@ -159,46 +166,64 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
       { id: 'r2', status: 'running', queue: true, slot: 2, name: 'plots' },
     ];
     const slots = html({ status: 'asking', job: true, toConsole: true, queue: true, canAlways: true, slotAsked: 2 }, { jobs, slots: 3 });
-    assert.doesNotMatch(slots, /<select[^>]*aria-label="Slot to put it in"|Add to slot|Add to queue/);
+    assert.doesNotMatch(slots, /<select[^>]*aria-label="Slot to put it in"|Add here|Add to queue/);
+    assert.match(text(slots), /Pick a slot: Jobs in the same slot run one after another; different slots run side by side\./);
+    assert.match(slots, /role="radiogroup"/);
     assert.equal((slots.match(/<button type="button" data-tour-wrap-ok="true" class="slot-row(?! new-slot)/g) ?? []).length, 3);
-    assert.match(text(slots), /Slot 1 running “train-1”, 2 waiting Add here/);
-    assert.match(text(slots), /Slot 3 free Add here/);
-    assert.match(slots, /class="slot-row suggested"[^>]*>(?:(?!<\/button>).)*Slot 2(?:(?!<\/button>).)*Claude&#x27;s pick/);
+    assert.match(text(slots), /Slot 1 running “train-1”, 2 waiting Slot 2/);
+    assert.match(slots, /class="slot-row suggested picked"[^>]*role="radio" aria-checked="true"[^>]*>(?:(?!<\/button>).)*Slot 2(?:(?!<\/button>).)*Claude&#x27;s pick/);
+    assert.equal((slots.match(/aria-checked="true"/g) ?? []).length, 1, 'one slot picked');
+    // Claude picked a busy slot while slot 3 is free, and gave no reason: the card says so.
+    assert.match(text(slots), /Claude didn&#x27;t say why\. Slot 3 is free and would start it right away\./);
     assert.equal((slots.match(/slot-dot running/g) ?? []).length, 2);
     assert.equal((slots.match(/slot-dot waiting/g) ?? []).length, 2);
     assert.match(slots, /slot-dot empty/);
-    assert.match(slots, />Start now<\/button>/);
-    // "Always allow this one" still puts it in a slot: the suggested one.
-    assert.match(slots, /title="Add it to slot 2 of the queue as a job[^"]*"[^>]*>Always allow this one</);
-    // A suggestion of a slot that isn't there is said plainly; a paused queue is said too.
+    assert.match(slots, /class="msg-build primary"[^>]*>Add to slot 2<\/button><button class="msg-build"[^>]*>Start now<\/button>/);
+    assert.match(text(slots), /It waits in slot 2 until the job before it there has ended, so it can use its results\. “Start now” runs it right away, outside the slots: nothing can be lined up behind it/);
+    // "Always allow" puts it in the picked slot, and says exactly what it allows.
+    assert.match(slots, /title="Add it to slot 2 of the queue as a job[^"]*"[^>]*>Always allow</);
+    assert.match(text(slots), /“Always allow” adds it to slot 2 now and, from now on, queues exactly this job without asking you/);
+    // With Claude's reason, the reason shows under its pick.
+    const why = html({ status: 'asking', job: true, queue: true, slotAsked: 1, slotWhy: 'it needs the results of train-1' }, { jobs, slots: 3 });
+    assert.match(why, /class="slot-row-why">Claude&#x27;s reason: it needs the results of train-1</);
+    assert.doesNotMatch(why, /didn&#x27;t say why/);
+    // A suggestion of a slot that isn't there: the first free one is picked instead, and the card says so; a paused
+    // queue is said too, with what "Start now" does then and "Resume the queue" right there.
     const missing = html({ status: 'asking', job: true, queue: true, slotAsked: 7 }, { jobs, slots: 3 }, true);
-    assert.match(text(missing), /Claude suggested slot 7, but the project has only 3\./);
-    assert.match(text(missing), /Queue paused: a job added now waits until you resume it/);
-    // The folder mismatch: the rows say "anyway".
-    assert.match(text(html({ status: 'asking', job: true, queue: true, mismatch: { folderBranch: 'x' } }, { jobs, slots: 3 })), /Add it to a slot anyway: .*Add here anyway/);
-    // After the slots, one more row: "+ New slot", a temporary slot 4, which starts it right away; the computer's free
-    // memory note comes after it.
-    assert.match(text(slots), /Slot 3 free Add here \+ New slot slot 4, just for now: starts right away Add here/);
+    assert.match(text(missing), /Claude suggested slot 7, but the project has only 3 slots, so slot 3 is picked instead: it is free\./);
+    assert.match(missing, />Add to slot 3<\/button>/);
+    assert.match(text(missing), /Queue paused: a job added to a slot waits until you resume it\. “Start now” runs it right away, outside the slots, while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting\./);
+    assert.match(missing, /class="queue-paused-note card small"[^>]*>(?:(?!<\/div>).)*Resume the queue/);
+    // The folder mismatch: the heading and button say "anyway".
+    const anyway = html({ status: 'asking', job: true, queue: true, mismatch: { folderBranch: 'x' } }, { jobs, slots: 3 });
+    assert.match(text(anyway), /Pick a slot \(it runs anyway\):/);
+    assert.match(anyway, />Add to slot 3 anyway<\/button>/);
+    // After the slots, one more row: "+ New slot", a temporary slot 4, which starts it right away; picking it changes the
+    // button. The computer's free memory comes after it as one short line, opening to the full one.
+    assert.match(text(slots), /Slot 3 free \+ New slot slot 4, just for now: starts right away; gone once empty/);
     assert.match(slots, /class="slot-row new-slot"[^>]*title="Add it to a new slot 4, just for now\. It starts right away[^"]*raise the usual number in Settings → Project → Job slots\."/);
     const withResources = html({ status: 'asking', job: true, queue: true }, { jobs, slots: 3, resources: { memory: { available: 8e9, total: 16e9 }, cpu: { cores: 8, busy: 12 } } });
-    assert.match(text(withResources), /\+ New slot slot 4, just for now: starts right away Add here Memory [\d.]+ of [\d.]+ GB used · CPU 12%/, 'the computer\'s free memory and CPU right under it');
+    assert.match(withResources, /<details class="console-resources short"[^>]*><summary class="console-resources-line">Computer now: 50% of memory free, CPU 12% busy<\/summary>/);
     // Paused: the new slot waits too, and says so.
     assert.match(text(missing), /\+ New slot slot 4, just for now: waits until you resume the queue/);
     // Temporary slots are rows like the others, marked "temporary"; the next new one comes after them.
     const temp = [...jobs, { id: 't1', status: 'running', queue: true, slot: 4, name: 'extra' }, { id: 't2', status: 'queued', slot: 4, queuedAt: 3 }];
     const withTemp = html({ status: 'asking', job: true, queue: true }, { jobs: temp, slots: 3 });
-    assert.match(text(withTemp), /Slot 4 temporary running “extra”, 1 waiting Add here \+ New slot slot 5, just for now/);
+    assert.match(text(withTemp), /Slot 4 temporary running “extra”, 1 waiting \+ New slot slot 5, just for now/);
     assert.match(withTemp, /class="slot-row temporary"/);
     // With a single slot: a plain "Add to queue" button, no rows; while something runs or waits in the queue, also
-    // "+ New slot" (slot 2, just for now).
+    // "+ New slot" (slot 2, just for now), each said in a line under the buttons.
     const one = html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0]], slots: 1 });
     assert.match(one, />Add to queue<\/button>/);
     assert.doesNotMatch(one, /slot-row/);
     assert.match(one, /class="msg-build new-slot"[^>]*title="Add it to a new slot 2, just for now\.[^"]*"[^>]*>\+ New slot<\/button>/);
+    assert.match(text(one), /“\+ New slot” adds a slot 2 just for now: it starts right away, and later jobs can wait behind it\./);
     assert.doesNotMatch(html({ status: 'asking', job: true, queue: true }, { jobs: [], slots: 1 }), /New slot/, 'an empty queue starts it right away anyway');
+    // …paused: the notice says "the queue", with "Resume the queue".
+    assert.match(text(html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0]], slots: 1 }, true)), /Queue paused: a job added to the queue waits until you resume it\..*Resume the queue/);
     // One slot plus a temporary one: the rows, as with several.
     const oneTemp = html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0], { id: 't1', status: 'running', queue: true, slot: 2 }], slots: 1 });
-    assert.match(text(oneTemp), /Slot 1 running “train-1” Add here Slot 2 temporary running “a job” Add here \+ New slot slot 3/);
+    assert.match(text(oneTemp), /Slot 1 running “train-1” Slot 2 temporary running “a job” \+ New slot slot 3/);
     assert.doesNotMatch(oneTemp, />Add to queue<\/button>/);
   } finally {
     await server.close();

@@ -215,7 +215,7 @@ test('the person can change Claude\'s variables on the card before approving', a
   }
 });
 
-test('the Environment line shows on the card, apart from the command, before and after it runs', async (t) => {
+test('the Variables line shows on the card once, apart from the command, before and after it runs', async (t) => {
   let vite;
   try {
     vite = await import('vite');
@@ -238,17 +238,24 @@ test('the Environment line shows on the card, apart from the command, before and
     const { renderToStaticMarkup } = await import('react-dom/server');
     const html = (m, props = {}) => renderToStaticMarkup(createElement(RunMessage, { m: { id: 'm1', role: 'run', command: 'python train.py', branch: 'main', ...m }, branch: 'main', defaultBranch: 'main', onRun: () => {}, onKeep: () => {}, ...props }));
 
-    // Waiting for the person: the line, with the variable, under the command; the rows to change them folded away.
+    // Waiting for the person: the line, with the variable, under the command, ending in "Change"; said once, under
+    // one name (no "Runs with 1 variable", no "Change the variables for this command only (1)").
     const asking = html({ status: 'asking', canAlways: false, why: ENV_WHY, envAsked: true, jobVars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', secret: false }] });
-    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><div class="run-env small"[^>]*><span class="run-env-label">Environment<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty\)<\/span>/);
-    assert.match(asking, /Change the variables for this command only \(1\)/);
-    assert.doesNotMatch(asking, /Always allow this one/);
-    // None set: no line.
-    assert.doesNotMatch(html({ status: 'asking', canAlways: true }), /run-env/);
+    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><div class="card-vars small"><div class="run-env small"[^>]*><span class="run-env-label">Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty\)<\/span>/);
+    assert.match(asking, /<button type="button" class="link small"[^>]*>Change<\/button><\/div>/);
+    assert.doesNotMatch(asking, /Runs with|Change the variables|Environment</);
+    assert.equal((asking.match(/CUDA_VISIBLE_DEVICES=/g) ?? []).length, 1, 'the variable once');
+    assert.doesNotMatch(asking, />Always allow</);
+    // None set: no line, only the way to add one.
+    const none = html({ status: 'asking', canAlways: true });
+    assert.doesNotMatch(none, /run-env/);
+    assert.match(none, />\+ Variables for this command only</);
     // Once it ran: what it ran with, saying it replaced the project's value.
     const ran = { env: null, vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project' }, { name: 'MODE', value: 'fast', from: 'project' }] };
     const done = html({ status: 'done', jobId: 'j1', ranWith: ran });
-    assert.match(done, /Environment<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty, instead of the project’s value\)/);
+    assert.match(done, /Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty, instead of the project’s value\)/);
+    // …and the project's own counted apart, without the run's own again.
+    assert.match(done, />Ran with 1 variable from the project</);
     assert.doesNotMatch(done, /<code>MODE=fast<\/code>/, 'only the run\'s own are on the line');
     // The same line is what the Console shows for a job's run.
     assert.match(renderToStaticMarkup(createElement(EnvLine, { ran })), /It ran with them on top of the project&#x27;s own/);

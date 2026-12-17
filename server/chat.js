@@ -2108,14 +2108,16 @@ export class Chats extends EventEmitter {
    * `slot`: the slot of the queue Claude suggested for a job (```job slot="2"```), kept as `slotAsked`: the card picks it
    * unless the person picks another. `env`: the environment variables Claude set for this run only (```run env="…"```,
    * see envAsked in chatRuns.js), kept as the command's own (`jobVars`, which the person may change on the card) and
-   * marked `envAsked`, so it is asked about every time.
+   * marked `envAsked`, so it is asked about every time. `about`: Claude's one plain line on what the command does
+   * (```run about="…"```), and `because`: why it suggested that slot (```job because="…"```, kept as `slotWhy`), both
+   * shown on the card.
    */
-  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, job = false, branch: on = null, slot = null, env = null } = {}) {
+  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, job = false, branch: on = null, slot = null, env = null, about = null, because = null } = {}) {
     const kind = type ?? consoleTypeOf(command);
     const toConsole = job || inConsole;
     const queued = job || queue;
     const vars = env?.length ? cleanVars(env) : [];
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(job ? { job: true } : {}), ...(toConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queued ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}), ...(job && slot ? { slotAsked: slot } : {}), ...(vars.length ? { jobVars: vars, envAsked: true } : {}) };
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(job ? { job: true } : {}), ...(toConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queued ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}), ...(job && slot ? { slotAsked: slot } : {}), ...(vars.length ? { jobVars: vars, envAsked: true } : {}), ...(about ? { about } : {}), ...(job && slot && because ? { slotWhy: because } : {}) };
   }
 
   /**

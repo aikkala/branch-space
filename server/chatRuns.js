@@ -205,9 +205,10 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch?, env? } (its name,
- * where it runs, the branch whose code it runs on when that isn't the chat's own, and the environment variables it sets
- * for this run only (see envAsked), from the block's first line), or null
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch?, env?, about? } (its
+ * name, where it runs, the branch whose code it runs on when that isn't the chat's own, the environment variables it sets
+ * for this run only (see envAsked), and Claude's one plain line on what it does (see textAsked), from the block's first
+ * line), or null
  * when it is empty or far too long. A command always runs straight away once approved, on its card in the chat: words
  * that once sent one to the Console or the queue (```run console```, ```run queue```) are no longer heeded; a ```job
  * block is for that (see jobBlock).
@@ -215,11 +216,40 @@ export function mayRunUnasked(allowed, command, folder) {
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
-  // (The environment variables go first, so a value such as "name=x" is never read as the block's other words.)
-  const env = envAsked(info);
-  const rest = withoutEnv(info);
+  // (Claude's own words go first, then the environment variables, so a value such as "name=x" is never read as the
+  // block's other words.)
+  const about = textAsked(info, 'about');
+  const plain = withoutText(info);
+  const env = envAsked(plain);
+  const rest = withoutEnv(plain);
   const branch = branchAsked(rest);
-  return { command, name: consoleAsked(rest), type: typeAsked(rest), ...(branch ? { branch } : {}), ...(env.length ? { env } : {}) };
+  return { command, name: consoleAsked(rest), type: typeAsked(rest), ...(branch ? { branch } : {}), ...(env.length ? { env } : {}), ...(about ? { about } : {}) };
+}
+
+/** The longest of Claude's own words on a block's first line (about="…", because="…") that is kept. */
+export const MAX_ABOUT = 200;
+
+// Claude's own words on a block's first line: about="…" (what the command does) and because="…" (why the slot).
+const TEXT_ATTR = /(?:^|\s)(about|because)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+/**
+ * Claude's own words on a block's first line, in quotes: `key` 'about' (```run about="Runs the tests"```, one plain
+ * line saying what the command does, shown above it on its card) or 'because' (```job slot="1" because="…"```, why it
+ * picked that slot). One line of plain text, cut to MAX_ABOUT characters; null when there is none.
+ */
+export function textAsked(info, key) {
+  for (const m of String(info ?? '').matchAll(TEXT_ATTR)) {
+    if (m[1].toLowerCase() !== key) continue;
+    const text = String(m[2] ?? m[3] ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    return text.length > MAX_ABOUT ? `${text.slice(0, MAX_ABOUT - 1).trimEnd()}…` : text;
+  }
+  return null;
+}
+
+/** A block's first line without Claude's own words (see textAsked), so they are never read as its other parts. */
+function withoutText(info) {
+  return String(info ?? '').replace(TEXT_ATTR, ' ');
 }
 
 // One env="…" (or env='…', or env=NAME=value without quotes) on a block's first line.
@@ -256,14 +286,15 @@ function withoutEnv(info) {
 
 /**
  * A ```job block Claude wrote with a command in it, for a long or heavy run: read as a run block (the same name="…",
- * branch="…", type="…" and env="…"), marked `job`, with the slot Claude suggests, if any (slot="2", see slotAsked). Once approved
- * it goes to the Console and into the project's queue, in the slot the person picks.
+ * branch="…", type="…", env="…" and about="…"), marked `job`, with the slot Claude suggests, if any (slot="2", see slotAsked),
+ * and why (because="…", see textAsked). Once approved it goes to the Console and into the project's queue, in the slot the person picks.
  */
 export function jobBlock(block) {
   const run = runBlock(block);
   if (!run) return null;
-  const slot = slotAsked(withoutEnv(block.info));
-  return { ...run, job: true, ...(slot ? { slot } : {}) };
+  const slot = slotAsked(withoutEnv(withoutText(block.info)));
+  const because = slot ? textAsked(block.info, 'because') : null;
+  return { ...run, job: true, ...(slot ? { slot } : {}), ...(because ? { because } : {}) };
 }
 
 /**
@@ -407,6 +438,9 @@ export function runHowTo({ where = 'the project folder', env = null, code = '', 
     '\n```run\n<the command, for example: python position_search.py --limit 10>\n```\n',
     'The app shows the person the exact command and runs it only if they approve it; you then get its output in the',
     'next message, so do not guess or make up the result, and say in a sentence what the command will do.',
+    'The person may not read code, so ALWAYS put one short plain-language line saying what the command does on every',
+    'run and job block\'s first line, shown above the command on its card: ```run about="Runs the project\'s tests"```',
+    '(it goes with the others: ```job name="train-1" about="Trains the model for 50 rounds"```). No code, no quotes inside.',
     'Only run scripts and commands that already exist in the project: look for the script first and check how it is',
     'meant to be used. Never write a new script, never pass code right in the command (such as python -c or node -e),',
     'and never create, change or delete files to make a command work: if something is missing, explain what and',
@@ -435,7 +469,9 @@ export function runHowTo({ where = 'the project folder', env = null, code = '', 
     'Within a slot, jobs run one at a time, in order, and a job never starts before the earlier ones in its slot have',
     'ended; jobs in different slots run at the same time. With each message you are told the slots and what runs or waits',
     'in each. When the project has more than one, you may suggest a slot on the block\'s first line, with a sentence',
-    'saying why: ```job slot="1"``` (it goes with the others: ```job name="eval" slot="1"```). Put a job in the same slot',
+    'saying why: ```job slot="1"``` (it goes with the others: ```job name="eval" slot="1"```), and the reason in a few',
+    'plain words, shown beside it on the card: ```job slot="1" because="it needs Job 3\'s results"```; always give it',
+    'when the slot you pick is busy while another is free. Put a job in the same slot',
     'as the job whose results it needs, so it waits for them ("this needs Job 3\'s output, so slot 1"); put an independent',
     'one in a free slot, so it runs beside the others, but only when the computer has the memory, CPU and graphics card',
     'for both (slots limit how many jobs run at once, not how much they use). Leave it out when you have no reason to',

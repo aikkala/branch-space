@@ -248,8 +248,8 @@ symbols:
       Says where the chat's commands run, as Claude is told it: the project's own folder for the main line's chat, with which branch that folder is on right now (and a warning when it isn't the chat's), otherwise a temporary copy of the branch, whose leftover results are kept in the branch's results folder.
     fingerprint: eec37286
   Chats.runMessage:
-    description: "Puts a command Claude asked to run in the chat as a card to approve, with the name Claude gave it, where it runs, and the other branch whose code it runs on when Claude named one. One from a job block is marked as a job, with the slot Claude suggested, if any: once approved it goes to the Console and the project's queue. Environment variables Claude set on the block are kept as the command's own (which the person may change on the card) and mark it to be asked about every time."
-    fingerprint: b46c129f
+    description: "Puts a command Claude asked to run in the chat as a card to approve, with the name Claude gave it, where it runs, the other branch whose code it runs on when Claude named one, and Claude's one plain line on what it does (about=\"…\"). One from a job block is marked as a job, with the slot Claude suggested, if any, and its reason (because=\"…\", kept as slotWhy): once approved it goes to the Console and the project's queue. Environment variables Claude set on the block are kept as the command's own (which the person may change on the card) and mark it to be asked about every time."
+    fingerprint: 6261b7d3
   Chats.runBranchOf:
     description: "The branch whose code a command of a chat runs on: the one Claude named on its run block (```run branch=\"…\"```), else the chat's own."
     fingerprint: 9381f071

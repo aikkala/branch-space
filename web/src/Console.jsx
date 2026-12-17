@@ -472,7 +472,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {!expanded && (
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
-          {/* "Environment: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
+          {/* "Variables: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
           {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
           <span className="console-version small" title={versionTitle(run, branches)}>
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
@@ -484,8 +484,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
           <RunDepsLine deps={run.deps} ran={!queued} />
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
-          {/* "Ran in: conda environment “fit” · 3 variables", opening to list them (before it starts: what it will run with). */}
-          {/* (Without the variables the Environment line above shows already: each is shown once.) */}
+          {/* "Ran in: conda environment “fit” · 3 variables from the project", opening to list them (before it starts: what it will run with). */}
+          {/* (Without the variables the Variables line above shows already: each is shown once.) */}
           {queued ? <WillRunWith own={rowsFrom(run.jobVars)} apart /> : <RanWithLine ran={run.ranWith} apart />}
         </div>
       )}

@@ -112,18 +112,19 @@ test('the files a job made: plain labels, and on a phone each row\'s size and bu
   assert.match(css, /\.also-made\.here tr \{[^}]*padding-bottom: 6px;/, 'room after a row, before the next file');
 });
 
-test('a job\'s own variables show once: on its Environment line, not again in "Ran with"', () => {
+test('a job\'s own variables show once: on its Variables line, not again in "Ran with"', () => {
   const ran = { env: null, vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job' }, { name: 'WANDB_MODE', value: 'offline', from: 'job' }] };
-  assert.equal(ranWithWords(withoutOwn(ran), { more: true }), null, 'only its own: nothing more to say');
+  assert.equal(ranWithWords(withoutOwn(ran), { fromProject: true }), null, 'only its own: nothing more to say');
   const mixed = { env: 'conda environment “fit”', vars: [...ran.vars, { name: 'DATA_DIR', value: '/d', from: 'project' }] };
-  assert.equal(ranWithWords(withoutOwn(mixed), { more: true }), 'Ran in: conda environment “fit” · 1 more variable');
+  assert.equal(ranWithWords(withoutOwn(mixed), { fromProject: true }), 'Ran in: conda environment “fit” · 1 variable from the project');
   assert.deepEqual(ranWithList(withoutOwn(mixed)).map((v) => v.name), ['DATA_DIR']);
-  assert.equal(ranWithWords(mixed), 'Ran in: conda environment “fit” · 3 variables', 'unchanged where no Environment line shows');
+  assert.equal(ranWithWords(mixed), 'Ran in: conda environment “fit” · 3 variables', 'unchanged where no Variables line shows');
   assert.equal(withoutOwn(null), null);
-  // Wherever the Environment line shows, the line under it leaves those out.
-  assert.match(runVars, /const rest = shown \? withoutOwn\(ran\) : ran;/);
+  // Wherever the Variables line shows, the line under it leaves those out.
+  assert.match(runVars, /const ran = apart \? withoutOwn\(all\) : all;/);
   assert.match(console_, /\{queued \? <WillRunWith own=\{rowsFrom\(run\.jobVars\)\} apart \/> : <RanWithLine ran=\{run\.ranWith\} apart \/>\}/);
   assert.equal((chatRun.match(/<RanWithLine ran=\{job\?\.ranWith \?\? m\.ranWith\} apart \/>/g) ?? []).length, 2);
   assert.match(chatRun, /<WillRunWith own=\{rowsFrom\(m\.jobVars \?\? job\?\.jobVars\)\} apart \/>/);
-  assert.match(chatRun, /startOpen=\{false\} apart \/>/);
+  // (While a card waits, its CardVars says the variables once, with the project's own counted apart under them.)
+  assert.match(runVars, /<RanWithLine ran=\{ran\} will apart \/>/);
 });
