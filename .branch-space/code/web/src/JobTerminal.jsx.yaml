@@ -12,4 +12,4 @@ symbols:
     fingerprint: 09baa7ac
   JobView:
     description: "A job's output in the view picked for it: the Terminal view, or its Log view as before; a chat's command card that has ended always shows the Log view, whatever was picked."
-    fingerprint: 60b8eab0
+    fingerprint: 113a261a
