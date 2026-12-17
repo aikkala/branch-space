@@ -2763,10 +2763,11 @@ export default function App() {
           onMergeHere={async ({ dontAsk, method }) => {
             if (dontAsk) setAskBeforeMerging(false);
             setAskMerge(null);
-            // Unfinished work still gets its own "are you sure?" before anything is merged.
-            // (So does merging while something still runs on the branch merged into.)
-            if (unfinishedWork(state.jobs[askMerge.source]) || runningInto(askMerge.target)) await mergeOrAsk(askMerge.source, askMerge.target, { skipAdvice: true });
-            else await merge(askMerge.source, askMerge.target, { method });
+            // The unfinished-work window already warned plainly, so "Merge here anyway" there is the confirmation:
+            // no second "Merge unfinished work?" window. (Merging while something still runs on the branch merged
+            // into is a different question and is still asked.)
+            if (runningInto(askMerge.target)) await mergeOrAsk(askMerge.source, askMerge.target, { skipAdvice: true });
+            else await merge(askMerge.source, askMerge.target, { method, unfinishedOk: !!unfinishedWork(state.jobs[askMerge.source]) });
           }}
         />
       )}
