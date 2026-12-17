@@ -5,7 +5,7 @@ symbols:
     description: Shows a branch's state, what Claude did on it (the task, with the GitHub issues it fixes as links and a note that they close on GitHub once the work is in the main line and sent there, and Claude's closing reply as formatted text, and what happened in the branch's chat since then, and which model built it next to the cost, and which branch of each other project installed in the environment Claude's commands used), which branch of each such project the branch's commands use (changeable there for the whole branch), its PR, Claude's steps while building it (what is run from a chat shows there, or in the Console), and the buttons for what can be done with it next, with the quiet, folded "Where the time went" at the very end (see TimeBreakdown.jsx). While Claude works on the branch, Review, "New branch from here", the kept results' buttons and "Remove branch…" are greyed out, each saying why. For the main line it also shows its latest release and offers to mark its newest point as one; for a branch made to fix a release, the steps left to get the fix out. On touch screens a branch that merges cleanly also gets a "Merge into main" button, since dragging its dot is fiddly with a finger. A branch that is only behind its copy on GitHub offers to get that newest version, and its PR then shows no clash or unsent changes from the older version here; one that has changed both here and on GitHub offers "Bring in GitHub's changes", and just after they went in (until it is sent) says so with a button to send it there. When the PR section already offers to fix a clash, the "Into main" section keeps the list of clashing files but points to the PR instead of offering "Resolve with Claude" (which makes a branch the PR can't use). In the customised copy of Branch Space it never offers to create a PR (suggesting to Branch Space is the way there); a PR made earlier still shows how it is going.
     notes: >
       While Claude works, its one-line activity always takes exactly two lines (cut off with "…" after two, the full text on hover), so what is below never shifts. Loads the branch's details from the server whenever the picked branch or its newest commit changes. A branch with an open PR also gets a line to hide or show again just that PR's dashed line, or to hide all PR lines. Its parts follow the order in branchPanelOrder.js: on a branch Claude worked on, what needs the person now (Claude's question, its progress and Stop, Claude's steps right under them while it works, the unfinished note), then the task and what Claude did, checking the work (Try it, Review, the chat about it), sending it in (the PR, into the main line, then the quieter "Copy on GitHub" that sends just the branch there without a PR), building more, the details (where Claude's steps go back once it has finished), and "Remove branch…" last; the main line and branches without a task keep "New branch from here" first and primary, then the main line's own pieces.
-    fingerprint: "09b02c27"
+    fingerprint: "e5fba3c2"
   TaskText:
     description: The text of Claude's task in the branch panel, folded to about four lines with "Show all" when it is longer (measured at the panel's width), and "Show less" to fold it again.
     fingerprint: "19d52f72"
@@ -53,8 +53,8 @@ symbols:
       "Start over from" a picked branch (the main line to begin with): throws away a stopped or unfinished task's work and gives Claude the same task again from there.
     fingerprint: aa871bf9
   ContinueTask:
-    description: The "Continue this task" button for unfinished work on the branch, with "Continue with another model…" under it to carry on with a different model and reasoning level. For work that ran out of usage only the model choice is offered here, since ContinueAfterLimit has the Continue button.
-    fingerprint: 1d91ac52
+    description: The "Continue this task" button for unfinished work on the branch, with "Continue with another model…" under it to carry on with a different model and reasoning level. Not used for work that ran out of usage (StoppedByLimit does that).
+    fingerprint: 489a1824
   HeldByAutopilot:
     description: >
       Shown instead of "Continue this task" (and "Start over") on a branch whose task autopilot carries on after Claude's usage limit: says autopilot carries on there by itself at the reset time, with "Carry on now", the same as in the task list's paused note.
@@ -65,7 +65,11 @@ symbols:
   MadeForSection:
     description: The "Made for" part of a branch's panel, for a branch Claude made while working on a task in another project. It names that project's branch and task, says whether the two still need to go in together, and opens that branch there.
     fingerprint: bfe857f5
+  StoppedByLimit:
+    description: >
+      Everything the branch panel offers for work Claude's usage limit stopped: the short box (ContinueAfterLimit) and "Continue with another model…". The one the person opened is the single big button; while the model choice is open it comes first, with the box below it and its Continue button plain.
+    fingerprint: 445fa153
   ContinueAfterLimit:
     description: >
-      For work Claude's usage limit stopped - says on which account and when the limit resets, with "Continue" (the same conversation carries on, on the account the project uses now; when that is another account, a line says Claude picks up its earlier conversation there, or starts fresh but keeps the work). When that is still the account that ran out and its limit hasn't reset, it says so and offers to carry on by itself at the reset time, or now anyway; once that is set it says when, with a way to cancel it.
-    fingerprint: f59d99f6
+      The short box for work Claude's usage limit stopped - says on which account and when the limit resets, with "Continue" (the same conversation carries on, on the account the project uses now; when that is another account, a line says Claude picks up its earlier conversation there). When that is still the account that ran out and its limit hasn't reset, it says so, says whether another model would stop again too, has a link that opens Settings at the account choice, and offers to carry on by itself at the reset time (or now, for someone who just raised the limit); once that is set it says when, with a way to cancel it.
+    fingerprint: 2779347c

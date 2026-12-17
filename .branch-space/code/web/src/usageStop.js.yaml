@@ -16,6 +16,9 @@ symbols:
   continueChoice:
     description: What Continue can do now - when the project still uses the account that ran out and its limit hasn't reset, carrying on would stop again at once, so the page offers to carry on by itself at the reset time instead.
     fingerprint: 04d41490
+  anotherModelNote:
+    description: One short sentence for the out-of-usage box saying whether carrying on with another model would stop again at once (models share the account's limit) or can work now (only one model's own limit ran out).
+    fingerprint: "47544007"
   carryOverText:
     description: The one short line said wherever stopped work can carry on on another account - Claude picks up its earlier conversation there, or, if it can't, starts fresh but keeps all the work on the branch.
     fingerprint: 2d479ba8

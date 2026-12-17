@@ -1,0 +1,48 @@
+done:
+  - Only one big main button on the "continue with another model" screen; the choice the person opened it for is the main one, the other is plain.
+  - The out-of-usage box is short and sits below the model choice while that is open.
+  - The box says whether another model shares the account's limit and would stop again straight away.
+  - The box has a link that opens Settings at the Claude account choice.
+  - "Continue now" is explained ("Raised your limit just now?") instead of following "stop again at once" bare.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: With the model choice open, its "Continue with …" button is the only big one; the box's "Continue at … by itself" / "Continue" button is plain, and it is big again when the model choice is closed.
+    done: [1]
+    files: [web/src/SidePanel.jsx, web/src/ModelPick.jsx]
+    evidence:
+      - { kind: test, what: Panel source checks, test: server/anotherModelNote.test.js }
+      - { kind: picture, what: Phone size after the change, file: after-continue-other-model-390x844.png }
+      - { kind: picture, what: Desktop size after the change, file: after-continue-other-model-1280x800.png }
+  - claim: The out-of-usage box is shorter (the explanation line is gone except when the work moves to another account) and comes below the model choice while it is open.
+    done: [2]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Order check, test: server/anotherModelNote.test.js }
+      - { kind: picture, what: Phone and desktop screenshots, file: after-continue-other-model-390x844.png }
+  - claim: The box says another model uses the same account's limit and would stop again at once, or that another model can carry on now when only one model's own limit ran out.
+    done: [3]
+    files: [web/src/usageStop.js]
+    evidence:
+      - { kind: test, what: Wording for each case, test: server/anotherModelNote.test.js }
+  - claim: "Pick another account in Settings" opens Settings on the Project tab, scrolled to the Claude account choice.
+    done: [4]
+    files: [web/src/App.jsx, web/src/Settings.jsx, web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: The link is in the box, test: server/anotherModelNote.test.js }
+      - { kind: text, what: Not clicked in a browser; the tour run only looked at the screen, result: "Link is shown in the screenshots; opening Settings by click was not driven." }
+  - claim: The bare "Continue now anyway" link is replaced by "Raised your limit just now? Continue now".
+    done: [5]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Wording check, test: server/anotherModelNote.test.js }
+  - claim: Descriptions for the changed code are up to date.
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: node bin/branch-space.js map status, expect: All descriptions match the code }
+  - claim: The whole test suite, lint and build still pass, and the tour screen shows no layout problems.
+    done: [1, 2, 3, 4, 5]
+    files: [web/src]
+    evidence:
+      - { kind: text, what: npm test, result: "1999 passed, 0 failed" }
+      - { kind: text, what: Tour run of continue-other-model at 4 sizes, result: "Phone tour passed" }
