@@ -575,8 +575,8 @@ function PlanProgress({ job }) {
           <span className="plan-fill" style={{ width: `${Math.round(p.fraction * 100)}%` }} />
         </span>
         <span className="plan-label">
+          {/* The current step is said once: by the activity line under this one (and marked ▸ in the list below). */}
           {p.label}
-          {p.current && <span className="muted"> · now: {p.current}</span>}
         </span>
       </summary>
       <ol className="plan-steps">

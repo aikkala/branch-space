@@ -1,0 +1,8 @@
+done:
+  - A running branch's panel names the current step once, not twice
+claims:
+  - claim: The progress line no longer repeats "now: <step>"; the activity line under it says it, and the step list still marks it.
+    done: [1]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: Page builds, command: "npx vite build", result: builds }

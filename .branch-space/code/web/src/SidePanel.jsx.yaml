@@ -44,7 +44,7 @@ symbols:
     fingerprint: "f4cf95e8"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
-    fingerprint: 387df934
+    fingerprint: 67ac7f53
   StopTask:
     description: The "Stop Claude" button shown while Claude works on the branch; the work so far is kept.
     fingerprint: 59af2360
