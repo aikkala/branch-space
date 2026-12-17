@@ -1,0 +1,13 @@
+done:
+  - The branch panel's activity line always takes the height of exactly two lines
+  - Longer text is cut at two lines with "…" and the full text shows on hover (title)
+  - The spinner stays on the first line
+  - Task list and chat activity styles are unchanged
+claims:
+  - claim: The branch panel's activity line reserves two lines, clamps longer text, and shows the full text on hover, using its own class
+    done: [1, 2, 3, 4]
+    files: [web/src/SidePanel.jsx, web/src/styles.css, server/branchPanelOrder.test.js, .branch-space/code/web/src/SidePanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Source checks for the new class and untouched base rule, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Phone tour, branch while Claude works (390x844), file: tour/branch-working-390x844.png }
+tests: { run: "node --test {files}", setup: "npm install" }
