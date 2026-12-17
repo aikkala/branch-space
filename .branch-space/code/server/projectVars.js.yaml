@@ -31,8 +31,8 @@ symbols:
     description: Everything a command of the project gets, in order - the .env file's (when ticked), then the person's own, then one job's own, later ones winning.
     fingerprint: fc9cdae4
   mergeVars:
-    description: Puts one job's own variables on top of the project's, its values winning and a secret staying secret.
-    fingerprint: ec59588c
+    description: "Puts one job's own variables on top of the project's, its values winning and a secret staying secret; one that takes the place of the project's (or the .env file's) value of that name says so."
+    fingerprint: 1def4f09
   withVars:
     description: Adds the variables to a process's extra environment after the environment's own settings, merging PATH and PYTHONPATH so the environment's own folders stay first, and leaving out what Claude itself reads when the process is Claude's.
     fingerprint: 8f103350
@@ -43,11 +43,11 @@ symbols:
     description: Short words for how the project's code runs (a conda environment's name, uv, …).
     fingerprint: ed065c7d
   ranWith:
-    description: What a job or command ran (or will run) with, safe to keep, show and tell Claude - the environment's name and the variables' names, with values only for those that aren't secret.
-    fingerprint: edb2d910
+    description: "What a job or command ran (or will run) with, safe to keep, show and tell Claude - the environment's name and the variables' names, with values only for those that aren't secret. A job's own variable that replaced the project's value says so."
+    fingerprint: a8fb37ac
   ownVarsWords:
-    description: The variables a job was given for itself only, in words for Claude, a secret by name only.
-    fingerprint: 4f98f2e5
+    description: "The variables a job was given for itself only, in words for Claude, a secret by name only, each saying when it was used instead of the project's (or the .env file's) value."
+    fingerprint: ebcd9198
   varsNote:
     description: 'What Claude is told about the person''s variables - their names and the values of those that aren''t secret, that secrets are set but never shown to it, and never to print or write them anywhere; where its commands'' output is filtered, also that it sees "[hidden: NAME]" in a secret''s place.'
     fingerprint: 7b547643

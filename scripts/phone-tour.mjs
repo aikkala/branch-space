@@ -324,7 +324,7 @@ export const SCREENS = [
   // On a desktop the chat's introduction is always shown, so there is nothing to unfold.
   { name: 'chat-about', page: 'project', steps: [tap('Chat'), tap('About this chat')], shows: ['Talk about this branch or share ideas'], only: 'phone' },
   // A job Claude asks for (a ```job block): its card offers the queue and "Start now", nothing about running on the card.
-  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job'] },
+  { name: 'chat-job-card', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Claude wants to run this as a job', 'Environment', 'CUDA_VISIBLE_DEVICES='] },
   // A job's card in a project with several slots, some busy, one free, and a temporary one: a row per slot, clicked to
   // add it there, then "+ New slot" for another temporary one (slot 5), with the computer's free memory under it.
   { name: 'chat-job-card-slots', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-job-1"] .slot-choice')?.scrollIntoView({ block: 'center' })`)], shows: ['Slot 3', "Claude's pick", 'Add here', 'temporary', '+ New slot', 'slot 5, just for now'] },
@@ -338,6 +338,8 @@ export const SCREENS = [
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
   { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
+  // (The variables set for that job only, on their own "Environment" line under its command.)
+  { name: 'console-job-environment', page: 'project', steps: [tap('Console'), tap('Long output'), js(`document.querySelector('.console-tab .run-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Environment', 'WANDB_MODE=offline'] },
   // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
   { name: 'console-made-files', page: 'project', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
   { name: 'console-made-files-open', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
@@ -643,7 +645,7 @@ function seedProject(dataDir) {
     },
     { role: 'run', id: 'tour-run-1', command: 'npm test', status: 'asking', checking: false, output: '', branch: 'main', at: at(48), turn: 'tour-turn-1', canAlways: true, why: null, mismatch: null, codeWarning: null, where: 'project' },
     { role: 'claude', text: 'Training the greeting model takes a while, so I suggest it as a job: it waits its turn in the queue. Slot 1, as it needs the slow job\'s results.', branch: 'main', at: at(47) },
-    { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, slotAsked: 1, canAlways: false, why: 'It is asked about every time in the tour.', mismatch: null, codeWarning: null, where: 'project' },
+    { role: 'run', id: 'tour-job-1', command: 'node greet.js --train --epochs 50', status: 'asking', checking: false, output: '', branch: 'main', at: at(47), turn: 'tour-turn-2', console: 'train', job: true, toConsole: true, queue: true, slotAsked: 1, canAlways: false, why: 'It is asked about every time in the tour.', envAsked: true, jobVars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', secret: false }, { name: 'WANDB_MODE', value: 'offline', secret: false }], mismatch: null, codeWarning: null, where: 'project' },
     { role: 'claude', text: 'And the farewell test, on the branch where it was written:', branch: 'main', at: at(46) },
     // (Asked before the chat was closed and reopened: it still waits, and says so.)
     { role: 'run', id: 'tour-run-2', command: 'node --test farewell.test.js', status: 'asking', checking: false, output: '', branch: 'main', runOn: 'feature/farewell', at: at(46), turn: 'tour-turn-3', canAlways: false, why: "It runs on another branch than this chat's, so it is asked about every time.", mismatch: null, codeWarning: null, where: 'copy', earlier: true },
@@ -854,7 +856,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered); and a
     // temporary slot 4 with a job running in it.
     await api(p, '/job-slots', { slots: 3 });
-    await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output' });
+    await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output', vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '' }, { name: 'WANDB_MODE', value: 'offline' }] });
     // …a full-screen program left running, for the Terminal view (with `cat` where the computer has no `less`)…
     await api(p, '/console/jobs', { branch: 'main', command: 'if command -v less >/dev/null; then less README.md; else cat README.md; sleep 600; fi', name: 'Live screen' });
     // …a terminal of the person's own ("+ Terminal"), with two commands typed in it, for "Make a job from a command here"…

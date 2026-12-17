@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { changeRow, emptyRow, namedRows, previewRanWith, ranWithList, ranWithWords } from './runVars.js';
+import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, ranWithList, ranWithWords } from './runVars.js';
 
 // The person's own settings for a project's commands (environment variables, see server/projectVars.js): the rows to
 // edit them (in the "How the code runs" window, and "for this job only" on cards and in the Console's forms), and the
@@ -80,6 +80,35 @@ export function WillRunWith({ own = [] }) {
 }
 
 /**
+ * "Environment: CUDA_VISIBLE_DEVICES= (empty) · WANDB_MODE=offline": the variables set for this one run only (by
+ * Claude on its block, or by the person), on a line of their own under the command, never folded away, so they are
+ * seen as clearly as the command itself. A value that takes the place of the project's own says so. `ran`: what it ran
+ * with (see ranWith on the server), or will run with (see previewRanWith). Nothing when it has none.
+ */
+export function EnvLine({ ran, will = false }) {
+  const list = ownEnvList(ran);
+  if (!list.length) return null;
+  return (
+    <div className="run-env small" title={`Environment variables set for this run only, apart from the command. ${will ? 'It will run' : 'It ran'} with them on top of the project's own: where a name is in both, this value wins.`}>
+      <span className="run-env-label">Environment</span>
+      {list.map((v) => (
+        <span key={v.name} className="run-env-var">
+          <code className={v.secret ? 'ran-with-secret' : undefined}>{v.text}</code>
+          {(v.empty || v.note) && <span className="muted"> ({[v.empty ? 'empty' : '', v.note].filter(Boolean).join(', ')})</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The same line before it runs: the rows set for it only (`own`, see rowsFrom), against the project's setup now. */
+export function WillEnvLine({ own = [] }) {
+  const setup = useRunSetup();
+  if (!namedRows(own)) return null;
+  return <EnvLine ran={previewRanWith(setup?.env, setup?.vars, own)} will />;
+}
+
+/**
  * The NAME = value rows: `rows` (see rowsFrom in runVars.js), changed with `onChange(rows)`. A secret's value is typed
  * as a password (dots), with "Show" to see it; one saved and not sent to the page (`hidden`) is fetched with
  * `reveal(row)` (resolving with its value), when given.
@@ -133,8 +162,9 @@ export function VarRows({ rows, onChange, disabled = false, reveal = null, addLa
  * "Variables for this job only": folded away until opened (or when it has some), the rows set for one job or command,
  * on top of the project's (its own values win). Below, what it will run with altogether.
  */
-export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job' }) {
-  const [open, setOpen] = useState(namedRows(rows) > 0);
+export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job', startOpen = null }) {
+  // (Open at first when it has some, unless they show elsewhere already, such as the card's Environment line.)
+  const [open, setOpen] = useState(startOpen ?? namedRows(rows) > 0);
   const n = namedRows(rows);
   return (
     <div className="job-vars small">
@@ -144,7 +174,7 @@ export function JobVars({ rows, onChange, disabled = false, reveal = null, what 
           setOpen(true);
           if (!rows.length) onChange([emptyRow()]);
         }} title={`Add or change environment variables for this ${what} only, for example CUDA_VISIBLE_DEVICES=1`}>
-          {n ? `Variables for this ${what} only (${n})` : `+ Variables for this ${what} only`}
+          {n ? `Change the variables for this ${what} only (${n})` : `+ Variables for this ${what} only`}
         </button>
       ) : (
         <div className="job-vars-open">

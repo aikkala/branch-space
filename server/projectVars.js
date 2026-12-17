@@ -156,14 +156,17 @@ export function varsFor({ dataDir, projectPath }, jobVars = []) {
   return mergeVars([...(useDotEnv ? (readDotEnv(projectPath) ?? []).map((v) => ({ ...v, from: '.env' })) : []), ...vars.map((v) => ({ ...v, from: 'project' }))], jobVars);
 }
 
-/** `list` with `jobVars` on top: one entry per name, a job's own value (and its being secret) winning. */
+/**
+ * `list` with `jobVars` on top: one entry per name, a job's own value (and its being secret) winning. A job's own that
+ * takes the place of one in `list` says where that came from (`replaced`: 'project' or '.env').
+ */
 export function mergeVars(list, jobVars = []) {
   const out = new Map();
   for (const v of list ?? []) out.set(v.name, { ...v, from: v.from ?? 'project' });
   for (const v of jobVars ?? []) {
     const was = out.get(v.name);
     out.delete(v.name);
-    out.set(v.name, { name: v.name, value: v.value, secret: !!v.secret || !!was?.secret, from: 'job' });
+    out.set(v.name, { name: v.name, value: v.value, secret: !!v.secret || !!was?.secret, from: 'job', ...(was ? { replaced: was.from ?? 'project' } : {}) });
   }
   return [...out.values()];
 }
@@ -214,12 +217,17 @@ export function envName(env) {
 
 /**
  * What a job or command ran (or will run) with, safe to keep with it, show on its card and tell Claude: the
- * environment's name and the settings' names, where each came from and, for those that aren't secret, the value.
+ * environment's name and the settings' names, where each came from and, for those that aren't secret, the value; a job's
+ * own that took the place of the project's (or the .env file's) value of that name says so (`replaced`).
  */
 export function ranWith(env, list) {
   return {
     env: envName(env),
-    vars: (list ?? []).map((v) => (v.secret ? { name: v.name, secret: true, from: v.from ?? 'project' } : { name: v.name, value: v.value, from: v.from ?? 'project' })),
+    vars: (list ?? []).map((v) => ({
+      ...(v.secret ? { name: v.name, secret: true } : { name: v.name, value: v.value }),
+      from: v.from ?? 'project',
+      ...(v.replaced ? { replaced: v.replaced } : {}),
+    })),
   };
 }
 
@@ -229,7 +237,8 @@ export function ranWith(env, list) {
  */
 export function ownVarsWords(ran) {
   const own = (ran?.vars ?? []).filter((v) => v.from === 'job');
-  return own.map((v) => (v.secret ? `${v.name} (secret, value not shown)` : `${v.name}=${String(v.value ?? '').slice(0, 200)}`)).join(', ');
+  const over = (v) => (v.replaced ? `, instead of the ${v.replaced === '.env' ? '.env file\'s' : 'project\'s'} value` : '');
+  return own.map((v) => (v.secret ? `${v.name} (secret, value not shown${over(v)})` : `${v.name}=${String(v.value ?? '').slice(0, 200)}${v.replaced ? ` (${over(v).slice(2)})` : ''}`)).join(', ');
 }
 
 /** A job's own settings as the page sees them (see publicVars), and as kept with it otherwise. */
