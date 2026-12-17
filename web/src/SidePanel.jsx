@@ -232,6 +232,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                        : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
         {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
         <TaskText key={`task-text-${job.id}`} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
+        {job.backgroundWaits?.note && (
+          <p className="muted small waits-note" title="Each background command Claude starts wakes it again when it ends, even after its work is done.">{job.backgroundWaits.note}</p>
+        )}
         {job.status === 'skipped' && (
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}

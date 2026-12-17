@@ -25,6 +25,8 @@ import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
+import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
+import { appendLog } from './appLog.js';
 import { homeFrom, isTestCopy } from './home.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
@@ -143,6 +145,17 @@ export function belongsIn(summary, names = []) {
 
 // Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
 // after a usage limit, so it isn't merged as if it were done and can be continued.
+/**
+ * How to wait for a long command (the phone tour, a big test run). Every background command reports back by itself
+ * when it ends, and each report wakes Claude again, so a pile of watchers is a pile of wake-ups (see backgroundWaits.js).
+ */
+export const WAIT_RULES = [
+  '',
+  'Waiting for a long command (such as the phone tour): start it once in the background, or with a single watcher.',
+  'A background command always reports back by itself when it ends, so never start a second watcher, "re-arm" one,',
+  'or poll in a loop. Trust the first one and wait for it.',
+];
+
 const UNFINISHED_RULES = [
   '',
   'Be honest about how it went. If you could not finish the work, or you believe it is not really done (for example a',
@@ -305,6 +318,7 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   }
   // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
   lines.push(...runFolderPrompt());
+  lines.push(...WAIT_RULES);
   // A short checklist of Claude's plan, ticked off as it goes: the branch's progress bar (see server/plan.js).
   lines.push(...planPrompt());
   // The folder is removed after the work: results worth keeping go to the branch's results folder (see outputs.js).
@@ -347,6 +361,7 @@ export class Jobs extends EventEmitter {
     // The title a task's job goes by (set by the project, from the task list), for the time overview.
     this.titleOf = () => null;
     this.jobs = new Map(); // branch -> job
+    this.waitCounters = new WeakMap(); // job -> its run's BackgroundWaits (see noteWaits)
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
     // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
     // (kept in memory only: a finished job's console is rebuilt from its log, see console()).
@@ -1168,6 +1183,7 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
+    this.waitCounters.delete(job); // a new run of Claude counts afresh
     // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
     const own = job.kind === 'task' ? job.model ?? null : null;
     job.ranWith = chosenModel('build', own);
@@ -1201,6 +1217,7 @@ export class Jobs extends EventEmitter {
     });
     child.on('close', (code) => {
       if (this.children.get(job.branch) === child) this.children.delete(job.branch);
+      this.closeWaits(job);
       // (Not when the usage limit turned it away: a fresh conversation would only run into it too, and lose this one.)
       if (resuming && !job.gotWork && !startError && !job.stopRequested && !job.usageLimit) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
@@ -1311,6 +1328,32 @@ export class Jobs extends EventEmitter {
     if (read.plan) this.update(job, { plan: { ...read.plan, updatedAt: Date.now() } });
   }
 
+  /**
+   * Count the background commands Claude starts and how often it is woken after its first result (see
+   * backgroundWaits.js). Past the limits, the app log gets one warning and the job a flag (`backgroundWaits`) for the
+   * branch panel; the flag's counts keep up while it goes on.
+   */
+  noteWaits(job, ev) {
+    let waits = this.waitCounters.get(job);
+    if (!waits) this.waitCounters.set(job, (waits = new BackgroundWaits()));
+    if (!waits.event(ev) || !tooManyWaits(waits.counts())) return;
+    const flag = waitsFlag(waits.counts());
+    const first = !job.backgroundWaits;
+    // (Not on every event of a runaway run: the flag moves on every 10th command or wake-up, and the first time.)
+    if (!first && flag.tasks + flag.wakeUps - job.backgroundWaits.tasks - job.backgroundWaits.wakeUps < 10) return;
+    if (first) appendLog({ source: 'jobs', level: 'warn', text: waitsWarning(job.branch, flag) });
+    this.update(job, { backgroundWaits: flag });
+    this.save();
+  }
+
+  /** The flag's counts exactly, when Claude's process ends (noteWaits moves them only every few). */
+  closeWaits(job) {
+    const waits = this.waitCounters.get(job);
+    this.waitCounters.delete(job);
+    const flag = waits && job.backgroundWaits ? waitsFlag(waits.counts()) : null;
+    if (flag && (flag.tasks > job.backgroundWaits.tasks || flag.wakeUps > job.backgroundWaits.wakeUps)) this.update(job, { backgroundWaits: flag });
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -1319,6 +1362,7 @@ export class Jobs extends EventEmitter {
       return;
     }
     this.notePlan(job);
+    this.noteWaits(job, ev);
     // Where the time goes: running totals on the job (see buildTime.js).
     job.timer?.event(ev);
     // The console: what Claude ran and its output (tool_result events come in `user` messages).
