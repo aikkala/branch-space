@@ -1,11 +1,15 @@
 // The phone tour's --sense: "does this screen make sense?". Each screen in SCREENS (phone-tour.mjs) may say, in its
 // `situation`, where the person is and what they most want there. For those screens the tour also notes, in the page,
 // the headings, buttons, links and text boxes on screen from top to bottom (outlineScript). Afterwards the real Claude
-// Code (`claude -p`, read-only, as for --look) gets one phone screenshot of each such screen with its situation and
-// that outline, a few screens at a time, and judges whether the screen makes sense for that situation: whether what
-// the person most needs is easy to find, and whether anything is confusing or out of place. It uses the person's
-// Claude usage, so it runs only when asked; --look (the layout check) stays separate.
+// Code (`claude -p`, read-only, as for --look) gets one phone screenshot of each such screen and, when desktop sizes were
+// taken, one desktop screenshot too (the first desktop size), each with its situation and outline, a few screens at a
+// time, and judges whether the screen makes sense for that situation: whether what the person most needs is easy to
+// find, and whether anything is confusing or out of place. Phone and desktop are judged apart (a screen can be clear on
+// one and confusing on the other), and compared apart with an earlier run's verdicts (senseScreens). It uses the
+// person's Claude usage, so it runs only when asked; --look (the layout check) stays separate.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { runOnce } from './tour-look.mjs';
 
 /**
@@ -79,9 +83,15 @@ export function outlineScript(opts = {}) {
   return `(${outlinePage.toString()})(${JSON.stringify(opts)})`;
 }
 
+/** Whether a screenshot was taken at a phone size or a desktop size: 'phone' or 'desktop'. */
+export const senseKind = (row) => (row.phone === false ? 'desktop' : 'phone');
+
+export const SENSE_KINDS = ['phone', 'desktop'];
+
 /**
- * What --sense looks at: for each screen in `screens` with a situation, one screenshot of it (the first at a phone
- * size with the keyboard closed, else the first taken), as { screen, situation, row }. Screens without a situation, or
+ * What --sense looks at: for each screen in `screens` with a situation, one phone screenshot of it (the first at a
+ * phone size with the keyboard closed) and one desktop screenshot (the first at a desktop size), as { screen,
+ * situation, kind, row }; a screen taken at only one kind of size gets only that one. Screens without a situation, or
  * not reached, are left out.
  */
 export function senseShots(rows, screens) {
@@ -89,16 +99,25 @@ export function senseShots(rows, screens) {
   for (const s of screens) {
     if (!s.situation) continue;
     const shots = rows.filter((r) => r.screen === s.name && r.shot && !r.error && !r.keyboardOpen);
-    const row = shots.find((r) => r.phone) ?? shots[0];
-    if (row) out.push({ screen: s.name, situation: s.situation, row });
+    for (const kind of SENSE_KINDS) {
+      const row = shots.find((r) => senseKind(r) === kind);
+      if (row) out.push({ screen: s.name, situation: s.situation, kind, row });
+    }
   }
   return out;
 }
 
-/** The screens in groups of `size`. */
+/**
+ * The screens in groups of `size`, phone and desktop screenshots in groups of their own (so each group names a screen
+ * once, and Claude judges a group at one kind of size).
+ */
 export function senseBatches(items, size = 6) {
   const out = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  const kinds = [...new Set(items.map((it) => it?.kind))];
+  for (const kind of kinds) {
+    const same = items.filter((it) => it?.kind === kind);
+    for (let i = 0; i < same.length; i += size) out.push(same.slice(i, i + size));
+  }
   return out;
 }
 
@@ -117,7 +136,9 @@ text boxes on the screen in order from top to bottom (read from the page):
 
 ${screens}
 
-Open every one of these files with the Read tool and look at it. For each screen, judge for that situation:
+Open every one of these files with the Read tool and look at it. Judge each screen as it shows at its own size (on a
+computer more fits side by side and things are clicked with a mouse; on a phone they are tapped). For each screen,
+judge for that situation:
 - Is what the person most needs right now easy to find: near the top, clearly labelled, not buried among other things?
 - Is anything confusing: unclear or technical wording, things that seem to contradict each other, a button whose
   effect isn't clear, the same thing offered twice?
@@ -162,8 +183,8 @@ export function parseSense(text, screens) {
 
 /**
  * Has Claude judge whether each screen with a situation makes sense (see senseShots), `parallel` groups at a time.
- * Sets `sense` on the screenshot it looked at: { verdict, findings, situation }, or { error, situation } when that
- * group failed. Returns how many screens it looked at.
+ * Sets `sense` on each screenshot it looked at: { verdict, findings, situation }, or { error, situation } when that
+ * group failed. Returns how many screenshots it looked at.
  */
 export async function senseOfScreens(rows, { screens, folder, bin = process.env.CLAUDE_BIN || 'claude', model = null, parallel = 3, size = 6, timeout = 15 * 60000, log = () => {}, run = runOnce }) {
   const batches = senseBatches(senseShots(rows, screens), size);
@@ -183,4 +204,100 @@ export async function senseOfScreens(rows, { screens, folder, bin = process.env.
   };
   await Promise.all(Array.from({ length: Math.min(parallel, batches.length) }, worker));
   return batches.flat().length;
+}
+
+/**
+ * The verdicts in a run's rows, per screen and kind of size: { [screen]: { phone: sense, desktop: sense } }, each with
+ * the screenshot's size and file added. Only rows Claude judged count.
+ */
+export function senseVerdicts(rows) {
+  const out = {};
+  for (const r of rows ?? []) {
+    if (!r?.sense || !r.screen) continue;
+    const kind = senseKind(r);
+    out[r.screen] ??= {};
+    out[r.screen][kind] ??= { ...r.sense, size: r.size, file: r.file };
+  }
+  return out;
+}
+
+/**
+ * An earlier run's verdicts (see senseVerdicts), read from the report.json in its folder; empty when it has none (no
+ * folder, no report, or a run without --sense).
+ */
+export function earlierSense(folder) {
+  if (!folder) return {};
+  try {
+    return senseVerdicts(JSON.parse(fs.readFileSync(path.join(folder, 'report.json'), 'utf8')));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Compares this run's verdicts with an earlier run's (see earlierSense), phone with phone and desktop with desktop:
+ * sets `was` (the earlier verdict) on the `sense` of each screenshot whose verdict changed. Returns the changes as
+ * [{ screen, kind, was, now }].
+ */
+export function compareSense(rows, earlier = {}) {
+  const changes = [];
+  for (const r of rows) {
+    if (!r.sense || r.sense.error) continue;
+    const kind = senseKind(r);
+    const before = earlier[r.screen]?.[kind];
+    if (!before || before.error || before.verdict === r.sense.verdict) continue;
+    r.sense.was = before.verdict;
+    changes.push({ screen: r.screen, kind, was: before.verdict, now: r.sense.verdict });
+  }
+  return changes;
+}
+
+const SENSE_RANK = { confusing: 0, 'mostly clear': 1, clear: 2 };
+/** How bad a verdict is, for sorting: confusing first, then mostly clear, clear, and couldn't judge or none last. */
+export const senseRank = (v) => (!v ? 4 : v.error ? 3 : SENSE_RANK[v.verdict] ?? 2);
+
+/**
+ * Each screen Claude judged in this run, its phone and desktop verdicts side by side, with the earlier run's where
+ * this run didn't judge that kind of size (marked `earlier: true`, for example the phones in a --desktop-only run) and
+ * what an earlier verdict of the same kind was when this run's differs (`was`). As [{ screen, situation, phone,
+ * desktop, differs }], the worst first; `differs` says phone and desktop got different verdicts.
+ */
+export function senseScreens(rows, earlier = {}) {
+  const now = senseVerdicts(rows);
+  const out = [];
+  for (const [screen, kinds] of Object.entries(now)) {
+    const item = { screen, situation: (kinds.phone ?? kinds.desktop).situation };
+    for (const kind of SENSE_KINDS) {
+      const before = earlier[screen]?.[kind];
+      const v = kinds[kind];
+      if (v) item[kind] = before && !before.error && !v.error && before.verdict !== v.verdict ? { ...v, was: before.verdict } : v;
+      else if (before && !before.error) item[kind] = { ...before, earlier: true };
+    }
+    item.differs = !!(item.phone && item.desktop && !item.phone.error && !item.desktop.error && item.phone.verdict !== item.desktop.verdict);
+    out.push(item);
+  }
+  const worst = (it) => Math.min(senseRank(it.phone), senseRank(it.desktop));
+  return out.sort((a, b) => worst(a) - worst(b) || a.screen.localeCompare(b.screen));
+}
+
+/** One kind's verdict in words: "confusing", "confusing (was clear)", "clear (earlier run)" or "couldn't judge it". */
+export function verdictWords(v) {
+  if (!v) return 'not judged';
+  if (v.error) return "couldn't judge it";
+  return `${v.verdict}${v.was ? ` (was ${v.was})` : ''}${v.earlier ? ' (earlier run)' : ''}`;
+}
+
+/** A screen's verdicts on one line: "phone: confusing · desktop: mostly clear" (only the kinds it has). */
+export function verdictLine(item) {
+  return SENSE_KINDS.filter((k) => item[k]).map((k) => `${k}: ${verdictWords(item[k])}`).join(' · ');
+}
+
+/** How many screens got each verdict, per kind: "phone: 2 confusing, 5 mostly clear, 9 clear" (this run's only). */
+export function senseCounts(items, kind) {
+  const judged = items.map((it) => it[kind]).filter((v) => v && !v.earlier);
+  if (!judged.length) return null;
+  const parts = ['confusing', 'mostly clear', 'clear'].map((v) => [v, judged.filter((x) => !x.error && x.verdict === v).length]).filter(([, n]) => n).map(([v, n]) => `${n} ${v}`);
+  const failed = judged.filter((x) => x.error).length;
+  if (failed) parts.push(`${failed} couldn't be judged`);
+  return `${kind}: ${parts.join(', ')}`;
 }

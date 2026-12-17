@@ -3,7 +3,8 @@
 // and panel it can reach at phone and desktop sizes, check each for layout problems, and shut everything down again.
 //
 //   node scripts/phone-tour.mjs [--out <folder>] [--sizes 390x844,360x740] [--desktop-sizes 1280x800,1920x1080]
-//                               [--phone-only] [--only <name,…>] [--mouse] [--compare <folder> | --no-compare]
+//                               [--phone-only | --desktop-only] [--only <name,…>] [--mouse]
+//                               [--compare <folder> | --no-compare]
 //                               [--look [--look-model <model>]] [--sense [--sense-model <model>]] [--serve] [--list]
 //                               [--app <folder>]
 //
@@ -12,6 +13,8 @@
 // --sizes         the phone sizes, width x height, taken as a phone's touch screen (default 390x844 and 360x740)
 // --desktop-sizes the desktop sizes, taken with a mouse (default 1280x800 and 1920x1080)
 // --phone-only    only the phone sizes (a quicker run)
+// --desktop-only  only the desktop sizes, for example `--sense --desktop-only` to judge the desktop screens without
+//                 redoing the phones (the earlier run's phone verdicts, if it had --sense, are shown beside them)
 // --only          just the screens whose names start with one of these (see --list)
 // --mouse         take the phone sizes with a mouse instead of a touch screen
 // --compare       compare each screenshot with the same one in an earlier run's folder, and show what changed. By
@@ -20,8 +23,11 @@
 // --look          afterwards, have Claude (the real `claude -p`, read-only) look at every screenshot and say what
 //                 looks wrong; this uses your Claude usage, so it is off unless asked for. --look-model picks the model
 // --sense         afterwards, have Claude (the real `claude -p`, read-only, see tour-sense.mjs) judge whether each screen
-//                 with a `situation` makes sense for it: one phone screenshot each, with the headings and buttons on it
-//                 top to bottom. Also uses your Claude usage, so it is off unless asked for. --sense-model picks the model
+//                 with a `situation` makes sense for it: one phone screenshot each and, when desktop sizes are taken, one
+//                 desktop screenshot (the first desktop size), each with the headings and buttons on it top to bottom.
+//                 Phone and desktop verdicts are shown apart ("phone: confusing · desktop: mostly clear") and compared
+//                 apart with the earlier run's. Also uses your Claude usage, so it is off unless asked for.
+//                 --sense-model picks the model
 // --serve         start the test copy, fill it with the sample data and wait (Ctrl-C ends it), to look around by hand
 // --list          print the screens' names and stop
 // --app           run the server and page of another copy of Branch Space (for example an export of main, with its page
@@ -64,7 +70,7 @@ import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
 import { lookAtScreenshots } from './tour-look.mjs';
-import { outlineScript, senseOfScreens } from './tour-sense.mjs';
+import { outlineScript, senseOfScreens, compareSense, earlierSense, senseScreens, verdictLine, verdictWords, senseCounts, senseKind } from './tour-sense.mjs';
 
 const ownAppDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REAL_HOME = os.homedir();
@@ -81,12 +87,12 @@ const parseSizes = (text) => text.split(',').map((s) => {
 });
 
 /**
- * The command line as { out, sizes, desktopSizes, phoneOnly, only, mouse, compare, noCompare, look, lookModel, sense,
- * senseModel, serve, list, app }; throws on mistakes.
+ * The command line as { out, sizes, desktopSizes, phoneOnly, desktopOnly, only, mouse, compare, noCompare, look,
+ * lookModel, sense, senseModel, serve, list, app }; throws on mistakes.
  */
 export function parseTourArgs(argv) {
   const opts = {
-    out: null, sizes: PHONE_SIZES, desktopSizes: DESKTOP_SIZES, phoneOnly: false, only: [], mouse: false,
+    out: null, sizes: PHONE_SIZES, desktopSizes: DESKTOP_SIZES, phoneOnly: false, desktopOnly: false, only: [], mouse: false,
     compare: null, noCompare: false, look: false, lookModel: null, sense: false, senseModel: null, serve: false, list: false,
     app: ownAppDir,
   };
@@ -101,6 +107,7 @@ export function parseTourArgs(argv) {
     else if (a === '--sizes') opts.sizes = parseSizes(value());
     else if (a === '--desktop-sizes') opts.desktopSizes = parseSizes(value());
     else if (a === '--phone-only') opts.phoneOnly = true;
+    else if (a === '--desktop-only') opts.desktopOnly = true;
     else if (a === '--desktop') { /* desktop sizes are taken by default now; kept so older command lines still work */ }
     else if (a === '--only') opts.only = value().split(',').map((s) => s.trim()).filter(Boolean);
     else if (a === '--mouse') opts.mouse = true;
@@ -116,6 +123,7 @@ export function parseTourArgs(argv) {
     else throw new Error(`Unknown option ${a}`);
   }
   if (opts.compare && opts.noCompare) throw new Error('--compare and --no-compare go against each other');
+  if (opts.phoneOnly && opts.desktopOnly) throw new Error('--phone-only and --desktop-only go against each other');
   return opts;
 }
 
@@ -129,11 +137,12 @@ export function tourTip(opts) {
 /**
  * Every screenshot to take: each screen at each size ({ screen, size: { width, height, touch, phone, keyboard } }),
  * leaving out screens that only exist on the other kind of screen, plus the screens where people type once more at
- * each phone size with the on-screen keyboard open.
+ * each phone size with the on-screen keyboard open. --phone-only leaves out the desktop sizes, --desktop-only the
+ * phone sizes (and so the keyboard shots).
  */
 export function tourJobs(screens, opts) {
   const sizes = [
-    ...opts.sizes.map((s) => ({ ...s, touch: !opts.mouse, phone: true })),
+    ...(opts.desktopOnly ? [] : opts.sizes.map((s) => ({ ...s, touch: !opts.mouse, phone: true }))),
     ...(opts.phoneOnly ? [] : opts.desktopSizes.map((s) => ({ ...s, touch: false, phone: false }))),
   ];
   const fits = (screen, size) => !screen.only || (screen.only === 'phone') === size.phone;
@@ -1061,14 +1070,15 @@ async function main() {
       const aside = path.join(out, 'previous-run');
       fs.rmSync(aside, { recursive: true, force: true });
       fs.mkdirSync(aside);
-      for (const f of fs.readdirSync(out)) if (f.endsWith('.png')) fs.renameSync(path.join(out, f), path.join(aside, f));
+      // (report.json too, so its verdicts from --sense can be compared with this run's.)
+      for (const f of fs.readdirSync(out)) if (f.endsWith('.png') || f === 'report.json') fs.renameSync(path.join(out, f), path.join(aside, f));
       earlier = aside;
     }
     if (opts.compare && !fs.existsSync(opts.compare)) throw new Error(`There is no folder ${opts.compare} to compare with.`);
     for (const d of ['before', 'changes']) fs.rmSync(path.join(out, d), { recursive: true, force: true });
     const jobs = tourJobs(screens, opts);
     const steady = steadyNames(path.basename(copy.root), path.basename(copy.root).replace(/[^-]+$/, (t) => '0'.repeat(t.length)));
-    log(`Taking ${jobs.length} screenshots${opts.phoneOnly ? ' (phone sizes only)' : ''}…`);
+    log(`Taking ${jobs.length} screenshots${opts.phoneOnly ? ' (phone sizes only)' : opts.desktopOnly ? ' (desktop sizes only)' : ''}…`);
     const rows = new Array(jobs.length);
     let next = 0;
     // A few browsers at a time (each its own, see screenshot.mjs).
@@ -1102,18 +1112,21 @@ async function main() {
     let gone = [];
     if (earlier) {
       gone = compareRuns(rows, { out, earlier });
-      if (opts.only.length || opts.phoneOnly) gone = []; // a partial run leaves pictures out on purpose
+      if (opts.only.length || opts.phoneOnly || opts.desktopOnly) gone = []; // a partial run leaves pictures out on purpose
       log(`Compared with the earlier run in ${earlier}: ${rows.filter((r) => r.change?.status === 'changed' || r.change?.status === 'size').length} pictures changed.`);
     }
     const skipped = opts.only.length ? SCREENS.map((s) => s.name).filter((n) => !screens.some((s) => s.name === n)) : [];
-    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look, sense: opts.sense, skipped };
+    // The earlier run's verdicts from --sense (phone and desktop apart), to compare this run's with.
+    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, desktopOnly: opts.desktopOnly, look: opts.look, sense: opts.sense, skipped, earlierSense: opts.sense ? earlierSense(earlier) : {} };
     const write = () => {
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
       fs.writeFileSync(path.join(out, 'report.md'), report(rows, meta));
       fs.writeFileSync(path.join(out, 'index.html'), gallery(rows, meta));
     };
     write();
-    if (!opts.only.length) rememberRun(out);
+    // Only a full run is remembered as the one to compare with next time (a partial one would make the next full run
+    // see the pictures it left out as new).
+    if (!opts.only.length && !opts.phoneOnly && !opts.desktopOnly) rememberRun(out);
     await finish();
     if (opts.look) {
       log('Claude is looking at the screenshots (this uses your Claude usage)…');
@@ -1123,7 +1136,10 @@ async function main() {
     if (opts.sense) {
       log('Claude is judging whether the screens make sense (this uses your Claude usage)…');
       const judged = await senseOfScreens(rows, { screens, folder: out, model: opts.senseModel, log });
+      const turned = compareSense(rows, meta.earlierSense);
+      if (turned.length) log(`${turned.length} verdicts changed since the earlier run: ${turned.map((c) => `${c.screen} ${c.kind} ${c.was} → ${c.now}`).join(', ')}.`);
       if (!judged) log('No screen in this run has a situation, so there was nothing to judge.');
+      else for (const kind of ['phone', 'desktop']) { const c = senseCounts(senseScreens(rows), kind); if (c) log(`Claude's verdicts, ${c}.`); }
       write();
     }
     log(`\nScreenshots, report.md and index.html (all of them on one page) are in ${out}`);
@@ -1149,40 +1165,60 @@ export function findings(r) {
   if (r.look?.error) out.push(["Claude couldn't look", [r.look.error]]);
   else if (r.look?.length) out.push(['Claude saw', r.look]);
   if (r.sense?.error) out.push(["Claude couldn't judge whether it makes sense", [r.sense.error]]);
-  else if (r.sense?.findings?.length) out.push([`Claude on whether it makes sense (${r.sense.verdict})`, r.sense.findings]);
+  else if (r.sense?.findings?.length) out.push([`Claude on whether it makes sense (${r.sense.verdict}${r.sense.was ? `, was ${r.sense.was} in the earlier run` : ''})`, r.sense.findings]);
   return out;
 }
 
 const sizeLabel = (r) => `${r.size}${r.keyboardOpen ? ', keyboard open' : ''}${r.phone === false ? ' (desktop)' : ''}`;
 
 /**
- * A sentence saying a run was partial (which screens were not re-run, whether desktop sizes were left out), so a
+ * A sentence saying a run was partial (which screens were not re-run, whether desktop or phone sizes were left out), so a
  * partial run is not read as a full pass; null for a full run.
  */
 export function partialNote(rows, meta = {}) {
   const parts = [];
   if (meta.skipped?.length) parts.push(`Only ${[...new Set(rows.map((r) => r.screen))].length} screens were re-run; ${meta.skipped.length} were NOT re-run and are not checked here: ${meta.skipped.join(', ')}.`);
   if (meta.phoneOnly) parts.push('Desktop sizes were not run.');
+  if (meta.desktopOnly) parts.push('Phone sizes were not run.');
   return parts.length ? `PARTIAL RUN. ${parts.join(' ')}` : null;
 }
 
 /**
- * The report's "Does it make sense" part (--sense): per screen Claude judged, its situation, Claude's verdict and
- * findings, the confusing ones first. Empty when --sense wasn't asked for.
+ * The report's "Does it make sense" part (--sense): how many screens got each verdict on phones and on desktop, the
+ * screens whose phone and desktop verdicts differ, the verdicts that changed since the earlier run, then per screen
+ * Claude judged its phone and desktop verdicts side by side ("phone: confusing · desktop: mostly clear"), its situation
+ * and the findings of each, the confusing ones first. Where this run didn't judge one kind of size (--phone-only,
+ * --desktop-only), the earlier run's verdict for it is shown, marked as such. Empty when --sense wasn't asked for.
  */
 export function senseSection(rows, meta = {}) {
   if (!meta.sense) return [];
   const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
-  const judged = rows.filter((r) => r.sense);
+  const items = senseScreens(rows, meta.earlierSense ?? {});
   const lines = ['', '## Does it make sense', ''];
-  if (!judged.length) return [...lines, '- No screen in this run has a situation, so Claude judged none.'];
-  const order = { confusing: 0, 'mostly clear': 1, clear: 2 };
-  const rank = (r) => (r.sense.error ? 3 : order[r.sense.verdict] ?? 2);
-  lines.push('Claude looked at one phone screenshot of each screen with the headings and buttons on it, and judged whether it makes sense for the situation:', '');
-  for (const r of [...judged].sort((a, b) => rank(a) - rank(b))) {
-    const what = r.sense.error ? `couldn't judge it (${md(r.sense.error)})` : r.sense.verdict;
-    lines.push(`- **${md(r.screen)}**: ${what} · _${md(r.sense.situation)}_`);
-    for (const f of r.sense.findings ?? []) lines.push(`  - ${md(f)}`);
+  if (!items.length) return [...lines, '- No screen in this run has a situation, so Claude judged none.'];
+  const kinds = ['phone', 'desktop'].filter((k) => rows.some((r) => r.sense && senseKind(r) === k));
+  const which = kinds.length === 2 ? 'one phone screenshot and one desktop screenshot' : `one ${kinds[0]} screenshot`;
+  lines.push(`Claude looked at ${which} of each screen with the headings and buttons on it, and judged whether it makes sense for the situation.`);
+  for (const k of ['phone', 'desktop']) {
+    const c = senseCounts(items, k);
+    if (c) lines.push(`- ${c[0].toUpperCase()}${c.slice(1)}`);
+  }
+  const differ = items.filter((it) => it.differs);
+  if (differ.length) {
+    lines.push('', '### Phone and desktop differ', '');
+    for (const it of differ) lines.push(`- **${md(it.screen)}**: ${verdictLine(it)}`);
+  }
+  const changed = items.flatMap((it) => ['phone', 'desktop'].filter((k) => it[k]?.was).map((k) => `- **${md(it.screen)}** ${k}: ${it[k].was} → ${it[k].verdict}`));
+  if (changed.length) lines.push('', '### Changed since the earlier run', '', ...changed);
+  lines.push('', '### Every screen judged', '');
+  for (const it of items) {
+    lines.push(`- **${md(it.screen)}**: ${verdictLine(it)} · _${md(it.situation)}_`);
+    for (const k of ['phone', 'desktop']) {
+      const v = it[k];
+      if (!v) continue;
+      if (v.error) lines.push(`  - ${k}: couldn't judge it (${md(v.error)})`);
+      for (const f of v.findings ?? []) lines.push(`  - ${k}${v.earlier ? ' (earlier run)' : ''}: ${md(f)}`);
+    }
   }
   return lines;
 }
@@ -1196,7 +1232,7 @@ export function report(rows, meta = {}) {
   lines.push(`${rows.length} screenshots of ${screens.length} screens at ${sizes.join(', ')}${rows.some((r) => r.keyboardOpen) ? ', and the screens where people type once more with the on-screen keyboard open (300px shorter)' : ''}.`);
   lines.push(meta.earlier ? `Compared with the earlier run in ${meta.earlier}.` : 'Not compared with an earlier run.');
   if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
-  if (meta.sense) lines.push('Claude judged whether each screen with a situation makes sense for it (see "Does it make sense" below).');
+  if (meta.sense) lines.push('Claude judged whether each screen with a situation makes sense for it, on phones and on desktop apart (see "Does it make sense" below).');
   // The failing checks first, so they can't be missed in the long list of findings.
   const failing = failingChecks(rows);
   const partial = partialNote(rows, meta);
@@ -1213,7 +1249,8 @@ export function report(rows, meta = {}) {
     ['Changed since the earlier run', count((r) => r.change?.status === 'changed' || r.change?.status === 'size')],
     ['New since the earlier run', count((r) => r.change?.status === 'new')],
     ['Claude saw something', count((r) => Array.isArray(r.look) && r.look.length)],
-    ['Claude found something unclear', count((r) => r.sense?.findings?.length)],
+    ['Claude found something unclear on a phone', count((r) => r.sense?.findings?.length && senseKind(r) === 'phone')],
+    ['Claude found something unclear on desktop', count((r) => r.sense?.findings?.length && senseKind(r) === 'desktop')],
   ];
   for (const [label, list] of summary) {
     if (!list.length) continue;
@@ -1245,8 +1282,10 @@ export function report(rows, meta = {}) {
     'smaller than 28px (a finger needs about 44; phone sizes only); "With the keyboard open": the text box or its button out',
     'of sight with the screen 300px shorter; "Didn\'t reach it": a tap on the way failed, or the screen did not show what it',
     'should. Each list stops at 12.', '', '## Screens');
+  const verdicts = meta.sense ? new Map(senseScreens(rows, meta.earlierSense ?? {}).map((it) => [it.screen, it])) : new Map();
   for (const screen of screens) {
     lines.push('', `### ${screen}`, '');
+    if (verdicts.has(screen)) lines.push(`Makes sense? ${verdictLine(verdicts.get(screen))}`, '');
     for (const r of rows.filter((x) => x.screen === screen)) {
       const found = findings(r);
       const pic = r.shot ? ` · ${r.file}` : '';
@@ -1280,19 +1319,28 @@ export function gallery(rows, meta = {}) {
   const head = [meta.earlier ? `Compared with ${esc(meta.earlier)}.` : 'Not compared with an earlier run.', meta.gone?.length ? `Gone since then: ${esc(meta.gone.join(', '))}.` : ''].join(' ');
   const failing = failingChecks(rows);
   const partial = partialNote(rows, meta);
+  // --sense: each screen's phone and desktop verdicts side by side under its name, and at the top the counts and the
+  // screens where the two differ.
+  const items = meta.sense ? senseScreens(rows, meta.earlierSense ?? {}) : [];
+  const verdicts = new Map(items.map((it) => [it.screen, it]));
+  const verdictHtml = (it) => ['phone', 'desktop'].filter((k) => it[k]).map((k) => `<span class="v v-${esc(it[k].error ? 'error' : it[k].verdict.replace(' ', '-'))}">${k}: ${esc(verdictWords(it[k]))}</span>`).join(' · ');
+  const differ = items.filter((it) => it.differs);
+  const senseHead = !meta.sense ? '' : `<div class="sense-head"><b>Does it make sense:</b> ${esc(['phone', 'desktop'].map((k) => senseCounts(items, k)).filter(Boolean).join('; ') || 'no screen in this run has a situation')}${differ.length ? `<br>Phone and desktop differ on: ${differ.map((it) => `<a href="#s-${esc(it.screen)}">${esc(it.screen)}</a> (${verdictHtml(it)})`).join(', ')}` : ''}</div>`;
   return `<!doctype html><meta charset="utf-8"><title>Phone tour</title>
 <style>body{background:#222;color:#ddd;font:14px sans-serif;margin:16px}section{margin-bottom:28px}h2{font-size:16px}
 section>div{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:100%}figcaption{max-width:640px;margin-bottom:4px}
 figcaption ul{margin:4px 0;padding-left:18px}li{color:#f9a}li b{color:#fcc}img{display:block;border:1px solid #555;max-width:100%}
 .cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}
+.v-confusing{color:#f88}.v-mostly-clear{color:#fd8}.v-clear{color:#8e8}.v-error{color:#aaa}.sense-head{padding:8px 12px;border-radius:6px;background:#333;margin-bottom:12px}.sense-head a{color:#9cf}p.sense{margin:0 0 6px}
 .verdict{padding:8px 12px;border-radius:6px;background:#243;color:#cfe}.verdict.failed{background:#622;color:#fdd}figure.fail img{border-color:#f55}.partial{padding:8px 12px;border-radius:6px;background:#541;color:#fec}b.fails{color:#f66}</style>
 <h1>Phone tour</h1>
 <p class="verdict${failing.length ? ' failed' : ''}">${esc(verdict(rows))}${partial ? ' (for the screens that were run only)' : ''}</p>
 ${partial ? `<p class="partial">${esc(partial)}</p>` : ''}
+${senseHead}
 <p>${head} <label><input type="checkbox" onchange="document.body.classList.toggle('only-bad', this.checked)"> Only show pictures with something to look at</label></p>
 ${screens.map((s) => {
     const shots = rows.filter((r) => r.screen === s);
-    return `<section class="${shots.some((r) => findings(r).length) ? 'bad' : 'ok'}"><h2>${esc(s)}</h2><div>${shots.map(cell).join('')}</div></section>`;
+    return `<section id="s-${esc(s)}" class="${shots.some((r) => findings(r).length) ? 'bad' : 'ok'}"><h2>${esc(s)}</h2>${verdicts.has(s) ? `<p class="sense">Makes sense? ${verdictHtml(verdicts.get(s))}</p>` : ''}<div>${shots.map(cell).join('')}</div></section>`;
   }).join('\n')}
 `;
 }

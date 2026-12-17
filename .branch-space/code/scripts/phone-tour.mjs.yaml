@@ -4,11 +4,11 @@ notes: >
   The demo's own (temporary) folder is given two unsaved edits after the sample data is made, so dragging the folder pin opens the "unsaved changes" window. The test copy gets its own temporary folder for everything it saves, its own temporary home folder, a stand-in for claude that does nothing, a stand-in for gh that only answers reads about two made-up open PRs (#7, from someone else's copy, clashing with main, with Claude's finished review and two comments, its code in a local folder the demo's "origin" really reads; and #6, from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge), and a spare port; before any screenshot it asks the copy which folder it uses and which projects it has open, and stops unless that is exactly its own folder and the demo. Only after that check does it open a second copy of the demo, "notes", in the same temporary folder, so the demo has a project below it for the peek screens (pushing the picture up towards "notes", and all the way so that it opens), and then a third, "solo", whose queue has a single slot; each of those two has a chat asking for a job (seedJobChat), so a job's card is seen with several slots, with the queue paused, and with one slot. Sample chats must never name a project folder as the chat's folder: the app clears a chat's folder before Claude replies there. The sample data has a branch Claude is still building (feature/time-of-day, seedWorkingJob), its job saved as running and marked as the tour's sample: the test copy is started with BRANCH_SPACE_SAMPLE_JOBS=1, which keeps it running there only (see keepsSampleRunning in server/jobs.js); no Claude runs for it and it has no folder of its own. Only --look and --sense use the real claude, after the test copy has stopped, read-only on the screenshot folder. The last full run's folder is remembered in the tour's own folder in the system's temporary folder, never in a project. The computer's live memory, CPU and GPU use (steadyLive) and the test copy's folder name are written the same way in every picture, so comparisons only show real changes. STACK_OK lists the rows of buttons in the app that are meant to wrap, and WRAP_OK the buttons whose labels may take two lines, each with a comment saying why. Anything else found by those two checks fails the tour: it says so in its last line and at the top of report.md and index.html, and ends with exit code 1.
 symbols:
   parseTourArgs:
-    description: Reads the tour's command line (where the pictures go, the phone and desktop sizes or phone sizes only, which screens, mouse, an earlier run to compare with or none, Claude's look, Claude's judgement of whether screens make sense, another copy of the app to run, or just keep the test copy running to look around).
-    fingerprint: f0d86541
+    description: Reads the tour's command line (where the pictures go, the phone and desktop sizes, or phone or desktop sizes only, which screens, mouse, an earlier run to compare with or none, Claude's look, Claude's judgement of whether screens make sense, another copy of the app to run, or just keep the test copy running to look around).
+    fingerprint: 702d5301
   senseSection:
-    description: The report's "Does it make sense" part (--sense) — per screen Claude judged, its situation, Claude's verdict and findings, the confusing screens first.
-    fingerprint: 68d0b1b8
+    description: The report's "Does it make sense" part (--sense) — how many screens got each verdict on phones and on desktop, the screens where the two differ, the verdicts changed since the earlier run, then per screen its phone and desktop verdicts on one line with its situation and findings, the confusing screens first; a kind this run didn't judge shows the earlier run's verdict.
+    fingerprint: adf79e0c
   addWorkingBranch:
     description: Makes the branch Claude is still building in the demo project, with the first step it committed there.
     fingerprint: c1cd2122
@@ -34,29 +34,29 @@ symbols:
     description: Writes a main-line chat for one of the tour's extra projects ("notes", "solo") in which Claude asks to run a job, before that project is opened, so the job's card can be screenshotted there.
     fingerprint: ce62ffe7
   partialNote:
-    description: A sentence saying a run was partial (which screens were not re-run with --only, and that desktop sizes were left out with --phone-only), shown at the top of report.md and index.html so a partial run is not read as a full pass.
-    fingerprint: 78e198ca
+    description: A sentence saying a run was partial (which screens were not re-run with --only, and that desktop or phone sizes were left out with --phone-only or --desktop-only), shown at the top of report.md and index.html so a partial run is not read as a full pass.
+    fingerprint: dbd137c5
   report:
-    description: report.md, whether the tour passed and its failing checks first, then a summary, the findings that turn up on three or more screenshots (likely one thing to fix), and per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw, and with --sense whether it makes sense), with the screenshots that fail marked; a partial run is flagged at the top. With --sense it also has a "Does it make sense" part.
-    fingerprint: f20242d2
+    description: report.md, whether the tour passed and its failing checks first, then a summary, the findings that turn up on three or more screenshots (likely one thing to fix), and per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw, and with --sense whether it makes sense), with the screenshots that fail marked; a partial run is flagged at the top. With --sense it also has a "Does it make sense" part, each screen's phone and desktop verdicts under its name, and Claude's unclear findings counted per phone and desktop screenshot.
+    fingerprint: ad4d6fd9
   gallery:
-    description: One page showing every screen's screenshots side by side with what the report says about each, changed ones before and after with the changes marked, and a switch to show only those with something to look at; whether the tour passed (and a note if the run was partial) is at the top and failing screenshots are marked in red.
-    fingerprint: "8cd40864"
+    description: One page showing every screen's screenshots side by side with what the report says about each, changed ones before and after with the changes marked, and a switch to show only those with something to look at; whether the tour passed (and a note if the run was partial) is at the top and failing screenshots are marked in red. With --sense, each screen's phone and desktop verdicts are shown under its name, and the counts and the screens where the two differ at the top.
+    fingerprint: "afc49773"
   tourJobs:
-    description: Every screenshot to take, each screen at each phone and desktop size (leaving out screens only the other kind of screen has), plus the screens where people type once more at the phone sizes with the keyboard open.
-    fingerprint: 6f269d73
+    description: Every screenshot to take, each screen at each phone and desktop size (or only one kind with --phone-only or --desktop-only, leaving out screens only the other kind of screen has), plus the screens where people type once more at the phone sizes with the keyboard open.
+    fingerprint: 2045114e
   shotFile:
     description: The picture's file name for a screen at a size, marked when the keyboard is open.
     fingerprint: 2f9003af
   lastRun:
-    description: The folder of the tour's last full run, to compare with, when it is still there.
+    description: The folder of the tour's last full run (not one with --only, --phone-only or --desktop-only), to compare with, when it is still there.
     fingerprint: 4d192ec9
   rememberRun:
     description: Remembers a run's folder as the last one, in the tour's own folder in the system's temporary folder.
     fingerprint: 5b61a619
   findings:
     description: What was found on one screenshot, as the report's labelled lists, in the report's order, including Claude's findings from --look and --sense.
-    fingerprint: 1d95a765
+    fingerprint: f3943da9
   shortStatus:
     description: One screenshot's outcome in a few words, for the tour's log, starting with FAILS when it has a failing check.
     fingerprint: a632fff6
