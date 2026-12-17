@@ -1,0 +1,2 @@
+description: >
+  Checks the environment variables Claude sets for one command or job on its block (env="NAME=value"): read apart from the command and never mistaken for the block's other words; kept with the command, asked about every time even when the command is always allowed, changeable on the card, and used again when the job runs again; a run's own value winning over the project's and saying so; and the "Environment" line on the card under the command, before and after it runs.

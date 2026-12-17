@@ -47,5 +47,5 @@ symbols:
     description: Where an account's Claude Code settings are kept.
     fingerprint: effcd8af
   accountsRouter:
-    description: The app-wide routes the start screen and Settings use to list, add, rename and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in.
-    fingerprint: ff8ecc9e
+    description: The app-wide routes the start screen and Settings use to list, add, rename and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in. Choosing another account for an open project answers with what is still going on the old account and which work the usage limit stopped, for the page to say.
+    fingerprint: 5d5efe56

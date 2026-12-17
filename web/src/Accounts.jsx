@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { switchNote } from './usageStop.js';
 
 // Which Claude account (a personal plan, a team plan…) each project uses: a small picker on each project on the
 // start screen and in a project's Settings, and the window for adding accounts and signing them in. The accounts
@@ -22,11 +23,16 @@ export const defaultAccountName = (accounts) => accounts?.find((a) => a.id === '
 export function AccountPicker({ path, value, accounts, onChanged, className = '', quiet = false }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  // After a switch while Claude works (or after work the usage limit stopped): what to tell the person (see switchNote).
+  const [switched, setSwitched] = useState(null);
   const choose = async (id) => {
     setSaving(true);
     setError(null);
+    setSwitched(null);
     try {
       const res = await api('/api/accounts/project', { path, account: id });
+      const note = switchNote(res.switched, res.account?.name);
+      if (note) setSwitched({ ...note, project: res.switched.project, to: res.account?.name ?? null });
       onChanged?.(res.account.id);
     } catch (e) {
       setError(e.message);
@@ -46,6 +52,42 @@ export function AccountPicker({ path, value, accounts, onChanged, className = ''
       <span className="account-picker-label">{quiet ? 'Claude account:' : 'Claude account'}</span>
       {quiet ? <span className="account-picker-select">{select}</span> : select}
       {error && <span className="problem small">{error}</span>}
+      {switched && <AccountSwitchNote note={switched} onDone={() => setSwitched(null)} />}
+    </span>
+  );
+}
+
+/**
+ * Said under the account picker after another account was chosen while Claude works in the project, or while work
+ * there is stopped by the usage limit: work already going keeps the old account; the stopped work can carry on on
+ * the new one ("Continue them on …").
+ */
+function AccountSwitchNote({ note, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const carryOn = async () => {
+    setBusy(true);
+    try {
+      const res = await api(`/api/p/${encodeURIComponent(note.project)}/branches/continue-stopped`, {});
+      const went = res.continued?.length ?? 0;
+      const problem = res.problems?.[0];
+      setResult(problem ? `${went ? `Claude carries on with ${went}. ` : ''}${problem.branch}: ${problem.error}` : went ? 'Claude carries on from where it stopped.' : 'Nothing was waiting to carry on any more.');
+    } catch (e) {
+      setResult(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="account-switch-note" role="status">
+      {note.text}{' '}
+      {note.stopped.length > 0 && !result && (
+        <button className="link" disabled={busy} onClick={carryOn}>
+          {busy ? 'Starting…' : `Continue ${note.stopped.length === 1 ? 'it' : 'them'} on ${note.to ?? 'this account'}`}
+        </button>
+      )}
+      {result && <span className="muted">{result} </span>}
+      {' · '}<button className="link muted" onClick={onDone}>OK</button>
     </span>
   );
 }

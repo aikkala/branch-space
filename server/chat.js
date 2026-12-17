@@ -8,7 +8,7 @@ import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
-import { AllowedCommands, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, JOB_BLOCKS, commandNumbers, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
+import { AllowedCommands, ENV_WHY, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, JOB_BLOCKS, commandNumbers, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
 import { consoleTypeOf } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
@@ -2096,13 +2096,16 @@ export class Chats extends EventEmitter {
    * (`queue`, see queueRun), unless the person starts it at once; a plain command (```run) runs on its card straight away.
    * (`inConsole` and `queue` on their own are what older run blocks asked for: they are kept only for saved chats.)
    * `slot`: the slot of the queue Claude suggested for a job (```job slot="2"```), kept as `slotAsked`: the card picks it
-   * unless the person picks another.
+   * unless the person picks another. `env`: the environment variables Claude set for this run only (```run env="…"```,
+   * see envAsked in chatRuns.js), kept as the command's own (`jobVars`, which the person may change on the card) and
+   * marked `envAsked`, so it is asked about every time.
    */
-  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, job = false, branch: on = null, slot = null } = {}) {
+  runMessage(branch, command, turn = null, { name = null, inConsole = false, type = null, queue = false, job = false, branch: on = null, slot = null, env = null } = {}) {
     const kind = type ?? consoleTypeOf(command);
     const toConsole = job || inConsole;
     const queued = job || queue;
-    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(job ? { job: true } : {}), ...(toConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queued ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}), ...(job && slot ? { slotAsked: slot } : {}) };
+    const vars = env?.length ? cleanVars(env) : [];
+    return { role: 'run', id: newId(), command, status: 'asking', checking: true, output: '', branch, at: Date.now(), ...(turn ? { turn } : {}), ...(name ? { console: name } : {}), ...(job ? { job: true } : {}), ...(toConsole ? { toConsole: true } : {}), ...(kind && kind !== 'terminal' ? { consoleType: kind } : {}), ...(queued ? { queue: true } : {}), ...(on && on !== branch ? { runOn: on } : {}), ...(job && slot ? { slotAsked: slot } : {}), ...(vars.length ? { jobVars: vars, envAsked: true } : {}) };
   }
 
   /**
@@ -2437,8 +2440,10 @@ export class Chats extends EventEmitter {
         const check = checkCommand(m.command, folder);
         // (Which branch of each other project it runs against, see runDeps.js: one with a warning there asks first too.)
         const deps = await this.depsView(this.runBranchOf(branch, m), m.depChoice);
-        const auto = check.simple && !other && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
-        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other, why: other ? OTHER_BRANCH_WHY : check.why, mismatch, codeWarning, deps, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
+        // (So is one Claude set environment variables for: "always allow" is for the command alone, see ENV_WHY.)
+        const own = !!m.envAsked;
+        const auto = check.simple && !other && !own && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
+        this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other && !own, why: other ? OTHER_BRANCH_WHY : !check.simple ? check.why : own ? ENV_WHY : check.why, mismatch, codeWarning, deps, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
         // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
         if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
       }

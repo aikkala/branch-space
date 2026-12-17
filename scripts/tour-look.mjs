@@ -74,7 +74,11 @@ export function lookArgs(model = null) {
   return ['-p', '--output-format', 'json', '--allowedTools', LOOK_TOOLS, '--disallowedTools', LOOK_BLOCKED, '--strict-mcp-config', ...(model ? ['--model', model] : [])];
 }
 
-function runOnce({ bin, folder, prompt, model, timeout }) {
+/**
+ * Runs the real claude once, read-only, in `folder` with `prompt` (also used by --sense, see tour-sense.mjs). Resolves to
+ * its answer's text; rejects with a short reason when it fails or gives no answer within `timeout` ms.
+ */
+export function runOnce({ bin, folder, prompt, model, timeout }) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, lookArgs(model), { cwd: folder, env: lookEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';

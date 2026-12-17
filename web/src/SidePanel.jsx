@@ -4,6 +4,7 @@ import { ContinueWithModel } from './ModelPick.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
+import { continueChoice, resetWords, stoppedByLimit, usageStopText } from './usageStop.js';
 import { newPackages } from './newPackages.js';
 import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
@@ -89,7 +90,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onContinueLater, onCarryOn, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -210,12 +211,12 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </div>
         )}
         {running && <PlanProgress job={job} />}
-        {running && <p className="activity"><span className="spinner" />{job.activity}</p>}
+        {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
         {running && <StopTask key={job.id} branch={branch} onStop={onStop} />}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
         {stepsIn === 'now' && steps}
         {unfinishedWork(job) && (
-          <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
+          <p className={`unfinished-note${stoppedByLimit(job) ? ' out-of-usage' : ''}`}>{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
         )}
       </div>
     ),
@@ -223,14 +224,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     // What was asked and what Claude did.
     task: job && (
       <section className="side-task">
-        <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+        <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
         {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
         <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
                      note={!state.repo?.github ? null : vs?.status === 'merged'
                        ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
                        : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
         {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
-        <TaskText key={job.id} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
+        <TaskText key={`task-text-${job.id}`} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
         {job.status === 'skipped' && (
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}
@@ -243,12 +244,17 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
         {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
+        {stoppedByLimit(job) && !held && (
+          <ContinueAfterLimit key={`out-of-usage-${job.id}`} job={job} account={state.account} onContinue={() => onContinue(branch)}
+                              onContinueLater={(at) => onContinueLater(branch, at)} />
+        )}
         {canContinue(job) && !held && (
           <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
+                        modelOnly={stoppedByLimit(job)}
                         current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
         )}
         {canRestart(job) && !held && (
-          <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
+          <RestartTask key={`start-over-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
         )}
         <EarlierQuestions questions={job.questions} branch={branch} />
         {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
@@ -520,7 +526,7 @@ function EarlierAttempts({ attempts }) {
       {[...attempts].reverse().map((a) => (
         <details key={a.n} className="attempt">
           <summary>
-            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : "didn't finish"}</span>
+            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : a.status === 'limit' ? 'out of usage' : "didn't finish"}</span>
             <span className="muted"> · {duration(a)}{a.costUsd != null && ` · ≈$${a.costUsd.toFixed(2)}`}</span>
           </summary>
           {a.summary ? <div className="summary md-box"><Markdown text={a.summary} /></div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
@@ -531,7 +537,7 @@ function EarlierAttempts({ attempts }) {
   );
 }
 
-const EARLIER_STATUS = { done: 'done', skipped: 'skipped', failed: "didn't finish", interrupted: 'interrupted', stopped: 'stopped' };
+const EARLIER_STATUS = { done: 'done', skipped: 'skipped', failed: "didn't finish", interrupted: 'interrupted', stopped: 'stopped', limit: 'out of usage' };
 
 /** The tasks Claude did on this branch before the latest one ("Keep working on this branch"), newest first. */
 function EarlierTasks({ tasks }) {
@@ -680,9 +686,73 @@ function HeldByAutopilot({ autopilot, onCarryOn }) {
   );
 }
 
-/** "Continue this task": Claude carries on with this unfinished work on the same branch, from where it stopped. */
-function ContinueTask({ job, branches, onContinue, onSelectBranch, current }) {
+/**
+ * Work Claude's usage limit stopped: says on which account and when it resets, with "Continue" (the same conversation
+ * carries on, on the account the project uses now). When that is the same account and its limit hasn't reset yet, it
+ * says so and offers to carry on by itself at the reset time (or now anyway); once that is set, it says when, with a
+ * way to cancel it. (The general "Continue this task" below stays, for another model.)
+ */
+function ContinueAfterLimit({ job, account, onContinue, onContinueLater }) {
   const [busy, setBusy] = useState(false);
+  const choice = continueChoice(job, account);
+  const doing = (fn) => async () => {
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const later = job.continueAt ? resetWords(job.continueAt) : null;
+  const on = account?.name ? ` on ${account.name}` : '';
+  return (
+    <div className="continue-task out-of-usage-box" data-tour-stack>
+      <p className="out-of-usage-text"><b>{usageStopText(job)}</b></p>
+      {later ? (
+        <p className="small">
+          Claude carries on here by itself at <b>{later}</b>{on}.{' · '}
+          <button type="button" className="link" disabled={busy} onClick={doing(() => onContinueLater(null))}>Don't</button>
+          {' · '}
+          <button type="button" className="link" disabled={busy} onClick={doing(onContinue)}>Continue now</button>
+        </p>
+      ) : choice.waitUntil ? (
+        <>
+          <p className="small">
+            {account?.name ?? 'This account'} is still out of usage until <b>{resetWords(choice.waitUntil)}</b>, so Claude would
+            stop again straight away. Choose another Claude account in Settings to carry on now, or let Claude carry on by itself then.
+          </p>
+          <button className="primary wide" disabled={busy} onClick={doing(() => onContinueLater(choice.waitUntil))}>
+            Continue at {resetWords(choice.waitUntil)} by itself
+          </button>
+          <p className="small"><button className="link" disabled={busy} onClick={doing(onContinue)}>Continue now anyway</button></p>
+        </>
+      ) : (
+        <button className="primary wide" disabled={busy} onClick={doing(onContinue)}
+                title="Claude picks up the same conversation and carries on where it stopped">
+          {busy ? 'Starting…' : `↻ Continue${on}`}
+        </button>
+      )}
+      {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
+      <p className="muted small">
+        Claude picks up the same conversation, with what it did so far, on the Claude account this project uses
+        {account?.name ? ` now (${account.name})` : ' now'}.
+      </p>
+    </div>
+  );
+}
+
+/** "Continue this task": Claude carries on with this unfinished work on the same branch, from where it stopped. */
+function ContinueTask({ job, branches, onContinue, onSelectBranch, current, modelOnly = false }) {
+  const [busy, setBusy] = useState(false);
+  // (Out of usage: "Continue" is in ContinueAfterLimit above; only "Continue with another model…" is offered here.)
+  if (modelOnly) {
+    return (
+      <div className="continue-task">
+        <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy}
+                           onContinue={async (model) => { setBusy(true); try { await onContinue(model); } finally { setBusy(false); } }} />
+      </div>
+    );
+  }
   const continuedOn = job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
   const start = async () => {
     setBusy(true);

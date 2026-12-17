@@ -23,11 +23,20 @@ symbols:
     description: Short words for how the project's code runs.
     fingerprint: c0d8a046
   previewRanWith:
-    description: What a command will run with before it runs - the project's environment, its variables (and the .env file's, when ticked) and the ones set for that job only.
-    fingerprint: 87d00a79
+    description: "What a command will run with before it runs - the project's environment, its variables (and the .env file's, when ticked) and the ones set for that job only. One set for the job that takes the place of the project's says so."
+    fingerprint: 45524f11
   ranWithWords:
     description: "The one line - \"Runs in: conda environment “fit” · 3 variables\" (or \"Ran in\"), or nothing when there is nothing to say."
     fingerprint: 1944eac7
   ranWithList:
-    description: Each variable under that line - its name, its value (dots for a secret) and where it came from.
-    fingerprint: a280479d
+    description: "Each variable under that line - its name, its value (dots for a secret) and where it came from. One set for the run only says when it was used instead of the project's value."
+    fingerprint: "69083e47"
+  replacedWords:
+    description: "\"instead of the project's value\" (or the .env file's) for a run's own variable that took the place of one of that name."
+    fingerprint: 6b820287
+  ownEnvList:
+    description: "The variables set for one run only, for its \"Environment\" line apart from the command: each as NAME=value (dots for a secret), whether the value is empty, and whose value it replaces."
+    fingerprint: 41d0db09
+  ownEnvWords:
+    description: "The same in one line of words, so runs of a Console job that differ only in their environment can be told apart."
+    fingerprint: 40230c89

@@ -1,0 +1,21 @@
+description: >
+  The page's words for work Claude's usage limit stopped ("Claude ran out of usage on Personal · resets at 13:10"), what Continue offers depending on the account the project uses now, and what to say after the person switches accounts while Claude works.
+symbols:
+  stoppedByLimit:
+    description: Whether Claude's usage limit stopped the latest work on a branch.
+    fingerprint: 9b751e0d
+  resetWords:
+    description: When Claude's allowance starts over, written short (the time, with the day when it isn't today).
+    fingerprint: ebbb7cd5
+  usageStopText:
+    description: The whole line about it for the branch panel, naming the account the work ran on and when its limit resets.
+    fingerprint: bc3eaf0e
+  usageStopLabel:
+    description: The short label next to the branch in the picture ("Out of usage · resets 13:10").
+    fingerprint: 4b760683
+  continueChoice:
+    description: What Continue can do now - when the project still uses the account that ran out and its limit hasn't reset, carrying on would stop again at once, so the page offers to carry on by itself at the reset time instead.
+    fingerprint: 04d41490
+  switchNote:
+    description: After another account was chosen, what to tell the person - Claude work already going keeps the old account until it ends, and which branches the usage limit stopped, to continue them on the new one.
+    fingerprint: 0a05dde6

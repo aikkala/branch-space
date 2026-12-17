@@ -26,8 +26,8 @@ symbols:
     description: What Claude's work on a task ending means for notifications (a question, finished, or didn't finish), only when it changed from running, so each ending is told once; stopping Claude by hand is not told.
     fingerprint: abab688d
   outcomeOf:
-    description: The words for how a task's work ended, also for work interrupted when the app stopped.
-    fingerprint: 944828fe
+    description: The words for how a task's work ended, also for work interrupted when the app stopped or stopped by Claude's usage limit.
+    fingerprint: 9addb992
   autopilotWhat:
     description: What autopilot stopping says, by why it stopped (all done, the picked tasks done, stuck behind an unfinished task, the usage limit, or something went wrong).
     fingerprint: 2903318b

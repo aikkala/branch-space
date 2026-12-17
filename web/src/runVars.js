@@ -80,7 +80,8 @@ export function previewRanWith(env, vars, own = []) {
     if (!name) continue;
     const was = list.get(name);
     list.delete(name);
-    list.set(name, r.secret || was?.secret ? { name, secret: true, from: 'job' } : { name, value: String(r.value ?? ''), from: 'job' });
+    const over = was && was.from !== 'job' ? { replaced: was.from } : {};
+    list.set(name, r.secret || was?.secret ? { name, secret: true, from: 'job', ...over } : { name, value: String(r.value ?? ''), from: 'job', ...over });
   }
   return { env: envName(env?.effective), vars: [...list.values()] };
 }
@@ -99,10 +100,34 @@ export function ranWithWords(ran, { will = false } = {}) {
 
 const FROM = { project: '', job: 'for this one only', '.env': 'from the .env file' };
 
+/** "instead of the project's value" for a run's own variable that took the place of one of that name (`replaced`), or ''. */
+export function replacedWords(replaced) {
+  if (replaced === 'project') return 'instead of the project’s value';
+  if (replaced === '.env') return 'instead of the .env file’s value';
+  return '';
+}
+
 /**
  * Each variable in `ran`, for the list under that line: { name, value (dots for a secret; null when not known here, as
  * for the .env file's before it runs), note }.
  */
 export function ranWithList(ran) {
-  return (ran?.vars ?? []).map((v) => ({ name: v.name, value: v.secret ? '••••••' : v.value == null ? null : String(v.value), secret: !!v.secret, note: [FROM[v.from] ?? '', v.secret ? 'secret' : ''].filter(Boolean).join(', ') }));
+  return (ran?.vars ?? []).map((v) => ({ name: v.name, value: v.secret ? '••••••' : v.value == null ? null : String(v.value), secret: !!v.secret, note: [FROM[v.from] ?? '', replacedWords(v.replaced), v.secret ? 'secret' : ''].filter(Boolean).join(', ') }));
+}
+
+/**
+ * The variables set for one run only (those `ran` has `from: 'job'`, see ranWith and previewRanWith), for its
+ * "Environment" line, apart from the command: [{ name, text ("NAME=value", dots for a secret), empty (its value is
+ * empty, which still sets it), note (whose value it replaces, see replacedWords) }]. [] when it has none.
+ */
+export function ownEnvList(ran) {
+  return (ran?.vars ?? []).filter((v) => v.from === 'job').map((v) => {
+    const value = v.secret ? '••••••' : String(v.value ?? '');
+    return { name: v.name, text: `${v.name}=${value}`, empty: !v.secret && value === '', secret: !!v.secret, note: replacedWords(v.replaced) };
+  });
+}
+
+/** The same in words, for a tooltip or to compare runs: "CUDA_VISIBLE_DEVICES= (empty), WANDB_MODE=offline"; '' for none. */
+export function ownEnvWords(ran) {
+  return ownEnvList(ran).map((v) => `${v.text}${v.empty ? ' (empty)' : ''}${v.note ? ` (${v.note})` : ''}`).join(', ');
 }

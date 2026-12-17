@@ -16,11 +16,19 @@ symbols:
       - Build a task with its own model and reasoning level when it has one, and use it again when the work is continued, answered or started over; clash fixes use the Settings choice
       - Note which model built the branch, as Claude Code reports it, for the branch panel
       - Note which model's usage limit ran out when Claude's stop message names one, for "Continue with another model…"
-      - Keep job records across restarts, noting which logs were cleaned up to free space
+      - Notice at once when Claude's usage limit stops it, and end the work as out of usage (its own state, not failed) with the Claude account it ran on and when the limit resets, so it can be continued now on another account or by itself at the reset time
+      - Keep job records across restarts, noting which logs were cleaned up to free space; work going on when the app stopped is marked interrupted, except the phone tour's sample of Claude at work in its sealed-off test copy (see keepsSampleRunning)
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
       - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "71026f3c"
+    fingerprint: "c857403c"
+  keepsSampleRunning:
+    description: >
+      Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
+    fingerprint: ea8cf42c
+  Jobs.showSample:
+    description: Builds the branch panel's console of the phone tour's sample from its made-up log once, with the command it is on still running and its live output, as no Claude runs for it.
+    fingerprint: f3b44cf2
   Jobs.timeHistory:
     description: Where the time went in the project's finished tasks, kept apart from the job records so it outlasts branches cleared away once merged; the overview in Settings is worked out from it.
     fingerprint: 9989acb5
@@ -45,8 +53,8 @@ symbols:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
   Jobs.onEvent:
-    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result.
-    fingerprint: b8c90e8a
+    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit stopped it.
+    fingerprint: eaa6bb46
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -58,13 +66,13 @@ symbols:
     fingerprint: 9fcc3021
   Jobs.stop:
     description: >
-      "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch.
-    fingerprint: 6078a470
+      "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch. The phone tour's sample of Claude at work has no Claude to stop, so it just ends as stopped.
+    fingerprint: e3b88496
   Jobs.finish:
-    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person or didn't finish.
+    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person, ran out of usage or didn't finish.
     notes: >
-      First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished (like after a usage limit), so it can be continued and needs a confirmation before merging.
-    fingerprint: 3966bd9a
+      First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished, so it can be continued and needs a confirmation before merging. A job Claude's usage limit stopped (also one whose process had to be ended for it) ends as out of usage, keeping the account and reset time.
+    fingerprint: a76b1b88
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
@@ -128,3 +136,15 @@ symbols:
   Jobs.varsOf:
     description: "The person's own environment variables for this project (and its .env file's, when ticked), see server/projectVars.js."
     fingerprint: fccea16b
+  Jobs.noteUsageLimit:
+    description: Claude said its usage limit stopped it - the job notes it at once, with the account the run used and when the limit resets, says so as what Claude is doing, and tells the project so autopilot starts nothing more on that account meanwhile.
+    fingerprint: 8102d2a0
+  Jobs.continueLater:
+    description: '"Continue at the reset time": work stopped by the usage limit is to carry on by itself at a given time (or not after all); the project carries it on then, on the account chosen then.'
+    fingerprint: b03ec8c5
+  Jobs.dueToContinue:
+    description: The branches whose work, stopped by the usage limit, is due to carry on by itself now.
+    fingerprint: 884a6f03
+  Jobs.stoppedByLimit:
+    description: The branches whose work Claude's usage limit stopped, to carry on, for example after switching accounts.
+    fingerprint: ad2156a5

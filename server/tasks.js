@@ -6,6 +6,7 @@ import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
 import { askClaude } from './prText.js';
+import { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit.js';
 import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion, suggestableModels, replaceUsedUp, hasOwnModel } from './models.js';
 
 /**
@@ -51,7 +52,7 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * `question` says what; the work so far stays on its branch, and Claude carries on there once it is answered, see
  * answered(). Meanwhile it takes no place among the tasks Claude works on, so autopilot goes on with others).
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
- * 'building', the page lists it with the unfinished tasks); attempt: which attempt at the task this is (2, 3…)
+ * 'building', so the page lists it under "In progress" with the others, its row saying it is continued); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
  * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
@@ -114,81 +115,8 @@ export function taskIssues(task) {
   return [task?.issue, ...(task?.alsoIssues ?? [])].filter((i) => i?.number);
 }
 
-/** Does Claude's final message say it stopped because of a usage or rate limit? */
-export function looksRateLimited(text) {
-  return /rate.?limit|usage limit|limit (has been )?reached|reached your .*limit|hit your .*limit|\d+-hour limit|weekly limit|too many requests|\b429\b|overloaded/i.test(String(text ?? ''));
-}
-
-/** How long autopilot waits when Claude doesn't say when its usage limit resets. */
-export const LIMIT_FALLBACK_MS = 60 * 60 * 1000;
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-/** The calendar date/time of `t` in time zone `tz` (null: this computer's), as numbers. */
-function partsIn(t, tz) {
-  if (!tz) {
-    const d = new Date(t);
-    return { y: d.getFullYear(), mo: d.getMonth(), d: d.getDate(), h: d.getHours(), mi: d.getMinutes() };
-  }
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
-  });
-  const p = Object.fromEntries(fmt.formatToParts(t).map((x) => [x.type, Number(x.value)]));
-  return { y: p.year, mo: p.month - 1, d: p.day, h: p.hour % 24, mi: p.minute };
-}
-
-/** The moment that is y-mo-d h:mi in time zone `tz` (null: this computer's). */
-function momentIn({ y, mo, d, h, mi }, tz) {
-  if (!tz) return new Date(y, mo, d, h, mi).getTime();
-  const wall = Date.UTC(y, mo, d, h, mi);
-  const offset = (t) => {
-    const p = partsIn(t, tz);
-    return Date.UTC(p.y, p.mo, p.d, p.h, p.mi) - Math.floor(t / 60000) * 60000;
-  };
-  const first = wall - offset(wall);
-  return wall - offset(first);
-}
-
-/**
- * When Claude's usage limit resets, from its message (e.g. "You've hit your 5-hour limit · resets 3pm",
- * "… resets 3:30pm (Europe/Helsinki)", "… resets Nov 23, 9am", "Claude AI usage limit reached|1700000000"), as a
- * timestamp after `now`, or null when the message doesn't say.
- */
-export function limitResetsAt(text, now = Date.now()) {
-  text = String(text ?? '');
-  const epoch = text.match(/\|(\d{10})\b/);
-  if (epoch) {
-    const t = Number(epoch[1]) * 1000;
-    return t > now ? t : null;
-  }
-  const m = text.match(/resets?\s+(?:at\s+|on\s+)?(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\))?/i);
-  if (!m || (!m[4] && !m[5])) return null;
-  let tz = m[6]?.trim() || null;
-  if (tz) {
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    } catch {
-      tz = null;
-    }
-  }
-  let h = Number(m[3]);
-  const mi = Number(m[4] ?? 0);
-  if (m[5]) h = (h % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0);
-  if (h > 23 || mi > 59) return null;
-  const today = partsIn(now, tz);
-  const month = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
-  if (m[1] && month < 0) return null;
-  let t;
-  if (month >= 0) {
-    t = momentIn({ y: today.y, mo: month, d: Number(m[2]), h, mi }, tz);
-    if (t < now - 24 * 3600 * 1000) t = momentIn({ y: today.y + 1, mo: month, d: Number(m[2]), h, mi }, tz);
-  } else {
-    t = momentIn({ ...today, h, mi }, tz);
-    if (t <= now) t = momentIn({ ...today, d: today.d + 1, h, mi }, tz);
-  }
-  // Something odd (in the past, or weeks away): don't trust it.
-  return Number.isFinite(t) && t > now && t - now < 8 * 24 * 3600 * 1000 ? t : null;
-}
-
+// The limit wording helpers live in usageLimit.js (shared with claude.js and jobs.js); kept here for older imports.
+export { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit.js';
 /**
  * What Claude is asked when a task stopped by the usage limit carries on from `branch` on a new branch (only when
  * that work can't be continued on its own branch, e.g. its record of Claude's work is gone).
@@ -1070,6 +998,25 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
+  /**
+   * Claude's usage limit stopped work while autopilot is on (said by Claude, before its run has even ended): pause at
+   * once until `resetsAt` (or a while, when it isn't known), so autopilot starts nothing more on the used-up account
+   * meanwhile. The task itself goes back to the queue when its work ends (see jobEnded). Returns whether it paused.
+   */
+  limitReached(resetsAt) {
+    if (!this.autopilot.on) return false;
+    this.pause(resetsAt && resetsAt > Date.now() ? resetsAt : Date.now() + LIMIT_FALLBACK_MS);
+    return true;
+  }
+
+  /**
+   * The project now uses another Claude account: a pause for the old account's usage limit no longer holds, so
+   * autopilot carries on right away (with the tasks the limit stopped first). Returns whether it was paused.
+   */
+  accountChanged() {
+    return this.resume();
+  }
+
   /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
   resume() {
     const a = this.autopilot;
@@ -1280,8 +1227,8 @@ export class Tasks extends EventEmitter {
 
   /**
    * "Continue this task": Claude picks up the unfinished work on `from`, on `branch` (the same branch; older
-   * versions used a new one). The task built on `from` follows the work: it shows as being continued (still under "didn't finish" until
-   * Claude is done) and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
+   * versions used a new one). The task built on `from` follows the work: it shows as being continued (in progress, like any building task)
+   * and becomes done, or didn't-finish again, when that job ends. Work that wasn't started from the
    * list (e.g. a branch made with "New branch") gets a task too, so it shows on the list as well.
    * `title`/`prompt`/`base` describe the task for that case. `model`: the model and reasoning level picked with
    * "Continue with another model…" (see cleanTaskModel), kept as the task's own choice, as if picked in its details,
@@ -1386,9 +1333,11 @@ export class Tasks extends EventEmitter {
       return task;
     }
     const ok = job.status === 'done';
-    const limited = !ok && job.status !== 'interrupted' && job.status !== 'stopped' && looksRateLimited(job.summary);
-    if (limited && this.autopilot.on) {
-      // Not the task's fault: it goes back to the queue (where it was) and picks up from here once the limit resets.
+    // Stopped by the usage limit: the job says so itself ('limit', see Jobs.finish); older records only in their summary.
+    const limited = job.status === 'limit' || (!ok && job.status !== 'interrupted' && job.status !== 'stopped' && looksRateLimited(job.summary));
+    if (limited && (this.autopilot.on || job.status === 'limit')) {
+      // Not the task's fault, so it doesn't count as failed: it goes back to the queue (where it was), paused, and
+      // picks up from here once Claude can work again (autopilot waits for the reset; see also accountChanged).
       Object.assign(task, {
         continuing: false,
         status: 'waiting',
@@ -1398,11 +1347,17 @@ export class Tasks extends EventEmitter {
         endedAt: null,
         gathered: null,
         gatherTried: false,
-        note: this.autopilot.resumeAfterLimit === false
-          ? 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot is started again.'
-          : 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
+        note: !this.autopilot.on
+          ? 'Claude ran out of usage while working on this. Continue it from its branch, or start autopilot, and it carries on from where it stopped.'
+          : this.autopilot.resumeAfterLimit === false
+            ? 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot is started again.'
+            : 'Claude reached its usage limit while working on this. It carries on from where it stopped when autopilot does.',
       });
-      const resets = limitResetsAt(job.summary);
+      if (!this.autopilot.on) {
+        this.changed();
+        return task;
+      }
+      const resets = job.usageLimit?.resetsAt ?? limitResetsAt(job.summary);
       if (this.autopilot.resumeAfterLimit === false) this.stopForLimit(resets);
       else this.pause(resets ?? Date.now() + LIMIT_FALLBACK_MS);
       return task;

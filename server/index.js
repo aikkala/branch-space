@@ -732,7 +732,10 @@ const gatherReportDetails = ({ project, branch, commit }) => {
 app.use('/api/accounts', accountsRouter({
   onProjectChange: (folder) => {
     const open = [...projects.values()].find((p) => p.path === folder);
-    if (open) open.broadcast({ type: 'graph' });
+    if (!open) return null;
+    open.broadcast({ type: 'graph' });
+    // Autopilot paused for the old account's limit carries on; the page hears what still runs on the old account.
+    return open.accountChanged();
   },
   // An account got a new name: the pages of the projects using it show it.
   onRename: (id) => {

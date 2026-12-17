@@ -62,7 +62,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   Claude expects: when a bug or a surprise turns up, Claude adds or changes steps, so the bar can move back a little.
 - **Stop Claude**: while Claude works on a branch, its side panel has a **Stop Claude** button. Claude stops at once,
   the work done so far is kept on the branch, and the branch counts as unfinished: continue it, or start it over
-  from another branch.
+  from another branch. While Claude continues it, the task shows under **In progress** in the task list ("Claude
+  continuing", with why or which try, such as "after a usage limit" or "2nd try"); if that run ends unfinished it
+  is back under **Didn't finish**, and when it finishes it is **Done**.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the
@@ -289,7 +291,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   command's or job's output prints it (not in what Claude's own tasks run). Approval cards, the Console's **New job**
   and **Edit and run again…** can add or change **variables for this job only** (kept with the job, so running it again
   uses them again), and every command card and Console job shows **Runs in: conda environment "fit" · 3 variables**,
-  which opens to list them.
+  which opens to list them. Claude can set such variables itself when it suggests a command or job
+  (`env="CUDA_VISIBLE_DEVICES="` on its block, instead of writing them in front of the command): they show as an
+  **Environment** line of their own right under the command on the card, before you approve it (you can change them
+  there) and after, and on the job in the Console; one that replaces the project's own value of that name says so. A
+  command Claude set variables for is asked about every time, even if you chose **Always allow** for it.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
@@ -1006,7 +1012,15 @@ made-up open PR with a clash and a finished review by Claude, so the PR review w
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
 the phone sizes 390×844 and 360×740 (as a touch screen) and the desktop sizes 1280×800 and 1920×1080 (with a mouse)
 in a browser of its own (it also opens a second small project, "notes", in its own folder, for the peek at the next
-project), and stops and removes everything again. Screens only a desktop has (the Console beside the chat, the
+project), and stops and removes everything again. The sample data has a branch for each state of Claude's work:
+finished (`feature/farewell`, screens `branch-done` and `branch-done-end`), stopped by the usage limit
+(`feature/excited`, `branch-failed`) and **still being built** (`feature/time-of-day`, screens `branch-working` and
+`branch-working-end`): its plan is 3 of 5 steps done (so the progress bar shows), with what Claude is doing now,
+"Stop Claude", Claude's steps with their output and the command it is on still running, and results kept from an
+earlier run at the end of the panel. No Claude runs for it: the app normally marks work that was going when it
+started as interrupted, but the test copy is started with `BRANCH_SPACE_SAMPLE_JOBS=1`, which keeps a job marked as
+the tour's sample running, only in a test copy (one started with its own `--home` folder); a real project never has
+such a job, and "Stop Claude" on it simply ends it. Screens only a desktop has (the Console beside the chat, the
 branch panel beside the chat) are taken at the desktop sizes only, and phone-only ones (the "More" menu) at the phone
 sizes only. Screens where people type (the chat box, a new task, editing a task, a new job in the Console, a new
 branch, writing an issue) are also taken at the phone sizes with the screen 300px shorter and the text box focused,
@@ -1040,6 +1054,19 @@ real `claude -p`, read-only, on the screenshot folder only) look at every pictur
 (overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
 usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.
 
+`--sense` is a separate check, "does this screen make sense?", also off unless asked for as it uses your Claude usage.
+Each screen in the tour's list (`SCREENS` in `scripts/phone-tour.mjs`) has a `situation`: a line in plain words
+saying where the person is and what they most want there (for example "Claude is halfway through building this
+branch; the person mainly wants to follow along, see how far it has got, or stop it"); a new screen should get one
+too, and screens without one are skipped. With `--sense` the tour also reads, on each such screen, the headings,
+buttons, links and text boxes in sight from top to bottom. Afterwards Claude (the real `claude -p`, read-only, as
+for `--look`) gets one phone screenshot of each screen with its situation and that list, a few screens at a time, and
+judges whether the screen makes sense for that situation: whether what the person most needs is easy to find, and
+whether anything is confusing, out of place or missing. Its verdict ("clear", "mostly clear" or "confusing") and
+findings go into `report.md` under "Does it make sense" (the confusing screens first) and beside the picture in
+`index.html`. `--look` stays the layout check; the two can be asked for together. Try it on a few screens first, for
+example `--only branch-working,chat --phone-only --sense`.
+
 The full tour takes about 18 minutes, so it is not run after every change. When fixing layout problems, start from the
 findings you were given (an issue or an earlier report) and run only the affected screens with `--only <screens>
 --phone-only` (`--list` shows their names). Run the full tour at the end of a change only when it touches the shared
@@ -1053,7 +1080,7 @@ The pictures, `report.md` (a summary, then per screen and size a short list of e
 something to look at) go to the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`,
 `--desktop-sizes 1280x800,1920x1080`, `--phone-only` (a quicker run without the desktop sizes), `--only chat,console`,
 `--mouse` (the phone sizes with a mouse), `--compare <folder>` or `--no-compare`, `--look` (and `--look-model
-<model>`), `--app <folder>` (another copy of Branch Space with its page built, for before/after), `--serve` (keep the
+<model>`), `--sense` (and `--sense-model <model>`), `--app <folder>` (another copy of Branch Space with its page built, for before/after), `--serve` (keep the
 test copy running to look around by hand), `--list` (the screens).
 
 ### Running from a remote address

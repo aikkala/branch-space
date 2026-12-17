@@ -1,0 +1,50 @@
+done:
+  - Claude can set environment variables for one command or job on its run or job block (env="NAME=value"), as a field of their own, not written in front of the command
+  - Those variables show as their own "Environment" line, apart from the command, on the approval card, on the command's card once it runs and on the job in the Console
+  - They are kept with the job, so running it again uses them again, and they can be changed separately from the command (on the card before approving, and in "Edit and run again")
+  - It is clear when a variable set for one run replaces the project's own variable of the same name
+  - Claude is told how to use this, and a command Claude set variables for is asked about every time (never run without asking)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude's run and job blocks can carry env="NAME=value" parts, read apart from the command and never mistaken for the block's name, branch, type or slot
+    done: [1]
+    workflow: chat-command-job
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: Reading env="…" from blocks and whole replies, test: server/chatRunEnv.test.js }
+      - { kind: command, what: The new tests, command: "node --test server/chatRunEnv.test.js", expect: "pass 7", result: "7 of 7 pass" }
+  - claim: Claude is told to set a variable for one run with env="…" on the block, never in front of the command, that the person sees and may change them, that they are kept for running it again and that they win over the project's own value
+    done: [1, 4, 5]
+    files: [server/chatRuns.js]
+    evidence:
+      - { kind: test, what: The instructions Claude gets, test: server/chatRunEnv.test.js }
+  - claim: The variables Claude set become the command's own (kept with the job), the command is asked about every time even when always allowed, the person can change them before approving, and running the kept job again uses them again
+    done: [3, 5]
+    workflow: chat-command-job
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: "A chat command with a stand-in Claude: asked, run with an empty CUDA_VISIBLE_DEVICES over the project's 0, kept as a job and run again with the same; and changed on the card", test: server/chatRunEnv.test.js }
+  - claim: What a job ran with now says when one of its own variables replaced the project's (or the .env file's) value, for the page and in what Claude is told about the run
+    done: [4]
+    files: [server/projectVars.js, web/src/runVars.js, server/projectVars.test.js, server/runVarsPage.test.js]
+    evidence:
+      - { kind: test, what: Replaced values in what a job ran with and before it runs, test: [server/chatRunEnv.test.js, server/projectVars.test.js, server/runVarsPage.test.js] }
+  - claim: An "Environment" line shows a run's own variables right under the command, never folded away, on the approval card (changing as the person edits them), on the card after it ran and on the job in the Console, saying when a value is empty or replaces the project's; the Console's run tabs name them in their tooltip so runs that differ only in their environment can be told apart
+    done: [2, 3, 4]
+    files: [web/src/RunVars.jsx, web/src/ChatRun.jsx, web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The card's markup before and after it runs, test: server/chatRunEnv.test.js }
+      - { kind: picture, what: A job Claude suggested with its Environment line, waiting for approval (phone), file: approval-card-environment-phone.png }
+      - { kind: picture, what: The same card on a desktop, file: approval-card-environment-desktop.png }
+      - { kind: picture, what: "A Console job's Environment line, saying CUDA_VISIBLE_DEVICES is empty (desktop)", file: console-job-environment-desktop.png }
+      - { kind: picture, what: The same in the Console on a small phone, file: console-job-environment-phone.png }
+  - claim: The phone tour's sample job card and Console job have variables of their own, and a new tour screen checks the Console job's Environment line
+    done: [2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Tour run on the changed screens, text: "npm run phone-tour -- --only chat-job-card,console-output and --only console-job-environment,console-output: both passed, the Environment line on screen at every size" }
+  - claim: The README, the Code Space descriptions and the system map describe the new option and line
+    done: [1, 2, 4]
+    files: [README.md, .branch-space/code/, .branch-space/system.yaml, server/chatRunEnv.test.js, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description is out of date apart from the tour's own older ones, command: "node bin/branch-space.js map status", result: "only scripts/phone-tour.mjs#report and #gallery, which were flagged before this work" }

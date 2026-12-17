@@ -131,7 +131,7 @@ test('an unfinished job carries on on the same branch, resuming its conversation
     let done = ended(jobs, 'feature/dark');
     await jobs.start({ branch: 'feature/dark', base: 'main', prompt: 'Add a dark mode' });
     const first = await done;
-    assert.equal(first.status, 'failed');
+    assert.equal(first.status, 'limit', 'stopped by the usage limit: its own state, not failed');
     assert.equal(first.sessionId, 's1');
     const firstLog = first.log;
 
@@ -143,7 +143,7 @@ test('an unfinished job carries on on the same branch, resuming its conversation
     assert.equal(job.attempt, 2);
     assert.equal(job.originalPrompt, 'Add a dark mode');
     assert.equal(job.baseSha, first.baseSha, 'changes are still counted from where the task first started');
-    assert.deepEqual(job.attempts.map((a) => [a.n, a.status, a.summary, a.log, a.sessionId]), [[1, 'failed', 'Claude AI usage limit reached', firstLog, 's1']]);
+    assert.deepEqual(job.attempts.map((a) => [a.n, a.status, a.summary, a.log, a.sessionId]), [[1, 'limit', 'Claude AI usage limit reached', firstLog, 's1']]);
     const second = await done;
     assert.equal(second.status, 'done');
     assert.equal(second.resumed, true);
@@ -259,7 +259,7 @@ test('when the conversation can\'t be resumed, Claude starts afresh with the tas
     done = ended(jobs, 'feature/search');
     await jobs.continueOn({ branch: 'feature/search' });
     const second = await done;
-    assert.equal(second.status, 'failed');
+    assert.equal(second.status, 'limit');
     assert.equal(second.resumed, false);
     assert.match(runs(dir)[2], /stdin: Add search\n[\s\S]*on this same branch/, 'the fresh start gets the whole task');
     assert.doesNotMatch(runs(dir)[2], /--resume/);

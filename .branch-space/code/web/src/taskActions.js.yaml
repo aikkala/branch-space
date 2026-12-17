@@ -5,6 +5,10 @@ symbols:
     description: >
       Whether a task can still be changed: only while Claude hasn't started on it, so not once it ran, nor while it waits to carry on after a usage limit. A task Claude suggested can be changed before the person accepts it.
     fingerprint: 19021d5c
+  continuingText:
+    description: >
+      The words on a task row while Claude is continuing it: "Claude continuing", with "after a usage limit" and/or the try ("2nd try") in brackets when the job's earlier attempts and the task's attempt number say so.
+    fingerprint: 0870607a
   canContinueTask:
     description: >
       Whether an unfinished task (for example one stopped by a usage limit) can be continued on its own branch from where Claude stopped: its branch is still there and Claude's job on it can be continued.

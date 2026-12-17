@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autopilotHolds, canEditTask, canContinueTask, canPlanAndBuild } from '../web/src/taskActions.js';
+import { autopilotHolds, canEditTask, canContinueTask, canPlanAndBuild, continuingText } from '../web/src/taskActions.js';
 import { canContinue } from '../web/src/unfinished.js';
 
 test('only a task Claude has not started on can be edited', () => {
@@ -78,4 +78,12 @@ test('the page knows when autopilot itself carries on a branch after the usage l
   assert.equal(autopilotHolds(view({ on: true, only: ['2'] }), 'feature/x'), null, 'left out of autopilot');
   assert.equal(autopilotHolds(view({ on: true, only: ['1'] }), 'feature/x'), held);
   assert.equal(autopilotHolds(null, 'feature/x'), null);
+});
+
+test('a task Claude is continuing says why or which try, when that is known', () => {
+  assert.equal(continuingText({ attempt: null }, undefined), 'Claude continuing');
+  assert.equal(continuingText({ attempt: 2 }, { attempts: [{ status: 'failed' }] }), 'Claude continuing (2nd try)');
+  assert.equal(continuingText({ attempt: 2 }, { attempts: [{ status: 'limit' }] }), 'Claude continuing (after a usage limit, 2nd try)');
+  assert.equal(continuingText({ attempt: 3 }, { attempts: [] }), 'Claude continuing (3rd try)');
+  assert.equal(continuingText({ attempt: 12 }, null), 'Claude continuing (12th try)');
 });

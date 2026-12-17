@@ -1,0 +1,64 @@
+import { resetText } from './taskActions.js';
+
+// Work Claude's usage limit stopped (a job whose status is 'limit', see Jobs.finish in server/jobs.js): what the page
+// says about it, and what "Continue" offers, depending on the Claude account the project uses now.
+
+/** Whether Claude's usage limit stopped the work on a branch (`job`: its latest job). */
+export const stoppedByLimit = (job) => job?.status === 'limit';
+
+/** The account's name to say ("Personal"), or "your Claude account" when it isn't known. */
+const accountWords = (account) => (account?.name ? account.name : 'your Claude account');
+
+/** "13:10" (today) or "Fri 18 Dec 13:10", for when Claude's allowance starts over; null when not known. */
+export function resetWords(resetsAt) {
+  return resetsAt ? resetText(new Date(resetsAt)) : null;
+}
+
+/** "Claude ran out of usage on Personal · resets at 13:10": the whole line, for the branch panel and the tooltip. */
+export function usageStopText(job) {
+  const limit = job?.usageLimit ?? {};
+  const at = resetWords(limit.resetsAt);
+  return `Claude ran out of usage on ${accountWords(limit.account ?? job?.account)}${at ? ` · resets at ${at}` : ''}`;
+}
+
+/** The short label next to the branch in the picture: "Out of usage · resets 13:10". */
+export function usageStopLabel(job) {
+  const at = resetWords(job?.usageLimit?.resetsAt);
+  return `Out of usage${at ? ` · resets ${at}` : ''}`;
+}
+
+/**
+ * What "Continue" can do for work the usage limit stopped, with `current` the account the project uses now
+ * ({ id, name }): { sameAccount, waitUntil, account }. `waitUntil` (ms) is set when the account now chosen is the one
+ * that ran out and its allowance hasn't started over yet: carrying on now would most likely stop again at once, so
+ * the page offers to carry on by itself then. `account`: the account Claude would carry on with.
+ */
+export function continueChoice(job, current, now = Date.now()) {
+  const ranOn = job?.usageLimit?.account ?? job?.account ?? null;
+  const currentId = current?.id ?? 'default';
+  const sameAccount = !ranOn || (ranOn.id ?? 'default') === currentId;
+  const resetsAt = job?.usageLimit?.resetsAt ?? null;
+  return { sameAccount, waitUntil: sameAccount && resetsAt && resetsAt > now ? resetsAt : null, account: current ?? null };
+}
+
+/**
+ * After the person chose another Claude account (`switched`, from POST /api/accounts/project: { from, running,
+ * stopped }): what to tell them, or null when nothing is going on. { text, stopped }: Claude work already going keeps
+ * the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them on
+ * the new account (`to`: its name).
+ */
+export function switchNote(switched, to) {
+  if (!switched) return null;
+  const running = switched.running ?? 0;
+  const stopped = (switched.stopped ?? []).map((s) => s.branch);
+  if (!running && !stopped.length) return null;
+  const from = switched.from?.name ?? 'the old account';
+  const parts = [];
+  if (running) {
+    parts.push(`${running === 1 ? 'Claude work already going keeps' : `The ${running} pieces of Claude work already going keep`} using ${from} until ${running === 1 ? 'it ends' : 'they end'}; only new work uses ${to ?? 'the new account'}.`);
+  }
+  if (stopped.length) {
+    parts.push(`${stopped.length === 1 ? `The work on ${stopped[0]} was` : `The work on ${stopped.length} branches was`} stopped when Claude ran out of usage.`);
+  }
+  return { text: parts.join(' '), stopped };
+}
