@@ -2466,7 +2466,7 @@ export default function App() {
         ) : null;
       })()}
       {runsMenu && runsBy.has(runsMenu.sha) && (
-        <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
+        <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} commit={nodes.get(runsMenu.sha)?.commit} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
                   onClose={closeRunsMenu} onShowTab={showConsoleTab}
                   onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
       )}

@@ -5,5 +5,5 @@ symbols:
     description: The small "▶ 3" pill by a version's dot, solid, or hollow when one of its runs had changes not saved yet; it reports being pointed at (for the lines from other projects) and opens the menu on a click or tap, with a bigger spot to tap on touch screens.
     fingerprint: 7dc654cc
   RunsMenu:
-    description: Lists the runs on a version with name, command, when and how they ended (or running), and "plus changes not saved yet" where that applies. Its buttons show the tab in the Console (opening a closed one again), close a finished tab, or hand the run to the "Remove this job?" window.
-    fingerprint: 0573d9ac
+    description: Lists the runs on a version under a title naming the version, with a close button; each run shows its name, its raw command under it when the name is a description, command, when and how they ended (or running), and "plus changes not saved yet" where that applies. Its buttons (with a short hint on how Close job and Remove… differ) show the tab in the Console (opening a closed one again), close a finished tab, or hand the run to the "Remove this job?" window.
+    fingerprint: 26674d8e

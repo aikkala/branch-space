@@ -63,6 +63,8 @@ export function runRow({ job, tab }, now = Date.now()) {
   return {
     key: job.id,
     name: job.name || tab?.name || shortCommand(job.command, 40) || 'Job',
+    // (Whether `name` is a plain description, not just the command again: then the raw command is shown below it.)
+    described: !!(job.name || tab?.name),
     command: shortCommand(job.command, 60),
     when: whenAgo(job.startedAt, now),
     state: job.status === 'running' ? 'Running' : card.state.replace(/\.$/, ''),
@@ -86,8 +88,8 @@ export function runActions({ job, tab }, { jobs = [] } = {}) {
     label: 'Open in Console',
     hint: tab.closed ? 'Opens the job again and shows it in the Console.' : 'Shows the job in the Console.',
   }];
-  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Puts the job away under Closed in the Console, where it can be opened again.' });
-  if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Asks first. Removes the job and the saved output of its runs; the files they made stay unless you choose otherwise.', danger: true });
+  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Only tidies it away: the job stays under Closed in the Console and can be opened again.' });
+  if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Deletes the job and its saved output for good (asks first); the files it made stay unless you choose otherwise.', danger: true });
   return out;
 }
 
@@ -113,6 +115,18 @@ export function runsDeps(runs = []) {
 /** The menu's heading: how many jobs ran on this version (its short form). */
 export function runsHeading(runs = [], sha = '') {
   return `${commands(runs.length)} ran on version ${String(sha).slice(0, 7)}`;
+}
+
+/**
+ * The title of the menu: "Jobs that ran on this version", with the version named by its message and date (the short
+ * id only when there is no message). `commit`: { sha, subject, time (unix seconds) }.
+ */
+export function runsTitle(commit = {}, sha = '') {
+  const subject = String(commit?.subject ?? '').trim();
+  const shown = subject.length > 60 ? `${subject.slice(0, 59)}…` : subject;
+  const date = commit?.time ? new Date(commit.time * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const of = shown ? `“${shown}”` : `version ${String(sha || commit?.sha || '').slice(0, 7)}`;
+  return { title: 'Jobs that ran on this version', version: date && shown ? `${of} · ${date}` : of };
 }
 
 /** Where a version's badge sits, from the version's dot (picture coordinates): just below and right of it. */
