@@ -32,7 +32,7 @@ test('the Console is a window of its own, not a panel inside the chat', () => {
 
 test('the top bar has a Console button beside "Chat with Claude" that opens and closes the window and says what runs', () => {
   const app = read('App.jsx');
-  const chatButton = app.indexOf("'Chat with Claude'");
+  const chatButton = app.lastIndexOf("'Chat with Claude'", app.indexOf('consoles-toggle'));
   const consoleButton = app.indexOf('consoles-toggle');
   assert.ok(chatButton > 0 && consoleButton > chatButton && consoleButton - chatButton < 600, 'right after the chat button');
   const button = app.slice(consoleButton, app.indexOf('</button>', consoleButton));
