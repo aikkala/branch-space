@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById } from './claude.js';
+import { carryConversation } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt } from './runDeps.js';
@@ -813,6 +814,7 @@ export class Jobs extends EventEmitter {
       attempts,
       resumeSession: sessionId,
       resumeText: sessionId ? resumeMessage(previous, { reason }) : null,
+      resumeFrom: ranOn(previous),
       plan: previous.plan,
     });
   }
@@ -932,6 +934,7 @@ export class Jobs extends EventEmitter {
       plan: previous.plan,
       time: previous.time, // the same attempt goes on: its time keeps adding up (Claude waiting for the answer not counted)
       resumeSession: sessionId,
+      resumeFrom: ranOn(previous),
       deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
@@ -940,7 +943,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice, time }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, resumeFrom, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice, time }) {
     const env = this.envOf(this.repo?.path);
     // (Work carrying on on the branch keeps the choice made for its task only, see runDeps.js.)
     if (runDepChoice === undefined) runDepChoice = this.jobs.get(branch)?.runDepChoice ?? null;
@@ -971,6 +974,7 @@ export class Jobs extends EventEmitter {
       // While continuing: the saved Claude conversation to pick up first, and the message that carries it on.
       resumeSession: resumeSession ?? undefined,
       resumeText: resumeText ?? undefined,
+      resumeFrom: resumeFrom ?? undefined, // the account the conversation was last on: carried over if it is another now
       resumed: undefined, // true once Claude picked up its conversation, false when it had to start a fresh one
       status: 'running',
       startedAt: Date.now(),
@@ -1092,6 +1096,32 @@ export class Jobs extends EventEmitter {
   }
 
   /**
+   * A continued `job` is about to resume its conversation on `account`, the account the project uses now. When the
+   * conversation was last on another account (`job.resumeFrom`), Claude Code there can't find it, so it is copied over
+   * from that account's settings folder first (see carryConversation.js); the job's log says so, or why it couldn't
+   * be, in which case Claude starts a fresh conversation as usual when the resume doesn't work.
+   */
+  carryConversationTo(job, account) {
+    const fromId = job.resumeFrom?.id;
+    if (!fromId || fromId === (account?.id ?? 'default')) return;
+    const from = accountById(fromId);
+    const oldName = from?.name ?? job.resumeFrom.name ?? 'the old account';
+    const newName = account?.name ?? 'the new account';
+    const carried = from
+      ? carryConversation({ sessionId: job.resumeSession, cwd: job.worktree, from, to: account })
+      : { copied: false, reason: `${oldName} is no longer one of Branch Space's Claude accounts` };
+    if (carried.same) return;
+    const text = carried.copied
+      ? `Claude carries on on ${newName}: copied its earlier conversation there from ${oldName} (which keeps its own copy), so it can pick it up.`
+      : `Could not bring the earlier conversation over from ${oldName} to ${newName}: ${carried.reason}.`;
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+  }
+
+  /**
    * Run Claude for `job`. A continued job first resumes its saved conversation (`resumeSession`) with `resumeText`;
    * if Claude can't pick it up (it stops without doing anything, e.g. the conversation file is gone), it starts
    * again, fresh, with the full task (`job.prompt`), in the same branch and log.
@@ -1141,7 +1171,9 @@ export class Jobs extends EventEmitter {
     // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
     const own = job.kind === 'task' ? job.model ?? null : null;
     job.ranWith = chosenModel('build', own);
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own });
+    const account = accountFor(this.repo?.path ?? null);
+    if (resuming) this.carryConversationTo(job, account);
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own, account });
     this.children.set(job.branch, child);
     // The Claude account this run uses (looked up as it started; choosing another one later doesn't change it).
     if (child.account) job.account = child.account;
@@ -1575,6 +1607,9 @@ export function progressFromLog(file, { max = 40, tail = 512 * 1024 } = {}) {
 }
 
 /** The Claude session id in a job's log (the first event that names one), or null. */
+/** The Claude account `job` last ran on ({ id, name }), as its runs noted it; null when not known (older jobs). */
+const ranOn = (job) => job?.account ?? job?.usageLimit?.account ?? null;
+
 export function sessionFromLog(file) {
   let fd;
   try {

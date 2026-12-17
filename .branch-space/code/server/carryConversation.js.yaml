@@ -1,0 +1,15 @@
+description: >
+  Carries Claude's saved conversation over to another Claude account. Each account has its own Claude Code settings folder, where Claude Code keeps its conversations, so work stopped on one account (say by the usage limit) and continued on another could not pick up its conversation; this copies it (never moves it) to the same place in the new account's folder first.
+symbols:
+  carryConversation:
+    description: Copies one conversation (and what its tools saved next to it) from the account it last ran on to the account about to resume it; does nothing for the same account, and says in plain words why when it can't be found or copied.
+    fingerprint: ce102ed8
+  findConversation:
+    description: Where an account's Claude folder keeps a conversation, looking first in the folder named after the working folder and then in all of them.
+    fingerprint: 31eb0bf1
+  conversationFolderName:
+    description: The name Claude Code gives the folder for conversations started in a working folder (every character other than a letter or digit made "-").
+    fingerprint: ca3bff7c
+  claudeConfigDir:
+    description: The settings folder Claude Code uses for an account - its own folder, or for the default account the one Claude Code picks by itself (usually ~/.claude).
+    fingerprint: cca4f0d4

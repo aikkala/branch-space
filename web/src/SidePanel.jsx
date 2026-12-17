@@ -4,7 +4,7 @@ import { ContinueWithModel } from './ModelPick.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
 import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
-import { continueChoice, resetWords, stoppedByLimit, usageStopText } from './usageStop.js';
+import { carryOverText, continueChoice, resetWords, stoppedByLimit, usageStopText } from './usageStop.js';
 import { newPackages } from './newPackages.js';
 import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
@@ -734,8 +734,12 @@ function ContinueAfterLimit({ job, account, onContinue, onContinueLater }) {
       )}
       {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
       <p className="muted small">
-        Claude picks up the same conversation, with what it did so far, on the Claude account this project uses
-        {account?.name ? ` now (${account.name})` : ' now'}.
+        {choice.sameAccount ? (
+          <>
+            Claude picks up the same conversation, with what it did so far, on the Claude account this project uses
+            {account?.name ? ` now (${account.name})` : ' now'}.
+          </>
+        ) : carryOverText(account?.name ?? 'the account this project uses now')}
       </p>
     </div>
   );

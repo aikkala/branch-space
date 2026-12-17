@@ -18,5 +18,5 @@ symbols:
     description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
     fingerprint: "ddf1cf33"
   AccountSwitchNote:
-    description: Said under the account picker after a switch - Claude work already going keeps the old account until it ends, and the work the usage limit stopped can carry on on the new account with one click.
-    fingerprint: f0e805a2
+    description: Said under the account picker after a switch - Claude work already going keeps the old account until it ends, and the work the usage limit stopped can carry on on the new account with one click, with a line saying Claude picks up its earlier conversation there (or starts fresh, keeping the work).
+    fingerprint: 59108b20

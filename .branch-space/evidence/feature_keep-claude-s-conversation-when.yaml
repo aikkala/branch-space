@@ -1,0 +1,47 @@
+done:
+  - Work stopped on one Claude account and continued on another picks up Claude's earlier conversation, because it is copied (not moved) into the new account's folder first
+  - When the conversation can't be found or copied, Claude starts a fresh conversation as before, and the job's log says why
+  - Continuing on the same account copies nothing
+  - The account-switch note and the branch panel's continue after a usage stop say in one short line what happens to Claude's conversation
+  - Tests use temporary folders for both accounts and never touch the real ~/.claude
+  - Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Before a continued job resumes on another account, its saved conversation is copied from the old account's Claude folder to the same place in the new one (the old copy stays), so the resume works there
+    done: [1, 3, 5]
+    files: [server/carryConversation.js, server/jobs.js, server/claude.js, server/carryConversation.test.js]
+    evidence:
+      - { kind: test, what: Copying, the resume on the new account, and the same account copying nothing, test: server/carryConversation.test.js }
+      - kind: text
+        what: Where Claude Code keeps a conversation, checked on this computer rather than guessed
+        text: "<settings folder>/projects/<working folder with every character other than a letter or digit made '-'>/<session id>.jsonl, sometimes with a folder <session id>/ (tool-results, subagents) next to it, which is copied too. Lookup falls back to searching all project folders in case a name is shortened."
+      - command: node --test server/carryConversation.test.js
+        kind: command
+        what: The new tests pass
+        expect: "fail 0"
+  - claim: When the conversation isn't in the old account's folder (or can't be copied), the job's log says why and Claude starts afresh on the same branch, keeping its work
+    done: [2]
+    files: [server/jobs.js, server/carryConversation.js]
+    evidence:
+      - { kind: test, what: Missing conversation falls back cleanly with a note in the log, test: server/carryConversation.test.js }
+  - claim: Where continuing on another account is offered, a short line says Claude picks up its earlier conversation there, or starts fresh but keeps all the work on the branch
+    done: [4]
+    files: [web/src/usageStop.js, web/src/Accounts.jsx, web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: The line and the account-switch note, test: server/carryConversation.test.js }
+      - kind: picture
+        what: Branch panel (phone) for work stopped on "Work", continuing on "Default" (tour sample data changed only for this screenshot, not committed)
+        file: continue-on-other-account-phone.png
+        result: Under "Continue on Default" it says "Claude picks up its earlier conversation on Default; if it can't, it starts fresh but keeps all the work on the branch."
+      - { kind: picture, what: The same on a desktop-sized screen, file: continue-on-other-account-desktop.png }
+  - claim: Code Space descriptions cover the new module and the changed functions
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions, command: node bin/branch-space.js map status, expect: "All descriptions match the code" }
+  - claim: The whole project still passes its checks
+    done: [1, 2, 3, 4, 5]
+    files: [server/*]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "1981 tests, 0 failed" }
+      - { kind: text, what: Lint and build, text: "npm run lint and npx vite build both finished without errors" }

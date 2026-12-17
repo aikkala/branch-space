@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rateLimits, signInOf } from './limits.js';
 import { effectiveModel, modelArgs, readModelChoices } from './models.js';
-import { accountEnv, projectAccount } from './accounts.js';
+import { accountEnv, projectAccount, listAccounts } from './accounts.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { usageLimitOf } from './usageLimit.js';
 import { descendantsOf, killTree } from './processTree.js';
@@ -31,9 +31,24 @@ export function setModelChoices(read) {
 }
 
 let accountOf = (project) => projectAccount(project);
-/** For tests: how spawnClaude finds the Claude account a project uses. */
-export function setAccountLookup(lookup) {
+let accountWithId = (id) => listAccounts(undefined, { withPending: true }).find((a) => a.id === id) ?? null;
+/**
+ * For tests: how spawnClaude finds the Claude account a project uses, and (`byId`, when given) how accountById finds
+ * an account from its id.
+ */
+export function setAccountLookup(lookup, byId) {
   accountOf = lookup;
+  if (byId) accountWithId = byId;
+}
+
+/** The Claude account a run for the project in the folder `project` uses now ({ id, name, dir }; "Default" if none). */
+export function accountFor(project) {
+  return accountOf(project) ?? { id: 'default', dir: null };
+}
+
+/** The saved Claude account with the id `id` ({ id, name, dir }), or null when it is gone. */
+export function accountById(id) {
+  return accountWithId(id ?? 'default');
 }
 
 /**
@@ -62,12 +77,13 @@ export function mcpOptions(use) {
  * that project (its settings folder, see accounts.js), looked up now, so a change only affects runs started after it.
  * Without a project (or with "Default") the normal login is used. `model`: one task's own { model, effort } (see
  * cleanTaskModel in models.js), used instead of the Settings choice wherever it names one. Runs of the kinds in
- * NO_MCP_USES start without MCP servers or claude.ai connectors (see mcpOptions).
+ * NO_MCP_USES start without MCP servers or claude.ai connectors (see mcpOptions). `account`: the account to use,
+ * when the caller already looked it up (see accountFor), instead of looking it up again.
  */
-export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null, model = null }) {
+export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = process.env.CLAUDE_BIN || 'claude', use = null, project = null, model = null, account: given = null }) {
   const mcp = mcpOptions(use);
   const fullArgs = [...args, ...mcp.args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
-  const account = accountOf(project) ?? { id: 'default', dir: null };
+  const account = given ?? accountFor(project);
   const env = { ...withoutInternalEnv(), ...extraEnv, ...accountEnv(account), ...mcp.env };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
