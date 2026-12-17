@@ -456,6 +456,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             {showFinished && <ul>{finished.map((t) => row(t))}</ul>}
           </>
         )}
+        {all.length > 0 && finished.length === 0 && skipped.length === 0 && (
+          <p className="small muted nothing-finished">Nothing finished yet.</p>
+        )}
       </div>
       {picking && startActions}
     </Window>
