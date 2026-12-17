@@ -6,6 +6,9 @@ symbols:
   parseTourArgs:
     description: Reads the tour's command line (where the pictures go, the phone and desktop sizes or phone sizes only, which screens, mouse, an earlier run to compare with or none, Claude's look, another copy of the app to run, or just keep the test copy running to look around).
     fingerprint: 538f947d
+  tourTip:
+    description: The one line a full run prints at its start, pointing at the quicker run with --only and --phone-only (see --list); none when --only is given.
+    fingerprint: e4d7603f
   tourProjectId:
     description: The demo project's id as Branch Space works it out, so its sample history can be written before the test copy starts.
     fingerprint: e2896427

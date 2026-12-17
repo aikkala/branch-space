@@ -112,6 +112,13 @@ export function parseTourArgs(argv) {
 }
 
 /**
+ * The one line printed at the start of a full run (no --only), pointing at the quicker partial run; null otherwise.
+ */
+export function tourTip(opts) {
+  return opts.only.length ? null : 'Tip: --only <screens> --phone-only runs just some screens, much quicker (see --list).';
+}
+
+/**
  * Every screenshot to take: each screen at each size ({ screen, size: { width, height, touch, phone, keyboard } }),
  * leaving out screens that only exist on the other kind of screen, plus the screens where people type once more at
  * each phone size with the on-screen keyboard open.
@@ -904,6 +911,8 @@ async function main() {
     for (const s of SCREENS) console.log(s.name);
     return;
   }
+  const tip = tourTip(opts);
+  if (tip) console.log(tip);
   if (!fs.existsSync(path.join(opts.app, 'dist', 'index.html'))) {
     console.log('Building the page first (npx vite build)…');
     execFileSync('npx', ['vite', 'build'], { cwd: opts.app, stdio: 'inherit' });

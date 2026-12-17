@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { phoneFitView, phoneButtonLines, measureHeads, PHONE_MIN_FIT, PHONE_SMALLEST_FIT, PHONE_LABEL_ROOM, PHONE_QUERY } from '../web/src/touch.js';
-import { parseTourArgs, isolationProblems, tourProjectId, report, gallery, SCREENS } from '../scripts/phone-tour.mjs';
+import { parseTourArgs, tourTip, isolationProblems, tourProjectId, report, gallery, SCREENS } from '../scripts/phone-tour.mjs';
 import { projectId } from './project.js';
 
 const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
@@ -101,6 +101,14 @@ test('the queue gives a waiting job\'s name room on every screen, and the termin
   assert.doesNotMatch(rest.match(/\.queue-cmd \{[^}]*\}/)[0], /white-space: nowrap/, 'the name is not kept to one line');
   assert.match(rest, /\.job-terminal \{[^}]*padding: 0;/);
   assert.match(rest, /\.job-terminal \.xterm \{[^}]*padding: var\(--term-pad\);[^}]*box-sizing: border-box;/);
+});
+
+test('the phone tour suggests the quicker partial run only on a full run', () => {
+  const full = tourTip(parseTourArgs([]));
+  assert.match(full, /^Tip: --only <screens> --phone-only/);
+  assert.match(full, /--list/);
+  assert.equal(tourTip(parseTourArgs(['--only', 'chat'])), null);
+  assert.equal(tourTip(parseTourArgs(['--only', 'chat', '--phone-only'])), null);
 });
 
 test('the phone tour reads its command line', () => {
