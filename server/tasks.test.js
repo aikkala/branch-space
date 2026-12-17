@@ -363,7 +363,7 @@ test('a task that can\'t be started is marked failed and autopilot moves on', as
   }
 });
 
-test('continuing an unfinished task keeps it with the unfinished tasks, then marks it done on the new branch', () => {
+test('continuing an unfinished task shows it as building (continued), then marks it done on the new branch', () => {
   const dir = tmp();
   try {
     const list = new Tasks(null, dir);

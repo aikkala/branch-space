@@ -1,0 +1,14 @@
+done:
+  - Tasks Claude is continuing are listed under In progress, not Didn't finish
+  - The row says "Claude continuing" plus why or which try when known
+  - A continued run that ends unfinished goes back to Didn't finish; finished goes to Done
+  - The collapsed Tasks pill keeps the spinner and counts continued tasks as in progress
+  - Comments, README and descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Continued tasks sit under In progress and their row says why or which try
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/TasksPanel.jsx, web/src/taskActions.js, web/src/App.jsx, server/tasks.js, README.md, .branch-space/code]
+    evidence:
+      - { kind: test, what: Wording of the continuing label, test: server/taskActions.test.js }
+      - { kind: test, what: Continued task goes back to failed or on to done, test: server/tasks.test.js }
