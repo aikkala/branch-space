@@ -26,6 +26,7 @@ symbols:
     fingerprint: ce62ffe7
   partialNote:
     description: A sentence saying a run was partial (which screens were not re-run with --only, and that desktop sizes were left out with --phone-only), shown at the top of report.md and index.html so a partial run is not read as a full pass.
+    fingerprint: 78e198ca
   report:
     description: report.md, whether the tour passed and its failing checks first, then a summary and per screen and size a short list of each kind of problem found (not reached, sideways scrolling, the in-page checks, the change since the earlier run, what Claude saw), with the screenshots that fail marked.
     fingerprint: 0030b7a4
