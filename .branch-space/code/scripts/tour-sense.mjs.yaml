@@ -1,0 +1,24 @@
+description: >
+  The phone tour's --sense, "does this screen make sense?": for each screen with a situation line, the real Claude Code (claude -p, read-only, as for --look) gets one phone screenshot with that situation and the headings and buttons on it from top to bottom, a few screens at a time, and judges whether what the person most needs is easy to find and whether anything is confusing or out of place. It uses the person's Claude usage, so it runs only when asked; --look stays the layout check.
+symbols:
+  outlinePage:
+    description: Runs in the page and lists the headings, buttons, links, tabs, text boxes and choices in sight (not covered by something else), top to bottom, and the branch names in the picture.
+    fingerprint: 763b5c80
+  outlineScript:
+    description: The text of the in-page script that collects a screen's outline, for the tour's checks just before each screenshot.
+    fingerprint: 2e5be5c5
+  senseShots:
+    description: Picks one screenshot per screen with a situation (a phone one with the keyboard closed when there is one), leaving out screens without a situation or not reached.
+    fingerprint: 92784c57
+  senseBatches:
+    description: Splits the screens into small groups, one Claude run each.
+    fingerprint: 527e7d4f
+  sensePrompt:
+    description: What Claude is asked about a group of screens — each screen's situation and outline, the questions to judge it by, and the answer to give (a verdict and findings per screen).
+    fingerprint: 568d0e9b
+  parseSense:
+    description: Reads Claude's answer into a verdict and findings per screen asked about.
+    fingerprint: 3edf9937
+  senseOfScreens:
+    description: Has Claude judge every screen with a situation, a few groups at a time, and puts its verdict and findings (or why it couldn't) on the screenshot it saw, for the report.
+    fingerprint: a78f0103

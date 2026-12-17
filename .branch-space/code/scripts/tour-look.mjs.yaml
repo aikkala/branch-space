@@ -16,6 +16,9 @@ symbols:
   lookArgs:
     description: The command line for one look, read-only.
     fingerprint: c3517f69
+  runOnce:
+    description: Runs the real claude once, read-only, in the screenshot folder with a question, and gives back its answer or a short reason it failed; --sense uses it too.
+    fingerprint: 78de8f4f
   lookAtScreenshots:
     description: Has Claude look at every screenshot, a few groups at a time, and puts what it saw (or why it couldn't) on each.
     fingerprint: 17845a44
