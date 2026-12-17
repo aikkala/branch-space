@@ -6,7 +6,8 @@
 //   off       things partly off the left or right edge of the screen
 //   below     things partly hidden under the bottom of the screen, or of a pane that doesn't scroll
 //   small     buttons too small for a finger (only on a touch screen)
-//   wrapped   buttons, tabs and link-buttons whose label takes more than one line
+//   wrapped   buttons, tabs and link-buttons whose label takes more than one line (buttons marked data-tour-wrap-ok,
+//             or inside something matching one of `wrapOk`, may wrap and are left out)
 //   rows      rows of buttons or tabs that broke into two rows (rows marked data-tour-stack, or matching one of
 //             `stackOk`, are meant to stack and are left out)
 //   overlaps  visible buttons, inputs or text on top of one another, or covered by a sticky or fixed bar that can't
@@ -15,11 +16,13 @@
 //   ellipsis  text shortened with "…" (or to a few lines), which is often on purpose
 //   missing   what the screen should show (`shows`) but doesn't: the tour didn't reach it
 //   keyboard  with the on-screen keyboard open (`typing`): the input or its button out of sight
-// Each list is capped at `cap` entries.
+// Each list is capped at `cap` entries. `wrapped` and `rows` are failing checks (FAILING_KINDS): the tour fails when
+// either finds anything, as a row that breaks unevenly is out of room, not a choice (rows that wrap on purpose go on
+// the tour's allowed lists). The rest are findings to look at; text shortened with "…" is often on purpose.
 
-/** Runs in the page. `opts`: { touch, shows: [text or 'css:<selector>'], typing: { input, button }, stackOk: [selector], cap }. */
+/** Runs in the page. `opts`: { touch, shows: [text or 'css:<selector>'], typing: { input, button }, stackOk: [selector], wrapOk: [selector], cap }. */
 export function measurePage(opts = {}) {
-  const { touch = true, shows = [], typing = null, stackOk = [], cap = 12 } = opts;
+  const { touch = true, shows = [], typing = null, stackOk = [], wrapOk = [], cap = 12 } = opts;
   const W = innerWidth, H = innerHeight;
   const doc = document.scrollingElement || document.documentElement;
   const css = (el) => getComputedStyle(el);
@@ -122,7 +125,7 @@ export function measurePage(opts = {}) {
   const buttonLike = (el) => el.matches('button, [role=button], [role=tab], summary, input[type=submit], input[type=button]')
     || (el.matches('a[href]') && css(el).display !== 'inline' && (css(el).backgroundColor.replace(/\s/g, '') !== 'rgba(0,0,0,0)' || parseFloat(css(el).borderTopWidth) > 0));
   for (const el of all) {
-    if (!buttonLike(el) || marked(el, 'data-tour-wrap-ok')) continue;
+    if (!buttonLike(el) || marked(el, 'data-tour-wrap-ok') || wrapOk.some((s) => el.closest(s))) continue;
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue;
     const text = clean(el.innerText);
@@ -367,3 +370,10 @@ export const PROBLEM_KINDS = [
   ['small', 'Too small to tap'],
   ['keyboard', 'With the keyboard open'],
 ];
+
+/**
+ * The kinds that fail the tour (the rest are findings to look at): button labels on two lines and rows of buttons
+ * broken in two, unless the tour's allowed lists (STACK_OK, WRAP_OK in phone-tour.mjs, or the data-tour-stack and
+ * data-tour-wrap-ok marks in the page) say that row or button wraps on purpose.
+ */
+export const FAILING_KINDS = ['wrapped', 'rows'];

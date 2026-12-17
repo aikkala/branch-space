@@ -28,7 +28,12 @@
 // two lines, rows of buttons broken in two, buttons too small for a finger (phone sizes only), and whether the screen
 // shows what it should (else it is reported as not reached). Screens where people type are also taken at the phone
 // sizes with the screen 300px shorter, as with the on-screen keyboard open, and the input and its button must still
-// show. A row of buttons that is meant to stack can be marked with a data-tour-stack attribute (or added to STACK_OK).
+// show. A row of buttons that is meant to stack can be marked with a data-tour-stack attribute (or added to STACK_OK),
+// and a button whose label may take two lines with data-tour-wrap-ok (or WRAP_OK).
+//
+// Failing checks: a row of buttons broken in two and a button label on two lines fail the tour (it ends with exit code
+// 1, says so last in its output and at the top of report.md), unless that row or button is on the allowed lists. The
+// rest (text shortened with "…", things too small to tap, a screen not reached…) are findings to look at.
 //
 // The page is served from dist/: run `npx vite build` first (the tour builds it when dist/ is missing).
 //
@@ -52,7 +57,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenshot } from './screenshot.mjs';
-import { measureScript, PROBLEM_KINDS } from './tour-measure.mjs';
+import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
 import { lookAtScreenshots } from './tour-look.mjs';
 
@@ -339,8 +344,11 @@ export const SCREENS = [
   // A terminal of the person's own (their shell, "+ Terminal"), open on the main line in its Terminal view; then the commands
   // typed in it ("Make a job from a command here"), and the New job form filled in with one of them.
   { name: 'console-shell', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.console-terminal .job-terminal .xterm-screen', 'Make a job from a command here', 'Close terminal'] },
-  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
-  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
+  // …and its top bar ("Make a job from a command here", "Close terminal", Log | Terminal, Expand) in sight, which the
+  // shot above scrolls past on a phone to show the terminal itself.
+  { name: 'console-shell-top', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .console-run-top')?.scrollIntoView({ block: 'center' })`)], wait: 800, shows: ['css:.console-terminal .console-buttons', 'Make a job', 'Close terminal'] },
+  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
+  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
@@ -407,8 +415,8 @@ export const SCREENS = [
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
   { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
-  // (Scrolled to "Choose a folder": with three projects open, the list above it is long.)
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`[...document.querySelectorAll('button, label, h3, h4, p, span')].find((e) => /Choose a folder/.test(e.textContent ?? '') && !e.children.length)?.scrollIntoView({ block: 'center' })`)], shows: ['Choose a folder'] },
+  // (Scrolled to the folder it shows, with ↑ and ⌂ beside it: with three projects open, the list above it is long.)
+  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
   { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
@@ -434,13 +442,47 @@ export const STACK_OK = [
   '.rv-by',
   // Settings → Project → bring along: the file picker takes a row of its own on purpose, the typed place and "Add" under it.
   '.bring-along-add',
+  // The Console's tab bar on a narrow Console: its tabs scroll sideways on a row of their own, "+ New job", "+ Terminal"
+  // (and "Split") under them, so the tabs keep the whole width (styles.css: .term-bar at a container under 460px).
+  '.term-bar',
 ];
+
+// Buttons whose label may take two lines or more (CSS selectors of the button or something around it). In the app a
+// button can also be marked with a data-tour-wrap-ok attribute (as the slot rows on a job's card are: they hold a
+// sentence, not a label). Nothing is listed yet.
+export const WRAP_OK = [];
+
+/**
+ * The failing checks in a run: every button row broken in two and button label on two lines that the allowed lists
+ * didn't excuse, as { screen, size, keyboardOpen, phone, kind, label, item }, in the order the screenshots were taken.
+ */
+export function failingChecks(rows) {
+  const out = [];
+  for (const r of rows) {
+    for (const [kind, label] of PROBLEM_KINDS) {
+      if (!FAILING_KINDS.includes(kind)) continue;
+      for (const item of r[kind] ?? []) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind, label, item });
+    }
+  }
+  return out;
+}
+
+/** The tour's last line: passed, or how many checks failed (and how many screens it couldn't reach, so didn't check). */
+export function verdict(rows) {
+  const failing = failingChecks(rows);
+  const unreached = rows.filter((r) => r.error).length;
+  const notChecked = unreached ? ` ${unreached} screenshot${unreached === 1 ? '' : 's'} could not be reached, so ${unreached === 1 ? 'it was' : 'they were'} not checked.` : '';
+  if (!failing.length) return `Phone tour passed: no button rows broken in two and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
+  const shots = new Set(failing.map((f) => `${f.screen} ${f.size}${f.keyboardOpen ? ' (keyboard)' : ''}`)).size;
+  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why).${notChecked}`;
+}
 
 /** One screenshot's outcome in a few words, for the tour's log. */
 export function shortStatus(r) {
   if (r.error) return `couldn't reach it (${r.error})`;
   const parts = [r.sideways && 'SCROLLS SIDEWAYS', ...PROBLEM_KINDS.map(([k]) => r[k]?.length && `${r[k].length} ${k}`)].filter(Boolean);
-  return parts.length ? parts.join(', ') : 'ok';
+  const fails = FAILING_KINDS.some((k) => r[k]?.length);
+  return parts.length ? `${fails ? 'FAILS: ' : ''}${parts.join(', ')}` : 'ok';
 }
 
 // ---- the sealed-off test copy -------------------------------------------------------------------------------------
@@ -921,7 +963,7 @@ async function main() {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
-            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
+            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })}; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];
@@ -953,6 +995,9 @@ async function main() {
       write();
     }
     log(`\nScreenshots, report.md and index.html (all of them on one page) are in ${out}`);
+    // Loud, and last: a failing check makes the tour end with exit code 1.
+    log(verdict(rows));
+    if (failingChecks(rows).length) process.exitCode = 1;
   } finally {
     await finish();
   }
@@ -985,6 +1030,11 @@ export function report(rows, meta = {}) {
   lines.push(`${rows.length} screenshots of ${screens.length} screens at ${sizes.join(', ')}${rows.some((r) => r.keyboardOpen) ? ', and the screens where people type once more with the on-screen keyboard open (300px shorter)' : ''}.`);
   lines.push(meta.earlier ? `Compared with the earlier run in ${meta.earlier}.` : 'Not compared with an earlier run.');
   if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
+  // The failing checks first, so they can't be missed in the long list of findings.
+  const failing = failingChecks(rows);
+  lines.push('', `**${verdict(rows)}**`, '', '## Failing checks', '');
+  if (!failing.length) lines.push('- None.');
+  for (const f of failing) lines.push(`- ${md(`${f.screen} ${sizeLabel(f)}`)} · ${f.label}: ${md(f.item)}`);
   lines.push('', '## Summary', '');
   const count = (test) => rows.filter(test);
   const summary = [
@@ -1029,7 +1079,8 @@ export function report(rows, meta = {}) {
     for (const r of rows.filter((x) => x.screen === screen)) {
       const found = findings(r);
       const pic = r.shot ? ` · ${r.file}` : '';
-      lines.push(`- **${sizeLabel(r)}**${pic}${found.length ? '' : ': ok'}`);
+      const fails = FAILING_KINDS.some((k) => r[k]?.length);
+      lines.push(`- **${sizeLabel(r)}**${pic}${fails ? ' · **fails**' : ''}${found.length ? '' : ': ok'}`);
       for (const [label, items] of found) lines.push(`  - ${label}: ${md(items.join('; '))}`);
     }
   }
@@ -1052,15 +1103,19 @@ export function gallery(rows, meta = {}) {
     const pics = !r.shot ? '' : changed
       ? `<div class="cmp"><div><small>earlier</small>${img(r.change.before, r, 'The earlier run')}</div><div><small>now</small>${img(r.file, r, 'This run')}</div>${r.change.marks ? `<div><small>what changed (red)</small>${img(r.change.marks, r, 'Changed pixels in red')}</div>` : ''}</div>`
       : img(r.file, r, r.file);
-    return `<figure class="${found.length ? 'bad' : 'ok'}"><figcaption><b>${esc(sizeLabel(r))}</b>${found.length ? `<ul>${notes}</ul>` : ' · ok'}</figcaption>${pics}</figure>`;
+    const fails = FAILING_KINDS.some((k) => r[k]?.length);
+    return `<figure class="${found.length ? 'bad' : 'ok'}${fails ? ' fail' : ''}"><figcaption><b>${esc(sizeLabel(r))}</b>${fails ? ' · <b class="fails">fails</b>' : ''}${found.length ? `<ul>${notes}</ul>` : ' · ok'}</figcaption>${pics}</figure>`;
   };
   const head = [meta.earlier ? `Compared with ${esc(meta.earlier)}.` : 'Not compared with an earlier run.', meta.gone?.length ? `Gone since then: ${esc(meta.gone.join(', '))}.` : ''].join(' ');
+  const failing = failingChecks(rows);
   return `<!doctype html><meta charset="utf-8"><title>Phone tour</title>
 <style>body{background:#222;color:#ddd;font:14px sans-serif;margin:16px}section{margin-bottom:28px}h2{font-size:16px}
 section>div{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:100%}figcaption{max-width:640px;margin-bottom:4px}
 figcaption ul{margin:4px 0;padding-left:18px}li{color:#f9a}li b{color:#fcc}img{display:block;border:1px solid #555;max-width:100%}
-.cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}</style>
+.cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}
+.verdict{padding:8px 12px;border-radius:6px;background:#243;color:#cfe}.verdict.failed{background:#622;color:#fdd}figure.fail img{border-color:#f55}b.fails{color:#f66}</style>
 <h1>Phone tour</h1>
+<p class="verdict${failing.length ? ' failed' : ''}">${esc(verdict(rows))}</p>
 <p>${head} <label><input type="checkbox" onchange="document.body.classList.toggle('only-bad', this.checked)"> Only show pictures with something to look at</label></p>
 ${screens.map((s) => {
     const shots = rows.filter((r) => r.screen === s);
