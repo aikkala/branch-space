@@ -87,12 +87,12 @@ test('Claude is told which branch the project folder is on, and warned when it i
   assert.match(runReport([{ command: 'bash search.sh', status: 'done', exitCode: 0, output: '', branch: 'main', mismatch: { folderBranch: 'old-branch', sha: 'c' } }]), /Ran `bash search.sh` \(in a folder on branch `old-branch`, not on `main`\)/);
 });
 
-test('the command card warns in plain words, and asks to run anyway', () => {
+test('the command card warns in plain words, and asks to start it anyway', () => {
   const m = { status: 'asking', mismatch: { folderBranch: 'old-branch', sha: 'c0ffee12' } };
-  assert.equal(folderWarning(m, 'main'), 'Your project folder currently has branch old-branch open, not main. The command runs on what the folder has, so it may not match what Claude looked at. Run anyway?');
+  assert.equal(folderWarning(m, 'main'), 'Your project folder currently has branch old-branch open, not main. The command runs on what the folder has, so it may not match what Claude looked at. Start it anyway?');
   assert.match(folderWarning({ ...m, mismatch: { folderBranch: null, sha: 'c0ffee12' } }, 'main'), /currently has an older point \(c0ffee1\) open that isn't on any branch, not main/);
   assert.equal(folderWarning({ ...m, status: 'done' }, 'main'), 'This ran in your project folder while it was on the branch old-branch, not on main.');
-  assert.doesNotMatch(folderWarning({ ...m, role: 'later' }, 'main'), /Run anyway/);
+  assert.doesNotMatch(folderWarning({ ...m, role: 'later' }, 'main'), /anyway/);
   assert.equal(folderWarning({ status: 'asking' }, 'main'), '');
 });
 

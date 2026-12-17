@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, ranWithList, ranWithWords } from './runVars.js';
+import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, projectOnly as withoutOwn, ranWithList, ranWithWords } from './runVars.js';
 
 // The person's own settings for a project's commands (environment variables, see server/projectVars.js): the rows to
 // edit them (in the "How the code runs" window, and "for this job only" on cards and in the Console's forms), and the
@@ -50,9 +50,13 @@ export function useRunSetup() {
 /**
  * "Runs in: conda environment “fit” · 3 variables" (`will`: before it runs, else "Ran in"), which opens to list the
  * variables: each name, its value (dots for a secret) and where it came from. Nothing when there is nothing to say.
+ * `projectOnly`: beside a "Variables" line (EnvLine) the run's own are left out ("3 variables from the project"), so no
+ * variable is counted twice.
  */
-export function RanWithLine({ ran, will = false }) {
-  const words = ranWithWords(ran, { will });
+export function RanWithLine({ ran: all, will = false, projectOnly = false }) {
+  // (`projectOnly`: the run's own variables show on their own "Variables" line, so this one is about the project's.)
+  const ran = projectOnly ? withoutOwn(all) : all;
+  const words = ranWithWords(ran, { will, fromProject: projectOnly });
   if (!words) return null;
   const list = ranWithList(ran);
   if (!list.length) return <span className="ran-with small muted">{words}</span>;
@@ -73,30 +77,32 @@ export function RanWithLine({ ran, will = false }) {
 }
 
 /** The same line before a command runs: the project's setup now, with the rows set for it only (`own`). */
-export function WillRunWith({ own = [] }) {
+export function WillRunWith({ own = [], projectOnly = false }) {
   const setup = useRunSetup();
   if (!setup) return null;
-  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will />;
+  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will projectOnly={projectOnly} />;
 }
 
 /**
- * "Environment: CUDA_VISIBLE_DEVICES= (empty) · WANDB_MODE=offline": the variables set for this one run only (by
- * Claude on its block, or by the person), on a line of their own under the command, never folded away, so they are
+ * "Variables: CUDA_VISIBLE_DEVICES= (empty) · WANDB_MODE=offline": the environment variables set for this one run only
+ * (by Claude on its block, or by the person), on a line of their own under the command, never folded away, so they are
  * seen as clearly as the command itself. A value that takes the place of the project's own says so. `ran`: what it ran
- * with (see ranWith on the server), or will run with (see previewRanWith). Nothing when it has none.
+ * with (see ranWith on the server), or will run with (see previewRanWith). Nothing when it has none. `children`: more at
+ * the end of the line (the card's "Change").
  */
-export function EnvLine({ ran, will = false }) {
+export function EnvLine({ ran, will = false, children = null }) {
   const list = ownEnvList(ran);
   if (!list.length) return null;
   return (
     <div className="run-env small" title={`Environment variables set for this run only, apart from the command. ${will ? 'It will run' : 'It ran'} with them on top of the project's own: where a name is in both, this value wins.`}>
-      <span className="run-env-label">Environment</span>
+      <span className="run-env-label">Variables</span>
       {list.map((v) => (
         <span key={v.name} className="run-env-var">
           <code className={v.secret ? 'ran-with-secret' : undefined}>{v.text}</code>
           {(v.empty || v.note) && <span className="muted"> ({[v.empty ? 'empty' : '', v.note].filter(Boolean).join(', ')})</span>}
         </span>
       ))}
+      {children}
     </div>
   );
 }
@@ -182,6 +188,41 @@ export function JobVars({ rows, onChange, disabled = false, reveal = null, what 
           <VarRows rows={rows} onChange={onChange} disabled={disabled} reveal={reveal} />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The variables on a waiting command's or job's card, said once, under one name: the "Variables" line with those set for
+ * it only (Claude's from its block, or the person's: `rows`, changed with `onChange(rows)`), ending in "Change", which
+ * opens the rows to edit them ("+ Variables for this job only" when it has none); under it, only when the project has an
+ * environment or variables of its own, what those are ("Runs in: conda environment “fit” · 3 variables from the
+ * project"), so no variable is counted twice. `what`: 'job' or 'command'.
+ */
+export function CardVars({ rows, onChange, disabled = false, what = 'job' }) {
+  const setup = useRunSetup();
+  const [open, setOpen] = useState(false);
+  const ran = previewRanWith(setup?.env, setup?.vars, rows);
+  const has = ownEnvList(ran).length > 0;
+  return (
+    <div className="card-vars small">
+      {open ? (
+        <div className="job-vars-open">
+          <span><span className="run-env-label">Variables</span> <span className="muted">for this {what} only (they win over the project’s{what === 'job' ? ', and running it again uses them again' : ''}):</span></span>
+          <VarRows rows={rows} onChange={onChange} disabled={disabled} />
+          <button type="button" className="link small" onClick={() => setOpen(false)} title="Fold the rows away again (the variables stay as they are)">Done</button>
+        </div>
+      ) : has ? (
+        <EnvLine ran={ran} will>
+          <button type="button" className="link small" disabled={disabled} onClick={() => setOpen(true)} title={`Change, add or remove the variables for this ${what} only`}>Change</button>
+        </EnvLine>
+      ) : (
+        <button type="button" className="link small" disabled={disabled} onClick={() => {
+          setOpen(true);
+          if (!rows.length) onChange([emptyRow()]);
+        }} title={`Add environment variables for this ${what} only, for example CUDA_VISIBLE_DEVICES=1`}>+ Variables for this {what} only</button>
+      )}
+      {setup && <RanWithLine ran={ran} will projectOnly />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 description: "The Console's compact line about the computer's memory, CPU and graphics card right now, which turns to the warning colour, with a plain warning under it, when free memory is low; on a narrow screen it wraps between its parts."
 symbols:
   Resources:
-    description: The strip itself; nothing is shown until the first numbers arrive.
-    fingerprint: 5b651e66
+    description: The strip itself; nothing is shown until the first numbers arrive. On a job's card in the chat it is one short line (memory free and CPU busy) that opens to the full strip, the low-memory warning still showing.
+    fingerprint: 268dc514

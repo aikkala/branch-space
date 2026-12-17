@@ -644,8 +644,9 @@ p.dep-unsaved { margin: 4px 0 0; }
 .var-row .var-remove { background: none; border: none; color: var(--muted); font-size: 16px; padding: 0 4px; cursor: pointer; }
 .var-row .var-remove:hover:not(:disabled) { color: var(--text); }
 .var-add { align-self: flex-start; }
-.job-vars { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.job-vars .link { align-self: flex-start; }
+.job-vars, .card-vars { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.job-vars .link, .card-vars > .link { align-self: flex-start; }
+.card-vars .run-env .link { margin-left: 2px; }
 .job-vars-open { align-self: stretch; padding: 6px 8px; border-radius: 6px; background: var(--c-var-row-bg); }
 .ran-with { color: var(--muted); }
 .ran-with summary { cursor: pointer; width: fit-content; }
@@ -835,6 +836,8 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .console-resources-line { font-variant-numeric: tabular-nums; }
 .console-resources-line > span { white-space: nowrap; } /* (on a narrow screen it wraps between the parts) */
 .console-resources.low .console-resources-line { color: var(--c-resources-low); font-weight: 600; }
+.console-resources.short summary { cursor: pointer; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console-resources.short[open] summary { margin-bottom: 2px; }
 .console-resources-warning { margin-top: 4px; padding: 4px 8px; border-radius: 6px; color: var(--c-resources-low); background: var(--c-resources-low-bg); }
 .console-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 /* A narrow page (not a phone): the Console fills it under the top bar, over the chat, with "Back to chat". */
@@ -3861,6 +3864,17 @@ button.slot-row.suggested { border-color: var(--c-slot-suggested); }
 .slot-row.free .slot-row-state { color: var(--c-slot-free); }
 .slot-row-tag { font-size: 11px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--c-slot-suggested); color: var(--c-slot-suggested); white-space: nowrap; }
 .slot-row-add { margin-left: auto; color: var(--c-link); white-space: nowrap; }
+.slot-row-add:empty { display: none; }
+button.slot-row.picked { border-color: var(--c-link); background: var(--c-slot-row-hover); }
+.slot-row-check { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.slot-row-check.on { border-color: var(--c-link); background: radial-gradient(circle, var(--c-link) 0 3px, transparent 3.5px); }
+.slot-row-why { flex: 1 0 100%; font-size: 11.5px; color: var(--c-slot-suggested); overflow-wrap: anywhere; }
+.slot-choice-missing { padding: 4px 8px; border-left: 3px solid var(--c-slot-suggested); color: var(--text); }
+.run-choice-hint { margin: 4px 0 0; color: var(--muted); line-height: 1.4; }
+.msg-run-about { display: block; margin: 2px 0 4px; font-size: 13.5px; line-height: 1.4; }
+.queue-paused-note.card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.queue-paused-note.card > span { flex: 1 1 16em; min-width: 0; }
+
 /* "+ New slot" after the slots: a dashed row, as the slot it makes is only there for now. */
 button.slot-row.new-slot { background: transparent; border: 1px dashed var(--c-slot-temp); }
 button.slot-row.new-slot .slot-row-name { color: var(--c-slot-temp); }

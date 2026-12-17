@@ -12,3 +12,6 @@ symbols:
   gbText:
     description: A number of bytes as GB.
     fingerprint: 13d2f730
+  resourceShort:
+    description: "The one short line about the computer for a job's card: how much of its memory is free and how busy the CPU is."
+    fingerprint: 88767eb9

@@ -202,3 +202,62 @@ export function queueLabel(jobs = [], paused = false) {
   if (paused) return waiting ? `Queue paused: ${waiting} waiting` : 'Queue paused';
   return waiting ? `Queue: ${waiting} waiting` : '';
 }
+
+/** The one plain line under the slots' heading: what a slot is. */
+export const SLOTS_LINE = 'Jobs in the same slot run one after another; different slots run side by side.';
+
+/**
+ * The slot a job's card has picked (see SlotChoice): the person's pick (`picked`: a slot there is now, or 'new' for "+
+ * New slot" while one can be added), else Claude's suggestion when there is that slot, else the default (see startSlot).
+ */
+export function pickedSlot(jobs = [], count = 1, suggested = null, picked = null) {
+  if (picked === 'new' && newSlotNumber(jobs, count)) return 'new';
+  const n = Math.trunc(Number(picked));
+  if (picked != null && picked !== 'new' && n >= 1 && n <= slotLines(jobs, count).length) return n;
+  return startSlot(jobs, count, suggested);
+}
+
+/**
+ * What a job's card says about the slot Claude suggested (`suggested`, with its reason `why`, from ```job because="…"```):
+ * { missing, why }. `missing`: when there is no such slot, which slot is picked instead and why ("Claude suggested slot
+ * 5, but the project has only 2 slots, so slot 2 is picked instead: it is free."). `why`: under Claude's pick, its reason
+ * ("Claude's reason: it needs Job 3's results"), or, when its pick is busy while another slot is free and it gave none,
+ * that it didn't say why and which slot is free. Each '' when there is nothing to say.
+ */
+export function suggestionWords(jobs = [], count = 1, suggested = null, why = null, paused = false) {
+  const wish = Math.trunc(Number(suggested)) || null;
+  if (!wish) return { missing: '', why: '' };
+  const lines = slotLines(jobs, count);
+  const line = lines.find((l) => l.slot === wish);
+  const isFree = (l) => !l.running.length && !l.waiting.length;
+  if (!line) {
+    const instead = defaultSlot(jobs, count);
+    const reason = isFree(lines.find((l) => l.slot === instead)) ? 'it is free' : 'it has the fewest jobs waiting';
+    return { missing: `Claude suggested slot ${wish}, but the project has only ${lines.length} ${lines.length === 1 ? 'slot' : 'slots'}, so slot ${instead} is picked instead: ${reason}.`, why: '' };
+  }
+  const reason = String(why ?? '').trim();
+  if (reason) return { missing: '', why: `Claude's reason: ${reason}` };
+  const free = !isFree(line) && lines.find((l) => !l.temporary && isFree(l));
+  if (!free) return { missing: '', why: '' };
+  return { missing: '', why: `Claude didn't say why. Slot ${free.slot} is free and would start it ${paused ? 'as soon as you resume the queue' : 'right away'}.` };
+}
+
+/** The words of a job card's main button for slot `pick` (a number, or 'new' for a new temporary slot `next`). */
+export function addWords(pick, next = null, anyway = false) {
+  return `${pick === 'new' ? `Add to new slot ${next}` : `Add to slot ${pick}`}${anyway ? ' anyway' : ''}`;
+}
+
+/**
+ * What "Start now" does on a job's card, in a sentence, beside adding it to a slot: it takes no slot and runs at once
+ * beside everything else, so nothing waits behind it (unlike "+ New slot"); while the queue is paused (`paused`), it
+ * still starts, and the jobs waiting in the slots go on waiting.
+ */
+export function startNowWords(paused = false) {
+  if (paused) return '“Start now” runs it right away, outside the slots, while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting.';
+  return '“Start now” runs it right away, outside the slots: nothing can be lined up behind it, as it would in a slot.';
+}
+
+/** What picking "+ New slot" (number `slot`) on a job's card means, in one sentence under its buttons. */
+export function newSlotShort(slot, paused = false) {
+  return `A new slot ${slot}, just for now: it starts ${paused ? 'once you resume the queue' : 'right away'}, jobs added later can wait behind it, and the slot goes away once it is empty.`;
+}
