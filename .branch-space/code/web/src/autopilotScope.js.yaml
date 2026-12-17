@@ -1,5 +1,5 @@
 description: >
-  The page's copy of which tasks autopilot works on when the person picked only some, so the task list can show each waiting task's "Autopilot: on / off" switch and say how many tasks autopilot still builds.
+  The page's copy of which tasks autopilot works on when the person picked only some, so the task list can show each waiting task's "Autopilot: on / off" switch and say how many tasks autopilot still builds, and of the rule that keeps tasks changing the same files from running side by side, so it can say why such a task waits.
 symbols:
   autopilotScope:
     description: >
@@ -13,3 +13,15 @@ symbols:
     description: >
       The start of the line under the autopilot controls in a picked run: how many waiting tasks are still switched on, or that autopilot stops once the work in progress is done when none are.
     fingerprint: ee469f74
+  touchesOverlap:
+    description: >
+      Whether two tasks change the same parts of the project (the same file, or a file inside a folder the other lists); a task without a list overlaps every other. Same rule as the server's.
+    fingerprint: 6f8fcf50
+  overlapWaits:
+    description: >
+      The waiting tasks autopilot holds back because they change the same files as a task Claude is busy with, each with that task. Same rule as the server's overlapWait.
+    fingerprint: 62ef4e6a
+  overlapWords:
+    description: >
+      Says in plain words why such a task waits: "Waits for task #N: they change the same parts of the app".
+    fingerprint: bc862df5

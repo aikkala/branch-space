@@ -42,12 +42,16 @@ export function undoWarning({ tabs = 0, files = 0 } = {}) {
   return `Undoing the removal afterwards brings back the branch and its chats, but not ${what.join(' or ')}.`;
 }
 
-/** What the button says: "Remove branch", "Remove branch and 2 jobs", "Remove branch, 1 job and delete 3 files". */
-export function removeBranchLabel({ tabs = 0, files = 0 } = {}) {
+/**
+ * What the button says: "Remove branch", "Remove branch and 2 jobs", "Remove branch, 1 job and delete 3 files"; while
+ * Claude still builds the branch (`stopClaude`), "Stop Claude and remove branch…".
+ */
+export function removeBranchLabel({ tabs = 0, files = 0, stopClaude = false } = {}) {
   const more = [tabs ? count(tabs, 'job', 'jobs') : null, files ? `delete ${count(files, 'file', 'files')}` : null].filter(Boolean);
-  if (!more.length) return 'Remove branch';
-  if (more.length === 1) return `Remove branch and ${more[0]}`;
-  return `Remove branch, ${more[0]} and ${more[1]}`;
+  const verb = stopClaude ? 'Stop Claude and remove branch' : 'Remove branch';
+  if (!more.length) return verb;
+  if (more.length === 1) return `${verb} and ${more[0]}`;
+  return `${verb}, ${more[0]} and ${more[1]}`;
 }
 
 /**

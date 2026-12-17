@@ -15,6 +15,8 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
+import { githubPrFor } from './prStatus.js';
+import { reviewNext } from './reviewSteps.js';
 import { resetWords } from './usageStop.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
@@ -661,7 +663,7 @@ export default function App() {
       }
     }
     if (advice) {
-      setAskMerge({ source, target, advice, join: joinChoice({ source, target, state }) });
+      setAskMerge({ source, target, advice, join: joinChoice({ source, target, state }), unfinished: unfinishedWork(state.jobs[source]), job: state.jobs[source] ?? null });
       return;
     }
     if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
@@ -1016,9 +1018,11 @@ export default function App() {
 
   // ---- removing a branch -------------------------------------------------
   // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
+  // While Claude still builds it, the person was told in that window that Claude stops: `stopClaude` asks the server to.
   const removeBranch = async (branch, also = {}) => {
     refitAfterRemovalSoon(); // note the picture as it is now, before the page can hear of the change
-    const res = await api('/api/branches/remove', { branch, ...also });
+    const stopClaude = state.jobs?.[branch]?.status === 'running';
+    const res = await api('/api/branches/remove', { branch, ...also, ...(stopClaude ? { stopClaude: true } : {}) });
     setRemoving(null);
     if (selected === branch) setSelected(null);
     const note = removedNote(branch, res);
@@ -1655,11 +1659,11 @@ export default function App() {
             <button
               className={`fit github-toggle${githubOpen ? ' active' : ''}`}
               onClick={() => (githubOpen ? showWindow('github') : setGithubOpen(true))}
-              title="See the PRs and issues waiting on GitHub"
+              title="See the open PRs and issues waiting on GitHub"
             >
               {githubOverview.data && !githubOverview.data.error
-                ? `${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
-                : 'PRs & issues'}
+                ? `GitHub: ${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
+                : 'GitHub: PRs & issues'}
             </button>
   );
   // (While the person paused the queue, it shows even when empty, so they can see that and resume it.)
@@ -1668,8 +1672,8 @@ export default function App() {
   const queueButton = (
     <button className={`fit queue-toggle${queueOpen ? ' active' : ''}${queuePaused ? ' paused' : ''}`} onClick={() => setQueueOpen((o) => !o)} aria-expanded={queueOpen}
             title={queuePaused
-              ? 'The queue is paused: nothing new starts from it until you resume it. Click to see what waits and to resume it.'
-              : 'The queue: heavy commands that run one at a time. Click to see what waits, in order, to reorder it, or to pause it.'}>
+              ? 'The job queue is paused: nothing new starts from it until you resume it. Click to see what waits and to resume it.'
+              : 'The job queue: heavy commands that run in slots, one after another. "queued" counts the jobs waiting there (the Console\'s "queued" is the same count; the task list\'s "waiting" counts tasks). Click to see what waits, in order, to reorder it, or to pause it.'}>
       {queueText}
     </button>
   );
@@ -1707,8 +1711,9 @@ export default function App() {
     queue: phone && queueText && queueButton,
     // On a phone, Code Space opens from "More": the button sliding in at the right edge needs a mouse near it.
     codespace: phone && (
-      <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space`}>
-        <span aria-hidden="true">✦</span> Code Space
+      <button className="fit codespace-button" onClick={() => openCodeSpace(edgeBranch)} title={`See the code of "${edgeBranch}" in Code Space: its parts, files, classes and functions, and how they connect`}>
+        <span className="tb-label"><span><span aria-hidden="true">✦</span> Code Space</span>
+          <span className="tb-hint">Explore the code: parts, files and how they connect</span></span>
       </button>
     ),
     settings: (
@@ -2268,6 +2273,7 @@ export default function App() {
         state={state}
         status={selected ? statusOf(selected) : null}
         prLink={selected ? proposedAll.find((p) => p.line === selected) ?? null : null}
+        githubPr={selected ? githubPrFor(state.prs?.[selected], githubPrList) : null}
         prLine={showPrLines ? {
           hidden: (link) => hiddenPrLines.has(prLineKey(link)),
           onHide: hidePrLine,
@@ -2466,7 +2472,7 @@ export default function App() {
         ) : null;
       })()}
       {runsMenu && runsBy.has(runsMenu.sha) && (
-        <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
+        <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} commit={nodes.get(runsMenu.sha)?.commit} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
                   onClose={closeRunsMenu} onShowTab={showConsoleTab}
                   onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
       )}
@@ -2489,6 +2495,13 @@ export default function App() {
             : null}
           onCodeSpace={(target) => openCodeSpace(branchReview, { target, fromReview: 'branch' })}
           parked={!!codeSpace?.open && codeSpace.fromReview === 'branch'}
+          // What to do once it is read: merge it, make or accept its PR, or sort out a clash (see reviewNext).
+          next={reviewNext({ job: state.jobs[branchReview], vs: state.vsDefault?.[branchReview], pr: state.prs?.[branchReview],
+                             viaPr: !!state.repo.github && offersPr(state) })}
+          defaultBranch={state.defaultBranch}
+          onMerge={() => { const b = branchReview; setBranchReview(null); mergeOrAsk(b, state.defaultBranch); }}
+          onCreatePr={() => { const b = branchReview; setBranchReview(null); setPrFor(b); }}
+          onResolve={() => { const b = branchReview; setBranchReview(null); resolveWithClaude({ source: b, target: state.defaultBranch }); }}
         />
       )}
 
@@ -2701,6 +2714,7 @@ export default function App() {
           branch={removing}
           defaultBranch={state.defaultBranch}
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
+          claudeWorking={state.jobs?.[removing]?.status === 'running'}
           onCancel={() => setRemoving(null)}
           onRemove={(also) => removeBranch(removing, also)}
         />
@@ -2862,8 +2876,12 @@ function prLinkTitle(p, checkedAt) {
 /** A top-bar button (or a few that go together), marked with its key so the bar can measure and fold it. */
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
-/** The order of the buttons in the "More ▾" menu: as they would stand in the bar, from left to right. */
-const TOPBAR_MENU_ORDER = ['prs', 'queue', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'codespace', 'settings'];
+/**
+ * The order of the buttons in the "More ▾" menu (only phones fold Settings and the others into it): what the person looks
+ * at most first (what waits on GitHub and in the queue, Code Space, Settings), then the upkeep buttons as they would
+ * stand in the bar, from left to right.
+ */
+const TOPBAR_MENU_ORDER = ['prs', 'queue', 'codespace', 'settings', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

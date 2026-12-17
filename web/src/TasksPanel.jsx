@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useModelOptions } from './ModelPick.jsx';
 import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
-import { autopilotScope, autopilotSwitches, pickedLine } from './autopilotScope.js';
+import { autopilotScope, autopilotSwitches, overlapWaits, overlapWords, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask, canPlanOneTask, continuingText, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
@@ -44,6 +44,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const scope = autopilot.on && Array.isArray(autopilot.only) ? autopilotScope(all, autopilot.only) : null;
   // While autopilot runs: the "Autopilot: on / off" switch on each waiting task (see autopilotSwitches).
   const switches = autopilot.on ? autopilotSwitches(all, autopilot.only) : null;
+  // Waiting tasks held back because they change the same files as a task Claude is busy with (as on the server).
+  const overlaps = overlapWaits(all, autopilot);
   // Work Claude is picking up again ("Continue this task") is in progress like the rest; its row says it is continued.
   // If that run ends unfinished it is back under "Didn't finish".
   const building = all.filter((t) => t.status === 'building');
@@ -79,7 +81,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
     if (building.length) bits.push(`${building.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
-    if (waiting.length) bits.push(`${waiting.length} waiting`);
+    if (waiting.length) bits.push(`${waiting.length} to build`);
     return (
       <div className={`tasks-dock${side}`}>
         <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
@@ -186,6 +188,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               {t.gatherInto && t.gathered === 'catching-up' && <> · <span className="spinner" />Claude is fitting it in with the work on {t.gatherInto}</>}
               {t.gatherInto && t.status === 'done' && !t.gathered && <> · being added to {t.gatherInto}</>}
             </span>
+            {t.status === 'waiting' && overlaps.has(t.id) && (
+              <span className="task-why task-overlap" title="Autopilot doesn't run two tasks that change the same files side by side, so their branches don't clash. It starts this one once that task is done.">
+                {overlapWords(overlaps.get(t.id))}
+              </span>
+            )}
             {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
             {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
             {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}

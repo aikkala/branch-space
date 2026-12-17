@@ -3,7 +3,7 @@ import { api, apiUrl } from './api.js';
 import { DiffDialog } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
-import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary, workflowGroups, stepTarget, designSummary, lookCloselyTop } from './reviewSteps.js';
+import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary, workflowGroups, stepTarget, designSummary, lookCloselyTop, reviewVerdict } from './reviewSteps.js';
 import { WorkflowTour, WORKFLOW_STATUS } from './WorkflowTour.jsx';
 import { reviewTourSteps } from './workflowTour.js';
 
@@ -11,7 +11,7 @@ import { reviewTourSteps } from './workflowTour.js';
  * The review view of a branch or PR, read from the top down: (1) what was asked, (2) evidence, (3) what
  * changed in the design (a short summary, with Code Space's map doing the rest), (4) where to look closely (the few
  * spots most worth a look, each opening on the map), (5) the changes line by line. Steps 3 and 4 keep their full
- * lists behind "Show everything". Every file, class and function in the lists opens its changes (or, for unchanged
+ * lists behind a "Show every …" switch. Every file, class and function in the lists opens its changes (or, for unchanged
  * code that may be affected, its code) in the diff window with one click.
  * The data comes from GET /api/review-view (a branch) or /api/prs/<n>/review-view (see server/reviewView.js).
  */
@@ -153,8 +153,13 @@ function Workflows({ workflows, claimsOf, onOpen }) {
   );
 }
 
-/** A "Show everything" switch with what it shows under it, folded away to begin with. */
-function Everything({ label = 'Show everything', children }) {
+// The one name for opening this comparison in Code Space (the button in step 3 and the link at the top).
+const CODE_SPACE_WORDS = 'Show in Code Space';
+// Step 4 when no Code Space description lags behind its code.
+const NOTHING_STANDS_OUT = 'Nothing stands out: wherever the code changed, its Code Space description was updated along with it.';
+
+/** A "Show …" switch with the full lists it names under it, folded away to begin with. */
+function Everything({ label, children }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rl-everything">
@@ -168,7 +173,7 @@ function Everything({ label = 'Show everything', children }) {
 
 /**
  * Step 3: a short summary of what the change touches (its workflows and parts of the app, each opening on the map),
- * the button to see the whole comparison in Code Space, and the full lists behind "Show everything".
+ * the button to see the whole comparison in Code Space, and the full lists behind "Show every changed …".
  */
 function Design({ design, onOpen, claimsOf, onMap }) {
   const sum = designSummary(design);
@@ -197,14 +202,14 @@ function Design({ design, onOpen, claimsOf, onMap }) {
       )}
       {onMap && (
         <div className="rl-map-cta">
-          <button className="primary" onClick={() => onMap({})}>Show on the map</button>
+          <button className="primary" onClick={() => onMap({})}>{CODE_SPACE_WORDS}</button>
           <span className="muted small">
             Opens Code Space comparing this work: new code glows green, changed amber, taken out red, and a dashed ring
             marks unchanged code that may be affected.
           </span>
         </div>
       )}
-      <Everything>
+      <Everything label="Show every changed workflow, part, file, class and function">
         <DesignDetails design={design} onOpen={onOpen} claimsOf={claimsOf} />
       </Everything>
     </>
@@ -213,19 +218,19 @@ function Design({ design, onOpen, claimsOf, onMap }) {
 
 /**
  * Step 4: at most five spots most worth a look, each with one sentence on why; clicking one opens Code Space on it
- * (or, with no Code Space, its changes). The full lists are behind "Show everything".
+ * (or, with no Code Space, its changes). The full lists are behind "Show every description …".
  */
 function LookClosely({ closer, onOpen, byId, onMap }) {
   const { items, more } = useMemo(() => lookCloselyTop(closer, { byId }), [closer, byId]);
   return (
     <>
-      {!items.length && <p className="muted">Nothing stands out: where the code changed, its description kept up, and nothing else uses the changed code.</p>}
+      {!items.length && <p className="muted">{NOTHING_STANDS_OUT} No other code uses what changed.</p>}
       {items.length > 0 && (
         <ul className="rl-top">
           {items.map((it) => (
             <li key={it.key} className={it.affected ? 'affected' : `reason-${it.reason}`}>
               <button className="rl-top-go" onClick={() => (onMap ? onMap({ id: it.id }) : onOpen(it))}
-                      title={onMap ? 'Show this on the map, in Code Space' : 'See its changes'}>
+                      title={onMap ? 'Show this in Code Space' : 'See its changes'}>
                 <span className="rl-top-name">{it.kind && it.kind !== 'file' ? itemLabel(it) : it.path}</span>
                 {it.kind && it.kind !== 'file' && <span className="muted small"> in {basename(it.path)}</span>}
                 <span className="rl-top-why">{it.why}</span>
@@ -236,7 +241,7 @@ function LookClosely({ closer, onOpen, byId, onMap }) {
         </ul>
       )}
       {more > 0 && <p className="muted small">{more.toLocaleString()} more in the full lists below.</p>}
-      <Everything>
+      <Everything label="Show every description that may be out of date, and all code that may be affected">
         <Closer closer={closer} onOpen={onOpen} byId={byId} />
       </Everything>
     </>
@@ -332,7 +337,7 @@ function Closer({ closer, onOpen, byId }) {
   return (
     <>
       <h4>Descriptions that may not match the code</h4>
-      {!groups.length && <p className="muted small">Nothing stands out: where the code changed, its description kept up.</p>}
+      {!groups.length && <p className="muted small">{NOTHING_STANDS_OUT}</p>}
       {groups.map((g) => (
         <div key={g.reason} className="rl-group">
           <p className="small"><b>{g.title}</b> <span className="muted">{g.hint}</span></p>
@@ -650,9 +655,9 @@ function Because({ id, byId, onOpen }) {
  * Code Space, aimed at `target` ({} for the whole of it, { id } for a part, file, class or function, { workflow } to
  * follow one); `onReload` (optional) loads the view again (after Branch Space checked the evidence).
  */
-export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, onReload }) {
+export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, onReload, next = null }) {
   const [diff, setDiff] = useState(null);
-  // "Show on the map" and step 4's spots: Code Space comparing this work, aimed at `target` ({ id } or { workflow }).
+  // "Show in Code Space" and step 4's spots: Code Space comparing this work, aimed at `target` ({ id } or { workflow }).
   const toMap = onCodeSpace ? (target = {}) => {
     setDiff(null);
     onCodeSpace(target);
@@ -703,7 +708,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
       <p className="muted small">
         Compared with <b>{view.comparedTo ?? view.compared.base}</b>. Read from the top: what was wanted, then the big
         picture, then the details. Click any file, class or function to see what changed in it.
-        {toMap && <> <button className="link" onClick={() => toMap()}>See it in Code Space</button></>}
+        {toMap && <> <button className="link" onClick={() => toMap()}>{CODE_SPACE_WORDS}</button></>}
       </p>
 
       <section id="rl-asked" className="rl-section">
@@ -744,7 +749,65 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
         {view.omitted > 0 && <p className="muted small">This project is big, so some classes and functions weren't looked at.</p>}
       </section>
 
+      <Verdict view={view} kind={kind}>{next}</Verdict>
+
       {diff && <DiffDialog target={diff} onClose={closeDiff} onComment={onComment} />}
+    </div>
+  );
+}
+
+/**
+ * The end of the review: a short verdict summing up the evidence (step 2) and what to watch out for (step 4), then what
+ * to do next (`children`: the branch's merge or PR button, see ReviewNext; a PR's review has its own accept below).
+ */
+function Verdict({ view, kind, children }) {
+  const v = reviewVerdict(view, { what: kind === 'pr' ? 'accept' : 'merge' });
+  return (
+    <section id="rl-next" className={`rl-section rl-verdict ${v.tone}`}>
+      <h3>What next</h3>
+      <p className="rl-verdict-head"><b>{v.headline}</b></p>
+      {v.lines.length > 0 && (
+        <ul className="rl-verdict-lines">
+          {v.lines.map((l) => <li key={l.text} className={l.tone}>{l.text}</li>)}
+        </ul>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The button at the end of a branch's review: what to do with it now (see reviewNext in reviewSteps.js). `next.kind`
+ * picks it: merge it here, make a PR (with merging here as the quieter choice), accept its open PR, or sort out a clash
+ * first; nothing while Claude works or once it is merged.
+ */
+function ReviewNext({ next, defaultBranch, onMerge, onCreatePr, onReviewPr, onResolve }) {
+  if (!next) return null;
+  const into = defaultBranch ?? 'the main line';
+  if (next.kind === 'running') return <p className="muted small">Claude is still working on this branch: merge it once it finishes.</p>;
+  if (next.kind === 'merged') return <p className="muted small">Everything here is already in <b>{into}</b>.</p>;
+  return (
+    <div className="row rl-next-actions">
+      {next.kind === 'pr' && onReviewPr && (
+        <button className="primary" onClick={onReviewPr} title="Open the PR's review, where it can be approved and accepted on GitHub">
+          Accept it through PR #{next.pr.number}…
+        </button>
+      )}
+      {next.kind === 'create' && onCreatePr && (
+        <button className="primary" onClick={onCreatePr} title={`This project takes changes in on GitHub: send this branch there as a PR to go into ${into}`}>
+          ⇪ Create a PR…
+        </button>
+      )}
+      {(next.kind === 'merge' || next.kind === 'create') && onMerge && (
+        <button className={next.kind === 'merge' ? 'primary' : ''} onClick={onMerge} title={`Merge this branch into ${into} on this computer (asks first)`}>
+          {next.kind === 'merge' ? `Merge into ${into}…` : 'Merge here instead, without a PR…'}
+        </button>
+      )}
+      {next.kind === 'conflict' && onResolve && (
+        <button className="primary" onClick={onResolve} title={`It clashes with ${into}: Claude merges the two on a new branch and sorts the clashes out`}>
+          Clashes with {into}: resolve with Claude
+        </button>
+      )}
     </div>
   );
 }
@@ -753,7 +816,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
  * The review view of a branch, in its own window (from the side panel or Code Space). `parked`: hidden but kept as
  * it is while Code Space shows it on the map, so "Back to the review" returns to the same place.
  */
-export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace, parked = false }) {
+export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace, parked = false, next = null, defaultBranch = null, onMerge = null, onCreatePr = null, onResolve = null }) {
   const { view, error, loading, reload } = useReviewView(branch ? `/api/review-view?branch=${encodeURIComponent(branch)}` : null);
   return (
     <Modal onCancel={onClose} className="rv-panel" label={`Review ${branch}`} flexBody parked={parked}>
@@ -762,7 +825,10 @@ export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace, p
       <div className="rv-scroll">
         {loading && !view && <p className="activity"><span className="spinner" />Looking at the changes…</p>}
         {error && <p className="error small">{error} <button className="link" onClick={reload}>Try again</button></p>}
-        {view && <ReviewLayers view={view} kind="branch" onCodeSpace={onCodeSpace} onReload={reload} />}
+        {view && (
+          <ReviewLayers view={view} kind="branch" onCodeSpace={onCodeSpace} onReload={reload}
+                        next={<ReviewNext next={next} defaultBranch={defaultBranch} onMerge={onMerge} onCreatePr={onCreatePr} onReviewPr={onReviewPr} onResolve={onResolve} />} />
+        )}
       </div>
     </Modal>
   );

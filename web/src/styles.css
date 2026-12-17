@@ -630,6 +630,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .modal .env-choice label.check { margin-top: 10px; }
 .modal .env-hint { display: block; color: var(--muted); font-size: 12px; }
 .modal .env-guess { color: var(--c-env-guess); font-size: 12px; font-weight: normal; }
+.modal .env-why { color: var(--muted); }
 .modal .env-field { margin: 6px 0 0 26px; width: calc(100% - 26px); }
 .modal .env-linked { margin: 4px 0 0; padding-left: 20px; }
 /* Environment variables (RunVars.jsx): NAME = value rows, "for this job only", and the "Runs in: … · 3 variables" line */
@@ -780,6 +781,14 @@ p.dep-unsaved { margin: 4px 0 0; }
 .out-of-usage-text { color: var(--c-out-of-usage); margin: 0 0 6px; }
 .account-switch-note { display: block; margin-top: 6px; font-size: 13px; }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+/* Merging work Claude didn't finish (UnfinishedSummary in Dialogs.jsx): why, what's done and what isn't, before the
+   question of a PR or merging here. */
+.unfinished-summary { margin: 4px 0 8px; }
+.unfinished-summary .unfinished-steps { margin: 2px 0 8px; font-size: 13px; }
+.unfinished-summary .unfinished-steps li.done { text-decoration: none; opacity: 1; color: inherit; }
+.merge-here-question { font-size: 15px; margin: 14px 0 4px; }
+.branch-name-inline { word-break: break-all; }
+.remove-branch-working { padding: 8px 12px; border-left: 3px solid var(--c-warning); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
 .continue-task { margin: 10px 0 4px; }
@@ -812,6 +821,31 @@ p.dep-unsaved { margin: 4px 0 0; }
 /* The branch panel's groups (see branchPanelOrder.js): what needs you now, checking the work, building more. */
 .panel .side-group { margin-top: 14px; }
 .panel .side-group:empty { display: none; }
+/* The top of a side panel (PanelHead in SidePanel.jsx): the name and a short status, kept in view while the panel
+   scrolls, so it stays clear which branch it is about and whether Claude is working on it. On phones one compact line. */
+.panel-head {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 4px;
+  margin: 0 -6px 10px; padding: 2px 6px 8px; border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); /* not see-through: what scrolls under it stays hidden */
+}
+.panel-head .branch-name { margin: 0; }
+.panel-head .chip { margin-bottom: 0; }
+.chip-spinner { display: inline-block; width: 8px; height: 8px; margin: 0 6px 0 0; vertical-align: 0; }
+.win.phone .panel-head { flex-wrap: nowrap; padding-bottom: 6px; }
+.win.phone .panel-head .branch-name { font-size: 16px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; overflow-wrap: normal; }
+.win.phone .panel-head .chip { flex: none; font-size: 11.5px; padding: 2px 8px; white-space: nowrap; }
+/* What a button in the branch panel does, in a few words right under it ("New branch from here", Code Space…). */
+.panel .button-note { margin: 3px 2px 10px; }
+/* Buttons greyed out for now, with the reason beside them in the same box (WaitGroup.jsx). */
+.wait-group { margin: 8px 0; padding: 8px 10px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.panel .wait-group > .wait-reason, .wait-group > .wait-reason { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+/* How the branch's open PR stands on GitHub, as GitHub's list shows it (prStatus.js). */
+.pr-github-status { font-size: 13px; }
+.pr-github-where { color: var(--muted); }
+.pr-github-status .gh-dot { vertical-align: 0; }
+.pr-github-part.good { color: var(--c-clean); }
+.pr-github-part.bad { color: var(--c-conflict); }
+.pr-github-part.wait { color: var(--muted); }
 /* Claude's task in the branch panel, folded to about four lines until "Show all" (the bottom fades out). */
 .task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
 .task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
@@ -1742,6 +1776,10 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 /* An earlier chat's main line is its topic title (or the first thing asked); the last thing said is a fainter, smaller line under it. */
 .chat-history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; font-size: 12px; }
+/* On a phone the title and the last line get two lines each, so more of them can be read. */
+@media (max-width: 700px) {
+  .chat-history-title, .chat-history-preview { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+}
 /* The list's top: "New chat" for the main line, then the chat on show; each group, and each branch's entry in "Branches". */
 .chat-history-top { display: flex; }
 .chat-history-section { display: flex; flex-direction: column; gap: 6px; }
@@ -1778,6 +1816,24 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher-head { max-width: 920px; margin: 0 auto 24px; }
 .launcher-head h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 0.01em; }
 .launcher-head h1 .logo { height: 0.95em; margin-right: 4px; }
+/* The start screen's status: one line of chips (git, Claude Code, test copy), with the details folded under it. */
+.launcher-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; }
+.launcher-status { font-size: 13.5px; }
+.launcher-status > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; color: var(--muted); }
+.launcher-status > summary::-webkit-details-marker { display: none; }
+.launcher-status > summary::after { content: "▾"; font-size: 11px; }
+.launcher-status[open] > summary::after { content: "▴"; }
+.launcher-status > summary b { color: var(--text); font-weight: 600; }
+.status-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.status-chip .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; }
+.status-chip.ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
+.status-chip.bad .mark { background: rgba(248, 113, 113, 0.2); color: var(--c-conflict); }
+.status-chip.warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
+.launcher-accounts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.launcher-accounts .accounts-button { padding: 3px 12px; font-size: 13px; }
+.recent-legend { margin: 10px 2px 4px; line-height: 1.5; }
+.recent-legend .open-badge { margin-left: 0; }
+.recent-projects { border-top: 3px solid var(--c-choice-open); }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .checks .ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
@@ -1855,6 +1911,18 @@ button.choice-tile.choice-new { --accent: var(--c-choice-new); }
 .choice-icon { font-size: 26px; line-height: 1; color: var(--accent); margin-bottom: 6px; }
 .choice-title { font-size: 17px; font-weight: 600; }
 .choice-blurb { font-size: 14px; color: var(--muted); line-height: 1.4; }
+/* On a phone the start screen starts higher and the three choices are compact (icon beside the title), so the
+   recent projects and the ways to start a new one come first. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .launcher { padding-top: 20px; }
+  .launcher-head { margin-bottom: 14px; }
+  .launcher-head h1 { font-size: 26px; }
+  .launcher .card.recent-projects { padding: 14px 14px 16px; }
+  .launcher-choices > h2 { margin: 4px 0 8px; }
+  .choice-tiles { gap: 10px; }
+  button.choice-tile { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: center; padding: 12px 14px; }
+  .choice-icon { grid-row: 1 / span 2; margin: 0; font-size: 22px; }
+}
 .launcher-detail { max-width: 920px; margin: 0 auto; }
 .launcher-detail > .card { max-width: 640px; border-top: 3px solid var(--accent, var(--border)); }
 .launcher-detail.choice-open { --accent: var(--c-choice-open); }
@@ -1893,6 +1961,12 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-menu .project-note { font-size: 12px; color: var(--muted); }
 .project-menu .new-tab { display: grid; place-items: center; padding: 0 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
 .project-menu .menu-actions { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; }
+.project-menu .project-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-menu button.project-link { background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.project-menu button.project-link:disabled { opacity: 0.6; cursor: default; }
+.project-menu .project-menu-note { margin: 0 8px 8px; line-height: 1.4; white-space: normal; max-width: 260px; }
+.project-menu .menu-actions .menu-heading { margin-top: 2px; }
+.project-menu .menu-back { color: var(--muted); }
 .project-menu .menu-action {
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
@@ -2265,6 +2339,14 @@ button.rl-chip.wf-new { border-left-color: var(--c-rl-new); }
 button.rl-chip.wf-removed { border-left-color: var(--c-rl-removed); }
 .rl-map-cta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; padding: 8px 12px; background: var(--c-rl-card); border-radius: 10px; }
 .rl-map-cta span { flex: 1; min-width: 200px; }
+/* The end of a review (Verdict in ReviewView.jsx): a short verdict and what to do next. */
+.rl-verdict-head { margin: 4px 0; font-size: 15px; }
+.rl-verdict.good .rl-verdict-head { color: var(--c-clean); }
+.rl-verdict.warn .rl-verdict-head { color: var(--c-warning); }
+.rl-verdict.bad .rl-verdict-head { color: var(--c-conflict); }
+.rl-verdict-lines { margin: 4px 0 10px; padding-left: 20px; font-size: 13.5px; line-height: 1.5; }
+.rl-verdict-lines li.bad { color: var(--c-conflict); }
+.rl-next-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .rl-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rl-top li { display: flex; align-items: flex-start; gap: 8px; background: var(--c-rl-card); border-radius: 10px; padding: 7px 10px; border-left: 3px solid var(--c-rl-changed); }
 .rl-top li.affected { border-left: 3px dashed var(--c-rl-affected); }
@@ -2339,7 +2421,11 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-tabs button { white-space: nowrap; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .rv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--muted); }
 .rv-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
-@media (max-width: 700px) { .rv-tabs { gap: 0; } .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
+@media (max-width: 700px) {
+  /* One row that scrolls sideways when the labels don't fit, so none is cut short with "…". */
+  .rv-tabs { gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; flex: 0 0 auto; overflow: visible; text-overflow: clip; }
+}
 .rv-claude h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; font-weight: 600; }
 .rv-claude p { margin: 4px 0; line-height: 1.5; }
 .rv-thinking { display: flex; align-items: center; gap: 12px; }
@@ -2610,6 +2696,8 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .cs-title .spinner { margin: 0; }
 .cs-back { margin-left: 0; }
 .cs-heading { letter-spacing: 0.02em; }
+.cs-branch-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.cs-branch-label { color: var(--muted); font-size: 12px; flex: none; }
 .cs-branch { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; max-width: 240px; }
 .cs-lines { background: var(--c-button); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: 13px; }
 .cs-tests-only { margin-top: 4px; font-style: italic; }
@@ -3404,6 +3492,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .recent-body .recent-item:disabled { opacity: 1; cursor: default; }
 .recent-body:has(.account-picker) .recent-item { padding-bottom: 2px; }
 .recent-forget { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; border-radius: 50%; }
+.recent-close { flex: none; align-self: center; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 .recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
@@ -3470,8 +3559,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* ---- phones and touch screens ------------------------------------------------
    Layered on top of everything above, so a desktop with a mouse looks exactly as before. Touch screens (pointer:
    coarse) get tap targets of about 44px, text boxes at 16px (smaller makes iOS zoom in on focus), a bigger unseen
-   spot to touch at each branch's end-dot, and buttons shown only to them (.touch-only, e.g. "Merge into main" in a
-   branch's panel, as dragging a dot is fiddly with a finger). Phone-sized pages (up to 640px wide, PHONE_WIDTH in
+   spot to touch at each branch's end-dot, things shown only to them (.touch-only) or only with a mouse (.mouse-only,
+   e.g. the hint to drag a branch's end-dot in its panel, as dragging a dot is fiddly with a finger). Phone-sized pages (up to 640px wide, PHONE_WIDTH in
    touch.js) show the chat full-screen and the side panel, the task list and dialogs as sheets rising from the bottom;
    Window.jsx and ChatPanel.jsx stop them being moved or resized there. The bubble that shows what a mouse would show
    on pointing is .touch-tip (TouchTips.jsx). */
@@ -3487,6 +3576,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 @media (pointer: coarse) {
   .touch-only { display: block; }
+  .mouse-only { display: none; } /* e.g. "drag its end-dot", which is fiddly with a finger */
   .head .touch-hit { display: inline; }
   button:not(.link):not(.plan-dismiss) { min-height: 44px; }
   .plan-dismiss { width: 44px; height: 44px; top: 0; right: 0; }
@@ -3566,6 +3656,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .tb-more-menu > .tb-item:not(:empty) { display: flex; flex-direction: column; align-items: stretch; white-space: normal; }
   .tb-more-menu > .tb-item:not(:empty) > * { width: 100%; }
   .tb-more-menu > .tb-item button.fit { width: 100%; justify-content: flex-start; text-align: left; }
+  /* A line of what the button is for under its name (Code Space). */
+  .tb-more-menu .tb-label { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .tb-more-menu .tb-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
   .project-menu { min-width: 0; width: max-content; max-width: calc(100vw - 24px); max-height: calc(100dvh - 120px - env(safe-area-inset-top)); overflow-y: auto; }
   /* What clicking a line from another project offers: a sheet along the bottom rather than at the finger. */
   .dep-menu { left: calc(12px + env(safe-area-inset-left)) !important; right: calc(12px + env(safe-area-inset-right)); top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)); transform: none; min-width: 0; max-width: none; max-height: 70dvh; overflow-y: auto; }
@@ -3667,6 +3760,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .toast { max-width: none; }
   .win-tab-text { max-width: 40vw; }
   .hint, .legend { display: none; }
+  /* Code Space keeps its one line on how to read the picture, above the task buttons at the bottom. */
+  .codespace .hint.cs-hint { display: block; bottom: calc(72px + env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 12px; border-radius: 14px; max-width: calc(100% - 24px); }
 
   /* Code Space: a compact bar, in two rows upright (back, title, "Key & summary" and "More"; whose code, search
      and "Show all") and one row sideways (below), with the less-used controls in "More". The key and the summary
@@ -3684,9 +3779,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-topbar .cs-boxes-button { order: 4; flex: none; margin-left: auto; }
   .cs-topbar .cs-more { order: 5; display: inline-flex; flex: none; }
   .cs-topbar::after { content: ''; order: 6; flex: 1 1 100%; height: 0; } /* the second row starts here */
-  .cs-topbar .cs-branch { order: 7; flex: 1 1 0; min-width: 0; max-width: none; }
+  .cs-topbar .cs-branch-pick { order: 7; flex: 1.6 1 0; min-width: 0; }
+  .cs-topbar .cs-branch { flex: 1 1 0; min-width: 0; max-width: none; }
   .cs-topbar .cs-search, .cs-topbar .cs-search-button { order: 8; }
-  .cs-topbar .cs-search { flex: 1.4 1 0; min-width: 0; max-width: none; }
+  .cs-topbar .cs-search { flex: 1 1 0; min-width: 0; max-width: none; }
   .cs-topbar .cs-show-all { order: 9; flex: none; }
   .cs-boxes-button.on { background: var(--c-menu-hover); }
   .cs-legend { display: none; }
@@ -3720,6 +3816,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .recent-body .account-picker.quiet .account-picker-label { font-size: 13px; }
   .recent-body .account-picker.quiet .plain-select { font-size: 14px; min-height: 36px; padding-right: 22px; }
   .recent-forget { width: 44px; height: 44px; font-size: 22px; }
+  .recent-close { min-height: 44px; font-size: 14px; }
   .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
   /* The folder: ↑, the typed place and ⌂ on one row, the place taking what is left (it scrolls sideways when long). */
@@ -3764,7 +3861,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .cs-topbar { flex-wrap: nowrap; }
   .cs-topbar::after { content: none; }
   .cs-topbar .cs-heading { display: none; }
-  .cs-topbar .cs-branch { order: 2; flex: 1 1 120px; }
+  .cs-topbar .cs-branch-pick { order: 2; flex: 1 1 120px; }
   .cs-topbar .cs-search, .cs-topbar .cs-search-button { order: 3; }
   .cs-topbar .cs-show-all { order: 4; }
   .cs-topbar .cs-boxes-button { order: 5; }
@@ -4015,6 +4112,11 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .run-line { cursor: default; pointer-events: none; }
 .run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 .runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.runs-menu .runs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 2px 4px 4px 8px; }
+.runs-menu .runs-title { margin: 0; font-size: 14px; color: var(--text); }
+.runs-menu .runs-version { margin: 2px 0 0; overflow-wrap: anywhere; }
+.runs-menu .runs-close { flex: 0 0 auto; }
+.runs-menu .runs-hint { flex: 1 1 100%; margin: 0; font-size: 11.5px; color: var(--muted); }
 .runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
 .runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
 .runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }

@@ -39,6 +39,7 @@ import { reviewWalk, walkCaption } from './guidedWalk.js';
 const FILE_K = 0.22; // files are drawn from this zoom on
 const INFO_FOLD_K = FILE_K * 2; // zoomed in this far, the info box folds down to a small tab
 const SYMBOL_K = 1.5; // classes and functions from this zoom on
+const FEW_FILES = 10; // this few files (or classes and functions) on screen: every one shows its name, not only the ones pointed at
 const AREA_K = FILE_K * 0.6; // comparing starts no closer than this: only the parts of the project, no files yet
 const GROUP_EDGE_K = 0.6; // lines between parts of the project, below this zoom
 const FILE_EDGE_K = 0.3; // lines between files, from this zoom on
@@ -109,7 +110,7 @@ function curve(ax, ay, bx, by) {
  *
  * `target` ({ key, id } or { key, workflow }, optional): once the code is loaded, fly to the part, file, class or
  * function `id` and open its panel, or follow workflow `workflow` step by step. A new `key` aims again (the review's
- * "Show on the map" and its "where to look closely" items use this).
+ * "Show in Code Space" and its "where to look closely" items use this).
  *
  * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
  * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.
@@ -1047,7 +1048,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 const Y = sy(f.y);
                 const room = 2 * f.r * k;
                 const isOn = selected === id;
-                const showName = room > 64 || isOn || hover === id;
+                const showName = room > 64 || isOn || hover === id || visibleFiles.length <= FEW_FILES;
                 const big = symbolAlpha > 0.5;
                 const dim = lit && !(litFiles ? litFiles.has(id) : lit.has(id)) && !(focusNode && focusNode.path === id);
                 return (
@@ -1063,7 +1064,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                     {comparing && walk.marks.has(id) && <LookBadge x={X - fileCore - 6} y={Y - fileCore - 6} />}
                     {showName && (
                       <text x={X} y={big ? Y - fileCore - 8 : Y + fileCore + 14} className={`cs-file-name${big ? ' big' : ''}`}>
-                        {clip(n.name, Math.max(10, Math.floor(room / 7)))}
+                        {clip(n.name, Math.max(visibleFiles.length <= FEW_FILES ? 24 : 10, Math.floor(room / 7)))}
                       </text>
                     )}
                     <title>{`${n.path}${n.description ? `\n${n.description}` : ''}${n.symbolCount ? `\n${plural(n.symbolCount, 'class or function', 'classes and functions')}` : ''}${changeTitle(n)}`}</title>
@@ -1093,7 +1094,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
                 const Y = sy(p.y);
                 const isOn = selected === n.id;
                 const size = Math.min(7, Math.max(2, (n.kind === 'method' ? 2.2 : 3) * Math.sqrt(k)));
-                const showName = isOn || hover === n.id || symbolRoom > 58 || (n.kind === 'class' && symbolRoom > 30);
+                const showName = isOn || hover === n.id || symbolRoom > 58 || (n.kind === 'class' && symbolRoom > 30) || symbolsDrawn.length <= FEW_FILES;
                 const c = colourOf(index.byId.get(n.path)?.parent);
                 const dim = litSymbol && !lit.has(n.id);
                 return (
@@ -1151,9 +1152,10 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
               : focusView ? 'Click a box to put it in the middle. Double-click one to see it in the space.'
               : tourWorkflow ? 'Follow the workflow with “Next step”, or click a step to fly to it.'
               : tooMany ? 'Zoom in to see the files.'
-              : k < FILE_K ? 'Each cloud is a part of the project. Scroll to zoom in, or click one to fly in.'
-              : k < SYMBOL_K ? 'Zoom in on a file to see its classes and functions. Click anything to read about it.'
-              : 'Click a class or function to read about it and see its code.'}
+              : k < FILE_K ? 'Each cloud is a part of the project (a folder or group of files). Click one to fly in, or scroll to zoom.'
+              : k < SYMBOL_K ? (counts?.symbols > 0 ? 'Each dot is a file. Click one to read about it, or zoom in on it to see its classes and functions.' : 'Each dot is a file. Click one to read about it and see its code.')
+              : symbolsDrawn.length > 0 ? 'Click a file, class or function to read about it and see its code.'
+              : 'Each dot is a file. Click one to see what is inside it.'}
           </div>
         )}
       </div>
@@ -1163,11 +1165,14 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           <button className="fit cs-back" onClick={onBack} title={pr || /review/i.test(backLabel) ? 'Back to the review' : 'Back to the branches'}>{backLabel}</button>
           <span className="cs-heading">Code Space</span>
           {!phone && viewSwitch}
-          <select className="cs-branch" value={pr ? PR_OPTION : branch ?? ''} onChange={(e) => e.target.value !== PR_OPTION && onBranch(e.target.value)} title="Whose code to show">
+          <label className="cs-branch-pick" title="Pick the branch whose code to show">
+          <span className="cs-branch-label">{pr ? 'PR' : 'Branch'}</span>
+          <select className="cs-branch" value={pr ? PR_OPTION : branch ?? ''} onChange={(e) => e.target.value !== PR_OPTION && onBranch(e.target.value)} aria-label="Branch whose code to show">
             {pr && <option value={PR_OPTION}>{`PR #${pr.number}${pr.title ? `: ${clip(pr.title, 40)}` : ''}`}</option>}
             {!pr && !branches.includes(branch) && branch && <option value={branch}>{branch}</option>}
             {branches.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
+          </label>
           {!phone && compareEl}
           {loading && <span className="spinner" title={pr && !prRefs ? 'Downloading the PR' : 'Loading'} />}
         </div>
@@ -1203,7 +1208,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
             )}
           </div>
         )}
-        <button className="fit cs-show-all" onClick={fitAll} title="Show the whole project">Show all</button>
+        <button className="fit cs-show-all" onClick={fitAll} title="Zoom out so the whole project fits on screen">Show all</button>
         {!phone && linesEl}
         {phone && (
           <button className={`fit cs-boxes-button${boxesOpen ? ' on' : ''}`} aria-pressed={boxesOpen} onClick={() => setBoxesOpen((o) => !o)}
@@ -1223,6 +1228,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           <span><span className="cs-kind-icon file">●</span> file</span>
           <span><span className="cs-kind-icon class">◆</span> class</span>
           <span><span className="cs-kind-icon function">●</span> function</span>
+          <span title="A function that belongs to a class: drawn smaller, joined to its class"><span className="cs-kind-icon method">●</span> method</span>
           {comparing ? null : (
             <>
               <span title="Point at or pick something: the lines to what it uses take this colour"><i className="cs-key-edge uses" /> uses</span>
@@ -1261,9 +1267,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
       )}
       {!overview && !focusView && !tourWorkflow && (model || error) && infoFolded(info, !!error) && (
         <button className="cs-info-tab" onClick={() => setInfo((s) => infoOpen(s, true))}
-                title="Show the summary, the counts and what you can do from here">
+                title={model && !model.hasFolder ? 'Not described yet: open this to see how descriptions get made' : 'Show the summary, the counts and what you can do from here'}>
           <span className="cs-info-tab-text">
-            {infoTabText(counts, !!model?.hasFolder).map((p, i) => (
+            {infoTabText(counts, !!model?.hasFolder, !!onDescribing).map((p, i) => (
               <span key={i} className={p.stale ? 'cs-stale-text' : ''}>{i > 0 && ' · '}{p.text}</span>
             ))}
           </span>
@@ -1287,6 +1293,9 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
           {model && !model.hasFolder && (
             <>
               <p className="muted small">No descriptions written for this project yet: what you see comes from the code and its comments.</p>
+              <p className="muted small">
+                Claude writes them: {onDescribing ? 'press the button to have it do so now, or they' : 'they'} appear as it works on tasks (it adds short descriptions of the parts it changes).
+              </p>
               {onDescribing && <button className="cs-describe" onClick={() => setDescribing(true)}>Describe this project…</button>}
             </>
           )}

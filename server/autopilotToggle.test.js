@@ -37,6 +37,7 @@ test('switching a task off in an "every task" run makes it a picked run of the o
   const a = list.add({ prompt: 'Add login', base: 'main' });
   const b = list.add({ prompt: 'Add search', base: 'main' });
   const c = list.add({ prompt: 'Add export', base: 'main' });
+  for (const t of [a, b, c]) t.touches = [`${t.id}.js`]; // separate files: they may run side by side
   list.setAutopilot({ on: true, maxParallel: 3 });
   assert.equal(list.autopilot.only, null);
   let pushed = 0;
@@ -70,6 +71,7 @@ test('switching a task on in a picked run adds it, and autopilot builds it', wit
   list.add({ prompt: 'Add login', base: 'main' });
   const b = list.add({ prompt: 'Add search', base: 'main' });
   const c = list.add({ prompt: 'Add export', base: 'main' });
+  for (const t of [b, c]) t.touches = [`${t.id}.js`]; // separate files: they may run side by side
   list.setAutopilot({ on: true, maxParallel: 3, only: [b.id] });
   assert.equal(autopilotSwitches(list.tasks, list.autopilot.only).get(c.id).on, false);
 

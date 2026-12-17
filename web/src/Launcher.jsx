@@ -88,6 +88,22 @@ export default function Launcher() {
     }
   };
 
+  // The Close button on an open project: close it here, then show the lists as they are now.
+  const [closingId, setClosingId] = useState(null);
+  const closeOpen = async (r) => {
+    setError(null);
+    setClosingId(r.id);
+    try {
+      await api(`/api/p/${encodeURIComponent(r.id)}/close`, {});
+      const fresh = await api('/api/launcher');
+      setInfo((i) => ({ ...i, open: fresh.open, recent: fresh.recent }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setClosingId(null);
+    }
+  };
+
   // A project is open: go to its page.
   const goTo = useCallback((opened) => {
     setOpening(opened.name);
@@ -129,6 +145,7 @@ export default function Launcher() {
 
   const shown = recentRows(info, showAll);
   const problems = info.checks.filter((c) => !c.ok || c.warn);
+  const blocked = info.checks.some((c) => !c.ok);
   // After the Claude accounts window closes, ask again whether everything is signed in (one may have been just now).
   const closeAccounts = () => {
     setManagingAccounts(false);
@@ -144,22 +161,43 @@ export default function Launcher() {
       <header className="launcher-head">
         <h1><Logo /> Branch Space</h1>
         <p className="muted">Choose a project to work on.</p>
-        {info.testCopy && (
-          <p className="muted small launcher-test-copy">
-            <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
-            apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
+        {/* What the app found out about this computer, in one line (open for details when something is wrong). */}
+        <div className="launcher-meta">
+          <details className="launcher-status" open={blocked || undefined}>
+            <summary title="What Branch Space found on this computer: tap for details">
+              <b>Status</b>
+              {info.checks.map((c) => (
+                <span key={c.label} className={`status-chip ${c.warn ? 'warn' : c.ok ? 'ok' : 'bad'}`}>
+                  <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> {c.label}
+                </span>
+              ))}
+              {info.testCopy && <span className="my-version-tag test-copy">test copy</span>}
+            </summary>
+            <ul className="checks">
+              {info.checks.map((c) => (
+                <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
+                  <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> <b>{c.label}</b>
+                  {c.ok && !c.warn && <span className="muted"> · {c.message}</span>}
+                </li>
+              ))}
+            </ul>
+            {problems.filter((c) => c.warn).map((c) => <p key={c.label} className="check-note">{c.message}</p>)}
+            {info.testCopy && (
+              <p className="muted small launcher-test-copy">
+                <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
+                apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
+              </p>
+            )}
+          </details>
+          <p className="launcher-accounts muted small">
+            <button className="accounts-button" onClick={() => setManagingAccounts(true)}
+                    title="Sign in to a Claude account, add another (personal or team) or remove one">Claude accounts…</button>
+            {' '}Sign in or add the accounts projects use{choice === null && shown.rows.length > 0 && (usableAccounts(info.accounts)?.length ?? 0) > 1 ? '; pick one under each project below' : ''}.
           </p>
-        )}
-        <ul className="checks">
-          {info.checks.map((c) => (
-            <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
-              <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> <b>{c.label}</b>
-              {c.ok && !c.warn && <span className="muted"> · {c.message}</span>}
-            </li>
-          ))}
-        </ul>
-        {problems.map((c) => (
-          <p key={c.label} className={c.warn ? 'check-note' : 'problem'}>
+        </div>
+        {/* A check that failed stays in sight: the app can't work without it. */}
+        {problems.filter((c) => !c.warn).map((c) => (
+          <p key={c.label} className="problem">
             {c.message}
             {c.accounts && (
               <>
@@ -170,10 +208,6 @@ export default function Launcher() {
           </p>
         ))}
         {error && <p className="problem">{error}</p>}
-        <p className="muted small">
-          Each project uses a Claude account{choice === null && shown.rows.length > 0 && (usableAccounts(info.accounts)?.length ?? 0) > 1 ? ', chosen under its name below' : ''}.{' '}
-          <button className="link" onClick={() => setManagingAccounts(true)}>Claude accounts…</button>
-        </p>
       </header>
       {managingAccounts && <AccountsDialog onClose={closeAccounts} onChanged={accountsChanged} />}
 
@@ -186,7 +220,7 @@ export default function Launcher() {
                 <div className="recent-body">
                   {r.open ? (
                     <a className="recent-item" href={projectPage(r.id)} title={r.path}>
-                      <span className="recent-name">{r.name}<span className="open-badge">open</span></span>
+                      <span className="recent-name">{r.name}<span className="open-badge" title="Already open in Branch Space: click to go to it">open</span></span>
                       <span className="recent-path">{recentLine(r)}</span>
                     </a>
                   ) : (
@@ -197,13 +231,24 @@ export default function Launcher() {
                   )}
                   {r.exists && picker(r)}
                 </div>
-                {r.recent && (
-                  <button className="recent-forget" aria-label={`Remove ${r.name} from the list`}
-                          title="Remove from this list (the project itself is not deleted)" onClick={() => forgetRecent(r)}>×</button>
+                {r.open ? (
+                  <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
+                          aria-label={`Close ${r.name}`}
+                          title={r.busy > 0
+                            ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
+                            : 'Close this project. Nothing is deleted; you can open it again from this list.'}
+                          onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
+                ) : r.recent && (
+                  <button className="recent-forget" aria-label={`Remove ${r.name} from this list`}
+                          title="Remove from this list. Nothing is deleted or stopped: the folder stays as it is." onClick={() => forgetRecent(r)}>×</button>
                 )}
               </li>
             ))}
           </ul>
+          <p className="muted small recent-legend">
+            <span className="open-badge">open</span> is already open in Branch Space: click it to go there, or press <b>Close</b> to close it.
+            <b> ×</b> removes a project from this list only; nothing is deleted or stopped.
+          </p>
           {shown.hidden > 0 && (
             <button className="link recent-show-all" onClick={() => setShowAll(true)}>Show all ({shown.hidden} more)</button>
           )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { formatSize } from './attachments.js';
 import { keptLine, movedLine } from './keptOutputs.js';
+import { WaitGroup } from './WaitGroup.jsx';
 
 /**
  * The branch panel's "Results kept from its folder": files Claude's work or the chat's commands wrote in the branch's
@@ -10,6 +11,8 @@ import { keptLine, movedLine } from './keptOutputs.js';
  * them. `marker`: changes when the kept results may have changed (the page's state). `running`: Claude works on the
  * branch, so moving and deleting wait (new results are saved here when its run ends).
  */
+const WAIT_REASON = 'Moving and deleting open up once Claude finishes: new results are saved here when its run ends.';
+
 export function KeptOutputs({ branch, marker, remote, running = false }) {
   const [outputs, setOutputs] = useState(null);
   const [note, setNote] = useState(null);
@@ -52,7 +55,7 @@ export function KeptOutputs({ branch, marker, remote, running = false }) {
     const r = await act('/api/outputs/move');
     if (r) setNote(movedLine(r));
   };
-  const waitTitle = 'You can move or delete these once Claude finishes: new results are saved here when its run ends.';
+  const waitTitle = WAIT_REASON;
   const drop = async () => {
     if (await act('/api/outputs/delete')) setNote('The kept results were deleted.');
   };
@@ -77,24 +80,28 @@ export function KeptOutputs({ branch, marker, remote, running = false }) {
             </ul>
           </details>
           <p className="muted small">You can find them on your computer in: <code className="kept-folder">{outputs.folder}</code></p>
-          {!remote && (
-            <button className="wide" disabled={busy || running} onClick={move}
-                    title={running ? waitTitle : "Put each file at the same place in the project's own folder. Files already there are not replaced."}>
-              Move them into the project's folder
-            </button>
-          )}
-          {sure ? (
-            <div className="kept-sure">
-              <span className="small">Delete these files for good?</span>
-              <button className="danger" disabled={busy || running} onClick={drop} title={running ? waitTitle : undefined}>Delete</button>
-              <button disabled={busy} onClick={() => setSure(false)}>Keep them</button>
-            </div>
-          ) : (
-            <button className="wide" disabled={busy || running} onClick={() => setSure(true)} title={running ? waitTitle : 'Delete the kept results for good'}>
-              Delete them…
-            </button>
-          )}
-          {running && <p className="muted small kept-wait">You can move or delete these once Claude finishes.</p>}
+          {/* While Claude works the buttons are greyed out, with the reason in the same box (see WaitGroup.jsx). */}
+          <WaitGroup reason={running ? WAIT_REASON : null} className="kept-wait">
+            <>
+              {!remote && (
+                <button className="wide" disabled={busy || running} onClick={move}
+                        title={running ? waitTitle : "Put each file at the same place in the project's own folder. Files already there are not replaced."}>
+                  Move them into the project's folder
+                </button>
+              )}
+              {sure ? (
+                <div className="kept-sure">
+                  <span className="small">Delete these files for good?</span>
+                  <button className="danger" disabled={busy || running} onClick={drop} title={running ? waitTitle : undefined}>Delete</button>
+                  <button disabled={busy} onClick={() => setSure(false)}>Keep them</button>
+                </div>
+              ) : (
+                <button className="wide" disabled={busy || running} onClick={() => setSure(true)} title={running ? waitTitle : 'Delete the kept results for good'}>
+                  Delete them…
+                </button>
+              )}
+            </>
+          </WaitGroup>
         </>
       )}
       {note && <p className="small">{note}</p>}

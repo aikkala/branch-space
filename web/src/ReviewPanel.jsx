@@ -643,7 +643,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
           {data && pr.state !== 'open' ? <b>{pr.state === 'merged' ? 'Accepted' : 'Closed'}</b> : stage && <><i className={`gh-dot stage-pr-${stage.key}`} /> {stage.label}</>}
           {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}
           {branchHere && <> · <button className="link" onClick={() => onShowBranch(branchHere)}>Show branch</button></>}
-          {toCodeSpace && <> · <button className="link" onClick={() => toCodeSpace()} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">See it in Code Space</button></>}
+          {toCodeSpace && <> · <button className="link" onClick={() => toCodeSpace()} title="See the PR's code as a space, with what it adds, changes and takes out coloured in">Show in Code Space</button></>}
           {onTry && triedPr === number && <> · <b>The app is trying it now</b></>}
           {onTry && triedPr !== number && (!data || pr.state === 'open') && (
             <> · <button className="link" onClick={() => onTry({ number })}
@@ -663,7 +663,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
           </Foldable>
         )}
 
-        <div className="rv-tabs" role="tablist">
+        <div className="rv-tabs" role="tablist" data-tour-stack>
           <button role="tab" className={tab === 'steps' ? 'on' : ''} onClick={() => setTab('steps')}
                   title="What was asked, what changed in the design, where to look closely, and the changes themselves">Step by step</button>
           <button role="tab" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Claude's review</button>

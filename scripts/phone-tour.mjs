@@ -310,13 +310,13 @@ function tourTime(scale = 1) {
 }
 
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Recent projects'] },
+  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Status', 'Recent projects', 'is already open in Branch Space'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
-  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now'], only: 'phone' },
+  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', 'GitHub: 2 PRs', 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project'] },
-  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['Open another project'] },
+  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['It opens beside this one', 'Start a new project…'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
@@ -330,10 +330,10 @@ export const SCREENS = [
   { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else is here, such as results kept from an earlier run.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Results kept from its folder', 'once Claude finishes'] },
   { name: 'branch-plain', page: 'project', situation: 'A branch nobody asked Claude to build; the person wants to see what is on it and decide what to do with it.', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
   { name: 'branch-main', page: 'project', situation: 'The person tapped the main line and wants to see where the project stands and start something new from it.', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
-  { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review')], wait: 2500, shows: ['What was asked'] },
-  { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review'), scrollEnd], wait: 2500, shows: ['css:.backdrop'] },
+  { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review this work')], wait: 2500, shows: ['What was asked'] },
+  { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review this work'), scrollEnd], wait: 2500, shows: ['What next', 'Accept it through PR #6'] },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('2 PRs')], shows: ['Waiting on GitHub'] },
+  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('GitHub: 2 PRs')], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
@@ -412,10 +412,10 @@ export const SCREENS = [
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
   { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
-  { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
+  { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Job queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
-  { name: 'queue-paused', page: 'notes', situation: "The project's queue is paused; the person wants to understand that and start it again.", steps: [more, tap('Queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
+  { name: 'queue-paused', page: 'notes', situation: "The project's queue is paused; the person wants to understand that and start it again.", steps: [more, tap('Job queue paused')], shows: ['Resume the queue', 'Queue paused: nothing new starts'] },
   { name: 'console-queue-paused', page: 'notes', situation: "In the Console of a project whose queue is paused, the person wonders why jobs don't start.", steps: [tap('Console'), openQueue, js(`document.querySelector('.console-more, .slot-strip')?.scrollIntoView({ block: 'end' })`)], wait: 300, shows: ['Resume the queue', 'paused'] },
   { name: 'codespace', page: 'project', situation: "The person wants to explore how the project's code is organised, without reading code.", steps: [more, tap('Code Space')], wait: 3000, shows: ['css:.code-world', 'Show all'] },
   { name: 'settings', page: 'project', situation: 'The person opened Settings to change how Branch Space works.', steps: settings(), shows: ['Theme'] },
@@ -424,7 +424,9 @@ export const SCREENS = [
   // Moved here from the project menu: the window behind each "Change…" in Settings → Project.
   { name: 'settings-project-uses', page: 'project', situation: "The person checks how this project's code runs and which other projects it uses.", steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'How the code runs'); if (!h) throw new Error('No "How the code runs" section'); h.scrollIntoView({ block: 'start' }); })()`)], shows: ['How the code runs', 'Projects this one uses'] },
   { name: 'project-uses', page: 'project', situation: 'The person wants to change which other projects this one uses.', steps: [...settings('Project'), js(`(() => { const b = [...document.querySelectorAll('.settings-section')].find((e) => e.querySelector('h3')?.textContent.trim() === 'Projects this one uses')?.querySelector('button'); if (!b) throw new Error('No Change button for the projects this one uses'); b.scrollIntoView({ block: 'center' }); b.click(); })()`)], shows: ['Projects demo uses'] },
-  { name: 'project-code-runs', page: 'project', situation: "The person wants to tell Branch Space which environment the project's code runs in.", steps: [...settings('Project'), tap('Change…')], shows: ['Say which Python environment'] },
+  // The demo project is JavaScript, so its window says there is no Python environment to pick; "solo" has a Python project file.
+  { name: 'project-code-runs', page: 'project', situation: "The person opens the settings for how the project's code runs, in a project that isn't Python.", steps: [...settings('Project'), tap('Change…')], shows: ['doesn’t look like a Python project'] },
+  { name: 'project-code-runs-python', page: 'solo', situation: "The person wants to tell Branch Space which Python tool the project's code runs with.", steps: [...settings('Project'), tap('Change…')], shows: ['Pick the tool this project’s Python uses', 'recommended'] },
   { name: 'settings-project-end', page: 'project', situation: "The person wants to see how much room the project's data takes and whether to clean it up.", steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
   { name: 'settings-project-time', page: 'project', situation: 'The person wants to know where the time goes when Claude builds in this project.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
   { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
@@ -438,12 +440,14 @@ export const SCREENS = [
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
-  { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['ran on version'] },
+  { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this version'] },
   { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
   { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
-  { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge into main')], shows: ['Create a PR instead?'], only: 'phone' },
+  { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge here instead')], shows: ["Claude didn't finish", 'Not done yet', 'create a PR instead?'], only: 'phone' },
   { name: 'remove-branch', page: 'project', situation: 'The person wants to remove a branch and needs to know what goes with it, and whether it can be undone.', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
+  // While Claude still builds the branch, removing it says first that Claude stops and its work in progress is lost.
+  { name: 'remove-branch-working', page: 'project', situation: 'Claude is still building this branch and the person wants to remove it; they must understand that Claude stops and its work in progress is lost.', steps: [branch(WORKING_BRANCH), tap('Remove branch')], shows: ['Remove this branch?', 'Claude is still building', 'Stop Claude and remove branch'] },
   { name: 'console-branch-removed', page: 'project', situation: 'The person looks at a job that ran on a branch that has since been removed.', steps: [tap('Console'), tap('python plot_greetings')], shows: ['plot_greetings'] },
   // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
   { name: 'remove-branch-with-jobs', page: 'project', situation: 'The person removes a branch that has jobs in the Console, and picks which of them go too.', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
@@ -453,7 +457,7 @@ export const SCREENS = [
   { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
   { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
   { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
-  { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
+  { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain'] },
   { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
   { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
@@ -1027,6 +1031,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const soloPath = path.join(root, 'solo');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), soloPath], { env, stdio: 'ignore' });
     seedJobChat(path.join(home, tourProjectId(soloPath)), { id: 'tour-solo-job' });
+    // A Python project file (not saved to git), so its "How the code runs" window has a tool to recommend.
+    fs.writeFileSync(path.join(soloPath, 'pyproject.toml'), '[project]\nname = "solo"\nversion = "0.1.0"\n\n[tool.uv]\ndev-dependencies = []\n');
     await api(base, '/api/projects/open', { target: soloPath });
     const solo = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === soloPath);
     if (!solo) throw new Error('The "solo" project did not open.');

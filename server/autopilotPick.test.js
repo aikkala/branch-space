@@ -34,9 +34,9 @@ test('the picked tasks and everything they build on are in scope; no pick means 
 
 test('startable leaves out tasks autopilot was not given', () => {
   const tasks = [
-    { id: '1', status: 'waiting' },
-    { id: '2', status: 'waiting' },
-    { id: '3', status: 'waiting' },
+    { id: '1', status: 'waiting', touches: ['a.js'] },
+    { id: '2', status: 'waiting', touches: ['b.js'] },
+    { id: '3', status: 'waiting', touches: ['c.js'] },
   ];
   assert.deepEqual(startable(tasks, 3).map((t) => t.id), ['1', '2', '3']);
   assert.deepEqual(startable(tasks, 3, ['2']).map((t) => t.id), ['2']);
@@ -97,7 +97,9 @@ test('tasks added while autopilot builds picked tasks are left alone; with "all"
     const { list, started, opts } = setup(dir);
     const a = list.add({ prompt: 'Add login', base: 'main' });
     list.setAutopilot({ on: true, maxParallel: 3, only: [a.id] });
-    list.add({ prompt: 'Add export', base: 'main' });
+    // Each changes files of its own, so autopilot may run them side by side.
+    a.touches = ['login.js'];
+    list.add({ prompt: 'Add export', base: 'main' }).touches = ['export.js'];
     await list.tick(opts);
     assert.deepEqual(started.map((j) => j.branch), ['feature/add-login']);
 
@@ -105,7 +107,7 @@ test('tasks added while autopilot builds picked tasks are left alone; with "all"
     list.setAutopilot({ on: false });
     list.setAutopilot({ on: true, maxParallel: 3 });
     assert.equal(list.autopilot.only, null);
-    list.add({ prompt: 'Add import', base: 'main' });
+    list.add({ prompt: 'Add import', base: 'main' }).touches = ['import.js'];
     await list.tick(opts);
     assert.deepEqual(started.map((j) => j.branch).sort(), ['feature/add-export', 'feature/add-import', 'feature/add-login']);
   } finally {

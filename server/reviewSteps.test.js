@@ -1,7 +1,8 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewSteps, itemLabel, mismatchGroups, totalsText } from '../web/src/reviewSteps.js';
+import { reviewSteps, itemLabel, mismatchGroups, totalsText, reviewVerdict, reviewNext } from '../web/src/reviewSteps.js';
+import fs from 'node:fs';
 
 const view = (over = {}) => ({
   design: { subsystems: [{ id: 'subsystem:a' }], files: [{ id: 'a.js' }], others: [{ path: 'README.md' }] },
@@ -82,4 +83,50 @@ test('step 4 picks at most five spots, each with one plain sentence on why', asy
   assert.equal(lookCloselyTop(closer, { max: 3 }).items.length, 3);
   assert.deepEqual(lookCloselyTop({ mismatches: [], moreMismatches: 0, affected: [] }), { items: [], more: 0 });
   assert.deepEqual(lookCloselyTop(null), { items: [], more: 0 });
+});
+
+test('the review ends with a short verdict summing up the evidence and what to watch out for', () => {
+  const ev = (counts, hasManifest = true) => ({ hasManifest, counts: { claims: 0, checked: 0, failed: 0, proves: 0, gaps: 0, unexplained: 0, ...counts } });
+  const good = reviewVerdict(view({ evidence: ev({ claims: 2, checked: 2, proves: 1 }) }));
+  assert.equal(good.tone, 'good');
+  assert.equal(good.headline, 'Looks ready to merge');
+  assert.deepEqual(good.lines.map((l) => l.text), [
+    'Branch Space ran 2 pieces of evidence again itself, and they held.',
+    '1 test failed on the old code and passes on the new.',
+    'Nothing in the code stands out (step 4).',
+  ]);
+  const none = reviewVerdict(view({ evidence: ev({}, false) }));
+  assert.equal(none.tone, 'warn');
+  assert.match(none.lines[0].text, /^No evidence: Claude wrote none down/);
+  const onlyClaude = reviewVerdict(view({ evidence: ev({ claims: 3, gaps: 1 }), closer: { mismatches: [{}], moreMismatches: 0, affectedCount: { files: 1, symbols: 0 } } }));
+  assert.equal(onlyClaude.headline, 'Worth a closer look before you merge it');
+  assert.ok(onlyClaude.lines.some((l) => l.text === 'The evidence is Claude’s word only: Branch Space hasn’t run it again (step 2).'));
+  assert.ok(onlyClaude.lines.some((l) => l.text === '1 done-condition has no evidence (step 2).'));
+  assert.ok(onlyClaude.lines.some((l) => l.text === 'Watch out for 2 spots worth a close look (step 4).'));
+  const failed = reviewVerdict(view({ evidence: ev({ claims: 1, checked: 1, failed: 1 }) }), { what: 'accept' });
+  assert.equal(failed.tone, 'bad');
+  assert.equal(failed.headline, 'Not ready: something didn’t hold');
+  assert.equal(reviewVerdict(view({ evidence: ev({ claims: 1, checked: 1 }) }), { what: 'accept' }).headline, 'Looks ready to accept');
+});
+
+test('the review ends with what to do next: merge here, make or accept a PR, sort out a clash', () => {
+  assert.deepEqual(reviewNext({ job: { status: 'running' } }), { kind: 'running' });
+  assert.deepEqual(reviewNext({ vs: { status: 'merged' } }), { kind: 'merged' });
+  const pr = { state: 'open', number: 6 };
+  assert.deepEqual(reviewNext({ vs: { status: 'clean' }, pr }), { kind: 'pr', pr });
+  assert.deepEqual(reviewNext({ vs: { status: 'conflict' } }), { kind: 'conflict' });
+  assert.deepEqual(reviewNext({ vs: { status: 'clean' }, viaPr: true }), { kind: 'create' });
+  assert.deepEqual(reviewNext({ vs: { status: 'clean' }, pr: { state: 'closed' } }), { kind: 'merge' });
+});
+
+test('the review uses one name for opening Code Space, says what each "Show …" shows, and plain words in step 4', () => {
+  const src = fs.readFileSync(new URL('../web/src/ReviewView.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /Show on the map|See it in Code Space/);
+  assert.equal(src.split('{CODE_SPACE_WORDS}').length - 1, 2);
+  assert.match(src, /const CODE_SPACE_WORDS = 'Show in Code Space';/);
+  assert.doesNotMatch(src, /<Everything>/);
+  assert.match(src, /<Everything label="Show every changed workflow, part, file, class and function">/);
+  assert.match(src, /<Everything label="Show every description that may be out of date, and all code that may be affected">/);
+  assert.doesNotMatch(src, /description kept up/);
+  assert.match(src, /<Verdict view=\{view\} kind=\{kind\}>\{next\}<\/Verdict>/);
 });

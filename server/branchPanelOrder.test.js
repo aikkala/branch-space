@@ -30,17 +30,30 @@ test('the main line and branches without a task keep "New branch from here" firs
   assert.deepEqual(branchPanelOrder(), branchPanelOrder({ task: false }));
 });
 
+test('a branch with an open PR has its PR high up: under what needs you now, or under "New branch from here"', () => {
+  assert.deepEqual(branchPanelOrder({ task: true, openPr: true }),
+    ['header', 'now', 'pr', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
+  assert.deepEqual(branchPanelOrder({ task: false, openPr: true }),
+    ['header', 'newBranch', 'pr', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
+  const p = panelParts();
+  assert.match(p.pr, /openPr && proposal/);
+  // Shown once: in `sendIn` only when it hasn't moved up.
+  assert.match(p.sendIn, /\{onGitHub && !openPr && proposal\}/);
+  assert.match(p.sendIn, /\{!onGitHub && !openPr && proposal\}/);
+  assert.match(sidePanel, /const openPr = !isDefault && pr\?\.state === 'open' && !!proposal;/);
+});
+
 test('every part the order names is built, and the panel renders them in that order', () => {
   const parts = panelParts();
   for (const task of [true, false]) {
-    for (const name of branchPanelOrder({ task })) assert.ok(parts[name], name);
+    for (const openPr of [true, false]) for (const name of branchPanelOrder({ task, openPr })) assert.ok(parts[name], name);
   }
-  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
+  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job, openPr \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
 });
 
 test('each part holds what the task asks for', () => {
   const p = panelParts();
-  assert.match(p.header, /className="branch-name"/);
+  assert.match(p.header, /<PanelHead title=\{branch\}/);
   assert.match(p.header, /<NewerOnRemote /);
   assert.match(p.now, /Answer in the chat/);
   assert.match(p.now, /<PlanProgress /);
@@ -56,7 +69,10 @@ test('each part holds what the task asks for', () => {
   assert.match(p.mainLine, /<SharedCopy /);
   assert.match(p.mainLine, /<MainLineReleases /);
   assert.match(p.mainLine, /<FixBranchSection /);
-  assert.match(p.sendIn, /\{onGitHub && proposal\}[\s\S]*<PrLineChoice [\s\S]*Into \{state\.defaultBranch\}[\s\S]*Resolve with Claude[\s\S]*\{!onGitHub && proposal\}/);
+  assert.match(p.sendIn, /\{onGitHub && !openPr && proposal\}[\s\S]*Into \{state\.defaultBranch\}[\s\S]*Resolve with Claude[\s\S]*\{!onGitHub && !openPr && proposal\}/);
+  // The PR's dashed line is a matter of the picture: at the end of the details, away from what can be done with the branch.
+  assert.doesNotMatch(p.sendIn, /<PrLineChoice /);
+  assert.match(p.details, /Recent changes[\s\S]*<PrLineChoice link=\{prLink\} prLine=\{prLine\} \/>\s*<\/>/);
   assert.match(p.buildMore, /\{job && newBranchButton\(false\)\}/);
   assert.match(p.buildMore, /Add more work to this branch/);
   assert.match(p.buildMore, /<SuggestBranch /);
@@ -126,13 +142,15 @@ test('while Claude works on the branch, Review and "New branch from here" are gr
   // The "already in the main line" reason still comes first when it applies.
   assert.match(review, /const why = \(details\?\.branch === branch \? details\.unreviewable : null\) \|\| \(running \? REVIEW_WAIT : null\);/);
   assert.match(review, /disabled=\{!!why\}/);
-  assert.match(review, /review-unavailable">\{why\}/);
+  assert.doesNotMatch(review, /review-unavailable">\{why\}/);
   assert.match(source, /const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing\.';/);
   assert.match(source, /const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work\.';/);
   const button = sidePanel.slice(sidePanel.indexOf('const newBranchButton ='), sidePanel.indexOf('const parts = {'));
   assert.match(button, /disabled=\{running\}/);
   assert.match(button, /title=\{running \? NEW_BRANCH_WAIT : /);
-  assert.match(button, /\{running && <p className="muted small new-branch-unavailable">\{NEW_BRANCH_WAIT\}<\/p>\}/);
+  // The reason sits beside the greyed-out button, in the same box (WaitGroup.jsx), not in small print below it.
+  assert.match(button, /<WaitGroup reason=\{running \? NEW_BRANCH_WAIT : null\}/);
+  assert.match(review, /<WaitGroup reason=\{why\}/);
   // The remote branch's panel has no run of its own: its Review button is not tied to one.
   assert.match(source, /<ReviewButton branch=\{remote\.name\} details=\{details\} onReviewBranch/);
 });
@@ -141,13 +159,18 @@ test('kept results cannot be moved or deleted while Claude works on the branch',
   assert.match(panelParts().details, /<KeptOutputs [^>]*running=\{running\}/);
   const kept = fs.readFileSync(new URL('../web/src/KeptOutputs.jsx', import.meta.url), 'utf8');
   assert.match(kept, /export function KeptOutputs\(\{ branch, marker, remote, running = false \}\)/);
+  const group = kept.slice(kept.indexOf('<WaitGroup reason={running ? WAIT_REASON : null}'), kept.indexOf('</WaitGroup>'));
+  assert.ok(group.length > 0, 'the buttons sit in a WaitGroup with the reason');
   for (const label of ["Move them into the project's folder", '>Delete</button>', 'Delete them…']) {
     const at = kept.indexOf(label);
     const tag = kept.slice(kept.lastIndexOf('<button', at), at);
     assert.match(tag, /disabled=\{busy \|\| running\}/, label);
     assert.match(tag, /title=\{running \? waitTitle : /, label);
+    assert.ok(group.includes(label), `${label} is beside its reason`);
   }
-  assert.match(kept, /\{running && <p className="muted small kept-wait">You can move or delete these once Claude finishes\.<\/p>\}/);
+  assert.match(kept, /const WAIT_REASON = 'Moving and deleting open up once Claude finishes: [^']*';/);
+  // No small print far below the buttons any more.
+  assert.doesNotMatch(kept, /kept-wait">You can move or delete/);
   // "Keep them" just closes the question, so it stays usable.
   assert.match(kept, /<button disabled=\{busy\} onClick=\{\(\) => setSure\(false\)\}>Keep them<\/button>/);
 });
@@ -160,4 +183,51 @@ test('the branch panel activity line keeps two lines of room, clamped, without t
   assert.match(css, /\.panel-activity-text \{[^}]*-webkit-line-clamp: 2[^}]*min-height: calc\(2 \* 1\.4em\)/);
   assert.match(css, /\.panel-activity \{[^}]*min-height: calc\(2 \* 1\.4em\)/);
   assert.match(css, /^\.activity \{ color: var\(--muted\); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; \}$/m);
+});
+
+test('the panel\'s top (name and status) stays in view while it scrolls, compact on phones', () => {
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.panel-head \{\s*position: sticky; top: 0;/);
+  assert.match(css, /\.win\.phone \.panel-head \{ flex-wrap: nowrap;/);
+  assert.match(css, /\.win\.phone \.panel-head \.branch-name \{[^}]*text-overflow: ellipsis/);
+  // Every panel: the branch's, the GitHub copy's, a commit's and a PR from someone else's copy.
+  assert.equal(source.split('<PanelHead ').length - 1, 4);
+  assert.match(panelParts().header, /status === 'running' && <span className="spinner chip-spinner"/);
+});
+
+test('"Into main" says what its button does: merge here, or (in a project that takes PRs) merge here instead of a PR', () => {
+  const p = panelParts().sendIn;
+  assert.match(p, /vs\.status === 'clean' && !viaPr && onMerge[\s\S]*Merge into \{state\.defaultBranch\}…/);
+  assert.match(p, /vs\.status === 'clean' && viaPr[\s\S]*Merge here instead, without a PR…/);
+  // The drag hint is a quiet aside, only with a mouse.
+  assert.match(p, /<span className="mouse-only"> You can also drag its end-dot onto/);
+  assert.doesNotMatch(p, /To merge it here anyway, drag/);
+  assert.doesNotMatch(p, /touch-only/);
+});
+
+test('the ways of building more each say in a few words what they do', () => {
+  assert.match(source, /const NEW_BRANCH_NOTE = 'A separate branch that starts with everything on this one; this branch stays as it is\.';/);
+  assert.match(source, /const MORE_WORK_NOTE = 'Claude carries on on this same branch, on top of the work already here\.';/);
+  assert.match(source, /const CODE_SPACE_NOTE = "Opens a map of this branch's code: [^"]*";/);
+  const p = panelParts().buildMore;
+  assert.match(p, /Add more work to this branch[\s\S]*\{MORE_WORK_NOTE\}/);
+  assert.match(p, /View in Code Space[\s\S]*\{CODE_SPACE_NOTE\}/);
+});
+
+test('"Remove branch…" stays usable while Claude works; its window says Claude stops and the work in progress is lost', () => {
+  const p = panelParts().remove;
+  assert.doesNotMatch(p, /disabled=\{running\}/);
+  assert.match(p, /Stops Claude and removes this branch/);
+  const dialog = fs.readFileSync(new URL('../web/src/RemoveBranch.jsx', import.meta.url), 'utf8');
+  assert.match(dialog, /claudeWorking && \([\s\S]*Claude is still building \{branch\}\.[\s\S]*Removing it stops Claude now, and the work it has in progress is lost\./);
+  assert.match(dialog, /removeBranchLabel\(\{ tabs: tabsGoing, files: on\.n, stopClaude: claudeWorking \}\)/);
+  const app = fs.readFileSync(new URL('../web/src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /claudeWorking=\{state\.jobs\?\.\[removing\]\?\.status === 'running'\}/);
+  assert.match(app, /\.\.\.\(stopClaude \? \{ stopClaude: true \} : \{\}\)/);
+});
+
+test('the chip under the name is about the branch compared with the main line, not its PR', () => {
+  // (SidePanel.jsx is JSX, which the tests can't load: its words are checked in the source.)
+  assert.match(source, /if \(status === 'clean'\) return `Merges cleanly into \$\{into\}`;/);
+  assert.match(source, /if \(status === 'conflict'\) return `Clashes with \$\{into\}`;/);
 });

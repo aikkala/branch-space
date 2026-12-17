@@ -1,0 +1,51 @@
+done:
+  - Code Space's first view names its dots, has one visible line on how to read the picture and what to click (also on a phone), says what "Show all" does and labels the branch picker.
+  - On a computer, the key matches what is drawn, "not described yet" says how descriptions get made, and the bottom tip matches what is on screen.
+  - "How <project>'s code runs" opens with a sentence on what to pick, names the tools and marks the detected one as recommended, says so instead of asking when the project isn't Python, and says a choice is kept on Save.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: With only a few files (or classes and functions) on screen their names show, so the dots in the first view are labelled.
+    done: [1]
+    files: [web/src/CodeSpace.jsx]
+    evidence:
+      - { kind: picture, what: Code Space on a desktop, both files and the function named, file: codespace-desktop.png }
+      - { kind: picture, what: Code Space on a phone, file: codespace-phone.png }
+  - claim: One line at the bottom says how to read the picture and what to click, chosen by what is drawn (cloud, file dot, class or function), and it now also shows on phones.
+    done: [1, 2]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The line on a phone, file: codespace-phone.png }
+      - { kind: picture, what: The line on a desktop, file: codespace-desktop.png }
+  - claim: The branch picker has a visible "Branch" label and a clearer tooltip; "Show all" says it zooms out to fit the whole project; the key also lists methods.
+    done: [1, 2]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The top bar with the label and the key, file: codespace-desktop.png }
+  - claim: The "not described yet" summary now says "click to add", and the box behind it explains that Claude writes the descriptions (the Describe button, or as it works on tasks).
+    done: [2]
+    files: [web/src/CodeSpace.jsx, web/src/codespaceInfo.js]
+    evidence:
+      - { kind: test, what: Tab text tests, test: server/codespaceInfo.test.js }
+      - { kind: picture, what: The tab on a phone, file: codespace-info-phone.png }
+  - claim: The code-runs window opens with one sentence on what to pick, names the tools (uv, pixi, Poetry, conda, venv), marks the detected one "recommended" with the file it was found in, and says a choice is kept on Save.
+    done: [3]
+    files: [web/src/Environment.jsx, web/src/environment.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Environment window helpers, test: server/environmentPage.test.js }
+      - { kind: picture, what: The window in a Python project, file: code-runs-python-desktop.png }
+  - claim: For a project that isn't Python the window and the Settings line say so instead of asking (the server tells whether the project looks like Python).
+    done: [3]
+    files: [server/projectEnv.js, web/src/Environment.jsx, web/src/environment.js, web/src/Settings.jsx]
+    evidence:
+      - { kind: test, what: Python detection and window logic, test: [server/projectEnv.test.js, server/environmentPage.test.js] }
+      - { kind: picture, what: The window in a JavaScript project, file: code-runs-not-python-desktop.png }
+  - claim: The phone tour has a Python sample project and a screen for each version of the window, and passed on the screens run.
+    done: [3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour screen lists still valid, command: "node --test server/tourChecks.test.js server/phoneSweep.test.js server/tourSense.test.js" }
+  - claim: Code Space descriptions match the changed code.
+    done: [1, 2, 3]
+    files: [.branch-space/code]
+    evidence:
+      - { kind: command, what: No descriptions of the changed code are out of date, command: "node bin/branch-space.js map status | grep -E 'Environment|environment.js|codespaceInfo|projectEnv' ; test $? -eq 1" }

@@ -1,0 +1,39 @@
+done:
+  - The phone's More menu says what each count is about (job queue vs the Console's and the task list's counts, GitHub for PRs and issues), explains Code Space and lists Settings higher; the desktop bar uses the same wording.
+  - "Open another project…" in the project menu says whether the project opens beside this one and shows something visible (recent projects, browse, download, new project) instead of the same menu.
+  - The start screen folds its status lines into one Status line so the project list and the ways to start come first, explains the "open" badge and the ×, says why an open project can't be removed, and makes "Claude accounts…" easier to find and explained.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The queue button reads "Job queue: 1 queued" (same word as the Console's "queued"), the task list says "2 to build", and the GitHub count reads "GitHub: 2 PRs · 0 issues" in the bar and in More.
+    done: [1]
+    files: [web/src/runQueue.js, web/src/TasksPanel.jsx, web/src/App.jsx, scripts/phone-tour.mjs, server/queuePause.test.js, server/runQueue.test.js]
+    evidence:
+      - { kind: test, what: Labels and wording checks, test: [server/clearerMenus.test.js, server/queuePause.test.js, server/runQueue.test.js] }
+      - { kind: picture, what: More menu before, file: more-before.png }
+      - { kind: picture, what: More menu after (Settings above the GitHub check, Code Space with a hint), file: more-after.png }
+  - claim: In More, Code Space has a one-line hint and Settings sits right after it, above the upkeep buttons.
+    done: [1]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Order and hint are checked, test: server/clearerMenus.test.js }
+      - { kind: picture, what: More menu after, file: more-after.png }
+  - claim: "Open another project…" opens a view in the menu that says the other project opens beside this one, lists recent projects to open with one click, and offers browse, download and start-new.
+    done: [2]
+    files: [web/src/Projects.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Menu view and recent list checks, test: server/clearerMenus.test.js }
+      - { kind: picture, what: Project menu after choosing it, before, file: open-another-before.png }
+      - { kind: picture, what: Project menu after choosing it, after, file: open-another-after.png }
+  - claim: The start screen has a one-line Status (the test copy note and git/Claude details fold under it), shorter tiles on phones, a legend for "open" and ×, a × with a label that is greyed out with the reason for open projects, and a "Claude accounts…" button with a line saying what it does.
+    done: [3]
+    files: [web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Start screen wording checks, test: server/clearerMenus.test.js }
+      - { kind: picture, what: Start screen before, file: launcher-before.png }
+      - { kind: picture, what: Start screen after, file: launcher-after.png }
+      - { kind: command, what: The five tour screens at phone sizes pass the layout checks, command: "npm run phone-tour -- --out /tmp/tour-check --only more,project-open-another,project-menu,launcher,launcher-end --phone-only", expect: "Phone tour passed" }
+  - claim: The phone tour and the Code Space descriptions follow the new wording.
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, .branch-space/code/web/src/Projects.jsx.yaml, .branch-space/code/web/src/Launcher.jsx.yaml, .branch-space/code/web/src/runQueue.js.yaml]
+    evidence:
+      - { kind: command, what: Tour screens are all described, command: "node --test server/tourChecks.test.js", expect: "pass" }

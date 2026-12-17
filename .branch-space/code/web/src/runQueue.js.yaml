@@ -19,8 +19,8 @@ symbols:
     description: "Whether a waiting job can move up, down or first within its slot."
     fingerprint: 7524aa10
   queueLabel:
-    description: "The top bar's count in words: \"Queue: 3 waiting\", or nothing when no command waits (a running one shows in the Console). While the queue is paused, \"Queue paused: 3 waiting\" or, when empty, \"Queue paused\", so the person sees it and can resume it."
-    fingerprint: c7015e5b
+    description: "The top bar's count in words: \"Job queue: 3 queued\", or nothing when no command waits (a running one shows in the Console). It says \"queued\" like the phone's Console button and \"Job\" so it isn't taken for the task list's count. While the queue is paused, \"Job queue paused: 3 queued\" or, when empty, \"Job queue paused\", so the person sees it and can resume it."
+    fingerprint: adf0b5d9
   queueEmpty:
     description: "Whether nothing from the queue runs or waits, in any slot."
     fingerprint: "54002419"

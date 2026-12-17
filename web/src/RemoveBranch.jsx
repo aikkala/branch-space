@@ -15,8 +15,10 @@ const w = commandWords;
  * the Console's Remove window (RemoveTab.jsx): the files the branch's commands made and those the ticked jobs' runs made,
  * moved to the computer's bin. Left out when there are no such files. `onRemove({ tabs, files })` removes it (`tabs`: the
  * ids of the ticked jobs); only the names the server gave the files are sent back.
+ * `claudeWorking`: Claude is still building the branch. Said first, plainly: removing it stops Claude, and the work it
+ * has in progress is lost (the server stops Claude before removing it, see POST /branches/remove's `stopClaude`).
  */
-export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCancel, onRemove }) {
+export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, claudeWorking = false, onCancel, onRemove }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null); // { tabs: [{ id, n, name, command, busy, queued }], commands }
@@ -76,6 +78,12 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
   return (
     <Modal onCancel={close} label="Remove this branch?" className="remove-branch">
       <h2>Remove this branch?</h2>
+      {claudeWorking && (
+        <p className="warning remove-branch-working" role="alert">
+          <b>Claude is still building {branch}.</b> Removing it stops Claude now, and the work it has in progress is lost.
+          Undo brings the branch back for a short while, but Claude won't carry on by itself.
+        </p>
+      )}
       <p>
         <b>{branch}</b> will disappear from the picture, along with Claude's notes and ideas for it
         {info?.commands ? `, and its chats with the ${info.commands === 1 ? 'command' : `${info.commands} commands`} run in them and their output` : ''}.
@@ -85,7 +93,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
           It has {unmergedCount === 1 ? '1 change' : `${unmergedCount} changes`} that {unmergedCount === 1 ? 'is' : 'are'} not
           in <b>{defaultBranch}</b> yet. {unmergedCount === 1 ? 'It' : 'They'} will be thrown away.
         </p>
-      ) : (
+      ) : !claudeWorking && (
         <p className="muted">Everything on it is already in <b>{defaultBranch}</b>, so nothing is lost.</p>
       )}
       {tabs.length > 0 && (
@@ -138,7 +146,9 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, onCan
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button onClick={close} disabled={busy}>Cancel</button>
-        <button className="danger" onClick={remove} disabled={busy || stale}>{busy ? 'Removing…' : removeBranchLabel({ tabs: tabsGoing, files: on.n })}</button>
+        <button className="danger" onClick={remove} disabled={busy || stale}>
+          {busy ? (claudeWorking ? 'Stopping Claude…' : 'Removing…') : removeBranchLabel({ tabs: tabsGoing, files: on.n, stopClaude: claudeWorking })}
+        </button>
       </div>
     </Modal>
   );

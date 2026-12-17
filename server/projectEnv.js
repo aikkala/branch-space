@@ -227,9 +227,30 @@ export function effectiveEnv({ dataDir, projectPath }, opts = {}) {
   return resolveEnv(env, projectPath, opts);
 }
 
-/** For the project menu's window: { saved, guess, effective } (see effectiveEnv()). */
+const PYTHON_FILES = new Set(['pyproject.toml', 'setup.py', 'setup.cfg', 'Pipfile', 'poetry.lock', 'uv.lock', 'pixi.toml', 'pixi.lock', 'tox.ini', 'environment.yml', 'environment.yaml']);
+const NOT_SCANNED = new Set(['node_modules', 'venv', 'env', '__pycache__', 'site-packages']);
+
+/**
+ * Whether the project in `folder` looks like a Python project: a Python project file (pyproject.toml, a
+ * requirements file, a lock file, …) or a .py file / notebook in it or one folder down (src/, the package). Used so the
+ * window can say "not a Python project" instead of asking about an environment there is nothing to set for.
+ */
+export function looksLikePython(folder) {
+  if (!folder) return false;
+  const isCode = (name) => /\.(py|ipynb)$/i.test(name) || PYTHON_FILES.has(name) || /^requirements.*\.(txt|in)$/i.test(name);
+  const top = list(folder);
+  if (top.some((e) => e.isFile() && isCode(e.name))) return true;
+  if (guessEnv(folder).kind !== 'none') return true;
+  for (const d of top) {
+    if (!d.isDirectory() || d.name.startsWith('.') || NOT_SCANNED.has(d.name)) continue;
+    if (list(path.join(folder, d.name)).some((e) => e.isFile() && /\.(py|ipynb)$/i.test(e.name))) return true;
+  }
+  return false;
+}
+
+/** For the project menu's window: { saved, guess, effective, python } (see effectiveEnv(), looksLikePython()). */
 export function envState({ dataDir, projectPath }, opts = {}) {
-  return { saved: readEnv(dataDir), guess: guessEnv(projectPath), effective: effectiveEnv({ dataDir, projectPath }, opts) };
+  return { saved: readEnv(dataDir), guess: guessEnv(projectPath), effective: effectiveEnv({ dataDir, projectPath }, opts), python: looksLikePython(projectPath) };
 }
 
 // --- Where the person's own environment keeps its packages (for depLinks.js) ----------------------------------

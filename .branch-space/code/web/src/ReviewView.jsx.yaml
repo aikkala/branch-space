@@ -1,33 +1,34 @@
 description: >
-  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (Claude's claims and Branch Space's checks), what changed in the design (a short summary and "Show on the map"), where to look closely (a few spots, each opening Code Space on it), and the changes line by line. Steps 3 and 4 keep their full lists behind "Show everything"; any file, class or function in them opens its changes with one click.
+  The review view of a branch or PR, read from the top down in five steps: what was asked, evidence (Claude's claims and Branch Space's checks), what changed in the design (a short summary and "Show in Code Space"), where to look closely (a few spots, each opening Code Space on it), and the changes line by line, ending with a short verdict and what to do next. Steps 3 and 4 keep their full lists behind a switch that says what they hold; any file, class or function in them opens its changes with one click.
 symbols:
   ReviewLayers:
-    description: The five steps of the review, with buttons at the top to jump between them, the window with the changed lines for whatever is clicked, and the way to Code Space's map of the comparison, aimed at the whole of it, a spot or a workflow.
-    fingerprint: 8beded49
+    description: >
+      The five steps of the review, with buttons at the top to jump between them, the window with the changed lines for whatever is clicked, and the way to Code Space's map of the comparison (always called "Show in Code Space"), aimed at the whole of it, a spot or a workflow. It ends with a short verdict and what to do next.
+    fingerprint: 33f080de
   Workflows:
     description: >
       The workflows the change touches, in the design step's full lists: what happened to each and its marked steps. Clicking one opens its step-by-step view there, where clicking a step opens its changed lines.
     fingerprint: 1bf70e19
   Everything:
     description: >
-      The "Show everything" switch that folds the full lists of steps 3 and 4 away until asked for.
-    fingerprint: c75fc8fd
+      The switch that folds the full lists of steps 3 and 4 away until asked for, its words saying what those lists hold.
+    fingerprint: 7d2e4361
   Design:
     description: >
-      Step 3, short: one or two sentences on what the change touches, its workflows and parts of the app as buttons that open them on the map, the "Show on the map" button, and the full lists behind "Show everything".
-    fingerprint: ba006492
+      Step 3, short: one or two sentences on what the change touches, its workflows and parts of the app as buttons that open them on the map, the "Show in Code Space" button, and the full lists of every changed workflow, part, file, class and function behind a switch.
+    fingerprint: 1a27aac3
   LookClosely:
     description: >
-      Step 4, short: at most five spots most worth a look, each with one sentence on why; clicking one opens Code Space comparing the work and zoomed in on it (or its changes, when there is no Code Space), with the full lists behind "Show everything".
-    fingerprint: 723bb165
+      Step 4, short: at most five spots most worth a look, each with one sentence on why; clicking one opens Code Space comparing the work and zoomed in on it (or its changes, when there is no Code Space), with the full lists of descriptions that may be out of date and code that may be affected behind a switch; when nothing stands out it says so in plain words.
+    fingerprint: d0ede2b9
   DesignDetails:
     description: >
       Step 3's full lists, behind "Show everything": the workflows, the parts of the project, each changed file with its classes and functions, and the other files.
     fingerprint: bbd76769
   Closer:
     description: >
-      Step 4's full lists, behind "Show everything": descriptions that may not match the code, grouped by why, and the code that may be affected with what it uses that changed.
-    fingerprint: 5335c21d
+      Step 4's full lists, folded away behind a switch: descriptions that may not match the code, grouped by why, and the code that may be affected with what it uses that changed.
+    fingerprint: 802f68b1
   Claim:
     description: One of Claude's claims with its evidence.
     fingerprint: 6ae47852
@@ -44,9 +45,18 @@ symbols:
   EvidenceItem:
     description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did. A picture or file removed by Clean up in Settings is said to be cleaned up rather than not found.
     fingerprint: f891c220
+  Verdict:
+    description: >
+      The end of the review - a short verdict summing up the evidence and what to watch out for, then the next step.
+    fingerprint: d1256089
+  ReviewNext:
+    description: >
+      The button at the end of a branch's review - merge it here, make a PR (merging here as the quieter choice), accept it through its open PR, or resolve a clash with Claude; nothing while Claude works or once it is merged.
+    fingerprint: db620f5a
   BranchReviewDialog:
-    description: The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one. It stays hidden but as it was while Code Space shows the branch from it.
-    fingerprint: 36db0a61
+    description: >
+      The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one. Its end offers what to do next: merge it, make a PR, accept its open PR, or sort out a clash. It stays hidden but as it was while Code Space shows the branch from it.
+    fingerprint: 64d86984
   useReviewView:
     description: Loads the review view from the server.
     fingerprint: 03ef63ad

@@ -483,8 +483,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           </span>
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
-        <span className="chat-history-title">{c.title}</span>
-        {c.preview && <span className="chat-history-preview">{c.preview}</span>}
+        <span className="chat-history-title" title={c.title}>{c.title}</span>
+        {c.preview && <span className="chat-history-preview" title={c.preview}>{c.preview}</span>}
       </button>
       <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
     </div>
@@ -498,8 +498,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
-        <span className="chat-history-title">{c.title}</span>
-        {c.preview && <span className="chat-history-preview">{c.preview}</span>}
+        <span className="chat-history-title" title={c.title}>{c.title}</span>
+        {c.preview && <span className="chat-history-preview" title={c.preview}>{c.preview}</span>}
       </button>
       {onCloseChat && (
         <button

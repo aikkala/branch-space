@@ -49,3 +49,39 @@ export function pickedLine(tasks, scope) {
   if (!left) return 'Nothing waiting is switched on for autopilot: it stops once the work in progress is done.';
   return `Building only the ${left === 1 ? 'waiting task' : `${left} waiting tasks`} switched on for autopilot; the others, and tasks you add now, wait for you unless you switch them on.`;
 }
+
+/**
+ * Whether two tasks' lists of the files they change (`touches`, from Claude's plan) overlap: the same file, or one
+ * path inside a folder the other lists. A missing list overlaps everything. Keep in line with touchesOverlap in
+ * server/tasks.js (server/autopilotOverlap.test.js checks both).
+ */
+export function touchesOverlap(a, b) {
+  if (!Array.isArray(a) || !a.length || !Array.isArray(b) || !b.length) return true;
+  return a.some((x) => b.some((y) => x === y || y.startsWith(`${x}/`) || x.startsWith(`${y}/`)));
+}
+
+const running = (t) => t.status === 'building' || t.gathered === 'catching-up';
+
+/**
+ * Waiting tasks autopilot holds back because they change the same parts of the project as a task Claude is busy
+ * with: a Map from each such task's id to that task's id. Only while autopilot runs with room for more than one
+ * task, and only for tasks it would otherwise start. Keep in line with overlapWait in server/tasks.js.
+ */
+export function overlapWaits(tasks, autopilot) {
+  const out = new Map();
+  if (!autopilot?.on || !(autopilot.maxParallel > 1)) return out;
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const scope = autopilotScope(tasks, autopilot.only);
+  const busy = tasks.filter(running);
+  for (const t of tasks) {
+    if (t.status !== 'waiting' || t.mergeProposal || (scope && !scope.has(t.id))) continue;
+    const dep = t.dependsOn && byId.get(t.dependsOn);
+    if (dep && ((dep.status !== 'done' && dep.status !== 'skipped') || dep.gathered === 'catching-up')) continue;
+    const other = busy.find((b) => b.id !== t.id && touchesOverlap(b.touches, t.touches));
+    if (other) out.set(t.id, other.id);
+  }
+  return out;
+}
+
+/** Why a waiting task hasn't started (see overlapWaits), in plain words. */
+export const overlapWords = (otherId) => `Waits for task #${otherId}: they change the same parts of the app`;

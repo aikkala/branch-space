@@ -71,6 +71,24 @@ export function removalFiles(parts, branch, { tabs = [] } = {}) {
 }
 
 /**
+ * "Remove branch…" while Claude still builds the branch (the person was told that Claude stops and its work in progress
+ * is lost): Claude is stopped and the removal waits until its run has wound up (its work saved on the branch, its folder
+ * cleared, see Jobs.finish), so the branch can then be removed as usual. Gives up after `timeoutMs`; the removal then
+ * refuses as before, as Claude is still working. Does nothing when Claude isn't working on it.
+ */
+export async function stopClaudeFirst(jobs, branch, { timeoutMs = 30000, every = 200 } = {}) {
+  if (!jobs.isRunning(branch)) return false;
+  try {
+    jobs.stop(branch);
+  } catch {
+    /* it ended just now */
+  }
+  const until = Date.now() + timeoutMs;
+  while (jobs.isRunning(branch) && Date.now() < until) await new Promise((r) => setTimeout(r, every));
+  return !jobs.isRunning(branch);
+}
+
+/**
  * Remove `branch` (`removeLocal`: removes it as always, keeping what undo needs), and with it what the person ticked:
  * `tabs`, the ids of its jobs in the Console to remove (one still running stays; one waiting in the queue is taken off it
  * and goes), and `files`, which of the files removalFiles offered (by the names it gave them) go to the computer's bin

@@ -2,5 +2,6 @@ description: >
   The small, quiet switch next to a merge or PR accept button that changes, just for that one, whether the branch keeps all its steps or is combined into one.
 symbols:
   JoinSwitch:
-    description: Says how the branch joins now and offers the other way just for this merge.
-    fingerprint: cd11f27b
+    description: >
+      Says how the branch joins now, explaining that the "steps" in the button's words are its commits (kept with a merge commit, or squashed into one), and offers the other way just for this merge.
+    fingerprint: "06371965"

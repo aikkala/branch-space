@@ -48,7 +48,7 @@ test('suggested tasks wait for the person: autopilot leaves them alone until the
   const dir = tmp();
   try {
     const list = new Tasks(null, dir);
-    list.add({ prompt: 'Mine', base: 'main' });
+    list.add({ prompt: 'Mine', base: 'main' }).touches = ['mine.js'];
     const added = list.addSuggestions({ key: 'job1', from: 'feature/x', base: 'main', suggestions: suggestedTasks('SUGGESTED-TASK: Fix typo | The page says Pasword.') });
     assert.equal(added.length, 1);
     const s = added[0];
@@ -74,6 +74,7 @@ test('suggested tasks wait for the person: autopilot leaves them alone until the
     assert.equal(list.get(s.id).title, 'Fix the typo on the login page');
     list.acceptSuggestion(s.id);
     assert.equal(list.get(s.id).status, 'waiting');
+    s.touches = ['login.js']; // planned: it changes other files than the task being built
     assert.deepEqual(startable(list.tasks, 5).map((t) => t.id), [s.id]);
     assert.throws(() => list.acceptSuggestion(s.id), /not a suggestion or a draft/);
   } finally {
