@@ -34,7 +34,7 @@ const ACTIONS = {
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** Claude's review of the PR, or a button to ask for one. */
-function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, sentAbove = false, onFix = null, onSend = null, onShowBranch, canMakePr }) {
+function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, sentAbove = false, clashFirst = false, onFix = null, onSend = null, onShowBranch, canMakePr }) {
   const thinking = entry?.status === 'thinking';
   const r = entry?.review;
   const outdated = r && entry.headSha && prHead && entry.headSha !== prHead;
@@ -52,7 +52,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
   });
   const fixBox = fix && (fix.kind !== 'ready' || ticking) && (
     <ReviewFixBox fix={fix} ticked={ticked} onFix={onFix ? () => onFix(ticked) : null} onSend={onSend} onReview={onStart}
-                  onShowBranch={onShowBranch} canMakePr={canMakePr} sentAbove={sentAbove} />
+                  onShowBranch={onShowBranch} canMakePr={canMakePr} sentAbove={sentAbove} clashFirst={clashFirst} />
   );
   return (
     <section className="rv-claude">
@@ -148,7 +148,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
  * Claude is doing, then "Send the newest changes" once the fixes wait on the branch here. Like the clash box, it works
  * on the PR's branch here, or on a new branch made from the PR, and nothing is sent to GitHub by itself.
  */
-function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr, sentAbove = false }) {
+function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr, sentAbove = false, clashFirst = false }) {
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState(false); // "the PR has changed since the review" asked before fixing
@@ -255,6 +255,12 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
         {fix.fromFork ? '' : <> and press <b>Send the newest changes</b></>}; nothing is sent by itself.
       </p>
       {notToPr}
+      {clashFirst && (
+        <p className="small rv-fix-order">
+          <b>Do “Fix the clash with Claude” (at the top of this window) first.</b> It is a separate job; fixing these findings
+          too is easier once the PR fits with where it goes in.
+        </p>
+      )}
       {warning ? (
         <div className="rv-fix-warn">
           <p>
@@ -370,7 +376,7 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr, findingsFixed
       {!clash.unrelated && (
         <>
           <p className="muted small">
-            Claude can bring the newest {against} into the PR's work and sort out the clash
+            Do this one first, before fixing anything Claude found in its review. Claude can bring the newest {against} into the PR's work and sort out the clash
             {clash.branch ? <>, on your branch <b>{clash.branch}</b></> : <>, on a new branch here made from the PR</>}. You then check
             the result{clash.fromFork ? ' and can make a new PR from it' : <> and press <b>Send the newest changes</b></>}; nothing is sent by itself.
           </p>
@@ -523,6 +529,12 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
           {done && <span className="rv-done small">{done}</span>}
         </div>
       )}
+      {!confirm && open && (
+        <p className="muted small rv-reply-explain">
+          <b>Approve</b> only says “I'm happy with this”; nothing goes in yet. <b>Accept</b> puts the PR's changes into{' '}
+          {base ? <>“{base}”</> : 'the branch it was made for'} on GitHub for real.
+        </p>
+      )}
       {error && <p className="error small">{error}</p>}
     </div>
   );
@@ -664,7 +676,8 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
           {tab === 'review' && (
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
                           onUseDraft={(text) => { setDraft(text); setReplyOpen(true); setTimeout(() => textRef.current?.focus(), 0); }}
-                          fix={data ? fix : null} sentAbove={clash?.kind === 'fixed' && !!fix && clash.branch === fix.branch} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
+                          fix={data ? fix : null} sentAbove={clash?.kind === 'fixed' && !!fix && clash.branch === fix.branch}
+                          clashFirst={clash?.kind === 'clash' && !clash.unrelated} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
                           onSend={onSend ? async (branch) => { await onSend(branch); load(); } : null}
                           onShowBranch={onShowBranch} canMakePr={canMakePr} />
           )}
