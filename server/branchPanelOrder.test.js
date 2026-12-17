@@ -107,7 +107,7 @@ test("Claude's steps sit right under its progress while it works, and back in th
   assert.equal(claudeStepsPart(undefined), 'details');
   const p = panelParts();
   // Under PlanProgress, the activity line and Stop, before the "unfinished" note.
-  assert.match(p.now, /<PlanProgress [\s\S]*className="activity"[\s\S]*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
+  assert.match(p.now, /<PlanProgress [\s\S]*className="activity panel-activity"[\s\S]*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
   assert.match(p.details, /\{stepsIn === 'details' && steps\}/);
   assert.match(sidePanel, /const stepsIn = claudeStepsPart\(job\);/);
   // Never twice: the section is built once, and each place shows it only for its own answer.
@@ -150,4 +150,14 @@ test('kept results cannot be moved or deleted while Claude works on the branch',
   assert.match(kept, /\{running && <p className="muted small kept-wait">You can move or delete these once Claude finishes\.<\/p>\}/);
   // "Keep them" just closes the question, so it stays usable.
   assert.match(kept, /<button disabled=\{busy\} onClick=\{\(\) => setSure\(false\)\}>Keep them<\/button>/);
+});
+
+test('the branch panel activity line keeps two lines of room, clamped, without touching the shared .activity rule', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  const jsx = readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
+  assert.match(jsx, /panel-activity" title=\{job\.activity/);
+  assert.match(css, /\.panel-activity-text \{[^}]*-webkit-line-clamp: 2[^}]*min-height: calc\(2 \* 1\.4em\)/);
+  assert.match(css, /\.panel-activity \{[^}]*min-height: calc\(2 \* 1\.4em\)/);
+  assert.match(css, /^\.activity \{ color: var\(--muted\); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; \}$/m);
 });

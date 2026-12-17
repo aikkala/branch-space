@@ -912,6 +912,9 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .msg-run-where { color: var(--c-console-you); font-style: normal; font-weight: 600; }
 .summary { margin-top: 10px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; background: rgba(255, 255, 255, 0.04); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow-y: auto; }
 .activity { color: var(--muted); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+/* Branch panel: the activity line always takes two lines (clamped with "…"), so the panel below it never shifts. */
+.panel-activity { line-height: 1.4; min-height: calc(2 * 1.4em); }
+.panel-activity-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-width: 0; flex: 1; min-height: calc(2 * 1.4em); }
 .chip { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; margin-bottom: 14px; }
 .chip.default { color: var(--c-default); }
 .chip.clean { color: var(--c-clean); }

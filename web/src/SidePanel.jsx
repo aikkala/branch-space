@@ -211,7 +211,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </div>
         )}
         {running && <PlanProgress job={job} />}
-        {running && <p className="activity"><span className="spinner" />{job.activity}</p>}
+        {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
         {running && <StopTask key={job.id} branch={branch} onStop={onStop} />}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
         {stepsIn === 'now' && steps}
