@@ -1,0 +1,15 @@
+description: >
+  Ends a process together with everything it started, also commands it left running in the background; used for a Claude run that stays open after its usage limit stopped it.
+symbols:
+  descendantsIn:
+    description: The processes one process started, directly or further down, from a list of processes and their parents.
+    fingerprint: 4ef22367
+  processTable:
+    description: Every process on the computer with its parent (Linux and Mac), or none when that can't be read.
+    fingerprint: 8e4ecc52
+  descendantsOf:
+    description: The processes one process started, as the computer lists them right now.
+    fingerprint: e528ba99
+  killTree:
+    description: Ends a process and everything it started (and processes it started earlier that may have outlived it), politely first and for sure a few seconds later; on Windows taskkill ends the whole tree.
+    fingerprint: 803133a4

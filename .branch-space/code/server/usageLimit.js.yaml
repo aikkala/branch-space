@@ -1,0 +1,16 @@
+description: >
+  Tells from what Claude says that its usage allowance is used up, and when it starts over. Shared by the Claude runs themselves (which are ended if they stay open after it), the jobs that build branches (which then stop as out of usage), the task list (autopilot waits for the reset) and one-off file runs.
+symbols:
+  looksRateLimited:
+    description: Whether Claude's final message says a usage or rate limit stopped it, also a passing "too busy"; used where any such stop should wait rather than fail, and for older job records.
+    fingerprint: 2b1babb4
+  limitResetsAt:
+    description: When Claude's usage limit starts over, read from its message ("resets 1:10pm (Europe/Helsinki)", "resets Nov 23, 9am", or a time stamp), or nothing when it doesn't say or the time looks odd.
+    fingerprint: 83778d2b
+  isUsageLimitText:
+    description: Whether words of Claude's say its usage allowance is used up; stricter than looksRateLimited, so being too busy for a moment doesn't count.
+    fingerprint: 332b2586
+  usageLimitOf:
+    description: >
+      Whether one event of Claude's stream says the usage limit stopped it, with when it resets: its final result turned away by the limit (Claude's last word), or a "rejected" limit report just before it, which only holds until Claude says something again.
+    fingerprint: e1c27a84

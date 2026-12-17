@@ -273,6 +273,9 @@
   --c-task-skipped: #fbbf24;
   --c-question: #f0abfc;
   --c-question-bg: rgba(240, 171, 252, 0.08);
+  /* Work Claude's usage limit stopped (out of usage): its own colour, not a failure's. */
+  --c-out-of-usage: #fb923c;
+  --c-out-of-usage-bg: rgba(251, 146, 60, 0.08);
   /* Tasks Claude suggested while working on others, waiting for the person to accept them. */
   --c-suggested: #5eead4;
   --c-suggested-bg: rgba(94, 234, 212, 0.07);
@@ -757,6 +760,13 @@ p.dep-unsaved { margin: 4px 0 0; }
 .head .sub.fail { fill: var(--c-conflict); }
 .head .unfinished-ring { fill: none; stroke: var(--c-unfinished); stroke-width: 2.5; stroke-dasharray: 5 3; pointer-events: none; }
 .head.unfinished .handle { stroke: var(--c-unfinished); }
+.head.out-of-usage .unfinished-ring { stroke: var(--c-out-of-usage); stroke-dasharray: 2 4; }
+.head.out-of-usage .handle { stroke: var(--c-out-of-usage); }
+.head .sub.out-of-usage { fill: var(--c-out-of-usage); }
+.unfinished-note.out-of-usage { color: var(--c-out-of-usage); }
+.out-of-usage-box { padding: 8px 12px; border-left: 3px solid var(--c-out-of-usage); background: var(--c-out-of-usage-bg); border-radius: 6px; }
+.out-of-usage-text { color: var(--c-out-of-usage); margin: 0 0 6px; }
+.account-switch-note { display: block; margin-top: 6px; font-size: 13px; }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
 .packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
@@ -909,6 +919,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
 .job-status.question { color: var(--c-question); }
+.job-status.limit { color: var(--c-out-of-usage); }
 .question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
 .question-text { color: var(--c-question); white-space: pre-wrap; margin: 0 0 6px; }
 .question-answer { width: 100%; min-height: 80px; box-sizing: border-box; margin-top: 6px; }

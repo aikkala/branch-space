@@ -15,6 +15,7 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
+import { resetWords } from './usageStop.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
@@ -1134,6 +1135,17 @@ export default function App() {
     }
   };
 
+  // Work Claude's usage limit stopped: carry it on by itself at `at` (when the account's limit resets), or not (null).
+  const continueLater = async (branch, at) => {
+    try {
+      await api('/api/branches/continue-later', { branch, at });
+      toast(at ? `Claude carries on on ${branch} by itself at ${resetWords(at)}` : `Claude won't carry on on ${branch} by itself`, 'ok');
+      refresh();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   // "Stop": Claude ends its work on `branch` now; the work so far is kept (it can be continued or started over).
   const stopTask = async (branch) => {
     try {
@@ -2140,7 +2152,7 @@ export default function App() {
               const shownName = shownBranchName(l.name, state);
               const fullName = shownName !== l.name ? l.name : null;
               return (
-                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
+                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''} ${unfinished?.reason === 'limit' ? 'out-of-usage' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    style={{ '--c': STATUS_COLOR[status], transform: `translate(${h.x}px,${h.y}px)` }}>
                   {unfinished && <circle className="unfinished-ring" r={16} />}
                   {/* A bigger, unseen spot to touch (touch screens only, see styles.css). */}
@@ -2183,7 +2195,7 @@ export default function App() {
                         <title>{`${planProgress(job).label} (Claude's plan; surprises can add steps)\n${planProgress(job).title}`}</title>
                       </g>
                     )}
-                    {unfinished && <text className="sub fail" y={16}>{unfinished.text} — click for details<title>{unfinished.long}</title></text>}
+                    {unfinished && <text className={`sub ${unfinished.reason === 'limit' ? 'out-of-usage' : 'fail'}`} y={16}>{unfinished.text} — click for details<title>{unfinished.long}</title></text>}
                     {job?.status !== 'running' && !unfinished && prClash(l.name) && (
                       <text className="sub fail" y={16}>{prClashText(prClash(l.name))}</text>
                     )}
@@ -2281,6 +2293,7 @@ export default function App() {
         onBringIn={bringInRemote}
         broughtIn={broughtIn}
         onContinue={continueTask}
+        onContinueLater={continueLater}
         onCarryOn={carryOnNow}
         onStop={stopTask}
         onRestart={restartTask}

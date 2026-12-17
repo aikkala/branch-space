@@ -140,6 +140,7 @@ export function outcomeOf(job) {
     case 'done': return { kind: 'done', what: 'Claude finished this task' };
     case 'skipped': return { kind: 'unfinished', what: 'Claude skipped this task (the task list says why)' };
     case 'interrupted': return { kind: 'unfinished', what: "this task was interrupted when Branch Space stopped, so it didn't finish" };
+    case 'limit': return { kind: 'unfinished', what: 'Claude ran out of usage before finishing this task; it can carry on from where it stopped' };
     case 'failed':
       return { kind: 'unfinished', what: job.unfinishedReason ? "Claude says this task isn't finished" : "Claude didn't finish this task" };
     default: return null; // 'stopped': the person stopped it themselves

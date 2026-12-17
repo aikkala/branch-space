@@ -3,8 +3,8 @@ description: >
 symbols:
   AccountPicker:
     description: >
-      The small list for picking a project's Claude account (only accounts that are signed in); on the start screen it is a quiet Claude account line (the account's name with a small arrow) that looks like a control only when pointed at. It lists only accounts; adding or removing them is the link beside it on the start screen and in Settings.
-    fingerprint: dfafce4d
+      The small list for picking a project's Claude account (only accounts that are signed in); on the start screen it is a quiet Claude account line (the account's name with a small arrow) that looks like a control only when pointed at. It lists only accounts; adding or removing them is the link beside it on the start screen and in Settings. After a switch while Claude works in the project, or while work there is out of usage, it says so under it (see AccountSwitchNote).
+    fingerprint: b7b741bd
   AccountsDialog:
     description: Lists the accounts with whether each is signed in, adds one by name (then shows the one-time sign-in command to copy), renames one (the default account too, which is labelled as the normal Claude login) and removes one. A new account is kept only once its sign-in has worked; closing the window before that drops it.
     fingerprint: "603426e0"
@@ -17,3 +17,6 @@ symbols:
   AccountSection:
     description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
     fingerprint: "ddf1cf33"
+  AccountSwitchNote:
+    description: Said under the account picker after a switch - Claude work already going keeps the old account until it ends, and the work the usage limit stopped can carry on on the new account with one click.
+    fingerprint: f0e805a2

@@ -987,19 +987,86 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/branches/continue', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const picked = req.body.model ? cleanTaskModel(req.body.model) : null;
+    res.json(await continueBranch(branch, { model: picked }));
+  }));
+
+  /**
+   * Carry on the unfinished work on `branch` (see "/branches/continue"): { job }, or { autopilot: true, task, tasks }
+   * when autopilot holds its task and carries it on itself. Work stopped by Claude's usage limit goes on in the same
+   * conversation, on the account the project uses now (spawnClaude looks it up as Claude starts).
+   */
+  async function continueBranch(branch, { model: picked = null } = {}) {
     refuseWhileUpdating();
     const held = tasks.carryOnHeld(branch, { model: picked });
     if (held) {
       await autopilotTick();
-      res.json({ autopilot: true, task: held, tasks: tasks.view() });
-      return;
+      return { autopilot: true, task: held, tasks: tasks.view() };
     }
     const job = await jobs.continueOn({ branch, ...(picked ? { model: picked } : taskModelFor(branch)) });
     // The task list shows it with the unfinished tasks while Claude carries on, and as done once it has finished.
     tasks.continued({ from: branch, branch, prompt: job.originalPrompt, base: job.base, attempt: job.attempt, model: picked });
     broadcast({ type: 'graph' });
+    return { job };
+  }
+
+  // "Continue at 13:10": work stopped by Claude's usage limit carries on by itself at `at` (ms), when the limit of the
+  // account it ran on resets; `at` null: not by itself after all. See continueDue below.
+  router.post('/branches/continue-later', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const at = req.body.at == null ? null : Number(req.body.at);
+    const job = jobs.continueLater(branch, at);
+    broadcast({ type: 'job', job });
     res.json({ job });
   }));
+
+  // "Continue them on <account>": every branch whose work Claude's usage limit stopped carries on, on the account the
+  // project uses now (after the person switched accounts). { continued: [branch], problems: [{ branch, error }] }.
+  router.post('/branches/continue-stopped', wrap(async (req, res) => {
+    res.json(await continueStopped());
+  }));
+
+  async function continueStopped() {
+    const continued = [];
+    const problems = [];
+    for (const branch of jobs.stoppedByLimit()) {
+      try {
+        await continueBranch(branch);
+        continued.push(branch);
+      } catch (err) {
+        problems.push({ branch, error: err.message });
+      }
+    }
+    return { continued, problems };
+  }
+
+  /**
+   * Work stopped by the usage limit that the person asked to carry on at the reset time (see continue-later): carry
+   * it on once that time has come. If it can't be (say, the app is waiting to update), it is tried again on the next
+   * check; a reason it never can (the branch is gone) is kept on the job, for the branch panel, and it stops trying.
+   */
+  let continuingDue = false;
+  async function continueDue() {
+    if (continuingDue || closed) return;
+    continuingDue = true;
+    try {
+      for (const branch of jobs.dueToContinue()) {
+        try {
+          await continueBranch(branch);
+        } catch (err) {
+          if (/updat|restart/i.test(err.message)) continue; // the app is about to update: next time
+          const job = jobs.list()[branch];
+          if (job?.status === 'limit') {
+            jobs.update(job, { continueAt: undefined, continueError: err.message });
+            jobs.save();
+          }
+          log.error(`branch-space: couldn't carry on ${branch} after the usage limit: ${err.message}`);
+        }
+      }
+    } finally {
+      continuingDue = false;
+    }
+  }
+  timers.push(setInterval(() => continueDue().catch(() => {}), 15_000));
 
   // "Stop": end Claude's work on `branch` now. The work so far is kept; the job ends as 'stopped' (see Jobs.stop), so
   // it can be continued above or started over from another branch below.
@@ -3360,7 +3427,8 @@ export async function openProject(repoArg, opts = {}) {
    */
   function tellJobEnded(before, job) {
     if (before !== 'running' || job.status === 'running') return;
-    if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary), limitedModel(job.summary));
+    if (job.status === 'limit') limitHit(job.usageLimit?.resetsAt ?? limitResetsAt(job.summary), job.limitedModel ?? limitedModel(job.summary));
+    else if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary), limitedModel(job.summary));
     const outcome = jobOutcome(before, job);
     if (!outcome) return;
     const task = tasks.tasks.find((t) => t.branch === job.branch);
@@ -3385,6 +3453,10 @@ export async function openProject(repoArg, opts = {}) {
       open: { place: 'tasks' },
     });
   });
+
+  // Claude said its usage limit stopped it (its run may not even have ended yet): autopilot pauses at once, so it
+  // starts nothing more on the used-up account (see Tasks.limitReached).
+  jobs.on('usage-limit', (job) => tasks.limitReached(job.usageLimit?.resetsAt ?? limitResetsAt(job.summary)));
 
   // The console's steps and live output go out as they come (live output at most about once a second).
   jobs.on('console', (msg) => broadcast({ type: 'console', ...msg }));
@@ -3607,6 +3679,23 @@ export async function openProject(repoArg, opts = {}) {
     downloadFromGithub,
     busyCount,
     workCount,
+    /**
+     * The person chose another Claude account for this project. Claude work already going keeps the account it
+     * started with; autopilot paused for the old account's usage limit carries on at once. Returns what the page tells
+     * the person: { project, running (Claude runs still going on the old account), stopped (branches the usage limit
+     * stopped, which can carry on on the new account: [{ branch, account }]) }.
+     */
+    accountChanged() {
+      if (tasks.accountChanged()) autopilotTick();
+      const all = jobs.list();
+      return {
+        project: id,
+        running: busyCount() - chats.commandCount,
+        stopped: jobs.stoppedByLimit().map((b) => ({ branch: b, account: all[b]?.usageLimit?.account ?? all[b]?.account ?? null })),
+      };
+    },
+    /** For tests: carry on the work due to carry on after the usage limit now (it is checked every few seconds). */
+    continueDue,
     /** What the person runs in this project's Console right now: { commands } (its running jobs). */
     consolesInUse: () => ({ commands: consoleTabs.runningCount }),
     /** A browser tab showing this project connected. */

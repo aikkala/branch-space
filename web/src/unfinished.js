@@ -1,12 +1,24 @@
+import { usageStopLabel, usageStopText } from './usageStop.js';
+
 /**
  * Is the work on a branch unfinished because Claude's job on it failed or was interrupted (e.g. the app was
  * closed while Claude was working)? Such branches are marked in the graph and need a confirmation before merging.
  *
  * Claude stopping part-way to ask a question counts too: its work isn't finished until it has the answer.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'interrupted' | 'stopped' | 'question', text, long }.
+ * Claude's usage limit stopping it is its own reason ('limit'), not a failure: it says on which account and when the
+ * limit resets, and is drawn in its own colour.
+ *
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'interrupted' | 'stopped' | 'question' | 'limit', text, long }.
  */
 export function unfinishedWork(job) {
+  if (job?.status === 'limit') {
+    return {
+      reason: 'limit',
+      text: usageStopLabel(job),
+      long: `${usageStopText(job)}. The work so far is kept on this branch, and Claude can carry on from where it stopped.`,
+    };
+  }
   if (job?.status === 'question') {
     return {
       reason: 'question',
