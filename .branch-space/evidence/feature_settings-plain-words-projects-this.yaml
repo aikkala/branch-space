@@ -1,0 +1,13 @@
+done:
+  - '"Runs in" has a plain sentence saying what it is and that nothing needs doing'
+  - The tags heading matches its switch and the text is short
+  - The "Projects this one uses" badge says plainly what browser-only saving means
+  - The lines switch is greyed out and off, with a note, until a project is picked
+claims:
+  - claim: Settings → Project wording and the lines switch are clearer
+    done: [1, 2, 3, 4]
+    files: [web/src/Settings.jsx, web/src/styles.css, .branch-space/code/web/src/Settings.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Settings project section on desktop after the change, file: settings-project-uses-1280x800.png }
+      - { kind: command, what: Phone tour for this screen, command: "npm run phone-tour -- --out /tmp/tour --only settings-project-uses" }
+      - { kind: command, what: Existing tests still pass, command: "npm test" }

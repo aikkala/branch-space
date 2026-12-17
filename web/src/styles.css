@@ -4043,6 +4043,9 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 /* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
 .settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
 .settings .setting-summary.warn { color: var(--c-warning); }
+.settings .setting-summary p { margin: 0; }
+.settings .setting-summary p + p { margin-top: 0.2rem; }
+.settings .setting-summary .warn { color: var(--c-warning); }
 .branch-copy-public { color: var(--c-warning); }
 
 /* Tick boxes and round choices on a phone (found with the phone tour): the box keeps its size, but the line it sits on,
