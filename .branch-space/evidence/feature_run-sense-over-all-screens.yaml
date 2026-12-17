@@ -1,0 +1,29 @@
+done:
+  - The phone tour was run once with --sense over every screen (phone sizes) and its "confusing" screens were read
+  - The two named problems (end of the task list, technical wording in the branch panel's kept results) were looked at and acted on
+  - The cheap, clear findings that recur were fixed; bigger redesigns are left as suggestions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The sense run covered 106 screens at 390x844 and 360x740; 30 were judged confusing, 76 mostly clear, none failed the layout checks
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: file, what: Full report of the run (outside the branch), file: tour/report.md }
+      - { kind: text, what: Result, text: "Phone tour passed; Claude judged 18 of 18 groups of screens" }
+  - claim: Branch panel's kept results are described in plainer words, and change lists show the change text without the git code (still on hover)
+    done: [2, 3]
+    files: [web/src/KeptOutputs.jsx, web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: Server and page tests, command: "npm test", result: "1966 pass, 0 fail" }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+  - claim: The GitHub sign-in hint now says "try sending again" instead of the unclear "press the button again"
+    done: [3]
+    files: [server/contribute.js]
+    evidence:
+      - { kind: command, what: Tests pass, command: "npm test" }
+  - claim: The task-list-end screen's situation now matches the sample data (no finished tasks there); the screen itself was inspected and the list does end there
+    done: [2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: file, what: Task list at its end, file: tasks-before/tasks-end-390x844.png }
+      - { kind: text, what: Measured, text: "Sheet 553px tall ends at the screen bottom; its body has nothing more to scroll (scrollHeight = clientHeight)" }

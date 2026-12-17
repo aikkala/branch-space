@@ -452,7 +452,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
             <ul className="commits">
               {details.commits.map((c) => (
-                <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+                <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
               ))}
             </ul>
           </section>
@@ -965,7 +965,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
           {details.commits.length === 0 && <p className="muted">None.</p>}
           <ul className="commits">
             {details.commits.map((c) => (
-              <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+              <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
         </section>
@@ -1145,7 +1145,7 @@ function CombinedStep({ sha, state, onSelectBranch }) {
           <p className="muted small combined-steps">Its original steps{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s copy of the project)' : ' (the branch itself has been removed)'}:</p>
           <ul className="commits">
             {steps.map((c) => (
-              <li key={c.sha}><code>{c.sha}</code> {c.subject} <span className="muted">· {c.when}</span></li>
+              <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
         </>
