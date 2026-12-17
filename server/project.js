@@ -1621,7 +1621,7 @@ export async function openProject(repoArg, opts = {}) {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     res.json(await chats.consoleRun({ command: String(req.body.command ?? ''), branch: String(req.body.branch ?? ''), defaultBranch, name: req.body.name ?? null, queue: !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null, jobVars: chats.jobVarsFrom(req.body.vars ?? null) }));
   }));
-  // "+ Terminal" (or "Open terminal" in the New job form): the person's own shell in `branch`'s folder, with the environment a
+  // "+ Terminal" (on the branch picked in its small picker): the person's own shell in `branch`'s folder, with the environment a
   // job there gets, in a tab of its own; never queued (see Chats.openTerminal).
   router.post('/console/terminals', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
