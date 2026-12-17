@@ -166,7 +166,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         )}
         {project?.repo?.path && <HowCodeRunsSection onChange={() => setEditing('env')} />}
         {project?.repo?.path && (
-          <SettingsSection title="Projects this one uses" scope="Saved in this browser, for this project">
+          <SettingsSection title="Projects this one uses" scope="Saved in this browser only, so not on other computers">
             <div className="setting-row">
               <p className="muted setting-summary">
                 {project.links?.length
@@ -175,9 +175,9 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
               </p>
               <button onClick={() => setEditing('links')}>Change…</button>
             </div>
-            <SettingSwitch checked={showDepLines} onChange={setShowDepLines}
+            <SettingSwitch checked={showDepLines && !!project.links?.length} disabled={!project.links?.length} onChange={setShowDepLines}
                            title="Show lines from the projects this one uses"
-                           hint="Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used." />
+                           hint={(project.links?.length ? '' : 'Nothing to show until you pick a project above. ') + "Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used."} />
           </SettingsSection>
         )}
         {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}
@@ -228,9 +228,12 @@ function HowCodeRunsSection({ onChange }) {
   return (
     <SettingsSection title="How the code runs" scope="Saved for this project">
       <div className="setting-row">
-        <p className={`muted setting-summary${summary?.warn ? ' warn' : ''}`}>
-          {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
-        </p>
+        <div className="setting-summary">
+          <p className={`muted${summary?.warn ? ' warn' : ''}`}>
+            {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
+          </p>
+          <p className="muted small">Where this project's commands run. Branch Space picks it by itself if you leave it.</p>
+        </div>
         <button onClick={onChange}>Change…</button>
       </div>
     </SettingsSection>
@@ -302,10 +305,10 @@ export function TagsSection({ project, onChanged }) {
     }
   };
   return (
-    <SettingsSection title="Branch Space tags" scope="Saved for this project">
+    <SettingsSection title="Say which work was made for what" scope="Saved for this project">
       <SettingSwitch checked={project.branchSpaceTags !== false} disabled={saving} onChange={choose}
                      title="Say what work in other projects was made for"
-                     hint={`Changes Claude saves in a project this one uses, and PR descriptions here, end with a short line naming ${project.repo?.name ?? 'this project'} and the branch the work was for, so the link isn't lost when the work is shared. That line can be seen by anyone who sees those changes or PRs, for example on GitHub. When off, it is left out; Branch Space still remembers the link on this computer.`} />
+                     hint={`Adds a short line naming ${project.repo?.name ?? 'this project'} and the branch to work saved in other projects and to PR descriptions. Anyone who sees those, for example on GitHub, can read it; when off it is left out.`} />
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );
