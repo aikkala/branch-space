@@ -1,0 +1,13 @@
+description: >
+  The words and remembered state of the Console's "Technical details" fold under a job's output.
+symbols:
+  techDetailsWords:
+    description: >
+      The short line after "Technical details" saying what is inside (the run's own variables, what it runs in and, on a computer, memory and CPU), with a warning when memory is low.
+    fingerprint: f2f6b620
+  techOpenAtFirst:
+    description: Whether the person left "Technical details" open last time, remembered in this browser for every job's tab.
+    fingerprint: 74c0f589
+  rememberTechOpen:
+    description: Remembers whether "Technical details" is open.
+    fingerprint: 8b9cb5fb

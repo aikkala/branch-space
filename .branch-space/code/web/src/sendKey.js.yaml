@@ -1,7 +1,11 @@
 description: >
-  Decides which key sends a message typed to Claude: only Shift+Enter sends, so Enter (including on a phone keyboard) starts a new line.
+  Decides which key sends a message typed to Claude, the same in every box where one is typed (the chat, an answer to Claude's question, "Report an issue", a change to made files, a task): Shift+Enter sends (Ctrl/Cmd+Enter too), so Enter, including on a phone keyboard, starts a new line.
 symbols:
   isSendKey:
     description: >
-      Says whether a key press should send the message being typed: Shift+Enter does, plain Enter does not, and nothing is sent while an input method is still composing text.
-    fingerprint: 325e6ec2
+      Says whether a key press should send the message being typed: Shift+Enter or Ctrl/Cmd+Enter does, plain Enter does not, and nothing is sent while an input method is still composing text.
+    fingerprint: 8a825f97
+  isNewLineKey:
+    description: >
+      Says whether a key press only starts a new line (plain Enter), which makes the send keys' hint under the box stand out in case the person meant to send.
+    fingerprint: 68b9b8f7

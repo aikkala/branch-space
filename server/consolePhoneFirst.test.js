@@ -40,8 +40,9 @@ test('on a phone the jobs come first, and the queue and settings are folded away
   const fold = body.indexOf('<QueueAndSettings');
   assert.ok(contents > 0 && fold > contents, 'Queue and settings under the jobs');
   const above = body.slice(0, contents);
-  assert.match(above, /\{!small && \(\n\s+<>\n\s+<p className="muted small console-win-intro">[\s\S]*?<Resources resources=\{resources\} \/>\n\s+\{strip\}/,
-    'the intro, the computer\'s line and the slots\' strip are above the jobs only on a wide page');
+  assert.match(above, /\{!small && \(\n\s+<>\n\s+<p className="muted small console-win-intro">[\s\S]*?\{strip\}/,
+    'the intro and the slots\' strip are above the jobs only on a wide page');
+  assert.doesNotMatch(above, /<Resources /, 'the computer\'s line is in "Technical details" under the output on a wide page');
   assert.match(above, /\{!small && <OutputTextControls \/>\}/, 'the text size is not in the phone\'s header');
   assert.match(body, /\{small && \(\n\s+<QueueAndSettings [^>]*>\n\s+\{strip\}\n\s+<\/QueueAndSettings>/);
   // Folded at first, with how the queue stands (and low memory) on its button.
@@ -53,8 +54,8 @@ test('on a phone the jobs come first, and the queue and settings are folded away
   assert.match(section, /\{low && <span className="console-more-low">/);
   assert.match(section, /\{open && \(\n\s+<div className="console-more-body">\n\s+<Resources resources=\{resources\} \/>\n\s+\{children\}\n\s+\{onChangeEnv && <RunsIn/);
   assert.match(section, /<OutputTextControls \/>/);
-  // In the Console itself the "Runs in" line is left to that section on a phone.
-  assert.match(console_, /\{onChangeEnv && !one && <RunsIn onChange=\{onChangeEnv\} again=\{envTick\} \/>\}/);
+  // In the Console itself the "Runs in" line is left to that section on a phone (and folded under each job on a computer).
+  assert.match(console_, /const setup = useMemo\(\(\) => \(one \? null : \{ resources, onChangeEnv, envTick \}\)/);
   // The slots' list opened from there has its own way back at the top.
   assert.match(window_, /\{small && \(\n\s+<button type="button" className="link small slot-pane-back" onClick=\{\(\) => setSlotsOpen\(false\)\}>‹ Back to the jobs<\/button>/);
   // While a new job is typed, the section makes way for the form too.
@@ -64,16 +65,15 @@ test('on a phone the jobs come first, and the queue and settings are folded away
 
 test('the offer to move a waiting job shows only where the queue is: the slots\' list and the waiting job\'s own tab', () => {
   const strip = slots.slice(slots.indexOf('export function SlotStrip'), slots.indexOf('export function SlotsSection'));
-  assert.doesNotMatch(strip, /<SlotOffers /, 'not in the strip above every job');
-  assert.match(strip, /<SlotOfferHint /);
+  assert.doesNotMatch(strip, /<SlotOffers |SlotOfferHint/, 'not in the strip above every job, not even as a line');
   const list = slots.slice(slots.indexOf('export function SlotList'), slots.indexOf('export function SlotStrip'));
   assert.match(list, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
   assert.match(slots, /\(only == null \|\| o\.job\.id === only\)/, 'a tab shows only its own job\'s offer');
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
-  // The hint opens the list at the free slot, where the offer is.
-  const hint = slots.slice(slots.indexOf('function SlotOfferHint'), slots.indexOf('export function SlotStrip'));
-  assert.match(hint, /onClick=\{\(\) => onOpen\(o\.slot\)\}/);
-  assert.match(hint, /Slot \{o\.slot\} is free: a waiting job could move there/);
+  // The free slot's chip is marked and says so; pressing it opens the list at that slot, where the offer is.
+  assert.match(strip, /const offered = new Set\(paused \? \[\] : slotOffers\(jobs, slots\)\.map\(\(o\) => o\.slot\)\);/);
+  assert.match(strip, /a waiting job could move here/);
+  assert.match(strip, /onClick=\{\(\) => onOpen\?\.\(l\.slot\)\}/);
   // (The offers themselves are as before: a free slot and a job waiting behind another.)
   const jobs = [job('a', 'running', 1), job('b', 'queued', 1, { queuedAt: 2 })];
   assert.equal(slotOffers(jobs, 2)[0].job.id, 'b');

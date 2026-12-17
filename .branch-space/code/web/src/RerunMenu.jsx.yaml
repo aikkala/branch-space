@@ -1,0 +1,11 @@
+description: >
+  One "Run again" for a finished job in the Console: the button runs it again as it was, and the ▾ beside it opens a small menu of every way to run it again, each with a short hint saying how it differs.
+symbols:
+  rerunWays:
+    description: >
+      The ways to run a job again ("Run again", "Run again on another branch…", "Edit and run again…"), each with its plain hint; without the first when the job's branch was removed.
+    fingerprint: b889c965
+  RerunMenu:
+    description: >
+      The "Run again" button joined to its ▾ menu (keyboard and outside-click aware); with the branch removed only "Run again ▾" shows, opening the other two ways.
+    fingerprint: af170c38

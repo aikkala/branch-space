@@ -1,0 +1,64 @@
+done:
+  - The send keys are told clearly where a message is typed (Shift+Enter sends, Enter is a new line, kept as the person chose earlier), in a hint always in sight, and every box where a message to Claude is typed uses the same keys
+  - The chat's long intro no longer pushes the conversation down (one short line that opens to the rest; only "About this chat" once a message is sent)
+  - The three Run again buttons (Run again, Run again on…, Edit and run again…) are grouped under one Run again whose menu says how each differs
+  - The suggestion to move a waiting job to a free slot no longer sits above another job's output; it shows only with the queue (without clashing with the phone layout of task 472)
+  - A job's technical details (its variables, what it runs in, the computer's memory/CPU/GPU) are folded under one plain heading below the output, not above it
+  - Checked on the phone tour's chat-console-output screen at desktop sizes, with the project's checks passing
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Shift+Enter (or Ctrl/Cmd+Enter) sends in every box where a message to Claude is typed, and plain Enter makes the hint stand out
+    done: [1]
+    files: [web/src/sendKey.js, web/src/SendKeyHint.jsx, web/src/ChatPanel.jsx, web/src/ReportIssue.jsx, web/src/Question.jsx, web/src/MadeCard.jsx, web/src/Dialogs.jsx, server/sendKey.test.js]
+    evidence:
+      - { kind: test, what: Send-key rule, test: server/sendKey.test.js }
+      - { kind: test, what: Every message box uses the shared keys and hint, test: server/clearerChatConsole.test.js }
+  - claim: A hint "Shift + Enter sends · Enter new line", with the keys drawn as keys, is always shown under the chat box on a computer (not only as the placeholder), in colours from the CSS variables
+    done: [1, 6]
+    files: [web/src/SendKeyHint.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Hint markup and CSS, test: server/clearerChatConsole.test.js }
+      - { kind: picture, what: Chat and Console side by side after the change, file: chat-console-output-after-1280x800.png }
+      - { kind: picture, what: The same screen before the change, file: chat-console-output-before-1280x800.png }
+  - claim: The chat's intro is one short line that opens to the whole text, and only "About this chat" once a message has been sent
+    done: [2]
+    files: [web/src/chatIntro.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Intro line per situation and the fold in the chat, test: server/clearerChatConsole.test.js }
+      - { kind: picture, what: Chat with messages starts right under "About this chat", file: chat-console-output-after-1280x800.png }
+  - claim: One "Run again" button with a ▾ menu listing "Run again", "Run again on another branch…" and "Edit and run again…", each with a short hint; picking another branch shows a branch picker under the bar
+    done: [3]
+    files: [web/src/RerunMenu.jsx, web/src/Console.jsx, web/src/styles.css, server/consoleLook.test.js, server/consoleTidy.test.js]
+    evidence:
+      - { kind: test, what: Menu items, hints and placement, test: [server/clearerChatConsole.test.js, server/consoleLook.test.js, server/consoleTidy.test.js] }
+      - { kind: picture, what: The Run again menu open, file: console-run-again-1280x800.png }
+      - { kind: picture, what: The Run again group on a phone, file: console-output-360x740.png }
+  - claim: The free-slot suggestion line is gone from the Console's strip; the free slot's chip is marked "free" instead, and the full offer stays in the slots' list and the waiting job's own tab
+    done: [4]
+    files: [web/src/Slots.jsx, web/src/styles.css, server/consolePhoneFirst.test.js, server/consoleTidy.test.js]
+    evidence:
+      - { kind: test, what: No offer line in the strip, chip marked, test: [server/clearerChatConsole.test.js, server/consolePhoneFirst.test.js] }
+      - { kind: text, what: Task 472's phone layout, text: "Task 472 (console-phones-put-job-first) is already merged here: it folded the queue into 'Queue and settings' on phones and left a short 'Slot 3 is free…' line in the strip. That line is now replaced by the marked chip on both computer and phone, so the two do not clash; its tests were updated to match." }
+  - claim: A job's variables, what it ran in, the other projects' branches it used, the project's Python environment and the computer's memory/CPU/GPU are folded under "Technical details" below the output (its heading says what is inside and warns when memory is low), remembered open or folded
+    done: [5]
+    files: [web/src/Console.jsx, web/src/ConsoleWindow.jsx, web/src/techDetails.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Nothing technical above the output; fold below it; heading words, test: server/clearerChatConsole.test.js }
+      - { kind: picture, what: Technical details opened beside the chat, file: chat-console-details-1280x800.png }
+  - claim: The phone tour knows the new layout (opens Technical details where it checks variables, checks the marked chip, and has screens for the Run again menu and the details beside the chat)
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour of the requested screen at desktop sizes, command: "npx vite build && npm run phone-tour -- --out /tmp/tour-check --only chat-console-output,chat-console-details,console-run-again,console-output", expect: "Phone tour passed", result: "Passed after the ▾ was widened for fingers and the menu hints marked as two-line on purpose" }
+  - claim: Code Space descriptions are kept in step with the changes
+    done: [6]
+    files: [.branch-space/code/web/src/*.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_desktop-chat-panel-clearer-send.yaml]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions among the changed files, command: "node bin/branch-space.js map status" }
+  - claim: The project's checks pass
+    done: [6]
+    files: [server/clearerChatConsole.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2021 tests, 0 failing" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }

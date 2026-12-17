@@ -23,7 +23,7 @@ symbols:
     fingerprint: 619e96a1
   ChangeForm:
     description: "\"Ask for a change\": what should be different, with any pictures or files to go with it, and which run's files to start from."
-    fingerprint: 7ff2e6ed
+    fingerprint: 055f1fe1
   MadeTab:
     description: "A Console tab with files Claude made, with Close tab."
     fingerprint: 1db27c6c

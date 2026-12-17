@@ -399,29 +399,12 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
- * A short line in the Console's strip when a slot is free while a job waits in another one (see slotOffers): "Slot 3 is
- * free: a waiting job could move there", which opens the list of the slots at that slot (`onOpen(slot)`), where the
- * offer itself is. The offer is not shown in full there, as the strip sits above whatever job is on show.
- */
-function SlotOfferHint({ jobs = [], slots = 1, onOpen }) {
-  const paused = useQueuePaused();
-  const offers = paused ? [] : slotOffers(jobs, slots);
-  if (!offers.length || !onOpen) return null;
-  const o = offers[0];
-  return (
-    <button type="button" className="link small slot-offer-hint" onClick={() => onOpen(o.slot)}
-            title="Show the slots, with the suggestion to move a waiting job to the free slot (nothing moves unless you say so)">
-      Slot {o.slot} is free: a waiting job could move there{offers.length > 1 ? ` (and ${offers.length - 1} more)` : ''}
-    </button>
-  );
-}
-
-/**
  * The Console's strip about the slots, under the computer's memory and CPU: a small chip for each slot (or one for "Queue"
  * with a single slot) with its name and the same dots a job's card shows (SlotDots: a dot for each job running, each
  * waiting, an empty one when free, "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be
- * paused before jobs are lined up), a notice while paused and, when a slot is free while a job waits in another, a line
- * saying so that opens the slots' list, where the offer to move it is (SlotOfferHint). Pressing
+ * paused before jobs are lined up) and a notice while paused. When a slot is free while a job waits in another, that
+ * slot's chip is marked (and says so in words): the offer to move the job is in the slots' list it opens, never on a
+ * line above whatever job is on show. Pressing
  * a chip opens the full list (see SlotList) at that slot in place of the Console's jobs (`open`, `at`: the slot shown,
  * `onOpen(slot)`); while it is open, "Back to the jobs" (`onClose()`) goes back. The chips sit on one line and wrap into
  * a grid on a phone; each says in words how its slot stands, for screen readers.
@@ -431,6 +414,8 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
   const lines = slotLines(jobs, slots);
   const several = lines.length > 1;
   const used = lines.some((l) => l.running.length || l.waiting.length);
+  // (The free slots a waiting job could move to, see slotOffers: their chips are marked.)
+  const offered = new Set(paused ? [] : slotOffers(jobs, slots).map((o) => o.slot));
   return (
     <div className={`slot-strip${paused ? ' paused' : ''}`}>
       <div className="slot-strip-line small">
@@ -438,7 +423,8 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
           {lines.map((l) => {
             const state = slotState(l, tabs, paused);
             const name = several ? slotName(l) : 'The queue';
-            const words = `${name}: ${state === 'free' && !several ? 'empty' : state}`;
+            const offer = offered.has(l.slot);
+            const words = `${name}: ${state === 'free' && !several ? 'empty' : state}${offer ? ', a waiting job could move here' : ''}`;
             const here = open && (at === l.slot || !several);
             const body = (
               <>
@@ -447,7 +433,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
                 <SlotDots line={l} paused={paused} />
               </>
             );
-            const cls = `slot-chip${l.running.length ? ' busy' : ''}${l.temporary ? ' temporary' : ''}${here ? ' current' : ''}`;
+            const cls = `slot-chip${l.running.length ? ' busy' : ''}${l.temporary ? ' temporary' : ''}${here ? ' current' : ''}${offer ? ' offer' : ''}`;
             return used || several ? (
               <button key={l.slot} type="button" className={cls} data-tour-wrap-ok aria-pressed={here} aria-label={`${words}. Show the ${several ? 'slots' : 'queue'}`}
                       title={`${words}${l.temporary ? ' (a slot added just for now)' : ''}. Press to see what runs and waits${several ? ' in the slots' : ''}.`}
@@ -463,7 +449,6 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
         </span>
       </div>
       {!open && <QueuePausedNotice />}
-      {!open && <SlotOfferHint jobs={jobs} slots={slots} onOpen={onOpen} />}
     </div>
   );
 }

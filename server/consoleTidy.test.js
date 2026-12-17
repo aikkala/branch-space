@@ -32,7 +32,7 @@ test('"Run again", "Run again on…" and "Edit and run again" pick the slot with
   assert.match(console_, /pickSlot \? setChoosing\(.*\) : rerun\(\{ branch \}\)/, 'one slot: it runs at once');
   assert.match(console_, /<SlotChoice again jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} suggested=\{backTo\}/, 'the slot it ran in is marked');
   assert.match(console_, /rerun\(\{ branch: choosing\.branch, queue: true, slot \}\)/);
-  assert.match(console_, /onPick=\{\(b\) => runAgain\(b\)\}/, 'Run again on… goes through the same rows');
+  assert.match(console_, /setOtherBranch\(false\);\n\s+runAgain\(b\);/, 'Run again on another branch goes through the same rows');
   assert.match(console_, /\{queueable && !rows && <SlotPicker/);
   assert.match(console_, /queueable\n\s+slotRows/, 'Edit and run again uses the rows');
   assert.doesNotMatch(console_, /Run again in slot/);
@@ -56,9 +56,9 @@ test('the Console\'s slot strip shows a chip per slot with the card\'s dots, ope
   assert.match(strip, /Back to the jobs/);
   assert.doesNotMatch(strip, /Show the slots<|'Show the slots'/);
   assert.match(strip, /<QueuePause toast=\{toast\} small \/>/);
-  // (The offer itself is not shown in full above whatever job is on show: a short line opens the slots' list, where it is.)
-  assert.doesNotMatch(strip, /<SlotOffers /);
-  assert.match(strip, /<SlotOfferHint jobs=\{jobs\} slots=\{slots\} onOpen=\{onOpen\} \/>/);
+  // (The offer is not shown above whatever job is on show, not even as a line: the free slot's chip is marked instead.)
+  assert.doesNotMatch(strip, /<SlotOffers |SlotOfferHint/);
+  assert.match(strip, /\$\{offer \? ' offer' : ''\}/);
   assert.match(window_, /onOpen=\{\(slot\) => \{ setSlotAt\(slot\); setSlotsOpen\(true\); \}\}/);
   assert.match(css, /\.slot-chips \{[^}]*flex-wrap: wrap/);
 });
