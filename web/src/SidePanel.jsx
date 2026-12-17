@@ -231,7 +231,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                        ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
                        : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
         {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
-        <TaskText key={job.id} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
+        <TaskText key={`task-text-${job.id}`} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
         {job.status === 'skipped' && (
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}
@@ -254,7 +254,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                         current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
         )}
         {canRestart(job) && !held && (
-          <RestartTask key={job.id} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
+          <RestartTask key={`start-over-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
         )}
         <EarlierQuestions questions={job.questions} branch={branch} />
         {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (

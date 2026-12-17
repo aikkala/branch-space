@@ -1,0 +1,8 @@
+done:
+  - Task text and "Start over from" in the branch panel's task section no longer share a key
+claims:
+  - claim: Each of the two items now has its own key
+    done: [1]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: command, what: Keys are distinct, command: "grep -c 'task-text-\\|start-over-' web/src/SidePanel.jsx", expect: "2" }
