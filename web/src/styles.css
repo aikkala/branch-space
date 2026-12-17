@@ -1833,7 +1833,6 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher-accounts .accounts-button { padding: 3px 12px; font-size: 13px; }
 .recent-legend { margin: 10px 2px 4px; line-height: 1.5; }
 .recent-legend .open-badge { margin-left: 0; }
-.recent-forget.unavailable { opacity: 0.4; }
 .recent-projects { border-top: 3px solid var(--c-choice-open); }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
@@ -3493,6 +3492,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .recent-body .recent-item:disabled { opacity: 1; cursor: default; }
 .recent-body:has(.account-picker) .recent-item { padding-bottom: 2px; }
 .recent-forget { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; border-radius: 50%; }
+.recent-close { flex: none; align-self: center; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 .recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
@@ -3816,6 +3816,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .recent-body .account-picker.quiet .account-picker-label { font-size: 13px; }
   .recent-body .account-picker.quiet .plain-select { font-size: 14px; min-height: 36px; padding-right: 22px; }
   .recent-forget { width: 44px; height: 44px; font-size: 22px; }
+  .recent-close { min-height: 44px; font-size: 14px; }
   .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
   /* The folder: ↑, the typed place and ⌂ on one row, the place taking what is left (it scrolls sideways when long). */
