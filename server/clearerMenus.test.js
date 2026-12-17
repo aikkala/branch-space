@@ -60,9 +60,10 @@ test('start screen: a one-line Status, the legend for "open" and ×, a × that s
   assert.ok(src.indexOf('info.testCopy.home') < src.indexOf('</details>'));
   assert.match(src, /title="Already open in Branch Space: click to go to it"/);
   assert.match(src, /is already open in Branch Space: click it to go there/);
-  assert.match(src, /removes a project from\s+this list only; nothing is deleted or stopped/);
-  assert.match(src, /recent-forget unavailable" aria-disabled="true"/);
-  assert.match(src, /so it stays on the list\. To take it off, close it first/);
+  assert.match(src, /removes a project from this list only; nothing is deleted or stopped/);
+  // An open project has a Close button of its own on the start screen.
+  assert.match(src, /className="recent-close"/);
+  assert.match(src, /\/api\/p\/\$\{encodeURIComponent\(r\.id\)\}\/close/);
   assert.match(src, /title="Remove from this list\. Nothing is deleted or stopped/);
   assert.match(src, /className="accounts-button"[\s\S]*Claude accounts…<\/button>[\s\S]*Sign in or add the accounts projects use/);
   // The recent projects come before the choices, which come before everything else.

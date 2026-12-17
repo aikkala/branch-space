@@ -27,7 +27,6 @@ export default function Launcher() {
   const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, help }
   const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
   const [madeNote, setMadeNote] = useState(null); // made, but GitHub didn't work: { opened, message }
-  const [listNote, setListNote] = useState(null); // under the recent list: why a project can't be removed from it
   const [choice, setChoice] = useState(() => choiceFromHash(window.location.hash)); // 'open' | 'download' | 'new' | null
 
   // The chosen view is kept in the address after "#", so the browser's Back button returns to the three choices.
@@ -81,12 +80,27 @@ export default function Launcher() {
   // The x on a recent project: take it off the list (the folder is not touched).
   const forgetRecent = async (r) => {
     setError(null);
-    setListNote(null);
     try {
       await api('/api/launcher/forget-recent', { path: r.path });
       setInfo((i) => ({ ...i, recent: i.recent.filter((x) => x.path !== r.path) }));
     } catch (e) {
       setError(e.message);
+    }
+  };
+
+  // The Close button on an open project: close it here, then show the lists as they are now.
+  const [closingId, setClosingId] = useState(null);
+  const closeOpen = async (r) => {
+    setError(null);
+    setClosingId(r.id);
+    try {
+      await api(`/api/p/${encodeURIComponent(r.id)}/close`, {});
+      const fresh = await api('/api/launcher');
+      setInfo((i) => ({ ...i, open: fresh.open, recent: fresh.recent }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setClosingId(null);
     }
   };
 
@@ -218,9 +232,12 @@ export default function Launcher() {
                   {r.exists && picker(r)}
                 </div>
                 {r.open ? (
-                  <button className="recent-forget unavailable" aria-disabled="true" aria-label={`${r.name} is open and can't be removed from the list`}
-                          title="Can't be removed while it is open: close it first (its project menu → Close this project)"
-                          onClick={() => setListNote(`“${r.name}” is open, so it stays on the list. To take it off, close it first (its project menu → Close this project), then press × here.`)}>×</button>
+                  <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
+                          aria-label={`Close ${r.name}`}
+                          title={r.busy > 0
+                            ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
+                            : 'Close this project. Nothing is deleted; you can open it again from this list.'}
+                          onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
                 ) : r.recent && (
                   <button className="recent-forget" aria-label={`Remove ${r.name} from this list`}
                           title="Remove from this list. Nothing is deleted or stopped: the folder stays as it is." onClick={() => forgetRecent(r)}>×</button>
@@ -228,10 +245,9 @@ export default function Launcher() {
               </li>
             ))}
           </ul>
-          {listNote && <p className="check-note small" role="status">{listNote}</p>}
           <p className="muted small recent-legend">
-            <span className="open-badge">open</span> is already open in Branch Space: click it to go there. <b>×</b> removes a project from
-            this list only; nothing is deleted or stopped.
+            <span className="open-badge">open</span> is already open in Branch Space: click it to go there, or press <b>Close</b> to close it.
+            <b> ×</b> removes a project from this list only; nothing is deleted or stopped.
           </p>
           {shown.hidden > 0 && (
             <button className="link recent-show-all" onClick={() => setShowAll(true)}>Show all ({shown.hidden} more)</button>

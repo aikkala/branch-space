@@ -1,0 +1,12 @@
+done:
+  - Open projects on the start screen have a Close button that closes them in one step
+  - A project Claude is still working in cannot be closed from there (button disabled, says why)
+  - After closing, the list updates without leaving the start screen
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Open rows on the start screen show a Close button (replacing the greyed-out ×) that closes the project and refreshes the list.
+    done: [1, 2, 3]
+    files: [web/src/Launcher.jsx, web/src/styles.css, server/clearerMenus.test.js]
+    evidence:
+      - { kind: test, what: Start screen source checks, test: server/clearerMenus.test.js }
+      - { kind: text, what: Not tried in a live browser, text: "Checked by the tests, lint and build only; no screenshot taken." }
