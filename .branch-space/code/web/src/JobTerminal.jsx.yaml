@@ -11,5 +11,5 @@ symbols:
     description: "The Terminal view: starts with the end of what the job printed (the same output as the Log view, secret values already hidden), then adds what comes live; while the job runs, keys go straight to it and the job's terminal takes the view's size (saying every so often that it is still open, and when it closes); a finished job's screen shows read-only. Its colours follow the app's theme."
     fingerprint: 09baa7ac
   JobView:
-    description: "A job's output in the view picked for it: the Terminal view, or its Log view as before."
-    fingerprint: 60b8eab0
+    description: "A job's output in the view picked for it: the Terminal view, or its Log view as before; a chat's command card that has ended always shows the Log view, whatever was picked."
+    fingerprint: 113a261a

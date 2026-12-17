@@ -24,7 +24,7 @@ import {
   shownHalves, split, unsplit,
 } from './consoleSplit.js';
 import {
-  closedTabs, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
+  closedTabs, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, terminalChoices, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -128,7 +128,8 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
   // "Make a job from a command here" on a terminal's tab: the New job form, filled in ({ command, branch, n }).
   const [draft, setDraft] = useState(null);
-  // A terminal being started ("+ Terminal" or "Open terminal"), and why it couldn't be.
+  // "+ Terminal": its branch picker while open, a terminal being started, and why it couldn't be.
+  const [pickingTerminal, setPickingTerminal] = useState(false);
   const [opening, setOpening] = useState(false);
   const [termError, setTermError] = useState(null);
   const area = useRef(null);
@@ -142,17 +143,16 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
     onLook?.(null);
   }, [look]);
   const pick = (id) => change((s, now) => showTab(s, id, now));
-  // A terminal on `on` (the chat's branch, else the main line, unless the form picked another), shown in half `key`.
-  const openTerminal = async (on, key = null) => {
+  // A terminal on `on` (picked in TerminalPicker; the chat's branch, else the main line, when none is given), shown in the
+  // active half.
+  const openTerminal = async (on) => {
     if (opening) return null;
     setOpening(true);
     setTermError(null);
     try {
       const res = await api('/api/console/terminals', { branch: on || branch || defaultBranch || '' });
-      change((s, now) => {
-        const k = key ?? s.active;
-        return showTab(setView(s, 'tab', k), res.tab.id, now, k);
-      });
+      setPickingTerminal(false);
+      change((s, now) => showTab(setView(s, 'tab', s.active), res.tab.id, now, s.active));
       return res;
     } catch (err) {
       setTermError(err.message);
@@ -200,8 +200,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
                   onCancel={open.length ? () => {
                     setDraft(null);
                     change((s) => setView(s, 'tab', h.key));
-                  } : null}
-                  onTerminal={(on) => openTerminal(on, h.key)} opening={opening} />
+                  } : null} />
         )}
         {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
                                              onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length, files: !!t.made })} />}
@@ -247,8 +246,9 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
             change((s) => setView(s, 'new'));
           }}
                   title="Run a command of your own, on the branch you choose">+ New job</button>
-          <button type="button" className="term-add term-add-terminal" disabled={opening} onClick={() => openTerminal(null)}
-                  title={`Open a terminal of your own (your usual shell) in the folder of ${branch || defaultBranch || 'the main line'}, with the same environment its jobs get. It starts at once, never in the queue.`}>
+          <button type="button" className={`term-add term-add-terminal${pickingTerminal ? ' active' : ''}`} disabled={opening}
+                  onClick={() => setPickingTerminal((p) => !p)} aria-expanded={pickingTerminal}
+                  title="Open a terminal of your own (your usual shell). It first asks which branch's folder to open it in, with the same setup jobs there get. It starts at once, never in the queue.">
             {opening ? 'Opening…' : '+ Terminal'}
           </button>
           {closed.length > 0 && (
@@ -262,6 +262,10 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
           )}
         </div>
       </div>
+      {pickingTerminal && (
+        <TerminalPicker branch={branch} branches={branches} defaultBranch={defaultBranch} opening={opening}
+                        onOpen={openTerminal} onCancel={() => setPickingTerminal(false)} />
+      )}
       {termError && (
         <p className="error small console-term-error" role="alert">
           {termError}{' '}<button type="button" className="link small" onClick={() => setTermError(null)}>OK</button>
@@ -465,6 +469,49 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
 const TabContents = memo(TabView);
 
 /**
+ * "+ Terminal" asks first which branch's folder to open the terminal in: the same branches as the New job form (see
+ * terminalChoices), starting on the one it used to open on (the chat's branch, else the main line), so Enter or one
+ * "Open" keeps the quick path. `onOpen(branch)` opens it (the picker closes once it has); Cancel or Escape closes it.
+ * `opening`: one is being started.
+ */
+function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOpen, onCancel }) {
+  const [{ choices, start }] = useState(() => terminalChoices(branch, branches, defaultBranch));
+  const [on, setOn] = useState(start);
+  const box = useRef(null);
+  // (Open is focused, so Enter opens it at once; in sight on a phone, where it may come up below the screen's edge.)
+  useEffect(() => {
+    box.current?.querySelector('.terminal-pick-open')?.focus();
+    box.current?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+  const go = (e) => {
+    e?.preventDefault();
+    if (on && !opening) onOpen(on);
+  };
+  return (
+    <form ref={box} className="terminal-pick" role="dialog" aria-label="Open a terminal" onSubmit={go}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onCancel();
+            } else if (e.key === 'Enter' && e.target.tagName === 'SELECT') go(e);
+          }}>
+      <label className="small terminal-pick-branch">
+        <span>Open a terminal in the folder of</span>
+        <select value={on} onChange={(e) => setOn(e.target.value)} disabled={opening}>
+          {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+        </select>
+      </label>
+      {!choices.length && <span className="muted small">There is no branch to open it on yet.</span>}
+      <span className="msg-task-buttons terminal-pick-buttons">
+        <button type="submit" className="msg-build primary terminal-pick-open" disabled={opening || !on}>{opening ? 'Opening…' : 'Open'}</button>
+        <button type="button" className="msg-build" onClick={onCancel}>Cancel</button>
+      </span>
+    </form>
+  );
+}
+
+/**
  * A terminal's tab (see Chats.openTerminal in server/chat.js): the person's own shell, in the folder of its branch with the
  * environment a job there gets, shown in its Terminal view unless the person picks Log. Its top bar has "Make a job from
  * a command here" (see TerminalCommands), "Close terminal" (which ends the shell, asking first while something still runs
@@ -637,7 +684,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], onTerminal = null, opening = false, named = false }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
   const [text, setText] = useState(command);
   // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
   const [name, setName] = useState('');
@@ -706,21 +753,12 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
                  aria-label="A name for this job (optional)" />
         </label>
       )}
-      <span className="console-form-branch-row">
-        <label className="small console-form-branch">
-          On branch{' '}
-          <select value={on} onChange={(e) => setOn(e.target.value)}>
-            {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
-          </select>
-        </label>
-        {/* (Low-key: a terminal of the person's own on the branch picked here, to try things out first.) */}
-        {onTerminal && (
-          <button type="button" className="link small console-open-terminal" disabled={!!sending || opening || !on} onClick={() => onTerminal(on)}
-                  title={`Open a terminal of your own (your usual shell) in the folder of ${on || 'this branch'}, with the same environment a job there gets. Commands you type there can be made into a job later.`}>
-            {opening ? 'Opening terminal…' : 'Open terminal'}
-          </button>
-        )}
-      </span>
+      <label className="small console-form-branch">
+        On branch{' '}
+        <select value={on} onChange={(e) => setOn(e.target.value)}>
+          {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+        </select>
+      </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />
       {varsError && <span className="error small">{varsError}</span>}
@@ -743,10 +781,9 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
 
 /**
  * "+ New job": a command of the person's own, on the branch they pick (the chat's by default), in a tab of its own.
- * `command`: what it starts with (a command typed in a terminal, see TerminalCommands); `onTerminal(branch)`: "Open
- * terminal", a terminal of the person's own on the branch picked in the form.
+ * `command`: what it starts with (a command typed in a terminal, see TerminalCommands), with that terminal's branch.
  */
-function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [], onTerminal = null, opening = false }) {
+function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCancel, jobs = [], slots = 1, resources = null, tabs = [] }) {
   const [error, setError] = useState(null);
   return (
     <section className="console-tab console-new" aria-label="New job">
@@ -754,8 +791,6 @@ function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCa
       <CommandForm
         command={command}
         named
-        onTerminal={onTerminal}
-        opening={opening}
         branch={branch}
         branches={branches}
         defaultBranch={defaultBranch}

@@ -295,11 +295,11 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               {onKeep && ['done', 'failed', 'stopped'].includes(m.status) && <KeepButton onKeep={() => onKeep(m.id)} />}
             </span>
             <span className="job-view-tools">
-              <ViewSwitch job={job} />
+              {running && <ViewSwitch job={job} />}
               <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
             </span>
           </div>
-          <JobView job={job} jobId={m.jobId} running={running}>
+          <JobView job={job} jobId={m.jobId} running={running} logOnly={!running}>
             <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           </JobView>
           {running && <JobInput job={job} quiet={view === 'terminal'} />}
@@ -334,14 +334,14 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {big && createPortal(
         <Modal onCancel={() => setBig(false)} name="chat-run-output" label="Command output" className="run-output-window" flexBody>
           <h2>{stopping ? 'Stopping' : running ? 'Running' : 'Output of'} <code>{m.command}</code></h2>
-          {(card.state || isJob) && (
+          {(card.state || (isJob && running)) && (
             <p className="muted small run-output-window-state">
               {card.state}
-              {isJob && <ViewSwitch job={job} />}
+              {isJob && running && <ViewSwitch job={job} />}
             </p>
           )}
           {isJob ? (
-            <JobView job={job} jobId={m.jobId} running={running} big>
+            <JobView job={job} jobId={m.jobId} running={running} logOnly={!running} big>
               <JobOutput jobId={m.jobId} running={running} big fallback={m.output} />
             </JobView>
           ) : <OutputBox text={m.output} live={running} big />}
@@ -444,16 +444,16 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       )}
       {m.jobId && (
         <div className="job-card">
-          {(laterStop || keepable || canTerminal(job)) && (
+          {(laterStop || keepable || (running && canTerminal(job))) && (
             <div className="msg-run-output-head">
               <span className="msg-run-output-buttons">
                 {laterStop}
                 {keepable && <KeepButton onKeep={() => onKeep(m.id)} />}
               </span>
-              <ViewSwitch job={job} />
+              {running && <ViewSwitch job={job} />}
             </div>
           )}
-          <JobView job={job} jobId={m.jobId} running={running}>
+          <JobView job={job} jobId={m.jobId} running={running} logOnly={!running}>
             <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           </JobView>
           {running && <JobInput job={job} quiet={view === 'terminal'} />}

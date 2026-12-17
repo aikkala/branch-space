@@ -204,10 +204,11 @@ export function JobTerminal({ jobId, running, fill = false, big = false }) {
 
 /**
  * Job `job`'s output (`jobId`: its id, also while the page doesn't have the job itself yet) in the view picked for it
- * (see ViewSwitch): the Terminal view, or `children`, its Log view (JobOutput).
+ * (see ViewSwitch): the Terminal view, or `children`, its Log view (JobOutput). `logOnly`: always the Log view, whatever
+ * was picked (a chat's command card once it has ended, where the switch is gone).
  */
-export function JobView({ job, jobId, running, children, fill = false, big = false }) {
+export function JobView({ job, jobId, running, children, fill = false, big = false, logOnly = false }) {
   const [view] = useJobView(jobId, usualView(job));
-  if (view === TERMINAL && canTerminal(job)) return <JobTerminal key={jobId} jobId={jobId} running={running} fill={fill} big={big} />;
+  if (!logOnly && view === TERMINAL && canTerminal(job)) return <JobTerminal key={jobId} jobId={jobId} running={running} fill={fill} big={big} />;
   return children;
 }

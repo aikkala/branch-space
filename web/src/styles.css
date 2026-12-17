@@ -1126,14 +1126,24 @@ button.link:hover { background: none; }
 .console-run-top .console-buttons { margin-left: auto; }
 .console-run-top .msg-build { margin-top: 0; }
 .console-run-top .msg-build.active { background: var(--c-console-tab-active); }
-/* A terminal in the Console (the person's own shell): its tab's mark, "Open terminal" in the New job form, the question
+/* A terminal in the Console (the person's own shell): its tab's mark, the branch picker "+ Terminal" shows first (on one
+   line where there is room; on a narrow Console the branch takes the whole width, the buttons under it), the question
    before closing it, and the commands typed in it to make a job of. */
 .term-tab-shell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--c-shell-mark); }
 .term-add-terminal:disabled { opacity: 0.6; }
-.console-form-branch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.terminal-pick { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0; padding: 6px 8px; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 6px; }
+.terminal-pick-branch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 18em; min-width: 0; }
+.terminal-pick-branch select { flex: 1 1 12em; min-width: 0; max-width: 100%; font: inherit; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
+.terminal-pick-buttons { flex: none; }
+.terminal-pick .msg-build { margin-top: 0; }
+@container (max-width: 460px) {
+  .terminal-pick-branch { flex-basis: 100%; }
+  .terminal-pick-branch select { flex-basis: 100%; }
+  .terminal-pick-buttons { flex: 1 1 100%; }
+  .terminal-pick-buttons .msg-build { flex: 1 1 0; }
+}
 .console-form-name { display: flex; align-items: center; gap: 6px; }
 .console-form-name input { font: inherit; flex: 0 1 18em; min-width: 0; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
-.console-open-terminal { opacity: 0.85; }
 .console-term-error { margin: 4px 0; }
 .terminal-confirm { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--c-shell-confirm-border); border-radius: 6px; }
 .terminal-confirm .msg-build { margin-top: 0; }

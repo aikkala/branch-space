@@ -9,7 +9,7 @@ import {
   RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
 } from '../web/src/consoles.js';
 import {
-  closedTabs, consoleRunning, consoleWork, filesTabWords, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, versionTitle,
+  closedTabs, consoleRunning, consoleWork, filesTabWords, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, terminalChoices, versionTitle,
   versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
@@ -184,6 +184,24 @@ test('"Re-run on…" offers the job\'s own branch first, then the main line, the
   assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat' })[0].label, 'main (this chat)');
   assert.equal(rerunChoices('main', all, 'main', { ownWord: 'this chat' })[1].label, 'alpha');
   assert.deepEqual(rerunChoices('gone', all, 'main').map((c) => c.name), ['main', 'alpha', 'fix-parser', 'zeta'], 'a branch no longer there isn\'t offered');
+});
+
+test('"+ Terminal" asks which branch, starting on the one it used to open on (the chat\'s, else the main line)', () => {
+  const all = [{ name: 'zeta' }, { name: 'main' }, { name: 'fix-parser' }, { name: 'alpha' }];
+  // The same branches as the New job form, the chat's first.
+  const inChat = terminalChoices('fix-parser', all, 'main');
+  assert.deepEqual(inChat.choices, rerunChoices('fix-parser', all, 'main', { ownWord: "this chat's" }));
+  assert.equal(inChat.choices[0].label, "fix-parser (this chat's)");
+  assert.equal(inChat.start, 'fix-parser', 'the chat\'s branch is picked to start with, so Enter opens it as before');
+  // No chat open: the main line, first in the list.
+  const none = terminalChoices(null, all, 'main');
+  assert.equal(none.start, 'main');
+  assert.equal(none.choices[0].label, 'main (main line)');
+  // A chat whose branch is gone: the main line rather than a branch no longer there.
+  assert.equal(terminalChoices('gone', all, 'main').start, 'main');
+  // No main line known: the first branch; no branches at all: nothing to pick.
+  assert.equal(terminalChoices(null, all, null).start, 'alpha');
+  assert.deepEqual(terminalChoices('main', [], 'main'), { choices: [], start: '' });
 });
 
 test('a chat card whose job is in the Console becomes one line naming its tab', () => {

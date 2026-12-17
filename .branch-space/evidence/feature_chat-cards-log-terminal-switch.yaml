@@ -1,0 +1,11 @@
+done:
+  - A chat command card shows the Log / Terminal switch only while the command runs
+  - Once ended, the card always shows the Log, even if Terminal was picked
+  - No empty header row is left; the answer box and the Console are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The switch shows only while running and an ended command always shows its Log (card, bigger window, and "later" cards)
+    done: [1, 2, 3]
+    files: [web/src/ChatRun.jsx, web/src/JobTerminal.jsx, .branch-space/code/web/src]
+    evidence:
+      - { kind: test, what: Card look tests, test: server/jobCardLook.test.js }
