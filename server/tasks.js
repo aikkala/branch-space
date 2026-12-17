@@ -40,7 +40,8 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  *   gatherInto, gathered, gatherTried }
  * (`issue`: { number, url, title } when it was made for a GitHub issue, else null; `alsoIssues`: any further issues
  * it is linked to, such as those of tasks combined into this one; `mergedFrom`: the titles of the tasks combined into it; `mergeProposal`: the key of the
- * plan's suggestion to combine it with others, while the person hasn't answered yet)
+ * plan's suggestion to combine it with others, while the person hasn't answered yet; `touches`: the files or folders
+ * Claude's plan expects it to change, see cleanTouches; none means it may change anything, so autopilot runs it alone)
  * status: 'draft' (saved by the person to finish later: planning and autopilot leave it alone, until it is added to the
  * list - acceptSuggestion - or picked for autopilot by hand, then 'waiting'),
  * status: 'suggested' (Claude noticed it while working on another task, see addSuggestions: `suggestedBy` says on
@@ -176,6 +177,10 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '- Do tasks logically need another one first (for example a feature that uses something another task adds)?',
     '  Then it should come after it, and usually build on that task\'s branch: set "after" to that task\'s id.',
     '- Tasks that change the same files are better done one after the other, so their branches don\'t conflict.',
+    '  For each task, list under "touches" the files it will probably change (paths from the project folder), or a',
+    '  folder for a wide change. Autopilot never runs two tasks side by side when their lists share a file or one',
+    '  lists a folder holding a file the other lists, so list shared files (styles, the main page, the server entry)',
+    '  whenever a task will change them, and keep the lists as narrow as the work allows.',
     '- Claude has usage limits: put the most valuable and the quick, low-risk tasks first, so the most gets done',
     '  before a limit is reached. Large or risky tasks go later.',
     `- Up to ${maxParallel} task${maxParallel === 1 ? '' : 's'} may run at the same time; independent tasks can run side by side.`,
@@ -203,7 +208,8 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     'Write "why" and "summary" concisely; technical terms are fine.',
     'Reply with ONLY a JSON object, no other text, in this shape (every task id exactly once, first task first):',
     '{"summary": "two or three sentences on the overall order",',
-    ' "order": [{"id": "task id", "why": "one short sentence on why it is here", "after": "id of the task it must wait',
+    ' "order": [{"id": "task id", "why": "one short sentence on why it is here", "touches": ["paths it will probably change"],',
+    '   "after": "id of the task it must wait',
     ...(pm.suggest ? [
       '   for and build on, or null", "model": "a model id, or empty", "effort": "a reasoning level, or empty",',
       '   "modelWhy": "a few words on why that model, e.g. small text fix: a faster model is enough"}],',
@@ -237,10 +243,11 @@ export function extractObject(text) {
 }
 
 /**
- * Turn Claude's plan into { summary, order: [{ id, why, after, model? }] } covering exactly the ids in `ids`, in a
+ * Turn Claude's plan into { summary, order: [{ id, why, after, touches, model? }] } covering exactly the ids in `ids`, in a
  * usable order: unknown ids are dropped, missing ones are added at the end (in their old order), and "after" may only
  * point at a task that comes earlier. A suggested model is kept only when `planModels` (see cleanPlanModels) lets
- * Claude pick it; with suggesting off, no model suggestion is kept at all.
+ * Claude pick it; with suggesting off, no model suggestion is kept at all. `touches`: the files or folders Claude
+ * expects the task to change (see cleanTouches), or null when it gave none.
  */
 export function parsePlan(text, ids, planModels = null) {
   const pm = cleanPlanModels(planModels);
@@ -259,10 +266,11 @@ export function parsePlan(text, ids, planModels = null) {
     const model = pm.suggest && typeof item === 'object' && item
       ? cleanTaskModel({ model: mayPlanModel(item.model, pm) ? item.model : '', effort: item.effort, why: item.modelWhy }, { by: 'plan', strict: false })
       : null;
-    order.push({ id, why: String(item?.why ?? '').trim(), after: after && seen.has(after) && after !== id ? after : null, ...(model ? { model } : {}) });
+    const touches = typeof item === 'object' && item ? cleanTouches(item.touches) : null;
+    order.push({ id, why: String(item?.why ?? '').trim(), after: after && seen.has(after) && after !== id ? after : null, touches, ...(model ? { model } : {}) });
   }
   if (!order.length) throw new Error('Claude\'s plan did not mention any of the tasks');
-  for (const id of ids.map(String)) if (!seen.has(id)) order.push({ id, why: '', after: null });
+  for (const id of ids.map(String)) if (!seen.has(id)) order.push({ id, why: '', after: null, touches: null });
   return { summary: String(raw.summary ?? '').trim(), order, merges: parseMerges(raw.merge, known) };
 }
 
@@ -369,14 +377,49 @@ export function switchedOnly(tasks, only, id, on) {
 }
 
 /**
+ * The files or folders a task will probably change, from Claude's plan, as clean paths from the project folder
+ * ("./web/src/" → "web/src", "server/*.test.js" → "server"); null when there is no usable list, or one entry is the
+ * whole project, since such a task may change anything.
+ */
+export function cleanTouches(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const item of list.slice(0, 60)) {
+    if (typeof item !== 'string' || !item.trim()) continue;
+    let p = item.trim().replace(/\\/g, '/').replace(/[*?[{].*$/, '');
+    p = p.replace(/^(\.\/)+/, '').replace(/^\/+/, '').replace(/\/+$/, '').replace(/\/{2,}/g, '/').slice(0, 240);
+    if (!p || p === '.') return null; // the whole project
+    if (!out.includes(p)) out.push(p);
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * Whether two tasks' lists of files they change (see cleanTouches) overlap: the same file, or one path inside a
+ * folder the other lists. A missing list overlaps everything. The page has a copy (web/src/autopilotScope.js).
+ */
+export function touchesOverlap(a, b) {
+  if (!Array.isArray(a) || !a.length || !Array.isArray(b) || !b.length) return true;
+  return a.some((x) => b.some((y) => x === y || y.startsWith(`${x}/`) || x.startsWith(`${y}/`)));
+}
+
+/** Claude is busy with the task's work: building it, or fitting it in with the work gathered on autopilot's branch. */
+const running = (t) => t.status === 'building' || t.gathered === 'catching-up';
+
+/**
  * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order. A task that builds on
  * another one waits until that one is done. `only`: the ids autopilot was given (see autopilotScope); others wait.
+ * Tasks that change the same parts of the project (touchesOverlap) never run side by side: a task that overlaps one
+ * Claude is busy with, or one picked earlier in this round, waits its turn (it still starts from its own branch,
+ * not the other task's), while later tasks that don't overlap may start. With room for one task at a time nothing
+ * runs side by side, so this changes nothing there.
  */
 export function startable(tasks, slots, only = null) {
   if (slots <= 0) return [];
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const scope = autopilotScope(tasks, only);
   const out = [];
+  const busy = tasks.filter(running);
   for (const t of tasks) {
     if (t.status !== 'waiting') continue;
     if (scope && !scope.has(t.id)) continue;
@@ -387,10 +430,30 @@ export function startable(tasks, slots, only = null) {
     if (dep && dep.gathered === 'catching-up') continue;
     // Claude suggested combining it with other tasks: wait for the person to say yes or no.
     if (t.mergeProposal) continue;
+    // Changes the same files as a task Claude is busy with (or one starting now): wait for it, so they don't clash.
+    if (busy.some((b) => touchesOverlap(b.touches, t.touches))) continue;
     out.push(t);
+    busy.push(t);
     if (out.length >= slots) break;
   }
   return out;
+}
+
+/**
+ * The task a waiting task waits for because they change the same parts of the project (see startable), or null.
+ * Only while autopilot runs with room for more than one task (with one at a time, tasks wait their turn anyway),
+ * and only for a task autopilot would otherwise start: one it builds, not waiting for an earlier task or for the
+ * person's answer on combining it. The page has a copy (overlapWaits in web/src/autopilotScope.js).
+ */
+export function overlapWait(tasks, autopilot, id) {
+  if (!autopilot?.on || !(autopilot.maxParallel > 1)) return null;
+  const t = tasks.find((x) => x.id === id);
+  if (!t || t.status !== 'waiting' || t.mergeProposal) return null;
+  const scope = autopilotScope(tasks, autopilot.only);
+  if (scope && !scope.has(t.id)) return null;
+  const dep = t.dependsOn && tasks.find((x) => x.id === t.dependsOn);
+  if (dep && ((dep.status !== 'done' && dep.status !== 'skipped') || dep.gathered === 'catching-up')) return null;
+  return tasks.find((b) => b.id !== id && running(b) && touchesOverlap(b.touches, t.touches)) ?? null;
 }
 
 /**
@@ -708,6 +771,7 @@ export class Tasks extends EventEmitter {
     }
     // Claude's reason for its place in the list (and any suggestion to combine it) was about the old description.
     task.why = null;
+    delete task.touches; // planned again before autopilot starts it; until then it runs alone
     this.dropMergeProposal(task);
     this.plan.plannedIds = (this.plan.plannedIds ?? []).filter((x) => x !== task.id);
     this.changed();
@@ -1622,6 +1686,9 @@ export class Tasks extends EventEmitter {
       if (!task || !still.has(task.id)) continue;
       task.why = step.why || null;
       task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
+      // The files it will probably change, so autopilot never runs it next to a task changing the same ones.
+      if (step.touches?.length) task.touches = step.touches;
+      else delete task.touches;
       // Claude's suggested model, never over the person's own choice; a new plan replaces an older suggestion (from
       // planning, "Plan and build" or the chat alike).
       if (pm.suggest && task.model?.by !== 'person') {
@@ -1690,6 +1757,8 @@ export class Tasks extends EventEmitter {
       attachments: files.length ? files : undefined,
       mergedFrom: members.flatMap((t) => t.mergedFrom ?? [t.title]),
       dependsOn: otherDep,
+      // It changes what all of them would have; if one has no list, it may change anything, so it runs alone.
+      touches: members.every((t) => t.touches?.length) ? [...new Set(members.flatMap((t) => t.touches))] : undefined,
       // A model the person chose for one of them goes along (the first one's); Claude's suggestion was for one part.
       model: members.find((t) => t.model?.by === 'person')?.model ?? undefined,
     });

@@ -37,6 +37,8 @@ test('adding a draft to the list makes it a waiting task at the end of the queue
   const b = list.add({ prompt: 'B', base: 'main' });
   list.acceptSuggestion(d.id);
   assert.equal(list.get(d.id).status, 'waiting');
+  b.touches = ['b.js'];
+  d.touches = ['d.js']; // separate files, so both can start
   assert.deepEqual(startable(list.tasks, 5).map((t) => t.id), [b.id, d.id]);
   assert.throws(() => list.acceptSuggestion(d.id), /not a suggestion or a draft/);
 });

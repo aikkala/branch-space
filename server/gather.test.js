@@ -72,6 +72,8 @@ echo '{"type":"result","result":"done"}'
 
     await call('/tasks', { prompt: 'Task A', base: 'main' });
     await call('/tasks', { prompt: 'Task B', base: 'main' });
+    // Planning guessed they change separate files (so they run side by side), but both change a.txt.
+    project.tasks.tasks.forEach((t, i) => { t.touches = [`part${i}.txt`]; });
     const { tasks: view } = await call('/tasks/autopilot', { on: true, maxParallel: 2 });
     const g = view.autopilot.gatherBranch;
     assert.match(g, /^autopilot\//, 'the gathering branch is made when autopilot is switched on');

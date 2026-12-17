@@ -80,10 +80,10 @@ test('the planning request lists every task and the usage-limit advice', () => {
 
 test('autopilot only starts tasks whose earlier task is done', () => {
   const tasks = [
-    { id: '1', status: 'building' },
-    { id: '2', status: 'waiting', dependsOn: '1' },
-    { id: '3', status: 'waiting' },
-    { id: '4', status: 'waiting' },
+    { id: '1', status: 'building', touches: ['a.js'] },
+    { id: '2', status: 'waiting', dependsOn: '1', touches: ['b.js'] },
+    { id: '3', status: 'waiting', touches: ['c.js'] },
+    { id: '4', status: 'waiting', touches: ['d.js'] },
   ];
   assert.deepEqual(startable(tasks, 1).map((t) => t.id), ['3']);
   assert.deepEqual(startable(tasks, 5).map((t) => t.id), ['3', '4']);
@@ -242,8 +242,8 @@ test('autopilot pauses when Claude hits its usage limit, and holds off while the
   const dir = tmp();
   try {
     const list = new Tasks(null, dir);
-    list.add({ prompt: 'One', base: 'main' });
-    list.add({ prompt: 'Two', base: 'main' });
+    list.add({ prompt: 'One', base: 'main' }).touches = ['one.js'];
+    list.add({ prompt: 'Two', base: 'main' }).touches = ['two.js'];
     const started = [];
     const opts = { startJob: async (job) => started.push(job), taken: async () => started.map((j) => j.branch), log: quiet };
     list.setAutopilot({ on: true, maxParallel: 2 });
@@ -606,6 +606,7 @@ test('autopilot gathers on one new branch made from main: tasks start there and 
     b.dependsOn = a.id;
     const c = list.add({ prompt: 'Polish dev', base: 'dev' });
     const d = list.add({ prompt: 'Tidy merged', base: 'merged' });
+    for (const t of [a, b, c, d]) t.touches = [`${t.id}.js`]; // separate files: they may run side by side
     const started = [];
     const opts = {
       startJob: async (job) => started.push(job),
@@ -961,7 +962,7 @@ test('combining tasks waits for the person: yes makes one task, no keeps them ap
     list.plan.plannedIds = [a.id, b.id, c.id, d.id, e.id]; // as startPlan does
     list.applyPlan({
       summary: 'Buttons first.',
-      order: [{ id: a.id }, { id: c.id }, { id: b.id }, { id: d.id, after: b.id }, { id: e.id }],
+      order: [{ id: a.id }, { id: c.id, touches: ['help.js'] }, { id: b.id }, { id: d.id, after: b.id }, { id: e.id, touches: ['dev.js'] }],
       merges: [
         { ids: [a.id, b.id], title: 'Restyle the button', prompt: 'Make the button blue and round', why: 'Same button' },
         { ids: [c.id, e.id], title: 'Different starts', prompt: 'x' }, // not from the same branch: not suggested
@@ -1055,9 +1056,10 @@ test('tasks saved by the removed cloud trial load as ordinary tasks', () => {
 // Accepting a suggestion while autopilot runs keeps it out of that run (a draft keeps the run's default).
 function listWithSuggestion(dir) {
   const list = new Tasks(null, dir);
-  list.add({ prompt: 'One', base: 'main' });
-  list.add({ prompt: 'Two', base: 'main' });
+  list.add({ prompt: 'One', base: 'main' }).touches = ['one.js'];
+  list.add({ prompt: 'Two', base: 'main' }).touches = ['two.js'];
   const [s] = list.addSuggestions({ key: 'k', from: 'feature/x', base: 'main', suggestions: [{ title: 'Idea', prompt: 'Idea' }] });
+  s.touches = ['idea.js']; // each changes files of its own, so they may run side by side
   return { list, s };
 }
 

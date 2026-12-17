@@ -1,0 +1,37 @@
+done:
+  - Planning asks Claude for the files (or folders) each task will probably change, and keeps that list on the task
+  - Autopilot never starts a waiting task next to a running task (or one picked in the same round) whose list overlaps it; same file, or a file inside a listed folder
+  - A task with no list runs alone; the held-back task keeps its own starting branch (no dependsOn), and later non-overlapping tasks may still start
+  - With maxParallel 1 nothing changes
+  - The task list says why a held-back task waits ("Waits for task N - they change the same parts of the app"), from a page copy of the rule kept in line with the server
+  - Tests for startable and the tick, Code Space descriptions updated, CLAUDE.md checks run
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The planning prompt asks for a "touches" list per task; the plan's lists are cleaned and stored on each task (dropped when the task's description is edited, combined when tasks are merged)
+    done: [1, 3]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: planPrompt/parsePlan/applyPlan/edit/acceptMerge keep the lists, test: server/autopilotOverlap.test.js }
+  - claim: startable() holds back a waiting task that overlaps a running task or one already picked in the round, keeps queue order otherwise, and treats a missing list as overlapping everything
+    done: [2, 3, 4]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Overlap rules, separate tasks start together, missing list runs alone, maxParallel 1 unchanged, held task starts from main afterwards, test: server/autopilotOverlap.test.js }
+      - { kind: command, what: New tests, command: "node --test server/autopilotOverlap.test.js", expect: "fail 0", result: 9 tests pass }
+  - claim: Older tests that relied on unlisted tasks running side by side now give their tasks separate file lists, so they keep testing what they meant to
+    done: [6]
+    files: [server/autopilotPick.test.js, server/autopilotToggle.test.js, server/draftTasks.test.js, server/gather.test.js, server/suggestedTasks.test.js, server/tasks.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: 2030 tests pass }
+  - claim: The task list shows "Waits for task N - they change the same parts of the app" under a waiting task autopilot holds back, using a page copy of the overlap rule (touchesOverlap, overlapWaits) that agrees with the server's (overlapWait)
+    done: [5]
+    files: [web/src/autopilotScope.js, web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: test, what: Page copy agrees with the server and gives the wording; nothing is said at maxParallel 1 or for tasks switched off, test: server/autopilotOverlap.test.js }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: both pass }
+      - { kind: text, what: No screenshot, text: "The phone tour's sample data has no autopilot run with overlapping tasks, so the new line was not photographed; it uses the existing task-why style." }
+  - claim: Code Space descriptions describe the new and changed functions
+    done: [6]
+    files: [.branch-space/code/server/tasks.js.yaml, .branch-space/code/web/src/autopilotScope.js.yaml, .branch-space/code/web/src/TasksPanel.jsx.yaml, .branch-space/evidence/feature_autopilot-run-tasks-side-by.yaml]
+    evidence:
+      - { kind: command, what: Map status lists only entries this job rewrote (stamped after the job) plus older ones, command: "node bin/branch-space.js map status" }
