@@ -47,3 +47,14 @@ test('on a chat\'s card, Stop and the other buttons sit above the output', () =>
     assert.ok(before < chatRun.lastIndexOf('<div className="job-card">', at), 'and not before them in the same card');
   }
 });
+
+test('a chat command card shows the Log / Terminal switch only while it runs, and the Log once it has ended', () => {
+  const jobView = read('JobTerminal.jsx');
+  assert.match(jobView, /logOnly = false/);
+  assert.match(jobView, /if \(!logOnly && view === TERMINAL/);
+  assert.equal(chatRun.match(/logOnly=\{!running\}/g).length, 3, 'every card and bigger window shows only the Log once ended');
+  assert.equal(chatRun.match(/\{running && <ViewSwitch job=\{job\} \/>\}/g).length, 2);
+  assert.match(chatRun, /isJob && running && <ViewSwitch/);
+  assert.match(chatRun, /\(running && canTerminal\(job\)\)/, 'no empty header row on a later card');
+  assert.match(chatRun, /\{running && <JobInput job=\{job\} quiet=\{view === 'terminal'\} \/>\}/, 'the answer box is as before');
+});
