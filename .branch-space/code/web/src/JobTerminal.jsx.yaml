@@ -8,8 +8,8 @@ symbols:
     description: "The small Log | Terminal switch on a job, only for jobs that run in a pseudo-terminal, and only while they run (a finished job shows just its Log)."
     fingerprint: 2100e2c8
   JobTerminal:
-    description: "The Terminal view: starts with the end of what the job printed (the same output as the Log view, secret values already hidden), then adds what comes live; while the job runs, keys go straight to it and the job's terminal takes the view's size (saying every so often that it is still open, and when it closes); a finished job's screen shows read-only. Its colours follow the app's theme."
-    fingerprint: 09baa7ac
+    description: "The Terminal view: starts with the end of what the job printed (the same output as the Log view, secret values already hidden), then adds what comes live; while the job runs, keys go straight to it and the job's terminal takes the view's size (saying every so often that it is still open, and when it closes); a finished job's screen shows read-only. Its colours follow the app's theme. On a Console terminal tab the note under it says it is the person's own terminal, where what they type runs in their shell, not that it goes to a job."
+    fingerprint: 1529bc27
   JobView:
     description: "A job's output in the view picked for it: the Terminal view, or its Log view as before; a chat's command card that has ended always shows the Log view, whatever was picked."
-    fingerprint: 113a261a
+    fingerprint: f5ab68a9

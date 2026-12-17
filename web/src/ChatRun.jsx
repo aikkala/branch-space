@@ -200,8 +200,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {/* What it runs in and with: before it runs, with variables for this command only; once it ran, what it ran with. */}
-      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} projectOnly />}
-      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} projectOnly />}
+      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} apart />}
+      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {m.auto && (
         <span className="muted small">
           Ran without asking, because you chose “Always allow” for this command.{' '}
@@ -448,7 +448,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {(m.status === 'asking' || m.status === 'waiting') && <WillRunWith />}
-      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
+      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}
@@ -808,8 +808,10 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * folder (see folderTree): a row for each folder with how many files and their size, opening with a click to show its
  * files and folders; a long list shows its first few, then "Show all N". Each file is a row with its name, size and
  * actions: a PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and any
- * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open folder" and files "Open in
- * folder" (the server opens them in its file manager), with Download kept small; on another device, each file a Download.
+ * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open this folder" and files
+ * "Show in its folder" (the server opens them in its file manager: the folder itself, or the folder the file is in, with
+ * the file picked out), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
+ * name's line and its buttons right under it, so they read as that file's, not the next one's.
  */
 export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) {
   const tree = useMemo(() => folderTree(files), [files]);
@@ -849,7 +851,7 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
                   </td>
                   <td className="also-made-size">{formatSize(f.size)}</td>
                   <td className="also-made-actions">
-                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open ${f.path} in the file manager on this computer`}>Open folder</button>}
+                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open the folder ${f.path} itself in the file manager on this computer`}>Open this folder</button>}
                   </td>
                 </tr>
               );
@@ -884,8 +886,8 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
                 <td className="also-made-actions">
                   {here ? (
                     <>
-                      <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Show ${f.path} in its folder in the file manager on this computer`}>Open in folder</button>
-                      <a className="also-made-download" href={download} download={name} title={`Download ${f.path}`} aria-label={`Download ${name}`}>↓</a>
+                      <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Open the folder ${f.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
+                      <a className="also-made-download" href={download} download={name} title={`Download ${f.path} to this device`} aria-label={`Download ${name}`}>Download</a>
                     </>
                   ) : (
                     <a href={download} download={name} title={`Download ${f.path}`}>Download</a>

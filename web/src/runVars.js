@@ -129,13 +129,16 @@ export function ownEnvList(ran) {
   });
 }
 
-/** `ran` without the variables set for that run only (see ownEnvList), for the line about the project's own. */
-export function projectOnly(ran) {
-  if (!ran) return ran;
-  return { ...ran, vars: (ran.vars ?? []).filter((v) => v.from !== 'job') };
-}
-
 /** The same in words, for a tooltip or to compare runs: "CUDA_VISIBLE_DEVICES= (empty), WANDB_MODE=offline"; '' for none. */
 export function ownEnvWords(ran) {
   return ownEnvList(ran).map((v) => `${v.text}${v.empty ? ' (empty)' : ''}${v.note ? ` (${v.note})` : ''}`).join(', ');
+}
+
+/**
+ * `ran` without the variables set for this run only (those on its "Variables" line, see ownEnvList), so the "Ran in: … ·
+ * 2 variables from the project" line under it doesn't show them a second time.
+ */
+export function withoutOwn(ran) {
+  if (!ran) return ran;
+  return { ...ran, vars: (ran.vars ?? []).filter((v) => v.from !== 'job') };
 }

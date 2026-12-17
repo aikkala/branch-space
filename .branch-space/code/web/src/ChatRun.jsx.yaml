@@ -2,13 +2,13 @@ description: "The cards in the chat for commands Claude asked to run (now, or by
 symbols:
   RunMessage:
     description: "A command or job Claude asked to run, as a card in the chat, made plain for someone who doesn't read code: Claude's one-line description above the command, the variables set for it once (\"Variables\" with \"Change\", see CardVars), \"Runs on\" with a branch picker, and under the buttons a short line saying what each does. A command (run block): \"Start now\" (the same word as for jobs), \"Edit command\", \"Always allow\" (runs it now and, from now on, that exact command without asking) and a quieter \"Skip\" (doesn't run it); once approved it runs on the card, headed \"Command 2\", with its live output, an answer box when it seems to wait for one, Stop and then Force stop, a Log | Terminal switch while it runs, and \"Keep as a job\" once finished. A job (job block): with one slot, \"Add to queue\" and \"Start now\" (and \"+ New slot\" while the queue is busy); with several, the slots to pick from (see SlotChoice), Claude's pick or else the first free one picked to start with, and \"Add to slot N\" beside \"Start now\", which runs it outside the slots; while the queue is paused, a notice with \"Resume the queue\". Once approved the card is one line naming the job. When the project folder has another branch open, the card warns and offers \"Start anyway\" (\"Add to slot N anyway\"), \"Cancel\" and \"Switch the folder to <branch> and run\", and \"Sort out the unsaved changes…\" when unsaved edits stood in the way; it also warns when the branch's commands may use the project folder's code, shows the other projects' branches it runs against, and says \"Asked in an earlier session\" for one still waiting from before the chat was reopened."
-    fingerprint: 80f18930
+    fingerprint: 9114383f
   OutputBox:
     description: "The scrollable output of a command, which follows new lines as they come unless the person scrolled up to read. Also used by the console windows."
     fingerprint: 201b53d3
   LaterMessage:
     description: "The card for a command Claude set up to run by itself once some work has finished. It says what it waits for and that it will run without Claude or anyone at the computer, with \"Yes, run it then\", Edit and \"No\"; once approved it can be cancelled until it starts; it runs as a job with its live output in the card, Stop and then Force stop, and once it has finished it can be kept as a job in the Console like any command. Like a command card, it warns when the branch's commands may use the code from the project folder instead of the branch's, and tags the other projects it ran with. It also says what it will run in and with, and afterwards what it ran with. While it runs, its output can be switched between its Log and Terminal views, as a command's can; once ended, only the Log shows. Once it ran, the variables set for it only show as an \"Environment\" line under the command."
-    fingerprint: b0a5558b
+    fingerprint: 6ed9da21
   CommandText:
     description: "The command on a card, under Claude's one plain line on what it does (when its block gave one), or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 7de067d7
@@ -20,8 +20,8 @@ symbols:
     fingerprint: 1278406b
   OtherFiles:
     description: "\"Also made\": the other files a job made, grouped by folder as a tidy table of names, sizes and actions. Each folder is a row with how many files and their total size that opens to show its files and folders; long lists show the first few, then \"Show all N\", and \"and N more\" when the server cut the list short. A PDF opens in the browser, a table or text file shows its start below the list, anything else downloads."
-    notes: "On the computer Branch Space runs on, folders get \"Open folder\" and files \"Open in folder\" (opened by the server in the file manager there), with Download kept as a small arrow; on another device, such as a phone, each file has a Download link instead."
-    fingerprint: 6618b2f7
+    notes: "On the computer Branch Space runs on, folders get \"Open this folder\" and files \"Show in its folder\" (the server opens the folder itself, or the one the file is in, in the file manager there), beside \"Download\"; on another device, such as a phone, each file has a Download link instead. On a narrow screen a row's size stays on its name's line and its buttons sit right under it, apart from the next row."
+    fingerprint: b6489ecc
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400

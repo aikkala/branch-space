@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, projectOnly as withoutOwn, ranWithList, ranWithWords } from './runVars.js';
+import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, ranWithList, ranWithWords, withoutOwn } from './runVars.js';
 
 // The person's own settings for a project's commands (environment variables, see server/projectVars.js): the rows to
 // edit them (in the "How the code runs" window, and "for this job only" on cards and in the Console's forms), and the
@@ -50,13 +50,13 @@ export function useRunSetup() {
 /**
  * "Runs in: conda environment “fit” · 3 variables" (`will`: before it runs, else "Ran in"), which opens to list the
  * variables: each name, its value (dots for a secret) and where it came from. Nothing when there is nothing to say.
- * `projectOnly`: beside a "Variables" line (EnvLine) the run's own are left out ("3 variables from the project"), so no
+ * `apart`: beside a "Variables" line (EnvLine) the run's own are left out ("3 variables from the project"), so no
  * variable is counted twice.
  */
-export function RanWithLine({ ran: all, will = false, projectOnly = false }) {
-  // (`projectOnly`: the run's own variables show on their own "Variables" line, so this one is about the project's.)
-  const ran = projectOnly ? withoutOwn(all) : all;
-  const words = ranWithWords(ran, { will, fromProject: projectOnly });
+export function RanWithLine({ ran: all, will = false, apart = false }) {
+  // (`apart`: the run's own variables show on their own "Variables" line, so this one is about the project's.)
+  const ran = apart ? withoutOwn(all) : all;
+  const words = ranWithWords(ran, { will, fromProject: apart });
   if (!words) return null;
   const list = ranWithList(ran);
   if (!list.length) return <span className="ran-with small muted">{words}</span>;
@@ -76,11 +76,11 @@ export function RanWithLine({ ran: all, will = false, projectOnly = false }) {
   );
 }
 
-/** The same line before a command runs: the project's setup now, with the rows set for it only (`own`). */
-export function WillRunWith({ own = [], projectOnly = false }) {
+/** The same line before a command runs: the project's setup now, with the rows set for it only (`own`; `apart`: as for RanWithLine). */
+export function WillRunWith({ own = [], apart = false }) {
   const setup = useRunSetup();
   if (!setup) return null;
-  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will projectOnly={projectOnly} />;
+  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will apart={apart} />;
 }
 
 /**
@@ -166,15 +166,16 @@ export function VarRows({ rows, onChange, disabled = false, reveal = null, addLa
 
 /**
  * "Variables for this job only": folded away until opened (or when it has some), the rows set for one job or command,
- * on top of the project's (its own values win). Below, what it will run with altogether.
+ * on top of the project's (its own values win). Below, what it will run with altogether (`apart`: without the rows
+ * themselves, when a Variables line shows them already, see RanWithLine).
  */
-export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job', startOpen = null }) {
+export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job', startOpen = null, apart = false }) {
   // (Open at first when it has some, unless they show elsewhere already, such as the card's Environment line.)
   const [open, setOpen] = useState(startOpen ?? namedRows(rows) > 0);
   const n = namedRows(rows);
   return (
     <div className="job-vars small">
-      <WillRunWith own={rows} />
+      <WillRunWith own={rows} apart={apart} />
       {!open ? (
         <button type="button" className="link small" disabled={disabled} onClick={() => {
           setOpen(true);
@@ -222,7 +223,7 @@ export function CardVars({ rows, onChange, disabled = false, what = 'job' }) {
           if (!rows.length) onChange([emptyRow()]);
         }} title={`Add environment variables for this ${what} only, for example CUDA_VISIBLE_DEVICES=1`}>+ Variables for this {what} only</button>
       )}
-      {setup && <RanWithLine ran={ran} will projectOnly />}
+      {setup && <RanWithLine ran={ran} will apart />}
     </div>
   );
 }

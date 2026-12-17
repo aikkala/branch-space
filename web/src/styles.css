@@ -1125,15 +1125,21 @@ button.link:hover { background: none; }
 .also-made-download { text-decoration: none; }
 .also-made-more td, .also-made-problem { color: var(--muted); }
 .also-made-problem { flex: 1 1 100%; margin: 2px 0 0; }
-/* In a narrow window with the Open buttons, each row's size and buttons go on a line under its name. */
+/* In a narrow window with the Open buttons: each row's size stays on its name's line, and its buttons go right under
+   them, close to the name and well apart from the next row, so they read as that file's (not the next one's). */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   .also-made.here, .also-made.here tbody { display: block; }
-  .also-made.here tr { display: flex; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--c-also-made-line); }
+  .also-made.here tr { display: flex; flex-wrap: wrap; align-items: baseline; padding-bottom: 6px; border-top: 1px solid var(--c-also-made-line); }
   .also-made.here tr:first-child { border-top: none; }
   .also-made.here td { display: block; border-top: none; }
-  .also-made.here .also-made-name { flex: 1 1 100%; width: auto; max-width: 100%; }
-  .also-made.here .also-made-size { flex: 1 1 auto; text-align: left; padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px); }
-  .also-made.here .also-made-actions { flex: none; }
+  .also-made.here .also-made-name { flex: 1 1 0; width: auto; min-width: 0; max-width: 100%; }
+  .also-made.here .also-made-size { flex: none; text-align: right; }
+  .also-made.here .also-made-actions { flex: 1 1 100%; text-align: left; padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px); }
+  .also-made.here .also-made-folder .also-made-actions { padding-left: calc(var(--depth, 0) * 1.1em + 6px); }
+  .also-made.here .also-made-actions:empty { display: none; }
+  .also-made.here .also-made-all, .also-made.here .also-made-more { padding-bottom: 0; }
+  .also-made.here .also-made-all .also-made-name, .also-made.here .also-made-more td { flex-basis: 100%; }
+  .also-made.here .also-made-actions > * + * { margin-left: 16px; }
 }
 @media (pointer: coarse) {
   /* Every row as tall as a finger needs: the names and Download take the row's height (a folder's row is a button,
@@ -1144,6 +1150,9 @@ button.link:hover { background: none; }
   a.also-made-download { display: inline-block; min-width: 28px; text-align: center; }
   .also-made-toggle { min-height: 36px; align-items: center; }
   .also-made.here .also-made-size, .also-made.here .also-made-actions { padding-top: 2px; padding-bottom: 2px; }
+  .also-made.here .also-made-actions { padding-top: 0; }
+  .also-made.here .also-made-file .also-made-text { padding-bottom: 3px; }
+  .also-made.here .also-made-toggle { min-height: 30px; }
 }
 .msg-made-preview { flex: 1 1 100%; min-width: 0; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--c-made-preview-bg); }
 .msg-made-preview p { margin: 4px 0 0; }
@@ -1198,6 +1207,8 @@ button.link:hover { background: none; }
    before closing it, and the commands typed in it to make a job of. */
 .term-tab-shell { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--c-shell-mark); }
 .term-add-terminal:disabled { opacity: 0.6; }
+.console-terminal-new h3 { margin: 0 0 4px; }
+.console-terminal-new > p { margin: 0 0 6px; }
 .terminal-pick { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 4px 0; padding: 6px 8px; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 6px; }
 .terminal-pick-branch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 18em; min-width: 0; }
 .terminal-pick-branch select { flex: 1 1 12em; min-width: 0; max-width: 100%; font: inherit; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
@@ -3619,7 +3630,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .console-win.win > .win-bar { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
   /* While a new job's command is typed (the keyboard takes half the screen) the Console's explanation, the computer's
      load (unless memory runs low), the slots line and the text-size buttons make way for the form and its "Run". */
-  .console-win:has(.console-new textarea:focus) :is(.console-win-intro, .console-resources:not(.low), .slot-strip, .console-win-head .output-text-controls) { display: none; }
+  .console-win:has(.console-new textarea:focus) :is(.console-win-intro, .console-resources:not(.low), .slot-strip, .console-win-head .output-text-controls, .console-more) { display: none; }
 
   .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }
@@ -3905,6 +3916,25 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
 .slot-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px;
   border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
 .slot-offer > .small { flex: 1 1 260px; min-width: 0; }
+/* The strip's line saying a slot is free while a job waits elsewhere: it opens the slots' list, where the offer is. */
+button.link.slot-offer-hint { align-self: flex-start; text-align: left; color: var(--c-slot-busy); }
+/* "‹ Back to the jobs" over the slots' list on a phone (the strip with its own one is folded away at the bottom there). */
+.slot-pane-back { display: inline-block; margin: 0 0 6px; }
+/* On a phone or a narrow page: "Queue and settings" under the jobs (ConsoleWindow.jsx), folded away at first, with how
+   the queue stands on its button; open, it holds the computer's line, the slots, what jobs run in and the text size. */
+.console-more { flex: none; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; min-width: 0; }
+.console-more.open { max-height: 55%; overflow: auto; }
+.console-more-toggle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; width: 100%; min-height: 40px; padding: 6px 4px;
+  border: none; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.console-more-caret { flex: none; width: 0.9em; color: var(--muted); }
+.console-more-name { font-weight: 600; white-space: nowrap; }
+.console-more-state { color: var(--muted); font-size: 12px; }
+.console-more-state.paused { color: var(--c-queue-paused); }
+.console-more-low { color: var(--c-resources-low); font-size: 12px; font-weight: 600; }
+.console-more-body { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 2px; }
+.console-more-body .console-resources, .console-more-body .slot-strip { margin: 0; }
+.console-more-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.console-more-text .output-text-controls { margin-left: 0; }
 .slot-list .menu-hint { display: block; font-size: 11.5px; color: var(--muted); }
 .slot-list .queue-cmd { padding-left: 1px; }
 .slot-list button.link.queue-cmd { text-align: left; font-size: 13px; color: inherit; text-decoration: none; padding: 0 0 0 1px; }

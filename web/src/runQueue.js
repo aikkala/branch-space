@@ -95,6 +95,19 @@ export function slotOffers(jobs = [], count = 1) {
   return free.slice(0, next.length).map((slot, i) => ({ slot, ...next[i] }));
 }
 
+/**
+ * The whole queue in a few words, for the folded "Queue and settings" section of the Console on a phone: "1 running,
+ * 2 waiting", "empty", with "(paused)" while the person paused it ("paused" alone when nothing waits or runs).
+ */
+export function queueSummary(jobs = [], count = 1, paused = false) {
+  const lines = slotLines(jobs, count);
+  const running = lines.reduce((n, l) => n + l.running.length, 0);
+  const waiting = lines.reduce((n, l) => n + l.waiting.length, 0);
+  const words = [running ? `${running} running` : '', waiting ? `${waiting} waiting` : ''].filter(Boolean).join(', ');
+  if (paused) return words ? `${words} (paused)` : 'paused';
+  return words || 'empty';
+}
+
 /** A job's name for the slot lists: its name, else its Console tab's (`tabs`: the Console's tabs), else its command. */
 export const jobName = (j, tabs = []) => j?.name || (j?.tab ? tabs.find((t) => t.id === j.tab)?.name : null) || j?.command || 'a job';
 

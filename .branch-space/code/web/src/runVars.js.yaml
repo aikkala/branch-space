@@ -40,6 +40,6 @@ symbols:
   ownEnvWords:
     description: "The same in one line of words, so runs of a Console job that differ only in their environment can be told apart."
     fingerprint: 40230c89
-  projectOnly:
-    description: What a run ran with, without the variables set for that run only, for the line about the project's own.
-    fingerprint: 1a0cd0c5
+  withoutOwn:
+    description: "What a run ran with, without the variables set for that run only, so the line under its Variables line doesn't list them a second time."
+    fingerprint: "50708065"

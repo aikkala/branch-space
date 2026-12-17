@@ -78,3 +78,6 @@ symbols:
   newSlotShort:
     description: "What picking \"+ New slot\" on a job's card means, in one sentence: it starts right away (or once the queue is resumed), later jobs can wait behind it, and the slot goes away once empty."
     fingerprint: 82d6c16d
+  queueSummary:
+    description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it."
+    fingerprint: 00836d9e
