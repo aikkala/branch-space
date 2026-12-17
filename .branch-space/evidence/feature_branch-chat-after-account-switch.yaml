@@ -1,0 +1,22 @@
+done:
+  - When the project's Claude account changed after a branch was built, the branch's chat still continues the conversation that built the branch (copied from the old account's Claude folder to the new one's, never moved)
+  - The chat's own conversation is carried over the same way when the account changes between messages
+  - If the conversation can't be found or copied, the chat falls back to telling Claude the conversation afresh, as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The branch's chat copies the building conversation to the project's current Claude account before continuing it, so Claude still remembers the work.
+    done: [1]
+    files: [server/chat.js, server/jobs.js, server/carryConversation.js, .branch-space/code/server/*]
+    evidence:
+      - { kind: test, what: Chat after an account switch, test: server/chatAccountSwitch.test.js, result: "fails on the old chat code (the resume finds no conversation and starts afresh), passes now" }
+  - claim: A chat's own conversation is remembered with the account it ran on, and copied over too when the account changes between messages.
+    done: [2]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Chat's own conversation carried, test: server/chatAccountSwitch.test.js }
+  - claim: When the old account's conversation is gone, the chat still answers by retelling the conversation, and the app log says why it couldn't be brought over; stopped work carrying on on another account uses the same shared helper and still works.
+    done: [3]
+    files: [server/carryConversation.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Fallback and shared wording, test: [server/chatAccountSwitch.test.js, server/carryConversation.test.js] }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "1994 tests pass" }

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
 import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById } from './claude.js';
-import { carryConversation } from './carryConversation.js';
+import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt } from './runDeps.js';
@@ -531,7 +531,9 @@ export class Jobs extends EventEmitter {
 
   /**
    * The Claude session of the last (finished) work on `branch` and the folder it ran in, so a chat can continue it:
-   * `{ sessionId, folder, task, summary }`, or null. Jobs from before session ids were kept have it in their log.
+   * `{ sessionId, folder, task, summary, account }`, or null. Jobs from before session ids were kept have it in their
+   * log. `account`: the Claude account ({ id, name }) it last ran on, whose settings folder holds the conversation;
+   * null when not known (older jobs).
    */
   buildSession(branch) {
     const job = this.jobs.get(branch);
@@ -544,7 +546,7 @@ export class Jobs extends EventEmitter {
         this.save();
       }
     }
-    return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary };
+    return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary, account: ranOn(job) };
   }
 
   /**
@@ -1117,20 +1119,10 @@ export class Jobs extends EventEmitter {
    * be, in which case Claude starts a fresh conversation as usual when the resume doesn't work.
    */
   carryConversationTo(job, account) {
-    const fromId = job.resumeFrom?.id;
-    if (!fromId || fromId === (account?.id ?? 'default')) return;
-    const from = accountById(fromId);
-    const oldName = from?.name ?? job.resumeFrom.name ?? 'the old account';
-    const newName = account?.name ?? 'the new account';
-    const carried = from
-      ? carryConversation({ sessionId: job.resumeSession, cwd: job.worktree, from, to: account })
-      : { copied: false, reason: `${oldName} is no longer one of Branch Space's Claude accounts` };
-    if (carried.same) return;
-    const text = carried.copied
-      ? `Claude carries on on ${newName}: copied its earlier conversation there from ${oldName} (which keeps its own copy), so it can pick it up.`
-      : `Could not bring the earlier conversation over from ${oldName} to ${newName}: ${carried.reason}.`;
+    const carried = carryToAccount({ sessionId: job.resumeSession, cwd: job.worktree, from: job.resumeFrom, to: account, byId: accountById });
+    if (!carried) return;
     try {
-      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text }) + '\n');
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text: carried.text }) + '\n');
     } catch {
       /* the log is only for the person to read */
     }
