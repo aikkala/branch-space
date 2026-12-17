@@ -1020,8 +1020,13 @@ Just before each picture the page is checked for:
   bar that can't be scrolled away (dialogs, menus and pop-ups are meant to sit on top and don't count);
 - text cut off by its box, and text shortened with "…" (listed apart, as that is often on purpose);
 - button labels on two or more lines, and rows of buttons broken onto two rows (a row meant to stack can be marked
-  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour; links inside a sentence flow
+  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour, and a button whose label may
+  wrap with `data-tour-wrap-ok` or in `WRAP_OK`, each with a comment saying why; links inside a sentence flow
   with its words and are not counted);
+- buttons in a fixed grid that don't fit their cell (wider than the grid, a label spilling past the button's edge, or
+  one on top of its neighbour; a grid meant to may be marked `data-tour-grid-ok`). These three are **failing checks**: when either finds anything not on those
+  lists, the tour says so in its last line ("Phone tour FAILED: …"), lists them under "Failing checks" at the top of
+  `report.md` and `index.html`, and ends with exit code 1. Everything else here is a finding to look at;
 - buttons too small for a finger (phone sizes only);
 - whether the screen shows what it should: each screen in the tour's list says what must be on it, and is reported
   as not reached when that is missing;
@@ -1034,6 +1039,14 @@ use, which the Console and job cards show, are written the same way in every pic
 real `claude -p`, read-only, on the screenshot folder only) look at every picture and note what looks wrong
 (overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
 usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.
+
+The full tour takes about 18 minutes, so it is not run after every change. When fixing layout problems, start from the
+findings you were given (an issue or an earlier report) and run only the affected screens with `--only <screens>
+--phone-only` (`--list` shows their names). Run the full tour at the end of a change only when it touches the shared
+styles, the frame around every page (top bar, windows, panels shared by many screens) or the tour itself. Once a day,
+run the full tour on the main branch (for example after the day's work is merged): it catches what only shows once two
+changes are both in, and its comparison with the previous run shows what changed since then. To keep that daily run
+as a job in the Console, run it there and keep it as a job; it can then be run again with one click each day.
 
 The pictures, `report.md` (a summary, then per screen and size a short list of each kind of problem) and
 `index.html` (all of them on one page, the findings beside each picture, with a switch to show only the ones with

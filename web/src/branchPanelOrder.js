@@ -11,13 +11,14 @@
  * The panel's parts, top to bottom:
  * - `header`: the branch's name, its status and the "newer copy on GitHub" notice
  * - `newBranch`: "＋ New branch from here" as the primary button (only without a Claude task)
- * - `now`: what needs the person or is happening now: Claude's question, its progress and Stop, the "unfinished" note
+ * - `now`: what needs the person or is happening now: Claude's question, its progress and Stop, then Claude's steps
+ *   while it works (see claudeStepsPart), the "unfinished" note
  * - `task`: what was asked and what Claude did
  * - `check`: Try it, Review, and the chat about the work
  * - `mainLine`: the main line's copy on GitHub and releases, and a fix branch's steps
  * - `sendIn`: the PR and "Into main"
  * - `buildMore`: a new branch from here (an ordinary button when there is a task), more work, suggesting, Code Space
- * - `details`: Claude's steps, kept outputs, what the branch was made for, what it uses, recent changes
+ * - `details`: Claude's steps once it has finished (or stopped, or waits for an answer), kept outputs, what the branch was made for, what it uses, recent changes
  * - `remove`: "Remove branch…"
  * - `time`: where the time went while Claude built it, folded (only with a task)
  */
@@ -25,6 +26,15 @@ export function branchPanelOrder({ task = false } = {}) {
   return task
     ? ['header', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']
     : ['header', 'newBranch', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove'];
+}
+
+/**
+ * Which part of the panel shows "Claude's steps": `now`, right under its progress and Stop, while Claude works on the
+ * branch, so what it does is in sight; `details` otherwise (finished, stopped, waiting for an answer, or no task), so
+ * the summary and what to do next come first. It shows in only one of them.
+ */
+export function claudeStepsPart(job) {
+  return job?.status === 'running' ? 'now' : 'details';
 }
 
 /** About how many lines of the task's text show before "Show all". */

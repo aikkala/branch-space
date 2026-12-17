@@ -4,7 +4,7 @@ import { useEnvSummary } from './Environment.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
-import { MoveSlot, QueuePausedNotice, SlotPicker, useQueuePaused } from './Slots.jsx';
+import { MoveSlot, QueuePausedNotice, SlotChoice, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
@@ -296,11 +296,17 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  // "Run again" (or "Run again on…" with a branch picked) with several slots: the slot rows to pick from, `{ branch }`.
+  const [choosing, setChoosing] = useState(null);
+  const [startingIn, setStartingIn] = useState(null);
   // (A new run shows at once.)
   const count = runs.length;
   const seen = useRef(count);
   useEffect(() => {
-    if (count > seen.current) setPicked(null);
+    if (count > seen.current) {
+      setPicked(null);
+      setChoosing(null);
+    }
     seen.current = count;
   }, [count]);
   const run = runs.find((j) => j.id === picked) ?? latest;
@@ -316,7 +322,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   // (A terminal, the person's own shell: a tab of its own kind, see TerminalTab.)
   if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
   const at = runs.indexOf(run);
-  const card = jobCard(run, run, now, jobs, paused, view === 'terminal' && canTerminal(run));
+  // (Once it has ended there is only the Log: the terminal screen would just repeat it.)
+  const showTerm = run.status === 'running' && view === 'terminal' && canTerminal(run);
+  const card = jobCard(run, run, now, jobs, paused, showTerm);
   const act = async (what, path, body = {}) => {
     setBusy(what);
     setError(null);
@@ -330,6 +338,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
     }
   };
   const rerun = (body = {}) => act('rerun', `/api/console/tabs/${encodeURIComponent(tab.id)}/rerun`, body);
+  // (With several slots, or when a temporary one can be added, a run again asks which slot first, with the slot rows of a
+  // job's card in the chat; with a single slot it runs at once.)
+  const pickSlot = slotLines(jobs, slots).length > 1 || !!newSlotOffer(jobs, slots);
+  const runAgain = (branch) => (pickSlot ? setChoosing((c) => (c?.branch === branch ? null : { branch })) : rerun({ branch }));
   const stopping = run.status === 'running' && run.stopping;
   // (A job that ran through the queue goes back into it when run again, in the slot it ran in, see Chats.rerun; one in a
   // slot that has since been taken away goes to the default one.)
@@ -346,6 +358,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             {run.status === 'running' && <span className="spinner" />}
             {card.state}
           </span>
+        )}
+        {!running && gone && (
+          <span className="muted small console-gone-note" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
         )}
         <span className="msg-task-buttons console-buttons">
           {queued && (
@@ -364,30 +379,41 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {!running && (
             <>
-              {gone ? (
-                <span className="muted small" title={BRANCH_REMOVED_TITLE}>Its branch was removed, so it can only run on another branch.</span>
-              ) : (
-                <button className="msg-build primary" disabled={!!busy || editing} onClick={() => rerun({ branch: latest.branch })}
-                        title={backTo
-                          ? `Run ${latest.command} again, on the latest version of ${latest.branch}. It goes back into the queue, in slot ${backTo}, where it ran, so it waits for what runs and waits there.`
+              {!gone && (
+                <button className="msg-build primary" disabled={!!busy || editing} onClick={() => runAgain(latest.branch)} aria-expanded={pickSlot ? choosing?.branch === latest.branch : undefined}
+                        title={pickSlot
+                          ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
                           : `Run ${latest.command} again, on the latest version of ${latest.branch}`}>
-                  {busy === 'rerun' ? 'Starting…' : backTo && slots > 1 ? `Run again in slot ${backTo}` : 'Run again'}
+                  {busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
                 </button>
               )}
-              <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => rerun({ branch: b })} />
-              <button className={`msg-build${editing ? ' active' : ''}`} disabled={!!busy} onClick={() => setEditing((e) => !e)} aria-expanded={editing}
+              <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => runAgain(b)} />
+              <button className={`msg-build${editing ? ' active' : ''}`} disabled={!!busy} onClick={() => { setChoosing(null); setEditing((e) => !e); }} aria-expanded={editing}
                       title="Change the command (and the branch), then run it">Edit and run again…</button>
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
             </>
           )}
-          <ViewSwitch job={run} />
-          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                  title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
-            {expanded ? 'Shrink' : 'Expand'}
-          </button>
+          <span className="console-view-buttons">
+            {run.status === 'running' && <ViewSwitch job={run} />}
+            <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                    title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
+              {expanded ? 'Shrink' : 'Expand'}
+            </button>
+          </span>
         </span>
       </div>
+      {choosing && !running && !editing && (
+        <div className="console-slot-pick">
+          <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
+                      onPick={async (slot) => {
+                        setStartingIn(slot);
+                        const ok = await rerun({ branch: choosing.branch, queue: true, slot });
+                        if (ok) setChoosing(null);
+                      }} />
+          <button type="button" className="link small" onClick={() => setChoosing(null)} disabled={!!busy}>Cancel</button>
+        </div>
+      )}
       {editing && !running && (
         <CommandForm
           command={latest.command}
@@ -400,6 +426,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           hint="It runs on the latest version of the branch you pick, as the next run of this job. “Add to queue” lets it wait until the queued jobs before it have ended."
           onCancel={() => setEditing(false)}
           queueable
+          slotRows
           jobs={jobs}
           slots={slots}
           slot={backTo}
@@ -453,8 +480,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
               itself, on the latest version of {run.branch}, once the queued jobs before it have ended.</>}
         </p>
       ) : (
-        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
-          <JobView job={run} jobId={run.id} running={run.status === 'running'} fill={expanded}>
+        <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}${showTerm ? ' terminal' : ''}`}>
+          <JobView job={run} jobId={run.id} running={run.status === 'running'} fill={expanded} logOnly={run.status !== 'running'}>
             <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
           </JobView>
           {run.status === 'running' && <JobInput job={run} quiet={view === 'terminal'} />}
@@ -546,18 +573,22 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
         <span className={`msg-run-state small${running ? ' live' : ''}`}>{running ? `open on ${run.branch}` : jobCard(run, run).state}</span>
         <span className="msg-task-buttons console-buttons">
           <button type="button" className={`msg-build${picking ? ' active' : ''}`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}
+                  aria-label="Make a job from a command here"
                   title="Pick a command you typed in this terminal: it opens the New job form filled in with it, to name it, put it in the queue or start it. The terminal stays open.">
-            Make a job from a command here
+            <span className="console-label-long">Make a job from a command here</span>
+            <span className="console-label-short">Make a job…</span>
           </button>
           <button type="button" className="msg-build" disabled={!!busy} onClick={() => close(false)}
                   title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again.'}>
             {busy === 'close' ? 'Closing…' : running ? 'Close terminal' : 'Close tab'}
           </button>
-          <ViewSwitch job={run} />
-          <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                  title={expanded ? 'Show the terminal at its usual size again, with the details' : 'Let the terminal fill the Console (or this half of it)'}>
-            {expanded ? 'Shrink' : 'Expand'}
-          </button>
+          <span className="console-view-buttons">
+            <ViewSwitch job={run} />
+            <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                    title={expanded ? 'Show the terminal at its usual size again, with the details' : 'Let the terminal fill the Console (or this half of it)'}>
+              {expanded ? 'Shrink' : 'Expand'}
+            </button>
+          </span>
         </span>
       </div>
       {ask && (
@@ -684,7 +715,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
   const [text, setText] = useState(command);
   // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
   const [name, setName] = useState('');
@@ -699,6 +730,9 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
   const newOffer = newSlotOffer(jobs, slots);
   const picking = slots > 1 || slotLines(jobs, slots).length > 1 || !!newOffer;
   const toNew = into === 'new' && !!newOffer;
+  // (`slotRows`, "Edit and run again": with several slots the slot rows start it in the slot tapped, in place of the picker and
+  // "Add to slot"; with a single slot nothing changes.)
+  const rows = slotRows && picking;
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx).
   const [depChoice, setDepChoice] = useState(null);
@@ -711,7 +745,7 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
       el.setSelectionRange(el.value.length, el.value.length);
     }
   }, []);
-  const go = async (e, { queue = false } = {}) => {
+  const go = async (e, { queue = false, slot: pick = null } = {}) => {
     e?.preventDefault();
     if (!text.trim() || !on || sending) return;
     const own = rowsBody(ownVars);
@@ -719,7 +753,7 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
     if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && pick ? { slot: pick } : queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }
@@ -762,12 +796,16 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />
       {varsError && <span className="error small">{varsError}</span>}
-      {queueable && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
+      {queueable && !rows && <SlotPicker jobs={jobs} slots={slots} tabs={tabs} value={into} onChange={setInto} resources={resources} disabled={!!sending} />}
+      {queueable && rows && (
+        <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={slot} resources={resources} disabled={!!sending || !text.trim() || !on}
+                    busySlot={sending === 'queue' ? into : null} onPick={(s) => { setInto(s); go(null, { queue: true, slot: s }); }} />
+      )}
       {queueable && <QueuePausedNotice />}
       <span className="muted small">{hint}</span>
       <div className="msg-task-buttons keep-in-reach">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
-        {queueable && (
+        {queueable && !rows && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
                   title="Put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">
             {sending === 'queue' ? 'Adding…' : toNew ? `Add to new slot ${newOffer}` : slotLines(jobs, slots).length > 1 ? `Add to slot ${into === 'new' ? startSlot(jobs, slots) : into}` : 'Add to queue'}

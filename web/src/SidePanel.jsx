@@ -29,8 +29,12 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
-import { branchPanelOrder, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { branchPanelOrder, claudeStepsPart, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
+
+// Why a button is greyed out while Claude works on the branch.
+const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing.';
+const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work.';
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -152,11 +156,17 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
   const running = job?.status === 'running';
   const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
+  // Where "Claude's steps" go: right under its progress while it works, down in the details once it is done.
+  const stepsIn = claudeStepsPart(job);
+  const steps = local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />;
   const newBranchButton = (primary) => (
-    <button className={primary ? 'primary wide' : 'wide'} onClick={() => onNewBranch(branch)}
-            title="Give Claude something new to build on a new branch, starting with everything on this one">
-      ＋ New branch from here
-    </button>
+    <>
+      <button className={primary ? 'primary wide' : 'wide'} onClick={() => onNewBranch(branch)} disabled={running}
+              title={running ? NEW_BRANCH_WAIT : 'Give Claude something new to build on a new branch, starting with everything on this one'}>
+        ＋ New branch from here
+      </button>
+      {running && <p className="muted small new-branch-unavailable">{NEW_BRANCH_WAIT}</p>}
+    </>
   );
 
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
@@ -202,6 +212,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {running && <PlanProgress job={job} />}
         {running && <p className="activity"><span className="spinner" />{job.activity}</p>}
         {running && <StopTask key={job.id} branch={branch} onStop={onStop} />}
+        {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
+        {stepsIn === 'now' && steps}
         {unfinishedWork(job) && (
           <p className="unfinished-note">{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
         )}
@@ -275,7 +287,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     check: (
       <div className="side-group side-check">
         <TryButton branch={branch} state={state} running={running} onTry={onTry} />
-        {!isDefault && <ReviewButton branch={branch} details={details} onReviewBranch={onReviewBranch} />}
+        {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
         {job && !running && (
           <button
             className="wide"
@@ -400,10 +412,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     details: (
       <>
         {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
-        {local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />}
+        {stepsIn === 'details' && steps}
 
         {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
-          <KeptOutputs branch={branch} remote={!!state.repo?.remote} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
+          <KeptOutputs branch={branch} remote={!!state.repo?.remote} running={running} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
         )}
 
         {state.madeFor?.[branch] && <MadeForSection branch={branch} mark={state.madeFor[branch]} state={state} />}
@@ -744,10 +756,11 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
 
 /**
  * "Review this work". Greyed out, with the reason under it, when the branch is already in the main line but no merge
- * shows what it brought in (`details.unreviewable`, from GET /api/details), so the view would be empty.
+ * shows what it brought in (`details.unreviewable`, from GET /api/details), so the view would be empty; or while
+ * Claude works on the branch (`running`), as the work is still changing.
  */
-function ReviewButton({ branch, details, onReviewBranch }) {
-  const why = details?.branch === branch ? details.unreviewable : null;
+function ReviewButton({ branch, details, running = false, onReviewBranch }) {
+  const why = (details?.branch === branch ? details.unreviewable : null) || (running ? REVIEW_WAIT : null);
   return (
     <>
       <button className="wide review-button" onClick={() => onReviewBranch(branch)} disabled={!!why}

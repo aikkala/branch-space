@@ -9,9 +9,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  parseTourArgs, tourJobs, shotFile, SCREENS, STACK_OK, report, gallery, findings, lastRun, rememberRun, KEYBOARD_HEIGHT, steadyLive,
+  parseTourArgs, tourJobs, shotFile, SCREENS, STACK_OK, WRAP_OK, report, gallery, findings, lastRun, rememberRun, KEYBOARD_HEIGHT, steadyLive,
+  failingChecks, verdict, shortStatus,
 } from '../scripts/phone-tour.mjs';
-import { measureScript, PROBLEM_KINDS } from '../scripts/tour-measure.mjs';
+import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from '../scripts/tour-measure.mjs';
 import { decodePng, encodePng, comparePictures, compareRuns, describeChange } from '../scripts/tour-images.mjs';
 import { lookBatches, lookPrompt, parseLook, lookArgs, lookEnv, LOOK_TOOLS } from '../scripts/tour-look.mjs';
 import { screenshot, findBrowser } from '../scripts/screenshot.mjs';
@@ -52,6 +53,7 @@ test('every screen says what it should show, screens where people type say where
   for (const want of ['chat', 'new-task', 'task-edit', 'console-new-job']) assert.ok(typing.includes(want), `${want} is also taken with the keyboard open`);
   assert.ok(SCREENS.some((s) => s.only === 'desktop' && s.name === 'chat-console'), 'the Console beside the chat, on a desktop');
   assert.ok(STACK_OK.every((sel) => typeof sel === 'string' && sel.length));
+  assert.ok(Array.isArray(WRAP_OK) && WRAP_OK.every((sel) => typeof sel === 'string' && sel.length));
 });
 
 test('the tour remembers its last run in its own temporary folder', () => {
@@ -161,7 +163,7 @@ test('the report lists each kind of problem per screenshot, and what Claude saw'
   const md = report(rows, {});
   assert.match(md, /- \*\*Didn't reach it\*\*: 1 \(queue 360x740\)/);
   assert.match(md, /- \*\*Too small to tap\*\*: 1 \(chat 390x844\)/);
-  assert.match(md, /### chat\n\n- \*\*390x844\*\* · chat-390x844\.png\n {2}- Button labels on two lines: “Save changes” 2 lines, 60px wide\n {2}- Too small to tap: Edit 25×44\n {2}- Claude saw: The Send button is squeezed\./);
+  assert.match(md, /### chat\n\n- \*\*390x844\*\* · chat-390x844\.png · \*\*fails\*\*\n {2}- Button labels on two lines: “Save changes” 2 lines, 60px wide\n {2}- Too small to tap: Edit 25×44\n {2}- Claude saw: The Send button is squeezed\./);
   assert.match(md, /- \*\*390x844, keyboard open\*\* · chat-keyboard-390x844\.png\n {2}- With the keyboard open: Its button “Send” is wholly hidden/);
   assert.match(md, /- \*\*1920x1080 \(desktop\)\*\* · chat-1920x1080\.png: ok/);
   assert.match(md, /- \*\*360x740\*\* · queue-360x740\.png\n {2}- Didn't reach it: it didn't show what it should/);
@@ -171,6 +173,37 @@ test('the report lists each kind of problem per screenshot, and what Claude saw'
   assert.match(page, /Claude saw:<\/b> The Send button is squeezed\./);
   assert.match(page, /Only show pictures with something to look at/);
   for (const [, label] of PROBLEM_KINDS) assert.ok(label && !/[<>]/.test(label));
+});
+
+test('button rows broken in two and labels on two lines fail the tour, loudly; the other findings and "…" do not', () => {
+  assert.deepEqual(FAILING_KINDS, ['wrapped', 'rows', 'grids']);
+  const rows = [
+    { screen: 'tasks', size: '360x740', file: 'tasks-360x740.png', shot: true, phone: true, rows: ['3 buttons (“＋ New task”, “✦ Plan tasks”, “▶ Autopilot…”) in 2 rows, 328px wide'], wrapped: [], ellipsis: ['“Job 7 · echo…”'] },
+    { screen: 'report-issue', size: '1280x800', file: 'report-issue-1280x800.png', shot: true, phone: false, wrapped: ['“Something went wrong” 2 lines, 244px wide'] },
+    { screen: 'chat', size: '390x844', file: 'chat-390x844.png', shot: true, phone: true, ellipsis: ['“A long chat title…”'], small: ['Edit 25×44'], clipped: ['“x” cut off by its box'] },
+    { screen: 'queue', size: '390x844', error: 'Nothing to click' },
+  ];
+  const failing = failingChecks(rows);
+  assert.deepEqual(failing.map((f) => `${f.screen} ${f.size} ${f.kind}`), ['tasks 360x740 rows', 'report-issue 1280x800 wrapped']);
+  assert.match(verdict(rows), /^Phone tour FAILED: 2 failing checks on 2 screenshots/);
+  assert.match(verdict(rows), /1 screenshot could not be reached, so it was not checked/);
+  assert.match(shortStatus(rows[0]), /^FAILS: .*1 rows/);
+  assert.doesNotMatch(shortStatus(rows[2]), /FAILS/, 'cut-short text, small buttons and clipped text are findings, not failures');
+  const md = report(rows, {});
+  // The failing checks come first, above the summary, each with where it is.
+  assert.ok(md.indexOf('## Failing checks') < md.indexOf('## Summary'));
+  assert.match(md, /\*\*Phone tour FAILED: 2 failing checks/);
+  assert.match(md, /## Failing checks\n\n- tasks 360x740 · Button rows broken in two: 3 buttons/);
+  assert.match(md, /- report-issue 1280x800 \(desktop\) · Button labels on two lines: “Something went wrong” 2 lines/);
+  assert.match(md, /- \*\*360x740\*\* · tasks-360x740\.png · \*\*fails\*\*/);
+  assert.match(md, /- \*\*390x844\*\* · chat-390x844\.png\n/, 'a shot with only findings is not marked as failing');
+  assert.match(gallery(rows, {}), /<p class="verdict failed">Phone tour FAILED/);
+  // Only findings (and "…"): it passes.
+  const tidy = [rows[2], { screen: 'tasks', size: '390x844', file: 't.png', shot: true, phone: true, rows: [], wrapped: [] }];
+  assert.deepEqual(failingChecks(tidy), []);
+  assert.match(verdict(tidy), /^Phone tour passed/);
+  assert.match(report(tidy, {}), /## Failing checks\n\n- None\./);
+  assert.match(gallery(tidy, {}), /<p class="verdict">Phone tour passed/);
 });
 
 // ---- the in-page checks, in a real browser ----------------------------------------------------------------------------
@@ -203,6 +236,11 @@ test('the checks find each kind of layout problem on a page made with them', { s
     <textarea id="box" style="position:absolute;top:700px;left:0"></textarea>
   </body>`;
   const found = await measure(html, { touch: false, shows: ['Hello overlapping', 'css:#nothing-like-this'], typing: { input: 'css:#box', button: 'Send' } });
+  // On the allowed list (wrapOk), the same two-line label is left out.
+  const allowed = await measure(html, { touch: false, wrapOk: ['div[style*="width:70px"]'] });
+  assert.ok(!allowed.wrapped.some((w) => /Save the changes/.test(w)), `wrapped with wrapOk: ${allowed.wrapped}`);
+  const stacked = await measure(html, { touch: false, stackOk: ['div[style*="top:60px"]'] });
+  assert.equal(stacked.rows.length, 0, `rows with stackOk: ${stacked.rows}`);
   assert.ok(found.wrapped.some((w) => /Save the changes/.test(w) && /[2-9] lines, \d+px wide/.test(w)), `wrapped: ${found.wrapped}`);
   assert.equal(found.rows.length, 1, `rows: ${found.rows}`);
   assert.match(found.rows[0], /3 buttons .*First one.* in 2 rows, 210px wide/);
@@ -215,6 +253,16 @@ test('the checks find each kind of layout problem on a page made with them', { s
   assert.ok(found.keyboard.some((k) => /The input .* hidden/.test(k)), `keyboard: ${found.keyboard}`);
   assert.ok(found.keyboard.some((k) => /Its button \(Send\) isn't there/.test(k)));
   assert.deepEqual(found.small, [], 'no small-tap check with a mouse');
+});
+
+test('a button too wide for its grid cell fails; a grid whose buttons fit does not', { skip: !browser && 'no Chrome or Chromium here' }, async () => {
+  const html = `<div style="position:absolute;top:0;left:0;width:200px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px"><button style="white-space:nowrap;width:120px">Squeezed button</button><button>B</button><button>C</button></div>
+    <div style="position:absolute;top:80px;left:0;width:300px;display:grid;grid-template-columns:1fr 1fr;gap:4px"><button>Fits</button><button>Also fits</button></div>
+    <div data-tour-grid-ok style="position:absolute;top:140px;left:0;width:200px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px"><button style="white-space:nowrap;width:120px">Allowed wide</button><button>B</button><button>C</button></div>`;
+  const found = await measure(html, { touch: false });
+  assert.equal(found.grids.length, 1, `grids: ${found.grids}`);
+  assert.match(found.grids[0], /Squeezed button/);
+  assert.ok(PROBLEM_KINDS.some(([k]) => k === 'grids'));
 });
 
 test('the checks stay quiet on a tidy page, also under a dialog and with a menu open', { skip: !browser && 'no Chrome or Chromium here' }, async () => {
@@ -247,4 +295,15 @@ test("the computer's live memory and CPU use are written the same way every time
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a partial run says which screens were not re-run', async () => {
+  const { report, gallery, partialNote } = await import('../scripts/phone-tour.mjs');
+  const rows = [{ screen: 'chat', size: '390x844', file: 'chat-390x844.png', shot: true, sideways: false, off: [], small: [] }];
+  const meta = { skipped: ['queue', 'settings'], phoneOnly: true };
+  assert.match(partialNote(rows, meta), /2 were NOT re-run.*queue, settings.*Desktop sizes were not run/);
+  assert.match(report(rows, meta), /PARTIAL RUN.*queue, settings/);
+  assert.match(gallery(rows, meta), /class="partial">PARTIAL RUN.*queue, settings/);
+  assert.equal(partialNote(rows, {}), null);
+  assert.doesNotMatch(report(rows, {}), /PARTIAL RUN/);
 });

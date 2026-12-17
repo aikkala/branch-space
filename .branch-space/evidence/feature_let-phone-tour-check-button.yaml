@@ -1,0 +1,16 @@
+done:
+  - The phone tour checks buttons laid out in a fixed grid and fails when one doesn't fit its cell
+  - The check is documented, can be switched off for a grid on purpose, and is covered by a test
+  - The real screens pass the full phone-size tour (fixing anything the new check finds)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The tour now fails on a grid button that sticks out of its grid, spills its label past its edge, or sits on top of a neighbour
+    done: [1, 2]
+    files: [scripts/tour-measure.mjs, scripts/phone-tour.mjs, README.md, .branch-space]
+    evidence:
+      - { kind: test, what: Grid check on a made-up page (squeezed button found, fitting and marked grids quiet), test: server/tourChecks.test.js }
+  - claim: The new check found a real problem, the temporary slot chip in the Console on a phone, which is fixed
+    done: [3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: Tour before and after, result: "Before the fix 22 Console screenshots failed with 'label spills 39px past its edge'; after it the full phone-size tour passed" }

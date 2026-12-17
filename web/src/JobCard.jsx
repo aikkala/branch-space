@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, JOB_OUTPUT_EVENT } from './api.js';
 import { JobScreen, outputFits, styleLook } from './jobScreen.js';
+import { canTerminal } from './jobView.js';
 import { draggedHeight, heldSpace, keepHeight, keptHeight } from './outputHeight.js';
 
 /**
@@ -197,7 +198,8 @@ function typingElsewhere(own) {
  * Typing to a running job (`job`), answering its question: a y/n, a name, or the password sudo asks for. The answer
  * box shows only when the job seems to wait for something to be typed (see seemsWaiting in server/chatJobs.js) or asks
  * for a password, with its question (its last line) above it, and is ready to type in (unless the person is typing
- * somewhere else). Otherwise a quiet "Type to it" link opens the same box, for when that isn't noticed. What is typed
+ * somewhere else). Otherwise a quiet "Type to it" link opens the same box, for when that isn't noticed (only for a job that doesn't run in a
+ * terminal, see canTerminal: one that does is typed to in its Terminal view). What is typed
  * goes to the job only: it is never kept in its output or given to Claude. An answer shows as typed while typing; a
  * password shows as dots. `quiet`: the job shows its Terminal view, where the person types to it directly: the box then
  * comes up by itself only for a password.
@@ -235,6 +237,9 @@ export function JobInput({ job, quiet = false }) {
   if (!running) return null;
   const shown = need || linger || manual || text !== '';
   if (!shown) {
+    // (A job with a Terminal view is typed to there, which does it better: no link for it. The box above still comes up
+    // by itself when it seems to wait for an answer, and always for a password.)
+    if (canTerminal(job)) return null;
     return (
       <button type="button" className="link small job-type-link" onClick={() => setManual(true)}
               title="Type something to this command, as if in a terminal (for when it waits for an answer and the box didn't show)">

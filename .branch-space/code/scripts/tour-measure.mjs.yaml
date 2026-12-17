@@ -1,11 +1,11 @@
 description: >
-  The phone tour's layout checks, run inside the page just before each screenshot: sideways scrolling, things partly off the sides or the bottom of the screen or of a pane that doesn't scroll, things on top of each other (not counting dialogs, menus and pop-ups), text cut off or shortened with "…", button labels on two lines, rows of buttons broken in two, buttons too small for a finger, whether the screen shows what it should, and, with the keyboard open, whether the text box and its button are in sight.
+  The phone tour's layout checks, run inside the page just before each screenshot: sideways scrolling, things partly off the sides or the bottom of the screen or of a pane that doesn't scroll, things on top of each other (not counting dialogs, menus and pop-ups), text cut off or shortened with "…", button labels on two lines, rows of buttons broken in two, buttons in a fixed grid that don't fit their cell, buttons too small for a finger, whether the screen shows what it should, and, with the keyboard open, whether the text box and its button are in sight. Labels on two lines, broken rows and grid buttons that don't fit are the failing checks (FAILING_KINDS); the rest are findings.
 notes: >
-  measurePage is sent to the browser as text, so it may only use what a page has. A row of buttons meant to stack is left out when it, or something around it, has a data-tour-stack attribute, or matches one of the selectors it is given; data-tour-wrap-ok and data-tour-clip-ok do the same for labels on two lines and for cut-off text.
+  measurePage is sent to the browser as text, so it may only use what a page has. A row of buttons meant to stack is left out when it, or something around it, has a data-tour-stack attribute, or matches one of the selectors it is given (stackOk); data-tour-wrap-ok (or the selectors in wrapOk) and data-tour-clip-ok do the same for labels on two lines and for cut-off text; data-tour-grid-ok does it for a grid.
 symbols:
   measurePage:
     description: Runs in the page and returns what it found, each kind of problem as a short capped list, plus what the screen should show but doesn't.
-    fingerprint: 8061ebfc
+    fingerprint: 1830c762
   measureScript:
     description: The JavaScript text the tour hands screenshot.mjs to run in the page, with the options for that screenshot.
     fingerprint: bb075d21

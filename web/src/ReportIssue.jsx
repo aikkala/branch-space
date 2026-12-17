@@ -289,9 +289,10 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
               {choosing && (
                 <div className="report-ask">
                   <p><strong>What would you like to tell them about?</strong></p>
-                  <div className="report-ask-buttons">
-                    <button onClick={() => chooseKind('problem')}>Something went wrong or is confusing</button>
-                    <button onClick={() => chooseKind('idea')}>An idea or a wish for something new</button>
+                  <div className="report-ask-buttons report-kind-buttons">
+                    {/* (Short enough for one line side by side, also on a small phone; the longer words are on hover.) */}
+                    <button onClick={() => chooseKind('problem')} title="Something went wrong or is confusing">Something’s wrong</button>
+                    <button onClick={() => chooseKind('idea')} title="An idea or a wish for something new">An idea or a wish</button>
                   </div>
                 </div>
               )}

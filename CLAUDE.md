@@ -79,6 +79,16 @@ always closes it again. Never open or control the person's own browser.
 tour): it starts a sealed-off test copy (temporary home, demo project, sample data, stand-ins for `claude` and `gh`,
 a spare port), stops unless that copy has only its own folder and the demo open, screenshots every screen at phone
 sizes with `screenshot.mjs`, and shuts it all down. Look at `index.html` and `report.md` in the folder afterwards.
+A full tour takes about 18 minutes, so it is not run after every task. When choosing what to run:
+
+- **During a task:** run only the screens the change touches, usually at phone sizes:
+  `npm run phone-tour -- --out <folder> --only <screens> --phone-only` (`--list` shows the screens' names). Start from
+  the findings you were given (an issue, an earlier report) rather than running the whole tour just to see them.
+- **A full run at the end of a task, only when needed:** when the change touches the shared styles
+  (`web/src/styles.css`), the frame around every page (top bar, windows, panels shared by many screens) or the tour
+  itself (`scripts/phone-tour.mjs` and its helpers). Otherwise skip it.
+- **A full run on main about once a day** (for example after the day's autopilot work is merged) catches the rest,
+  such as two changes that clash only once both are in. Its comparison with the previous run shows what changed since then.
 When adding a screen, add it to `SCREENS` there. Never point sample data at a project folder: a chat's folder is its
 own scratch copy, which the app clears before Claude replies there.
 

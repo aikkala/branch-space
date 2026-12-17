@@ -13,14 +13,15 @@ symbols:
     description: "The command on a card, or, while the person edits it, a box to change it (Enter or Save keeps the change, Escape or Cancel leaves it as it was; nothing runs on saving). A command the person changed says what Claude suggested."
     fingerprint: 8e9e1132
   MadeFiles:
-    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, its other files as \"Also made\", and the pictures it saved outside the branch's copy."
-    fingerprint: "4e761515"
+    description: "What a job made, in the chat or the Console: pictures shown, pages as buttons that open them beside the Console, its other files as \"Also made\", and the pictures it saved outside the branch's copy, all in a section of their own under the log, on the page's background, under the heading \"Files it made\"."
+    fingerprint: "c75dc12d"
   OutsidePictures:
     description: "The pictures a command saved outside the branch's copy (say, figures next to the data in the project's main folder), set apart under the command's own files with how many and where, each shown and opening on its own, with \"Show in folder\" to see it on the computer."
     fingerprint: 1278406b
   OtherFiles:
-    description: "\"Also made\": the other files a job made, newest first with their sizes and \"and N more\" past the list; a PDF opens in the browser, a table or text file shows its start below the list, anything else downloads, and each can be downloaded."
-    fingerprint: 839cf6c8
+    description: "\"Also made\": the other files a job made, grouped by folder as a tidy table of names, sizes and actions. Each folder is a row with how many files and their total size that opens to show its files and folders; long lists show the first few, then \"Show all N\", and \"and N more\" when the server cut the list short. A PDF opens in the browser, a table or text file shows its start below the list, anything else downloads."
+    notes: "On the computer Branch Space runs on, folders get \"Open folder\" and files \"Open in folder\" (opened by the server in the file manager there), with Download kept as a small arrow; on another device, such as a phone, each file has a Download link instead."
+    fingerprint: 6618b2f7
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400

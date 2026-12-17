@@ -19,9 +19,10 @@ const SCAN_ENTRIES = 20_000;
 const SCAN_DEPTH = 8;
 
 // Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Also made", newest
-// first and at most this many (then "and N more"), each to open or download. Some kinds get a quick look on the page:
-// PDFs in the browser, and the start of tables and plain text.
-export const MAX_OTHER_FILES = 20;
+// first and at most this many (then "and N more"), each to open or download. The page groups them by folder and shows
+// the first few of a long list (see web/src/otherFiles.js), so the list itself can be fairly long. Some kinds get a
+// quick look on the page: PDFs in the browser, and the start of tables and plain text.
+export const MAX_OTHER_FILES = 100;
 export const PREVIEW_TYPES = {
   '.pdf': 'pdf', '.csv': 'table', '.tsv': 'table',
   '.txt': 'text', '.log': 'text', '.json': 'text', '.md': 'text', '.yaml': 'text', '.yml': 'text',
@@ -274,6 +275,52 @@ function ownPath(c, rel) {
 export function isOtherFile(c, rel) {
   const own = ownPath(c, rel);
   return !!own && (c.otherFiles ?? []).some((p) => p.path === own) && !(c.pictures ?? []).some((p) => p.path === own);
+}
+
+/**
+ * The folders job `c`'s "Also made" files are in (inside its folder, with /), each with the folders above it up to the
+ * job's folder (not that folder itself): what "Open folder" may open.
+ */
+export function madeFolders(c) {
+  const out = new Set();
+  for (const f of c?.otherFiles ?? []) {
+    const own = ownPath(c, f?.path);
+    if (!own) continue;
+    for (let dir = path.posix.dirname(own); dir !== '.' && dir !== '/'; dir = path.posix.dirname(dir)) out.add(dir);
+  }
+  return out;
+}
+
+/**
+ * Folder `rel` of job `c`, to open on the computer ("Open folder" on the "Also made" list), as a full path, or null
+ * when it may not be opened: it must be one of the folders its listed files are in (see madeFolders), still a folder,
+ * and inside the job's folder (also not through a link). The path returned is the server's own, never `rel` as given.
+ */
+export function madeFolder(c, rel) {
+  if (typeof rel !== 'string' || path.isAbsolute(rel)) return null;
+  const own = ownPath(c, rel);
+  if (!own) return null;
+  const folders = madeFolders(c);
+  if (!folders.has(own)) return null;
+  try {
+    const root = fs.realpathSync(path.resolve(c.folder));
+    const real = fs.realpathSync(path.resolve(c.folder, own));
+    const rr = path.relative(root, real);
+    if (!rr || rr.startsWith('..') || path.isAbsolute(rr)) return null;
+    if (!fs.statSync(real).isDirectory()) return null;
+    return real;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * File `rel` of job `c` ("Open in folder" on its "Also made" list), as a full path, or null: one of the other files on
+ * its list (a path inside its folder, as listed), still a file there (see consoleFile).
+ */
+export function madeFile(c, rel) {
+  if (typeof rel !== 'string' || path.isAbsolute(rel) || !isOtherFile(c, rel)) return null;
+  return consoleFile(c, rel);
 }
 
 /** One line of a CSV or TSV file as its cells (quoted cells kept whole; a quote inside one is written twice). */

@@ -28,7 +28,12 @@
 // two lines, rows of buttons broken in two, buttons too small for a finger (phone sizes only), and whether the screen
 // shows what it should (else it is reported as not reached). Screens where people type are also taken at the phone
 // sizes with the screen 300px shorter, as with the on-screen keyboard open, and the input and its button must still
-// show. A row of buttons that is meant to stack can be marked with a data-tour-stack attribute (or added to STACK_OK).
+// show. A row of buttons that is meant to stack can be marked with a data-tour-stack attribute (or added to STACK_OK),
+// and a button whose label may take two lines with data-tour-wrap-ok (or WRAP_OK).
+//
+// Failing checks: a row of buttons broken in two and a button label on two lines fail the tour (it ends with exit code
+// 1, says so last in its output and at the top of report.md), unless that row or button is on the allowed lists. The
+// rest (text shortened with "…", things too small to tap, a screen not reached…) are findings to look at.
 //
 // The page is served from dist/: run `npx vite build` first (the tour builds it when dist/ is missing).
 //
@@ -52,7 +57,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenshot } from './screenshot.mjs';
-import { measureScript, PROBLEM_KINDS } from './tour-measure.mjs';
+import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
 import { lookAtScreenshots } from './tour-look.mjs';
 
@@ -104,6 +109,13 @@ export function parseTourArgs(argv) {
   }
   if (opts.compare && opts.noCompare) throw new Error('--compare and --no-compare go against each other');
   return opts;
+}
+
+/**
+ * The one line printed at the start of a full run (no --only), pointing at the quicker partial run; null otherwise.
+ */
+export function tourTip(opts) {
+  return opts.only.length ? null : 'Tip: this full run takes about 18 minutes. For a change, run just its screens: --only <screens> --phone-only (see --list).';
 }
 
 /**
@@ -324,11 +336,13 @@ export const SCREENS = [
   { name: 'chat-command-other-branch', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Run now'] },
   // A finished command's card, with "Keep as a job".
   { name: 'chat-command-done', page: 'project', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
-  // The same card switched to its Terminal view: the finished command's screen as it ended, read-only.
-  { name: 'chat-command-terminal', page: 'project', steps: [tap('Chat'), js(`(() => { const card = document.querySelector('[data-msg="tour-run-1"]'); const b = card && [...card.querySelectorAll('.job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the command card'); b.click(); card.scrollIntoView({ block: 'center' }); })()`)], wait: 1500, shows: ['css:[data-msg="tour-run-1"] .job-terminal .xterm-screen'] },
   { name: 'console', page: 'project', steps: [tap('Console')], shows: ['Jobs from every branch', 'Runs in:'] },
   { name: 'console-output', page: 'project', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
-  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job')], shows: ['sleep 600'] },
+  // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
+  { name: 'console-made-files', page: 'project', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
+  { name: 'console-made-files-open', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
+  { name: 'console-made-files-run', page: 'project', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
+  { name: 'console-running', page: 'project', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
   // one that opened last, as with several windows on one terminal, so a big screen may show less drawn for a phone.)
@@ -339,12 +353,15 @@ export const SCREENS = [
   // A terminal of the person's own (their shell, "+ Terminal"), open on the main line in its Terminal view; then the commands
   // typed in it ("Make a job from a command here"), and the New job form filled in with one of them.
   { name: 'console-shell', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.console-terminal .job-terminal .xterm-screen', 'Make a job from a command here', 'Close terminal'] },
-  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
-  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job from a command here'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
+  // …and its top bar ("Make a job from a command here", "Close terminal", Log | Terminal, Expand) in sight, which the
+  // shot above scrolls past on a phone to show the terminal itself.
+  { name: 'console-shell-top', page: 'project', steps: [tap('Console'), tap('Terminal · main'), js(`document.querySelector('.console-terminal .console-run-top')?.scrollIntoView({ block: 'center' })`)], wait: 800, shows: ['css:.console-terminal .console-buttons', 'Make a job', 'Close terminal'] },
+  { name: 'console-shell-commands', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job')], wait: 800, shows: ['Pick a command you typed here', 'ready to train'] },
+  { name: 'console-shell-new-job', page: 'project', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
   { name: 'console-new-job', page: 'project', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
   // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Show the slots')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
+  { name: 'console-slots', page: 'project', steps: [tap('Console'), tap('Slot 3')], shows: ['Slot 3', 'Slot 4', 'temporary'] },
   { name: 'console-waiting', page: 'project', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
@@ -407,8 +424,8 @@ export const SCREENS = [
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
   { name: 'launcher-accounts', page: 'launcher', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
-  // (Scrolled to "Choose a folder": with three projects open, the list above it is long.)
-  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`[...document.querySelectorAll('button, label, h3, h4, p, span')].find((e) => /Choose a folder/.test(e.textContent ?? '') && !e.children.length)?.scrollIntoView({ block: 'center' })`)], shows: ['Choose a folder'] },
+  // (Scrolled to the folder it shows, with ↑ and ⌂ beside it: with three projects open, the list above it is long.)
+  { name: 'launcher-open', page: 'launcher', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
   { name: 'launcher-download', page: 'launcher', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
   // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
@@ -420,6 +437,12 @@ export const SCREENS = [
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
 // In the app a row can also be marked with a data-tour-stack attribute.
 export const STACK_OK = [
+  // A row of a command's "Also made" list in a narrow window with the Open buttons: its size and buttons go on a line
+  // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
+  '.also-made.here tr',
+  // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
+  // and "Remove…" don't fit side by side on the narrowest phones, so "Remove…" goes under them.
+  '.runs-actions',
   // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
   '.console-win-head',
   // The queue's buttons for a waiting job: the arrows and slot on one row, "Start now" and "Remove" under them.
@@ -434,13 +457,47 @@ export const STACK_OK = [
   '.rv-by',
   // Settings → Project → bring along: the file picker takes a row of its own on purpose, the typed place and "Add" under it.
   '.bring-along-add',
+  // The Console's tab bar on a narrow Console: its tabs scroll sideways on a row of their own, "+ New job", "+ Terminal"
+  // (and "Split") under them, so the tabs keep the whole width (styles.css: .term-bar at a container under 460px).
+  '.term-bar',
 ];
+
+// Buttons whose label may take two lines or more (CSS selectors of the button or something around it). In the app a
+// button can also be marked with a data-tour-wrap-ok attribute (as the slot rows on a job's card are: they hold a
+// sentence, not a label). Nothing is listed yet.
+export const WRAP_OK = [];
+
+/**
+ * The failing checks in a run: every button row broken in two and button label on two lines that the allowed lists
+ * didn't excuse, as { screen, size, keyboardOpen, phone, kind, label, item }, in the order the screenshots were taken.
+ */
+export function failingChecks(rows) {
+  const out = [];
+  for (const r of rows) {
+    for (const [kind, label] of PROBLEM_KINDS) {
+      if (!FAILING_KINDS.includes(kind)) continue;
+      for (const item of r[kind] ?? []) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind, label, item });
+    }
+  }
+  return out;
+}
+
+/** The tour's last line: passed, or how many checks failed (and how many screens it couldn't reach, so didn't check). */
+export function verdict(rows) {
+  const failing = failingChecks(rows);
+  const unreached = rows.filter((r) => r.error).length;
+  const notChecked = unreached ? ` ${unreached} screenshot${unreached === 1 ? '' : 's'} could not be reached, so ${unreached === 1 ? 'it was' : 'they were'} not checked.` : '';
+  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
+  const shots = new Set(failing.map((f) => `${f.screen} ${f.size}${f.keyboardOpen ? ' (keyboard)' : ''}`)).size;
+  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
+}
 
 /** One screenshot's outcome in a few words, for the tour's log. */
 export function shortStatus(r) {
   if (r.error) return `couldn't reach it (${r.error})`;
   const parts = [r.sideways && 'SCROLLS SIDEWAYS', ...PROBLEM_KINDS.map(([k]) => r[k]?.length && `${r[k].length} ${k}`)].filter(Boolean);
-  return parts.length ? parts.join(', ') : 'ok';
+  const fails = FAILING_KINDS.some((k) => r[k]?.length);
+  return parts.length ? `${fails ? 'FAILS: ' : ''}${parts.join(', ')}` : 'ok';
 }
 
 // ---- the sealed-off test copy -------------------------------------------------------------------------------------
@@ -810,6 +867,18 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
     // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
+    // …and a finished job that made files in several folders, for its "Also made" list (grouped by folder). Git is told to
+    // look past them (in .git/info/exclude, which the list never shows), so the demo has no new unsaved changes from them.
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'Made files', command: [
+        "printf 'results/\\nlogs/\\nsummary.csv\\nreport.pdf\\nnotes.txt\\n' >> .git/info/exclude",
+        'mkdir -p results/run1 results/run2 results/run3 logs',
+        'for r in 1 2 3; do echo \'{"loss": 0.1}\' > results/run$r/metrics.json; printf \'step,loss\\n1,0.5\\n2,0.3\\n\' > results/run$r/history.csv; head -c 2400000 /dev/zero > results/run$r/model.pt; done',
+        'for i in 1 2 3 4 5 6 7 8; do echo "epoch $i done" > logs/epoch-$i.log; done',
+        "printf 'run,loss\\n1,0.1\\n2,0.2\\n' > summary.csv; printf '%%PDF-1.4' > report.pdf; echo 'All three runs finished.' > notes.txt",
+        'echo "Saved the results of 3 runs"',
+      ].join('; '),
+    });
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
@@ -864,6 +933,8 @@ async function main() {
     for (const s of SCREENS) console.log(s.name);
     return;
   }
+  const tip = tourTip(opts);
+  if (tip) console.log(tip);
   if (!fs.existsSync(path.join(opts.app, 'dist', 'index.html'))) {
     console.log('Building the page first (npx vite build)…');
     execFileSync('npx', ['vite', 'build'], { cwd: opts.app, stdio: 'inherit' });
@@ -921,7 +992,7 @@ async function main() {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
-            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK })}; })()`,
+            measure: `(() => { ${steady}; ${steadyLive}; return ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })}; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];
@@ -938,7 +1009,8 @@ async function main() {
       if (opts.only.length || opts.phoneOnly) gone = []; // a partial run leaves pictures out on purpose
       log(`Compared with the earlier run in ${earlier}: ${rows.filter((r) => r.change?.status === 'changed' || r.change?.status === 'size').length} pictures changed.`);
     }
-    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look };
+    const skipped = opts.only.length ? SCREENS.map((s) => s.name).filter((n) => !screens.some((s) => s.name === n)) : [];
+    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look, skipped };
     const write = () => {
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
       fs.writeFileSync(path.join(out, 'report.md'), report(rows, meta));
@@ -953,6 +1025,9 @@ async function main() {
       write();
     }
     log(`\nScreenshots, report.md and index.html (all of them on one page) are in ${out}`);
+    // Loud, and last: a failing check makes the tour end with exit code 1.
+    log(verdict(rows));
+    if (failingChecks(rows).length) process.exitCode = 1;
   } finally {
     await finish();
   }
@@ -976,6 +1051,17 @@ export function findings(r) {
 
 const sizeLabel = (r) => `${r.size}${r.keyboardOpen ? ', keyboard open' : ''}${r.phone === false ? ' (desktop)' : ''}`;
 
+/**
+ * A sentence saying a run was partial (which screens were not re-run, whether desktop sizes were left out), so a
+ * partial run is not read as a full pass; null for a full run.
+ */
+export function partialNote(rows, meta = {}) {
+  const parts = [];
+  if (meta.skipped?.length) parts.push(`Only ${[...new Set(rows.map((r) => r.screen))].length} screens were re-run; ${meta.skipped.length} were NOT re-run and are not checked here: ${meta.skipped.join(', ')}.`);
+  if (meta.phoneOnly) parts.push('Desktop sizes were not run.');
+  return parts.length ? `PARTIAL RUN. ${parts.join(' ')}` : null;
+}
+
 /** report.md: a summary, then per screen and size a short list of each kind of problem found. */
 export function report(rows, meta = {}) {
   const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
@@ -985,6 +1071,13 @@ export function report(rows, meta = {}) {
   lines.push(`${rows.length} screenshots of ${screens.length} screens at ${sizes.join(', ')}${rows.some((r) => r.keyboardOpen) ? ', and the screens where people type once more with the on-screen keyboard open (300px shorter)' : ''}.`);
   lines.push(meta.earlier ? `Compared with the earlier run in ${meta.earlier}.` : 'Not compared with an earlier run.');
   if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
+  // The failing checks first, so they can't be missed in the long list of findings.
+  const failing = failingChecks(rows);
+  const partial = partialNote(rows, meta);
+  if (partial) lines.push('', `> **${partial}**`);
+  lines.push('', `**${verdict(rows)}**${partial ? ' (for the screens that were run only)' : ''}`, '', '## Failing checks', '');
+  if (!failing.length) lines.push('- None.');
+  for (const f of failing) lines.push(`- ${md(`${f.screen} ${sizeLabel(f)}`)} · ${f.label}: ${md(f.item)}`);
   lines.push('', '## Summary', '');
   const count = (test) => rows.filter(test);
   const summary = [
@@ -1029,7 +1122,8 @@ export function report(rows, meta = {}) {
     for (const r of rows.filter((x) => x.screen === screen)) {
       const found = findings(r);
       const pic = r.shot ? ` · ${r.file}` : '';
-      lines.push(`- **${sizeLabel(r)}**${pic}${found.length ? '' : ': ok'}`);
+      const fails = FAILING_KINDS.some((k) => r[k]?.length);
+      lines.push(`- **${sizeLabel(r)}**${pic}${fails ? ' · **fails**' : ''}${found.length ? '' : ': ok'}`);
       for (const [label, items] of found) lines.push(`  - ${label}: ${md(items.join('; '))}`);
     }
   }
@@ -1052,15 +1146,21 @@ export function gallery(rows, meta = {}) {
     const pics = !r.shot ? '' : changed
       ? `<div class="cmp"><div><small>earlier</small>${img(r.change.before, r, 'The earlier run')}</div><div><small>now</small>${img(r.file, r, 'This run')}</div>${r.change.marks ? `<div><small>what changed (red)</small>${img(r.change.marks, r, 'Changed pixels in red')}</div>` : ''}</div>`
       : img(r.file, r, r.file);
-    return `<figure class="${found.length ? 'bad' : 'ok'}"><figcaption><b>${esc(sizeLabel(r))}</b>${found.length ? `<ul>${notes}</ul>` : ' · ok'}</figcaption>${pics}</figure>`;
+    const fails = FAILING_KINDS.some((k) => r[k]?.length);
+    return `<figure class="${found.length ? 'bad' : 'ok'}${fails ? ' fail' : ''}"><figcaption><b>${esc(sizeLabel(r))}</b>${fails ? ' · <b class="fails">fails</b>' : ''}${found.length ? `<ul>${notes}</ul>` : ' · ok'}</figcaption>${pics}</figure>`;
   };
   const head = [meta.earlier ? `Compared with ${esc(meta.earlier)}.` : 'Not compared with an earlier run.', meta.gone?.length ? `Gone since then: ${esc(meta.gone.join(', '))}.` : ''].join(' ');
+  const failing = failingChecks(rows);
+  const partial = partialNote(rows, meta);
   return `<!doctype html><meta charset="utf-8"><title>Phone tour</title>
 <style>body{background:#222;color:#ddd;font:14px sans-serif;margin:16px}section{margin-bottom:28px}h2{font-size:16px}
 section>div{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:100%}figcaption{max-width:640px;margin-bottom:4px}
 figcaption ul{margin:4px 0;padding-left:18px}li{color:#f9a}li b{color:#fcc}img{display:block;border:1px solid #555;max-width:100%}
-.cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}</style>
+.cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}
+.verdict{padding:8px 12px;border-radius:6px;background:#243;color:#cfe}.verdict.failed{background:#622;color:#fdd}figure.fail img{border-color:#f55}.partial{padding:8px 12px;border-radius:6px;background:#541;color:#fec}b.fails{color:#f66}</style>
 <h1>Phone tour</h1>
+<p class="verdict${failing.length ? ' failed' : ''}">${esc(verdict(rows))}${partial ? ' (for the screens that were run only)' : ''}</p>
+${partial ? `<p class="partial">${esc(partial)}</p>` : ''}
 <p>${head} <label><input type="checkbox" onchange="document.body.classList.toggle('only-bad', this.checked)"> Only show pictures with something to look at</label></p>
 ${screens.map((s) => {
     const shots = rows.filter((r) => r.screen === s);

@@ -232,6 +232,7 @@
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Also made") */
   --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
+  --c-also-made-line: rgba(255, 255, 255, 0.06); /* …the faint lines between the rows of the "Also made" list */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
   --c-chat-job-action: rgba(251, 191, 36, 0.06); /* Claude asking to stop, close or take a job off the queue */
@@ -766,6 +767,10 @@ p.dep-unsaved { margin: 4px 0 0; }
 .continue-model { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .continue-model .model-pick { margin-bottom: 6px; }
 .continue-model .actions { margin-top: 6px; }
+/* (On a narrow panel "Cancel" and "↻ Continue with Opus · high reasoning" don't fit side by side: each then takes a
+   whole row, Continue under Cancel, rather than one beside a gap.) */
+.continue-model .actions > button { flex: 1 1 auto; }
+.continue-model .actions > .spacer { display: none; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
 .restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -1063,7 +1068,8 @@ button.link:hover { background: none; }
 .browser-bar a, .msg-made-pages a { color: var(--c-default); }
 .browser-address { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .browser-pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--c-browser-bg); }
-.msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 8px 10px; border-top: 2px solid var(--c-made-rule); border-radius: 6px; background: var(--c-made-bg); }
+.msg-made-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: none; }
 .msg-made-images { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
@@ -1072,12 +1078,49 @@ button.link:hover { background: none; }
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
 /* "Also made": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
 .msg-made-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.msg-made-others-label { color: var(--muted); }
-.msg-made-others-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; }
-.msg-made-others-list li { overflow-wrap: anywhere; }
-.msg-made-others-list a { color: var(--c-default); }
-.msg-made-others-list li.open > button { text-decoration: underline; }
-.msg-made-others-download { margin-left: 6px; }
+.msg-made-others-label { color: var(--muted); flex: 1 1 100%; }
+/* "Also made", grouped by folder: name, size and actions in aligned columns (see OtherFiles in ChatRun.jsx). */
+.also-made { flex: 1 1 100%; width: 100%; border-collapse: collapse; table-layout: auto; }
+.also-made td { padding: 2px 6px; vertical-align: baseline; border-top: 1px solid var(--c-also-made-line); }
+.also-made tr:first-child td { border-top: none; }
+.also-made-name { width: 100%; max-width: 0; overflow: hidden; white-space: nowrap; padding-left: calc(var(--depth, 0) * 1.1em + 6px) !important; }
+.also-made-file .also-made-name, .also-made-all .also-made-name { padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px) !important; }
+.also-made-name > * { display: flex; max-width: 100%; }
+.also-made-text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.also-made a { color: var(--c-default); }
+.also-made-file.open .also-made-text { text-decoration: underline; }
+.also-made-toggle { display: flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 0; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.also-made-toggle:hover .also-made-text { text-decoration: underline; }
+.also-made-toggle .also-made-text { flex: 0 1 auto; min-width: 0; font-weight: 600; }
+.also-made-caret { flex: none; width: 0.9em; color: var(--muted); }
+.also-made-count { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.also-made-count::before { content: '· '; }
+.also-made-size { white-space: nowrap; text-align: right; color: var(--muted); }
+.also-made-actions { white-space: nowrap; text-align: right; }
+.also-made-actions > * + * { margin-left: 10px; }
+.also-made-download { text-decoration: none; }
+.also-made-more td, .also-made-problem { color: var(--muted); }
+.also-made-problem { flex: 1 1 100%; margin: 2px 0 0; }
+/* In a narrow window with the Open buttons, each row's size and buttons go on a line under its name. */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .also-made.here, .also-made.here tbody { display: block; }
+  .also-made.here tr { display: flex; flex-wrap: wrap; align-items: baseline; border-top: 1px solid var(--c-also-made-line); }
+  .also-made.here tr:first-child { border-top: none; }
+  .also-made.here td { display: block; border-top: none; }
+  .also-made.here .also-made-name { flex: 1 1 100%; width: auto; max-width: 100%; }
+  .also-made.here .also-made-size { flex: 1 1 auto; text-align: left; padding-left: calc(var(--depth, 0) * 1.1em + 1.1em + 6px); }
+  .also-made.here .also-made-actions { flex: none; }
+}
+@media (pointer: coarse) {
+  /* Every row as tall as a finger needs: the names and Download take the row's height (a folder's row is a button,
+     which would otherwise be taller still); "Open folder" reaches around itself as every link button does. */
+  .also-made td { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
+  .also-made-text, button.link.also-made-text, a.also-made-download { padding-top: 9px; padding-bottom: 9px; }
+  button.link.also-made-text::after { content: none; }
+  a.also-made-download { display: inline-block; min-width: 28px; text-align: center; }
+  .also-made-toggle { min-height: 36px; align-items: center; }
+  .also-made.here .also-made-size, .also-made.here .also-made-actions { padding-top: 2px; padding-bottom: 2px; }
+}
 .msg-made-preview { flex: 1 1 100%; min-width: 0; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--c-made-preview-bg); }
 .msg-made-preview p { margin: 4px 0 0; }
 .msg-made-preview-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
@@ -1160,6 +1203,11 @@ button.link:hover { background: none; }
 .terminal-command:hover { background: var(--c-shell-command-hover); }
 .terminal-command code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
 .console-expand { padding: 3px 4px; }
+/* (The Log | Terminal switch and Expand stay together, at the end of the tab's buttons. A removed branch's note takes a
+   line of its own above the buttons, so they keep to one row where there is room.) */
+.console-view-buttons { display: inline-flex; align-items: center; gap: 6px 10px; }
+.console-gone-note { flex: 1 1 100%; }
+.console-label-short { display: none; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
 .console-version b { color: var(--c-console-you); font-weight: 600; }
@@ -1196,6 +1244,16 @@ button.link:hover { background: none; }
 @container (max-width: 460px) {
   .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
   .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+  /* (Its buttons two to a row at equal widths, an odd one out across the whole row, and the Log | Terminal switch with
+     Expand on the last row, so the rows never break unevenly. A terminal's "Make a job from a command here" says just
+     "Make a job…" here.) */
+  .console-run-top .console-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .console-run-top .console-buttons > * { width: 100%; min-width: 0; max-width: none; margin: 0; }
+  .console-run-top .console-buttons > :nth-last-child(2):nth-child(odd), .console-run-top .console-buttons > .console-view-buttons { grid-column: 1 / -1; }
+  .console-run-top .console-buttons > .console-view-buttons { display: flex; }
+  .console-run-top .console-view-buttons .console-expand { margin-left: auto; }
+  .console-label-long { display: none; }
+  .console-label-short { display: inline; }
   /* (A job waiting in the queue: its command comes first, above the state and the queue's buttons, so a small phone shows what waits.) */
   .console-tab.waiting .console-run-head { order: -1; }
 }
@@ -2247,6 +2305,8 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-fix-warn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
 .rv-files code { font-size: 11.5px; color: var(--muted); }
 .rv-claude-actions { margin-top: 14px; }
+/* (Side by side at equal shares where they fit, each a whole row where they don't, as on a small phone.) */
+.rv-claude-actions > button { flex: 1 1 auto; }
 .rv-conversation { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .rv-msg { background: var(--c-rv-msg); border-radius: 10px; padding: 8px 12px; }
 .rv-msg.reply { margin-left: 24px; }
@@ -3165,6 +3225,7 @@ button.cs-review-button { margin-top: 6px; }
 .report-ask p { margin: 0 0 6px; }
 .report-ask ul { margin: 0 0 8px; padding-left: 20px; font-size: 13px; }
 .report-ask-buttons { display: flex; gap: 8px; }
+.report-kind-buttons > button { flex: 1 1 0; white-space: nowrap; }
 .report-ask-buttons button.link { margin-left: auto; }
 .report-place { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
 .report-place label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
@@ -3400,35 +3461,35 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   /* Under the notch and the home bar: the bars, sheets and buttons below pad themselves (see above). */
   #root { padding: 0; }
   /* The top bar (the 'phone' layout from TopBarFit.jsx), in rows that line up with the screen's edges:
-       1. the project on the left, "More ▾" on the right;
-       2. PRs & issues and the chat, sharing the width evenly;
-       3. only when there is one, a button that needs attention (sending the main line, an update, a failed check).
-     Everything else is in "More", one full-width button per line. */
+       1. the logo and the project across the full width (a long name is cut short with "…");
+       2. "More ▾", "Chat" and "Console" as three buttons of exactly equal width;
+       3. only when there is one, Claude's usage limit, then any button that needs attention (sending the main line,
+          an update, a failed check), one full-width row each.
+     Everything else is in "More", one full-width button per line. The groups and the middle pair dissolve
+     (display: contents), so their buttons are placed straight on this grid. The rows have no gap of their own (an
+     empty row would leave one): every row after the first keeps its distance with a margin instead. */
   .topbar { padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); }
-  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-  .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1; }
-  .branch-topbar.phone > .topbar-actions { display: contents; }
-  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 4; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0 !important; padding-left: 0 !important; }
+  .branch-topbar.phone { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 8px; row-gap: 0; align-items: center; }
+  .branch-topbar.phone > .topbar-start { grid-row: 1; grid-column: 1 / -1; }
+  .branch-topbar.phone > .topbar-actions, .branch-topbar.phone > .topbar-middle { display: contents; }
+  .branch-topbar.phone > .topbar-actions > .tb-group { grid-column: 1 / -1; grid-row: 4; margin-top: 8px; justify-self: stretch; flex-wrap: wrap; justify-content: flex-start; border-left: 0 !important; padding-left: 0 !important; }
   .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 5; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 2; justify-self: end; flex-wrap: nowrap; }
-  /* The usage button is only in the bar when Claude's limit is reached (it never folds then): it goes on a line of
-     its own under the chat, so the project and "More" (with Settings) stay on the first line. The rows have no gap of
-     their own (an empty row would leave one): every row after the first keeps its distance with a margin instead. */
-  .branch-topbar.phone { row-gap: 0; }
-  .branch-topbar.phone > :not(.topbar-start), .branch-topbar.phone > .topbar-actions > .tb-group:not(:last-child) { margin-top: 8px; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { margin-top: 0; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child:has(> .tb-item[data-tb="usage"]) { display: contents; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 1; grid-column: 2; justify-self: end; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { display: contents; margin-top: 0; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 2; grid-column: 1; margin-top: 8px; display: flex; align-self: stretch; }
+  .branch-topbar.phone > .topbar-middle > .chat-toggle { grid-row: 2; grid-column: 2; }
+  .branch-topbar.phone > .topbar-middle > .consoles-toggle { grid-row: 2; grid-column: 3; }
+  .branch-topbar.phone > .topbar-middle > button { margin-top: 8px; align-self: stretch; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .branch-topbar.phone .tb-more-button { width: 100%; justify-content: center; }
+  .branch-topbar.phone .tb-more-menu { left: 0; right: auto; } /* "More" is at the left now: its menu opens rightwards */
+  /* The usage button is only in the bar when Claude's limit is reached (it never folds then): a row of its own under the buttons. */
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-item[data-tb="usage"] { grid-row: 3; grid-column: 1 / -1; justify-self: stretch; margin-top: 8px; min-width: 0; }
   .branch-topbar.phone .tb-item[data-tb="usage"] .usage-limits, .branch-topbar.phone .tb-item[data-tb="usage"] .usage-button { display: flex; width: 100%; }
   .branch-topbar.phone .tb-item[data-tb="usage"] .usage-button { white-space: normal; text-align: left; justify-content: flex-start; }
-  .branch-topbar.phone > .topbar-middle { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: nowrap; gap: 8px; }
-  .branch-topbar.phone > .topbar-middle > button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .branch-topbar.phone .topbar-start, .branch-topbar.phone .title { min-width: 0; }
-  .branch-topbar.phone .title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; } /* not clipped: the project menu opens from it */
+  .branch-topbar.phone .title { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; } /* not clipped: the project menu opens from it */
   .branch-topbar.phone .title .logo { margin-right: 0; height: 1.05em; }
   .branch-topbar.phone .title-name { display: none; }
-  .branch-topbar.phone .project-switcher { margin-left: 0; min-width: 0; }
+  .branch-topbar.phone .project-switcher { margin-left: 0; min-width: 0; flex: 0 1 auto; }
   .branch-topbar.phone .project-button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .branch-topbar.phone .project-button > * { margin-left: 6px; }
   .branch-topbar.phone .tb-group button.fit, .branch-topbar.phone .tb-more-button, .branch-topbar.phone .project-button { padding: 6px 14px; font-size: 14px; }
@@ -3596,8 +3657,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .recent-forget { width: 44px; height: 44px; font-size: 22px; }
   .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
-  .browser-path { flex-wrap: wrap; }
-  .browser-path input { flex: 1 1 100%; }
+  /* The folder: ↑, the typed place and ⌂ on one row, the place taking what is left (it scrolls sideways when long). */
+  .browser-path input { flex: 1 1 0; }
 
   /* Settings: the tabs share the width; a setting's choice goes under its words when both don't fit side by side. */
   .settings-tabs { scrollbar-width: none; }
@@ -3622,14 +3683,15 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* A phone turned sideways: the top bar's project, PRs & issues, chat and "More" share one row, leaving the short
    screen to the picture. */
 @media (pointer: coarse) and (max-height: 500px) and (min-width: 641px) {
-  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; }
-  .branch-topbar.phone > .topbar-middle { grid-row: 1; grid-column: 2; }
-  .branch-topbar.phone > .topbar-middle > button { flex: 0 1 auto; }
-  .branch-topbar.phone > .topbar-middle { margin-top: 0; }
+  .branch-topbar.phone { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, auto)); }
+  .branch-topbar.phone > .topbar-start { grid-column: 1; }
+  .branch-topbar.phone > .topbar-middle > button, .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 1; margin-top: 0; width: auto; }
+  .branch-topbar.phone > .topbar-middle > .chat-toggle { grid-column: 2; }
+  .branch-topbar.phone > .topbar-middle > .consoles-toggle { grid-column: 3; }
+  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-column: 4; }
+  .branch-topbar.phone .tb-more-menu { left: auto; right: 0; }
   .branch-topbar.phone > .topbar-actions > .tb-group { grid-row: 3; }
   .branch-topbar.phone > .topbar-actions > .tb-group + .tb-group { grid-row: 4; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child { grid-row: 1; grid-column: 3; }
-  .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-more { grid-row: 1; grid-column: 3; }
   .branch-topbar.phone > .topbar-actions > .tb-group:last-child > .tb-item[data-tb="usage"] { grid-row: 2; }
   .chat-intro, .chat-intro-fold { display: none; }
   /* Code Space: its bar in one row; the title is left out, and search is a button that opens into the search box,
@@ -3735,13 +3797,18 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-radius: 8px; }
 .queue-row:hover { background: var(--c-menu-hover); }
 .queue-place { flex: none; min-width: 2.2em; font-size: 12px; color: var(--muted); }
-.queue-cmd { flex: 1 1 12em; min-width: min(8em, 100%); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A job's name and command, then where it runs. The name wraps onto a second line rather than being cut, and only a
+   very long one is shortened after that; the smaller line under it is shortened on its own, never the name.) */
+.queue-cmd { flex: 1 1 12em; min-width: min(8em, 100%); font-size: 13px; display: flex; flex-direction: column; align-items: stretch; }
+.queue-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.queue-cmd .menu-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-buttons { flex: none; display: flex; gap: 4px; margin-left: auto; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
 /* The slots of the queue (Slots.jsx): lines of jobs that run side by side. Each slot's heading in the lists, the
    picker on a job's card and in the Console's forms, the Console's strip saying how each slot stands, and the offer to
    move a waiting job to a free slot. */
+:root, [data-theme] { --c-made-bg: transparent; /* (the page's own background, not the log's dark one) */ --c-made-rule: var(--border); }
 :root, [data-theme] { --c-slot-busy: var(--c-chat-run-queued); --c-slot-offer-bg: rgba(196, 181, 253, 0.10); }
 .slot-list { display: flex; flex-direction: column; gap: 4px; }
 .slot-line + .slot-line { border-top: 1px solid var(--border); padding-top: 4px; }
@@ -3783,8 +3850,20 @@ button.slot-row.new-slot .slot-row-name { color: var(--c-slot-temp); }
 .slot-picker .console-resources { margin: 2px 0 0; }
 .slot-strip { flex: none; margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .slot-strip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
-.slot-chip { white-space: nowrap; }
-.slot-chip.busy { color: var(--c-slot-busy); }
+/* The Console's strip: a small chip for each slot (name and dots) on one line, wrapping into a grid when there are many
+   or the room is narrow (on purpose: data-tour-wrap-ok); the pause button at the right, or under them on a phone. */
+.slot-chips { flex: 1000 1 16em; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.slot-strip-actions { flex: 1 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.slot-chip { display: inline-flex; align-items: center; gap: 4px 6px; box-sizing: border-box; min-height: 24px; padding: 2px 8px; border-radius: 8px;
+  font-size: 12px; white-space: nowrap; color: var(--text); background: var(--c-slot-row-bg); border: 1px solid transparent; }
+button.slot-chip { cursor: pointer; }
+button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
+.slot-chip.current { border-color: var(--c-slot-suggested); }
+.slot-chip.temporary { border-style: dashed; border-color: var(--c-slot-temp); }
+.slot-chip-name { font-weight: 600; }
+.slot-chip.busy .slot-chip-name { color: var(--c-slot-busy); }
+.slot-chip .slot-temp { font-size: 10px; }
+.slot-line.at { box-shadow: -3px 0 0 var(--c-slot-suggested); }
 .slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
 .slot-offers { display: flex; flex-direction: column; gap: 4px; }
@@ -3877,6 +3956,12 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   .console-win-head .output-text-wrap { margin-left: 8px; }
   /* The task list's ↑, ↓ and ✎: wide enough for a finger, not just tall. */
   .task-move button, .task-edit { min-width: 40px; }
+  /* The task list's buttons: "＋ New task" across the whole width, the two that hand the list to Claude (✦ Plan tasks,
+     ▶ Autopilot…) side by side under it at equal widths, the same at every phone size. */
+  .tasks-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tasks-actions > button { width: 100%; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tasks-actions > button.primary { grid-column: 1 / -1; }
+  .tasks-actions .autopilot-toggle { margin-left: 0; }
   /* The queue's list: the command on its own line (it was cut to a few letters), its buttons under it, big enough
      to press. */
   .queue-cmd { flex: 1 1 60%; }
@@ -3888,6 +3973,11 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
      shrink, so the row never runs off the screen.) */
   .queue-buttons, .slot-list .slot-move { min-width: 0; }
   .slot-list .slot-move { width: 9em; }
+  /* The Console's slot chips: a neat grid of two or three across, the pause button on a row under them. */
+  .slot-chips { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4em, 1fr)); gap: 4px; }
+  /* A chip whose name, "temporary" mark and dots don't fit one row (a temporary slot) puts the rest under the name. */
+  .slot-chip { min-height: 30px; padding: 2px 6px; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
+  .slot-strip-actions { flex: 1 1 100%; }
   .console-tab .slot-move { min-height: 36px; font-size: 14px; padding: 2px 8px; }
   /* "Start over from" in a branch's panel: the button over the branch picker, which gets the fields' own look (it
      was squeezed beside the button in the browser's grey). */

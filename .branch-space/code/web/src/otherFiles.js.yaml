@@ -1,5 +1,5 @@
 description: >-
-  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab): what clicking each one does, its hint, "and N more", the addresses to open, download or preview it, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
+  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab) and how it lays them out: grouped by folder, with the first few of a long list and "Show all N". Also what clicking each one does, its hint, "and N more", the addresses to open, download or preview it or open its folder, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
 symbols:
   hasMadeFiles:
     description: "Whether a job made anything to show under its output: pictures, pages, other files, or pictures saved outside the branch's copy."
@@ -19,3 +19,18 @@ symbols:
   previewProblem:
     description: "The plain sentence shown instead of a preview when there is none to show: the file is too big (with its size and the limit), isn't plain text, is empty, or has no preview."
     fingerprint: 01cba2cb
+  folderTree:
+    description: "The files as folders, each with its files, the folders inside it, how many files it holds and their total size; a folder holding only one other folder is shown as one (\"results/run1\"), and each folder is named from the one it is shown in."
+    fingerprint: af0b1719
+  listRows:
+    description: "The rows the list shows, in order, for the folders that are open: folders first, then files, a long list of files cut to its first few with a \"Show all N\" row unless all of it was asked for."
+    fingerprint: 81d6dd96
+  openAtFirst:
+    description: "Which folders are open at first: the only one, when every file is in one folder."
+    fingerprint: "68480236"
+  filesWord:
+    description: "\"1 file\" or \"N files\", for a folder's row."
+    fingerprint: 2025b8bf
+  openFolderPath:
+    description: "The address the page asks to open a folder, or show a file in its folder, on the computer Branch Space runs on."
+    fingerprint: 83afc7d4

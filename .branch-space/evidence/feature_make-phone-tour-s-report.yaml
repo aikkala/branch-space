@@ -1,0 +1,11 @@
+done:
+  - With --only, report.md and index.html say the run was partial and list the screens not re-run
+  - With --phone-only they say desktop sizes were not run
+  - A full run shows no such note
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Partial tour runs are clearly marked in the report and the page, naming the screens that were skipped
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: test, what: Partial note in report and page, absent on full run, test: server/tourChecks.test.js }

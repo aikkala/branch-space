@@ -67,6 +67,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
   const narrow = useNarrow();
   // The full list of the queue's slots, shown in place of the jobs (which keep running, only hidden meanwhile).
   const [slotsOpen, setSlotsOpen] = useState(false);
+  const [slotAt, setSlotAt] = useState(null); // (the slot whose chip opened the list)
   const [chat, setChat] = useState(null);
   const [below, setBelow] = useState(null); // where the top bar ends, for a narrow page
   const [live, setLive] = useState(null); // where the chat is while it is being dragged or resized
@@ -130,10 +131,11 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       </div>
       <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
       <Resources resources={resources} />
-      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} onToggle={() => setSlotsOpen((o) => !o)} />
+      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} at={slotAt}
+                 onOpen={(slot) => { setSlotAt(slot); setSlotsOpen(true); }} onClose={() => setSlotsOpen(false)} />
       {slotsOpen && (
         <div className="slot-pane" role="region" aria-label="The queue's slots">
-          <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} onShowTab={(id) => {
+          <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} at={slotAt} onShowTab={(id) => {
             setSlotsOpen(false);
             onLook?.(id);
           }} />

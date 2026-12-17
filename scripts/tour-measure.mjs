@@ -6,20 +6,25 @@
 //   off       things partly off the left or right edge of the screen
 //   below     things partly hidden under the bottom of the screen, or of a pane that doesn't scroll
 //   small     buttons too small for a finger (only on a touch screen)
-//   wrapped   buttons, tabs and link-buttons whose label takes more than one line
+//   wrapped   buttons, tabs and link-buttons whose label takes more than one line (buttons marked data-tour-wrap-ok,
+//             or inside something matching one of `wrapOk`, may wrap and are left out)
 //   rows      rows of buttons or tabs that broke into two rows (rows marked data-tour-stack, or matching one of
 //             `stackOk`, are meant to stack and are left out)
+//   grids     buttons in a fixed grid that don't fit their cell: wider than the grid, spilling past their own edge, or
+//             pushed over a neighbour (a grid marked data-tour-grid-ok is left out)
 //   overlaps  visible buttons, inputs or text on top of one another, or covered by a sticky or fixed bar that can't
 //             be scrolled away (things behind a dialog or full-screen sheet are not counted)
 //   clipped   text cut off by its box
 //   ellipsis  text shortened with "…" (or to a few lines), which is often on purpose
 //   missing   what the screen should show (`shows`) but doesn't: the tour didn't reach it
 //   keyboard  with the on-screen keyboard open (`typing`): the input or its button out of sight
-// Each list is capped at `cap` entries.
+// Each list is capped at `cap` entries. `wrapped`, `rows` and `grids` are failing checks (FAILING_KINDS): the tour fails when
+// either finds anything, as a row that breaks unevenly is out of room, not a choice (rows that wrap on purpose go on
+// the tour's allowed lists). The rest are findings to look at; text shortened with "…" is often on purpose.
 
-/** Runs in the page. `opts`: { touch, shows: [text or 'css:<selector>'], typing: { input, button }, stackOk: [selector], cap }. */
+/** Runs in the page. `opts`: { touch, shows: [text or 'css:<selector>'], typing: { input, button }, stackOk: [selector], wrapOk: [selector], cap }. */
 export function measurePage(opts = {}) {
-  const { touch = true, shows = [], typing = null, stackOk = [], cap = 12 } = opts;
+  const { touch = true, shows = [], typing = null, stackOk = [], wrapOk = [], cap = 12 } = opts;
   const W = innerWidth, H = innerHeight;
   const doc = document.scrollingElement || document.documentElement;
   const css = (el) => getComputedStyle(el);
@@ -43,7 +48,7 @@ export function measurePage(opts = {}) {
   const quote = (s) => `“${clean(s).slice(0, 40)}${clean(s).length > 40 ? '…' : ''}”`;
   const inSvg = (el) => !!el.closest('svg');
   const marked = (el, attr) => !!el.closest(`[${attr}]`);
-  const lists = { off: [], below: [], small: [], wrapped: [], rows: [], overlaps: [], clipped: [], ellipsis: [], keyboard: [] };
+  const lists = { off: [], below: [], small: [], wrapped: [], rows: [], grids: [], overlaps: [], clipped: [], ellipsis: [], keyboard: [] };
   const add = (kind, text) => { if (!lists[kind].includes(text)) lists[kind].push(text); };
   const isControl = (el) => el.matches('button, input:not([type=hidden]), textarea, select, [role=button], [role=tab], a[href]');
   const all = [...document.body.querySelectorAll('*')].filter((el) => !inSvg(el) && el.getClientRects().length && shown(el));
@@ -122,7 +127,7 @@ export function measurePage(opts = {}) {
   const buttonLike = (el) => el.matches('button, [role=button], [role=tab], summary, input[type=submit], input[type=button]')
     || (el.matches('a[href]') && css(el).display !== 'inline' && (css(el).backgroundColor.replace(/\s/g, '') !== 'rgba(0,0,0,0)' || parseFloat(css(el).borderTopWidth) > 0));
   for (const el of all) {
-    if (!buttonLike(el) || marked(el, 'data-tour-wrap-ok')) continue;
+    if (!buttonLike(el) || marked(el, 'data-tour-wrap-ok') || wrapOk.some((s) => el.closest(s))) continue;
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue;
     const text = clean(el.innerText);
@@ -167,6 +172,29 @@ export function measurePage(opts = {}) {
     const ragged = lines.some((l) => l.length > 1) || lines.some((l) => l[0].width < 0.6 * inner);
     if (!ragged) continue;
     if (rows > 1) add('rows', `${kids.length} buttons (${kids.slice(0, 3).map((k) => quote(name(k))).join(', ')}${kids.length > 3 ? ', …' : ''}) in ${rows} rows, ${Math.round(pr.width)}px wide`);
+  }
+
+  // ---- buttons in a fixed grid that don't fit their cell ---------------------------------------------------------------
+  // A grid can't break its buttons into uneven rows, but a cell that is too narrow makes its button stick out of the
+  // grid, spill its label past its own edge, or sit on top of the next one.
+  for (const g of all) {
+    if (!/grid/.test(css(g).display) || marked(g, 'data-tour-grid-ok')) continue;
+    const gr = g.getBoundingClientRect();
+    if (gr.bottom < 0 || gr.top > H || gr.right < 0 || gr.left > W) continue;
+    const kids = [...g.children].filter((c) => rowButton(c) && c.getClientRects().length && shown(c) && !/absolute|fixed/.test(css(c).position));
+    if (!kids.length) continue;
+    const gcs = css(g);
+    const left = gr.left + (parseFloat(gcs.paddingLeft) || 0), right = gr.right - (parseFloat(gcs.paddingRight) || 0);
+    const boxes = kids.map((c) => c.getBoundingClientRect());
+    kids.forEach((c, i) => {
+      const r = boxes[i];
+      const why = [];
+      if (r.right > right + 1 || r.left < left - 1) why.push(`sticks out of the grid [${Math.round(r.left)}…${Math.round(r.right)}, the grid is ${Math.round(left)}…${Math.round(right)}]`);
+      if (oneButton(c) && c.scrollWidth > c.clientWidth + 1 && css(c).overflowX === 'visible') why.push(`its label spills ${c.scrollWidth - c.clientWidth}px past its edge`);
+      const over = boxes.findIndex((b, j) => j > i && Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1);
+      if (over >= 0) why.push(`on top of ${quote(name(kids[over]))}`);
+      if (why.length) add('grids', `${quote(name(c))} ${Math.round(r.width)}px wide in a grid ${Math.round(gr.width)}px wide: ${why.join('; ')}`);
+    });
   }
 
   // ---- overlaps ---------------------------------------------------------------------------------------------------------
@@ -364,6 +392,14 @@ export const PROBLEM_KINDS = [
   ['ellipsis', 'Text shortened with “…”'],
   ['wrapped', 'Button labels on two lines'],
   ['rows', 'Button rows broken in two'],
+  ['grids', 'Buttons too wide for their grid cell'],
   ['small', 'Too small to tap'],
   ['keyboard', 'With the keyboard open'],
 ];
+
+/**
+ * The kinds that fail the tour (the rest are findings to look at): button labels on two lines and rows of buttons
+ * broken in two, and buttons that don't fit their cell in a grid, unless the tour's allowed lists (STACK_OK, WRAP_OK in phone-tour.mjs, or the data-tour-stack and
+ * data-tour-wrap-ok marks in the page) say that row or button wraps on purpose.
+ */
+export const FAILING_KINDS = ['wrapped', 'rows', 'grids'];

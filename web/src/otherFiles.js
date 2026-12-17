@@ -1,6 +1,7 @@
 // The other files a command made (a CSV, a PDF, a log, a saved model…), listed under its output on its chat card and
-// Console tab as "Also made". The server finds them and serves them (findMadeFiles, consoleFile and previewFile in
-// server/consoles.js); this is what the page says about them.
+// Console tab as "Also made", grouped by folder. The server finds them and serves them (findMadeFiles, consoleFile and
+// previewFile in server/consoles.js) and opens their folders on its own computer (the /open-folder route); this is
+// what the page says about them and how it lays them out.
 import { formatSize } from './attachments.js';
 
 /** Whether a job or run message `m` made anything to show under its output: pictures, pages or other files. */
@@ -68,6 +69,100 @@ export function fileHint(f) {
   if (action === 'preview') return 'Show the start of it here';
   if (f?.tooBig) return 'It is too big to preview here, so it downloads instead';
   return 'Download it';
+}
+
+// ---- grouped by folder ---------------------------------------------------------------------------------------------
+// The list shows one row per folder (its files counted and their sizes added up), opened with a click to show its
+// files and the folders inside it the same way; a long list of files shows its first few, then "Show all N".
+
+/** How many files of a list are shown before "Show all N". */
+export const SHOW_FIRST = 5;
+
+/** The folder a path inside the job's folder is in ('' for the job's folder itself): "out/a/b.csv" → "out/a". */
+function dirOf(p) {
+  const s = String(p ?? '');
+  const i = s.lastIndexOf('/');
+  return i > 0 ? s.slice(0, i) : '';
+}
+
+const byName = (a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * The files `files` (paths inside the job's folder, with /) as folders: { path: '', folders, files, count, size }, each
+ * folder { path, name, folders, files, count (all files in it and the folders inside it), size (theirs, added up) }.
+ * Files keep their order (newest first); folders go by name. A folder holding nothing but one other folder is shown as
+ * one ("results/run1"). `name` is a folder's path from the folder it is shown in (at the top: from where the job ran).
+ */
+export function folderTree(files = []) {
+  const root = { path: '', name: '', folders: [], files: [], count: 0, size: 0 };
+  const nodes = new Map([['', root]]);
+  const node = (dir) => {
+    if (nodes.has(dir)) return nodes.get(dir);
+    const parent = node(dirOf(dir));
+    const n = { path: dir, name: dir.slice(parent.path ? parent.path.length + 1 : 0), folders: [], files: [], count: 0, size: 0 };
+    parent.folders.push(n);
+    nodes.set(dir, n);
+    return n;
+  };
+  for (const f of files ?? []) {
+    if (!f?.path) continue;
+    const dir = dirOf(f.path);
+    node(dir).files.push(f);
+    for (let d = dir; ; d = dirOf(d)) {
+      const n = nodes.get(d);
+      n.count += 1;
+      n.size += Number(f.size) || 0;
+      if (!d) break;
+    }
+  }
+  const tidy = (n, parentPath) => {
+    n.folders = n.folders.map((f) => {
+      let g = f;
+      while (!g.files.length && g.folders.length === 1) g = g.folders[0];
+      g.name = parentPath ? g.path.slice(parentPath.length + 1) : g.path;
+      tidy(g, g.path);
+      return g;
+    }).sort(byName);
+    return n;
+  };
+  return tidy(root, '');
+}
+
+/**
+ * The rows the list shows for `tree` (see folderTree), in order: { kind: 'folder', folder, depth, open }, { kind: 'file',
+ * file, depth } and { kind: 'all', folder (its path; '' for the loose files at the top), depth, count } ("Show all N").
+ * Inside each folder its folders come first, then its files. `open`: the paths of the folders opened; `all`: those
+ * whose files are all shown ('' for the top). A list is cut only when that leaves out at least two files.
+ */
+export function listRows(tree, { open = new Set(), all = new Set(), first = SHOW_FIRST } = {}) {
+  const rows = [];
+  const add = (n, depth) => {
+    for (const f of n.folders) {
+      const isOpen = open.has(f.path);
+      rows.push({ kind: 'folder', folder: f, depth, open: isOpen });
+      if (isOpen) add(f, depth + 1);
+    }
+    const cut = !all.has(n.path) && n.files.length > first + 1;
+    for (const f of cut ? n.files.slice(0, first) : n.files) rows.push({ kind: 'file', file: f, depth });
+    if (cut) rows.push({ kind: 'all', folder: n.path, depth, count: n.files.length });
+  };
+  if (tree) add(tree, 0);
+  return rows;
+}
+
+/** The folders opened at first: the only one, when everything is in one folder (nothing else to choose from). */
+export function openAtFirst(tree) {
+  return new Set(tree && !tree.files.length && tree.folders.length === 1 ? [tree.folders[0].path] : []);
+}
+
+/** "1 file", "12 files". */
+export function filesWord(n) {
+  return n === 1 ? '1 file' : `${n} files`;
+}
+
+/** The address that opens a folder (`{ folder }`) or shows a file in its folder (`{ file }`) of job `id` on the computer. */
+export function openFolderPath(id) {
+  return `/api/chat-jobs/${encodeURIComponent(id)}/open-folder`;
 }
 
 /** The line after the list when more files were made than are listed: "and 37 more", or null. */

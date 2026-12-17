@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
@@ -15,7 +15,8 @@ import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
-import { fileAction, hasMadeFiles, fileHint, fileName, formatSize, moreText, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { onThisComputer } from './made.js';
 
 /**
  * A command Claude asked to run, as a card in the chat. There are two kinds (see server/chatRuns.js):
@@ -690,7 +691,8 @@ function FoldedCommand({ command }) {
  * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
  * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`). Then the other
  * files it made (`others`, with `more` left off the list) as "Also made", and the pictures it saved outside the branch's
- * copy (`outside`, with `outsideMore` left off).
+ * copy (`outside`, with `outsideMore` left off). It is a section of its own under the log, on the page's own background
+ * under the heading "Files it made", so the log's dark box clearly ends above it.
  */
 export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside = [], outsideMore = 0, onPage }) {
   const images = (pictures ?? []).filter((p) => p.kind === 'image');
@@ -698,7 +700,8 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside
   const url = (p) => apiUrl(jobFilePath(jobId, p));
   if (!jobId || (!images.length && !pages.length && !others?.length && !outside?.length)) return null;
   return (
-    <div className="msg-made">
+    <section className="msg-made" aria-label="Files it made">
+      <h4 className="msg-made-head">Files it made</h4>
       {images.length > 0 && (
         <div className="msg-made-images">
           {images.map((p) => (
@@ -722,7 +725,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside
       )}
       {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} />}
       {outside?.length > 0 && <OutsidePictures jobId={jobId} pictures={outside} more={outsideMore} />}
-    </div>
+    </section>
   );
 }
 
@@ -763,39 +766,103 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
 }
 
 /**
- * "Also made": the other files job `jobId` made (`files`, newest first; `more`: how many more there were), each with
- * its size. A PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and
- * any other file's downloads it; each also has its own Download link.
+ * "Also made": the other files job `jobId` made (`files`, newest first; `more`: how many more there were), grouped by
+ * folder (see folderTree): a row for each folder with how many files and their size, opening with a click to show its
+ * files and folders; a long list shows its first few, then "Show all N". Each file is a row with its name, size and
+ * actions: a PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and any
+ * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open folder" and files "Open in
+ * folder" (the server opens them in its file manager), with Download kept small; on another device, each file a Download.
  */
-export function OtherFiles({ jobId, files, more = 0 }) {
-  const [open, setOpen] = useState(null); // the path of the file being previewed
-  const shown = files.find((f) => f.path === open) ?? null;
+export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) {
+  const tree = useMemo(() => folderTree(files), [files]);
+  const [open, setOpen] = useState(() => openAtFirst(tree));
+  const [all, setAll] = useState(() => new Set());
+  const [previewing, setPreviewing] = useState(null); // the path of the file being previewed
+  const [problem, setProblem] = useState(null);
+  const shown = files.find((f) => f.path === previewing) ?? null;
+  const flip = (setter, key) => setter((s) => {
+    const next = new Set(s);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  const reveal = (body) => {
+    setProblem(null);
+    api(openFolderPath(jobId), body).catch((err) => setProblem(err.message));
+  };
+  const rows = listRows(tree, { open, all });
   return (
     <div className="msg-made-others small">
       <span className="msg-made-others-label">Also made:</span>
-      <ul className="msg-made-others-list">
-        {files.map((f) => {
-          const action = fileAction(f);
-          const name = fileName(f.path);
-          return (
-            <li key={f.path} className={open === f.path ? 'open' : ''}>
-              {action === 'preview' ? (
-                <button type="button" className="link small" title={`${f.path}: ${fileHint(f)}`} aria-expanded={open === f.path}
-                        onClick={() => setOpen((o) => (o === f.path ? null : f.path))}>{name}</button>
-              ) : (
-                <a href={apiUrl(otherFilePath(jobId, f, action === 'open' ? 'open' : 'download'))} title={`${f.path}: ${fileHint(f)}`}
-                   {...(action === 'open' ? { target: '_blank', rel: 'noreferrer' } : { download: name })}>{name}</a>
-              )}
-              <span className="muted"> ({formatSize(f.size)})</span>
-              {action !== 'download' && (
-                <a className="msg-made-others-download" href={apiUrl(otherFilePath(jobId, f, 'download'))} download={name} title={`Download ${f.path}`}>Download</a>
-              )}
-            </li>
-          );
-        })}
-        {moreText(more) && <li className="muted">{moreText(more)}</li>}
-      </ul>
-      {shown && <FilePreview key={shown.path} jobId={jobId} file={shown} onClose={() => setOpen(null)} />}
+      <table className={`also-made${here ? ' here' : ''}`}>
+        <tbody>
+          {rows.map((r) => {
+            if (r.kind === 'folder') {
+              const f = r.folder;
+              return (
+                <tr key={`d:${f.path}`} className="also-made-folder" style={{ '--depth': r.depth }}>
+                  <td className="also-made-name">
+                    <button type="button" className="also-made-toggle" aria-expanded={r.open} onClick={() => flip(setOpen, f.path)}
+                            title={`${f.path}: ${r.open ? 'hide' : 'show'} what is in it`}>
+                      <span className="also-made-caret" aria-hidden="true">{r.open ? '▾' : '▸'}</span>
+                      <span className="also-made-text">{f.name}/</span>
+                      <span className="also-made-count">{filesWord(f.count)}</span>
+                    </button>
+                  </td>
+                  <td className="also-made-size">{formatSize(f.size)}</td>
+                  <td className="also-made-actions">
+                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open ${f.path} in the file manager on this computer`}>Open folder</button>}
+                  </td>
+                </tr>
+              );
+            }
+            if (r.kind === 'all') {
+              return (
+                <tr key={`a:${r.folder}`} className="also-made-all" style={{ '--depth': r.depth }}>
+                  <td className="also-made-name" colSpan={3}>
+                    <span><button type="button" className="link small" onClick={() => flip(setAll, r.folder)}>Show all {r.count}</button></span>
+                  </td>
+                </tr>
+              );
+            }
+            const f = r.file;
+            const action = fileAction(f);
+            const name = fileName(f.path);
+            const download = apiUrl(otherFilePath(jobId, f, 'download'));
+            return (
+              <tr key={`f:${f.path}`} className={`also-made-file${previewing === f.path ? ' open' : ''}`} style={{ '--depth': r.depth }}>
+                <td className="also-made-name">
+                  <span>
+                    {action === 'preview' ? (
+                      <button type="button" className="link small also-made-text" title={`${f.path}: ${fileHint(f)}`} aria-expanded={previewing === f.path}
+                              onClick={() => setPreviewing((o) => (o === f.path ? null : f.path))}>{name}</button>
+                    ) : (
+                      <a className="also-made-text" href={apiUrl(otherFilePath(jobId, f, action === 'open' ? 'open' : 'download'))} title={`${f.path}: ${fileHint(f)}`}
+                         {...(action === 'open' ? { target: '_blank', rel: 'noreferrer' } : { download: name })}>{name}</a>
+                    )}
+                  </span>
+                </td>
+                <td className="also-made-size">{formatSize(f.size)}</td>
+                <td className="also-made-actions">
+                  {here ? (
+                    <>
+                      <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Show ${f.path} in its folder in the file manager on this computer`}>Open in folder</button>
+                      <a className="also-made-download" href={download} download={name} title={`Download ${f.path}`} aria-label={`Download ${name}`}>↓</a>
+                    </>
+                  ) : (
+                    <a href={download} download={name} title={`Download ${f.path}`}>Download</a>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {moreText(more) && (
+            <tr className="also-made-more"><td colSpan={3}>{moreText(more)}</td></tr>
+          )}
+        </tbody>
+      </table>
+      {problem && <p className="also-made-problem">{problem}</p>}
+      {shown && <FilePreview key={shown.path} jobId={jobId} file={shown} onClose={() => setPreviewing(null)} />}
     </div>
   );
 }
