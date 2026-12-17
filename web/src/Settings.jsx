@@ -82,7 +82,7 @@ export function useHiddenPrLines() {
   return [hidden, setHidden, showAll];
 }
 
-export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null }) {
+export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null, opensAt = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -100,7 +100,13 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
     { id: 'claude', label: 'Claude' },
     { id: 'app', label: 'App' },
   ];
-  const [tab, setTab] = useState('look');
+  // `opensAt` 'account': from the branch panel's "Pick another account in Settings", on the Project tab at that section.
+  const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : 'look');
+  useEffect(() => {
+    if (opensAt !== 'account') return;
+    const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Claude account');
+    h?.scrollIntoView({ block: 'start' });
+  }, [opensAt]);
   // "Report an issue" (and the Claude accounts window) take the window's place (one window at a time); closing it
   // comes back to Settings.
   if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;

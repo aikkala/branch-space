@@ -1,4 +1,5 @@
 import { resetText } from './taskActions.js';
+import { shortModel } from './taskModel.js';
 
 // Work Claude's usage limit stopped (a job whose status is 'limit', see Jobs.finish in server/jobs.js): what the page
 // says about it, and what "Continue" offers, depending on the Claude account the project uses now.
@@ -39,6 +40,20 @@ export function continueChoice(job, current, now = Date.now()) {
   const sameAccount = !ranOn || (ranOn.id ?? 'default') === currentId;
   const resetsAt = job?.usageLimit?.resetsAt ?? null;
   return { sameAccount, waitUntil: sameAccount && resetsAt && resetsAt > now ? resetsAt : null, account: current ?? null };
+}
+
+/**
+ * Whether carrying on with another model would stop again at once, for the box under "out of usage" (`choice`: what
+ * continueChoice gives). Models share the account's limit, so on the account that ran out another model stops again
+ * straight away, unless Claude's stop message named one model whose own limit ran out (job.limitedModel). One short
+ * sentence, or null when the account's limit has started over or the work ran on another account (nothing to warn of).
+ */
+export function anotherModelNote(job, choice) {
+  if (!choice?.waitUntil) return null;
+  const only = shortModel(job?.limitedModel);
+  return only
+    ? `Only ${only}'s own limit ran out, so another model can carry on now.`
+    : 'Another model uses the same account\'s limit, so it would stop again at once.';
 }
 
 /**

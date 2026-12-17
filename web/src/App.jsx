@@ -214,6 +214,7 @@ export default function App() {
   const [envTick, setEnvTick] = useState(0); // counts the times it closed, so the Console's line asks again
   const [puttingOnGithub, setPuttingOnGithub] = useState(false); // the project menu's "Put it on GitHub…" window
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsAt, setSettingsAt] = useState(null); // the tab Settings opens on, when opened from somewhere else
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -1711,7 +1712,7 @@ export default function App() {
       </button>
     ),
     settings: (
-      <button className="fit settings-toggle" onClick={() => { setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
+      <button className="fit settings-toggle" onClick={() => { setSettingsAt(null); setSettingsOpen(true); showWindow('settings'); }} title="How Branch Space looks, which branch is the main line, checking for a newer version of the app, and reporting a problem or idea">
         <span aria-hidden="true">⚙</span> Settings
       </button>
     ),
@@ -2295,6 +2296,7 @@ export default function App() {
         onContinue={continueTask}
         onContinueLater={continueLater}
         onCarryOn={carryOnNow}
+        onOpenSettings={() => { setSettingsAt('account'); setSettingsOpen(true); showWindow('settings'); }}
         onStop={stopTask}
         onRestart={restartTask}
         onResolve={(source, target) => resolveWithClaude({ source, target })}
@@ -2449,7 +2451,7 @@ export default function App() {
       {trying.dialog}
       {suggest.dialog}
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} opensAt={settingsAt} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
                                         project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />
