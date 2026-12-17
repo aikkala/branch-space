@@ -1067,7 +1067,8 @@ button.link:hover { background: none; }
 .browser-bar a, .msg-made-pages a { color: var(--c-default); }
 .browser-address { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .browser-pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--c-browser-bg); }
-.msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 8px 10px; border-top: 2px solid var(--c-made-rule); border-radius: 6px; background: var(--c-made-bg); }
+.msg-made-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: none; }
 .msg-made-images { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
@@ -3769,6 +3770,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* The slots of the queue (Slots.jsx): lines of jobs that run side by side. Each slot's heading in the lists, the
    picker on a job's card and in the Console's forms, the Console's strip saying how each slot stands, and the offer to
    move a waiting job to a free slot. */
+:root, [data-theme] { --c-made-bg: transparent; /* (the page's own background, not the log's dark one) */ --c-made-rule: var(--border); }
 :root, [data-theme] { --c-slot-busy: var(--c-chat-run-queued); --c-slot-offer-bg: rgba(196, 181, 253, 0.10); }
 .slot-list { display: flex; flex-direction: column; gap: 4px; }
 .slot-line + .slot-line { border-top: 1px solid var(--border); padding-top: 4px; }
@@ -3810,13 +3812,20 @@ button.slot-row.new-slot .slot-row-name { color: var(--c-slot-temp); }
 .slot-picker .console-resources { margin: 2px 0 0; }
 .slot-strip { flex: none; margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .slot-strip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
-/* (Each chip's 8px before it: none at a line's start. Beside "Show the slots" and the pause button, the words take all
-   the spare room, so the two sit together at the right; narrower than 24em of words and them, as on a phone, the two
-   go under the words, on one row across the width.) */
-.slot-strip-words { flex: 1000 1 24em; min-width: 0; margin-left: -8px; }
-.slot-strip-actions { flex: 1 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.slot-chip { white-space: nowrap; display: inline-block; margin-left: 8px; }
-.slot-chip.busy { color: var(--c-slot-busy); }
+/* The Console's strip: a small chip for each slot (name and dots) on one line, wrapping into a grid when there are many
+   or the room is narrow (on purpose: data-tour-wrap-ok); the pause button at the right, or under them on a phone. */
+.slot-chips { flex: 1000 1 16em; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.slot-strip-actions { flex: 1 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.slot-chip { display: inline-flex; align-items: center; gap: 4px 6px; box-sizing: border-box; min-height: 24px; padding: 2px 8px; border-radius: 8px;
+  font-size: 12px; white-space: nowrap; color: var(--text); background: var(--c-slot-row-bg); border: 1px solid transparent; }
+button.slot-chip { cursor: pointer; }
+button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
+.slot-chip.current { border-color: var(--c-slot-suggested); }
+.slot-chip.temporary { border-style: dashed; border-color: var(--c-slot-temp); }
+.slot-chip-name { font-weight: 600; }
+.slot-chip.busy .slot-chip-name { color: var(--c-slot-busy); }
+.slot-chip .slot-temp { font-size: 10px; }
+.slot-line.at { box-shadow: -3px 0 0 var(--c-slot-suggested); }
 .slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
 .slot-offers { display: flex; flex-direction: column; gap: 4px; }
@@ -3926,6 +3935,10 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
      shrink, so the row never runs off the screen.) */
   .queue-buttons, .slot-list .slot-move { min-width: 0; }
   .slot-list .slot-move { width: 9em; }
+  /* The Console's slot chips: a neat grid of two or three across, the pause button on a row under them. */
+  .slot-chips { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4em, 1fr)); gap: 4px; }
+  .slot-chip { min-height: 30px; padding: 2px 6px; justify-content: flex-start; }
+  .slot-strip-actions { flex: 1 1 100%; }
   .console-tab .slot-move { min-height: 36px; font-size: 14px; padding: 2px 8px; }
   /* "Start over from" in a branch's panel: the button over the branch picker, which gets the fields' own look (it
      was squeezed beside the button in the browser's grey). */

@@ -690,7 +690,8 @@ function FoldedCommand({ command }) {
  * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
  * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`). Then the other
  * files it made (`others`, with `more` left off the list) as "Also made", and the pictures it saved outside the branch's
- * copy (`outside`, with `outsideMore` left off).
+ * copy (`outside`, with `outsideMore` left off). It is a section of its own under the log, on the page's own background
+ * under the heading "Files it made", so the log's dark box clearly ends above it.
  */
 export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside = [], outsideMore = 0, onPage }) {
   const images = (pictures ?? []).filter((p) => p.kind === 'image');
@@ -698,7 +699,8 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside
   const url = (p) => apiUrl(jobFilePath(jobId, p));
   if (!jobId || (!images.length && !pages.length && !others?.length && !outside?.length)) return null;
   return (
-    <div className="msg-made">
+    <section className="msg-made" aria-label="Files it made">
+      <h4 className="msg-made-head">Files it made</h4>
       {images.length > 0 && (
         <div className="msg-made-images">
           {images.map((p) => (
@@ -722,7 +724,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside
       )}
       {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} />}
       {outside?.length > 0 && <OutsidePictures jobId={jobId} pictures={outside} more={outsideMore} />}
-    </div>
+    </section>
   );
 }
 

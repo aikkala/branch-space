@@ -1,0 +1,40 @@
+done:
+  - The Console shows the Log | Terminal switch only while a job runs (Log only once it ended)
+  - "Type to it" is gone for jobs with a Terminal view; the auto-appearing answer box stays
+  - Run again, Run again on… and Edit and run again pick the slot with slot rows when there are several slots
+  - The files a job made sit in their own section under the log, off its dark background (Console and chat)
+  - The Console's slot strip shows compact chips with dots that open the slot list at that slot
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console tab shows only the Log once a job has ended, with the switch kept while it runs
+    done: [1]
+    files: [web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Source checks of the tab, test: server/consoleTidy.test.js }
+  - claim: The "Type to it" link is shown only for jobs without a Terminal view
+    done: [2]
+    files: [web/src/JobCard.jsx]
+    evidence:
+      - { kind: test, what: JobInput checks, test: [server/consoleTidy.test.js, server/jobCardLook.test.js] }
+  - claim: Run again (and on another branch, and edit-and-run) opens slot rows and starts in the tapped slot; one slot runs at once
+    done: [3]
+    files: [web/src/Console.jsx, web/src/Slots.jsx]
+    evidence:
+      - { kind: test, what: Wiring checks, test: server/consoleTidy.test.js }
+  - claim: Pictures and files a job made are in a "Files it made" section under the log, on the normal background
+    done: [4]
+    files: [web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Markup and colour-variable checks, test: server/consoleTidy.test.js }
+  - claim: The slot strip is a row of chips with the same dots as the job card, wrapping into a grid on phones
+    done: [5]
+    files: [web/src/Slots.jsx, web/src/ConsoleWindow.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Strip checks, test: server/consoleTidy.test.js }
+      - { kind: picture, what: Console at phone size with the chips and the list opened at slot 3, file: console-slots-390x844.png }
+      - { kind: text, what: Phone tour, result: passed with no broken button rows; the stale "finished command's Terminal view" screen was removed as that view no longer exists }
+  - claim: Code Space descriptions match the changes
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code]
+    evidence:
+      - { kind: text, what: map status, result: only App.jsx#App (not touched here) is listed; all changed entries confirmed or rewritten }

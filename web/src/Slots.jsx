@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
@@ -124,6 +124,24 @@ export function SlotPicker({ jobs = [], slots = 1, tabs = [], value, onChange, s
 const DOTS = 5;
 
 /**
+ * The dots of slot `line` (see slotLines): one for each job running there, one for each waiting (hollow; in the warning
+ * colour while the queue is `paused`) with "+N" past the first few, and an empty dot for a free slot. Drawn the same on
+ * a job's card (SlotChoice) and in the Console's strip (SlotStrip); hidden from screen readers, which get the words.
+ */
+export function SlotDots({ line, paused = false }) {
+  const free = !line.running.length && !line.waiting.length;
+  const extra = line.waiting.length > DOTS ? line.waiting.length - DOTS : 0;
+  return (
+    <span className="slot-row-dots" aria-hidden="true">
+      {free && <span className="slot-dot empty" />}
+      {line.running.map((j) => <span key={j.id} className="slot-dot running" />)}
+      {line.waiting.slice(0, DOTS).map((j) => <span key={j.id} className={`slot-dot waiting${paused ? ' paused' : ''}`} />)}
+      {extra > 0 && <span className="slot-dot-more">+{extra}</span>}
+    </span>
+  );
+}
+
+/**
  * The slots of the project's queue, right on a job's card in the chat before it is approved (with more than one slot):
  * one row per slot saying what is in it ("Slot 1 — running “train-1”, 2 waiting", "Slot 3 — free"), with a dot for the
  * job running there and one for each waiting, so busy and free slots are told apart at a glance. Clicking a row adds the
@@ -133,50 +151,50 @@ const DOTS = 5;
  * adds the job to a new temporary slot after the last one (`onPick('new')`), which starts it right away; it goes away
  * once it is empty (see server/runQueue.js). Under them, whether the queue is paused and the computer's free memory,
  * CPU and graphics card (`resources`), so a new slot is added with those in view. `tabs`: the Console's tabs, for the
- * names given there.
+ * names given there. `again`: the rows pick where a finished job runs again (Console: "Run again"): "Run here" in place of "Add
+ * here", and the slot it ran in (`suggested`) marked "Where it ran" (the usual choice) instead of "Claude's pick".
  */
-export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null }) {
+export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null, again = false }) {
   const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
   const next = newSlotNumber(jobs, slots);
   const wish = Math.trunc(Number(suggested)) || null;
   const missing = wish && !lines.some((l) => l.slot === wish);
+  const verb = again ? 'Run it again in' : 'Add it to';
+  const go = again ? 'Run here' : 'Add here';
+  const busyWord = again ? 'Starting…' : 'Adding…';
+  const mark = again ? 'Where it ran' : "Claude's pick";
+  const markSaid = again ? '(the slot it ran in last)' : '(Claude suggested this slot)';
   return (
-    <div className="slot-choice" role="group" aria-label="Pick the slot to add it to">
-      <span className="slot-choice-head small">Add it to a slot{anyway ? ' anyway' : ''}:</span>
+    <div className="slot-choice" role="group" aria-label={again ? 'Pick the slot to run it again in' : 'Pick the slot to add it to'}>
+      <span className="slot-choice-head small">{again ? 'Run it again in a slot' : `Add it to a slot${anyway ? ' anyway' : ''}`}:</span>
       {lines.map((l) => {
         const free = !l.running.length && !l.waiting.length;
         const picked = wish === l.slot;
         const state = slotState(l, tabs, paused);
-        const extra = l.waiting.length > DOTS ? l.waiting.length - DOTS : 0;
         return (
           <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${picked ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}`} disabled={disabled}
-                  onClick={() => onPick?.(l.slot)} aria-label={`Add it to ${slotName(l).toLowerCase()}: ${state}${picked ? ' (Claude suggested this slot)' : ''}`}
-                  title={`Add it to slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} It goes to the Console as a job, where it is kept and can be run again later. Jobs in the same slot run one after another; different slots run side by side.${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
+                  onClick={() => onPick?.(l.slot)} aria-label={`${verb} ${slotName(l).toLowerCase()}: ${state}${picked ? ` ${markSaid}` : ''}`}
+                  title={`${verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} Jobs in the same slot run one after another; different slots run side by side.${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
             <span className="slot-row-name">Slot {l.slot}</span>
             {l.temporary && <TempMark />}
-            <span className="slot-row-dots" aria-hidden="true">
-              {free && <span className="slot-dot empty" />}
-              {l.running.map((j) => <span key={j.id} className="slot-dot running" />)}
-              {l.waiting.slice(0, DOTS).map((j) => <span key={j.id} className={`slot-dot waiting${paused ? ' paused' : ''}`} />)}
-              {extra > 0 && <span className="slot-dot-more">+{extra}</span>}
-            </span>
+            <SlotDots line={l} paused={paused} />
             <span className="slot-row-state">{state}</span>
-            {picked && <span className="slot-row-tag">Claude's pick</span>}
-            <span className="slot-row-add">{busySlot === l.slot ? 'Adding…' : `Add here${anyway ? ' anyway' : ''}`}</span>
+            {picked && <span className="slot-row-tag">{mark}</span>}
+            <span className="slot-row-add">{busySlot === l.slot ? busyWord : `${go}${anyway ? ' anyway' : ''}`}</span>
           </button>
         );
       })}
       {next && (
         <button type="button" data-tour-wrap-ok className="slot-row new-slot" disabled={disabled} onClick={() => onPick?.('new')}
-                aria-label={`Add it to a new slot ${next}, just for now: ${paused ? 'it waits until you resume the queue' : 'it starts right away'}`}
+                aria-label={`${verb} a new slot ${next}, just for now: ${paused ? 'it waits until you resume the queue' : 'it starts right away'}`}
                 title={`${newSlotWords(next, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.`}>
           <span className="slot-row-name">+ New slot</span>
           <span className="slot-row-state">slot {next}, just for now: {paused ? 'waits until you resume the queue' : 'starts right away'}</span>
-          <span className="slot-row-add">{busySlot === 'new' ? 'Adding…' : `Add here${anyway ? ' anyway' : ''}`}</span>
+          <span className="slot-row-add">{busySlot === 'new' ? busyWord : `${go}${anyway ? ' anyway' : ''}`}</span>
         </button>
       )}
-      {missing && <span className="muted small">Claude suggested slot {wish}, but the project has only {lines.length}.</span>}
+      {missing && !again && <span className="muted small">Claude suggested slot {wish}, but the project has only {lines.length}.</span>}
       <QueuePausedNotice short />
       <Resources resources={resources} />
     </div>
@@ -262,9 +280,15 @@ export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
  * to say "Job 3"; `onShowTab(id)`: opens a job's tab). Each waiting job can be moved up or down in its slot, put first,
  * moved to another slot, started now or taken out. With one slot it reads as the queue always did. On top, "Pause the
  * queue" / "Resume the queue", and while paused a notice saying so; waiting jobs then read "waiting (queue paused)".
+ * `at`: a slot to bring into sight and mark (opened from its chip in the Console's strip).
  */
-export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = null }) {
+export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = null, at = null }) {
   const [busy, setBusy] = useState(null);
+  const top = useRef(null);
+  // (Opened from a chip in the Console's strip: that slot is brought into sight.)
+  useEffect(() => {
+    if (at) top.current?.querySelector(`[data-slot="${at}"]`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [at]);
   const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
   const several = lines.length > 1;
@@ -288,7 +312,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
     : <span className="queue-cmd" title={words(j)}><span className="queue-name">{words(j)}</span><span className="menu-hint">{where(j)}</span></span>);
   const empty = lines.every((l) => !l.running.length && !l.waiting.length);
   return (
-    <div className={`slot-list${paused ? ' paused' : ''}`}>
+    <div ref={top} className={`slot-list${paused ? ' paused' : ''}`}>
       <div className="queue-pause-row">
         <QueuePause toast={toast} />
       </div>
@@ -296,7 +320,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
       {!several && empty && <p className="menu-hint">Nothing runs or waits in the queue.</p>}
       <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />
       {lines.map((l) => (
-        <section key={l.slot} className={`slot-line${l.temporary ? ' temporary' : ''}`} aria-label={several ? slotName(l) : 'The queue'}>
+        <section key={l.slot} data-slot={l.slot} className={`slot-line${l.temporary ? ' temporary' : ''}${several && at === l.slot ? ' at' : ''}`} aria-label={several ? slotName(l) : 'The queue'}>
           {several && (
             <h4 className="slot-head small">
               Slot {l.slot}{l.temporary && <> <TempMark /></>}
@@ -335,31 +359,47 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
- * The Console's strip about the slots, under the computer's memory and CPU: how each slot stands ("Slot 1: running
- * “train”, 1 waiting · Slot 2: free"), "Pause the queue" / "Resume the queue" (so the queue can be paused before jobs
- * are lined up), a notice while paused, any offer to move a waiting job to a free slot, and "Show the slots" (`open`,
- * `onToggle()`), with which the Console shows the full list (see SlotList, which has the same button) in place of its jobs.
+ * The Console's strip about the slots, under the computer's memory and CPU: a small chip for each slot (or one for "Queue"
+ * with a single slot) with its name and the same dots a job's card shows (SlotDots: a dot for each job running, each
+ * waiting, an empty one when free, "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be
+ * paused before jobs are lined up), a notice while paused and any offer to move a waiting job to a free slot. Pressing
+ * a chip opens the full list (see SlotList) at that slot in place of the Console's jobs (`open`, `at`: the slot shown,
+ * `onOpen(slot)`); while it is open, "Back to the jobs" (`onClose()`) goes back. The chips sit on one line and wrap into
+ * a grid on a phone; each says in words how its slot stands, for screen readers.
  */
-export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false, onToggle }) {
+export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false, at = null, onOpen, onClose }) {
   const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
+  const several = lines.length > 1;
   const used = lines.some((l) => l.running.length || l.waiting.length);
   return (
     <div className={`slot-strip${paused ? ' paused' : ''}`}>
-      {/* (How the slots stand flows as text; "Show the slots" and the pause button keep together, beside it, or on a
-          row of their own under it when there is no room, so the button never ends up alone.) */}
       <div className="slot-strip-line small">
-        <span className="slot-strip-words">
-          {lines.length > 1
-            ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}{l.temporary && <> <TempMark /></>}: {slotState(l, tabs, paused)}</span>)
-            : <span className={`slot-chip${used ? ' busy' : ''}`}>Queue: {used ? slotState(lines[0], tabs, paused) : 'empty'}</span>}
+        <span className="slot-chips" role="group" aria-label={several ? 'How each slot stands' : 'How the queue stands'}>
+          {lines.map((l) => {
+            const state = slotState(l, tabs, paused);
+            const name = several ? slotName(l) : 'The queue';
+            const words = `${name}: ${state === 'free' && !several ? 'empty' : state}`;
+            const here = open && (at === l.slot || !several);
+            const body = (
+              <>
+                <span className="slot-chip-name">{several ? `Slot ${l.slot}` : 'Queue'}</span>
+                {l.temporary && <TempMark />}
+                <SlotDots line={l} paused={paused} />
+              </>
+            );
+            const cls = `slot-chip${l.running.length ? ' busy' : ''}${l.temporary ? ' temporary' : ''}${here ? ' current' : ''}`;
+            return used || several ? (
+              <button key={l.slot} type="button" className={cls} data-tour-wrap-ok aria-pressed={here} aria-label={`${words}. Show the ${several ? 'slots' : 'queue'}`}
+                      title={`${words}${l.temporary ? ' (a slot added just for now)' : ''}. Press to see what runs and waits${several ? ' in the slots' : ''}.`}
+                      onClick={() => onOpen?.(l.slot)}>{body}</button>
+            ) : (
+              <span key={l.slot} className={cls} role="img" aria-label={words} title={words}>{body}</span>
+            );
+          })}
         </span>
         <span className="slot-strip-actions">
-          {(used || open || lines.length > 1) && (
-            <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
-              {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
-            </button>
-          )}
+          {open && <button type="button" className="link small" onClick={onClose}>Back to the jobs</button>}
           {!open && <QueuePause toast={toast} small />}
         </span>
       </div>
