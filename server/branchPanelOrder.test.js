@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { branchPanelOrder, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
+import { branchPanelOrder, claudeStepsPart, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
 
 const source = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
 const sidePanel = source.slice(source.indexOf('export function SidePanel('), source.indexOf('\nfunction TaskText('));
@@ -61,7 +61,7 @@ test('each part holds what the task asks for', () => {
   assert.match(p.buildMore, /Add more work to this branch/);
   assert.match(p.buildMore, /<SuggestBranch /);
   assert.match(p.buildMore, /View in Code Space/);
-  for (const piece of ['<ConsoleSection ', '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ', 'Recent changes']) {
+  for (const piece of ["{stepsIn === 'details' && steps}", '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ', 'Recent changes']) {
     assert.ok(p.details.includes(piece), piece);
   }
   assert.match(p.remove, /Remove branch…/);
@@ -98,4 +98,56 @@ test('the remote, commit and fork PR panels are not reordered with it', () => {
     const fn = source.slice(source.indexOf(`function ${name}(`));
     assert.doesNotMatch(fn.slice(0, fn.indexOf('\n}\n')), /branchPanelOrder|newBranchButton/, name);
   }
+});
+
+test("Claude's steps sit right under its progress while it works, and back in the details once it is done", () => {
+  assert.equal(claudeStepsPart({ status: 'running' }), 'now');
+  for (const status of ['done', 'failed', 'stopped', 'interrupted', 'question', 'skipped']) assert.equal(claudeStepsPart({ status }), 'details', status);
+  assert.equal(claudeStepsPart(null), 'details');
+  assert.equal(claudeStepsPart(undefined), 'details');
+  const p = panelParts();
+  // Under PlanProgress, the activity line and Stop, before the "unfinished" note.
+  assert.match(p.now, /<PlanProgress [\s\S]*className="activity"[\s\S]*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
+  assert.match(p.details, /\{stepsIn === 'details' && steps\}/);
+  assert.match(sidePanel, /const stepsIn = claudeStepsPart\(job\);/);
+  // Never twice: the section is built once, and each place shows it only for its own answer.
+  assert.equal(sidePanel.split('<ConsoleSection ').length - 1, 1);
+  assert.equal(sidePanel.split('&& steps}').length - 1, 2);
+  // Its folding is kept as it was, remembered across both places.
+  const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
+  assert.match(section, /localStorage\.getItem\(CONSOLE_OPEN_KEY\) !== '0'/);
+  assert.match(section, /localStorage\.setItem\(CONSOLE_OPEN_KEY/);
+});
+
+test('while Claude works on the branch, Review and "New branch from here" are greyed out with a plain reason', () => {
+  const p = panelParts();
+  assert.match(p.check, /<ReviewButton branch=\{branch\} details=\{details\} running=\{running\} /);
+  const review = source.slice(source.indexOf('function ReviewButton('), source.indexOf('function RemotePanel('));
+  // The "already in the main line" reason still comes first when it applies.
+  assert.match(review, /const why = \(details\?\.branch === branch \? details\.unreviewable : null\) \|\| \(running \? REVIEW_WAIT : null\);/);
+  assert.match(review, /disabled=\{!!why\}/);
+  assert.match(review, /review-unavailable">\{why\}/);
+  assert.match(source, /const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing\.';/);
+  assert.match(source, /const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work\.';/);
+  const button = sidePanel.slice(sidePanel.indexOf('const newBranchButton ='), sidePanel.indexOf('const parts = {'));
+  assert.match(button, /disabled=\{running\}/);
+  assert.match(button, /title=\{running \? NEW_BRANCH_WAIT : /);
+  assert.match(button, /\{running && <p className="muted small new-branch-unavailable">\{NEW_BRANCH_WAIT\}<\/p>\}/);
+  // The remote branch's panel has no run of its own: its Review button is not tied to one.
+  assert.match(source, /<ReviewButton branch=\{remote\.name\} details=\{details\} onReviewBranch/);
+});
+
+test('kept results cannot be moved or deleted while Claude works on the branch', () => {
+  assert.match(panelParts().details, /<KeptOutputs [^>]*running=\{running\}/);
+  const kept = fs.readFileSync(new URL('../web/src/KeptOutputs.jsx', import.meta.url), 'utf8');
+  assert.match(kept, /export function KeptOutputs\(\{ branch, marker, remote, running = false \}\)/);
+  for (const label of ["Move them into the project's folder", '>Delete</button>', 'Delete them…']) {
+    const at = kept.indexOf(label);
+    const tag = kept.slice(kept.lastIndexOf('<button', at), at);
+    assert.match(tag, /disabled=\{busy \|\| running\}/, label);
+    assert.match(tag, /title=\{running \? waitTitle : /, label);
+  }
+  assert.match(kept, /\{running && <p className="muted small kept-wait">You can move or delete these once Claude finishes\.<\/p>\}/);
+  // "Keep them" just closes the question, so it stays usable.
+  assert.match(kept, /<button disabled=\{busy\} onClick=\{\(\) => setSure\(false\)\}>Keep them<\/button>/);
 });

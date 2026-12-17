@@ -7,9 +7,10 @@ import { keptLine, movedLine } from './keptOutputs.js';
  * The branch panel's "Results kept from its folder": files Claude's work or the chat's commands wrote in the branch's
  * temporary folder that git doesn't keep (results of a run, say), saved by Branch Space before that folder was removed
  * (see server/outputs.js). Lists them and where they are, and can move them into the project's own folder or delete
- * them. `marker`: changes when the kept results may have changed (the page's state).
+ * them. `marker`: changes when the kept results may have changed (the page's state). `running`: Claude works on the
+ * branch, so moving and deleting wait (new results are saved here when its run ends).
  */
-export function KeptOutputs({ branch, marker, remote }) {
+export function KeptOutputs({ branch, marker, remote, running = false }) {
   const [outputs, setOutputs] = useState(null);
   const [note, setNote] = useState(null);
   const [error, setError] = useState(null);
@@ -51,6 +52,7 @@ export function KeptOutputs({ branch, marker, remote }) {
     const r = await act('/api/outputs/move');
     if (r) setNote(movedLine(r));
   };
+  const waitTitle = 'You can move or delete these once Claude finishes: new results are saved here when its run ends.';
   const drop = async () => {
     if (await act('/api/outputs/delete')) setNote('The kept results were deleted.');
   };
@@ -76,22 +78,23 @@ export function KeptOutputs({ branch, marker, remote }) {
           </details>
           <p className="muted small">They are in this folder on your computer: <code className="kept-folder">{outputs.folder}</code></p>
           {!remote && (
-            <button className="wide" disabled={busy} onClick={move}
-                    title="Put each file at the same place in the project's own folder. Files already there are not replaced.">
+            <button className="wide" disabled={busy || running} onClick={move}
+                    title={running ? waitTitle : "Put each file at the same place in the project's own folder. Files already there are not replaced."}>
               Move them into the project's folder
             </button>
           )}
           {sure ? (
             <div className="kept-sure">
               <span className="small">Delete these files for good?</span>
-              <button className="danger" disabled={busy} onClick={drop}>Delete</button>
+              <button className="danger" disabled={busy || running} onClick={drop} title={running ? waitTitle : undefined}>Delete</button>
               <button disabled={busy} onClick={() => setSure(false)}>Keep them</button>
             </div>
           ) : (
-            <button className="wide" disabled={busy} onClick={() => setSure(true)} title="Delete the kept results for good">
+            <button className="wide" disabled={busy || running} onClick={() => setSure(true)} title={running ? waitTitle : 'Delete the kept results for good'}>
               Delete them…
             </button>
           )}
+          {running && <p className="muted small kept-wait">You can move or delete these once Claude finishes.</p>}
         </>
       )}
       {note && <p className="small">{note}</p>}

@@ -1,0 +1,45 @@
+done:
+  - While Claude works on a branch, "Claude's steps" shows right under its progress bar, activity line and Stop
+  - Once Claude has finished, stopped or is waiting for an answer, "Claude's steps" goes back down to the details; it never shows twice and keeps its remembered folding
+  - While Claude works, "Review this work" and "New branch from here" are greyed out with a plain reason (tooltip and a short line under them)
+  - While Claude works, the kept results' "Move them into the project's folder", "Delete them…" and Delete are greyed out with a short reason
+  - Everything comes back once the run ends; the order comment and Code Space descriptions match
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The branch panel puts Claude's steps under its progress while it works and back in the details afterwards, shown once.
+    done: [1, 2, 5]
+    files: [web/src/SidePanel.jsx, web/src/branchPanelOrder.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Panel order and steps placement tests, test: server/branchPanelOrder.test.js }
+      - kind: text
+        what: The real panel rendered to HTML with a sample job (running, done, waiting for an answer)
+        file: panel-render.txt
+        result: >
+          running: steps section inside the top part, before the task, one section; done and question: one section, in the
+          details after the task and Review.
+  - claim: Review and "New branch from here" are greyed out while Claude works on the branch, each with a plain reason in its tooltip and a muted line under it; the "already in the main line" reason still wins when it applies.
+    done: [3, 5]
+    files: [web/src/SidePanel.jsx, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Greyed-out buttons tests, test: server/branchPanelOrder.test.js }
+      - kind: text
+        what: Disabled buttons in the rendered running panel
+        file: panel-render.txt
+        result: "Review this work [Available once Claude finishes: the work is still changing.] and New branch from here [Wait for Claude to finish: a new branch now would start from half-done work.] are disabled, with those lines under them; nothing of this when done."
+  - claim: The kept results' move and delete buttons (and the Delete confirmation) are greyed out while Claude works on the branch, with a short reason.
+    done: [4, 5]
+    files: [web/src/KeptOutputs.jsx, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Kept results tests, test: server/branchPanelOrder.test.js }
+  - claim: The Code Space descriptions match the change.
+    done: [5]
+    files: [.branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/code/web/src/KeptOutputs.jsx.yaml, .branch-space/code/web/src/branchPanelOrder.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No out-of-date descriptions for the changed files, command: "! node bin/branch-space.js map status 2>&1 | grep -E 'SidePanel|KeptOutputs|branchPanelOrder'" }
+  - claim: The whole test suite, lint and build still pass.
+    done: [5]
+    files: [web/src/*]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 1933 tests pass }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Build, command: npx vite build }
