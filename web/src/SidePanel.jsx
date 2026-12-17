@@ -32,10 +32,16 @@ import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
 import { branchPanelOrder, claudeStepsPart, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
+import { WaitGroup } from './WaitGroup.jsx';
+import { prStatus } from './prStatus.js';
 
 // Why a button is greyed out while Claude works on the branch.
 const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing.';
 const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work.';
+// What tells the ways of building more apart (under each button in the branch panel).
+const NEW_BRANCH_NOTE = 'A separate branch that starts with everything on this one; this branch stays as it is.';
+const MORE_WORK_NOTE = 'Claude carries on on this same branch, on top of the work already here.';
+const CODE_SPACE_NOTE = "Opens a map of this branch's code: its parts, files, classes and functions, what each is for and what uses what.";
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -46,6 +52,40 @@ const STATUS_TEXT = {
   remote: 'On GitHub',
   unknown: 'Not checked yet',
 };
+
+/**
+ * The branch's status under its name, said as being about the branch itself compared with the main line here
+ * ("Merges cleanly into main"), so it isn't read as being about its PR on GitHub.
+ */
+export function statusText(status, defaultBranch) {
+  const into = defaultBranch || 'main';
+  if (status === 'clean') return `Merges cleanly into ${into}`;
+  if (status === 'conflict') return `Clashes with ${into}`;
+  if (status === 'merged') return `Already merged`;
+  return STATUS_TEXT[status] ?? status;
+}
+
+/** What the status chip means, on hover. */
+const STATUS_HINT = {
+  clean: 'This branch, compared with the main line here: merging it would go through without clashes',
+  conflict: 'This branch, compared with the main line here: both changed the same lines',
+  merged: 'Everything on this branch is already in a branch here (see "Into" below)',
+  running: 'Claude is building this branch now',
+};
+
+/**
+ * The top of a panel, kept in view while the panel scrolls (see .panel-head in styles.css): the name and a short
+ * status, so it stays clear which branch (or commit, or PR) the panel is about and whether Claude is working on it.
+ * On phones it is one compact line.
+ */
+function PanelHead({ title, fullTitle = null, className = 'branch-name', chip }) {
+  return (
+    <div className="panel-head">
+      <h2 className={className} title={fullTitle ?? (typeof title === 'string' ? title : undefined)}>{title}</h2>
+      {chip}
+    </div>
+  );
+}
 
 function duration(job) {
   const ms = (job.endedAt ?? Date.now()) - job.startedAt;
@@ -90,7 +130,7 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
-export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onContinueLater, onCarryOn, onOpenSettings, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [] }) {
+export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onContinueLater, onCarryOn, onOpenSettings, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [], githubPr = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
   const remote = local ? null : (state.remoteBranches ?? []).find((r) => r.name === branch);
@@ -139,6 +179,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     <PullRequest
       branch={branch}
       pr={pr}
+      githubPr={githubPr}
       canCreate={canCreatePr}
       head={head}
       defaultBranch={state.defaultBranch}
@@ -157,26 +198,33 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   );
 
   const running = job?.status === 'running';
+  // An open PR is how this branch stands on GitHub: its part moves up, right under what needs the person now.
+  const openPr = !isDefault && pr?.state === 'open' && !!proposal;
   const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
   // Where "Claude's steps" go: right under its progress while it works, down in the details once it is done.
   const stepsIn = claudeStepsPart(job);
   const steps = local && consoles && <ConsoleSection branch={branch} state={state} job={job} consoles={consoles} />;
+  // (While Claude works it is greyed out, with the reason beside it in the same box, see WaitGroup.jsx.)
   const newBranchButton = (primary) => (
-    <>
+    <WaitGroup reason={running ? NEW_BRANCH_WAIT : null} className="new-branch-unavailable">
       <button className={primary ? 'primary wide' : 'wide'} onClick={() => onNewBranch(branch)} disabled={running}
               title={running ? NEW_BRANCH_WAIT : 'Give Claude something new to build on a new branch, starting with everything on this one'}>
         ＋ New branch from here
       </button>
-      {running && <p className="muted small new-branch-unavailable">{NEW_BRANCH_WAIT}</p>}
-    </>
+      {!running && !isDefault && <p className="muted small button-note">{NEW_BRANCH_NOTE}</p>}
+    </WaitGroup>
   );
 
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
   const parts = {
     header: (
       <>
-        <h2 className="branch-name">{branch}</h2>
-        <div className={`chip ${status}`}>{STATUS_TEXT[status] ?? status}</div>
+        <PanelHead title={branch} chip={(
+          <div className={`chip ${status}`} title={STATUS_HINT[status]}>
+            {status === 'running' && <span className="spinner chip-spinner" aria-hidden="true" />}
+            {statusText(status, state.defaultBranch)}
+          </div>
+        )} />
         {newer && onGetNewest && (
           <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
                          busy={running} onGetNewest={onGetNewest} />
@@ -322,13 +370,15 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </>
     ),
 
+    // An open PR: how it stands on GitHub, high up (see branchPanelOrder.js); otherwise it stays with sending in.
+    pr: openPr && proposal,
+
     // Sending the work in: its PR (on GitHub first, as the way in there) and merging into the main line.
     sendIn: (
       <>
-        {onGitHub && proposal}
-        <PrLineChoice link={prLink} prLine={prLine} />
+        {onGitHub && !openPr && proposal}
         {!isDefault && vs && !running && (
-          <section>
+          <section className="into-main">
             <h3>Into {state.defaultBranch}</h3>
             {state.mergedInto?.[branch]?.length > 0 && (
               <p>
@@ -339,28 +389,34 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                 {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
               </p>
             )}
-            {vs.status === 'clean' && !viaPr && <p>Can be merged cleanly. Drag this branch's end-dot onto <b>{state.defaultBranch}</b>.</p>}
-            {/* On touch screens dragging a dot is fiddly, so a button does the same (asking first, like a drop). */}
-            {vs.status === 'clean' && onMerge && (
-              <button className="wide touch-only" onClick={() => onMerge(branch, state.defaultBranch)}>
-                Merge into {state.defaultBranch}
-              </button>
+            {vs.status === 'clean' && !viaPr && onMerge && (
+              <>
+                <button className="wide" onClick={() => onMerge(branch, state.defaultBranch)}
+                        title={`Merge this branch into ${state.defaultBranch} here, on this computer (asks first)`}>
+                  Merge into {state.defaultBranch}…
+                </button>
+                <p className="muted small button-note">
+                  Merges cleanly.<span className="mouse-only"> You can also drag its end-dot onto {state.defaultBranch} in the picture.</span>
+                </p>
+              </>
             )}
             {vs.status === 'clean' && viaPr && (
               <>
                 <p>
-                  Can be merged cleanly. This project takes in changes on GitHub, so it goes in through a PR (above) rather
-                  than being merged here.
+                  Merges cleanly. This project takes changes in on GitHub, so this goes in through {pr?.state === 'open' ? 'its PR (above)' : 'a PR'}.
                 </p>
-                <p className="muted small">
-                  To merge it here anyway, drag this branch's end-dot onto <b>{state.defaultBranch}</b>.
-                  {!askBeforeMerging && (
-                    <>
-                      {' '}You chose not to be asked first.{' '}
-                      <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
-                    </>
-                  )}
-                </p>
+                {onMerge && (
+                  <button className="wide" onClick={() => onMerge(branch, state.defaultBranch)}
+                          title={`Merge into ${state.defaultBranch} on this computer instead of through GitHub (asks first)`}>
+                    Merge here instead, without a PR…
+                  </button>
+                )}
+                {!askBeforeMerging && (
+                  <p className="muted small">
+                    You chose not to be asked before merging here.{' '}
+                    <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
+                  </p>
+                )}
               </>
             )}
             {vs.status === 'merged' && !vs.combined && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
@@ -388,7 +444,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             )}
           </section>
         )}
-        {!onGitHub && proposal}
+        {!onGitHub && !openPr && proposal}
         {!isDefault && local && !running && onSendBranch && (
           <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
                       onSend={async () => {
@@ -405,17 +461,23 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       <div className="side-group side-build">
         {job && newBranchButton(false)}
         {canKeepWorking(branch, state) && (
-          <button className="wide" onClick={() => onKeepWorking(branch)}
-                  title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
-            ＋ Add more work to this branch
-          </button>
+          <>
+            <button className="wide" onClick={() => onKeepWorking(branch)}
+                    title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
+              ＋ Add more work to this branch
+            </button>
+            <p className="muted small button-note">{MORE_WORK_NOTE}</p>
+          </>
         )}
         <SuggestBranch branch={branch} state={state} running={running} suggest={suggest} />
         {onCodeSpace && (
-          <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
-                  title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
-            ✦ View in Code Space
-          </button>
+          <>
+            <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
+                    title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+              ✦ View in Code Space
+            </button>
+            <p className="muted small button-note">{CODE_SPACE_NOTE}</p>
+          </>
         )}
       </div>
     ),
@@ -462,16 +524,19 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             </ul>
           </section>
         )}
+
+        {/* How the picture draws its PR: a matter of the view, kept apart from what can be done with the branch. */}
+        <PrLineChoice link={prLink} prLine={prLine} />
       </>
     ),
 
+    // While Claude works it can still be removed: its window says that Claude stops and its work in progress is lost.
     remove: !isDefault && (
       <section className="remove-branch">
         <button
           className="danger wide"
           onClick={() => onRemove(branch)}
-          disabled={running}
-          title={running ? 'Wait for Claude to finish this branch first' : 'Remove this branch (asks first; it can be undone for a short while)'}
+          title={running ? 'Stops Claude and removes this branch, with the work Claude has in progress (asks first)' : 'Remove this branch (asks first; it can be undone for a short while)'}
         >
           Remove branch…
         </button>
@@ -484,7 +549,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={branch} onClose={onClose}>
-      {branchPanelOrder({ task: !!job }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+      {branchPanelOrder({ task: !!job, openPr }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
     </Window>
   );
 }
@@ -811,8 +876,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   const who = pr.author ?? pr.owner ?? 'Someone';
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={`fork-pr-${pr.number}`} onClose={onClose}>
-      <h2 className="branch-name">PR #{pr.number}: {pr.title || 'untitled'}</h2>
-      <div className="chip fork-pr">From {copyName(pr)}</div>
+      <PanelHead title={`PR #${pr.number}: ${pr.title || 'untitled'}`} chip={<div className="chip fork-pr">From {copyName(pr)}</div>} />
       <p className="muted small">
         <b>{who}</b> suggested this change from their own copy of the project on GitHub
         {pr.base ? <>, to go into <b>{pr.base}</b></> : null}. Its work started from the point on{' '}
@@ -852,13 +916,12 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
 function ReviewButton({ branch, details, running = false, onReviewBranch }) {
   const why = (details?.branch === branch ? details.unreviewable : null) || (running ? REVIEW_WAIT : null);
   return (
-    <>
+    <WaitGroup reason={why} className="review-unavailable">
       <button className="wide review-button" onClick={() => onReviewBranch(branch)} disabled={!!why}
               title={why || "Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines"}>
         ◇ Review this work
       </button>
-      {why && <p className="muted small review-unavailable">{why}</p>}
-    </>
+    </WaitGroup>
   );
 }
 
@@ -871,8 +934,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
   const def = state.defaultBranch;
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={remote.name} onClose={onClose}>
-      <h2 className="branch-name">{remote.name}</h2>
-      <div className="chip remote">On GitHub ({remote.remote})</div>
+      <PanelHead title={remote.name} chip={<div className="chip remote">On GitHub ({remote.remote})</div>} />
       <p className="muted small">
         This is the branch <b>{remote.branch}</b> as it was on GitHub when it was last downloaded.
         Nothing you do here changes the remote.
@@ -975,7 +1037,6 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
               </button>
             </div>
           )}
-          <PrLineChoice link={prLink} prLine={prLine} />
         </section>
       )}
 
@@ -990,6 +1051,8 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
           </ul>
         </section>
       )}
+
+      <PrLineChoice link={prLink} prLine={prLine} />
     </Window>
   );
 }
@@ -1006,7 +1069,7 @@ function PrLineChoice({ link, prLine }) {
   const hidden = prLine.hidden(link);
   return (
     <p className="muted small pr-line-choice">
-      {hidden ? 'This PR\'s dashed line is hidden from the picture. ' : 'Its dashed line in the picture: '}
+      {hidden ? `PR #${link.number}'s dashed line is hidden from the picture. ` : `PR #${link.number}'s dashed line in the picture: `}
       {hidden ? (
         <button className="link" onClick={() => prLine.onShow(link)} title="Draw this PR's dashed line again">Show it again</button>
       ) : (
@@ -1053,8 +1116,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
     .sort((a, b) => (b.name === state.defaultBranch) - (a.name === state.defaultBranch));
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={sha} onClose={onClose}>
-      <h2 className="branch-name commit-title">{subject || sha.slice(0, 7)}</h2>
-      <div className="chip commit-chip">Commit {sha.slice(0, 7)}</div>
+      <PanelHead title={subject || sha.slice(0, 7)} className="branch-name commit-title" chip={<div className="chip commit-chip">Commit {sha.slice(0, 7)}</div>} />
       {error && <p className="error small">Couldn't load this commit: {error}</p>}
       {info && (
         <>
@@ -1417,7 +1479,7 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
   );
 }
 
-function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update, busy, unfinished = false, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defaultBranch, update, busy, unfinished = false, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -1472,6 +1534,8 @@ function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update
   // (A branch here that is only behind GitHub's copy has nothing newer to send: GitHub has more than it.)
   const newer = pr.state === 'open' && !behindRemote && head && pr.headSha && head !== pr.headSha;
   const runningHere = update?.branch === branch;
+  // What GitHub's list says about it (review, checks, clashes), as the GitHub window shows it.
+  const onGithub = pr.state === 'open' ? prStatus(githubPr, pr.base ?? defaultBranch) : null;
   return (
     <section className="pr">
       <h3>Proposed change</h3>
@@ -1481,6 +1545,13 @@ function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update
         <br />
         <span className={`pr-state ${pr.state}`}>{pr.state === 'merged' ? `Accepted into ${pr.base}` : PR_STATE_TEXT[pr.state]}</span>
       </p>
+      {onGithub && (
+        <p className="pr-github-status" title="How the PR stands on GitHub, as GitHub's list of PRs shows it">
+          <span className="pr-github-where">On GitHub:</span>{' '}
+          <i className={`gh-dot stage-pr-${onGithub.stage}`} aria-hidden="true" /> <b>{onGithub.label}</b>
+          {onGithub.parts.map((part) => <span key={part.key} className={`pr-github-part ${part.tone}`}> · {part.text}</span>)}
+        </p>
+      )}
       {pr.state === 'open' && pr.runApp && (
         <p className="run-from-here">
           {runningHere ? 'You are trying this branch' : 'The app will try this branch'} until the PR is accepted, then goes
@@ -1536,8 +1607,8 @@ function PullRequest({ branch, pr, canCreate = true, head, defaultBranch, update
           <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
             {working ? 'Asking GitHub…' : 'Check now'}
           </button>
-          <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments">
-            Review
+          <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments, approve or accept it">
+            Review the PR
           </button>
         </div>
       )}

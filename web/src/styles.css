@@ -781,6 +781,14 @@ p.dep-unsaved { margin: 4px 0 0; }
 .out-of-usage-text { color: var(--c-out-of-usage); margin: 0 0 6px; }
 .account-switch-note { display: block; margin-top: 6px; font-size: 13px; }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+/* Merging work Claude didn't finish (UnfinishedSummary in Dialogs.jsx): why, what's done and what isn't, before the
+   question of a PR or merging here. */
+.unfinished-summary { margin: 4px 0 8px; }
+.unfinished-summary .unfinished-steps { margin: 2px 0 8px; font-size: 13px; }
+.unfinished-summary .unfinished-steps li.done { text-decoration: none; opacity: 1; color: inherit; }
+.merge-here-question { font-size: 15px; margin: 14px 0 4px; }
+.branch-name-inline { word-break: break-all; }
+.remove-branch-working { padding: 8px 12px; border-left: 3px solid var(--c-warning); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
 .unfinished-note { color: var(--c-unfinished); font-size: 13px; margin: 6px 0; }
 .continue-task { margin: 10px 0 4px; }
@@ -813,6 +821,31 @@ p.dep-unsaved { margin: 4px 0 0; }
 /* The branch panel's groups (see branchPanelOrder.js): what needs you now, checking the work, building more. */
 .panel .side-group { margin-top: 14px; }
 .panel .side-group:empty { display: none; }
+/* The top of a side panel (PanelHead in SidePanel.jsx): the name and a short status, kept in view while the panel
+   scrolls, so it stays clear which branch it is about and whether Claude is working on it. On phones one compact line. */
+.panel-head {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 4px;
+  margin: 0 -6px 10px; padding: 2px 6px 8px; border-bottom: 1px solid var(--border);
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); /* not see-through: what scrolls under it stays hidden */
+}
+.panel-head .branch-name { margin: 0; }
+.panel-head .chip { margin-bottom: 0; }
+.chip-spinner { display: inline-block; width: 8px; height: 8px; margin: 0 6px 0 0; vertical-align: 0; }
+.win.phone .panel-head { flex-wrap: nowrap; padding-bottom: 6px; }
+.win.phone .panel-head .branch-name { font-size: 16px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; overflow-wrap: normal; }
+.win.phone .panel-head .chip { flex: none; font-size: 11.5px; padding: 2px 8px; white-space: nowrap; }
+/* What a button in the branch panel does, in a few words right under it ("New branch from here", Code Space…). */
+.panel .button-note { margin: 3px 2px 10px; }
+/* Buttons greyed out for now, with the reason beside them in the same box (WaitGroup.jsx). */
+.wait-group { margin: 8px 0; padding: 8px 10px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+.panel .wait-group > .wait-reason, .wait-group > .wait-reason { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+/* How the branch's open PR stands on GitHub, as GitHub's list shows it (prStatus.js). */
+.pr-github-status { font-size: 13px; }
+.pr-github-where { color: var(--muted); }
+.pr-github-status .gh-dot { vertical-align: 0; }
+.pr-github-part.good { color: var(--c-clean); }
+.pr-github-part.bad { color: var(--c-conflict); }
+.pr-github-part.wait { color: var(--muted); }
 /* Claude's task in the branch panel, folded to about four lines until "Show all" (the bottom fades out). */
 .task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
 .task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
@@ -2307,6 +2340,14 @@ button.rl-chip.wf-new { border-left-color: var(--c-rl-new); }
 button.rl-chip.wf-removed { border-left-color: var(--c-rl-removed); }
 .rl-map-cta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; padding: 8px 12px; background: var(--c-rl-card); border-radius: 10px; }
 .rl-map-cta span { flex: 1; min-width: 200px; }
+/* The end of a review (Verdict in ReviewView.jsx): a short verdict and what to do next. */
+.rl-verdict-head { margin: 4px 0; font-size: 15px; }
+.rl-verdict.good .rl-verdict-head { color: var(--c-clean); }
+.rl-verdict.warn .rl-verdict-head { color: var(--c-warning); }
+.rl-verdict.bad .rl-verdict-head { color: var(--c-conflict); }
+.rl-verdict-lines { margin: 4px 0 10px; padding-left: 20px; font-size: 13.5px; line-height: 1.5; }
+.rl-verdict-lines li.bad { color: var(--c-conflict); }
+.rl-next-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .rl-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rl-top li { display: flex; align-items: flex-start; gap: 8px; background: var(--c-rl-card); border-radius: 10px; padding: 7px 10px; border-left: 3px solid var(--c-rl-changed); }
 .rl-top li.affected { border-left: 3px dashed var(--c-rl-affected); }
@@ -3518,8 +3559,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 /* ---- phones and touch screens ------------------------------------------------
    Layered on top of everything above, so a desktop with a mouse looks exactly as before. Touch screens (pointer:
    coarse) get tap targets of about 44px, text boxes at 16px (smaller makes iOS zoom in on focus), a bigger unseen
-   spot to touch at each branch's end-dot, and buttons shown only to them (.touch-only, e.g. "Merge into main" in a
-   branch's panel, as dragging a dot is fiddly with a finger). Phone-sized pages (up to 640px wide, PHONE_WIDTH in
+   spot to touch at each branch's end-dot, things shown only to them (.touch-only) or only with a mouse (.mouse-only,
+   e.g. the hint to drag a branch's end-dot in its panel, as dragging a dot is fiddly with a finger). Phone-sized pages (up to 640px wide, PHONE_WIDTH in
    touch.js) show the chat full-screen and the side panel, the task list and dialogs as sheets rising from the bottom;
    Window.jsx and ChatPanel.jsx stop them being moved or resized there. The bubble that shows what a mouse would show
    on pointing is .touch-tip (TouchTips.jsx). */
@@ -3535,6 +3576,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 
 @media (pointer: coarse) {
   .touch-only { display: block; }
+  .mouse-only { display: none; } /* e.g. "drag its end-dot", which is fiddly with a finger */
   .head .touch-hit { display: inline; }
   button:not(.link):not(.plan-dismiss) { min-height: 44px; }
   .plan-dismiss { width: 44px; height: 44px; top: 0; right: 0; }

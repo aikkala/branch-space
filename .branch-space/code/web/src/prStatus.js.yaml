@@ -1,0 +1,11 @@
+description: >
+  How a branch's open PR stands on GitHub, for its part in the branch panel - what it waits for, its checks and whether it clashes - in the words of GitHub's list of PRs, kept apart from the branch's own status here.
+symbols:
+  prStatus:
+    description: >
+      Turns GitHub's view of the PR into one headline (what it waits for) and its other parts (checks, clashes), each said once with whether it is good, bad or still pending.
+    fingerprint: 8d0f26f9
+  githubPrFor:
+    description: >
+      Finds the branch's open PR in GitHub's list of PRs by its number.
+    fingerprint: 47a06361

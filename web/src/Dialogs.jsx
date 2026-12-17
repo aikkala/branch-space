@@ -15,6 +15,7 @@ import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
 import { isSendKey } from './sendKey.js';
 import { SendKeyHint } from './SendKeyHint.jsx';
+import { planProgress } from './planProgress.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -426,11 +427,55 @@ export function ConflictDialog({ source, target, files, unresolved = false, unre
   );
 }
 
+/** How many of Claude's plan steps each list shows before "…and N more". */
+const PLAN_LIST_MAX = 6;
+
+/**
+ * Work Claude didn't finish, said plainly before anything else in a merge window, to help decide whether it should go
+ * in at all: why it is unfinished, then what is done and what isn't, from the plan Claude kept while it worked (see
+ * planProgress.js), or, without a plan, where to look instead. `unfinished` from unfinishedWork(), `job` the branch's job.
+ */
+export function UnfinishedSummary({ unfinished, job }) {
+  const p = planProgress(job);
+  const done = p ? p.steps.filter((s) => s.done) : [];
+  const left = p ? p.steps.filter((s) => !s.done) : [];
+  const list = (steps, mark) => (
+    <ul className="plan-steps unfinished-steps">
+      {steps.slice(0, PLAN_LIST_MAX).map((st, i) => <li key={i} className={mark === '✓' ? 'done' : ''}><span className="plan-mark">{mark}</span>{st.text}</li>)}
+      {steps.length > PLAN_LIST_MAX && <li className="muted">…and {steps.length - PLAN_LIST_MAX} more</li>}
+    </ul>
+  );
+  return (
+    <div className="unfinished-summary">
+      <p className="unfinished-warning">{unfinished.long}</p>
+      {p ? (
+        <>
+          <p className="small"><b>Done</b> · {p.done} of {p.total} steps of Claude's plan</p>
+          {done.length > 0 ? list(done, '✓') : <p className="muted small">None of them yet.</p>}
+          <p className="small"><b>Not done yet</b></p>
+          {left.length > 0 ? list(left, '○') : <p className="muted small">Nothing: every step was ticked off, but Claude didn't get to finish.</p>}
+        </>
+      ) : (
+        <p className="muted small">
+          Claude didn't write down a plan, so what is done can't be listed here. Look at the branch's changes and Claude's
+          last words in its panel first.
+        </p>
+      )}
+      <p className="muted small">
+        Not ready? Cancel, and use <b>Continue this task</b> in the branch's panel so Claude finishes it.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Asked before merging a branch into the main line here when the project is on GitHub (see mergeAdvice.js).
  * `advice.kind`: 'create' (no PR yet), 'open' (a PR is waiting) or 'accepted' (the PR was accepted already).
+ * `unfinished` (from unfinishedWork(), with the branch's `job`): Claude didn't finish it. That comes first, plainly,
+ * with what is done and what isn't (UnfinishedSummary); only then the question of a PR or merging here, and no button
+ * is the main one.
  */
-export function MergeHereDialog({ source, target, advice, join = null, onCancel, onCreatePr, onMergeHere }) {
+export function MergeHereDialog({ source, target, advice, join = null, unfinished = null, job = null, onCancel, onCreatePr, onMergeHere }) {
   const [dontAsk, setDontAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState(join); // how it joins the main line, if it is merged here (see joinMethod.js)
@@ -440,9 +485,12 @@ export function MergeHereDialog({ source, target, advice, join = null, onCancel,
     setBusy(true);
     await onMergeHere({ dontAsk, ...(method ? { method } : {}) });
   };
+  const question = kind === 'create' ? 'Create a PR instead?' : 'Merge on GitHub instead?';
   return (
-    <Modal onCancel={onCancel}>
-      <h2>{kind === 'create' ? 'Create a PR instead?' : 'Merge on GitHub instead?'}</h2>
+    <Modal onCancel={onCancel} className={unfinished ? 'merge-unfinished' : undefined}>
+      <h2>{unfinished ? <>Claude didn't finish <span className="branch-name-inline">{source}</span></> : question}</h2>
+      {unfinished && <UnfinishedSummary unfinished={unfinished} job={job} />}
+      {unfinished && <h3 className="merge-here-question">If it should go in anyway: {question[0].toLowerCase()}{question.slice(1)}</h3>}
       {kind === 'create' && (
         <p>
           This project usually takes in changes on GitHub. Instead of merging <b>{source}</b> into <b>{target}</b> here,
@@ -474,9 +522,9 @@ export function MergeHereDialog({ source, target, advice, join = null, onCancel,
         <button onClick={mergeHere} disabled={busy} title={method ? JOIN_WORDS[method].hint : undefined}>
           {busy ? 'Merging…' : method ? `Merge here anyway · ${JOIN_WORDS[method].short}` : 'Merge here anyway'}
         </button>
-        {kind === 'create' && <button className="primary" onClick={onCreatePr}>⇪ Create a PR…</button>}
+        {kind === 'create' && <button className={unfinished ? '' : 'primary'} onClick={onCreatePr}>⇪ Create a PR…</button>}
         {kind === 'open' && (
-          <button className="primary" onClick={() => { window.open(pr.url, '_blank', 'noreferrer'); onCancel(); }}>Open the PR on GitHub</button>
+          <button className={unfinished ? '' : 'primary'} onClick={() => { window.open(pr.url, '_blank', 'noreferrer'); onCancel(); }}>Open the PR on GitHub</button>
         )}
       </div>
       {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}

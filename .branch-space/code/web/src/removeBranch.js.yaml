@@ -10,8 +10,8 @@ symbols:
     description: "The warning, once jobs or files are ticked, that undoing the removal brings back the branch and its chats but not those."
     fingerprint: 3ec34900
   removeBranchLabel:
-    description: "What the remove button says, with how many jobs and files go too."
-    fingerprint: bf968f1d
+    description: "What the remove button says, with how many jobs and files go too, and that Claude stops first while it still builds the branch."
+    fingerprint: 738a1ba0
   nextPicked:
     description: "Which files stay ticked when the list is looked up again after the ticked jobs change - those ticked before, and new ones as they start."
     fingerprint: e58de929

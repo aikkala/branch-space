@@ -1,0 +1,7 @@
+description: >
+  Buttons greyed out for a while (for example while Claude works on the branch) shown with the reason beside them, in one quiet box, rather than in small print further down.
+symbols:
+  WaitGroup:
+    description: >
+      Puts the buttons in a box whose first line is the reason they wait; without a reason, just the buttons.
+    fingerprint: b97525f4

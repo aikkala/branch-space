@@ -1,5 +1,5 @@
 description: >
-  The plain-language pieces of the review view: the list of steps at the top, the totals line, step 3's short summary and step 4's few spots with why each matters, names of files, classes and functions, the groups of description mismatches, and the words of the Evidence step.
+  The plain-language pieces of the review view: the list of steps at the top, the totals line, step 3's short summary and step 4's few spots with why each matters, names of files, classes and functions, the groups of description mismatches, and the words of the Evidence step; also the short verdict and the next step at the end of a review.
 symbols:
   reviewSteps:
     description: The five steps for the buttons at the top of the review view, with how much there is to look at in each and whether Evidence or "Where to look closely" needs attention.
@@ -22,3 +22,11 @@ symbols:
   evidenceSummary:
     description: The line at the top of the Evidence step, such as how many claims there are, how many Branch Space checked, and the gaps.
     fingerprint: 1bc8b404
+  reviewVerdict:
+    description: >
+      The short verdict at the end of a review - whether there is evidence and whether Branch Space checked it, what didn't hold, and how many spots are worth a close look - with one headline such as "Looks ready to merge".
+    fingerprint: 09f70197
+  reviewNext:
+    description: >
+      What to do with a branch once its review is read - merge it here, make a PR, accept its open PR, sort out a clash first - or nothing yet while Claude works or once it is merged.
+    fingerprint: 4fb96eff

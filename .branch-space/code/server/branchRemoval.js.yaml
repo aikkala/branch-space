@@ -15,6 +15,10 @@ symbols:
   removalFiles:
     description: The files "Also delete files" offers, found and grouped as the Console's own Remove window finds them.
     fingerprint: 432dea2a
+  stopClaudeFirst:
+    description: >
+      Before removing a branch Claude still builds (when the person was told Claude stops and its work in progress is lost), stops Claude and waits for its run to wind up, giving up after a while so the removal then refuses as before.
+    fingerprint: 2f4e8d71
   removeBranchWith:
     description: "Removes a branch with what was ticked - the ticked files go to the computer's bin first (or nothing at all happens if they can't), then the branch, then only the jobs the person ticked (one waiting in the queue is taken off it first; one that was running stays). The rest of its jobs are kept."
     fingerprint: 34bc45be
