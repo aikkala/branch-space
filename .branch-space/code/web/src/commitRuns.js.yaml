@@ -9,16 +9,18 @@ symbols:
     fingerprint: dd742f57
   runRow:
     description: "One run in the list, in plain words - its name, its command shortened, when it started, how it ended or that it still runs, which job in the Console it is in now (\"Job 3 in the Console\"), and whether it had changes not saved yet."
-    fingerprint: 9b4e9c2f
+    fingerprint: 29228f05
   runActions:
     description: "What the list offers for a run, which is always a job in the Console - open it in the Console, close the job once its runs finished, or remove it (asking first)."
-    fingerprint: 17b653ce
+    fingerprint: c93157ba
   runsDeps:
     description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
     fingerprint: 534f51ae
   runsHeading:
     description: The list's heading - how many jobs ran on which version.
     fingerprint: 1bd27bf5
+  runsTitle:
+    description: The list's title ("Jobs that ran on this version") and the version named by its message and date, with the short id only when there is no message.
   badgeAt:
     description: Where the badge sits next to a version's dot.
     fingerprint: 1d5ed767

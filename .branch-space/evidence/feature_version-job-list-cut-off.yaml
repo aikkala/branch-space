@@ -1,0 +1,23 @@
+done:
+  - The job list on a version has a clear title naming the version by message and date, and a close button
+  - Close job and Remove… each have a short hint saying how they differ; a plain name shows above the raw command
+  - The PR review tabs read in full at 360px wide
+  - Earlier chats' titles and first lines get two lines on phones, full text on hover/tap title
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The jobs list has a title, version name with date, close button, and hints for Close job and Remove…
+    done: [1, 2]
+    files: [web/src/CommitRuns.jsx, web/src/commitRuns.js, web/src/App.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: runsTitle test, test: server/commitRuns.test.js }
+      - { kind: picture, what: The list at 360px, file: commit-runs-360x740.png }
+  - claim: The PR review tabs stay whole on a phone (the row scrolls sideways)
+    done: [3]
+    files: [web/src/ReviewPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: PR review at 360px, file: pr-review-360x740.png }
+  - claim: Earlier chats show two lines of title and preview on phones, and the full text as a tooltip
+    done: [4]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Earlier chats at 360px, file: chat-earlier-360x740.png }

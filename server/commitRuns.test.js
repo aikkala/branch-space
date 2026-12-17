@@ -144,3 +144,12 @@ test('a terminal (the person\'s own shell in the Console) gets no badge on the v
   const by = runsByCommit(jobs, [tabFor(['t']), tabFor(['ran'], { id: 't-ran', n: 2 })]);
   assert.deepEqual(by.get('aaaaaaa1111').map((r) => r.job.id), ['ran']);
 });
+
+test('runsTitle names the version by its message and date', async () => {
+  const { runsTitle } = await import('../web/src/commitRuns.js');
+  const t = runsTitle({ sha: 'fb922cc1', subject: 'Fix the login page', time: 1700000000 }, 'fb922cc1');
+  assert.equal(t.title, 'Jobs that ran on this version');
+  assert.match(t.version, /^“Fix the login page” · /);
+  assert.equal(runsTitle({}, 'fb922cc1234').version, 'version fb922cc');
+  assert.ok(runsTitle({ subject: 'x'.repeat(100) }, 'a').version.includes('…'));
+});

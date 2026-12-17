@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { badgeAt, runActions, runRow, runsBadge, runsHeading } from './commitRuns.js';
+import { badgeAt, runActions, runRow, runsBadge, runsHeading, runsTitle } from './commitRuns.js';
 
 // The jobs that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
 // picture ("▶ 3"), and the menu that opens when it is clicked (see commitRuns.js for the words and lists).
@@ -40,7 +40,7 @@ export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
  * tab", and "Remove…", which hands the run to `onRemove(run)` (the app's own "Remove this job?" window, see
  * RemoveTab.jsx). Looks like the menus of the lines in the picture (see DepLineMenu).
  */
-export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClose }) {
+export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const ref = useRef(null);
@@ -92,9 +92,16 @@ export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClos
   };
 
   const now = Date.now();
+  const title = runsTitle(commit, sha);
   return (
     <div ref={ref} className="dep-menu runs-menu" role="menu" style={place}>
-      <p className="menu-heading">{runsHeading(runs, sha)}</p>
+      <div className="runs-head">
+        <div>
+          <h3 className="runs-title">{title.title}</h3>
+          <p className="menu-heading runs-version" title={runsHeading(runs, sha)}>{title.version}</p>
+        </div>
+        <button type="button" className="close runs-close" onClick={onClose} aria-label="Close this list" title="Close this list">×</button>
+      </div>
       <ul className="runs-list">
         {runs.map((run) => {
           const row = runRow(run, now);
@@ -102,7 +109,7 @@ export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClos
           return (
             <li key={row.key} className={`runs-item tone-${row.tone}`}>
               <div className="runs-name">{row.name}</div>
-              <code className="runs-command" title={run.job.command}>{row.command}</code>
+              {row.described && <code className="runs-command" title={run.job.command}>{row.command}</code>}
               <div className="runs-meta">
                 <span className="runs-state">{row.state}</span>
                 {row.when && <span> · {row.when}</span>}
@@ -121,6 +128,9 @@ export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClos
                       {a.label}
                     </button>
                   ))}
+                  {acts.filter((a) => a.id === 'close' || a.id === 'remove').map((a) => (
+                    <p key={a.id} className="runs-hint"><b>{a.label.replace('…', '')}:</b> {a.hint}</p>
+                  ))}
                 </div>
               )}
             </li>
@@ -128,7 +138,6 @@ export function RunsMenu({ sha, runs, at, jobs = [], onShowTab, onRemove, onClos
         })}
       </ul>
       {error && <p className="problem small">{error}</p>}
-      <button className="menu-action cancel" disabled={busy} onClick={onClose}>Close</button>
     </div>
   );
 }

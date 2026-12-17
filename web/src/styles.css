@@ -1742,6 +1742,10 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 /* An earlier chat's main line is its topic title (or the first thing asked); the last thing said is a fainter, smaller line under it. */
 .chat-history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chat-history-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.6; font-size: 12px; }
+/* On a phone the title and the last line get two lines each, so more of them can be read. */
+@media (max-width: 700px) {
+  .chat-history-title, .chat-history-preview { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+}
 /* The list's top: "New chat" for the main line, then the chat on show; each group, and each branch's entry in "Branches". */
 .chat-history-top { display: flex; }
 .chat-history-section { display: flex; flex-direction: column; gap: 6px; }
@@ -2339,7 +2343,11 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-tabs button { white-space: nowrap; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .rv-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 12px; color: var(--muted); }
 .rv-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
-@media (max-width: 700px) { .rv-tabs { gap: 0; } .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
+@media (max-width: 700px) {
+  /* One row that scrolls sideways when the labels don't fit, so none is cut short with "…". */
+  .rv-tabs { gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rv-tabs button { padding-left: 8px; padding-right: 8px; font-size: 13px; flex: 0 0 auto; overflow: visible; text-overflow: clip; }
+}
 .rv-claude h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; font-weight: 600; }
 .rv-claude p { margin: 4px 0; line-height: 1.5; }
 .rv-thinking { display: flex; align-items: center; gap: 12px; }
@@ -4015,6 +4023,11 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .run-line { cursor: default; pointer-events: none; }
 .run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 .runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
+.runs-menu .runs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 2px 4px 4px 8px; }
+.runs-menu .runs-title { margin: 0; font-size: 14px; color: var(--text); }
+.runs-menu .runs-version { margin: 2px 0 0; overflow-wrap: anywhere; }
+.runs-menu .runs-close { flex: 0 0 auto; }
+.runs-menu .runs-hint { flex: 1 1 100%; margin: 0; font-size: 11.5px; color: var(--muted); }
 .runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
 .runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
 .runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }

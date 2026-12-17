@@ -663,7 +663,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
           </Foldable>
         )}
 
-        <div className="rv-tabs" role="tablist">
+        <div className="rv-tabs" role="tablist" data-tour-stack>
           <button role="tab" className={tab === 'steps' ? 'on' : ''} onClick={() => setTab('steps')}
                   title="What was asked, what changed in the design, where to look closely, and the changes themselves">Step by step</button>
           <button role="tab" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Claude's review</button>
