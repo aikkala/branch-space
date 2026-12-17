@@ -1,5 +1,5 @@
 description: >
-  The phone tour's --sense, "does this screen make sense?": for each screen with a situation line, the real Claude Code (claude -p, read-only, as for --look) gets one phone screenshot with that situation and the headings and buttons on it from top to bottom, a few screens at a time, and judges whether what the person most needs is easy to find and whether anything is confusing or out of place. It uses the person's Claude usage, so it runs only when asked; --look stays the layout check.
+  The phone tour's --sense, "does this screen make sense?": for each screen with a situation line, the real Claude Code (claude -p, read-only, as for --look) gets one phone screenshot and, when desktop sizes were taken, one desktop screenshot, each with that situation and the headings and buttons on it from top to bottom, a few screens at a time, and judges whether what the person most needs is easy to find and whether anything is confusing or out of place. Phone and desktop verdicts are kept, shown and compared with an earlier run's apart. It uses the person's Claude usage, so it runs only when asked; --look stays the layout check.
 symbols:
   outlinePage:
     description: Runs in the page and lists the headings, buttons, links, tabs, text boxes and choices in sight (not covered by something else), top to bottom, and the branch names in the picture.
@@ -8,11 +8,11 @@ symbols:
     description: The text of the in-page script that collects a screen's outline, for the tour's checks just before each screenshot.
     fingerprint: 2e5be5c5
   senseShots:
-    description: Picks one screenshot per screen with a situation (a phone one with the keyboard closed when there is one), leaving out screens without a situation or not reached.
-    fingerprint: 92784c57
+    description: Picks, per screen with a situation, one phone screenshot (keyboard closed) and one desktop screenshot (the first desktop size), whichever of them the run took, leaving out screens without a situation or not reached.
+    fingerprint: 7b4a0861
   senseBatches:
-    description: Splits the screens into small groups, one Claude run each.
-    fingerprint: 527e7d4f
+    description: Splits the screenshots into small groups, one Claude run each, phone and desktop ones in groups of their own so each group names a screen once.
+    fingerprint: d3814e94
   sensePrompt:
     description: What Claude is asked about a group of screens — each screen's situation and outline, the questions to judge it by, and the answer to give (a verdict and findings per screen).
     fingerprint: 568d0e9b
@@ -20,5 +20,32 @@ symbols:
     description: Reads Claude's answer into a verdict and findings per screen asked about.
     fingerprint: 3edf9937
   senseOfScreens:
-    description: Has Claude judge every screen with a situation, a few groups at a time, and puts its verdict and findings (or why it couldn't) on the screenshot it saw, for the report.
+    description: Has Claude judge every screen with a situation, on phones and on desktop, a few groups at a time, and puts its verdict and findings (or why it couldn't) on each screenshot it saw, for the report.
     fingerprint: a78f0103
+  senseKind:
+    description: Whether a screenshot was taken at a phone size or a desktop size, the two kinds of verdict --sense keeps apart.
+    fingerprint: 3bfe1527
+  senseVerdicts:
+    description: A run's verdicts per screen, phone and desktop apart.
+    fingerprint: f0d7872b
+  earlierSense:
+    description: An earlier run's verdicts, read from the report.json in its folder (none when it had no --sense), to compare with.
+    fingerprint: 5547fb48
+  compareSense:
+    description: Marks each screenshot whose verdict changed since the earlier run with what it was, comparing phone with phone and desktop with desktop, and lists the changes.
+    fingerprint: 3d44ceff
+  senseRank:
+    description: How bad a verdict is, for putting the confusing screens first.
+    fingerprint: 831051b6
+  senseScreens:
+    description: Each judged screen with its phone and desktop verdicts side by side, filling in the earlier run's for a kind of size this run didn't judge (as in a desktop-only run), with what changed since then and whether phone and desktop differ; the worst first.
+    fingerprint: 4fa8148e
+  verdictWords:
+    description: One kind's verdict in words, saying what it was before or that it comes from the earlier run.
+    fingerprint: 4b18e47a
+  verdictLine:
+    description: 'A screen''s verdicts on one line, such as "phone: confusing · desktop: mostly clear", for the report and the page.'
+    fingerprint: 36186b7e
+  senseCounts:
+    description: How many screens got each verdict on phones or on desktop in this run, for the report's and page's counts.
+    fingerprint: 03bff13c

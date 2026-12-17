@@ -1046,7 +1046,8 @@ Just before each picture the page is checked for:
   as not reached when that is missing;
 - with the keyboard open: whether the text box and its send or save button are still in sight.
 
-Each run is compared with the tour's last full run (remembered in its own folder in the system's temporary folder,
+Each run is compared with the tour's last full run (a run with `--only`, `--phone-only` or `--desktop-only` is not
+remembered as one; remembered in its own folder in the system's temporary folder,
 never in a project) or with the folder given by `--compare`: changed pictures are listed with roughly how much and
 where they changed, and shown before and after, with the changes marked in red. The computer's live memory and CPU
 use, which the Console and job cards show, are written the same way in every picture so they don't count as changes. `--look` afterwards has Claude (the
@@ -1060,12 +1061,19 @@ saying where the person is and what they most want there (for example "Claude is
 branch; the person mainly wants to follow along, see how far it has got, or stop it"); a new screen should get one
 too, and screens without one are skipped. With `--sense` the tour also reads, on each such screen, the headings,
 buttons, links and text boxes in sight from top to bottom. Afterwards Claude (the real `claude -p`, read-only, as
-for `--look`) gets one phone screenshot of each screen with its situation and that list, a few screens at a time, and
-judges whether the screen makes sense for that situation: whether what the person most needs is easy to find, and
-whether anything is confusing, out of place or missing. Its verdict ("clear", "mostly clear" or "confusing") and
-findings go into `report.md` under "Does it make sense" (the confusing screens first) and beside the picture in
-`index.html`. `--look` stays the layout check; the two can be asked for together. Try it on a few screens first, for
-example `--only branch-working,chat --phone-only --sense`.
+for `--look`) gets one phone screenshot of each screen and, when desktop sizes are taken (not `--phone-only`), one
+desktop screenshot too (the first desktop size, 1280×800 by default), each with its situation and that list, a few
+screens at a time, and judges whether the screen makes sense for that situation: whether what the person most needs
+is easy to find, and whether anything is confusing, out of place or missing. Phone and desktop are judged apart, as a
+screen can be clear on one and confusing on the other. The verdicts ("clear", "mostly clear" or "confusing") and
+findings go into `report.md` under "Does it make sense": how many screens got each verdict on phones and on desktop,
+the screens whose phone and desktop verdicts differ, the verdicts that changed since the earlier run (phone compared
+with phone, desktop with desktop), and then each screen on one line ("phone: confusing · desktop: mostly clear", the
+confusing screens first) with its findings marked phone or desktop. `index.html` shows the same line under each
+screen's name and the findings beside each picture. `--sense --desktop-only` judges only the desktop screens without
+redoing the phones: the earlier run's phone verdicts (when it had `--sense`) are shown beside them, marked "earlier
+run". `--look` stays the layout check; the two can be asked for together. Try it on a few screens first, for example
+`--only branch-working,chat --phone-only --sense`.
 
 The full tour takes about 18 minutes, so it is not run after every change. When fixing layout problems, start from the
 findings you were given (an issue or an earlier report) and run only the affected screens with `--only <screens>
@@ -1078,7 +1086,8 @@ as a job in the Console, run it there and keep it as a job; it can then be run a
 The pictures, `report.md` (a summary, then per screen and size a short list of each kind of problem) and
 `index.html` (all of them on one page, the findings beside each picture, with a switch to show only the ones with
 something to look at) go to the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`,
-`--desktop-sizes 1280x800,1920x1080`, `--phone-only` (a quicker run without the desktop sizes), `--only chat,console`,
+`--desktop-sizes 1280x800,1920x1080`, `--phone-only` (a quicker run without the desktop sizes), `--desktop-only` (only
+the desktop sizes, for example with `--sense`), `--only chat,console`,
 `--mouse` (the phone sizes with a mouse), `--compare <folder>` or `--no-compare`, `--look` (and `--look-model
 <model>`), `--sense` (and `--sense-model <model>`), `--app <folder>` (another copy of Branch Space with its page built, for before/after), `--serve` (keep the
 test copy running to look around by hand), `--list` (the screens).
