@@ -1,0 +1,15 @@
+done:
+  - The PR review's reply area explains how Approve differs from Accept
+  - When both Claude fix buttons can show, the findings box says the clash fix comes first and the clash box says so too
+claims:
+  - claim: A short note under the reply buttons says Approve only gives an opinion, Accept really puts the changes in
+    done: [1]
+    files: [web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+  - claim: With a clash pending, the findings fix box says to use "Fix the clash with Claude" first, and the clash box says the same from its side
+    done: [2]
+    files: [web/src/ReviewPanel.jsx]
+    evidence:
+      - { kind: command, what: Build, command: "npx vite build" }
+      - { kind: text, what: Not checked by screenshot; full test suite passes (1994), text only }
