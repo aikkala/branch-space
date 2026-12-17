@@ -21,6 +21,7 @@ symbols:
     fingerprint: 1bd27bf5
   runsTitle:
     description: The list's title ("Jobs that ran on this version") and the version named by its message and date, with the short id only when there is no message.
+    fingerprint: eaf693c3
   badgeAt:
     description: Where the badge sits next to a version's dot.
     fingerprint: 1d5ed767
