@@ -14,7 +14,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Settings → Main line**. The choice is kept with the project.
 - **Releases**: mark a point as a version people can use, such as **v1.4**: **Mark as release…** in a commit's side
   panel, or **Mark the newest main as release…** in the main line's. Branch Space suggests the next name and drafts
-  release notes listing the work merged since the last release, using the short plain-language note Claude writes
+  release notes listing the work merged since the last release, using the short note Claude writes
   for each finished task (kept in the merge when a branch is merged, so a branch with several tasks gives a line for
   each; work that changes nothing people see is left out, and older work goes by its branch's name); change anything
   before marking. The release shows

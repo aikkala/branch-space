@@ -139,9 +139,9 @@ export function reviewPrompt({ pr, conversation = [], mapText }) {
   }
   lines.push(
     '',
-    'The person reading your review does not read code. Write "summary", "fit", "parts", "concerns", "questions" and',
-    '"verdictWhy" in plain language without jargon (name files only in "files"). "comment" is different: it is a draft',
-    'comment to post on the PR for its author, so it may be technical; keep it short, friendly and specific.',
+    'The person reading your review is a developer who may not read the diff themselves. Write "summary", "fit", "parts",',
+    '"concerns", "questions" and "verdictWhy" concisely; technical terms are fine, and say clearly what changed, why, and',
+    'what the risks are. "comment" is a draft comment to post on the PR for its author; keep it short, friendly and specific.',
     '',
     'Reply with ONLY a JSON object, no other text, in this shape:',
     '{"summary": "2 to 4 sentences: what this PR does and why it matters",',

@@ -6,7 +6,7 @@
 //   the power going off): the note in <home>/running (see running.js) is still there on the next start, and that is
 //   said then (reportLeftBehind).
 //
-// The messages are for people who don't read code: plain words, the signal's name only in brackets.
+// The messages are short and say what happened; technical detail such as the signal's name is shown normally.
 
 import os from 'node:os';
 import { appendLog, logFile, readLog } from './appLog.js';

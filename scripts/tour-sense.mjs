@@ -130,7 +130,8 @@ export function sensePrompt(batch) {
   return `You are checking whether the screens of a web app called Branch Space make sense to the person using it.
 Branch Space draws a project's git branches as lines flowing through space, and lets Claude Code build each branch in
 the background; from the picture people start tasks, merge branches, chat with Claude and run jobs. The people using it
-don't read code, so it should speak plainly. These screenshots were taken by an automatic tour, with made-up sample
+are developers: normal developer terms (branch, commit, merge, PR, push, diff, environment variables, …) are fine and
+are not a problem. They may not read the code, so the app should say what changed, why and how it was checked. These screenshots were taken by an automatic tour, with made-up sample
 data, in this folder. For each screen you get the situation the person is in, and the headings, buttons, links and
 text boxes on the screen in order from top to bottom (read from the page):
 
@@ -140,11 +141,11 @@ Open every one of these files with the Read tool and look at it. Judge each scre
 computer more fits side by side and things are clicked with a mouse; on a phone they are tapped). For each screen,
 judge for that situation:
 - Is what the person most needs right now easy to find: near the top, clearly labelled, not buried among other things?
-- Is anything confusing: unclear or technical wording, things that seem to contradict each other, a button whose
+- Is anything confusing: unclear or ambiguous wording (technical terms are fine), things that seem to contradict each other, a button whose
   effect isn't clear, the same thing offered twice?
 - Is anything out of place or distracting for that situation, or is something the person would expect missing?
 Leave out layout details such as spacing, text cut off and colours (another check covers those), and the made-up sample
-content itself. Only mention what a person would really stumble on. Keep each finding to one short plain sentence (no
+content itself. Only mention what a person would really stumble on. Keep each finding to one short, concise sentence (no
 code, no CSS), saying where on the screen it is.
 
 Answer with only a JSON object, nothing before or after it, with one key per screen name. Each value is an object with

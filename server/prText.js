@@ -45,8 +45,8 @@ export function prTextPrompt({ branch, base, commits = [], diffstat = '', diff =
   const task = job && job.kind !== 'resolve' && job.kind !== 'catch-up' ? originalTask(job) : null;
   const lines = [
     `Write the title and description of a GitHub pull request that proposes adding branch \`${branch}\` to \`${base}\`.`,
-    'The people reading it decide whether to accept the change, and not all of them read code: say in plain language',
-    'what the change does for someone using the project and why, then briefly how it works and how it was checked',
+    'The people reading it decide whether to accept the change, and not all of them read every line: say concisely',
+    'what the change does and why, then briefly how it works and how it was checked',
     "(only what the commits and changes show; don't invent testing that isn't there). Mention anything a reviewer",
     'should look at closely or that is left unfinished. Keep it short and concrete; use Markdown headings or bullet',
     'points where they help. Do not add a "Closes #N" line or a sign-off; those are added separately.',

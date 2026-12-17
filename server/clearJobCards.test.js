@@ -1,4 +1,4 @@
-// A job's or command's card in the chat, made plain for someone who doesn't read code (web/src/ChatRun.jsx, Slots.jsx,
+// A job's or command's card in the chat, made clear and short (web/src/ChatRun.jsx, Slots.jsx,
 // runQueue.js, chatRun.js, resources.js; server/chatRuns.js): Claude's one plain line on what a command does, above it;
 // its reason for a slot; which slot is picked when Claude's doesn't exist; what each button does; the computer's
 // numbers in one short line.
@@ -31,7 +31,7 @@ test('Claude\'s plain line on what a command does, and its reason for a slot, ar
   assert.equal(textAsked(`about="${'x'.repeat(500)}"`, 'about').length, MAX_ABOUT);
   assert.equal(textAsked('about=""', 'about'), null);
   // Claude is asked for both.
-  assert.match(runHowTo(), /ALWAYS put one short plain-language line saying what the command does[\s\S]*about="Runs the project's tests"/);
+  assert.match(runHowTo(), /ALWAYS put one short line saying what the command does[\s\S]*about="Runs the project's tests"/);
   assert.match(runHowTo(), /because="it needs Job 3's results"/);
 });
 

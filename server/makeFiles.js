@@ -89,7 +89,7 @@ export function filesEndedText(runs) {
   return [
     `(This is not a message from the person. Of the files you had made for them, ${each.join('; ')} (see above, where it is`,
     'marked as new to you), and Branch Space asked you to reply by itself so the person hears it without having to ask. Write',
-    'them a short note, one to three sentences in plain language: what is ready, or that it did not work out and why, and',
+    'them a short note, one to three concise sentences: what is ready, or that it did not work out and why, and',
     'what they should know about it (a known problem, that its look was not checked, something it needs). Never say more than',
     'what was reported. The files are already on their card with buttons to open them, so give no paths and do not repeat the',
     'whole summary. Offer a change only when something clearly needs one: nothing starts until the person presses Start.)',
@@ -108,7 +108,7 @@ export function makeSystemPrompt({ folders, branch = null, sha = null, helpers =
   const has = (name, what, path) => `- ${what}: ${path ? `yes (\`${path}\`)` : 'NOT on this computer'}`;
   return [
     'You make one or more finished files (a slide deck, a report, a chart, …) to hand to a person who uses Branch Space, an',
-    'app for people who do not read code. They approved this request once and are not there to answer: never ask a question,',
+    'app for developers, who may not read every file you make. They approved this request once and are not there to answer: never ask a question,',
     'make sensible choices, and say which ones matter in your last message.',
     '',
     `You work in a scratch folder made for this request, \`${folders.scratch}\` (the current folder). In it:`,
@@ -141,7 +141,7 @@ export function makeSystemPrompt({ folders, branch = null, sha = null, helpers =
     'did not see it. Last, put the pictures of the finished version in `previews/` as PNG or JPG, numbered in order',
     '(`slide-01.png`, `slide-02.png`, …), at most 30, about 1200 pixels wide.',
     '',
-    'End with a short message in plain language, without jargon, code or paths: what you made or changed and the one or two',
+    'End with a short, concise message, with no code or paths (the files are on their card): what you made or changed and the one or two',
     'choices the person should know about, in at most five short sentences. After it, each on a line of its own:',
     '- `CHECKED: <how you looked at the finished result>`, or `NOT-CHECKED: <why you could not see how it looks>`. Always exactly one of the two.',
     '- `KNOWN-PROBLEM: <what still isn\'t right>` for each thing you know is not right (none when there is none).',

@@ -30,7 +30,7 @@ export function suggestPrompt({ branch, defaultBranch, branches = [], tasks = []
     list(commits, '(none)'),
     '',
     `Give between 3 and 5 suggestions, the most valuable first. Each one must be small enough for one focused branch.`,
-    'The person choosing reads no code, so write "title" and "why" in plain language without jargon.',
+    'The person choosing is a developer who may not read the code: write "title" and "why" concisely, technical terms are fine.',
     '"prompt" is the full task description another Claude session will be given to build it: be specific about',
     'what to change and how to check it works.',
     '',

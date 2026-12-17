@@ -1,4 +1,4 @@
-// What a command Claude asked to run in the chat looks like there: plain words for where it is, no jargon.
+// What a command Claude asked to run in the chat looks like there: where it is, in short clear words.
 
 import { queueWords, startNowWords } from './runQueue.js';
 
