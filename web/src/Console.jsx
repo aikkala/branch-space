@@ -13,13 +13,17 @@ import { canTerminal, usualView } from './jobView.js';
 import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
+import { RerunMenu } from './RerunMenu.jsx';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { EnvLine, JobVars, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
-import { ownEnvWords, rowsBody, rowsFrom } from './runVars.js';
+import { namedRows, ownEnvList, ownEnvWords, rowsBody, rowsFrom } from './runVars.js';
+import { Resources } from './Resources.jsx';
+import { lowMemory } from './resources.js';
+import { rememberTechOpen, techDetailsWords, techOpenAtFirst } from './techDetails.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -130,6 +134,9 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
+  // (On a computer, the computer's memory and CPU and what the project's jobs run in, shown with each job's own technical
+  // details in its folded "Technical details", see TechDetails; a phone has them in "Queue and settings" instead.)
+  const setup = useMemo(() => (one ? null : { resources, onChangeEnv, envTick }), [one, resources, onChangeEnv, envTick]);
   const [live, setLive] = useState(null); // the first half's share while the divider is dragged
   // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
@@ -236,6 +243,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
               here (“Keep as a job” on its card), ask Claude for a job, or start one of your own with “+ New job”.
               Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
             </p>
+            {setup && <TechDetails setup={setup} />}
           </div>
         )}
         {h.view === 'tab' && !shown && isSplit(state) && (
@@ -246,7 +254,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} />
+                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} setup={setup} />
         )}
       </div>
     );
@@ -260,7 +268,6 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   }
   return (
     <div className="console-body">
-      {onChangeEnv && !one && <RunsIn onChange={onChangeEnv} again={envTick} />}
       <div className="term-bar">
         <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
         {/* (Always after the tabs and in sight, however many there are.) */}
@@ -306,7 +313,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
  * and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, setup = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -316,6 +323,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const [error, setError] = useState(null);
   // "Run again" (or "Run again on…" with a branch picked) with several slots: the slot rows to pick from, `{ branch }`.
   const [choosing, setChoosing] = useState(null);
+  // ("Run again on another branch…" picked from the Run again menu: the branch picker shows under the top bar.)
+  const [otherBranch, setOtherBranch] = useState(false);
   const [startingIn, setStartingIn] = useState(null);
   // (A new run shows at once.)
   const count = runs.length;
@@ -338,7 +347,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const paused = useQueuePaused();
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   // (A terminal, the person's own shell: a tab of its own kind, see TerminalTab.)
-  if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
+  if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} setup={setup} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
   const at = runs.indexOf(run);
   // (Once it has ended there is only the Log: the terminal screen would just repeat it.)
   const showTerm = run.status === 'running' && view === 'terminal' && canTerminal(run);
@@ -397,17 +406,21 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {!running && (
             <>
-              {!gone && (
-                <button className="msg-build primary" disabled={!!busy || editing} onClick={() => runAgain(latest.branch)} aria-expanded={pickSlot ? choosing?.branch === latest.branch : undefined}
-                        title={pickSlot
-                          ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
-                          : `Run ${latest.command} again, on the latest version of ${latest.branch}`}>
-                  {busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
-                </button>
-              )}
-              <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy || editing} onPick={(b) => runAgain(b)} />
-              <button className={`msg-build${editing ? ' active' : ''}`} disabled={!!busy} onClick={() => { setChoosing(null); setEditing((e) => !e); }} aria-expanded={editing}
-                      title="Change the command (and the branch), then run it">Edit and run again…</button>
+              {/* (One "Run again": the button runs it again as it was; its ▾ lists every way, each saying how it differs.) */}
+              <RerunMenu branch={latest.branch} gone={gone} disabled={!!busy} editing={editing}
+                         label={busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
+                         expanded={pickSlot ? choosing?.branch === latest.branch : undefined}
+                         title={pickSlot
+                           ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
+                           : `Run ${latest.command} again, on the latest version of ${latest.branch}`}
+                         onPick={(way) => {
+                           setOtherBranch(way === 'other');
+                           if (way === 'same') runAgain(latest.branch);
+                           else if (way === 'edit') {
+                             setChoosing(null);
+                             setEditing(true);
+                           }
+                         }} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
             </>
@@ -421,6 +434,16 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           </span>
         </span>
       </div>
+      {otherBranch && !running && !editing && (
+        <div className="console-rerun-pick small">
+          <span>Run it again on</span>
+          <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} onPick={(b) => {
+            setOtherBranch(false);
+            runAgain(b);
+          }} />
+          <button type="button" className="link small" onClick={() => setOtherBranch(false)} disabled={!!busy}>Cancel</button>
+        </div>
+      )}
       {choosing && !running && !editing && (
         <div className="console-slot-pick">
           <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
@@ -472,8 +495,6 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {!expanded && (
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
-          {/* "Variables: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
-          {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
           <span className="console-version small" title={versionTitle(run, branches)}>
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
@@ -482,11 +503,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!queued && <UsedTags deps={run.deps} />}
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
-          <RunDepsLine deps={run.deps} ran={!queued} />
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
-          {/* "Ran in: conda environment “fit” · 3 variables from the project", opening to list them (before it starts: what it will run with). */}
-          {/* (Without the variables the Variables line above shows already: each is shown once.) */}
-          {queued ? <WillRunWith own={rowsFrom(run.jobVars)} apart /> : <RanWithLine ran={run.ranWith} apart />}
         </div>
       )}
       {queued ? (
@@ -510,7 +527,50 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
         </div>
       )}
+      {/* (Its variables, what it ran in and, on a computer, the computer's memory and CPU: folded away under the output.) */}
+      {!expanded && <TechDetails run={run} queued={queued} setup={setup} />}
     </section>
+  );
+}
+
+/**
+ * "Technical details", folded away under a job's output (open or folded as the person left it last, in this browser):
+ * the variables set for the run on show (`run`; `queued`: it hasn't started, so what it will run with), what it ran in
+ * with the project's variables and which branch of each other project it used, and, on a computer (`setup`: the
+ * computer's `resources`, `onChangeEnv` and `envTick`), what the project's jobs and terminals run in, with Change, and
+ * the computer's memory, CPU and graphics card right now. Its heading says what is inside, and when memory runs low.
+ */
+function TechDetails({ run = null, queued = false, setup = null }) {
+  const [open, setOpen] = useState(techOpenAtFirst);
+  const vars = !run ? 0 : queued ? namedRows(rowsFrom(run.jobVars)) : ownEnvList(run.ranWith).length;
+  const low = !!setup && lowMemory(setup.resources);
+  return (
+    <details className={`console-tech small${low ? ' low' : ''}`} open={open}
+             onToggle={(e) => {
+               const now = e.currentTarget.open;
+               setOpen(now);
+               rememberTechOpen(now);
+             }}>
+      <summary title="The settings and surroundings this job runs with: its variables, what it runs in and the computer's load">
+        <span className="console-tech-name">Technical details</span>
+        <span className="console-tech-what"> · {techDetailsWords({ vars, computer: !!setup, low })}</span>
+      </summary>
+      {open && (
+        <div className="console-tech-body">
+          {run && (
+            <>
+              {/* "Variables: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
+              {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
+              {/* "Ran in: conda environment “fit” · 3 variables from the project", opening to list them (without those above: each shows once). */}
+              {queued ? <WillRunWith own={rowsFrom(run.jobVars)} apart /> : <RanWithLine ran={run.ranWith} apart />}
+              <RunDepsLine deps={run.deps} ran={!queued} />
+            </>
+          )}
+          {setup?.onChangeEnv && <RunsIn onChange={setup.onChangeEnv} again={setup.envTick} />}
+          {setup && <Resources resources={setup.resources} />}
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -568,7 +628,7 @@ function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOp
  * in it), the Log | Terminal switch and Expand; never "Run again" or the other runs, as a terminal has only the one.
  * `onMakeJob(command, branch)` opens the New job form filled in; the terminal stays open.
  */
-function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
+function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob, setup = null }) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -637,7 +697,6 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
             Your own shell ({run.terminal}), in the folder of <b>{versionWords(run, branches, { quiet: true }) || run.branch}</b>
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
           </span>
-          <RanWithLine ran={run.ranWith} />
         </div>
       )}
       <div className={`job-card console-job${running ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
@@ -647,6 +706,8 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
         {running && <JobInput job={run} quiet={view === 'terminal'} />}
         {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
       </div>
+      {/* (What it runs in, and on a computer the computer's load: folded under the terminal, as for a job.) */}
+      {!expanded && <TechDetails run={run} setup={setup} />}
     </section>
   );
 }
@@ -726,15 +787,18 @@ function RunWho({ run, chats, archive, onShowChat }) {
   );
 }
 
-/** "Run again on…": pick another branch, and the job runs on its latest version straight away. */
+/**
+ * "Run it again on [branch]", opened from the Run again menu: pick another branch, and the job runs on its latest version
+ * (straight away with one slot, else after tapping a slot).
+ */
 function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
   const choices = rerunChoices(own, branches, defaultBranch).filter((c) => c.name !== own);
-  if (!choices.length) return null;
+  if (!choices.length) return <span className="muted">another branch: there is none yet.</span>;
   return (
     <select className="console-rerun-on" value="" disabled={disabled} aria-label="Run again on another branch"
             title="Run it again on the latest version of another branch, for example the one where Claude built a fix"
             onChange={(e) => e.target.value && onPick(e.target.value)}>
-      <option value="">Run again on…</option>
+      <option value="">Pick a branch…</option>
       {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
     </select>
   );

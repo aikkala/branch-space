@@ -1,6 +1,6 @@
 // Run with: npm test
 // How the shared Console looks (web/src): a window of its own, apart from the chat, with a tab per job and
-// its runs as a history, "Run again", "Run again on…" and "Edit and run again" in its top bar, "+ New job", closed tabs to reopen; "Move to
+// its runs as a history, one "Run again" in its top bar whose menu holds "Run again on another branch…" and "Edit and run again…", "+ New job", closed tabs to reopen; "Move to
 // Console" on a chat's job card; plain words ("version", never "commit"); and the old terminals gone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,8 +52,10 @@ test('the top bar has a Console button beside "Chat with Claude" that opens and 
   assert.match(chat, /const openPage = \(p\) => onPage\?\.\(/);
 });
 
-test('a tab offers Run again, Run again on…, Edit and run again and Close; runs show as a history; New job and Closed are there', () => {
-  for (const words of ['Run again', 'Run again on…', 'Edit and run again…', 'Close tab', '+ New job', 'Closed (', 'Run {i + 1}']) assert.ok(panel.includes(words), words);
+test('a tab offers Run again (with another branch and Edit and run again in its menu) and Close; runs show as a history; New job and Closed are there', () => {
+  for (const words of ['<RerunMenu ', 'Close tab', '+ New job', 'Closed (', 'Run {i + 1}']) assert.ok(panel.includes(words), words);
+  const menu = read('RerunMenu.jsx');
+  for (const words of ["'Run again'", "'Run again on another branch…'", "'Edit and run again…'"]) assert.ok(menu.includes(words), words);
   assert.doesNotMatch(panel, /Re-run/);
   assert.match(panel, /<JobInput job=\{run\}(?: quiet=\{[^}]+\})? \/>/, 'a running job can still be typed to (in its Terminal view too)');
   assert.match(panel, /\/stop`/);
@@ -77,12 +79,12 @@ test('the old terminals are gone: no real terminals, no full terminal, no "Let C
   assert.doesNotMatch(css, /\.liveterm|\.fullterm/);
 });
 
-test('the tab\'s top bar holds how it stands, Stop, Run again, Edit and run again, Close and Expand, above the output', () => {
+test('the tab\'s top bar holds how it stands, Stop, Run again (with its menu), Close and Expand, above the output', () => {
   const top = panel.indexOf('className="console-run-top"');
   const output = panel.indexOf('<JobOutput', top);
   assert.ok(top > 0 && output > top);
-  const bar = panel.slice(top, panel.indexOf('</div>\n      {editing', top));
-  for (const words of ['card.state', "'Stop'", "'Run again'", 'Edit and run again…', 'Close tab', "'Expand'"]) assert.ok(bar.includes(words), words);
+  const bar = panel.slice(top, panel.indexOf('</div>\n      {otherBranch', top));
+  for (const words of ['card.state', "'Stop'", "'Run again'", '<RerunMenu ', "way === 'edit'", 'Close tab', "'Expand'"]) assert.ok(bar.includes(words), words);
   // Expand lets the output fill the Console.
   assert.match(panel, /<JobOutput [^>]*fill=\{expanded\}/);
   assert.match(css, /\.console-tab\.expanded \.console-job \{ flex: 1 1 auto/);

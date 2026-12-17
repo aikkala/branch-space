@@ -1,0 +1,112 @@
+// Run with: npm test
+// The chat and the Console side by side on a computer, made clearer: the send keys' hint always in sight under every box
+// where a message to Claude is typed, the chat's intro in one line (only "About this chat" once a message is sent), one
+// "Run again" whose menu says how each way differs, no slot suggestion above another job's output, and a job's technical
+// details (variables, what it runs in, the computer's memory and CPU) folded under the output.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { chatIntroLine } from '../web/src/chatIntro.js';
+import { rememberTechOpen, techDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
+
+const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
+const chat = read('ChatPanel.jsx');
+const console_ = read('Console.jsx');
+const window_ = read('ConsoleWindow.jsx');
+const slots = read('Slots.jsx');
+const menu = read('RerunMenu.jsx');
+const hint = read('SendKeyHint.jsx');
+const css = read('styles.css');
+
+test('the send keys\' hint is always shown under the chat box, not only as its placeholder', () => {
+  assert.match(hint, /<kbd>Shift<\/kbd>\+<kbd>Enter<\/kbd> \{does\} · <kbd>Enter<\/kbd> new line/);
+  assert.match(chat, /<SendKeyHint nudge=\{keys\.nudge && !!text\} \/>/);
+  assert.match(chat, /onKeyDown=\{keys\.onKeyDown\}/);
+  assert.doesNotMatch(chat, /Shift\+Enter to send, Enter for a new line/, 'the placeholder no longer carries it alone');
+  // It stands out once plain Enter only started a new line, in colours from the CSS variables.
+  assert.match(css, /\.send-key-hint\.nudge \{ color: var\(--c-send-key-nudge\); \}/);
+  assert.match(css, /--c-send-key: #[0-9a-f]+;/);
+  // Hidden on touch screens without a keyboard, where the Send button sends.
+  assert.match(css, /@media \(hover: none\) and \(pointer: coarse\) \{\n\s+\.send-key-hint \{ display: none; \}/);
+});
+
+test('every box where a message to Claude is typed sends with the same keys and shows the same hint', () => {
+  for (const name of ['ChatPanel.jsx', 'ReportIssue.jsx', 'Question.jsx', 'MadeCard.jsx']) {
+    const src = read(name);
+    assert.match(src, /useSendKeys\(/, name);
+    assert.match(src, /<SendKeyHint /, name);
+    assert.doesNotMatch(src, /e\.key === 'Enter' && \(e\.(metaKey|shiftKey)/, `${name}: no key rule of its own`);
+  }
+  // The task boxes too (a new branch, a new task, editing a task).
+  const dialogs = read('Dialogs.jsx');
+  assert.equal((dialogs.match(/isSendKey\(e\)/g) ?? []).length, 3);
+  assert.equal((dialogs.match(/<SendKeyHint does=/g) ?? []).length, 3);
+  assert.doesNotMatch(dialogs, /\(e\.metaKey \|\| e\.ctrlKey\) && e\.key === 'Enter'/);
+});
+
+test('the chat\'s intro is one short line that opens to the rest, and only "About this chat" once a message is sent', () => {
+  assert.equal(chatIntroLine({ sent: true }), 'About this chat');
+  assert.equal(chatIntroLine({ sent: true, building: true }), 'About this chat');
+  for (const state of [{}, { building: true }, { asking: true }, { built: true }]) {
+    const line = chatIntroLine(state);
+    assert.ok(line.length <= 60, `${line} is one short line`);
+  }
+  assert.notEqual(chatIntroLine({ building: true }), chatIntroLine({}));
+  assert.match(chat, /<details className="muted small chat-intro-fold">\n\s+<summary>\{chatIntroLine\(\{ building, asking, built: [^}]+, sent: phone \|\| messages\.length > 0 \}\)\}<\/summary>/);
+  assert.doesNotMatch(chat, /<p className="muted small chat-intro">/, 'never the whole paragraph open above the conversation');
+});
+
+test('one "Run again" whose menu lists each way with a hint saying how it differs', () => {
+  assert.match(menu, /label: 'Run again', hint: `The same command, on the latest version of \$\{branch\}\.`/);
+  assert.match(menu, /label: 'Run again on another branch…', hint: 'Pick a branch/);
+  assert.match(menu, /label: 'Edit and run again…', hint: 'Change the command/);
+  assert.match(menu, /<span className="menu-hint">\{c\.hint\}<\/span>/);
+  assert.match(menu, /aria-haspopup="menu"/);
+  // In the tab's top bar it replaces the three buttons side by side.
+  const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('{otherBranch && !running'));
+  assert.match(top, /<RerunMenu /);
+  assert.doesNotMatch(top, /<RerunOn |>Edit and run again…</);
+  // "Run again on another branch…" shows the branch picker under the bar.
+  assert.match(console_, /<span>Run it again on<\/span>\n\s+<RerunOn /);
+});
+
+test('the suggestion to move a waiting job to a free slot is never a line above another job\'s output', () => {
+  assert.doesNotMatch(slots, /SlotOfferHint|could move there/);
+  assert.match(css, /\.slot-chip\.offer \{ border-color: var\(--c-slot-offer\); \}/);
+  // (It stays in full in the slots' list and in the waiting job's own tab.)
+  assert.match(slots, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
+  assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
+});
+
+test('a job\'s technical details are folded under one heading below its output, not above it', () => {
+  const view = console_.slice(console_.indexOf('function TabView'), console_.indexOf('function TechDetails'));
+  const head = view.slice(view.indexOf('className="console-run-head"'), view.indexOf('<JobOutput'));
+  for (const gone of ['<EnvLine', '<WillEnvLine', '<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!head.includes(gone), `${gone} not above the output`);
+  assert.ok(view.indexOf('<TechDetails run={run} queued={queued} setup={setup} />') > view.indexOf('<JobOutput'), 'under the output');
+  const fold = console_.slice(console_.indexOf('function TechDetails'));
+  assert.match(fold, /<span className="console-tech-name">Technical details<\/span>/);
+  for (const part of ['<EnvLine', '<RanWithLine', '<RunDepsLine', '<RunsIn', '<Resources']) assert.ok(fold.includes(part), part);
+  // On a computer the memory line and "Python environment" no longer sit above the jobs.
+  const above = window_.slice(window_.indexOf('{!small && (\n        <>'), window_.indexOf('{slotsOpen && ('));
+  assert.doesNotMatch(above, /<Resources /);
+  assert.doesNotMatch(console_.slice(console_.indexOf('<div className="console-body">')), /^\s+\{onChangeEnv && !one && <RunsIn/m);
+});
+
+test('the fold\'s heading says what is inside, and warns when memory is low', () => {
+  assert.equal(techDetailsWords(), 'variables and what it runs in');
+  assert.equal(techDetailsWords({ computer: true }), 'variables, what it runs in and memory and CPU');
+  assert.equal(techDetailsWords({ vars: 2, computer: true }), '2 variables set for this run, what it runs in and memory and CPU');
+  assert.equal(techDetailsWords({ vars: 1 }), '1 variable set for this run and what it runs in');
+  assert.match(techDetailsWords({ computer: true, low: true }), /⚠ memory low$/);
+});
+
+test('the fold stays open or folded as the person left it', () => {
+  const kept = new Map();
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  assert.equal(techOpenAtFirst(storage), false);
+  rememberTechOpen(true, storage);
+  assert.equal(techOpenAtFirst(storage), true);
+  rememberTechOpen(false, storage);
+  assert.equal(techOpenAtFirst(storage), false);
+  assert.equal(techOpenAtFirst(null), false);
+});

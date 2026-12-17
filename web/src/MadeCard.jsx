@@ -9,6 +9,7 @@ import { filesTabWords } from './consoleTabs.js';
 import { formatBytes } from './diskUse.js';
 import { Markdown } from './Markdown.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
+import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 import { changeFrom, fromWords, isMaking, lastRun, limitWords, madeFileUrl, onThisComputer, previewsOf, runWords, shownRun, startable } from './made.js';
 
 // Files Claude makes for the person by itself (a deck, a report), with no branch (see server/deliverables.js): the card in the
@@ -340,6 +341,8 @@ function ChangeForm({ d, run, onSend, onCancel }) {
     setSending(true);
     if (!(await onSend({ request: text, from, attachments: attach.ready }))) setSending(false);
   };
+  // (Shift+Enter, or Ctrl+Enter, sends the request, as a message is sent everywhere else; see SendKeyHint.jsx.)
+  const keys = useSendKeys(send);
   return (
     <form className="console-form" onSubmit={send}>
       <textarea ref={box} className="made-change" value={text} rows={3} aria-label="What should be different?" placeholder="What should be different? For example: make the title shorter and add a slide with the costs"
@@ -348,8 +351,8 @@ function ChangeForm({ d, run, onSend, onCancel }) {
                 onDrop={attach.onDrop}
                 onDragOver={attach.onDragOver}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) send(e);
-                  else if (e.key === 'Escape') {
+                  if (e.key !== 'Escape') keys.onKeyDown(e);
+                  else {
                     e.preventDefault();
                     e.stopPropagation();
                     onCancel();
@@ -369,6 +372,7 @@ function ChangeForm({ d, run, onSend, onCancel }) {
         </label>
       )}
       <span className="muted small">Claude starts on it when you press the button, by itself as before. It becomes run {lastRun(d).n + 1}; the files of every earlier run stay as they are.</span>
+      <SendKeyHint nudge={keys.nudge && !!text} />
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={sending || attach.busy || !text.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
           {sending ? 'Starting…' : attach.busy ? 'Attaching…' : 'Make this change'}
