@@ -29,6 +29,16 @@ export function resourceParts(r) {
   return parts;
 }
 
+/**
+ * One short line for a job's card, where the full strip would take too much room: "Computer now: 67% of memory free,
+ * CPU 25% busy" ('' when nothing is known). The graphics card and the exact numbers are in the strip it opens to.
+ */
+export function resourceShort(r) {
+  if (!r?.memory?.total) return '';
+  const free = Math.round((r.memory.available / r.memory.total) * 100);
+  return `Computer now: ${free}% of memory free${r.cpu?.busy != null ? `, CPU ${r.cpu.busy}% busy` : ''}`;
+}
+
 /** A longer explanation for the strip's tooltip. */
 export function resourceTitle(r) {
   if (!r?.memory?.total) return '';

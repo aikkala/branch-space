@@ -1,0 +1,159 @@
+done:
+  - A job's card explains in one plain line what a slot is, and what a temporary slot is
+  - It is obvious which slot is picked and which button starts the job where; "+ New slot" and "Start now" are told apart
+  - Claude's reason shows when its pick is busy while another slot is free; a suggested slot that doesn't exist falls back to a named slot, said plainly
+  - The variables show once, under one name ("Variables")
+  - With the queue paused, the card says what "Start now" does (no slot, waiting jobs keep waiting) and offers "Resume the queue" right there
+  - Skip, Edit and "Always allow" say what they do, "Always allow" exactly what it allows from now on
+  - Claude's one plain line on what a command does shows above the command, and Claude is asked to give one
+  - The same word, "Start now", on every waiting card
+  - The memory/CPU/GPU line is one short line that opens to the full one
+tests:
+  run: node --test {files}
+  setup: npm install
+claims:
+  - claim: The slots on a job's card are a choice with the picked slot marked, under a one-line explanation of slots, and one "Add to slot N" button beside "Start now", with a line under the buttons saying what each does
+    done:
+      - 1
+      - 2
+    files:
+      - web/src/Slots.jsx
+      - web/src/ChatRun.jsx
+      - web/src/runQueue.js
+      - web/src/chatRun.js
+      - web/src/styles.css
+    workflow: chat-command-job
+    evidence:
+      - kind: test
+        what: Slot rows, picked slot, button words and hints on the card
+        test:
+          - server/chatCommandsJobs.test.js
+          - server/clearJobCards.test.js
+      - kind: picture
+        what: 'Before: each slot had "Add here" and nothing showed which was picked'
+        file: before-chat-job-card-slots-1280x800.png
+      - kind: picture
+        what: 'After: picked slot marked, "Add to slot 1" and "Start now"'
+        file: after-chat-job-card-slots-1280x800.png
+  - claim: Claude's reason for its slot shows under its pick (or that it gave none while another slot is free), and a suggested slot that doesn't exist falls back to the first free one (or the one with the fewest waiting), saying which and why
+    done:
+      - 3
+    files:
+      - web/src/runQueue.js
+      - web/src/Slots.jsx
+      - server/chatRuns.js
+      - server/chat.js
+    evidence:
+      - kind: test
+        what: suggestionWords, pickedSlot and the because="…" block attribute
+        test: server/clearJobCards.test.js
+      - kind: picture
+        what: 'Paused card: "Claude suggested slot 5 … so slot 1 is picked instead"'
+        file: after-chat-job-card-paused-390x844.png
+  - claim: The variables show once, as a "Variables" line with "Change", and the "Runs in / with" line counts only the project's own variables (on cards and in the Console)
+    done:
+      - 4
+    files:
+      - web/src/RunVars.jsx
+      - web/src/runVars.js
+      - web/src/Console.jsx
+      - web/src/ChatRun.jsx
+    evidence:
+      - kind: test
+        what: Variables said once on the card
+        test: server/chatRunEnv.test.js
+      - kind: picture
+        what: 'Before: Environment, "Runs with 2 variables" and "Change the variables (2)"'
+        file: before-chat-job-card-390x844.png
+      - kind: picture
+        what: The Console's job with the Variables line
+        file: after-console-job-environment-390x844.png
+  - claim: With the queue paused, the job's card says a job added waits, that "Start now" runs it outside the slots while the waiting jobs keep waiting, and has "Resume the queue"
+    done:
+      - 5
+    files:
+      - web/src/Slots.jsx
+      - web/src/runQueue.js
+    evidence:
+      - kind: test
+        what: Paused notice on the card
+        test:
+          - server/chatCommandsJobs.test.js
+          - server/clearJobCards.test.js
+      - kind: picture
+        what: Paused card with Resume the queue
+        file: after-chat-job-card-paused-390x844.png
+  - claim: "\"Edit command\", and a line saying Skip doesn't run it and exactly what \"Always allow\" allows from now on; \"Start now\" (and \"Start anyway\") on command cards too, instead of \"Run now\""
+    done:
+      - 6
+      - 8
+    files:
+      - web/src/ChatRun.jsx
+      - web/src/chatRun.js
+      - server/chatFolderBranch.test.js
+    evidence:
+      - kind: test
+        what: Button words and the hint line
+        test:
+          - server/chatCommandsJobs.test.js
+          - server/chatFolderBranch.test.js
+      - kind: picture
+        what: "Before: \"Run now\" on the other branch's card"
+        file: before-chat-command-other-branch-390x844.png
+      - kind: picture
+        what: "After: \"Start now\", \"Edit command\", the Skip line and Claude's description"
+        file: after-chat-command-other-branch-390x844.png
+  - claim: Claude's one plain line on what a command does (about="…" on its block) shows above the command, and Claude is told to always give one
+    done:
+      - 7
+    files:
+      - server/chatRuns.js
+      - server/chat.js
+      - web/src/ChatRun.jsx
+    evidence:
+      - kind: test
+        what: Reading about="…" and showing it above the command
+        test: server/clearJobCards.test.js
+      - kind: picture
+        what: The job card on a small phone, Claude's description above the command
+        file: after-chat-job-card-360x740.png
+  - claim: "The computer's memory/CPU/GPU on a job's card is one short line (\"Computer now: 71% of memory free\") that opens to the full strip"
+    done:
+      - 9
+    files:
+      - web/src/Resources.jsx
+      - web/src/resources.js
+      - web/src/styles.css
+    evidence:
+      - kind: test
+        what: resourceShort and the folded line on the card
+        test:
+          - server/clearJobCards.test.js
+          - server/chatCommandsJobs.test.js
+  - claim: The phone tour checks the new words on the card screens, its sample cards carry Claude's description and slot reason, and the descriptions in Code Space are updated
+    done:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 5
+      - 6
+      - 7
+      - 8
+      - 9
+    files:
+      - scripts/phone-tour.mjs
+      - server/chatRunEnv.test.js
+      - server/chatCommandsJobs.test.js
+      - server/clearJobCards.test.js
+      - .branch-space/code/
+      - .branch-space/evidence/
+    evidence:
+      - kind: command
+        what: The card tests
+        command: node --test server/clearJobCards.test.js server/chatCommandsJobs.test.js server/chatRunEnv.test.js server/chatFolderBranch.test.js server/runQueue.test.js server/queueRoutes.test.js
+        expect: fail 0
+      - kind: text
+        what: Phone tour on the card screens, phone and desktop sizes
+        text: npm run phone-tour -- --out <folder> --only chat-job-card,chat-job-card-slots,chat-job-card-paused,chat-middle,chat-command-other-branch,chat-job-card-one-slot,console-job-environment
+        result: Phone tour passed (no button rows broken in two, no buttons too wide, no labels on two lines); every screen reached. Full test suite passes.

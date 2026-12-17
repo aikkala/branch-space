@@ -35,8 +35,8 @@ symbols:
     description: "The warning on a command card or Console run when it ran in a branch's copy but Python may still have used the project folder's code (the project is installed editable from there in a way Branch Space couldn't redirect), or when a command meant to open a window couldn't find the person's screen."
     fingerprint: ce3122db
   folderWarning:
-    description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to run it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
-    fingerprint: 09c5b9bb
+    description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to start it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
+    fingerprint: 979f732b
   switchChoice:
     description: "The \"Switch the folder to <branch> and run\" choice on a command card whose project folder has another branch open: its button words and the hint that the folder stays on that branch afterwards. Only for commands that run in the project folder."
     fingerprint: 5e9fa033
@@ -59,3 +59,6 @@ symbols:
   numbered:
     description: "A card's heading with its number in front, once it has one (\"Command 2 · Ran:\")."
     fingerprint: cfe117eb
+  choiceWords:
+    description: "The short sentences under a waiting card's buttons saying what they do: where the job goes in the picked slot and what \"Start now\" does instead (or, with one slot, \"Add to queue\" against \"Start now\" and \"+ New slot\"), that Skip doesn't run it, and exactly what \"Always allow\" allows from now on."
+    fingerprint: 6876a068

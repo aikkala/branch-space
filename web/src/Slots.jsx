@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
-import { canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState } from './runQueue.js';
+import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -9,7 +9,8 @@ import { canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoice
 // picker used when adding a job in the Console (each with the computer's free memory, CPU and graphics card beside it,
 // as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
-// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), the setting
+// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself; in the slots' list
+// and the waiting job's own tab, with a short line in the strip pointing there), the setting
 // itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together). Temporary slots (added by
 // the person with "+ New slot" on a job's card, after the usual ones, gone once empty) show everywhere as the others do,
 // with a small "temporary" mark.
@@ -34,32 +35,50 @@ export const useQueuePaused = () => useContext(QueuePaused);
 export function QueuePause({ toast, small = false }) {
   const paused = useQueuePaused();
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
   const flip = async () => {
     setBusy(true);
+    setProblem(null);
     try {
       await api('/api/queue-paused', { paused: !paused });
     } catch (err) {
-      toast?.(err.message, 'error');
+      if (toast) toast(err.message, 'error');
+      else setProblem(err.message);
     } finally {
       setBusy(false);
     }
   };
   return (
+    <>
     <button type="button" className={`queue-pause${paused ? ' paused primary' : ''}${small ? ' small' : ''}`} disabled={busy} onClick={flip} aria-pressed={paused}
             title={paused
               ? 'Let the queue carry on: each slot starts its first waiting job if nothing runs there, then goes on in order'
               : 'Hold the queue: nothing new starts from it until you resume it. Jobs running now go on to the end; new ones wait in their slot.'}>
       {busy ? (paused ? 'Resuming…' : 'Pausing…') : paused ? '▶ Resume the queue' : '❚❚ Pause the queue'}
     </button>
+    {problem && <span className="error small">{problem}</span>}
+    </>
   );
 }
 
 /**
- * While the queue is paused, a plain notice saying so (nothing when it isn't). `short`: one line for a job's card in the
- * chat, before it is added.
+ * While the queue is paused, a plain notice saying so (nothing when it isn't). `short`: one line for the Console's slot
+ * rows. `card`: for a job's card in the chat before it is added ('queue' with a single slot): that a job added now waits,
+ * what "Start now" does instead (it takes no slot, and the jobs waiting keep waiting), and "Resume the queue" right there.
  */
-export function QueuePausedNotice({ className = '', short = false }) {
+export function QueuePausedNotice({ className = '', short = false, card = false }) {
   if (!useQueuePaused()) return null;
+  if (card) {
+    // (On a job's card in the chat: where the job would go, what "Start now" does then, and the way out right here.)
+    return (
+      <div className={`queue-paused-note card small${className ? ` ${className}` : ''}`} role="status">
+        <span>
+          Queue paused: a job added to {card === 'queue' ? 'the queue' : 'a slot'} waits until you resume it. {startNowWords(true)}
+        </span>
+        <QueuePause small />
+      </div>
+    );
+  }
   if (short) {
     return (
       <p className={`queue-paused-note small${className ? ` ${className}` : ''}`} role="status">
@@ -143,60 +162,78 @@ export function SlotDots({ line, paused = false }) {
 
 /**
  * The slots of the project's queue, right on a job's card in the chat before it is approved (with more than one slot):
- * one row per slot saying what is in it ("Slot 1 — running “train-1”, 2 waiting", "Slot 3 — free"), with a dot for the
- * job running there and one for each waiting, so busy and free slots are told apart at a glance. Clicking a row adds the
- * job to that slot (`onPick(slot)`: the approve action; `anyway`: the project folder is on another branch, so the rows
- * say "anyway"; `busySlot`: the slot it is being added to). The slot Claude suggested (`suggested`) is marked, or, when
- * there is no such slot, said plainly. Temporary slots are rows too, marked "temporary". After the slots, "+ New slot":
- * adds the job to a new temporary slot after the last one (`onPick('new')`), which starts it right away; it goes away
- * once it is empty (see server/runQueue.js). Under them, whether the queue is paused and the computer's free memory,
- * CPU and graphics card (`resources`), so a new slot is added with those in view. `tabs`: the Console's tabs, for the
- * names given there. `again`: the rows pick where a finished job runs again (Console: "Run again"): "Run here" in place of "Add
- * here", and the slot it ran in (`suggested`) marked "Where it ran" (the usual choice) instead of "Claude's pick".
+ * under one plain line saying what a slot is (SLOTS_LINE), one row per slot saying what is in it ("Slot 1 — running
+ * “train-1”, 2 waiting", "Slot 3 — free"), with a dot for the job running there and one for each waiting, so busy and
+ * free slots are told apart at a glance. On a job's card the rows are a choice (`picked`, `onSelect(slot)`): the picked
+ * one is marked, and the card's own button ("Add to slot 3") adds the job there. In the Console (`onPick(slot)`, without
+ * `onSelect`), a click on a row acts at once. `anyway`: the project folder is on another branch, so the words say
+ * "anyway"; `busySlot`: the slot it is being added to. The slot Claude suggested (`suggested`) is marked, with its
+ * reason (`why`), or, when it is busy while another is free and Claude gave none, which one is free; when there is no
+ * such slot, the card says which slot is picked instead (see suggestionWords). Temporary slots are rows too, marked
+ * "temporary". After the slots, "+ New slot": a new temporary slot after the last one ('new'), which starts it right
+ * away; it goes away once it is empty (see server/runQueue.js). Under them the computer's free memory, CPU and graphics
+ * card (`resources`; one short line on a job's card), so a new slot is added with those in view. `tabs`: the Console's
+ * tabs, for the names given there. `again`: the rows pick where a finished job runs again (Console: "Run again"): "Run
+ * here" on each row, and the slot it ran in (`suggested`) marked "Where it ran" (the usual choice) instead of "Claude's pick".
  */
-export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null, again = false }) {
+export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, why = null, picked = null, onSelect = null, onPick, anyway = false, busySlot = null, disabled = false, resources = null, again = false }) {
   const paused = useQueuePaused();
   const lines = slotLines(jobs, slots);
   const next = newSlotNumber(jobs, slots);
   const wish = Math.trunc(Number(suggested)) || null;
-  const missing = wish && !lines.some((l) => l.slot === wish);
+  const choosing = !!onSelect;
+  const said = again ? { missing: '', why: '' } : suggestionWords(jobs, slots, suggested, why, paused);
   const verb = again ? 'Run it again in' : 'Add it to';
   const go = again ? 'Run here' : 'Add here';
   const busyWord = again ? 'Starting…' : 'Adding…';
   const mark = again ? 'Where it ran' : "Claude's pick";
   const markSaid = again ? '(the slot it ran in last)' : '(Claude suggested this slot)';
+  // (On a job's card: a choice, the picked row marked; in the Console: each row acts at once.)
+  const rowProps = (slot) => (choosing
+    ? { role: 'radio', 'aria-checked': picked === slot, onClick: () => onSelect(slot) }
+    : { onClick: () => onPick?.(slot) });
+  const end = (slot) => (choosing
+    ? <span className="slot-row-add">{busySlot === slot ? busyWord : ''}</span>
+    : <span className="slot-row-add">{busySlot === slot ? busyWord : `${go}${anyway ? ' anyway' : ''}`}</span>);
+  const check = (slot) => choosing && <span className={`slot-row-check${picked === slot ? ' on' : ''}`} aria-hidden="true" />;
   return (
-    <div className="slot-choice" role="group" aria-label={again ? 'Pick the slot to run it again in' : 'Pick the slot to add it to'}>
-      <span className="slot-choice-head small">{again ? 'Run it again in a slot' : `Add it to a slot${anyway ? ' anyway' : ''}`}:</span>
+    <div className="slot-choice" role={choosing ? 'radiogroup' : 'group'} aria-label={again ? 'Pick the slot to run it again in' : 'Pick the slot to add it to'}>
+      <span className="slot-choice-head small">
+        {again ? 'Run it again in a slot' : choosing ? `Pick a slot${anyway ? ' (it runs anyway)' : ''}` : `Add it to a slot${anyway ? ' anyway' : ''}`}:{' '}
+        <span className="muted">{SLOTS_LINE}</span>
+      </span>
       {lines.map((l) => {
         const free = !l.running.length && !l.waiting.length;
-        const picked = wish === l.slot;
+        const isWish = wish === l.slot;
         const state = slotState(l, tabs, paused);
         return (
-          <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${picked ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}`} disabled={disabled}
-                  onClick={() => onPick?.(l.slot)} aria-label={`${verb} ${slotName(l).toLowerCase()}: ${state}${picked ? ` ${markSaid}` : ''}`}
-                  title={`${verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} Jobs in the same slot run one after another; different slots run side by side.${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
+          <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${isWish ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}${choosing && picked === l.slot ? ' picked' : ''}`} disabled={disabled}
+                  {...rowProps(l.slot)} aria-label={`${choosing ? '' : `${verb} `}${slotName(l).toLowerCase()}: ${state}${isWish ? ` ${markSaid}` : ''}`}
+                  title={`${choosing ? 'Pick' : verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} ${SLOTS_LINE}${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
+            {check(l.slot)}
             <span className="slot-row-name">Slot {l.slot}</span>
             {l.temporary && <TempMark />}
             <SlotDots line={l} paused={paused} />
             <span className="slot-row-state">{state}</span>
-            {picked && <span className="slot-row-tag">{mark}</span>}
-            <span className="slot-row-add">{busySlot === l.slot ? busyWord : `${go}${anyway ? ' anyway' : ''}`}</span>
+            {isWish && <span className="slot-row-tag">{mark}</span>}
+            {end(l.slot)}
+            {isWish && said.why && <span className="slot-row-why">{said.why}</span>}
           </button>
         );
       })}
       {next && (
-        <button type="button" data-tour-wrap-ok className="slot-row new-slot" disabled={disabled} onClick={() => onPick?.('new')}
-                aria-label={`${verb} a new slot ${next}, just for now: ${paused ? 'it waits until you resume the queue' : 'it starts right away'}`}
+        <button type="button" data-tour-wrap-ok className={`slot-row new-slot${choosing && picked === 'new' ? ' picked' : ''}`} disabled={disabled} {...rowProps('new')}
+                aria-label={`${choosing ? '' : `${verb} `}a new slot ${next}, just for now: ${paused ? 'it waits until you resume the queue' : 'it starts right away'}`}
                 title={`${newSlotWords(next, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.`}>
+          {check('new')}
           <span className="slot-row-name">+ New slot</span>
-          <span className="slot-row-state">slot {next}, just for now: {paused ? 'waits until you resume the queue' : 'starts right away'}</span>
-          <span className="slot-row-add">{busySlot === 'new' ? busyWord : `${go}${anyway ? ' anyway' : ''}`}</span>
+          <span className="slot-row-state">slot {next}, just for now: {paused ? 'waits until you resume the queue' : 'starts right away'}{choosing ? '; gone once empty' : ''}</span>
+          {end('new')}
         </button>
       )}
-      {missing && !again && <span className="muted small">Claude suggested slot {wish}, but the project has only {lines.length}.</span>}
-      <QueuePausedNotice short />
-      <Resources resources={resources} />
+      {said.missing && <span className="slot-choice-missing small">{said.missing}</span>}
+      {!choosing && <QueuePausedNotice short />}
+      <Resources resources={resources} short={choosing} />
     </div>
   );
 }
@@ -235,20 +272,23 @@ export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabl
 /**
  * The offers to move a waiting job to a free slot (see slotOffers): "Slot 2 is free. Move “eval” there?" with "Move it"
  * and "Not now" (remembered on this page until the job or slot changes). Nothing moves until the person says so. None
- * while the queue is paused: moved, it wouldn't start either.
+ * while the queue is paused: moved, it wouldn't start either. Shown only where the queue is: the list of the slots, and
+ * the waiting job's own tab (`only`: that job's id), never above another job's output. `onError(message)`: where a
+ * failed move is told (else `toast`).
  */
-export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
+export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast, only = null, onError = null }) {
   const [dismissed, setDismissed] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
   const paused = useQueuePaused();
-  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`));
+  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`) && (only == null || o.job.id === only));
   if (!offers.length) return null;
   const move = async (o) => {
     setBusy(o.job.id);
     try {
       await jobAct(o.job.id, 'slot', { slot: o.slot });
     } catch (err) {
-      toast?.(err.message, 'error');
+      if (onError) onError(err.message);
+      else toast?.(err.message, 'error');
     } finally {
       setBusy(null);
     }
@@ -359,10 +399,29 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
+ * A short line in the Console's strip when a slot is free while a job waits in another one (see slotOffers): "Slot 3 is
+ * free: a waiting job could move there", which opens the list of the slots at that slot (`onOpen(slot)`), where the
+ * offer itself is. The offer is not shown in full there, as the strip sits above whatever job is on show.
+ */
+function SlotOfferHint({ jobs = [], slots = 1, onOpen }) {
+  const paused = useQueuePaused();
+  const offers = paused ? [] : slotOffers(jobs, slots);
+  if (!offers.length || !onOpen) return null;
+  const o = offers[0];
+  return (
+    <button type="button" className="link small slot-offer-hint" onClick={() => onOpen(o.slot)}
+            title="Show the slots, with the suggestion to move a waiting job to the free slot (nothing moves unless you say so)">
+      Slot {o.slot} is free: a waiting job could move there{offers.length > 1 ? ` (and ${offers.length - 1} more)` : ''}
+    </button>
+  );
+}
+
+/**
  * The Console's strip about the slots, under the computer's memory and CPU: a small chip for each slot (or one for "Queue"
  * with a single slot) with its name and the same dots a job's card shows (SlotDots: a dot for each job running, each
  * waiting, an empty one when free, "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be
- * paused before jobs are lined up), a notice while paused and any offer to move a waiting job to a free slot. Pressing
+ * paused before jobs are lined up), a notice while paused and, when a slot is free while a job waits in another, a line
+ * saying so that opens the slots' list, where the offer to move it is (SlotOfferHint). Pressing
  * a chip opens the full list (see SlotList) at that slot in place of the Console's jobs (`open`, `at`: the slot shown,
  * `onOpen(slot)`); while it is open, "Back to the jobs" (`onClose()`) goes back. The chips sit on one line and wrap into
  * a grid on a phone; each says in words how its slot stands, for screen readers.
@@ -404,7 +463,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
         </span>
       </div>
       {!open && <QueuePausedNotice />}
-      {!open && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}
+      {!open && <SlotOfferHint jobs={jobs} slots={slots} onOpen={onOpen} />}
     </div>
   );
 }

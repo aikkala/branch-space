@@ -79,7 +79,14 @@ always closes it again. Never open or control the person's own browser.
 tour): it starts a sealed-off test copy (temporary home, demo project, sample data, stand-ins for `claude` and `gh`,
 a spare port), stops unless that copy has only its own folder and the demo open, screenshots every screen at phone
 sizes with `screenshot.mjs`, and shuts it all down. Look at `index.html` and `report.md` in the folder afterwards.
-A full tour takes about 18 minutes, so it is not run after every task. When choosing what to run:
+A full tour takes about 18 minutes, so it is not run after every task.
+
+**Waiting for it:** start it once in the background (or with a single watcher). A background command always reports
+back by itself when it ends, so never start a second watcher, "re-arm" one, or poll in a loop: every extra one
+wakes the session again after the work is done. (Branch Space warns in the app log, and in the branch panel, when a
+job starts more than 5 background commands or is woken more than 3 times after its first result.)
+
+When choosing what to run:
 
 - **During a task:** run only the screens the change touches, usually at phone sizes:
   `npm run phone-tour -- --out <folder> --only <screens> --phone-only` (`--list` shows the screens' names). Start from

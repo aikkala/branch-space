@@ -152,10 +152,16 @@ export function ModelPick({ value, onChange, disabled = false, open: startOpen =
  * starting on it (nor on another used-up model while one is left). `current`: the task's own choice ({ model, effort }
  * or null). `onContinue({ model, effort })` starts Claude on the same branch with that choice.
  */
-export function ContinueWithModel({ current, limited, onContinue, disabled = false }) {
+export function ContinueWithModel({ current, limited, onContinue, disabled = false, open: openProp, onOpenChange }) {
   const options = useModelOptions();
   const usedUp = useUsedUpModels();
-  const [open, setOpen] = useState(false);
+  // Opened by itself, or from outside (`open` / `onOpenChange`) when something next to it depends on that.
+  const [openOwn, setOpenOwn] = useState(false);
+  const open = openProp ?? openOwn;
+  const setOpen = (on) => {
+    setOpenOwn(on);
+    onOpenChange?.(on);
+  };
   const [picked, setPicked] = useState(undefined); // undefined: not changed yet, so the suggested starting choice
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);

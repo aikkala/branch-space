@@ -1,0 +1,18 @@
+description: >
+  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. The limits are named constants at the top, easy to tune.
+symbols:
+  BackgroundWaits:
+    description: Counts, event by event, the distinct background commands and the wake-ups after the first result in one run of Claude.
+    fingerprint: c978a005
+  tooManyWaits:
+    description: Whether the counts are past the limits.
+    fingerprint: 5d9bf715
+  countWaits:
+    description: The counts of a whole stream of events at once.
+    fingerprint: df974313
+  waitsFlag:
+    description: What a job keeps when a run piled up waits, with the short plain-language note the branch panel shows; nothing when the counts are within the limits.
+    fingerprint: af610a34
+  waitsWarning:
+    description: The line the app log gets when a run piled up waits, naming the branch and the counts.
+    fingerprint: ba0d1c6b

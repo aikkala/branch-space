@@ -1,0 +1,33 @@
+done:
+  - The job setup prompt and CLAUDE.md's phone-tour section tell Claude to start a long run once (or with one watcher) and never re-arm, add a second watcher or poll
+  - A running job counts its distinct background tasks and its wake-ups after the first result
+  - Past a named threshold (more than 5 tasks or more than 3 wake-ups) the app log gets a warning naming the branch and counts
+  - Past the threshold the job carries a flag and the branch panel shows a short plain-language note
+  - Tests cover the counting and the threshold with a many-task stream and a normal one
+  - Code Space descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude is told how to wait for a long command, in every job's setup prompt and in CLAUDE.md
+    done: [1]
+    files: [server/jobs.js, CLAUDE.md]
+    evidence:
+      - { kind: test, what: The setup prompt contains the waiting rule, test: server/backgroundWaits.test.js }
+  - claim: A job counts the background tasks it starts and its wake-ups after the first result, and flags and logs a pile-up past the limits
+    done: [2, 3, 4, 5]
+    files: [server/backgroundWaits.js, server/jobs.js]
+    evidence:
+      - { kind: test, what: Counting, threshold, flag note, one app-log warning per run, test: server/backgroundWaits.test.js }
+      - kind: command
+        what: The real log of the run that piled up (205 tasks, 158 wake-ups) is counted and flagged
+        command: node -e "import('./server/backgroundWaits.js').then(m=>console.log(m.waitsFlag({tasks:205,wakeUps:158}).note))"
+        expect: 205 background waits
+  - claim: The branch panel shows the flag's note on the task
+    done: [4]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: text, what: Lint and the page build pass; the note is a plain paragraph shown when the job has the flag, result: "not screenshotted" }
+  - claim: Code Space descriptions cover the new file and methods
+    done: [6]
+    files: [.branch-space]
+    evidence:
+      - { kind: command, what: map status, command: node bin/branch-space.js map status, expect: All descriptions match }

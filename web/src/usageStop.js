@@ -1,4 +1,5 @@
 import { resetText } from './taskActions.js';
+import { shortModel } from './taskModel.js';
 
 // Work Claude's usage limit stopped (a job whose status is 'limit', see Jobs.finish in server/jobs.js): what the page
 // says about it, and what "Continue" offers, depending on the Claude account the project uses now.
@@ -42,10 +43,33 @@ export function continueChoice(job, current, now = Date.now()) {
 }
 
 /**
+ * Whether carrying on with another model would stop again at once, for the box under "out of usage" (`choice`: what
+ * continueChoice gives). Models share the account's limit, so on the account that ran out another model stops again
+ * straight away, unless Claude's stop message named one model whose own limit ran out (job.limitedModel). One short
+ * sentence, or null when the account's limit has started over or the work ran on another account (nothing to warn of).
+ */
+export function anotherModelNote(job, choice) {
+  if (!choice?.waitUntil) return null;
+  const only = shortModel(job?.limitedModel);
+  return only
+    ? `Only ${only}'s own limit ran out, so another model can carry on now.`
+    : 'Another model uses the same account\'s limit, so it would stop again at once.';
+}
+
+/**
+ * What carrying stopped work on on another Claude account (`to`: its name) does with Claude's conversation: one
+ * short line for wherever that is offered. (Branch Space copies the conversation over to that account first, see
+ * server/carryConversation.js.)
+ */
+export function carryOverText(to) {
+  return `Claude picks up its earlier conversation on ${to ?? 'the new account'}; if it can't, it starts fresh but keeps all the work on the branch.`;
+}
+
+/**
  * After the person chose another Claude account (`switched`, from POST /api/accounts/project: { from, running,
- * stopped }): what to tell them, or null when nothing is going on. { text, stopped }: Claude work already going keeps
- * the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them on
- * the new account (`to`: its name).
+ * stopped }): what to tell them, or null when nothing is going on. { text, stopped, carry }: Claude work already going
+ * keeps the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them
+ * on the new account (`to`: its name), and `carry` says what then happens to Claude's conversation (null when none).
  */
 export function switchNote(switched, to) {
   if (!switched) return null;
@@ -60,5 +84,5 @@ export function switchNote(switched, to) {
   if (stopped.length) {
     parts.push(`${stopped.length === 1 ? `The work on ${stopped[0]} was` : `The work on ${stopped.length} branches was`} stopped when Claude ran out of usage.`);
   }
-  return { text: parts.join(' '), stopped };
+  return { text: parts.join(' '), stopped, carry: stopped.length ? carryOverText(to) : null };
 }

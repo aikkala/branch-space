@@ -60,7 +60,7 @@ export function AccountPicker({ path, value, accounts, onChanged, className = ''
 /**
  * Said under the account picker after another account was chosen while Claude works in the project, or while work
  * there is stopped by the usage limit: work already going keeps the old account; the stopped work can carry on on
- * the new one ("Continue them on …").
+ * the new one ("Continue them on …"), with a line saying Claude picks up its earlier conversation there.
  */
 function AccountSwitchNote({ note, onDone }) {
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ function AccountSwitchNote({ note, onDone }) {
       const problem = res.problems?.[0];
       setResult(problem ? `${went ? `Claude carries on with ${went}. ` : ''}${problem.branch}: ${problem.error}` : went ? 'Claude carries on from where it stopped.' : 'Nothing was waiting to carry on any more.');
     } catch (e) {
-      setResult(e.message);
+      setResult(/^unknown request$/i.test(e.message) ? "Couldn't carry on just now. Try again from the branch's own page." : e.message);
     } finally {
       setBusy(false);
     }
@@ -86,6 +86,7 @@ function AccountSwitchNote({ note, onDone }) {
           {busy ? 'Starting…' : `Continue ${note.stopped.length === 1 ? 'it' : 'them'} on ${note.to ?? 'this account'}`}
         </button>
       )}
+      {note.stopped.length > 0 && !result && note.carry && <span className="muted"> {note.carry}</span>}
       {result && <span className="muted">{result} </span>}
       {' · '}<button className="link muted" onClick={onDone}>OK</button>
     </span>

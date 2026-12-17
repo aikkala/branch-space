@@ -1,0 +1,69 @@
+done:
+  - On phone sizes the Console shows the job tabs and the selected job (result, output, files) first, right under its title; the queue controls, slots, computer line and text size are in a "Queue and settings" section below, closed by default
+  - The suggestion to move a waiting job to a free slot shows only where queue things are shown (the slots' list, the waiting job's own tab), never above an unrelated job's output, terminal or files
+  - The "Runs in … · Change" line says in plain words what it controls
+  - The "Open a terminal in the folder of…" picker shows on its own, not inside another job's tab
+  - A terminal tab no longer says "What you type here goes straight to the job"; it says it is the person's own terminal
+  - In the made-files list each file's size and buttons sit with that file, the download button has a word label, and the folder buttons for folders and files are clearly different
+  - A job's environment variables are shown once, not both on the "Environment" line and again in "Ran with 2 variables"
+  - Colours stay in CSS variables; the Console phone screens pass the phone tour, and a full tour is run since the shared styles changed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: On a phone or narrow page the Console puts the job tabs and the job on show first, and folds the computer's line, the slots, Pause the queue, what jobs run in and the text size into a "Queue and settings" section at the bottom, closed at first, whose button says how the queue stands (and warns when memory is low)
+    done: [1]
+    files: [web/src/ConsoleWindow.jsx, web/src/runQueue.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Phone layout order, fold closed by default, queue summary words, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: Before - a job's output starts halfway down the phone screen, file: before-console-output.png }
+      - { kind: picture, what: After - tabs and the job right under the title, Queue and settings folded at the bottom, file: after-console-output.png }
+      - { kind: picture, what: After - Queue and settings opened, file: after-console-queue-settings.png }
+      - { kind: picture, what: After - paused queue says so on the folded button and inside, file: after-console-queue-paused.png }
+      - { kind: picture, what: After - a job on a removed branch, file: after-console-branch-removed.png }
+      - { kind: command, what: Phone tour of the Console screens, command: "npm run phone-tour -- --out /tmp/console-tour --only console --phone-only", expect: "Phone tour passed", result: "Passed; every console screen reached at 360x740 and 390x844 (the only note is one cut-off tab name on console-branch-removed, as before)" }
+  - claim: The offer to move a waiting job to a free slot is shown only in the slots' list and in that waiting job's own tab; the strip has a short line instead ("Slot 3 is free - a waiting job could move there") that opens the slots' list at that slot
+    done: [2]
+    files: [web/src/Slots.jsx, web/src/Console.jsx, server/consoleTidy.test.js]
+    evidence:
+      - { kind: test, what: Offer not in the strip, shown in the list and the job's own tab only, test: [server/consolePhoneFirst.test.js, server/consoleTidy.test.js] }
+      - { kind: picture, what: After - the offer in the waiting job's own tab, file: after-console-waiting.png }
+  - claim: The "Runs in" line now reads "Python environment for jobs and terminals - none picked (the computer's usual Python) · Change", with a tooltip saying what Change sets
+    done: [3]
+    files: [web/src/Console.jsx, web/src/environment.js]
+    evidence:
+      - { kind: test, what: Wording and the "none picked" words, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: The line inside Queue and settings, file: after-console-queue-settings.png }
+  - claim: "+ Terminal" opens a "New terminal" view of its own in place of the tab on show (like New job), with Cancel going back to the tab, instead of a picker squeezed between the tabs and another job's result
+    done: [4]
+    files: [web/src/Console.jsx, web/src/consoleSplit.js]
+    evidence:
+      - { kind: test, what: Terminal picker as its own view, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: Before - picker above Job 10's result, file: before-console-terminal-pick.png }
+      - { kind: picture, what: After - New terminal on its own, file: after-console-terminal-pick.png }
+  - claim: A terminal tab's note now says "This is your own terminal - what you type here runs in your shell, as in any terminal"; a job's terminal still says typing goes to the job
+    done: [5]
+    files: [web/src/JobTerminal.jsx]
+    evidence:
+      - { kind: test, what: Note depends on whether it is the person's terminal, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: After - terminal tab with the new note, file: after-console-shell.png }
+  - claim: In the made-files list a file's size sits on its name's line and its buttons right under it, apart from the next file; "↓" is now "Download", folders have "Open this folder" and files "Show in its folder"
+    done: [6]
+    files: [web/src/ChatRun.jsx, web/src/styles.css, server/openFolder.test.js]
+    evidence:
+      - { kind: test, what: Labels and phone row layout, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: Before - sizes and Open in folder read as the next file's, file: before-console-made-files.png }
+      - { kind: picture, what: After - each file's size and buttons with it, file: after-console-made-files.png }
+  - claim: A job's own variables show once - on its Environment line - and the "Ran in / Ran with" line under it leaves them out (saying "N more variables" when the project adds others), on Console tabs and on chat cards
+    done: [7]
+    files: [web/src/runVars.js, web/src/RunVars.jsx, web/src/Console.jsx, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: withoutOwn and "more variables" words, and every place using it, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: After - only the Environment line, no "Ran with 2 variables", file: after-console-output.png }
+  - claim: The phone tour follows the new layout (opens Queue and settings where needed, checks the new wording, adds a console-queue-settings screen), and Code Space descriptions and the system overview describe the change
+    done: [8]
+    files: [scripts/phone-tour.mjs, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Code Space descriptions up to date for the changed code, command: "node bin/branch-space.js map status", result: "Only web/src/SidePanel.jsx#SidePanel listed, which this task did not touch" }
+      - { kind: text, what: Full phone tour (shared styles changed), text: "npm run phone-tour -- --out <folder> (every screen, phone and desktop sizes)", result: "Phone tour passed - no button rows broken in two, no buttons too wide, no labels on two lines; every screen reached. Report in the branch's outputs folder, tour-full/" }
+      - { kind: picture, what: Desktop Console after the change (queue strip with the short free-slot line, reworded Python environment line, labelled file buttons), file: after-console-desktop.png }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2007 tests, all pass" }

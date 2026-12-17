@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { askedWhy, codeWarning, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { askedWhy, choiceWords, codeWarning, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { newSlotNumber, newSlotWords, queueEmpty, slotLines, startSlot } from './runQueue.js';
+import { addWords, newSlotNumber, newSlotShort, newSlotWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
-import { EnvLine, JobVars, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
+import { CardVars, EnvLine, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
@@ -64,6 +64,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const [now, setNow] = useState(Date.now());
   // Environment variables for this command only (see RunVars.jsx), sent when it is approved.
   const [ownVars, setOwnVars] = useState(() => rowsFrom(m.jobVars));
+  // The slot the person picked on a job's card (with several slots), else null for Claude's pick or the default.
+  const [pick, setPick] = useState(null);
   const running = m.status === 'running';
   useEffect(() => {
     if (!running) return undefined;
@@ -79,13 +81,14 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)
   const asJob = !!m.job;
   const queued = m.status === 'queued';
-  // With several slots (temporary ones too) the card shows them, and a click on one adds the job there, or to a new
-  // temporary slot (see SlotChoice); "Always allow this one" puts it in Claude's suggestion when there is that slot, else
-  // the first free one (see startSlot).
+  // With several slots (temporary ones too) the card shows them as a choice, Claude's pick (else the first free one, see
+  // pickedSlot) picked to start with; "Add to slot 3" adds the job to the picked one, as "Always allow" does.
   const several = slotLines(jobs, slots).length > 1;
+  const chosen = pickedSlot(jobs, slots, m.slotAsked, pick);
+  const next = newSlotNumber(jobs, slots);
   // (With a single slot and something running or waiting in it, "+ New slot" is a button of its own: a temporary slot 2.)
-  const newSlot = !several && asJob && !queueEmpty(jobs) ? newSlotNumber(jobs, slots) : null;
-  const alwaysSlot = startSlot(jobs, slots, m.slotAsked);
+  const newSlot = !several && asJob && !queueEmpty(jobs) ? next : null;
+  const alwaysSlot = chosen;
   // (With one slot and nothing running or waiting in the queue, "Start now" and "Add to queue" do the same: then "Start
   // now" comes first. Not while the queue is paused: then "Add to queue" waits until it is resumed.)
   const emptyQueue = !paused && !several && queueEmpty(jobs);
@@ -166,8 +169,9 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
-      {/* "Environment: CUDA_VISIBLE_DEVICES= …": its own variables (Claude's, or the person's), apart from the command. */}
-      {asking ? <WillEnvLine own={ownVars} />
+      {/* "Variables: CUDA_VISIBLE_DEVICES= …": its own variables (Claude's, or the person's), apart from the command, said
+          once (while it waits, with "Change", and the project's own only counted under it). */}
+      {asking ? <CardVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} />
         : ['asking', 'approved', 'queued'].includes(m.status) ? <WillEnvLine own={rowsFrom(m.jobVars ?? job?.jobVars)} />
         : m.jobId ? <EnvLine ran={job?.ranWith ?? m.ranWith} /> : null}
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
@@ -196,9 +200,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {/* What it runs in and with: before it runs, with variables for this command only; once it ran, what it ran with. */}
-      {asking && !editing && <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} startOpen={false} />}
-      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} />}
-      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
+      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} apart />}
+      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {m.auto && (
         <span className="muted small">
           Ran without asking, because you chose “Always allow” for this command.{' '}
@@ -214,24 +217,37 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
         </span>
       )}
       {earlier && <span className="muted small msg-run-earlier" title="This was waiting for you when the chat was closed. Nothing has run yet: you can still run it, change it or skip it.">{earlier}</span>}
-      {/* With several slots: the slots themselves, a row each; clicking one adds the job there. */}
+      {/* With several slots: the slots themselves, a row each to pick; "Add to slot N" below adds the job there. */}
       {asking && !editing && asJob && several && (
-        <SlotChoice jobs={jobs} slots={slots} tabs={tabs} suggested={m.slotAsked ?? null} resources={resources} disabled={!!busy} anyway={mismatched}
-                    busySlot={busy?.startsWith('approve-queue-') ? (busy === 'approve-queue-new' ? 'new' : Number(busy.slice('approve-queue-'.length))) : null}
-                    onPick={(slot) => act('approve', { queue: true, slot })} />
+        <SlotChoice jobs={jobs} slots={slots} tabs={tabs} suggested={m.slotAsked ?? null} why={m.slotWhy ?? null} resources={resources} disabled={!!busy} anyway={mismatched}
+                    picked={chosen} onSelect={setPick}
+                    busySlot={busy?.startsWith('approve-queue-') ? (busy === 'approve-queue-new' ? 'new' : Number(busy.slice('approve-queue-'.length))) : null} />
       )}
-      {asking && !editing && asJob && !several && <QueuePausedNotice short />}
+      {/* Paused: that a job added now waits, what "Start now" does instead, and "Resume the queue" right here. */}
+      {asking && !editing && asJob && <QueuePausedNotice card={several ? true : 'queue'} />}
       {queued && <QueuePausedNotice />}
       {asking && !editing && (
         // The buttons in groups: the main choice, then what adjusts it, then Skip, quieter, at the end of the row (it
         // wraps along with the adjusting buttons, never on a row of its own).
         <div className="run-choices" data-tour-stack>
           <span className="run-choice-group main">
-            {asJob ? (
+            {asJob && several ? (
+              // (With several slots: "Add to slot 3", the slot picked above, then "Start now", outside the slots.)
+              <>
+                <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve', { queue: true, slot: chosen })} disabled={!!busy}
+                        title={`${chosen === 'new' ? newSlotWords(next, paused) : slotPickWords(jobs, chosen, paused)} It goes to the Console as a job, where it is kept and can be run again later.${askedWhy(m)}`}>
+                  {busy === `approve-queue-${chosen}` ? 'Adding…' : addWords(chosen, next, mismatched)}
+                </button>
+                <button className="msg-build" onClick={() => act('approve')} disabled={!!busy}
+                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowWords(paused)}`}>
+                  {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
+                </button>
+              </>
+            ) : asJob ? (
               // (With one slot the queue comes first and stands out, unless nothing waits or runs in it: then both start
-              // it at once. With several, the slots above are the queue choice.)
+              // it at once.)
               [
-                !several && (
+                (
                   <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true })} disabled={!!busy}
                           title={`${paused
                             ? "Send it to the Console as a job, where it is kept and can be run again later, and put it in the project's queue. The queue is paused, so it waits until you resume it."
@@ -240,7 +256,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                   </button>
                 ),
                 <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}
-                        title={`Send it to the Console as a job, where it is kept and can be run again later, and start it right away: “Start now” skips the queue and runs it beside whatever runs now.${several ? askedWhy(m) : ''}`}>
+                        title="Send it to the Console as a job, where it is kept and can be run again later, and start it right away: “Start now” skips the queue and runs it beside whatever runs now.">
                   {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
                 </button>,
                 newSlot && (
@@ -253,7 +269,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             ) : (
               <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
                       title={`${mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}${askedWhy(m)}`}>
-                {busy === 'approve' ? 'Starting…' : mismatched ? 'Run anyway' : 'Run now'}
+                {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
               </button>
             )}
             {switching && (
@@ -263,13 +279,13 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             )}
           </span>
           <span className="run-choice-group rest">
-            <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it">Edit</button>
+            <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it (nothing runs until you choose to)">Edit command</button>
             {m.canAlways && !mismatched && (
               <button className="msg-build" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true, ...(several ? { slot: alwaysSlot } : {}) } : {}) })} disabled={!!busy}
                       title={asJob
-                        ? `Add it to ${several ? `slot ${alwaysSlot} of ` : ''}the queue as a job, and next time Claude asks for exactly this job, do the same without asking`
+                        ? `Add it to ${several ? `${alwaysSlot === 'new' ? 'a new slot' : `slot ${alwaysSlot}`} of ` : ''}the queue as a job, and next time Claude asks for exactly this job, do the same without asking`
                         : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
-                {busy === 'approve-always-queue' ? 'Adding…' : 'Always allow this one'}
+                {busy === 'approve-always-queue' ? 'Adding…' : 'Always allow'}
               </button>
             )}
             <button className="msg-build run-skip" onClick={() => act('skip')} disabled={!!busy} title={mismatched ? "Don't run it" : "Don't run it. Claude hears that you skipped it with your next message."}>
@@ -277,6 +293,14 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             </button>
           </span>
         </div>
+      )}
+      {/* What the buttons do, in plain words: where the job goes (or "Start now" instead), Skip and "Always allow". */}
+      {asking && !editing && (
+        <p className="run-choice-hint small">
+          {choiceWords({ asJob, several, paused, emptyQueue, newSlot, mismatched, canAlways: !!m.canAlways,
+                         slotLine: asJob && several ? (chosen === 'new' ? newSlotShort(next, paused) : slotPickWords(jobs, chosen, paused)) : '',
+                         alwaysSlot: asJob && several ? alwaysSlot : null, next }).map((w, i) => <span key={i}>{w} </span>)}
+        </p>
       )}
       {asking && !editing && switching && <span className="muted small">{switching.hint}</span>}
       {m.status === 'approved' && (
@@ -424,7 +448,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {(m.status === 'asking' || m.status === 'waiting') && <WillRunWith />}
-      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
+      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}
@@ -519,9 +543,17 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
       setSaving(false);
     }
   };
+  // (Claude's one plain line on what the command does, from its block, above it.)
+  const about = m.about ? (
+    <span className="msg-run-about" title="What the command does, in Claude's words">
+      {m.about}
+      {m.suggested && m.suggested !== m.command && <span className="muted"> (said of the command Claude suggested)</span>}
+    </span>
+  ) : null;
   if (!open) {
     return (
       <>
+        {about}
         <code className="msg-run-command">{m.command}</code>
         {m.suggested && m.suggested !== m.command && (
           <span className="muted small msg-run-changed">
@@ -533,6 +565,7 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
   }
   return (
     <div className="msg-run-edit">
+      {about}
       <textarea
         ref={box}
         className="msg-run-command-edit"
@@ -775,8 +808,10 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * folder (see folderTree): a row for each folder with how many files and their size, opening with a click to show its
  * files and folders; a long list shows its first few, then "Show all N". Each file is a row with its name, size and
  * actions: a PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and any
- * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open folder" and files "Open in
- * folder" (the server opens them in its file manager), with Download kept small; on another device, each file a Download.
+ * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open this folder" and files
+ * "Show in its folder" (the server opens them in its file manager: the folder itself, or the folder the file is in, with
+ * the file picked out), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
+ * name's line and its buttons right under it, so they read as that file's, not the next one's.
  */
 export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) {
   const tree = useMemo(() => folderTree(files), [files]);
@@ -816,7 +851,7 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
                   </td>
                   <td className="also-made-size">{formatSize(f.size)}</td>
                   <td className="also-made-actions">
-                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open ${f.path} in the file manager on this computer`}>Open folder</button>}
+                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open the folder ${f.path} itself in the file manager on this computer`}>Open this folder</button>}
                   </td>
                 </tr>
               );
@@ -851,8 +886,8 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
                 <td className="also-made-actions">
                   {here ? (
                     <>
-                      <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Show ${f.path} in its folder in the file manager on this computer`}>Open in folder</button>
-                      <a className="also-made-download" href={download} download={name} title={`Download ${f.path}`} aria-label={`Download ${name}`}>↓</a>
+                      <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Open the folder ${f.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
+                      <a className="also-made-download" href={download} download={name} title={`Download ${f.path} to this device`} aria-label={`Download ${name}`}>Download</a>
                     </>
                   ) : (
                     <a href={download} download={name} title={`Download ${f.path}`}>Download</a>

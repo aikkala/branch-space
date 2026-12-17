@@ -19,9 +19,10 @@ symbols:
       - Notice at once when Claude's usage limit stops it, and end the work as out of usage (its own state, not failed) with the Claude account it ran on and when the limit resets, so it can be continued now on another account or by itself at the reset time
       - Keep job records across restarts, noting which logs were cleaned up to free space; work going on when the app stopped is marked interrupted, except the phone tour's sample of Claude at work in its sealed-off test copy (see keepsSampleRunning)
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
+      - Notice when Claude piles up background commands and wake-ups while it waits (see server/backgroundWaits.js): a warning in the app log and a note on the job for the branch panel
       - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "c857403c"
+    fingerprint: "a82502a9"
   keepsSampleRunning:
     description: >
       Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
@@ -52,9 +53,15 @@ symbols:
   Jobs.notePlan:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
+  Jobs.noteWaits:
+    description: While Claude runs, counts the background commands it starts and the wake-ups after its first result; past the limits, writes one warning to the app log and puts a flag with a plain note on the job for the branch panel.
+    fingerprint: d91e6521
+  Jobs.closeWaits:
+    description: When Claude's process ends, brings the flag's counts up to the exact numbers of the run.
+    fingerprint: 8e47a7b0
   Jobs.onEvent:
     description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit stopped it.
-    fingerprint: eaa6bb46
+    fingerprint: d5a21d76
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -73,11 +80,18 @@ symbols:
     notes: >
       First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished, so it can be continued and needs a confirmation before merging. A job Claude's usage limit stopped (also one whose process had to be ended for it) ends as out of usage, keeping the account and reset time.
     fingerprint: a76b1b88
+  Jobs.buildSession:
+    description: The Claude conversation of the last finished work on a branch, the folder it ran in, what it was asked, what it reported and the Claude account it ran on, so the branch's chat can continue it (copied to the project's current account first when that changed).
+    fingerprint: 33c85e0d
+  Jobs.carryConversationTo:
+    description: >
+      Before a continued job resumes Claude's conversation on an account other than the one it last ran on, copies that conversation over from the old account's Claude folder (see carryConversation.js), so Claude can pick it up there. The job's log says it was copied, or why it couldn't be, in which case Claude starts a fresh conversation as before.
+    fingerprint: 8ef180b3
   Jobs.answer:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "9d2a7655"
+    fingerprint: "d5b756e5"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.
@@ -117,7 +131,7 @@ symbols:
     description: "The standing instructions every job gets, written for people who will not read the code; they differ for clash-fixing, catch-up and follow-up jobs. They name the person's environment variables, with the values only of those that aren't secret."
     notes: >
       Every job is told to also send the output of long commands to a log file in a folder git ignores (see server/console.js), so the person can watch it. Every job is told it may mark its work as not finished (an UNFINISHED line) when it couldn't get it done or believes it isn't really working. Tasks are also asked to keep an evidence file (see server/evidence.js), with their pictures kept in Branch Space's storage. Every job is told to follow the project's own CLAUDE.md for the code (and actually run the checks it lists) but that Branch Space's instructions win on branches, commits, merging, pushing, pull requests and where to work, mentioning any difference in its summary (see server/projectRules.js). Every job is told which files and folders were brought along from the project folder (copied or shared) and not to commit them (see server/bringAlong.js). Every job is told its folder is temporary and that results of long runs worth keeping go to the branch's results folder outside the project (see server/outputs.js). A plain task may suggest other tasks it noticed along the way (see suggestedTasks), and may stop to ask a question, with screenshots only when it can run the app (see server/question.js). When other projects are open, a fresh task is told their names and may skip itself as meant for one of them. A fresh task that only asks to report a problem or idea about Branch Space itself is told to skip, write the issue in its final message and point to "Report an issue" in Settings or the chat, since a build can't send it. Every job is told to keep its plan as a checklist it ticks off, for the progress bar (see server/plan.js). Every job is told how the project's code runs, never to install into the person's own environments, and to name the new packages the branch needs in its summary (see server/projectEnv.js); when the project is installed editable from the person's own folder, it is told its folder's code goes first on PYTHONPATH, or warned that Python may load the project folder's code (see server/ownImports.js). Each task (fresh, follow-up or another attempt) is told to end its last commit with a plain-language release note for people who use the app, or "none" when nothing visible changed; clash-fixing jobs keep the prepared merge message that carries the merged work's notes (see server/releaseNotes.js). A task linked to GitHub issues is told which ones it fixes (see issuePrompt). Every job is told which branch of each other project installed in the environment its commands load, from a copy it must not change (see server/runDeps.js).
-    fingerprint: "1dd1381f"
+    fingerprint: "bcccfbab"
   unfinishedReason:
     description: What Claude says is not done, from the UNFINISHED line at the end of its final message, or nothing when it didn't flag its work as unfinished.
     fingerprint: "17694265"

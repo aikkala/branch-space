@@ -89,11 +89,13 @@ export function previewRanWith(env, vars, own = []) {
 /**
  * The one line about what a command or job ran with (`ran`: its ranWith), or will run with (`will`): "Runs in: conda
  * environment “fit” · 3 variables" (or "Ran in: …"; "Variables: 2" with no environment). Null when there is nothing.
+ * `fromProject`: the run's own variables are left out of `ran` (they show on their own "Variables" line), so the count
+ * says "3 variables from the project".
  */
-export function ranWithWords(ran, { will = false } = {}) {
+export function ranWithWords(ran, { will = false, fromProject = false } = {}) {
   const n = ran?.vars?.length ?? 0;
   if (!ran?.env && !n) return null;
-  const count = n ? `${n} ${n === 1 ? 'variable' : 'variables'}` : '';
+  const count = n ? `${n} ${n === 1 ? 'variable' : 'variables'}${fromProject ? ' from the project' : ''}` : '';
   if (!ran.env) return `${will ? 'Runs with' : 'Ran with'} ${count}`;
   return `${will ? 'Runs in' : 'Ran in'}: ${ran.env}${count ? ` · ${count}` : ''}`;
 }
@@ -130,4 +132,13 @@ export function ownEnvList(ran) {
 /** The same in words, for a tooltip or to compare runs: "CUDA_VISIBLE_DEVICES= (empty), WANDB_MODE=offline"; '' for none. */
 export function ownEnvWords(ran) {
   return ownEnvList(ran).map((v) => `${v.text}${v.empty ? ' (empty)' : ''}${v.note ? ` (${v.note})` : ''}`).join(', ');
+}
+
+/**
+ * `ran` without the variables set for this run only (those on its "Variables" line, see ownEnvList), so the "Ran in: … ·
+ * 2 variables from the project" line under it doesn't show them a second time.
+ */
+export function withoutOwn(ran) {
+  if (!ran) return ran;
+  return { ...ran, vars: (ran.vars ?? []).filter((v) => v.from !== 'job') };
 }

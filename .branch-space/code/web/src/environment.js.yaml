@@ -19,3 +19,6 @@ symbols:
   linkedEnvWords:
     description: How each project this one uses runs, for the window.
     fingerprint: e3f5467c
+  runsInWords:
+    description: "What the jobs run in, for the Console's \"Python environment for jobs and terminals\" line: \"none picked (the computer's usual Python)\" rather than a bare \"Not set\"."
+    fingerprint: 6a6812ab

@@ -63,3 +63,21 @@ symbols:
   slotName:
     description: "A slot's name: \"Slot 2\", or \"Slot 4 (temporary)\"."
     fingerprint: b67fd0f9
+  pickedSlot:
+    description: "The slot a job's card has picked: the person's pick, else Claude's suggestion when there is that slot, else the first free one (or the one with the fewest waiting)."
+    fingerprint: 1055b9e8
+  suggestionWords:
+    description: "What a job's card says about Claude's slot: its reason under its pick, or, when its pick is busy while another slot is free and it gave none, that it didn't say why and which slot is free; when there is no such slot, which slot is picked instead and why."
+    fingerprint: f5e75375
+  addWords:
+    description: The words of a job card's main button, naming the slot it adds the job to ("Add to slot 3", "Add to new slot 5").
+    fingerprint: b574595a
+  startNowWords:
+    description: "What \"Start now\" does on a job's card: it takes no slot and runs at once, so nothing can be lined up behind it; while the queue is paused it still starts, and the jobs waiting keep waiting."
+    fingerprint: 4b821a4b
+  newSlotShort:
+    description: "What picking \"+ New slot\" on a job's card means, in one sentence: it starts right away (or once the queue is resumed), later jobs can wait behind it, and the slot goes away once empty."
+    fingerprint: 82d6c16d
+  queueSummary:
+    description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it."
+    fingerprint: 00836d9e

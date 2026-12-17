@@ -14,11 +14,13 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login-start|p\/)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login-start)(\/|\?|$)/;
+// Already addressed to one project (/api/p/<id>/…): left as it is.
+const PROJECT_SCOPED = /^\/api\/p\/[^/?]+(\/|\?|$)/;
 
 /** Requests for this page's project go to /api/p/<id>/…; the rest are app-wide. */
 export function apiUrl(url, project = currentProject) {
-  if (!project || !url.startsWith('/api/') || APP_WIDE.test(url)) return url;
+  if (!project || !url.startsWith('/api/') || APP_WIDE.test(url) || PROJECT_SCOPED.test(url)) return url;
   return `/api/p/${encodeURIComponent(project)}/${url.slice(5)}`;
 }
 

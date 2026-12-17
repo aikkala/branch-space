@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById } from './claude.js';
+import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt } from './runDeps.js';
@@ -24,6 +25,8 @@ import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
+import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
+import { appendLog } from './appLog.js';
 import { homeFrom, isTestCopy } from './home.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
@@ -142,6 +145,17 @@ export function belongsIn(summary, names = []) {
 
 // Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
 // after a usage limit, so it isn't merged as if it were done and can be continued.
+/**
+ * How to wait for a long command (the phone tour, a big test run). Every background command reports back by itself
+ * when it ends, and each report wakes Claude again, so a pile of watchers is a pile of wake-ups (see backgroundWaits.js).
+ */
+export const WAIT_RULES = [
+  '',
+  'Waiting for a long command (such as the phone tour): start it once in the background, or with a single watcher.',
+  'A background command always reports back by itself when it ends, so never start a second watcher, "re-arm" one,',
+  'or poll in a loop. Trust the first one and wait for it.',
+];
+
 const UNFINISHED_RULES = [
   '',
   'Be honest about how it went. If you could not finish the work, or you believe it is not really done (for example a',
@@ -304,6 +318,7 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   }
   // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
   lines.push(...runFolderPrompt());
+  lines.push(...WAIT_RULES);
   // A short checklist of Claude's plan, ticked off as it goes: the branch's progress bar (see server/plan.js).
   lines.push(...planPrompt());
   // The folder is removed after the work: results worth keeping go to the branch's results folder (see outputs.js).
@@ -346,6 +361,7 @@ export class Jobs extends EventEmitter {
     // The title a task's job goes by (set by the project, from the task list), for the time overview.
     this.titleOf = () => null;
     this.jobs = new Map(); // branch -> job
+    this.waitCounters = new WeakMap(); // job -> its run's BackgroundWaits (see noteWaits)
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
     // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
     // (kept in memory only: a finished job's console is rebuilt from its log, see console()).
@@ -515,7 +531,9 @@ export class Jobs extends EventEmitter {
 
   /**
    * The Claude session of the last (finished) work on `branch` and the folder it ran in, so a chat can continue it:
-   * `{ sessionId, folder, task, summary }`, or null. Jobs from before session ids were kept have it in their log.
+   * `{ sessionId, folder, task, summary, account }`, or null. Jobs from before session ids were kept have it in their
+   * log. `account`: the Claude account ({ id, name }) it last ran on, whose settings folder holds the conversation;
+   * null when not known (older jobs).
    */
   buildSession(branch) {
     const job = this.jobs.get(branch);
@@ -528,7 +546,7 @@ export class Jobs extends EventEmitter {
         this.save();
       }
     }
-    return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary };
+    return { sessionId, folder: job.worktree ?? this.worktreeFor(branch), task: job.originalPrompt ?? job.prompt, summary: job.summary, account: ranOn(job) };
   }
 
   /**
@@ -813,6 +831,7 @@ export class Jobs extends EventEmitter {
       attempts,
       resumeSession: sessionId,
       resumeText: sessionId ? resumeMessage(previous, { reason }) : null,
+      resumeFrom: ranOn(previous),
       plan: previous.plan,
     });
   }
@@ -932,6 +951,7 @@ export class Jobs extends EventEmitter {
       plan: previous.plan,
       time: previous.time, // the same attempt goes on: its time keeps adding up (Claude waiting for the answer not counted)
       resumeSession: sessionId,
+      resumeFrom: ranOn(previous),
       deps: await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }),
     };
     job.prompt = answerPrompt({ ...job, prompt: originalTask(previous) });
@@ -940,7 +960,7 @@ export class Jobs extends EventEmitter {
     return this.launch(job);
   }
 
-  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice, time }) {
+  launch({ branch, base, baseSha, startSha, kind, mergeSource, purpose, prompt, originalPrompt, continuedFrom, worktree, attempts, questions, log, resumeSession, resumeText, resumeFrom, deps, focus, digest, followUp, earlier, attachments, otherProjects, model, plan, issues, runDepChoice, time }) {
     const env = this.envOf(this.repo?.path);
     // (Work carrying on on the branch keeps the choice made for its task only, see runDeps.js.)
     if (runDepChoice === undefined) runDepChoice = this.jobs.get(branch)?.runDepChoice ?? null;
@@ -971,6 +991,7 @@ export class Jobs extends EventEmitter {
       // While continuing: the saved Claude conversation to pick up first, and the message that carries it on.
       resumeSession: resumeSession ?? undefined,
       resumeText: resumeText ?? undefined,
+      resumeFrom: resumeFrom ?? undefined, // the account the conversation was last on: carried over if it is another now
       resumed: undefined, // true once Claude picked up its conversation, false when it had to start a fresh one
       status: 'running',
       startedAt: Date.now(),
@@ -1092,6 +1113,22 @@ export class Jobs extends EventEmitter {
   }
 
   /**
+   * A continued `job` is about to resume its conversation on `account`, the account the project uses now. When the
+   * conversation was last on another account (`job.resumeFrom`), Claude Code there can't find it, so it is copied over
+   * from that account's settings folder first (see carryConversation.js); the job's log says so, or why it couldn't
+   * be, in which case Claude starts a fresh conversation as usual when the resume doesn't work.
+   */
+  carryConversationTo(job, account) {
+    const carried = carryToAccount({ sessionId: job.resumeSession, cwd: job.worktree, from: job.resumeFrom, to: account, byId: accountById });
+    if (!carried) return;
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text: carried.text }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+  }
+
+  /**
    * Run Claude for `job`. A continued job first resumes its saved conversation (`resumeSession`) with `resumeText`;
    * if Claude can't pick it up (it stops without doing anything, e.g. the conversation file is gone), it starts
    * again, fresh, with the full task (`job.prompt`), in the same branch and log.
@@ -1138,10 +1175,13 @@ export class Jobs extends EventEmitter {
     ];
     if (resuming) args.push('--resume', job.resumeSession);
     job.gotWork = false;
+    this.waitCounters.delete(job); // a new run of Claude counts afresh
     // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
     const own = job.kind === 'task' ? job.model ?? null : null;
     job.ranWith = chosenModel('build', own);
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own });
+    const account = accountFor(this.repo?.path ?? null);
+    if (resuming) this.carryConversationTo(job, account);
+    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own, account });
     this.children.set(job.branch, child);
     // The Claude account this run uses (looked up as it started; choosing another one later doesn't change it).
     if (child.account) job.account = child.account;
@@ -1169,6 +1209,7 @@ export class Jobs extends EventEmitter {
     });
     child.on('close', (code) => {
       if (this.children.get(job.branch) === child) this.children.delete(job.branch);
+      this.closeWaits(job);
       // (Not when the usage limit turned it away: a fresh conversation would only run into it too, and lose this one.)
       if (resuming && !job.gotWork && !startError && !job.stopRequested && !job.usageLimit) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
@@ -1279,6 +1320,32 @@ export class Jobs extends EventEmitter {
     if (read.plan) this.update(job, { plan: { ...read.plan, updatedAt: Date.now() } });
   }
 
+  /**
+   * Count the background commands Claude starts and how often it is woken after its first result (see
+   * backgroundWaits.js). Past the limits, the app log gets one warning and the job a flag (`backgroundWaits`) for the
+   * branch panel; the flag's counts keep up while it goes on.
+   */
+  noteWaits(job, ev) {
+    let waits = this.waitCounters.get(job);
+    if (!waits) this.waitCounters.set(job, (waits = new BackgroundWaits()));
+    if (!waits.event(ev) || !tooManyWaits(waits.counts())) return;
+    const flag = waitsFlag(waits.counts());
+    const first = !job.backgroundWaits;
+    // (Not on every event of a runaway run: the flag moves on every 10th command or wake-up, and the first time.)
+    if (!first && flag.tasks + flag.wakeUps - job.backgroundWaits.tasks - job.backgroundWaits.wakeUps < 10) return;
+    if (first) appendLog({ source: 'jobs', level: 'warn', text: waitsWarning(job.branch, flag) });
+    this.update(job, { backgroundWaits: flag });
+    this.save();
+  }
+
+  /** The flag's counts exactly, when Claude's process ends (noteWaits moves them only every few). */
+  closeWaits(job) {
+    const waits = this.waitCounters.get(job);
+    this.waitCounters.delete(job);
+    const flag = waits && job.backgroundWaits ? waitsFlag(waits.counts()) : null;
+    if (flag && (flag.tasks > job.backgroundWaits.tasks || flag.wakeUps > job.backgroundWaits.wakeUps)) this.update(job, { backgroundWaits: flag });
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -1287,6 +1354,7 @@ export class Jobs extends EventEmitter {
       return;
     }
     this.notePlan(job);
+    this.noteWaits(job, ev);
     // Where the time goes: running totals on the job (see buildTime.js).
     job.timer?.event(ev);
     // The console: what Claude ran and its output (tool_result events come in `user` messages).
@@ -1575,6 +1643,9 @@ export function progressFromLog(file, { max = 40, tail = 512 * 1024 } = {}) {
 }
 
 /** The Claude session id in a job's log (the first event that names one), or null. */
+/** The Claude account `job` last ran on ({ id, name }), as its runs noted it; null when not known (older jobs). */
+const ranOn = (job) => job?.account ?? job?.usageLimit?.account ?? null;
+
 export function sessionFromLog(file) {
   let fd;
   try {
