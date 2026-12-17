@@ -26,7 +26,7 @@ subsystems:
       its own (never the person's own browser), and `scripts/phone-tour.mjs` ("run the phone tour"), which screenshots
       every screen at phone and desktop sizes in a sealed-off test copy with sample data, checks each for layout problems
       (`tour-measure.mjs`), compares them with the last run (`tour-images.mjs`) and, when asked, has Claude look at them
-      (`tour-look.mjs`), to find and check layout problems; a button row broken in two or a label on two lines that
+      (`tour-look.mjs`), to find and check layout problems; a button row broken in two, a button that does not fit its grid cell, or a label on two lines that
       isn't on its allowed lists fails the tour.
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js, web/src/recentProjects.js,
       web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,

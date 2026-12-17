@@ -477,9 +477,9 @@ export function verdict(rows) {
   const failing = failingChecks(rows);
   const unreached = rows.filter((r) => r.error).length;
   const notChecked = unreached ? ` ${unreached} screenshot${unreached === 1 ? '' : 's'} could not be reached, so ${unreached === 1 ? 'it was' : 'they were'} not checked.` : '';
-  if (!failing.length) return `Phone tour passed: no button rows broken in two and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
+  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
   const shots = new Set(failing.map((f) => `${f.screen} ${f.size}${f.keyboardOpen ? ' (keyboard)' : ''}`)).size;
-  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why).${notChecked}`;
+  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
 }
 
 /** One screenshot's outcome in a few words, for the tour's log. */

@@ -176,7 +176,7 @@ test('the report lists each kind of problem per screenshot, and what Claude saw'
 });
 
 test('button rows broken in two and labels on two lines fail the tour, loudly; the other findings and "…" do not', () => {
-  assert.deepEqual(FAILING_KINDS, ['wrapped', 'rows']);
+  assert.deepEqual(FAILING_KINDS, ['wrapped', 'rows', 'grids']);
   const rows = [
     { screen: 'tasks', size: '360x740', file: 'tasks-360x740.png', shot: true, phone: true, rows: ['3 buttons (“＋ New task”, “✦ Plan tasks”, “▶ Autopilot…”) in 2 rows, 328px wide'], wrapped: [], ellipsis: ['“Job 7 · echo…”'] },
     { screen: 'report-issue', size: '1280x800', file: 'report-issue-1280x800.png', shot: true, phone: false, wrapped: ['“Something went wrong” 2 lines, 244px wide'] },
@@ -253,6 +253,16 @@ test('the checks find each kind of layout problem on a page made with them', { s
   assert.ok(found.keyboard.some((k) => /The input .* hidden/.test(k)), `keyboard: ${found.keyboard}`);
   assert.ok(found.keyboard.some((k) => /Its button \(Send\) isn't there/.test(k)));
   assert.deepEqual(found.small, [], 'no small-tap check with a mouse');
+});
+
+test('a button too wide for its grid cell fails; a grid whose buttons fit does not', { skip: !browser && 'no Chrome or Chromium here' }, async () => {
+  const html = `<div style="position:absolute;top:0;left:0;width:200px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px"><button style="white-space:nowrap;width:120px">Squeezed button</button><button>B</button><button>C</button></div>
+    <div style="position:absolute;top:80px;left:0;width:300px;display:grid;grid-template-columns:1fr 1fr;gap:4px"><button>Fits</button><button>Also fits</button></div>
+    <div data-tour-grid-ok style="position:absolute;top:140px;left:0;width:200px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px"><button style="white-space:nowrap;width:120px">Allowed wide</button><button>B</button><button>C</button></div>`;
+  const found = await measure(html, { touch: false });
+  assert.equal(found.grids.length, 1, `grids: ${found.grids}`);
+  assert.match(found.grids[0], /Squeezed button/);
+  assert.ok(PROBLEM_KINDS.some(([k]) => k === 'grids'));
 });
 
 test('the checks stay quiet on a tidy page, also under a dialog and with a menu open', { skip: !browser && 'no Chrome or Chromium here' }, async () => {
