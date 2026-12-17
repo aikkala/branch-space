@@ -48,13 +48,13 @@ const MAX_POST = 60_000;
 export const NO_GH_TEXT =
   'To send a suggestion, Branch Space uses GitHub\'s own helper program, and it isn\'t installed on this computer yet. ' +
   'Install it from https://cli.github.com (it\'s free). Then open a terminal, type  gh auth login  and follow the steps ' +
-  'to sign in to your GitHub account. When that\'s done, come back here and press the button again.';
+  'to sign in to your GitHub account. When that\'s done, come back here and try sending again.';
 
 /** What to do when nobody is signed in to GitHub on this computer. */
 export const SIGNED_OUT_TEXT =
   'You aren\'t signed in to GitHub on this computer yet. Open a terminal, type  gh auth login  and follow the steps ' +
   '(choose GitHub.com, and sign in with your web browser). If you don\'t have a GitHub account, you can make one for ' +
-  'free at https://github.com/signup first. When that\'s done, come back here and press the button again.';
+  'free at https://github.com/signup first. When that\'s done, come back here and try sending again.';
 
 const looksSignedOut = (text) => /auth login|not logged in|logged in to no|authenticat|bad credentials|401|token/i.test(String(text));
 

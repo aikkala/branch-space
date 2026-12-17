@@ -63,8 +63,8 @@ export function KeptOutputs({ branch, marker, remote, running = false }) {
       {outputs && (
         <>
           <p className="muted small">
-            Files the work wrote that aren't saved on the branch (for example a run's results in a folder the project
-            ignores). Claude's folder for this branch is temporary, so Branch Space kept them here before removing it:
+            Files this work made that aren't part of the branch itself (for example the results of a run). Claude's
+            working copy was only temporary, so Branch Space saved them before clearing it away:
             {' '}{keptLine(outputs)}.
           </p>
           <details className="kept-files">
@@ -76,7 +76,7 @@ export function KeptOutputs({ branch, marker, remote, running = false }) {
               {outputs.count > outputs.files.length && <li className="muted">…and {outputs.count - outputs.files.length} more</li>}
             </ul>
           </details>
-          <p className="muted small">They are in this folder on your computer: <code className="kept-folder">{outputs.folder}</code></p>
+          <p className="muted small">You can find them on your computer in: <code className="kept-folder">{outputs.folder}</code></p>
           {!remote && (
             <button className="wide" disabled={busy || running} onClick={move}
                     title={running ? waitTitle : "Put each file at the same place in the project's own folder. Files already there are not replaced."}>

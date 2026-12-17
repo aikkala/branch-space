@@ -388,7 +388,7 @@ export const SCREENS = [
   // …and the branch panel beside the chat.
   { name: 'chat-branch', page: 'project', situation: 'On a computer, the person talks with Claude while looking at a finished branch beside the chat.', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
   { name: 'tasks', page: 'project', situation: 'The person wants to see what is planned for Claude to build next.', steps: [tap('Tasks')], shows: ['Up next'] },
-  { name: 'tasks-end', page: 'project', situation: 'The person scrolled to the end of the task list to see what is done or set aside.', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks'] },
+  { name: 'tasks-end', page: 'project', situation: 'The person scrolled to the end of the task list to see whether anything else is on it and what they can do next.', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks'] },
   { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?'] },
   { name: 'task-edit', page: 'project', situation: 'The person wants to change what a task asks for before it is built.', steps: [tap('Tasks'), tap('Add a farewell function'), tap('Edit')], shows: ['Edit this task'],
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },

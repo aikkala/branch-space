@@ -3,4 +3,4 @@ description: >
 symbols:
   KeptOutputs:
     description: Lists the kept files with their sizes and the folder on the computer they are in, and can move them into the project's own folder or delete them (after asking). Both wait, greyed out with a short reason, while Claude works on the branch, as new results are saved there when its run ends.
-    fingerprint: 1eff7991
+    fingerprint: 6b72a4d5
