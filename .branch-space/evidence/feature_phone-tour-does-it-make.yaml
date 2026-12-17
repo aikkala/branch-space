@@ -34,3 +34,20 @@ claims:
     evidence:
       - { kind: command, what: Code Space descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
       - { kind: command, what: Option documented in the script header, command: "node -e \"process.exit(require('fs').readFileSync('scripts/phone-tour.mjs','utf8').includes('--desktop-only  only the desktop sizes') ? 0 : 1)\"" }
+  - claim: A desktop-only judging run over all screens worked and found the screens confusing on desktop but not on phones (branch-failed-end, pr-review, pr-review-claude-end, settings-project-uses; chat-console-output exists only on desktop)
+    done: [1, 2, 3, 4, 5, 7]
+    files: []
+    evidence:
+      - { kind: command, what: "The full run (about 20 minutes, uses Claude): npm run phone-tour -- --out <folder> --desktop-only --sense", result: "Sealed-off copy, 210 desktop screenshots, tour passed; Claude's verdicts, desktop: 18 confusing, 86 mostly clear, 1 clear, shown beside the earlier run's phone verdicts" }
+      - { kind: file, what: The run's report.md, file: desktop-sense-report.md, result: "'Phone and desktop differ' lists 21 screens; 4 are confusing on desktop only" }
+      - { kind: picture, what: The run's index.html with phone and desktop verdicts per screen, file: desktop-sense-index.png }
+      - kind: table
+        what: Confusing on desktop, not on phones
+        table: |
+          screen                | phone (earlier run) | desktop
+          branch-failed-end     | mostly clear        | confusing ("Create a PR…" is the strongest button on an unfinished branch; two ways to send to GitHub)
+          pr-review             | mostly clear        | confusing ("Approve" and "Accept" side by side, difference not explained)
+          pr-review-claude-end  | mostly clear        | confusing (two Claude fix buttons, no order given)
+          settings-project-uses | mostly clear        | confusing ("Runs in: Not set" unexplained; "Branch Space tags" heading vs its toggle)
+          chat-console-output   | (desktop-only screen) | confusing (slot suggestion above the output; technical details)
+      - { kind: test, what: Whole test suite (1969 tests) passes, test: server/tourSense.test.js }
