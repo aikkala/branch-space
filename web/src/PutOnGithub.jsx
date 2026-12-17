@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { GithubSignIn } from './GithubSignIn.jsx';
 
 // Putting a project on GitHub: who may see it there (shared with the start screen's "Also put it on GitHub"), and
 // the project menu's "Put it on GitHub…" for a project kept on this computer only (made without GitHub, or whose
@@ -28,23 +29,26 @@ export function GithubVisibility({ visibility, onChange, disabled }) {
 
 /** The project menu's "Put it on GitHub…" window. `onDone()` after it worked (the page then shows GitHub's buttons). */
 export function PutOnGithubDialog({ project, mainLine, onClose, onDone }) {
-  const [check, setCheck] = useState(null); // { ready, help, name } from the server
+  const [check, setCheck] = useState(null); // { ready, problem, help, name, login } from the server
+  const [checking, setChecking] = useState(false);
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState('private');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null); // { url, visibility, note }
 
-  const ask = () => {
+  const ask = useCallback(() => {
     setError(null);
+    setChecking(true);
     api('/api/github/put-on')
       .then((res) => {
         setCheck(res);
         setName((n) => n || res.name);
       })
-      .catch((err) => setError(err.message));
-  };
-  useEffect(ask, []);
+      .catch((err) => setError(err.message))
+      .finally(() => setChecking(false));
+  }, []);
+  useEffect(ask, [ask]);
 
   const go = async () => {
     if (busy || !name.trim()) return;
@@ -67,7 +71,7 @@ export function PutOnGithubDialog({ project, mainLine, onClose, onDone }) {
         <p>
           It is {done.visibility === 'public' ? 'public' : 'private'} there
           {done.url ? <> at <a href={done.url} target="_blank" rel="noreferrer">{done.url}</a></> : null}.
-          {!done.note && ` ${done.branch} was sent there, and from now on Claude's work can go in as PRs.`}
+          {!done.note && ` ${done.branch} was pushed there, and from now on Claude's work can go in as PRs.`}
         </p>
         {done.note && <p className="check-note">{done.note}</p>}
         <div className="actions">
@@ -77,43 +81,40 @@ export function PutOnGithubDialog({ project, mainLine, onClose, onDone }) {
     );
   }
 
+  const where = `github.com/${check?.login || 'your-account'}/${name.trim() || '…'}`;
   return (
     <Modal onCancel={busy ? () => {} : onClose} className="put-on-github">
-      <h2>Put {project} on GitHub</h2>
+      <h2>Put the project “{project}” on GitHub</h2>
       <p className="muted">
-        {project} is only on this computer now. This makes a copy of it on your GitHub account and sends {mainLine} there,
-        so it is backed up, others can see it if you like, and Claude's work can go in as PRs.
+        The project <b>{project}</b> is only on this computer now. This creates a new repository on your GitHub account,
+        adds it as the remote <code>origin</code> and pushes {mainLine} to it, so the project is backed up, others can see it
+        if you like, and Claude's work can go in as PRs.
       </p>
       {!check && !error && <p className="muted">Checking GitHub…</p>}
-      {check && !check.ready && (
-        <>
-          <p className="check-note">{check.help}</p>
-          <div className="actions">
-            <button onClick={onClose}>Close</button>
-            <button className="primary" onClick={ask}>Check again</button>
-          </div>
-        </>
-      )}
+      {check && !check.ready && <GithubSignIn problem={check.problem} onCheck={ask} checking={checking} />}
       {check?.ready && (
         <div className="new-project">
           <label>
-            Name on GitHub
+            Repository name
             <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()}
                    spellCheck={false} disabled={busy} />
           </label>
+          <p className="muted small">It will be at {where}.</p>
           <GithubVisibility visibility={visibility} onChange={setVisibility} disabled={busy} />
-          {busy && <p className="activity"><span className="spinner" />Putting it on GitHub…</p>}
+          {busy && <p className="activity"><span className="spinner" />Creating the repository and pushing {mainLine}…</p>}
         </div>
       )}
       {error && <p className="problem">{error}</p>}
-      {check?.ready && (
-        <div className="actions">
+      {check?.ready ? (
+        <div className="actions keep-in-reach">
           <button onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="primary" onClick={go} disabled={busy || !name.trim()}>{busy ? 'Putting it there…' : 'Put it on GitHub'}</button>
+          <button className="primary" onClick={go} disabled={busy || !name.trim()}
+                  title={`Create ${where} and push ${mainLine} to it`}>
+            {busy ? 'Working…' : `Create repository and push ${mainLine}`}
+          </button>
         </div>
-      )}
-      {!check && error && (
-        <div className="actions">
+      ) : (check || error) && (
+        <div className="actions keep-in-reach">
           <button onClick={onClose}>Close</button>
         </div>
       )}

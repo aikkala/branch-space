@@ -44,7 +44,7 @@ import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFol
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
 import { publicVars, readDotEnv, readVars, saveVars } from './projectVars.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
-import { checkGithubName, githubNameFor, githubReady, putOnGithub } from './newProject.js';
+import { checkGithubName, githubNameFor, githubAccount, githubReady, putOnGithub } from './newProject.js';
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
@@ -2998,7 +2998,8 @@ export async function openProject(repoArg, opts = {}) {
   };
   router.get('/github/put-on', wrap(async (_req, res) => {
     await onlyHereCheck();
-    res.json({ ...(await githubReady()), name: githubNameFor(name) });
+    const ready = await githubReady();
+    res.json({ ...ready, name: githubNameFor(name), login: ready.ready ? await githubAccount() : null });
   }));
   router.post('/github/put-on', wrap(async (req, res) => {
     await onlyHereCheck();
