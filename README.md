@@ -1020,8 +1020,11 @@ Just before each picture the page is checked for:
   bar that can't be scrolled away (dialogs, menus and pop-ups are meant to sit on top and don't count);
 - text cut off by its box, and text shortened with "…" (listed apart, as that is often on purpose);
 - button labels on two or more lines, and rows of buttons broken onto two rows (a row meant to stack can be marked
-  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour; links inside a sentence flow
-  with its words and are not counted);
+  with a `data-tour-stack` attribute in the page, or listed in `STACK_OK` in the tour, and a button whose label may
+  wrap with `data-tour-wrap-ok` or in `WRAP_OK`, each with a comment saying why; links inside a sentence flow
+  with its words and are not counted). These two are **failing checks**: when either finds anything not on those
+  lists, the tour says so in its last line ("Phone tour FAILED: …"), lists them under "Failing checks" at the top of
+  `report.md` and `index.html`, and ends with exit code 1. Everything else here is a finding to look at;
 - buttons too small for a finger (phone sizes only);
 - whether the screen shows what it should: each screen in the tour's list says what must be on it, and is reported
   as not reached when that is missing;

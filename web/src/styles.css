@@ -766,6 +766,10 @@ p.dep-unsaved { margin: 4px 0 0; }
 .continue-model { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .continue-model .model-pick { margin-bottom: 6px; }
 .continue-model .actions { margin-top: 6px; }
+/* (On a narrow panel "Cancel" and "↻ Continue with Opus · high reasoning" don't fit side by side: each then takes a
+   whole row, Continue under Cancel, rather than one beside a gap.) */
+.continue-model .actions > button { flex: 1 1 auto; }
+.continue-model .actions > .spacer { display: none; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
 .restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -1160,6 +1164,11 @@ button.link:hover { background: none; }
 .terminal-command:hover { background: var(--c-shell-command-hover); }
 .terminal-command code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
 .console-expand { padding: 3px 4px; }
+/* (The Log | Terminal switch and Expand stay together, at the end of the tab's buttons. A removed branch's note takes a
+   line of its own above the buttons, so they keep to one row where there is room.) */
+.console-view-buttons { display: inline-flex; align-items: center; gap: 6px 10px; }
+.console-gone-note { flex: 1 1 100%; }
+.console-label-short { display: none; }
 .console-run-head { display: flex; flex-direction: column; gap: 3px; }
 .console-version { color: var(--c-console-label); }
 .console-version b { color: var(--c-console-you); font-weight: 600; }
@@ -1196,6 +1205,16 @@ button.link:hover { background: none; }
 @container (max-width: 460px) {
   .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
   .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
+  /* (Its buttons two to a row at equal widths, an odd one out across the whole row, and the Log | Terminal switch with
+     Expand on the last row, so the rows never break unevenly. A terminal's "Make a job from a command here" says just
+     "Make a job…" here.) */
+  .console-run-top .console-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .console-run-top .console-buttons > * { width: 100%; min-width: 0; max-width: none; margin: 0; }
+  .console-run-top .console-buttons > :nth-last-child(2):nth-child(odd), .console-run-top .console-buttons > .console-view-buttons { grid-column: 1 / -1; }
+  .console-run-top .console-buttons > .console-view-buttons { display: flex; }
+  .console-run-top .console-view-buttons .console-expand { margin-left: auto; }
+  .console-label-long { display: none; }
+  .console-label-short { display: inline; }
   /* (A job waiting in the queue: its command comes first, above the state and the queue's buttons, so a small phone shows what waits.) */
   .console-tab.waiting .console-run-head { order: -1; }
 }
@@ -2247,6 +2266,8 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-fix-warn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); }
 .rv-files code { font-size: 11.5px; color: var(--muted); }
 .rv-claude-actions { margin-top: 14px; }
+/* (Side by side at equal shares where they fit, each a whole row where they don't, as on a small phone.) */
+.rv-claude-actions > button { flex: 1 1 auto; }
 .rv-conversation { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .rv-msg { background: var(--c-rv-msg); border-radius: 10px; padding: 8px 12px; }
 .rv-msg.reply { margin-left: 24px; }
@@ -3165,6 +3186,7 @@ button.cs-review-button { margin-top: 6px; }
 .report-ask p { margin: 0 0 6px; }
 .report-ask ul { margin: 0 0 8px; padding-left: 20px; font-size: 13px; }
 .report-ask-buttons { display: flex; gap: 8px; }
+.report-kind-buttons > button { flex: 1 1 0; white-space: nowrap; }
 .report-ask-buttons button.link { margin-left: auto; }
 .report-place { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
 .report-place label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
@@ -3596,8 +3618,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .recent-forget { width: 44px; height: 44px; font-size: 22px; }
   .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
-  .browser-path { flex-wrap: wrap; }
-  .browser-path input { flex: 1 1 100%; }
+  /* The folder: ↑, the typed place and ⌂ on one row, the place taking what is left (it scrolls sideways when long). */
+  .browser-path input { flex: 1 1 0; }
 
   /* Settings: the tabs share the width; a setting's choice goes under its words when both don't fit side by side. */
   .settings-tabs { scrollbar-width: none; }
@@ -3736,7 +3758,11 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px; border-radius: 8px; }
 .queue-row:hover { background: var(--c-menu-hover); }
 .queue-place { flex: none; min-width: 2.2em; font-size: 12px; color: var(--muted); }
-.queue-cmd { flex: 1 1 12em; min-width: min(8em, 100%); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A job's name and command, then where it runs. The name wraps onto a second line rather than being cut, and only a
+   very long one is shortened after that; the smaller line under it is shortened on its own, never the name.) */
+.queue-cmd { flex: 1 1 12em; min-width: min(8em, 100%); font-size: 13px; display: flex; flex-direction: column; align-items: stretch; }
+.queue-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.queue-cmd .menu-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queue-buttons { flex: none; display: flex; gap: 4px; margin-left: auto; }
 .queue-buttons button { font-size: 12px; padding: 2px 7px; }
 
@@ -3784,7 +3810,12 @@ button.slot-row.new-slot .slot-row-name { color: var(--c-slot-temp); }
 .slot-picker .console-resources { margin: 2px 0 0; }
 .slot-strip { flex: none; margin: -2px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .slot-strip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--muted); }
-.slot-chip { white-space: nowrap; }
+/* (Each chip's 8px before it: none at a line's start. Beside "Show the slots" and the pause button, the words take all
+   the spare room, so the two sit together at the right; narrower than 24em of words and them, as on a phone, the two
+   go under the words, on one row across the width.) */
+.slot-strip-words { flex: 1000 1 24em; min-width: 0; margin-left: -8px; }
+.slot-strip-actions { flex: 1 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.slot-chip { white-space: nowrap; display: inline-block; margin-left: 8px; }
 .slot-chip.busy { color: var(--c-slot-busy); }
 .slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
@@ -3878,6 +3909,12 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   .console-win-head .output-text-wrap { margin-left: 8px; }
   /* The task list's ↑, ↓ and ✎: wide enough for a finger, not just tall. */
   .task-move button, .task-edit { min-width: 40px; }
+  /* The task list's buttons: "＋ New task" across the whole width, the two that hand the list to Claude (✦ Plan tasks,
+     ▶ Autopilot…) side by side under it at equal widths, the same at every phone size. */
+  .tasks-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tasks-actions > button { width: 100%; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tasks-actions > button.primary { grid-column: 1 / -1; }
+  .tasks-actions .autopilot-toggle { margin-left: 0; }
   /* The queue's list: the command on its own line (it was cut to a few letters), its buttons under it, big enough
      to press. */
   .queue-cmd { flex: 1 1 60%; }

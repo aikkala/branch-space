@@ -284,8 +284,8 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
   };
   const where = (j) => [tabWords(j, tabs), j.branch ? `on ${j.branch}` : ''].filter(Boolean).join(' · ');
   const nameOf = (j) => (onShowTab && j.tab
-    ? <button type="button" className="link queue-cmd" title={`${words(j)}\nShow it in the Console`} onClick={() => onShowTab(j.tab)}>{words(j)}<span className="menu-hint">{where(j)}</span></button>
-    : <span className="queue-cmd" title={words(j)}>{words(j)}<span className="menu-hint">{where(j)}</span></span>);
+    ? <button type="button" className="link queue-cmd" title={`${words(j)}\nShow it in the Console`} onClick={() => onShowTab(j.tab)}><span className="queue-name">{words(j)}</span><span className="menu-hint">{where(j)}</span></button>
+    : <span className="queue-cmd" title={words(j)}><span className="queue-name">{words(j)}</span><span className="menu-hint">{where(j)}</span></span>);
   const empty = lines.every((l) => !l.running.length && !l.waiting.length);
   return (
     <div className={`slot-list${paused ? ' paused' : ''}`}>
@@ -346,16 +346,22 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
   const used = lines.some((l) => l.running.length || l.waiting.length);
   return (
     <div className={`slot-strip${paused ? ' paused' : ''}`}>
+      {/* (How the slots stand flows as text; "Show the slots" and the pause button keep together, beside it, or on a
+          row of their own under it when there is no room, so the button never ends up alone.) */}
       <div className="slot-strip-line small">
-        {lines.length > 1
-          ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}{l.temporary && <> <TempMark /></>}: {slotState(l, tabs, paused)}</span>)
-          : <span className={`slot-chip${used ? ' busy' : ''}`}>Queue: {used ? slotState(lines[0], tabs, paused) : 'empty'}</span>}
-        {(used || open || lines.length > 1) && (
-          <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
-            {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
-          </button>
-        )}
-        {!open && <QueuePause toast={toast} small />}
+        <span className="slot-strip-words">
+          {lines.length > 1
+            ? lines.map((l, i) => <span key={l.slot} className={`slot-chip${l.running.length ? ' busy' : ''}`}>{i > 0 ? ' · ' : ''}Slot {l.slot}{l.temporary && <> <TempMark /></>}: {slotState(l, tabs, paused)}</span>)
+            : <span className={`slot-chip${used ? ' busy' : ''}`}>Queue: {used ? slotState(lines[0], tabs, paused) : 'empty'}</span>}
+        </span>
+        <span className="slot-strip-actions">
+          {(used || open || lines.length > 1) && (
+            <button type="button" className="link small" onClick={onToggle} aria-expanded={open}>
+              {open ? 'Back to the jobs' : lines.length > 1 ? 'Show the slots' : 'Show the queue'}
+            </button>
+          )}
+          {!open && <QueuePause toast={toast} small />}
+        </span>
       </div>
       {!open && <QueuePausedNotice />}
       {!open && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}

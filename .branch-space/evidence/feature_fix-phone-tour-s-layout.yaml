@@ -1,0 +1,81 @@
+done:
+  - The task list's buttons (New task, Plan tasks, Autopilot) look tidy and deliberate at every phone size
+  - The Console's terminal tab and its other button rows (job tabs, waiting jobs, removed branch, paused queue) no longer break onto uneven rows on a phone (or on a desktop)
+  - The "Report an issue" window's two choice buttons keep their labels on one line at every size, desktop included
+  - The other rows the tour found today (Continue with another model, the folder row on the start screen, the PR review's buttons) are tidy too
+  - In the queue lists the job's own name stays readable; only the small line under it may be cut short
+  - The phone tour counts button rows broken in two and button labels on two lines as failing checks (loud, exit code 1), unless the row is on its allowed lists; text shortened with "…" stays a finding
+  - A full run of the tour passes with no unplanned wrapped rows
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The phone tour now fails (exit code 1, a "Phone tour FAILED" last line, and "Failing checks" at the top of report.md and index.html) when a button row breaks in two or a label takes two lines, unless that row or button is on its allowed lists; everything else, including text cut short with "…", stays a finding.
+    done: [6]
+    files: [scripts/tour-measure.mjs, scripts/phone-tour.mjs, server/tourChecks.test.js, README.md, .branch-space/code/scripts/]
+    evidence:
+      - { kind: test, what: Failing checks, the report and the allowed lists (also in a real headless browser), test: server/tourChecks.test.js }
+      - kind: text
+        what: The stricter tour run against the old page (before these fixes)
+        text: "Phone tour FAILED: 18 failing checks on 14 screenshots (button rows broken in two, or button labels on two lines). See \"Failing checks\" at the top of report.md."
+        result: Exit code 1; report-issue (all four sizes), console-output, console-waiting, continue-other-model and launcher-open were listed as failing.
+      - { kind: file, what: That run's report, file: tour-old-page-strict-report.md }
+  - claim: On a phone the task list shows "＋ New task" across the whole width, with "✦ Plan tasks" and "▶ Autopilot…" side by side under it at equal widths.
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Task list at 360×740 before (Autopilot squeezed against the edge), file: before-tasks-360x740.png }
+      - { kind: picture, what: Task list at 360×740 after, file: after-tasks-360x740.png }
+  - claim: On a narrow Console (a phone) a tab's buttons sit two to a row at equal widths, an odd one across the row, with the Log | Terminal switch and Expand together on the last row; the terminal tab's "Make a job from a command here" says "Make a job…" there; a removed branch's note takes its own line above the buttons, so they keep to one row on a desktop.
+    done: [2]
+    files: [web/src/Console.jsx, web/src/styles.css, .branch-space/code/web/src/Console.jsx.yaml]
+    evidence:
+      - { kind: picture, what: A finished job's tab at 360×740 before, file: before-console-output-360x740.png }
+      - { kind: picture, what: The same after, file: after-console-output-360x740.png }
+      - { kind: picture, what: A terminal's tab at 360×740 after (new tour screen console-shell-top), file: after-console-shell-top-360x740.png }
+      - { kind: picture, what: A removed branch's job on a desktop before, file: before-console-branch-removed-1280x800.png }
+      - { kind: picture, what: The same after, file: after-console-branch-removed-1280x800.png }
+  - claim: The Console's slot strip keeps "Show the slots" and "Pause/Resume the queue" together, beside the slots' line or under it on a phone, so the button never ends up alone on a row.
+    done: [2]
+    files: [web/src/Slots.jsx, web/src/styles.css, .branch-space/code/web/src/Slots.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Paused queue in the Console on a desktop before, file: before-console-queue-paused-1280x800.png }
+      - { kind: picture, what: The same after, file: after-console-queue-paused-1280x800.png }
+      - { kind: picture, what: Paused queue at 390×844 after, file: after-console-queue-paused-390x844.png }
+  - claim: The "Report an issue" window's choices read "Something’s wrong" and "An idea or a wish" (the longer words show on hover), side by side at equal widths on one line at every size.
+    done: [3]
+    files: [web/src/ReportIssue.jsx, web/src/styles.css, .branch-space/code/web/src/ReportIssue.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Report window at 360×740 before, file: before-report-issue-360x740.png }
+      - { kind: picture, what: Report window at 360×740 after, file: after-report-issue-360x740.png }
+      - { kind: picture, what: Report window on a desktop before, file: before-report-issue-1280x800.png }
+      - { kind: picture, what: Report window on a desktop after, file: after-report-issue-1280x800.png }
+  - claim: Cancel and "Continue with …" under "Continue with another model", and the PR review's "Use Claude's draft comment" and "Review again", each take a whole row when they don't fit side by side; the start screen's folder row keeps ↑, the folder and ⌂ on one row on a phone; the tour's launcher-open screen reaches the folder browser again.
+    done: [4]
+    files: [web/src/styles.css, .branch-space/code/web/src/ReviewPanel.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Continue with another model at 390×844 before, file: before-continue-other-model-390x844.png }
+      - { kind: picture, what: The same after, file: after-continue-other-model-390x844.png }
+      - { kind: picture, what: Folder row at 360×740 before (↑ and ⌂ on rows of their own), file: before-launcher-open-360x740.png }
+      - { kind: picture, what: Folder row at 360×740 after, file: after-launcher-open-360x740.png }
+      - { kind: picture, what: PR review buttons at 360×740 before, file: before-pr-review-claude-end-360x740.png }
+      - { kind: picture, what: The same after, file: after-pr-review-claude-end-360x740.png }
+  - claim: In the queue lists a job's name wraps onto a second line before anything is cut, and only the small "Job 7 · on main" line under it can be shortened.
+    done: [5]
+    files: [web/src/Slots.jsx, web/src/styles.css, server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: The queue name's styles, test: server/phoneSweep.test.js }
+      - { kind: picture, what: Queue at 360×740 before (reported as cut short, the "J" of Job clipped), file: before-queue-360x740.png }
+      - { kind: picture, what: Queue at 360×740 after (no "…" finding any more), file: after-queue-360x740.png }
+  - claim: The whole phone tour passes on the new page, with no unplanned wrapped rows or two-line labels.
+    done: [1, 2, 3, 4, 5, 7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: The tour on the screens this task changed (about a minute)
+        command: 'npm run phone-tour -- --only tasks,report-issue,console-output,console-waiting,console-shell-top,continue-other-model,launcher-open,pr-review-claude-end,queue --no-compare --out "$(mktemp -d)"'
+        expect: "Phone tour passed"
+        result: Passed, exit code 0
+      - kind: text
+        what: Full tour, 414 screenshots at 390×844, 360×740, 1280×800 and 1920×1080
+        text: "Phone tour passed: no button rows broken in two and no button labels on two lines, apart from those on the allowed lists. 4 screenshots could not be reached, so they were not checked."
+        result: Failing checks none. The 4 not reached are chat-command-terminal at every size (not reached on main either; left for a separate task).
+      - { kind: file, what: The full tour's report, file: tour-final-report.md }

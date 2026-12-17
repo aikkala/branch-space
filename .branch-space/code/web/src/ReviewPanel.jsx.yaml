@@ -8,7 +8,7 @@ symbols:
   ClaudeReview:
     description: >
       Claude's review of the PR in the "Claude's review" tab, or a button to ask for one. Once a review has finished, each finding has a tick (all ticked to start with, again for each new review) choosing which ones "Fix these with Claude" sends.
-    fingerprint: def0d76b
+    fingerprint: 826ea254
   ReviewFixBox:
     description: >
       The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead. While Claude is busy sorting out a clash on the branch it says so with the button off, and when the clash box already offers the send button for the same branch it points there instead of showing a second one.
