@@ -36,7 +36,7 @@ symbols:
   Tasks.edit:
     description: >
       Changes a waiting (or Claude-suggested) task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
-    fingerprint: "b72dd78b"
+    fingerprint: "9000fed3"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
@@ -48,7 +48,7 @@ symbols:
   Tasks.acceptMerge:
     description: >
       The person agreed to Claude's suggestion from planning to do several tasks as one: they become one task in the first one's place, keeping all their GitHub issues and attached files (and a model the person chose for one of them), and tasks that built on any of them build on it. The files it changes are all of theirs together, or unknown (so it runs alone) when one of them had no list.
-    fingerprint: 145adf89
+    fingerprint: ee740cc7
   Tasks.declineMerge:
     description: >
       The person said no to Claude's suggestion to combine tasks: the tasks stay separate and autopilot can build them.
@@ -56,15 +56,15 @@ symbols:
   parsePlan:
     description: >
       Reads Claude's plan into a usable order with reasons, which tasks build on others and the files each will probably change, plus model suggestions, dropping any model Claude may not use under Settings (all of them when suggesting is switched off).
-    fingerprint: 874e87a5
+    fingerprint: 50721d5c
   planPrompt:
     description: >
       The request Claude gets when it plans the tasks; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use.
-    fingerprint: 1221d44e
+    fingerprint: 1e67db0d
   Tasks.applyPlan:
     description: >
       Puts the plan into the list - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
-    fingerprint: b16d4e53
+    fingerprint: 2821b3e2
   Tasks.needsPlan:
     description: >
       Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings.
@@ -115,18 +115,20 @@ symbols:
     fingerprint: d3cf0dbc
   startable:
     description: >
-      Which waiting tasks autopilot can start now, in list order: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given.
-      Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
+      Which waiting tasks autopilot can start now, in list order: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given. Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
+    fingerprint: f58a26a0
   cleanTouches:
     description: >
       Tidies the list of files and folders Claude's plan expects a task to change into paths from the project folder; no list when it is missing or names the whole project.
+    fingerprint: c8fed4c0
   touchesOverlap:
     description: >
       Whether two tasks change the same parts of the project: the same file, or a file inside a folder the other lists. A task without a list overlaps every other.
+    fingerprint: 6f8fcf50
   overlapWait:
     description: >
       The running task a waiting task waits for because they change the same files, so the task list can say why it hasn't started; only while autopilot runs more than one task at a time.
-    fingerprint: 7884ea78
+    fingerprint: d66fe4bc
   Tasks.stopForLimit:
     description: >
       Switches autopilot off when Claude's usage limit is used up and the person doesn't want it to carry on by itself, saying when the limit resets; the interrupted tasks wait to carry on when it is switched on again. It also says that autopilot stopped, for notifications.

@@ -16,9 +16,12 @@ symbols:
   touchesOverlap:
     description: >
       Whether two tasks change the same parts of the project (the same file, or a file inside a folder the other lists); a task without a list overlaps every other. Same rule as the server's.
+    fingerprint: 6f8fcf50
   overlapWaits:
     description: >
       The waiting tasks autopilot holds back because they change the same files as a task Claude is busy with, each with that task. Same rule as the server's overlapWait.
+    fingerprint: 62ef4e6a
   overlapWords:
     description: >
       Says in plain words why such a task waits: "Waits for task #N: they change the same parts of the app".
+    fingerprint: bc862df5
