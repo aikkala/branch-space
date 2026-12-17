@@ -9,7 +9,7 @@ import { newSlotNumber, newSlotWords, queueEmpty, slotLines, startSlot } from '.
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
-import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
+import { EnvLine, JobVars, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
@@ -166,6 +166,10 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
+      {/* "Environment: CUDA_VISIBLE_DEVICES= …": its own variables (Claude's, or the person's), apart from the command. */}
+      {asking ? <WillEnvLine own={ownVars} />
+        : ['asking', 'approved', 'queued'].includes(m.status) ? <WillEnvLine own={rowsFrom(m.jobVars ?? job?.jobVars)} />
+        : m.jobId ? <EnvLine ran={job?.ranWith ?? m.ranWith} /> : null}
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {runOn && (
@@ -192,7 +196,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
       {/* What it runs in and with: before it runs, with variables for this command only; once it ran, what it ran with. */}
-      {asking && !editing && <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} />}
+      {asking && !editing && <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} startOpen={false} />}
       {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} />}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} />}
       {m.auto && (
@@ -408,6 +412,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       <span className="msg-run-label">{card.label}</span>
       {!!m.jobId && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
+      {!!m.jobId && <EnvLine ran={job?.ranWith ?? m.ranWith} />}
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (

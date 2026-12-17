@@ -59,6 +59,7 @@
   --c-update: #fbbf24;
   --c-env-guess: #67e8f9; /* "How the code runs…": the choice guessed from the project's files */
   --c-var-secret: #c4b5fd; /* a secret variable's value, shown as dots (RunVars.jsx) */
+  --c-run-env: #fbbf24; /* the "Environment" line of a run's own variables, so it is not missed (RunVars.jsx) */
   --c-var-row-bg: rgba(140, 160, 255, 0.06); /* the rows of "for this job only" variables */
   --c-choice-open: #4ade80; /* the start screen's three choices: open a project on this computer */
   --c-choice-download: #67e8f9; /* …download a project */
@@ -651,6 +652,11 @@ p.dep-unsaved { margin: 4px 0 0; }
 .ran-with-list { margin: 4px 0 0; padding-left: 18px; word-break: break-all; }
 .ran-with-secret { color: var(--c-var-secret); letter-spacing: 1px; }
 .ran-with-value { color: var(--text); }
+/* "Environment: NAME=value …": a run's own variables on a line of their own under its command (RunVars.jsx, EnvLine). */
+.run-env { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.run-env-label { font-weight: 600; color: var(--c-run-env); }
+.run-env-var { overflow-wrap: anywhere; }
+.run-env-var code { padding: 1px 6px; border-radius: 4px; background: var(--c-chat-code); border-left: 2px solid var(--c-run-env); }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
 .here-pin.loose .ring { stroke-dasharray: 3 3; }

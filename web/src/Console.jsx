@@ -17,8 +17,8 @@ import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
-import { JobVars, RanWithLine, WillRunWith } from './RunVars.jsx';
-import { rowsBody, rowsFrom } from './runVars.js';
+import { EnvLine, JobVars, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
+import { ownEnvWords, rowsBody, rowsFrom } from './runVars.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -444,7 +444,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
           {runs.map((j, i) => (
             <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now, jobs, paused).tone}${j === run ? ' active' : ''}`}
-                    onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}`}>
+                    onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}${runEnvTitle(j)}`}>
               Run {i + 1}{j.status === 'running' && <span className="spinner" />}
             </button>
           ))}
@@ -453,6 +453,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
       {!expanded && (
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
+          {/* "Environment: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
+          {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
           <span className="console-version small" title={versionTitle(run, branches)}>
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
@@ -685,6 +687,15 @@ function TerminalCommands({ tabId, onPick, onClose }) {
  * Who started a run (see runWho): for one that came from a chat still there, a link that opens that chat at the message
  * with its command; otherwise plain words (the person ran it here, or its chat was removed).
  */
+/**
+ * For a run's tab in the row of runs: the variables set for it only, so runs that differ only in their environment can
+ * be told apart ("\nEnvironment: CUDA_VISIBLE_DEVICES= (empty)"); '' when it had none.
+ */
+function runEnvTitle(j) {
+  const words = j.status === 'queued' ? ownEnvWords({ vars: (j.jobVars ?? []).map((v) => ({ ...v, from: 'job' })) }) : ownEnvWords(j.ranWith);
+  return words ? `\nEnvironment: ${words}` : '';
+}
+
 function RunWho({ run, chats, archive, onShowChat }) {
   const words = runWho(run, chats, archive);
   const at = chats ? runChat(run, chats, archive) : null;

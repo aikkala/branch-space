@@ -291,7 +291,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   command's or job's output prints it (not in what Claude's own tasks run). Approval cards, the Console's **New job**
   and **Edit and run again…** can add or change **variables for this job only** (kept with the job, so running it again
   uses them again), and every command card and Console job shows **Runs in: conda environment "fit" · 3 variables**,
-  which opens to list them.
+  which opens to list them. Claude can set such variables itself when it suggests a command or job
+  (`env="CUDA_VISIBLE_DEVICES="` on its block, instead of writing them in front of the command): they show as an
+  **Environment** line of their own right under the command on the card, before you approve it (you can change them
+  there) and after, and on the job in the Console; one that replaces the project's own value of that name says so. A
+  command Claude set variables for is asked about every time, even if you chose **Always allow** for it.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

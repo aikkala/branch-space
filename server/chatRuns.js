@@ -6,6 +6,7 @@ import { chatEnvNote } from './projectEnv.js';
 import { blankSecrets } from './secrets.js';
 import { takeBlocks } from './chatBlocks.js';
 import { jobActionBlock, jobActionHowTo } from './chatJobActions.js';
+import { MAX_VALUE, MAX_VARS, nameProblem } from './projectVars.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -204,8 +205,9 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
- * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch? } (its name, where
- * it runs, and the branch whose code it runs on when that isn't the chat's own, from the block's first line), or null
+ * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch?, env? } (its name,
+ * where it runs, the branch whose code it runs on when that isn't the chat's own, and the environment variables it sets
+ * for this run only (see envAsked), from the block's first line), or null
  * when it is empty or far too long. A command always runs straight away once approved, on its card in the chat: words
  * that once sent one to the Console or the queue (```run console```, ```run queue```) are no longer heeded; a ```job
  * block is for that (see jobBlock).
@@ -213,19 +215,54 @@ export function mayRunUnasked(allowed, command, folder) {
 export function runBlock({ info, body }) {
   const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
   if (!command || command.length > MAX_COMMAND) return null;
-  const branch = branchAsked(info);
-  return { command, name: consoleAsked(info), type: typeAsked(info), ...(branch ? { branch } : {}) };
+  // (The environment variables go first, so a value such as "name=x" is never read as the block's other words.)
+  const env = envAsked(info);
+  const rest = withoutEnv(info);
+  const branch = branchAsked(rest);
+  return { command, name: consoleAsked(rest), type: typeAsked(rest), ...(branch ? { branch } : {}), ...(env.length ? { env } : {}) };
+}
+
+// One env="…" (or env='…', or env=NAME=value without quotes) on a block's first line.
+const ENV_ATTR = /(?:^|\s)env\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/gi;
+
+/**
+ * The environment variables a run or job block sets for that one run (```run env="CUDA_VISIBLE_DEVICES="```), as
+ * [{ name, value, secret: false }], in order, a name given twice keeping its last value; [] when it sets none. Each
+ * env="…" holds one NAME=value (the value may have spaces), or several separated by spaces (env="A=1 B=2"), and may be
+ * repeated. A name that can't be one (see nameProblem in projectVars.js) is left out. Claude wrote the values, so none
+ * is a secret: the person sees each one on the card before approving it.
+ */
+export function envAsked(info) {
+  const found = new Map();
+  for (const m of String(info ?? '').matchAll(ENV_ATTR)) {
+    const text = String(m[1] ?? m[2] ?? m[3] ?? '').trim();
+    for (const part of text.split(/\s+(?=[A-Za-z_][A-Za-z0-9_]*=)/)) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      const name = part.slice(0, eq).trim();
+      const value = part.slice(eq + 1);
+      if (nameProblem(name) || value.includes('\0') || value.length > MAX_VALUE) continue;
+      found.delete(name);
+      found.set(name, value);
+    }
+  }
+  return [...found].slice(0, MAX_VARS).map(([name, value]) => ({ name, value, secret: false }));
+}
+
+/** A block's first line without its env="…" parts (see envAsked). */
+function withoutEnv(info) {
+  return String(info ?? '').replace(ENV_ATTR, ' ');
 }
 
 /**
  * A ```job block Claude wrote with a command in it, for a long or heavy run: read as a run block (the same name="…",
- * branch="…" and type="…"), marked `job`, with the slot Claude suggests, if any (slot="2", see slotAsked). Once approved
+ * branch="…", type="…" and env="…"), marked `job`, with the slot Claude suggests, if any (slot="2", see slotAsked). Once approved
  * it goes to the Console and into the project's queue, in the slot the person picks.
  */
 export function jobBlock(block) {
   const run = runBlock(block);
   if (!run) return null;
-  const slot = slotAsked(block.info);
+  const slot = slotAsked(withoutEnv(block.info));
   return { ...run, job: true, ...(slot ? { slot } : {}) };
 }
 
@@ -259,7 +296,7 @@ export const JOB_BLOCKS = { job: anyJobBlock };
 
 /**
  * Take the commands Claude asked to run (```run blocks, one command each, and ```job blocks with a command) out of its
- * reply. Returns { text: the reply without them, commands: [string], runs: [{ command, name, type, job? }] }; a ```job
+ * reply. Returns { text: the reply without them, commands: [string], runs: [{ command, name, type, job?, env? }] }; a ```job
  * block asking to stop or remove one stays in the text.
  */
 export function takeRuns(reply) {
@@ -421,6 +458,15 @@ export function runHowTo({ where = 'the project folder', env = null, code = '', 
     'a branch that exists (you are told the others with each message). The files you can read are this chat\'s branch',
     'only, so when you are not sure how the other branch\'s script is used, say so, or first run its help',
     '(```run branch="…"``` with --help).',
+    'To set an ENVIRONMENT VARIABLE for one command or job only (say to hide the graphics card, or turn off a logger),',
+    'put it on the block\'s first line, not in the command: ```run env="CUDA_VISIBLE_DEVICES="``` (an empty value is',
+    'fine), one env="NAME=value" for each variable (```job name="cpu-run" env="CUDA_VISIBLE_DEVICES=" env="WANDB_MODE=offline"```).',
+    'Never write NAME=value in front of the command (CUDA_VISIBLE_DEVICES= python train.py), nor use `env` or `export`',
+    'for it: that is easy to miss, and doesn\'t work on Windows. The person sees these variables on the card, as its',
+    '"Environment" line apart from the command, before approving it, and may change them; they are kept with the job, so',
+    'running it again uses them again. For that run they win over the project\'s own variable of the same name (say so in',
+    'your sentence when you change one the project sets). A command with variables of yours is asked about every time.',
+    'Never put a password, key or token in one.',
     'When a command or job will open something on the person\'s screen (a window, a plot or a browser), say so in your',
     'sentence ("this will open a window on your desktop") and mark the block: ```run type="desktop"```; likewise',
     'type="container" for one that runs inside a container (```job type="container"``` too).',
@@ -436,6 +482,9 @@ export function runHowTo({ where = 'the project folder', env = null, code = '', 
     ...(code ? [code] : []),
   ].join(' ');
 }
+
+/** Why a command Claude set environment variables for is asked about every time (shown on its card). */
+export const ENV_WHY = 'Claude set environment variables for it, so it is asked about every time.';
 
 /** Why a command on another branch than the chat's is asked about every time (shown on its card). */
 export const OTHER_BRANCH_WHY = 'It runs on another branch than this chat\'s, so it is asked about every time.';

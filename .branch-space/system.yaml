@@ -99,8 +99,10 @@ subsystems:
       files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
       person's own environments. Also the person's own environment variables for the project (NAME = value, set in the
       same window, kept in Branch Space's data folder, optionally with the project's .env file), which everything the
-      project runs gets after the environment's own settings, with values for one job on top (kept with the job), secret
-      values shown as dots and never told to Claude, and a "Runs in: … · 3 variables" line on every command and job. When the project itself is installed into its environment straight from the project
+      project runs gets after the environment's own settings, with values for one job on top (kept with the job; Claude may set them too, with env="NAME=value" on its
+      run or job block, never in front of the command), secret values shown as dots and never told to Claude, a "Runs in:
+      … · 3 variables" line on every command and job, and an "Environment" line under the command of one with values of its
+      own, saying where one replaces the project's. When the project itself is installed into its environment straight from the project
       folder (`pip install -e .`), commands run in a branch's copy load that copy's code instead, or their card warns
       when that can't be done. When another open project is installed into this project's environment straight from
       its folder, each branch here chooses which branch of it its commands (chat cards, the Console, the queue, run
@@ -233,6 +235,8 @@ workflows:
     steps:
       - step: server/chatRuns.js#takeRuns
         text: The commands in Claude's reply are taken out, with the name it gives each, if any; a job block's command is marked as a job.
+      - step: server/chatRuns.js#envAsked
+        text: Environment variables Claude set for it on the block (env="CUDA_VISIBLE_DEVICES=") are read apart from the command and kept as its own; such a command is asked about every time.
       - step: server/chatRuns.js#checkCommand
         text: Each is checked against the safety rules before the person is asked to approve it.
       - step: server/chatRuns.js#anyJobBlock
