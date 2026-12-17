@@ -134,7 +134,7 @@ test('"Continue with another model…" carries on on the same branch with the pi
     const started = await call('/tasks/start', { id: added.data.task.id });
     assert.equal(started.status, 200, started.data.error);
     const branch = started.data.task.branch;
-    await until(() => project.jobs.list()[branch]?.status === 'failed');
+    await until(() => project.jobs.list()[branch]?.status === 'limit');
     assert.match(runs()[0], /--model fable --effort high/);
     assert.equal(project.jobs.list()[branch].limitedModel, 'fable', 'the page can say which model ran out');
 
@@ -147,9 +147,10 @@ test('"Continue with another model…" carries on on the same branch with the pi
     const cont = await call('/branches/continue', { branch, model: { model: 'opus', effort: 'medium' } });
     assert.equal(cont.status, 200, cont.data.error);
     assert.equal(cont.data.job.branch, branch, 'on the same branch');
-    await until(() => project.jobs.list()[branch]?.status === 'failed' && runs().length >= 3);
+    await until(() => project.jobs.list()[branch]?.status === 'limit' && runs().length >= 2);
     assert.match(runs()[1], /--resume s1/, 'Claude\'s saved conversation is picked up');
-    // (It stops at the limit again; the retry without the saved conversation uses the picked model as well.)
+    // (It stops at the limit again: the conversation is kept, not swapped for a fresh one that would stop too.)
+    assert.equal(runs().length, 2);
     for (const run of runs().slice(1)) assert.match(run, /--model opus --effort medium/);
     const task = () => project.tasks.view().tasks.find((t) => t.id === added.data.task.id);
     assert.deepEqual(task().model, { model: 'opus', effort: 'medium', by: 'person' }, 'kept as if picked in the task\'s details');

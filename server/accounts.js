@@ -237,7 +237,9 @@ export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude'
  * - POST /add { name }: a new (pending) account; POST /rename { id, name }; POST /remove { id }.
  * - GET /status?id: whether one account is signed in (confirming it when it is).
  * - POST /project { path, account }: the account a project uses.
- * `onProjectChange(folder)` is called when a project's account changed (the server shows it that account's limits),
+ * `onProjectChange(folder, { from, to })` is called when a project's account changed (the server shows it that
+ * account's limits); what it returns for an open project (Claude work going on, work the usage limit stopped) goes
+ * back to the page as `switched`, with the account it was using before (`from`),
  * `onRename(id)` when an account got a new name.
  */
 export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {}, onRename = () => {}, status = signInStatus } = {}) {
@@ -278,9 +280,11 @@ export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {
   }));
   router.post('/project', wrap(async (req, res) => {
     const folder = String(req.body?.path ?? '');
+    const before = projectAccount(folder, { stateDir });
     const account = setProjectAccount(folder, String(req.body?.account ?? ''), { stateDir });
-    onProjectChange(path.resolve(folder));
-    res.json({ account: described(account) });
+    // (What the open project says about Claude work going on and work the usage limit stopped, for the page.)
+    const after = before.id !== account.id ? onProjectChange(path.resolve(folder), { from: before.id, to: account.id }) : null;
+    res.json({ account: described(account), ...(after && typeof after === 'object' ? { switched: { from: { id: before.id, name: before.name }, ...after } } : {}) });
   }));
   router.get('/status', wrap(async (req, res) => {
     const account = listAccounts(stateDir, { withPending: true }).find((a) => a.id === String(req.query.id ?? ''));

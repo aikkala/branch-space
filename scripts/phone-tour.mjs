@@ -295,7 +295,7 @@ export const SCREENS = [
   { name: 'branch-done', page: 'project', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-done-time', page: 'project', steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
-  { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited'] },
+  { name: 'branch-failed', page: 'project', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
   { name: 'branch-failed-end', page: 'project', steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-plain', page: 'project', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
   { name: 'branch-main', page: 'project', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
@@ -713,7 +713,11 @@ function seedProject(dataDir) {
     },
     {
       id: 'tour-job-2', branch: 'feature/excited', base: 'main', kind: 'task', prompt: 'Make the greeting excited, with three exclamation marks.',
-      status: 'failed', startedAt: at(90), endedAt: at(80), activity: 'Failed', error: 'Claude stopped: the usage limit was reached before the work was done.',
+      // Stopped by Claude's usage limit (its own state, see Jobs.finish): the account it ran on and when it resets.
+      status: 'limit', startedAt: at(90), endedAt: at(80), activity: 'Out of usage', sessionId: 'tour-session-2',
+      summary: "You've hit your 5-hour limit",
+      usageLimit: { at: at(80), resetsAt: Date.now() + 2 * 3600 * 1000, account: { id: 'default', name: 'Default' } },
+      account: { id: 'default', name: 'Default' },
       plan: { steps: [{ text: 'Change the greeting', done: true }, { text: 'Update the test', done: false }, { text: 'Run the tests and commit', done: false }], done: 1, total: 3, updatedAt: at(81) },
       model: { model: 'opus', effort: 'high' }, ranWith: { model: 'opus', effort: 'high' }, modelUsed: 'claude-opus-5-5',
     },

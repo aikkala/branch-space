@@ -1,0 +1,68 @@
+done:
+  - When Claude reports that its usage limit stopped it (a result turned away with the usage limit, or a "rejected" limit report), the run is marked as stopped by the limit at once; if its process is still open a little later, it and what it started (also background commands) are ended and the usual wrap-up runs, so the work is saved
+  - Work stopped this way has its own state, apart from "failed", with its own marker in the picture and in the branch panel, saying "Claude ran out of usage on <account> · resets at 13:10"; the reset time and the account it ran on are kept with the job
+  - Such a branch offers "Continue", which picks the same Claude conversation up with a short note to carry on, on the account chosen now; when that is the account that ran out and it hasn't reset yet, it says so and offers to carry on by itself at the reset time
+  - Switching accounts while Claude works says in plain words that work already going keeps the old account, and offers to continue the work the usage limit stopped on the new account
+  - In the task list and autopilot, a task stopped by the limit does not count as failed and doesn't let autopilot start the next task on the used-up account; it pauses and carries on after the reset, or at once after switching accounts
+  - Tests cover a usage-limit result while the process stays open (new state, process ended, work saved), Continue resuming the session, and an ordinary error still failing as before
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude's usage limit is recognised from its stream (the real "usage_limit_reached" result and the rejected limit report), while ordinary errors and busy moments are not
+    done: [1, 6]
+    files: [server/usageLimit.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Telling the usage limit apart from ordinary errors, test: server/usageLimit.test.js, result: "The real case's result (is_error, subtype success, api_error usage_limit_reached, resets 1:10pm Europe/Helsinki) counts, with 13:10 Helsinki time as the reset; a 500 error, 'Overloaded' and an allowed limit report don't" }
+  - claim: A Claude run that stays open after the usage limit stopped it is ended a few seconds later together with everything it started, for every kind of run (building, chats, one-off files, reviews, planning), so its own wrap-up goes ahead
+    done: [1, 6]
+    files: [server/claude.js, server/processTree.js]
+    evidence:
+      - { kind: test, what: Stuck build job ended with its background command, test: server/usageLimit.test.js, result: "The stand-in reports the limit, leaves 'sleep 300' running in the background and doesn't exit; the job ends within about half a second (short test wait), the background process is gone and the job's folder is cleared away" }
+      - { kind: test, what: Same for a read-only run (as reviews use), test: server/usageLimit.test.js }
+      - { kind: command, what: The usage-limit tests, command: "node --test server/usageLimit.test.js", expect: "pass 9" }
+  - claim: Work stopped by the usage limit ends as "out of usage" (status limit), not failed, with the account it ran on and when the limit resets, its uncommitted work saved on the branch; the limit is noted as soon as Claude reports it, and a resumed run turned away by the limit keeps its conversation instead of starting a fresh one that would stop too
+    done: [1, 2, 6]
+    files: [server/jobs.js, server/continue.js, server/notify.js, server/jobs.test.js, server/continueModel.test.js, server/continueHeld.test.js]
+    evidence:
+      - { kind: test, what: New state with account and reset time, work saved, test: server/usageLimit.test.js, result: "status 'limit', usageLimit.account {id: work, name: Work}, resetsAt from the rejected report, unsaved.txt committed on the branch, still 'limit' after a restart" }
+      - { kind: test, what: An ordinary error still fails, test: server/usageLimit.test.js, result: "'API Error: 500' ends as 'failed' with no usage-limit note" }
+      - { kind: test, what: Older tests updated for the new state, test: [server/jobs.test.js, server/continueModel.test.js] }
+  - claim: The picture and the branch panel show the new state in its own orange colour and words ("Out of usage · resets 02:11 PM", "Claude ran out of usage on Default · resets at 02:11 PM"), separate from failed
+    done: [2]
+    files: [web/src/usageStop.js, web/src/unfinished.js, web/src/App.jsx, web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Picture and branch panel of a branch that ran out of usage (desktop), file: out-of-usage-desktop.png }
+      - { kind: picture, what: The same on a phone, file: out-of-usage-phone.png }
+  - claim: '"Continue" picks the same conversation up (--resume with a note that it stopped at the usage limit) on the account the project uses now; on the same, still used-up account the panel says so and offers "Continue at <time> by itself", which the app then does at that time'
+    done: [3, 6]
+    files: [server/project.js, server/jobs.js, web/src/SidePanel.jsx, web/src/App.jsx, web/src/usageStop.js]
+    evidence:
+      - { kind: test, what: Continue resumes the session on the new account, test: server/usageLimit.test.js, result: "second run has --resume s1 and the pick-up note mentioning the usage limit; the job records the account chosen now (Personal)" }
+      - { kind: test, what: Continue at the reset time, through the app's routes, test: server/usageLimit.test.js, result: "nothing starts before the time; once it has come Claude carries on with --resume s1 and the task ends done" }
+      - { kind: picture, what: '"Continue at … by itself" chosen: the panel says when, with Don''t and Continue now', file: continue-at-reset-set.png }
+  - claim: Switching the project's Claude account tells the person what still runs on the old account and offers "Continue it on <new account>" for the work the usage limit stopped; autopilot paused for the old account's limit carries on at once
+    done: [4, 5]
+    files: [server/accounts.js, server/index.js, server/project.js, web/src/Accounts.jsx, web/src/usageStop.js]
+    evidence:
+      - { kind: test, what: Account switch answer lists the stopped work, test: server/usageLimit.test.js, result: "the /api/accounts/project answer has switched.stopped = [the branch], running 0, from Default" }
+      - { kind: picture, what: Settings → Project after switching to Personal, file: account-switch-note.png, result: '"The work on feature/excited was stopped when Claude ran out of usage. Continue it on Personal · OK"' }
+  - claim: A task stopped by the usage limit waits to carry on (not failed), also with autopilot off; autopilot pauses as soon as Claude reports the limit, carries on at the reset, or at once after an account switch
+    done: [5]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Task list and autopilot at the limit, test: server/usageLimit.test.js, result: "task 'waiting' with resumeFrom its branch; limitReached pauses until the reset; accountChanged ends the pause" }
+  - claim: The phone tour's sample branch that stopped at the usage limit now shows the new state, and the affected screens pass the tour
+    done: [2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Tour run of the affected screens, text: "npm run phone-tour -- --only main,branch-failed,branch-failed-end,continue-other-model,merge-unfinished,settings-project", result: "Phone tour passed (report in the branch's results folder, tour-final/)" }
+  - claim: The Code Space descriptions cover the new files and the changed functions
+    done: [1, 2, 3, 4, 5]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions in step (two older tour entries were already flagged before), command: "node bin/branch-space.js map status", result: "only scripts/phone-tour.mjs#report and #gallery listed, which this work didn't touch" }
+  - claim: The project's checks pass
+    done: [6]
+    files: [server/usageLimit.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "1947 tests, 1947 pass" }
+      - { kind: command, what: Lint, command: "npm run lint" }

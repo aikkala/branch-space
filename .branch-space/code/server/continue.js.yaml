@@ -16,3 +16,6 @@ symbols:
   limitedModel:
     description: Which Claude model's usage limit Claude's stop message says ran out (such as "You've reached your Fable limit"), or nothing when the message doesn't name one, so "Continue with another model…" can say so and start on another model.
     fingerprint: 1189ad19
+  canContinue:
+    description: Whether Claude's job on a branch can be carried on there - it failed, was interrupted, was stopped by the person or ran out of usage, and it was a task rather than bringing a PR up to date.
+    fingerprint: f2dfea38

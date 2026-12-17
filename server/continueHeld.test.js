@@ -29,8 +29,8 @@ echo '{"type":"result","result":"All done"}'
   return fake;
 }
 
-// How many times Claude's stopped conversation was picked up again. (Each carry-on resumes it first; the stand-in
-// never shows any work, so the same job then also tries once in a fresh conversation, see Jobs.spawnClaude.)
+// How many times Claude's stopped conversation was picked up again. (Each carry-on resumes it first; one the usage
+// limit turns away again keeps that conversation rather than trying a fresh one, see Jobs.spawnClaude.)
 const carryOns = (runs) => runs.filter((r) => r.includes('--resume s1')).length;
 
 async function until(check, ms = 20000) {

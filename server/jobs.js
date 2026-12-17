@@ -23,6 +23,7 @@ import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } fro
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
 export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
@@ -412,12 +413,37 @@ export class Jobs extends EventEmitter {
   }
 
   /**
-   * Claude's last job on `branch` failed or was interrupted, or Claude stopped to ask something, so the work there
-   * may be unfinished.
+   * Claude's last job on `branch` failed, was interrupted or ran out of usage, or Claude stopped to ask something, so
+   * the work there may be unfinished.
    */
   isUnfinished(branch) {
     const status = this.jobs.get(branch)?.status;
-    return status === 'failed' || status === 'interrupted' || status === 'stopped' || status === 'question';
+    return status === 'failed' || status === 'interrupted' || status === 'stopped' || status === 'question' || status === 'limit';
+  }
+
+  /**
+   * "Continue at the reset time": carry on the work on `branch`, stopped by Claude's usage limit, by itself at `at`
+   * (ms; null: not by itself after all). The project carries it on then (see project.js), on the account chosen then.
+   */
+  continueLater(branch, at) {
+    const job = this.jobs.get(branch);
+    if (job?.status !== 'limit') throw new Error(`Claude's work on '${branch}' didn't stop at the usage limit`);
+    const when = at == null ? null : Number(at);
+    if (when != null && !Number.isFinite(when)) throw new Error('When to carry on is missing');
+    this.update(job, { continueAt: when ?? undefined, continueError: undefined });
+    this.save();
+    return job;
+  }
+
+  /** Branches whose work, stopped by the usage limit, is due to carry on by itself by `now` (see continueLater). */
+  dueToContinue(now = null) {
+    const at = now ?? Date.now();
+    return [...this.jobs.values()].filter((j) => j.status === 'limit' && j.continueAt && j.continueAt <= at).map((j) => j.branch);
+  }
+
+  /** Branches whose work Claude's usage limit stopped (status 'limit'), to carry on, e.g. on another account. */
+  stoppedByLimit() {
+    return [...this.jobs.values()].filter((j) => j.status === 'limit').map((j) => j.branch);
   }
 
   /**
@@ -719,6 +745,8 @@ export class Jobs extends EventEmitter {
 
     let sessionId = previous.sessionId ?? null;
     if (!sessionId && previous.log) sessionId = sessionFromLog(previous.log);
+    // Stopped by the usage limit: Claude is told so, whoever carries it on.
+    reason ??= previous.status === 'limit' ? 'limit' : undefined;
     const attempts = [...(previous.attempts ?? []), attemptRecord({ ...previous, sessionId }, attemptNumber(previous))];
     const deps = await reopenCopies({ deps: previous.deps, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems });
     await this.bringAlongInto(worktree);
@@ -1075,6 +1103,8 @@ export class Jobs extends EventEmitter {
     job.ranWith = chosenModel('build', own);
     const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own });
     this.children.set(job.branch, child);
+    // The Claude account this run uses (looked up as it started; choosing another one later doesn't change it).
+    if (child.account) job.account = child.account;
     const log = fs.createWriteStream(job.log, { flags: 'a' });
     const tail = this.followRunFolder(job);
 
@@ -1099,7 +1129,8 @@ export class Jobs extends EventEmitter {
     });
     child.on('close', (code) => {
       if (this.children.get(job.branch) === child) this.children.delete(job.branch);
-      if (resuming && !job.gotWork && !startError && !job.stopRequested) {
+      // (Not when the usage limit turned it away: a fresh conversation would only run into it too, and lose this one.)
+      if (resuming && !job.gotWork && !startError && !job.stopRequested && !job.usageLimit) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
         job.timer?.pause('setup'); // starting Claude again is getting ready, not work
@@ -1111,7 +1142,9 @@ export class Jobs extends EventEmitter {
         });
         return;
       }
-      if (resuming) this.update(job, { resumed: true });
+      if (resuming) this.update(job, { resumed: !job.usageLimit || job.gotWork ? true : undefined });
+      // Still open a while after the usage limit stopped it, so it was ended (see watchUsageLimit in claude.js).
+      if (child.usageLimitEnded) log.write(JSON.stringify({ type: 'branch-space', text: 'Claude stayed open after its usage limit stopped it, so Branch Space ended it (and what it had left running) to wrap up.' }) + '\n');
       // The last live output stays readable after the folder is gone, also after a restart (see stepsFromLog).
       const live = this.unfollowRunFolder(job, tail);
       if (live) log.write(JSON.stringify({ type: LIVE_EVENT, file: live.file, text: live.text }) + '\n');
@@ -1243,6 +1276,28 @@ export class Jobs extends EventEmitter {
         claudeError: ev.is_error || undefined,
       });
     }
+    // Claude's usage limit stopped it: noted at once, not only when its process ends (it may stay open, see claude.js).
+    const hit = usageLimitOf(ev);
+    if (hit) this.noteUsageLimit(job, hit);
+    else if (ev.type === 'assistant' && job.usageLimit && !job.usageLimit.final) this.update(job, { usageLimit: undefined, activity: 'Working…' });
+  }
+
+  /**
+   * Claude said its usage limit stopped it (`hit`, see usageLimitOf): the job notes it at once ({ at, final, resetsAt,
+   * account }, with the account the run used), says so as what Claude is doing, and emits 'usage-limit' once it is
+   * Claude's last word, so autopilot starts nothing more on that account meanwhile. The job ends as 'limit' when Claude's process ends (see finish).
+   */
+  noteUsageLimit(job, hit) {
+    const before = job.usageLimit;
+    const usageLimit = {
+      at: before?.at ?? Date.now(),
+      final: hit.final || !!before?.final,
+      resetsAt: hit.resetsAt ?? before?.resetsAt ?? null,
+      account: job.account ?? null,
+    };
+    this.update(job, { usageLimit, activity: `Claude ran out of usage${usageLimit.account?.name ? ` on ${usageLimit.account.name}` : ''} · wrapping up` });
+    this.save();
+    if (usageLimit.final && !before?.final) this.emit('usage-limit', job);
   }
 
   async finish(job, code, stderr) {
@@ -1315,6 +1370,20 @@ export class Jobs extends EventEmitter {
       return;
     }
     const ok = code === 0 && !job.claudeError && unresolved.length === 0;
+    // Claude's usage limit stopped it (also when its process had to be ended): its own state, not a failure. The work
+    // so far is saved above; it can be continued (now on another account, or once the limit resets).
+    if (job.usageLimit && (job.usageLimit.final || !ok)) {
+      const limitedTo = limitedModel(job.summary);
+      this.update(job, {
+        status: 'limit',
+        endedAt: Date.now(),
+        activity: 'Out of usage',
+        usageLimit: { ...job.usageLimit, resetsAt: job.usageLimit.resetsAt ?? limitResetsAt(job.summary), final: undefined },
+        ...(limitedTo ? { limitedModel: limitedTo } : {}),
+      });
+      this.save();
+      return;
+    }
     // Other tasks Claude suggested along the way: they go on the task list, waiting for the person (see project.js).
     const suggestions = ok && job.kind === 'task' ? suggestedTasks(job.summary) : [];
     if (suggestions.length) job.suggestions = suggestions;

@@ -3,11 +3,25 @@ import { rateLimits, signInOf } from './limits.js';
 import { effectiveModel, modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount } from './accounts.js';
 import { withoutInternalEnv } from './internalEnv.js';
+import { usageLimitOf } from './usageLimit.js';
+import { descendantsOf, killTree } from './processTree.js';
 
 let limits = rateLimits;
 /** For tests: where spawnClaude reports usage limits. */
 export function setLimitsStore(store) {
   limits = store;
+}
+
+/**
+ * How long a run may stay open after Claude's usage limit stopped it before it is ended (see watchUsageLimit):
+ * `final` after its last word (the result turned away by the limit), `rejected` after a "rejected" limit report
+ * with nothing said since.
+ */
+export const LIMIT_GRACE = Object.freeze({ final: 10_000, rejected: 90_000 });
+let limitGrace = { ...LIMIT_GRACE };
+/** For tests: shorter waits before a run stopped by the usage limit is ended. */
+export function setLimitGrace(grace) {
+  limitGrace = { ...LIMIT_GRACE, ...grace };
 }
 
 let modelChoices = () => readModelChoices();
@@ -65,8 +79,86 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   // Every Claude run says how much of its account's usage limits is used: keep the latest for the top bar, noting
   // which sign-in the run really used (the folder may since have been signed in to another subscription).
   const who = signInOf(env);
-  if (child.stdout) eachLine(child.stdout, (line) => limits.record(line, account.id, Date.now(), who));
+  // The account the run uses, as it was when it started (a change later doesn't affect it): its id and name.
+  child.account = { id: account.id ?? 'default', name: account.name ?? null };
+  const limit = watchUsageLimit(child);
+  if (child.stdout) {
+    eachLine(child.stdout, (line) => {
+      limits.record(line, account.id, Date.now(), who);
+      limit.line(line);
+    });
+  }
   return child;
+}
+
+/**
+ * Follow a Claude run `child` for its usage limit (see usageLimitOf in usageLimit.js). Once Claude says the limit
+ * stopped it, `child.usageLimit` is { final, resetsAt, text } and `child` emits 'usage-limit' with it at once (and
+ * with null if Claude carries on after all, which only a "rejected" report without a final result allows). If the
+ * process is still open a little later (LIMIT_GRACE; a command it left running in the background can hold it open),
+ * it is ended with everything it started, `child.usageLimitEnded` is set and its output streams are closed, so the
+ * run's own wrapping up (saving the work and so on) goes ahead as when Claude ends by itself.
+ * Returns { line(text) } to be given each line of its output.
+ */
+export function watchUsageLimit(child) {
+  let timer = null;
+  let exited = false;
+  let closed = false;
+  const started = new Set(); // what the run had started, noted while it still ran (it may outlive it)
+  const note = () => {
+    if (exited) return;
+    for (const p of descendantsOf(child.pid)) started.add(p);
+  };
+  const closeStreams = () => {
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  };
+  const end = () => {
+    timer = null;
+    if (closed) return;
+    note();
+    child.usageLimitEnded = true;
+    killTree(child.pid, { also: [...started] });
+    if (exited) closeStreams();
+  };
+  const arm = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(end, ms);
+    timer.unref?.();
+  };
+  child.on('exit', () => {
+    exited = true;
+    if (child.usageLimitEnded) closeStreams();
+  });
+  child.on('close', () => {
+    closed = true;
+    clearTimeout(timer);
+  });
+  return {
+    line(text) {
+      if (closed || !/"(result|rate_limit_event|assistant)"/.test(text)) return;
+      let ev;
+      try {
+        ev = JSON.parse(text);
+      } catch {
+        return;
+      }
+      const hit = usageLimitOf(ev);
+      if (hit) {
+        const before = child.usageLimit;
+        child.usageLimit = { ...hit, final: hit.final || !!before?.final, resetsAt: hit.resetsAt ?? before?.resetsAt ?? null };
+        note();
+        child.emit('usage-limit', child.usageLimit);
+        arm(child.usageLimit.final ? limitGrace.final : limitGrace.rejected);
+      } else if (ev.type === 'assistant' && child.usageLimit && !child.usageLimit.final) {
+        // Claude carries on after all (say on another model): not stopped.
+        child.usageLimit = null;
+        clearTimeout(timer);
+        timer = null;
+        child.emit('usage-limit', null);
+      }
+    },
+  };
 }
 
 /**
