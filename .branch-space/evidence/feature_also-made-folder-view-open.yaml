@@ -44,3 +44,17 @@ claims:
     files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
     evidence:
       - { kind: command, what: The new and changed entries are confirmed, command: node bin/branch-space.js map status, result: "only three entries flagged, for code this task did not touch (phone-tour report/gallery, App)" }
+  - claim: The whole project still checks out with the change in place (syntax, lint, tests, page build).
+    done: [6]
+    files: [.branch-space/evidence/feature_also-made-folder-view-open.yaml]
+    evidence:
+      - kind: command
+        what: Lint (React's rules of hooks)
+        command: npm run lint
+      - kind: command
+        what: The page builds
+        command: npx vite build
+        expect: built in
+      - kind: text
+        what: Full test suite
+        text: "npm test: 1938 tests, 1937 pass. The one failure (server/background.test.js, restarting for an update in the background) is in code this task doesn't touch; run alone it passed 3 times out of 3, so it is a timing hiccup under load."
