@@ -27,9 +27,12 @@ symbols:
   effectiveEnv:
     description: What jobs go by for a project - the saved setting, else the guess (marked as one) - or nothing for none / don't know.
     fingerprint: cac610cf
+  looksLikePython:
+    description: Whether a project looks like a Python project (a Python project file, a requirements file, or .py files in it or one folder down), so the window can say there is nothing to pick when it isn't.
+    fingerprint: 0e78abb3
   envState:
-    description: What the project menu's window shows - the saved setting, the guess and what jobs go by.
-    fingerprint: 2447f54b
+    description: What the project menu's window shows - the saved setting, the guess, what jobs go by and whether the project looks like Python.
+    fingerprint: a3a996fb
   poetryEnvs:
     description: The environments Poetry made for a project in its own cache, found by the name Poetry gives them.
     fingerprint: 6bee6b7f

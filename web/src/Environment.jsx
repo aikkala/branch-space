@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { ENV_CHOICES, envBody, envFormFrom, envNote, envSummary, linkedEnvWords } from './environment.js';
+import { ENV_CHOICES, envBody, envFormFrom, envNote, envSummary, linkedEnvWords, notPythonProject } from './environment.js';
 import { VarRows, varsChanged } from './RunVars.jsx';
 import { rowsBody, rowsFrom } from './runVars.js';
 
@@ -48,7 +48,7 @@ export function EnvironmentDialog({ project, onClose }) {
   }, []);
 
   const save = async () => {
-    const { body, error: missing } = envBody(form);
+    const { body, error: missing } = noChoice ? {} : envBody(form);
     if (missing) return setError(missing);
     const vars = rowsBody(rows ?? []);
     if (vars.error) return setError(vars.error);
@@ -56,7 +56,7 @@ export function EnvironmentDialog({ project, onClose }) {
     setError(null);
     try {
       if (rows) await api('/api/variables', { vars: vars.vars, useDotEnv });
-      await api('/api/environment', body);
+      if (body) await api('/api/environment', body);
       varsChanged();
       onClose();
     } catch (err) {
@@ -71,18 +71,29 @@ export function EnvironmentDialog({ project, onClose }) {
   const note = envNote(state);
   const others = linkedEnvWords(state?.linked);
   const guess = state?.guess?.kind && state.guess.kind !== 'none' ? state.guess : null;
+  const noChoice = notPythonProject(state); // not a Python project: nothing to pick
 
   return (
     <Modal onCancel={busy ? () => {} : onClose} name="environment">
       <h2>How {project}’s code runs</h2>
-      <p className="muted">
-        Say which Python environment {project} uses, and Claude runs its code that way in every task. Claude never
-        installs anything into your own environments: when a task needs a new package, it adds it to the project’s
-        list of packages on the branch, and its summary tells you which ones to add to your own environment after
-        merging.
-      </p>
+      {noChoice ? (
+        <p className="muted">
+          {project} doesn’t look like a Python project (no Python files, <code>pyproject.toml</code> or requirements file), so there is
+          no Python environment to pick. Claude runs its commands the usual way. If {project} does use Python, add its files
+          and open this window again.
+        </p>
+      ) : (
+        <>
+          <p>Pick the tool this project’s Python uses. If you’re unsure, keep the recommended one, which Branch Space found in the project’s files.</p>
+          <p className="muted small">
+            Claude then runs {project}’s code that way in every task. It never installs anything into your own environments: when
+            a task needs a new package, it adds it to the project’s list of packages on the branch, and its summary tells you
+            which ones to add to your own environment after merging. Your choice is kept when you press Save.
+          </p>
+        </>
+      )}
       {!form && !error && <p className="muted">Loading…</p>}
-      {form && (
+      {form && !noChoice && (
         <div className="env-choices" role="radiogroup" aria-label="How the code runs">
           {ENV_CHOICES.map((c) => (
             <div key={c.kind} className="env-choice">
@@ -90,7 +101,7 @@ export function EnvironmentDialog({ project, onClose }) {
                 <input type="radio" name="env-kind" checked={form.kind === c.kind} disabled={busy} onChange={() => set({ kind: c.kind })} />
                 <span>
                   <strong>{c.label}</strong>
-                  {guess?.kind === c.kind && <span className="env-guess"> · guessed from {guess.why}</span>}
+                  {guess?.kind === c.kind && <span className="env-guess"> · recommended <span className="env-why">(found {guess.why})</span></span>}
                   <span className="env-hint">{c.hint}</span>
                 </span>
               </label>
@@ -118,7 +129,7 @@ export function EnvironmentDialog({ project, onClose }) {
           ))}
         </div>
       )}
-      {note && <p className="check-note">{note}</p>}
+      {note && !noChoice && <p className="check-note">{note}</p>}
       {others.length > 0 && (
         <div className="check-note">
           Projects {project} uses (when a task uses one, Claude is told how to run its tests too; change it in that
@@ -134,7 +145,7 @@ export function EnvironmentDialog({ project, onClose }) {
         Branch Space runs for {project} gets them: Claude’s tasks, the chat’s commands, jobs in the Console and the files Claude
         makes. They are kept in Branch Space’s own folder, never in the project’s files. Your values win over the
         environment’s own; for <code>PATH</code> and <code>PYTHONPATH</code>, the folders you give are added in front of the
-        usual ones but after the environment’s own, so the environment chosen above keeps working.
+        usual ones but after the environment’s own, so the Python environment keeps working.
       </p>
       {!rows && !error && <p className="muted small">Loading…</p>}
       {rows && <VarRows rows={rows} onChange={setRows} disabled={busy} reveal={reveal} />}

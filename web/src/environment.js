@@ -6,10 +6,15 @@ export const ENV_CHOICES = [
   { kind: 'uv', label: 'uv', hint: 'Claude runs things with “uv run”; each task builds its own environment from the branch’s uv.lock.' },
   { kind: 'pixi', label: 'pixi', hint: 'Claude runs things with “pixi run”; each task builds its own environment from the branch’s pixi.lock.' },
   { kind: 'poetry', label: 'Poetry', hint: 'Claude runs things with “poetry run”; each task builds its own environment from the branch’s poetry.lock.' },
-  { kind: 'conda', label: 'A conda environment', field: 'name', hint: 'Claude runs things in this environment. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
-  { kind: 'venv', label: 'A virtual environment folder (venv)', field: 'folder', hint: 'Claude runs things with this folder’s Python. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
+  { kind: 'conda', label: 'conda', field: 'name', hint: 'An environment you already made with conda. Claude runs things in it. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
+  { kind: 'venv', label: 'venv', field: 'folder', hint: 'A virtual environment folder you already made. Claude runs things with its Python. When a task needs a new package, it adds a small extra layer in its own folder instead of changing yours.' },
   { kind: 'none', label: 'None, or I don’t know', hint: 'Claude gets no instructions about it and works it out itself.' },
 ];
+
+/** True when the project is known not to be a Python project and nothing is saved for it: the window then has nothing to ask. */
+export function notPythonProject(state) {
+  return state?.python === false && (!state.saved || state.saved.kind === 'none') && (!state.guess || state.guess.kind === 'none');
+}
 
 /** What the window starts with: the saved setting, else the guess from the project's files. */
 export function envFormFrom(state) {
@@ -66,7 +71,7 @@ export function linkedEnvWords(linked) {
  */
 export function envSummary(state) {
   const eff = state?.effective;
-  if (!eff) return { text: 'Not set', warn: false };
+  if (!eff) return notPythonProject(state) ? { text: 'Not set', warn: false, notPython: true } : { text: 'Not set', warn: false };
   let what;
   if (eff.kind === 'conda') what = `conda environment “${eff.name}”`;
   else if (eff.kind === 'venv') what = `virtual environment “${eff.folder}”`;

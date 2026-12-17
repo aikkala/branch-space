@@ -57,3 +57,10 @@ test('the tab says how many files and how far the descriptions are', () => {
   assert.equal(parts[2].stale, true);
   assert.equal(text(null, false), 'not described yet');
 });
+
+test('without descriptions the tab says where to add them, when the box behind it has the way', () => {
+  const text = (c, f, can) => infoTabText(c, f, can).map((p) => p.text).join(' · ');
+  assert.equal(text({ files: 2, described: 0, fresh: 0, stale: 0 }, false, true), '2 files · not described yet · click to add');
+  assert.equal(text({ files: 2, described: 0, fresh: 0, stale: 0 }, false, false), '2 files · not described yet');
+  assert.equal(text({ files: 2, described: 1, fresh: 1, stale: 0 }, true, true), '2 files · 1 description up to date');
+});

@@ -238,7 +238,9 @@ function HowCodeRunsSection({ onChange }) {
           <p className={`muted${summary?.warn ? ' warn' : ''}`}>
             {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
           </p>
-          <p className="muted small">Where this project's commands run. Branch Space picks it by itself if you leave it.</p>
+          <p className="muted small">
+            {summary?.notPython ? 'This doesn’t look like a Python project, so there is nothing to pick.' : 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.'}
+          </p>
         </div>
         <button onClick={onChange}>Change…</button>
       </div>

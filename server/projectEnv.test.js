@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   cleanEnv, condaPrefix, depEnvLine, effectiveEnv, envFolders, envProcess, envPrompt, envState, guessEnv, poetryEnvName,
-  poetryEnvs, overlayCommand, readEnv, resolveEnv, saveEnv, withoutEnvFolder, OVERLAY,
+  poetryEnvs, looksLikePython, overlayCommand, readEnv, resolveEnv, saveEnv, withoutEnvFolder, OVERLAY,
 } from './projectEnv.js';
 import { findLinks, lineFor } from './depLinks.js';
 import { copiesPrompt } from './deps.js';
@@ -378,6 +378,33 @@ test('the overlay command really works: an overlay on a venv sees the venv\'s pa
     const seen = execFileSync(opy, ['-c', 'import basemod, shadow; print(basemod.WHERE, shadow.WHERE)'], { encoding: 'utf8' }).trim();
     assert.equal(seen, 'base overlay');
     assert.equal(fs.readFileSync(path.join(site, 'shadow.py'), 'utf8'), 'WHERE = "base"\n', 'the person\'s venv is unchanged');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a project looks like Python when it has Python files or a Python project file, in it or one folder down', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-py-'));
+  try {
+    const make = (name, files) => {
+      const d = path.join(dir, name);
+      for (const f of files) {
+        fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true });
+        fs.writeFileSync(path.join(d, f), '');
+      }
+      fs.mkdirSync(d, { recursive: true });
+      return d;
+    };
+    assert.equal(looksLikePython(null), false);
+    assert.equal(looksLikePython(make('js', ['greet.js', 'package.json', 'README.md', 'node_modules/x/a.py'])), false);
+    assert.equal(looksLikePython(make('script', ['run.py'])), true);
+    assert.equal(looksLikePython(make('pyproject', ['pyproject.toml'])), true);
+    assert.equal(looksLikePython(make('reqs', ['requirements-dev.txt'])), true);
+    assert.equal(looksLikePython(make('src', ['src/app.py'])), true);
+    assert.equal(looksLikePython(make('notebook', ['analysis.ipynb'])), true);
+    assert.equal(looksLikePython(make('deep', ['a/b/c.py'])), false);
+    const state = envState({ dataDir: path.join(dir, 'data'), projectPath: path.join(dir, 'js') }, { home: dir, env: {} });
+    assert.equal(state.python, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
