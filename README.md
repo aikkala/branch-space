@@ -1040,9 +1040,13 @@ real `claude -p`, read-only, on the screenshot folder only) look at every pictur
 (overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
 usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.
 
-When fixing layout problems, don't run the whole tour each time: start from the findings you were given (an issue or
-an earlier report), run only the affected screens with `--only <screens> --phone-only` (`--list` shows their names),
-and run the full tour once at the end to catch a fix that changed some other screen.
+The full tour takes about 18 minutes, so it is not run after every change. When fixing layout problems, start from the
+findings you were given (an issue or an earlier report) and run only the affected screens with `--only <screens>
+--phone-only` (`--list` shows their names). Run the full tour at the end of a change only when it touches the shared
+styles, the frame around every page (top bar, windows, panels shared by many screens) or the tour itself. Once a day,
+run the full tour on the main branch (for example after the day's work is merged): it catches what only shows once two
+changes are both in, and its comparison with the previous run shows what changed since then. To keep that daily run
+as a job in the Console, run it there and keep it as a job; it can then be run again with one click each day.
 
 The pictures, `report.md` (a summary, then per screen and size a short list of each kind of problem) and
 `index.html` (all of them on one page, the findings beside each picture, with a switch to show only the ones with

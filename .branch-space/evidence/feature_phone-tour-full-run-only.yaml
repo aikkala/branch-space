@@ -1,0 +1,32 @@
+done:
+  - CLAUDE.md says a full phone tour (about 18 minutes) is not run after every task; during a task only the affected screens are run at phone sizes
+  - CLAUDE.md says a full run at the end of a task is only needed for shared styles, the page frame, or the tour itself
+  - CLAUDE.md and README say a full run on main about once a day, and that it can be kept as a Console job and run again with one click
+  - The full-run tip wording matches the new advice; the sealed-off safety wording and what the tour checks are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: CLAUDE.md gives the three rules for when to run the phone tour (during a task, at the end when needed, daily on main)
+    done: [1, 2, 3]
+    files: [CLAUDE.md]
+    evidence:
+      - { kind: text, what: The phone tour paragraph in CLAUDE.md, result: "Three bullets: during a task (--only, --phone-only); full run at end only for styles.css, page frame or tour itself; full run on main about once a day" }
+  - claim: README's phone tour section gives people the same advice, including the daily run kept as a Console job
+    done: [1, 2, 3]
+    files: [README.md]
+    evidence:
+      - { kind: text, what: The paragraph after the options list in README → The phone tour, result: "Says the full tour takes about 18 minutes, names the three cases, and that the daily main run can be kept as a Console job and run with one click" }
+  - claim: The full-run tip now says the run takes about 18 minutes and points at --only and --phone-only; a run with --only prints no tip
+    done: [4]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: test, what: Tip unit test (full run gets the new tip, --only runs get none), test: server/phoneSweep.test.js }
+      - { kind: command, what: Full run prints the new tip as its first line, command: "timeout 8 node scripts/phone-tour.mjs --out /tmp/tour-tip-check 2>&1 | head -1", expect: "Tip: this full run takes about 18 minutes" }
+      - { kind: command, what: A run with --only prints no tip, command: "timeout 20 node scripts/phone-tour.mjs --out /tmp/tour-only-check --only launcher --phone-only 2>&1 | head -1", expect: "Test copy sealed off" }
+      - { kind: command, what: The tour's screen list still prints, command: "node scripts/phone-tour.mjs --list", expect: launcher }
+  - claim: The rest of the test suite, lint and the web build still pass
+    done: [4]
+    files: [server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: Full test suite, test: "server/*.test.js" }
+      - { kind: command, what: Lint passes, command: "npm run lint" }
+      - { kind: command, what: Web build passes, command: "npx vite build" }
