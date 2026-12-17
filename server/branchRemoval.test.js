@@ -14,7 +14,7 @@ import { Chats } from './chat.js';
 import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { Repo } from './repo.js';
-import { branchTabs, cardJobs, removalFiles, removalInfo, removeBranchWith } from './branchRemoval.js';
+import { branchTabs, cardJobs, removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './branchRemoval.js';
 import { busyTabsWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, removedNote, undoWarning, branchTabTitle } from '../web/src/removeBranch.js';
 import { BRANCH_REMOVED, branchRemoved, versionWords } from '../web/src/consoleTabs.js';
 
@@ -249,6 +249,9 @@ test('the remove-branch window says what goes, what stays, and what undo can\'t 
   assert.equal(removeBranchLabel({ tabs: 2 }), 'Remove branch and 2 jobs');
   assert.equal(removeBranchLabel({ files: 1 }), 'Remove branch and delete 1 file');
   assert.equal(removeBranchLabel({ tabs: 1, files: 3 }), 'Remove branch, 1 job and delete 3 files');
+  // While Claude still builds it, the button says Claude stops too.
+  assert.equal(removeBranchLabel({ stopClaude: true }), 'Stop Claude and remove branch');
+  assert.equal(removeBranchLabel({ tabs: 1, stopClaude: true }), 'Stop Claude and remove branch and 1 job');
   const after = removedNote('feature/x', { tabs: { removed: ['t1', 't2'], kept: 1 }, files: { moved: [{ path: 'a', size: 1500 }], kept: [{ path: 'b.csv', why: 'busy' }], gone: 0 } });
   assert.equal(after.text, 'Removed feature/x and 2 jobs from the Console; 1 file, 1.5 KB moved to your computer\'s bin. A job still running stays in the Console.');
   assert.equal(after.warn, '1 file couldn\'t be deleted and was kept: b.csv (a command or Claude started working in its folder).');
@@ -342,4 +345,29 @@ test('through the project\'s routes: remove asks first what else may go, undo br
     project.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('removing a branch Claude still builds stops Claude first and waits for its run to wind up', async () => {
+  // A stand-in for Jobs: stopping ends the run a little later, as Jobs.finish does once Claude's work is saved.
+  const fakeJobs = (endsAfter) => {
+    const jobs = { running: true, stopped: 0, isRunning: () => jobs.running, stop: () => { jobs.stopped++; setTimeout(() => { jobs.running = false; }, endsAfter); } };
+    return jobs;
+  };
+  const jobs = fakeJobs(30);
+  assert.equal(await stopClaudeFirst(jobs, 'feature/x', { every: 5 }), true);
+  assert.equal(jobs.stopped, 1);
+  assert.equal(jobs.isRunning(), false);
+  // Nothing to do when Claude isn't working on it.
+  const idle = { isRunning: () => false, stop: () => { throw new Error('not running'); } };
+  assert.equal(await stopClaudeFirst(idle, 'feature/x'), false);
+  // A run that won't end in time: gives up, so the removal refuses as before.
+  const stuck = fakeJobs(10_000);
+  assert.equal(await stopClaudeFirst(stuck, 'feature/x', { timeoutMs: 40, every: 5 }), false);
+  assert.equal(stuck.isRunning(), true);
+});
+
+test('the server stops Claude before removing only when the person was told so (stopClaude)', () => {
+  const src = fs.readFileSync(new URL('./project.js', import.meta.url), 'utf8');
+  const route = src.slice(src.indexOf("router.post('/branches/remove'"), src.indexOf("router.post('/branches/get-newest'"));
+  assert.match(route, /if \(req\.body\.stopClaude === true\) await stopClaudeFirst\(jobs, branch\);\s*const busy = busyWith\(branch\);/);
 });

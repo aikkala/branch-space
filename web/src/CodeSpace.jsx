@@ -110,7 +110,7 @@ function curve(ax, ay, bx, by) {
  *
  * `target` ({ key, id } or { key, workflow }, optional): once the code is loaded, fly to the part, file, class or
  * function `id` and open its panel, or follow workflow `workflow` step by step. A new `key` aims again (the review's
- * "Show on the map" and its "where to look closely" items use this).
+ * "Show in Code Space" and its "where to look closely" items use this).
  *
  * Working from the map: `onNewTask(focus)` opens the New task form about a node ("New task here"; focus is
  * { id, kind, name, path, label }); "Describe this project" starts Claude describing it and calls `onDescribing(job)`.

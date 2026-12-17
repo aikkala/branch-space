@@ -211,3 +211,56 @@ export function stepTarget(step) {
   const qualified = String(step.id).slice(String(step.id).indexOf('#') + 1);
   return { id: step.id, kind: step.kind, path: step.file.path, oldPath, qualified, name: qualified, change };
 }
+
+/**
+ * The short verdict at the end of a review, summing up steps 2 and 4: `{ tone, headline, lines: [{ tone, text }] }`.
+ * `tone` is 'good', 'warn' or 'bad' (the worst of its lines): whether there is evidence and whether Branch Space
+ * checked it, what didn't hold, and how many spots are worth a close look. It only sums up what the steps above show.
+ * `what`: the verb for going ahead ('merge' for a branch, 'accept' for a PR).
+ */
+export function reviewVerdict(view, { what = 'merge' } = {}) {
+  const lines = [];
+  const ev = view?.evidence;
+  if (ev) {
+    const c = ev.counts ?? {};
+    if (!ev.hasManifest) {
+      lines.push({ tone: 'warn', text: 'No evidence: Claude wrote none down for this work, so check the changes yourself (step 5).' });
+    } else {
+      if (c.failed) lines.push({ tone: 'bad', text: `${n(c.failed, 'check', 'checks')} didn’t hold when Branch Space ran ${c.failed === 1 ? 'it' : 'them'} again (step 2).` });
+      if (c.checked) lines.push({ tone: 'good', text: `Branch Space ran ${n(c.checked, 'piece', 'pieces')} of evidence again itself, and ${c.checked === 1 ? 'it' : 'they'} held.` });
+      if (c.proves) lines.push({ tone: 'good', text: `${n(c.proves, 'test', 'tests')} failed on the old code and ${c.proves === 1 ? 'passes' : 'pass'} on the new.` });
+      if (!c.checked && !c.failed && c.claims) lines.push({ tone: 'warn', text: 'The evidence is Claude’s word only: Branch Space hasn’t run it again (step 2).' });
+      if (!c.claims) lines.push({ tone: 'warn', text: 'Claude’s evidence file makes no claims, so check the changes yourself (step 5).' });
+      if (c.gaps) lines.push({ tone: 'warn', text: `${n(c.gaps, 'done-condition has', 'done-conditions have')} no evidence (step 2).` });
+      if (c.unexplained) lines.push({ tone: 'warn', text: `${n(c.unexplained, 'changed file', 'changed files')} no claim explains (step 2).` });
+    }
+  }
+  const closer = view?.closer;
+  if (closer) {
+    const looks = (closer.mismatches?.length ?? 0) + (closer.moreMismatches ?? 0) + (closer.affectedCount?.files ?? 0) + (closer.affectedCount?.symbols ?? 0);
+    lines.push(looks
+      ? { tone: 'warn', text: `Watch out for ${n(looks, 'spot', 'spots')} worth a close look (step 4).` }
+      : { tone: 'good', text: 'Nothing in the code stands out (step 4).' });
+  }
+  const tone = lines.some((l) => l.tone === 'bad') ? 'bad' : lines.some((l) => l.tone === 'warn') ? 'warn' : 'good';
+  const headline = { good: `Looks ready to ${what}`, warn: `Worth a closer look before you ${what} it`, bad: 'Not ready: something didn’t hold' }[tone];
+  return { tone, headline, lines };
+}
+
+/**
+ * What to do with a branch once its review is read, for the button at the end of the review: `{ kind }`, one of
+ * - 'running': Claude still works on it, so there is nothing to merge yet
+ * - 'merged': its work is in the main line already
+ * - 'conflict': it clashes with the main line; that is sorted out first
+ * - 'pr': it has an open PR: it is accepted there (from the PR's own review)
+ * - 'create': the project takes changes in on GitHub (`viaPr`): send it as a PR (merging here stays possible)
+ * - 'merge': merge it into the main line here
+ * `vs` is the branch compared with the main line (state.vsDefault), `pr` its PR record (state.prs).
+ */
+export function reviewNext({ job = null, vs = null, pr = null, viaPr = false } = {}) {
+  if (job?.status === 'running') return { kind: 'running' };
+  if (vs?.status === 'merged') return { kind: 'merged' };
+  if (pr?.state === 'open') return { kind: 'pr', pr };
+  if (vs?.status === 'conflict') return { kind: 'conflict' };
+  return { kind: viaPr ? 'create' : 'merge' };
+}

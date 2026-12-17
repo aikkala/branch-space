@@ -1,0 +1,68 @@
+done:
+  - "Finished branch panel: the merge button says what it really does in that project (merge here, or merge here instead of a PR), the drag-the-end-dot hint is gone or a quiet mouse-only aside, the PR dashed-line links are away from the branch actions, and New branch / Add more work / Code Space each say what they do"
+  - "Working branch: Remove branch… can be used and its window warns that Claude stops and its work in progress is lost; greyed-out buttons (Move them…/Delete them…, New branch, Review) have their reason right beside them"
+  - "Every branch panel keeps a small header (name and status such as Claude is working) in view while it scrolls, compact on phones"
+  - "Merging unfinished work says first that Claude didn't finish, with what is done and what isn't, before the PR-or-here question; the 'steps' in its buttons are explained"
+  - "A branch with an open PR has its PR part high up, with its GitHub status (review, checks, clashes) like GitHub's list; the branch's own 'Merges cleanly' is clearly about the branch"
+  - "The review ends with a short verdict and a merge/accept button; one name for opening Code Space; each 'Show …' says what it shows; step 4's vague sentence is plain"
+  - "Checked with the phone tour on the five screens at phone and desktop sizes; tests, lint and build pass"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The finished branch panel's merge button says what it does in that project, the drag hint is only a quiet mouse-only aside, the PR line links sit at the end, and the build-more buttons each have a short explanation.
+    done: [1]
+    files: [web/src/SidePanel.jsx, web/src/styles.css, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Branch panel parts and wording, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: "Before: finished branch, end of its panel (phone)", file: before-branch-done-end-390x844.png }
+      - { kind: picture, what: "After: finished branch, end of its panel (phone)", file: after-branch-done-end-390x844.png, result: "Shows 'Merge here instead, without a PR…', notes under New branch / Add more work / View in Code Space, PR #6's line links after the changes list" }
+  - claim: While Claude builds a branch, Remove branch… stays usable; its window says first that Claude stops and its work in progress is lost, and the server stops Claude and waits for its run to wind up before removing.
+    done: [2]
+    files: [web/src/RemoveBranch.jsx, web/src/removeBranch.js, web/src/App.jsx, server/branchRemoval.js, server/project.js, server/branchRemoval.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Stopping Claude before removing, and the button's words, test: server/branchRemoval.test.js }
+      - { kind: picture, what: "Remove window while Claude builds (new tour screen remove-branch-working)", file: after-remove-branch-working-390x844.png }
+      - { kind: command, what: Tour screen for removing while Claude works, command: "npm run phone-tour -- --out .branch-space-run/tour-check --only remove-branch-working", expect: "Phone tour passed" }
+  - claim: Greyed-out buttons while Claude works (kept results' Move/Delete, New branch from here, Review this work) show their reason in the same box, right beside them.
+    done: [2]
+    files: [web/src/WaitGroup.jsx, web/src/KeptOutputs.jsx, web/src/SidePanel.jsx, web/src/styles.css, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Wait reasons sit beside their buttons, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: "Before: working branch, end of its panel (desktop)", file: before-branch-working-end-1280x800.png }
+      - { kind: picture, what: "After: working branch, end of its panel (desktop)", file: after-branch-working-end-1280x800.png }
+  - claim: Every side panel (branch, GitHub copy, commit, someone else's PR) keeps its name and status in view at the top while it scrolls, as one compact line on phones and not see-through.
+    done: [3]
+    files: [web/src/SidePanel.jsx, web/src/styles.css, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Sticky header in every panel, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: "Working branch scrolled to the end, header still in view (phone)", file: after-branch-working-end-390x844.png, result: "feature/time-of-day · Claude is working stays at the top" }
+  - claim: Merging work Claude didn't finish starts with "Claude didn't finish <branch>", why, and what is done and not done from Claude's plan, then the PR-or-here question; the line under the buttons says the steps are the branch's commits.
+    done: [4]
+    files: [web/src/Dialogs.jsx, web/src/JoinMethod.jsx, web/src/App.jsx, web/src/styles.css, server/mergeUnfinished.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Order of the unfinished merge window and the steps wording, test: server/mergeUnfinished.test.js }
+      - { kind: picture, what: "Before: merging an unfinished branch (phone)", file: before-merge-unfinished-390x844.png }
+      - { kind: picture, what: "After: merging an unfinished branch (phone)", file: after-merge-unfinished-390x844.png }
+  - claim: A branch with an open PR shows its PR part right under what needs the person now, with GitHub's status (waiting for review, checks, clashes) as the GitHub list shows it; the status chip says "Merges cleanly into main", about the branch.
+    done: [5]
+    files: [web/src/prStatus.js, web/src/branchPanelOrder.js, web/src/SidePanel.jsx, web/src/App.jsx, web/src/styles.css, server/prStatus.test.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: PR status words and finding the PR, test: server/prStatus.test.js }
+      - { kind: test, what: Panel order with an open PR, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: "Before: branch with an open PR (desktop)", file: before-pr-line-badge-1280x800.png }
+      - { kind: picture, what: "After: branch with an open PR (desktop)", file: after-pr-line-badge-1280x800.png, result: "Proposed change first, 'On GitHub: Waiting for review · checks passed · no clashes with main'" }
+  - claim: The branch review ends with "What next" (a verdict on the evidence and what to watch out for, and a merge, PR or accept button); opening Code Space has one name; each "Show …" says what it shows; step 4 says plainly that the Code Space descriptions were updated with the code.
+    done: [6]
+    files: [web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/ReviewPanel.jsx, web/src/CodeSpace.jsx, web/src/App.jsx, web/src/styles.css, server/reviewSteps.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Verdict, next step and wording, test: server/reviewSteps.test.js }
+      - { kind: picture, what: "Before: end of a branch's review (desktop)", file: before-review-end-1280x800.png }
+      - { kind: picture, what: "After: end of a branch's review (desktop)", file: after-review-end-1280x800.png }
+      - { kind: picture, what: "After: end of a branch's review (phone)", file: after-review-end-390x844.png }
+  - claim: The phone tour finds no layout problems on the five screens (plus review, diff, remove-branch and the new remove-branch-working) at phone and desktop sizes, and the full test suite, lint and build pass.
+    done: [7]
+    files: [scripts/phone-tour.mjs, .branch-space/]
+    evidence:
+      - { kind: command, what: The five screens on the tour, command: "npm run phone-tour -- --out .branch-space-run/tour-check --only branch-done-end,branch-working-end,merge-unfinished,pr-line-badge,review-end", expect: "Phone tour passed" }
+      - { kind: command, what: All tests, command: "npm test", result: "2055 tests, all pass" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: text, what: Code Space descriptions, text: "New and changed functions described (WaitGroup.jsx, prStatus.js, PanelHead, statusText, UnfinishedSummary, MergeHereDialog, Verdict, ReviewNext, reviewVerdict, reviewNext, stopClaudeFirst); WaitGroup.jsx and prStatus.js added to the branch picture's files in system.yaml" }

@@ -15,6 +15,8 @@ import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
+import { githubPrFor } from './prStatus.js';
+import { reviewNext } from './reviewSteps.js';
 import { resetWords } from './usageStop.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
@@ -661,7 +663,7 @@ export default function App() {
       }
     }
     if (advice) {
-      setAskMerge({ source, target, advice, join: joinChoice({ source, target, state }) });
+      setAskMerge({ source, target, advice, join: joinChoice({ source, target, state }), unfinished: unfinishedWork(state.jobs[source]), job: state.jobs[source] ?? null });
       return;
     }
     if (state.jobs[source]?.status === 'running' || state.jobs[target]?.status === 'running') {
@@ -1016,9 +1018,11 @@ export default function App() {
 
   // ---- removing a branch -------------------------------------------------
   // `also`: what else the person ticked in its window (its Console tabs, files its commands made; see RemoveBranch.jsx).
+  // While Claude still builds it, the person was told in that window that Claude stops: `stopClaude` asks the server to.
   const removeBranch = async (branch, also = {}) => {
     refitAfterRemovalSoon(); // note the picture as it is now, before the page can hear of the change
-    const res = await api('/api/branches/remove', { branch, ...also });
+    const stopClaude = state.jobs?.[branch]?.status === 'running';
+    const res = await api('/api/branches/remove', { branch, ...also, ...(stopClaude ? { stopClaude: true } : {}) });
     setRemoving(null);
     if (selected === branch) setSelected(null);
     const note = removedNote(branch, res);
@@ -2269,6 +2273,7 @@ export default function App() {
         state={state}
         status={selected ? statusOf(selected) : null}
         prLink={selected ? proposedAll.find((p) => p.line === selected) ?? null : null}
+        githubPr={selected ? githubPrFor(state.prs?.[selected], githubPrList) : null}
         prLine={showPrLines ? {
           hidden: (link) => hiddenPrLines.has(prLineKey(link)),
           onHide: hidePrLine,
@@ -2490,6 +2495,13 @@ export default function App() {
             : null}
           onCodeSpace={(target) => openCodeSpace(branchReview, { target, fromReview: 'branch' })}
           parked={!!codeSpace?.open && codeSpace.fromReview === 'branch'}
+          // What to do once it is read: merge it, make or accept its PR, or sort out a clash (see reviewNext).
+          next={reviewNext({ job: state.jobs[branchReview], vs: state.vsDefault?.[branchReview], pr: state.prs?.[branchReview],
+                             viaPr: !!state.repo.github && offersPr(state) })}
+          defaultBranch={state.defaultBranch}
+          onMerge={() => { const b = branchReview; setBranchReview(null); mergeOrAsk(b, state.defaultBranch); }}
+          onCreatePr={() => { const b = branchReview; setBranchReview(null); setPrFor(b); }}
+          onResolve={() => { const b = branchReview; setBranchReview(null); resolveWithClaude({ source: b, target: state.defaultBranch }); }}
         />
       )}
 
@@ -2702,6 +2714,7 @@ export default function App() {
           branch={removing}
           defaultBranch={state.defaultBranch}
           unmergedCount={state.vsDefault[removing]?.status === 'merged' ? 0 : state.commitCounts?.[removing] ?? 0}
+          claudeWorking={state.jobs?.[removing]?.status === 'running'}
           onCancel={() => setRemoving(null)}
           onRemove={(also) => removeBranch(removing, also)}
         />

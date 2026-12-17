@@ -41,7 +41,8 @@ subsystems:
       web/src/Dialogs.jsx, web/src/Releases.jsx, web/src/Window.jsx, web/src/windowOrder.js, web/src/mergeAdvice.js, web/src/unfinished.js, web/src/newPackages.js, web/src/styles.css,
       web/src/TopBarFit.jsx, web/src/topbarFit.js, web/src/touch.js, web/src/keyboardGap.js, web/src/TouchTips.jsx, web/src/hintPlace.js, web/src/pictureHint.js, web/src/PrLineMenu.jsx, web/src/CommitRuns.jsx, web/src/commitRuns.js,
       web/src/joinMethod.js, web/src/JoinMethod.jsx, web/src/MarkdownField.jsx, web/src/UnsavedChanges.jsx, web/src/unsavedChanges.js,
-      web/src/ProjectPeek.jsx, web/src/projectPeek.js, web/src/RemoveBranch.jsx, web/src/removeBranch.js, web/src/viewKeep.js]
+      web/src/ProjectPeek.jsx, web/src/projectPeek.js, web/src/RemoveBranch.jsx, web/src/removeBranch.js, web/src/viewKeep.js,
+      web/src/WaitGroup.jsx, web/src/prStatus.js]
   - id: git
     name: Git and branches
     description: >

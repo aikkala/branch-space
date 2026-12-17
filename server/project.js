@@ -35,7 +35,7 @@ import { bringInRemote, checkRemoteBranch, compareWithRemote, sendBranch } from 
 import { catchUpState, unreachedWords } from './prCatchUp.js';
 import { currentCustomisation } from './customise.js';
 import { findMerged, removeRemoteBranch, restoreRemoteBranch } from './cleanup.js';
-import { removalFiles, removalInfo, removeBranchWith } from './branchRemoval.js';
+import { removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './branchRemoval.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
@@ -1163,12 +1163,14 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/branches/remove-info', wrap(async (req, res) => res.json(removalInfo(removal, String(req.query.branch ?? '')))));
   router.get('/branches/remove-files', wrap(async (req, res) => res.json(await removalFiles(removal, String(req.query.branch ?? ''), { tabs: tabIds(req.query.tabs) }))));
   // `tabs`: the ids of its jobs in the Console to remove too (the others stay); `files`: which of the files remove-files
-  // offered go to the bin first. Neither comes back with undo; the commands in its chats do (they go with the chats,
+  // offered go to the bin first; `stopClaude`: Claude still builds it, and is stopped first. Neither comes back with undo; the commands in its chats do (they go with the chats,
   // see Chats.forget).
   router.post('/branches/remove', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
+    // `stopClaude`: the person was told Claude stops and its work in progress is lost (see RemoveBranch.jsx).
+    if (req.body.stopClaude === true) await stopClaudeFirst(jobs, branch);
     const busy = busyWith(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const files = Array.isArray(req.body.files) ? req.body.files : [];
