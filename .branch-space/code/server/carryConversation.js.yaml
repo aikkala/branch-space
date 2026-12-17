@@ -1,6 +1,9 @@
 description: >
-  Carries Claude's saved conversation over to another Claude account. Each account has its own Claude Code settings folder, where Claude Code keeps its conversations, so work stopped on one account (say by the usage limit) and continued on another could not pick up its conversation; this copies it (never moves it) to the same place in the new account's folder first.
+  Carries Claude's saved conversation over to another Claude account. Each account has its own Claude Code settings folder, where Claude Code keeps its conversations, so work stopped on one account (say by the usage limit) and continued on another could not pick up its conversation; this copies it (never moves it) to the same place in the new account's folder first. The same happens when a branch's chat continues the conversation that built the branch (or its own) after the project's account changed.
 symbols:
+  carryToAccount:
+    description: Copies a conversation over when it was last on another account than the one about to resume it, and gives one plain line saying it was copied or why it couldn't be; nothing when it is the same account or the old one isn't known. Used by continued jobs and by branch chats.
+    fingerprint: bd0047ae
   carryConversation:
     description: Copies one conversation (and what its tools saved next to it) from the account it last ran on to the account about to resume it; does nothing for the same account, and says in plain words why when it can't be found or copied.
     fingerprint: ce102ed8

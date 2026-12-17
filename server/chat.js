@@ -4,7 +4,8 @@ import path from 'node:path';
 import { git } from './git.js';
 import { unsavedError } from './repo.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
-import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById } from './claude.js';
+import { carryToAccount } from './carryConversation.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -830,6 +831,7 @@ const emptyChat = (branch) => ({
   folder: null, // where the session runs: Claude finds an earlier session only from the same folder
   fromBuild: false, // the conversation continues the Claude session that built the branch
   buildUnavailable: false, // that session couldn't be continued, so don't try again
+  account: null, // the Claude account ({ id, name }) the session last ran on: its conversation is in that account's folder
   messages: [],
   activity: null,
   error: null,
@@ -842,7 +844,8 @@ const emptyChat = (branch) => ({
  * separate read-only conversation instead (see sendDuringBuild), handed over once the build has finished.
  *
  * Options:
- * - `buildSession(branch)`: `{ sessionId, folder, task, summary }` for the Claude work that made the branch, or null.
+ * - `buildSession(branch)`: `{ sessionId, folder, task, summary, account }` for the Claude work that made the branch
+ *   (`account`: the Claude account it ran on, see Jobs.buildSession), or null.
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
  * - `building(branch)`: while Claude is building the branch, what the side chat may know about the work in progress
  *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
@@ -1209,7 +1212,7 @@ export class Chats extends EventEmitter {
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
   viewOf(branch) {
-    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
+    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
     const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m));
@@ -1723,12 +1726,13 @@ export class Chats extends EventEmitter {
       /* treat as unknown */
     }
     const plan = [];
-    if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder });
+    // (`from`: the Claude account the conversation was last on; carried over first if the project uses another now.)
+    if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder, from: chat.account ?? null });
     // (A question Claude asked is in the chat already; the builder's session knows it, so it may still be continued.)
     // (Nor does the side chat held while it was still building: that is given to it as background, see sideTalk; nor
     // the handoff note the chat was started with, which is given to it too, see handoffNote.)
     else if (build?.sessionId && build.folder && !chat.buildUnavailable && !earlier.some((m) => m.role !== 'question' && m.role !== 'handoff' && !m.duringBuild)) {
-      plan.push({ resume: build.sessionId, fork: true, folder: build.folder });
+      plan.push({ resume: build.sessionId, fork: true, folder: build.folder, from: build.account ?? null });
     }
     // If that can't be continued, start afresh with the conversation (and what was built) repeated.
     plan.push({ folder: chat.folder ?? build?.folder ?? this.folderFor(branch), history: earlier });
@@ -1784,6 +1788,10 @@ export class Chats extends EventEmitter {
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
+      // The Claude account this turn uses. When the conversation to continue was on another one (the project's
+      // account changed since), it is copied over first, so Claude finds it there (else the next step tells it afresh).
+      const account = accountFor(this.repo?.path ?? null);
+      if (step.resume) this.carryConversation(step, account);
       const continuesBuild = !!step.fork || (!!step.resume && !!this.get(branch).fromBuild);
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
@@ -1791,6 +1799,7 @@ export class Chats extends EventEmitter {
       const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels() });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
+        account,
         onDone: async (outcome) => {
           await this.removeFolder(step.folder).catch(() => {});
           if (!this.chats.has(branch)) return; // forgotten meanwhile
@@ -1808,6 +1817,7 @@ export class Chats extends EventEmitter {
               error: null,
               sessionId: outcome.sessionId ?? step.resume ?? null,
               folder: step.folder,
+              account: outcome.account ?? null,
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
               messages: [
                 ...this.get(branch).messages.map((m) => (m.duringBuild && !m.handedOver ? { ...m, handedOver: true } : m)),
@@ -3949,11 +3959,31 @@ export class Chats extends EventEmitter {
     this.save();
   }
 
-  /** Run one `claude -p` turn; calls `onDone({ ok, text, sessionId } | { stopped } | { error })`. */
-  run(branch, args, cwd, input, { resumed, onDone }) {
+  /**
+   * Before a chat turn continues the conversation `step.resume` (in `step.folder`) on `account`: when it was last on
+   * another Claude account (`step.from`), copy it over from that account's settings folder (see carryConversation.js),
+   * as for stopped work carrying on on another account. The app log says what happened; if it couldn't be copied,
+   * resuming fails and the chat tells Claude the conversation afresh, as before.
+   */
+  carryConversation(step, account) {
+    let carried = null;
+    try {
+      carried = carryToAccount({ sessionId: step.resume, cwd: step.folder, from: step.from, to: account, byId: accountById });
+    } catch (err) {
+      carried = { copied: false, text: `Could not bring the earlier conversation over to this account: ${err.message}.` };
+    }
+    if (carried) console.log(`Chat: ${carried.text}`);
+    return carried;
+  }
+
+  /**
+   * Run one `claude -p` turn (on `account`, when given: the Claude account looked up for it already); calls
+   * `onDone({ ok, text, sessionId, account } | { stopped } | { error })`, `account` being the one it ran on ({ id, name }).
+   */
+  run(branch, args, cwd, input, { resumed, account: given = null, onDone }) {
     let child;
     try {
-      child = spawnClaude(args, { cwd, input, env: this.envFor(cwd, [], { claude: true }), bin: this.bin, use: 'chat', project: this.repo?.path ?? null });
+      child = spawnClaude(args, { cwd, input, env: this.envFor(cwd, [], { claude: true }), bin: this.bin, use: 'chat', project: this.repo?.path ?? null, account: given });
     } catch (err) {
       return onDone({ error: `Could not start Claude: ${err.message}` });
     }
@@ -3999,7 +4029,7 @@ export class Chats extends EventEmitter {
       if (result == null || isError || code !== 0) {
         return onDone({ error: (isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`, resumed });
       }
-      onDone({ ok: true, text: String(result).trim(), sessionId });
+      onDone({ ok: true, text: String(result).trim(), sessionId, account: child.account ?? null });
     });
   }
 }

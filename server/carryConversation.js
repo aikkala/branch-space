@@ -88,3 +88,24 @@ export function carryConversation({ sessionId, cwd, from, to, env = process.env,
   }
   return { copied: true, file };
 }
+
+/**
+ * Before the conversation `sessionId` (started in `cwd`) is resumed on the account `to` ({ id, name, dir }, the one the
+ * project uses now), having last run on `from` ({ id, name }, as a run noted it): copy it over when that was another
+ * account (see carryConversation), looking the old account's folder up with `byId(id)`. Returns null when there is
+ * nothing to do (same account, or the old one not known), else { copied, text }: one plain line saying what happened.
+ */
+export function carryToAccount({ sessionId, cwd, from, to, byId, env = process.env, home = os.homedir() }) {
+  const fromId = from?.id;
+  if (!fromId || fromId === (to?.id ?? 'default')) return null;
+  const old = byId(fromId);
+  const oldName = old?.name ?? from.name ?? 'the old account';
+  const newName = to?.name ?? 'the new account';
+  const carried = old
+    ? carryConversation({ sessionId, cwd, from: old, to: to ?? { id: 'default', dir: null }, env, home })
+    : { copied: false, reason: `${oldName} is no longer one of Branch Space's Claude accounts` };
+  if (carried.same) return null;
+  return carried.copied
+    ? { copied: true, text: `Claude carries on on ${newName}: copied its earlier conversation there from ${oldName} (which keeps its own copy), so it can pick it up.` }
+    : { copied: false, text: `Could not bring the earlier conversation over from ${oldName} to ${newName}: ${carried.reason}.` };
+}
