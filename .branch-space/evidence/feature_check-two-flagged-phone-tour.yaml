@@ -1,0 +1,8 @@
+done:
+  - The descriptions of the phone tour's report and gallery match the code and are no longer flagged
+claims:
+  - claim: Reworded the report and gallery descriptions to include the common-findings list and the partial-run note
+    done: [1]
+    files: [.branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: map status no longer lists them, command: "node bin/branch-space.js map status | grep -c 'phone-tour.mjs#' || true", expect: "0" }
