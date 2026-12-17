@@ -1,0 +1,16 @@
+done:
+  - On a phone, row 1 of the top bar is the logo and project chooser across the width (long names cut with "…")
+  - Row 2 is More, Chat and Console as three equal-width buttons filling the row
+  - The phone's chat button says "Chat" (full name kept as accessible name and tooltip); wider screens keep "Chat with Claude"
+  - Menus, queue and usage rows still work; desktop and tablet unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The phone top bar is two rows, with More, Chat and Console equal in width on the second
+    done: [1, 2, 3, 4]
+    files: [web/src/styles.css, web/src/App.jsx, server/consoleLook.test.js]
+    evidence:
+      - { kind: picture, what: Top bar at 360px wide, file: main-360x740.png }
+      - { kind: picture, what: More menu open at 360px, file: more-360x740.png }
+      - { kind: picture, what: Queue list open under the bar at 390px, file: queue-paused-390x844.png }
+      - { kind: test, what: Console button test still finds it right after the chat button, test: server/consoleLook.test.js }
+      - { kind: text, what: Phone tour, result: "No top-bar findings in report.md (the earlier 'text shortened' on Console's status is gone); remaining findings are on other screens. Very long project name was not tried in the tour." }

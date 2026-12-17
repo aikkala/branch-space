@@ -1746,10 +1746,11 @@ export default function App() {
           {!phone && prsButton}
           <button
             className={`fit chat-toggle${chatOpen ? ' active' : ''}`}
+            aria-label={phone ? 'Chat with Claude' : undefined}
             onClick={() => (chatOpen ? setChatOpen(false) : openChat(state.defaultBranch))}
             title={`Talk with Claude about ${state.defaultBranch} without changing anything. Each branch has its own chat: pick another one inside the chat, or use "Chat with Claude about this work" in a branch's panel.`}
           >
-            {phone ? <PhoneLines text={chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'} />
+            {phone ? <PhoneLines text={chatsReplying && !chatOpen ? 'Chat · replying…' : 'Chat'} />
               : chatsReplying && !chatOpen ? 'Chat · Claude is replying…' : 'Chat with Claude'}
           </button>
           {/* The shared Console's own window, opened and closed here; it says when jobs run there. */}
@@ -3041,7 +3042,8 @@ function PhoneLines({ text }) {
   return (
     <>
       <span className="tb-name">{name}</span>
-      {sub && <span className="tb-sub">{sub}</span>}
+      {/* each part of how it stands on a line of its own ("4 running", "1 queued"): a third of the bar is narrow */}
+      {sub && sub.split(' · ').map((part) => <span key={part} className="tb-sub">{part}</span>)}
     </>
   );
 }
