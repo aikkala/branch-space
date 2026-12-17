@@ -105,7 +105,8 @@ test('the queue gives a waiting job\'s name room on every screen, and the termin
 
 test('the phone tour suggests the quicker partial run only on a full run', () => {
   const full = tourTip(parseTourArgs([]));
-  assert.match(full, /^Tip: --only <screens> --phone-only/);
+  assert.match(full, /^Tip: this full run takes about 18 minutes/);
+  assert.match(full, /--only <screens> --phone-only/);
   assert.match(full, /--list/);
   assert.equal(tourTip(parseTourArgs(['--only', 'chat'])), null);
   assert.equal(tourTip(parseTourArgs(['--only', 'chat', '--phone-only'])), null);

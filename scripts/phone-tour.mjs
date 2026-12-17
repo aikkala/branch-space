@@ -115,7 +115,7 @@ export function parseTourArgs(argv) {
  * The one line printed at the start of a full run (no --only), pointing at the quicker partial run; null otherwise.
  */
 export function tourTip(opts) {
-  return opts.only.length ? null : 'Tip: --only <screens> --phone-only runs just some screens, much quicker (see --list).';
+  return opts.only.length ? null : 'Tip: this full run takes about 18 minutes. For a change, run just its screens: --only <screens> --phone-only (see --list).';
 }
 
 /**

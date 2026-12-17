@@ -8,7 +8,7 @@ symbols:
     fingerprint: 538f947d
   tourTip:
     description: The one line a full run prints at its start, pointing at the quicker run with --only and --phone-only (see --list); none when --only is given.
-    fingerprint: e4d7603f
+    fingerprint: 59c41763
   tourProjectId:
     description: The demo project's id as Branch Space works it out, so its sample history can be written before the test copy starts.
     fingerprint: e2896427
