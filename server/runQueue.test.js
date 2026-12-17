@@ -242,7 +242,7 @@ test('queueMove: moving a waiting job changes only the order and keeps the set o
   assert.deepEqual(queueMove(jobs, 'r', 'up'), []);
   assert.equal(canMove(jobs, 'a', 'up'), false);
   assert.equal(canMove(jobs, 'a', 'down'), true);
-  assert.equal(queueLabel(jobs), 'Queue: 3 waiting');
+  assert.equal(queueLabel(jobs), 'Job queue: 3 queued');
   assert.equal(queueLabel([{ id: 'x', status: 'done' }]), '');
   assert.equal(queueLabel([{ id: 'r', status: 'running', queue: true }]), '');
   const { queueEmpty } = await import('../web/src/runQueue.js');

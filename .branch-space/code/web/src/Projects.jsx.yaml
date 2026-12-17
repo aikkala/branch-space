@@ -1,1 +1,8 @@
-description: Moving between open projects, with the project menu in the top bar (which only switches and opens projects, plus "Put it on GitHub…" for a project only on this computer), and the notice when a project was closed.
+description: Moving between open projects, with the project menu in the top bar (which switches projects and has "Open another project…", plus "Put it on GitHub…" for a project only on this computer), and the notice when a project was closed.
+symbols:
+  ProjectSwitcher:
+    description: The project menu in the top bar (and in the chat's header on a phone), listing the open projects with whether Claude works in them, and the menu's actions. "Open another project…" swaps the menu for a view of its own, so something visible always happens.
+    fingerprint: cb1c6dd6
+  OpenAnother:
+    description: The view "Open another project…" shows in place of the menu. It says the other project opens beside this one (this one stays open), lists recent projects that aren't open to open with one click, and links to the start screen's choices (browse for a folder, download, start a new project).
+    fingerprint: 4626afc5

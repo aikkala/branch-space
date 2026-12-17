@@ -227,10 +227,10 @@ test('on the page, waiting jobs read "waiting (queue paused)" while the queue is
   const m = { role: 'run', id: 'm', jobId: 'w1', status: 'queued', queuedAt: 5, command: 'eval' };
   assert.match(jobCard(m, jobs[1], 10, jobs, true).state, /^Waiting \(queue paused\)/);
   assert.equal(runCard({ ...m, jobId: 'gone' }, 10, jobs, true).state, 'Waiting (queue paused) until you resume the queue.');
-  assert.equal(queueLabel(jobs, true), 'Queue paused: 2 waiting');
-  assert.equal(queueLabel([], true), 'Queue paused', 'shown even when empty, so it can be resumed');
+  assert.equal(queueLabel(jobs, true), 'Job queue paused: 2 queued');
+  assert.equal(queueLabel([], true), 'Job queue paused', 'shown even when empty, so it can be resumed');
   assert.equal(queueLabel([], false), '');
-  assert.equal(queueLabel(jobs), 'Queue: 2 waiting');
+  assert.equal(queueLabel(jobs), 'Job queue: 2 queued');
   const [line] = slotLines(jobs, 1);
   assert.equal(slotState(line, [], true), 'running “train”, 2 waiting (queue paused)');
   assert.equal(slotState(line, []), 'running “train”, 2 waiting');

@@ -206,14 +206,15 @@ export function queueEmpty(jobs = []) {
 }
 
 /**
- * The queue's count for the top bar: "Queue: 3 waiting", or '' when nothing waits (a running one shows in the Console).
- * While the person paused the queue (`paused`) it shows even when empty, so they can see it and resume it: "Queue
- * paused: 3 waiting", or "Queue paused".
+ * The job queue's count for the top bar: "Job queue: 3 queued", or '' when nothing waits (a running one shows in the
+ * Console). It says "queued", as the phone's Console button does ("1 queued": the same jobs), and "Job" so it isn't
+ * taken for the task list's count of tasks still to build. While the person paused the queue (`paused`) it shows even
+ * when empty, so they can see it and resume it: "Job queue paused: 3 queued", or "Job queue paused".
  */
 export function queueLabel(jobs = [], paused = false) {
   const { waiting } = queueCount(jobs);
-  if (paused) return waiting ? `Queue paused: ${waiting} waiting` : 'Queue paused';
-  return waiting ? `Queue: ${waiting} waiting` : '';
+  if (paused) return waiting ? `Job queue paused: ${waiting} queued` : 'Job queue paused';
+  return waiting ? `Job queue: ${waiting} queued` : '';
 }
 
 /** The one plain line under the slots' heading: what a slot is. */
