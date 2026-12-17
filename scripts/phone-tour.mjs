@@ -987,7 +987,8 @@ async function main() {
       if (opts.only.length || opts.phoneOnly) gone = []; // a partial run leaves pictures out on purpose
       log(`Compared with the earlier run in ${earlier}: ${rows.filter((r) => r.change?.status === 'changed' || r.change?.status === 'size').length} pictures changed.`);
     }
-    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look };
+    const skipped = opts.only.length ? SCREENS.map((s) => s.name).filter((n) => !screens.some((s) => s.name === n)) : [];
+    const meta = { earlier, gone, phoneOnly: opts.phoneOnly, look: opts.look, skipped };
     const write = () => {
       fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(rows, null, 2));
       fs.writeFileSync(path.join(out, 'report.md'), report(rows, meta));
@@ -1028,6 +1029,17 @@ export function findings(r) {
 
 const sizeLabel = (r) => `${r.size}${r.keyboardOpen ? ', keyboard open' : ''}${r.phone === false ? ' (desktop)' : ''}`;
 
+/**
+ * A sentence saying a run was partial (which screens were not re-run, whether desktop sizes were left out), so a
+ * partial run is not read as a full pass; null for a full run.
+ */
+export function partialNote(rows, meta = {}) {
+  const parts = [];
+  if (meta.skipped?.length) parts.push(`Only ${[...new Set(rows.map((r) => r.screen))].length} screens were re-run; ${meta.skipped.length} were NOT re-run and are not checked here: ${meta.skipped.join(', ')}.`);
+  if (meta.phoneOnly) parts.push('Desktop sizes were not run.');
+  return parts.length ? `PARTIAL RUN. ${parts.join(' ')}` : null;
+}
+
 /** report.md: a summary, then per screen and size a short list of each kind of problem found. */
 export function report(rows, meta = {}) {
   const md = (t) => String(t ?? '').replace(/\|/g, '/').replace(/\n/g, ' ');
@@ -1039,7 +1051,9 @@ export function report(rows, meta = {}) {
   if (meta.look) lines.push('Claude looked at every screenshot (its findings are under "Claude saw").');
   // The failing checks first, so they can't be missed in the long list of findings.
   const failing = failingChecks(rows);
-  lines.push('', `**${verdict(rows)}**`, '', '## Failing checks', '');
+  const partial = partialNote(rows, meta);
+  if (partial) lines.push('', `> **${partial}**`);
+  lines.push('', `**${verdict(rows)}**${partial ? ' (for the screens that were run only)' : ''}`, '', '## Failing checks', '');
   if (!failing.length) lines.push('- None.');
   for (const f of failing) lines.push(`- ${md(`${f.screen} ${sizeLabel(f)}`)} · ${f.label}: ${md(f.item)}`);
   lines.push('', '## Summary', '');
@@ -1115,14 +1129,16 @@ export function gallery(rows, meta = {}) {
   };
   const head = [meta.earlier ? `Compared with ${esc(meta.earlier)}.` : 'Not compared with an earlier run.', meta.gone?.length ? `Gone since then: ${esc(meta.gone.join(', '))}.` : ''].join(' ');
   const failing = failingChecks(rows);
+  const partial = partialNote(rows, meta);
   return `<!doctype html><meta charset="utf-8"><title>Phone tour</title>
 <style>body{background:#222;color:#ddd;font:14px sans-serif;margin:16px}section{margin-bottom:28px}h2{font-size:16px}
 section>div{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}figure{margin:0;max-width:100%}figcaption{max-width:640px;margin-bottom:4px}
 figcaption ul{margin:4px 0;padding-left:18px}li{color:#f9a}li b{color:#fcc}img{display:block;border:1px solid #555;max-width:100%}
 .cmp{display:flex;gap:6px;flex-wrap:wrap}.cmp small{display:block;color:#aaa}body.only-bad figure.ok,body.only-bad section.ok{display:none}
-.verdict{padding:8px 12px;border-radius:6px;background:#243;color:#cfe}.verdict.failed{background:#622;color:#fdd}figure.fail img{border-color:#f55}b.fails{color:#f66}</style>
+.verdict{padding:8px 12px;border-radius:6px;background:#243;color:#cfe}.verdict.failed{background:#622;color:#fdd}figure.fail img{border-color:#f55}.partial{padding:8px 12px;border-radius:6px;background:#541;color:#fec}b.fails{color:#f66}</style>
 <h1>Phone tour</h1>
-<p class="verdict${failing.length ? ' failed' : ''}">${esc(verdict(rows))}</p>
+<p class="verdict${failing.length ? ' failed' : ''}">${esc(verdict(rows))}${partial ? ' (for the screens that were run only)' : ''}</p>
+${partial ? `<p class="partial">${esc(partial)}</p>` : ''}
 <p>${head} <label><input type="checkbox" onchange="document.body.classList.toggle('only-bad', this.checked)"> Only show pictures with something to look at</label></p>
 ${screens.map((s) => {
     const shots = rows.filter((r) => r.screen === s);
