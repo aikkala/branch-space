@@ -1,0 +1,30 @@
+done:
+  - CLAUDE.md tells Claude when to run the whole phone tour and when to run only the affected screens at phone sizes
+  - README's phone tour section gives people the same advice in a sentence or two
+  - A full phone tour run prints one line pointing at --only and --phone-only; a run with --only does not
+  - The sealed-off safety wording and what the tour checks are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: CLAUDE.md tells Claude to start from the given findings, fix with only the affected screens at phone sizes, and run the full tour once at the end
+    done: [1, 4]
+    files: [CLAUDE.md]
+    evidence:
+      - { kind: text, what: The new paragraph after the sealed-off test copy description, result: "Says to start from findings, use --only <screens> --phone-only while fixing, and run the full tour once at the end; the existing sealed-off sentence is unchanged" }
+  - claim: README's phone tour section gives the same advice for people
+    done: [2]
+    files: [README.md]
+    evidence:
+      - { kind: text, what: The new paragraph after the options list, result: "Two-sentence advice in the phone tour section: findings first, --only with --phone-only while fixing, full run once at the end" }
+  - claim: A full phone tour run prints a one-line tip about --only and --phone-only; a run with --only prints nothing extra
+    done: [3]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: test, what: Tip unit test (full run gets the tip, --only runs and --only with --phone-only do not), test: server/phoneSweep.test.js }
+      - { kind: text, what: Output of a full run started and stopped after a few seconds, result: "First line: Tip: --only <screens> --phone-only runs just some screens, much quicker (see --list)." }
+      - { kind: text, what: Output of a run with --only launcher --phone-only, result: "No tip line; the run starts with Test copy sealed off and Taking 12 screenshots (phone sizes only)" }
+  - claim: The tour's checks, its screens and its safety checks are not changed by this work
+    done: [4]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Full test suite after the change, test: "server/*.test.js" }
+      - { kind: command, what: The tour's screen list still prints, command: "node scripts/phone-tour.mjs --list", expect: launcher }

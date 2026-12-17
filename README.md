@@ -1038,6 +1038,10 @@ real `claude -p`, read-only, on the screenshot folder only) look at every pictur
 (overlaps, cut-off text, odd spacing, crowded or empty screens, buttons broken onto two rows); this uses your Claude
 usage, so it is off unless asked for. The test copy itself always keeps its stand-in for Claude.
 
+When fixing layout problems, don't run the whole tour each time: start from the findings you were given (an issue or
+an earlier report), run only the affected screens with `--only <screens> --phone-only` (`--list` shows their names),
+and run the full tour once at the end to catch a fix that changed some other screen.
+
 The pictures, `report.md` (a summary, then per screen and size a short list of each kind of problem) and
 `index.html` (all of them on one page, the findings beside each picture, with a switch to show only the ones with
 something to look at) go to the folder it names at the end. Options: `--out <folder>`, `--sizes 390x844,360x740`,
