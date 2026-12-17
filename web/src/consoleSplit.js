@@ -6,7 +6,8 @@
 // - `halves`: one (not split) or two, each { key, tab, view }. `key` ('a' or 'b') stays the same for as long as the half
 //   is there, whatever happens around it, so the page keeps it as it is (its output, what was typed). `tab` is the id of
 //   its tab: while not split, null or one that isn't open means the newest open tab; while split, null means no tab yet.
-//   `view`: 'tab', 'new' (the New job form) or 'closed' (the closed tabs), which cover the half's tab.
+//   `view`: 'tab', 'new' (the New job form), 'terminal' (the branch picker of "+ Terminal") or 'closed' (the closed
+//   tabs), which cover the half's tab.
 // - `active`: the key of the half that tabs open in.
 // - `layout`: 'side' (side by side) or 'stack' (top and bottom), the person's choice; `sizes`: the first half's share of
 //   the room in each.
@@ -70,7 +71,7 @@ export function showTab(s, id, tabs, key = s.active) {
   return next;
 }
 
-/** Show the New job form ('new'), the closed tabs ('closed') or the half's tab again ('tab') in half `key` (the active one, unless said). */
+/** Show the New job form ('new'), the New terminal picker ('terminal'), the closed tabs ('closed') or the half's tab again ('tab') in half `key` (the active one, unless said). */
 export const setView = (s, view, key = s.active) => withHalf(s, key, { view });
 
 /** Make half `key` the active one. */

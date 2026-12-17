@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, ranWithList, ranWithWords } from './runVars.js';
+import { changeRow, emptyRow, namedRows, ownEnvList, previewRanWith, ranWithList, ranWithWords, withoutOwn } from './runVars.js';
 
 // The person's own settings for a project's commands (environment variables, see server/projectVars.js): the rows to
 // edit them (in the "How the code runs" window, and "for this job only" on cards and in the Console's forms), and the
@@ -50,11 +50,15 @@ export function useRunSetup() {
 /**
  * "Runs in: conda environment “fit” · 3 variables" (`will`: before it runs, else "Ran in"), which opens to list the
  * variables: each name, its value (dots for a secret) and where it came from. Nothing when there is nothing to say.
+ * `apart`: the run's own variables are on its Environment line (EnvLine) already, so they are left out here ("· 1 more
+ * variable"), and each shows once.
  */
-export function RanWithLine({ ran, will = false }) {
-  const words = ranWithWords(ran, { will });
+export function RanWithLine({ ran, will = false, apart = false }) {
+  const shown = apart ? ownEnvList(ran).length : 0;
+  const rest = shown ? withoutOwn(ran) : ran;
+  const words = ranWithWords(rest, { will, more: shown > 0 });
   if (!words) return null;
-  const list = ranWithList(ran);
+  const list = ranWithList(rest);
   if (!list.length) return <span className="ran-with small muted">{words}</span>;
   return (
     <details className="ran-with small">
@@ -72,11 +76,11 @@ export function RanWithLine({ ran, will = false }) {
   );
 }
 
-/** The same line before a command runs: the project's setup now, with the rows set for it only (`own`). */
-export function WillRunWith({ own = [] }) {
+/** The same line before a command runs: the project's setup now, with the rows set for it only (`own`; `apart`: as for RanWithLine). */
+export function WillRunWith({ own = [], apart = false }) {
   const setup = useRunSetup();
   if (!setup) return null;
-  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will />;
+  return <RanWithLine ran={previewRanWith(setup.env, setup.vars, own)} will apart={apart} />;
 }
 
 /**
@@ -160,15 +164,16 @@ export function VarRows({ rows, onChange, disabled = false, reveal = null, addLa
 
 /**
  * "Variables for this job only": folded away until opened (or when it has some), the rows set for one job or command,
- * on top of the project's (its own values win). Below, what it will run with altogether.
+ * on top of the project's (its own values win). Below, what it will run with altogether (`apart`: without the rows
+ * themselves, when an Environment line shows them already, see RanWithLine).
  */
-export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job', startOpen = null }) {
+export function JobVars({ rows, onChange, disabled = false, reveal = null, what = 'job', startOpen = null, apart = false }) {
   // (Open at first when it has some, unless they show elsewhere already, such as the card's Environment line.)
   const [open, setOpen] = useState(startOpen ?? namedRows(rows) > 0);
   const n = namedRows(rows);
   return (
     <div className="job-vars small">
-      <WillRunWith own={rows} />
+      <WillRunWith own={rows} apart={apart} />
       {!open ? (
         <button type="button" className="link small" disabled={disabled} onClick={() => {
           setOpen(true);

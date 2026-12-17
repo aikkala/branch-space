@@ -56,7 +56,9 @@ test('the Console\'s slot strip shows a chip per slot with the card\'s dots, ope
   assert.match(strip, /Back to the jobs/);
   assert.doesNotMatch(strip, /Show the slots<|'Show the slots'/);
   assert.match(strip, /<QueuePause toast=\{toast\} small \/>/);
-  assert.match(strip, /<SlotOffers /);
+  // (The offer itself is not shown in full above whatever job is on show: a short line opens the slots' list, where it is.)
+  assert.doesNotMatch(strip, /<SlotOffers /);
+  assert.match(strip, /<SlotOfferHint jobs=\{jobs\} slots=\{slots\} onOpen=\{onOpen\} \/>/);
   assert.match(window_, /onOpen=\{\(slot\) => \{ setSlotAt\(slot\); setSlotsOpen\(true\); \}\}/);
   assert.match(css, /\.slot-chips \{[^}]*flex-wrap: wrap/);
 });

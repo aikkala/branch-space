@@ -1,9 +1,11 @@
 import { memo, useEffect, useRef, useLayoutEffect, useState } from 'react';
-import { Console } from './Console.jsx';
+import { Console, RunsIn } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
 import { Resources } from './Resources.jsx';
-import { SlotList, SlotStrip } from './Slots.jsx';
+import { lowMemory } from './resources.js';
+import { queueSummary } from './runQueue.js';
+import { SlotList, SlotStrip, useQueuePaused } from './Slots.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -11,7 +13,9 @@ import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './ch
 // asking for a password, a web page a job made). It can be moved, resized, folded away and made to fill the page like
 // every other window, and remembers where it was put. Until then it sits beside the chat when the chat is open (so it
 // doesn't cover it), or on the right of the page, and moves along with the chat while the chat is dragged or resized.
-// On a phone or a narrow screen it fills the screen, with a button back.
+// On a phone or a narrow screen it fills the screen, with a button back, and the jobs come first: the row of tabs and the
+// job on show right under the title, and everything else (the queue's slots, "Pause the queue", the computer's memory and
+// CPU, what the jobs run in and the text size) in a "Queue and settings" section at the bottom, folded away at first.
 
 // The Console's contents, drawn again only when what they show changes: while the chat is dragged only the window's
 // frame moves along, so terminal output isn't redrawn on every movement of the mouse.
@@ -116,12 +120,16 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
   // (On a narrow page it fills the page under the top bar, which keeps its buttons, "Console" among them, in sight.)
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
     : narrow && !phone && below ? { top: below + 8 } : undefined;
+  const strip = (
+    <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} at={slotAt}
+               onOpen={(slot) => { setSlotAt(slot); setSlotsOpen(true); }} onClose={() => setSlotsOpen(false)} />
+  );
   return (
     <Window as="aside" className={`console-win${small ? ' narrow' : ''}${slotsOpen ? ' slots-open' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>
-        <OutputTextControls />
+        {!small && <OutputTextControls />}
         {small && (
           <button type="button" className="msg-build console-win-back" onClick={onClose}
                   title="Close the Console (what runs there goes on)">
@@ -129,12 +137,18 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
           </button>
         )}
       </div>
-      <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
-      <Resources resources={resources} />
-      <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} at={slotAt}
-                 onOpen={(slot) => { setSlotAt(slot); setSlotsOpen(true); }} onClose={() => setSlotsOpen(false)} />
+      {!small && (
+        <>
+          <p className="muted small console-win-intro">Jobs from every branch and chat. Run them again here, also on another branch, or start your own.</p>
+          <Resources resources={resources} />
+          {strip}
+        </>
+      )}
       {slotsOpen && (
         <div className="slot-pane" role="region" aria-label="The queue's slots">
+          {small && (
+            <button type="button" className="link small slot-pane-back" onClick={() => setSlotsOpen(false)}>‹ Back to the jobs</button>
+          )}
           <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} at={slotAt} onShowTab={(id) => {
             setSlotsOpen(false);
             onLook?.(id);
@@ -144,6 +158,45 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
                        chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick} />
+      {small && (
+        <QueueAndSettings jobs={jobs} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick}>
+          {strip}
+        </QueueAndSettings>
+      )}
     </Window>
+  );
+}
+
+/**
+ * On a phone or a narrow page, under the jobs: "Queue and settings", folded away at first, with how the queue stands in a
+ * few words (and a warning when the computer's memory runs low) on its button. Open, it shows the computer's memory,
+ * CPU and graphics card, the queue's strip (`children`: its slots, "Pause the queue" and any free slot to use), what the
+ * jobs run in, with a way to change it, and the output's text size.
+ */
+function QueueAndSettings({ jobs, slots, resources, onChangeEnv, envTick, children }) {
+  const [open, setOpen] = useState(false);
+  const paused = useQueuePaused();
+  const low = lowMemory(resources);
+  return (
+    <section className={`console-more${open ? ' open' : ''}`} aria-label="Queue and settings">
+      <button type="button" className="console-more-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+              title={open ? 'Fold the queue and settings away again' : "The queue's slots, the computer's memory and CPU, what jobs run in and the text size"}>
+        <span className="console-more-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="console-more-name">Queue and settings</span>
+        <span className={`console-more-state${paused ? ' paused' : ''}`}>{queueSummary(jobs, slots, paused)}</span>
+        {low && <span className="console-more-low">⚠ memory low</span>}
+      </button>
+      {open && (
+        <div className="console-more-body">
+          <Resources resources={resources} />
+          {children}
+          {onChangeEnv && <RunsIn onChange={onChangeEnv} again={envTick} />}
+          <div className="console-more-text small">
+            <span className="muted">Output text</span>
+            <OutputTextControls />
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
