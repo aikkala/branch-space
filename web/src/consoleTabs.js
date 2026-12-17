@@ -248,6 +248,18 @@ export function rerunChoices(own, branches = [], defaultBranch = null, { ownWord
 }
 
 /**
+ * The branch picker "+ Terminal" shows first: the same branches as the New job form (see rerunChoices, the chat's branch
+ * first and marked "this chat's"), and the one picked to start with, the one a terminal opened on until now: the chat's
+ * branch (`branch`), else the main line, else the first there is ('' when there are none). { choices, start }.
+ */
+export function terminalChoices(branch, branches = [], defaultBranch = null) {
+  const choices = rerunChoices(branch, branches, defaultBranch, { ownWord: "this chat's" });
+  const has = (n) => !!n && choices.some((c) => c.name === n);
+  const start = has(branch) ? branch : has(defaultBranch) ? defaultBranch : choices[0]?.name ?? '';
+  return { choices, start };
+}
+
+/**
  * The one line a card in the chat becomes once its run is a job in the Console: "Kept as Job 3 in the Console" (a
  * finished command kept with "Keep as a job"), "Moved to the Console as Job 3" (one moved there before); for a job sent
  * there on approving it, how it stands ("Job 3, waiting in the queue in the Console", "Job 3, running in the Console",

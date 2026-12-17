@@ -1,0 +1,50 @@
+done:
+  - Clicking "+ Terminal" in the Console shows a small branch picker instead of opening a terminal at once
+  - The picker offers the same branches as the New job form and starts on the branch used until now (the chat's, else the main line), so Enter or one "Open" opens it straight away
+  - The picker has Cancel, and Escape closes it
+  - After choosing, the terminal opens on that branch in the active half, and an error shows as before
+  - The picker works on phones (big tap targets, fits narrow screens)
+  - The "Open terminal" link is gone from the New job form, with its unused props and styles; "Make a job from a command here" still fills in the New job form with the terminal's branch
+  - The "+ Terminal" tooltip says in plain words that it asks which branch; Code Space descriptions and the phone tour's screens are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: '"+ Terminal" now opens a small picker with the New job form''s branches, starting on the chat''s branch (else the main line), with Open, Cancel and Escape; Enter or Open opens the terminal on the picked branch in the active half'
+    done: [1, 2, 3, 4, 7]
+    files: [web/src/Console.jsx, web/src/consoleTabs.js]
+    evidence:
+      - { kind: test, what: Which branches the picker offers and which one it starts on, test: server/consolesView.test.js }
+      - kind: picture
+        what: The picker on a desktop-sized page, on one line under the tabs
+        file: console-terminal-pick-1280x800.png
+      - kind: picture
+        what: A terminal opened on feature/formal after picking it in the picker (phone size)
+        file: terminal-opened-on-picked-branch-390x844.png
+        result: 'Checked in the phone tour''s sealed-off test copy with temporary screens (not kept): Open was focused when the picker came up; picking feature/formal and pressing Open opened "Terminal · feature/formal" and closed the picker; Escape closed the picker; Enter on the branch list opened a terminal on main. No step failed at either phone size.'
+  - claim: On a phone or narrow Console the picker's branch list takes the whole width, with big Open and Cancel buttons under it, and the picker is a phone tour screen
+    done: [5, 7]
+    files: [web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - kind: picture
+        what: The picker at 360x740 (phone)
+        file: console-terminal-pick-360x740.png
+      - kind: command
+        what: The phone tour's screen for the picker, at phone and desktop sizes
+        command: npm run phone-tour -- --out /tmp/tour-terminal-pick --only console-terminal-pick --no-compare
+        expect: "console-terminal-pick 360x740: ok"
+        result: "ok at 390x844 and 360x740; at desktop sizes only the existing job tab names are shortened with …"
+  - claim: The New job form no longer has the "Open terminal" link (props, button and styles removed); "Make a job from a command here" still fills it in with the terminal's command and branch
+    done: [6]
+    files: [web/src/Console.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - kind: text
+        what: Phone tour run of the New job and terminal screens
+        text: console-shell, console-shell-commands, console-shell-new-job and console-new-job all reached what they should show ("New job from a command typed in a terminal" with the command filled in); the only notes were the terminal tab's existing button row and shortened tab names
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build" }
+  - claim: Descriptions, README and comments say "+ Terminal" asks which branch, and no longer mention "Open terminal"
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, server/chat.js, server/project.js, .branch-space/evidence/]
+    evidence:
+      - kind: command
+        what: No mention of the removed link is left
+        command: "! grep -rnw 'Open terminal' web/src server scripts README.md .branch-space/code .branch-space/system.yaml"
+      - { kind: command, what: Whole test suite, command: npm test, result: 1921 tests pass }

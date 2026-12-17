@@ -1,9 +1,9 @@
 description: "The shared Console on the page, drawn inside its own window (ConsoleWindow.jsx): a tab for each job from any branch or chat, \"+ New job\" for a command of the person's own, and the closed tabs to open again or remove for good (optionally with the files their runs made, see RemoveTab.jsx). Each tab shows its runs as a history, each with the branch and version it ran on in plain words, who started it (for a run that came from a chat, a link that opens that chat at the message holding its command), the live output and the answer box when it waits for one. A top bar holds how it stands, Stop while it runs, Run again, Run again on…, Edit and run again and Close once it has finished, and Expand, which lets the output fill the Console (or its own half). Two tabs can be on show at once, side by side or top and bottom (consoleSplit.js, ConsoleSplit.jsx)."
 symbols:
   Console:
-    description: "The Console: a small \"Runs in: …\" line above the tabs (what the code runs in, in a warning colour when it is not found, with Change), the row of open tabs (ConsoleTabRow.jsx), \"+ New job\", \"+ Terminal\" (a terminal on the chat's branch, else the main line), \"Closed\", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all. A tab with files Claude made is drawn by MadeCard.jsx, a terminal's by TerminalTab. A command picked in a terminal opens the New job form filled in with it, in that half."
+    description: "The Console: a small \"Runs in: …\" line above the tabs (what the code runs in, in a warning colour when it is not found, with Change), the row of open tabs (ConsoleTabRow.jsx), \"+ New job\", \"+ Terminal\" (which first asks which branch's folder to open the terminal in, see TerminalPicker, and opens it in the active half), \"Closed\", and the tab, form or list on show (asked for a tab, it leaves the form or list for it), or two halves of these with a divider between them, one of them the active one where everything opens; a web page a job made shows over it all. A tab with files Claude made is drawn by MadeCard.jsx, a terminal's by TerminalTab. A command picked in a terminal opens the New job form filled in with it, in that half."
     notes: "Each half keeps its key however the halves are laid out, so its output goes on and what was typed stays; on a phone or narrow page the other half is only hidden."
-    fingerprint: "4b143883"
+    fingerprint: "8fed6963"
   useSplit:
     description: What the Console shows in its halves, remembered in this browser for the project and kept in line with the open tabs.
     fingerprint: 3efa8776
@@ -20,17 +20,20 @@ symbols:
     description: '"Run again on…": picks another branch, typically where Claude built a fix, and runs the job again on its latest version straight away.'
     fingerprint: 377d93d2
   CommandForm:
-    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue, in the slot picked beside it when the project has several, or in a new temporary slot (\"+ New slot\", also offered when the one slot is busy; see Slots.jsx). It also shows which branch of each other project installed in the environment the run uses, changeable for this run only or for every command on the branch (see RunDeps.jsx). On a phone its buttons stay pinned to the bottom of the tab, above the on-screen keyboard. It also takes variables for this job only, starting from those of the run it repeats. For a new job it can also take a name, and offers a low-key \"Open terminal\" on the branch picked."
-    fingerprint: "76912509"
+    description: "A command and the branch to run it on, for \"+ New job\" and \"Edit and run again\", run now or, with \"Add to queue\", put in the project's queue, in the slot picked beside it when the project has several, or in a new temporary slot (\"+ New slot\", also offered when the one slot is busy; see Slots.jsx). It also shows which branch of each other project installed in the environment the run uses, changeable for this run only or for every command on the branch (see RunDeps.jsx). On a phone its buttons stay pinned to the bottom of the tab, above the on-screen keyboard. It also takes variables for this job only, starting from those of the run it repeats. For a new job it can also take a name."
+    fingerprint: "b8410db3"
   NewJob:
-    description: "\"+ New job\": a command of the person's own, with a name if they like, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step; run now or added to the project's queue, in the slot they pick. It can start filled in with a command typed in a terminal and that terminal's branch, and offers \"Open terminal\"."
-    fingerprint: 3521abac
+    description: "\"+ New job\": a command of the person's own, with a name if they like, on the branch they pick (the chat's by default), in a tab of its own, without the chat's approval step; run now or added to the project's queue, in the slot they pick. It can start filled in with a command typed in a terminal and that terminal's branch."
+    fingerprint: 59a7f5f9
   ClosedList:
     description: "The closed jobs, latest closed first, each with its number (\"Job 3\"), command, how many runs and the last one's version (noting when its branch was removed), \"Open again\" and \"Remove\" (which opens the window in RemoveTab.jsx, where the files the job made can go too); \"Remove all\" sits at the top, opens a window that lists the jobs about to go, and never deletes files nor removes ones with files Claude made."
     fingerprint: 8841213f
   BrowserPane:
     description: A web page a job made, shown inside the Console window over its tabs, with a way to open it in a tab of its own and back to the Console.
     fingerprint: "174e7953"
+  TerminalPicker:
+    description: "The small branch picker \"+ Terminal\" shows first: the same branches as the New job form, starting on the one it always used (the chat's branch, else the main line), so Enter or one \"Open\" keeps the quick path; Cancel or Escape closes it. On a narrow Console or a phone the branch list takes the whole width, with big Open and Cancel buttons under it."
+    fingerprint: "55827762"
   TerminalTab:
     description: "A terminal's tab: the person's own shell in its branch's folder, shown in its Terminal view unless they pick Log, labelled as a terminal. Its top bar has \"Make a job from a command here\", \"Close terminal\" (which ends the shell, asking first while something still runs in it), the Log | Terminal switch and Expand; never Run again or other runs."
     fingerprint: 37c541cd

@@ -3125,7 +3125,7 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * "+ Terminal" in the Console (or "Open terminal" in its New job form): the person's own shell (see terminal.js), in
+   * "+ Terminal" in the Console (on the branch picked in its small picker): the person's own shell (see terminal.js), in
    * `branch`'s folder (the project's folder for the main line, `defaultBranch`) with exactly the environment a job there
    * gets (the project's environment and variables, secret values hidden in its output), as a new tab. It never goes in
    * the queue: it starts at once, beside whatever runs. `shell`: which shell (see terminalShell; the person's by default).

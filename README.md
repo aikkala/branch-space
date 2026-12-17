@@ -508,9 +508,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   On a phone the terminal is smaller but works the same way. Jobs that run without a terminal (on Windows, or without
   Python 3) have no switch.
 
-  **A terminal of your own**: **+ Terminal** beside the Console's tabs (or the small **Open terminal** link in the
-  **New job** form) opens your usual shell (bash or zsh, from `$SHELL`; bash otherwise) as a tab of its own, labelled
-  "Terminal · main", in the folder of the branch picked (the chat's branch by default, or the one picked in the form).
+  **A terminal of your own**: **+ Terminal** beside the Console's tabs first asks which branch (the chat's branch, else
+  the main line, is already picked, so Enter or **Open** goes straight on; **Cancel** or Escape closes it), then opens
+  your usual shell (bash or zsh, from `$SHELL`; bash otherwise) as a tab of its own, labelled "Terminal · main", in the
+  folder of that branch.
   It has exactly the environment a job there gets: the project's environment (a conda environment, say) and its
   variables, with secret values hidden in what it shows. Your own start-up file (`~/.bashrc`, `~/.zshrc`) still runs,
   for your prompt and aliases, but whatever it changes in the environment is put back afterwards, so commands typed

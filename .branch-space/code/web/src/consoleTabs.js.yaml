@@ -69,6 +69,9 @@ symbols:
   rerunChoices:
     description: "The branches a job can be run on: its own first, then the main line, then the others; for \"New job\" the chat's branch comes first, marked as such (\"main (this chat)\", without also \"(main line)\")."
     fingerprint: 152491fa
+  terminalChoices:
+    description: "The branches the \"+ Terminal\" picker offers (the same as the New job form's) and the one picked to start with: the chat's branch, else the main line, else the first there is."
+    fingerprint: 2e5e2dca
   movedWords:
     description: "The one line a card in the chat becomes once its run is a job in the Console, such as \"Kept as Job 3 in the Console\" (a finished command kept), \"Moved to the Console as Job 3\", or for a job sent there when approved, how it stands (\"Job 3, waiting in the queue in the Console\"); one taken out of the queue before it ran, or that couldn't be started, says that instead. When the job was closed or removed since, \"(closed)\" or \"(removed)\" follows."
     fingerprint: 05195a41
