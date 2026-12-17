@@ -1,0 +1,36 @@
+done:
+  - With desktop sizes taken (not --phone-only), --sense also judges one desktop screenshot per screen (the first desktop size) with its headings and buttons, against the same situation
+  - report.md and index.html show each screen's phone and desktop verdicts apart ("phone confusing · desktop mostly clear"), with the summary counts and "Seen on many screenshots" still correct
+  - The comparison with an earlier run tells phone and desktop verdicts apart
+  - A run can ask for desktop-only judging (--sense --desktop-only), documented in the script's header, README → The phone tour and CLAUDE.md
+  - The sealed-off test copy rules are kept (no real project folders, screenshot.mjs only)
+  - Tests cover the report's merging of phone and desktop verdicts
+  - One desktop-only run over all screens, with the screens confusing on desktop but not on phones listed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: --sense picks one phone and one desktop screenshot per screen and asks Claude about them in separate groups, telling it which is a computer screen
+    done: [1, 5]
+    files: [scripts/tour-sense.mjs]
+    evidence:
+      - { kind: test, what: Phone and desktop shots picked, batched apart and described in the prompt, test: server/tourSense.test.js }
+  - claim: report.md and index.html show phone and desktop verdicts side by side per screen, list where they differ, and count unclear findings per phone and desktop screenshot without touching "Seen on many screenshots"
+    done: [2, 6]
+    files: [scripts/phone-tour.mjs, scripts/tour-sense.mjs]
+    evidence:
+      - { kind: test, what: Report and page merging phone and desktop verdicts, counts and repeated findings, test: server/tourSense.test.js }
+  - claim: Verdicts are compared with the earlier run's report.json phone with phone and desktop with desktop, and a desktop-only run shows the earlier run's phone verdicts marked as such
+    done: [3]
+    files: [scripts/phone-tour.mjs, scripts/tour-sense.mjs]
+    evidence:
+      - { kind: test, what: Comparison with an earlier run's verdicts, test: server/tourSense.test.js }
+  - claim: --desktop-only takes only the desktop sizes (no phone or keyboard shots), is flagged as a partial run, and partial runs are not remembered as the last full run
+    done: [4, 5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Option parsing, screenshots taken and partial-run note, test: server/tourSense.test.js }
+  - claim: The new option and the phone/desktop judging are documented, and the Code Space descriptions match the code
+    done: [4]
+    files: [README.md, CLAUDE.md, .branch-space/code/scripts/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Code Space descriptions up to date, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
+      - { kind: command, what: Option documented in the script header, command: "node -e \"process.exit(require('fs').readFileSync('scripts/phone-tour.mjs','utf8').includes('--desktop-only  only the desktop sizes') ? 0 : 1)\"" }
