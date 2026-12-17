@@ -1,0 +1,15 @@
+done:
+  - The tour's sample data has finished and set-aside tasks, so tasks-end shows them
+  - The task list ends with "Nothing finished yet." when nothing is finished or set aside
+claims:
+  - claim: Cause found - the tour's sample data had no done or skipped tasks (the scroll worked).
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: tasks-end on a phone now shows Skipped by Claude and Done, file: tasks-end-390x844.png }
+      - { kind: command, what: Tour run for the screen, command: "npm run phone-tour -- --out .branch-space-run/tour --only tasks-end", expect: "Phone tour passed" }
+  - claim: With no finished or set-aside tasks the list ends with a short "Nothing finished yet." line.
+    done: [2]
+    files: [web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: text, what: Shown only when the list has tasks but no done or skipped ones; not seen in a screenshot because the tour data now has both; lint, build and the 1994 tests pass }

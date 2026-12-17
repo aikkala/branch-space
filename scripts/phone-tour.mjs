@@ -819,6 +819,13 @@ function seedProject(dataDir) {
     seedWorkingJob(dataDir, at),
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
+  // Finished and set-aside tasks, so the end of the task list has its "Done" and "Skipped by Claude" sections.
+  const taskBase = { base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(200) };
+  const tasks = [
+    { ...taskBase, id: '1', title: 'Add a goodbye message', prompt: 'Print a goodbye message when the program ends.', status: 'done', branch: 'feature/old-greeting' },
+    { ...taskBase, id: '2', title: 'Make it better', prompt: 'Make it better.', status: 'skipped', branch: null, note: 'This is too vague to build: it does not say what should be better.' },
+  ];
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 3 }, null, 2));
   // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
   const titles = ['Add a farewell function', 'Dark mode and the settings window, with a very long title that goes on', 'Faster tests', 'Greeting for people who come back',
     'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];
