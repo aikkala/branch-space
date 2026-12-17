@@ -76,3 +76,11 @@ export function envSummary(state) {
   if (eff.guessed) return { text: `a guess: ${what}${eff.why ? `, from ${eff.why}` : ''}${found}`, warn };
   return { text: warn ? `${what}, not found on this computer` : `${what}${found}`, warn };
 }
+
+/**
+ * What the jobs run in, for the Console's "Python environment for jobs and terminals" line (`summary` from envSummary):
+ * "none picked (the computer's usual Python)" rather than a bare "Not set", else the summary's own words.
+ */
+export function runsInWords(summary) {
+  return summary?.text === 'Not set' ? 'none picked (the computer’s usual Python)' : summary?.text ?? '';
+}

@@ -63,3 +63,6 @@ symbols:
   slotName:
     description: "A slot's name: \"Slot 2\", or \"Slot 4 (temporary)\"."
     fingerprint: b67fd0f9
+  queueSummary:
+    description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it."
+    fingerprint: 00836d9e

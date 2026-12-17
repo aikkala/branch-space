@@ -1,0 +1,129 @@
+// Run with: npm test
+// The Console on a phone puts the jobs first (web/src/ConsoleWindow.jsx, Console.jsx, Slots.jsx, RunVars.jsx,
+// ChatRun.jsx, JobTerminal.jsx): the row of tabs and the job on show come right under the title, and the queue's slots,
+// "Pause the queue", the computer's line, what jobs run in and the text size go in a "Queue and settings" section at the
+// bottom, folded away at first; the offer to move a waiting job to a free slot shows only where the queue is; the
+// "+ Terminal" picker is a view of its own; a terminal tab says it is the person's own terminal; the files a job made
+// keep their size and buttons with them; and a job's own variables show once.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { queueSummary, slotOffers } from '../web/src/runQueue.js';
+import { ranWithList, ranWithWords, withoutOwn } from '../web/src/runVars.js';
+import { envSummary, runsInWords } from '../web/src/environment.js';
+
+const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
+const window_ = read('ConsoleWindow.jsx');
+const console_ = read('Console.jsx');
+const slots = read('Slots.jsx');
+const runVars = read('RunVars.jsx');
+const chatRun = read('ChatRun.jsx');
+const terminal = read('JobTerminal.jsx');
+const css = read('styles.css');
+
+// (A job that came through the queue: one running there has `queue`.)
+const job = (id, status, slot, extra = {}) => ({ id, status, slot, command: id, queue: true, queuedAt: 1, ...extra });
+
+test('the queue in a few words, for the folded section\'s button', () => {
+  assert.equal(queueSummary([], 1), 'empty');
+  assert.equal(queueSummary([], 1, true), 'paused');
+  const jobs = [job('a', 'running', 1), job('b', 'queued', 1, { queuedAt: 2 }), job('c', 'queued', 2, { queuedAt: 3 })];
+  assert.equal(queueSummary(jobs, 2), '1 running, 2 waiting');
+  assert.equal(queueSummary(jobs, 2, true), '1 running, 2 waiting (paused)');
+  assert.equal(queueSummary([job('b', 'queued', 1)], 1), '1 waiting');
+});
+
+test('on a phone the jobs come first, and the queue and settings are folded away at the bottom', () => {
+  const body = window_.slice(window_.indexOf('return (\n    <Window'));
+  // The tabs and the job (ConsoleContents) come before the folded section, and nothing about the queue is above them.
+  const contents = body.indexOf('<ConsoleContents');
+  const fold = body.indexOf('<QueueAndSettings');
+  assert.ok(contents > 0 && fold > contents, 'Queue and settings under the jobs');
+  const above = body.slice(0, contents);
+  assert.match(above, /\{!small && \(\n\s+<>\n\s+<p className="muted small console-win-intro">[\s\S]*?<Resources resources=\{resources\} \/>\n\s+\{strip\}/,
+    'the intro, the computer\'s line and the slots\' strip are above the jobs only on a wide page');
+  assert.match(above, /\{!small && <OutputTextControls \/>\}/, 'the text size is not in the phone\'s header');
+  assert.match(body, /\{small && \(\n\s+<QueueAndSettings [^>]*>\n\s+\{strip\}\n\s+<\/QueueAndSettings>/);
+  // Folded at first, with how the queue stands (and low memory) on its button.
+  const section = window_.slice(window_.indexOf('function QueueAndSettings'));
+  assert.match(section, /const \[open, setOpen\] = useState\(false\);/);
+  assert.match(section, /aria-expanded=\{open\}/);
+  assert.match(section, /Queue and settings<\/span>/);
+  assert.match(section, /queueSummary\(jobs, slots, paused\)/);
+  assert.match(section, /\{low && <span className="console-more-low">/);
+  assert.match(section, /\{open && \(\n\s+<div className="console-more-body">\n\s+<Resources resources=\{resources\} \/>\n\s+\{children\}\n\s+\{onChangeEnv && <RunsIn/);
+  assert.match(section, /<OutputTextControls \/>/);
+  // In the Console itself the "Runs in" line is left to that section on a phone.
+  assert.match(console_, /\{onChangeEnv && !one && <RunsIn onChange=\{onChangeEnv\} again=\{envTick\} \/>\}/);
+  // The slots' list opened from there has its own way back at the top.
+  assert.match(window_, /\{small && \(\n\s+<button type="button" className="link small slot-pane-back" onClick=\{\(\) => setSlotsOpen\(false\)\}>‹ Back to the jobs<\/button>/);
+  // While a new job is typed, the section makes way for the form too.
+  assert.match(css, /\.console-win:has\(\.console-new textarea:focus\) :is\(.*, \.console-more\) \{ display: none; \}/);
+  assert.match(css, /\.console-more \{[^}]*flex: none;/);
+});
+
+test('the offer to move a waiting job shows only where the queue is: the slots\' list and the waiting job\'s own tab', () => {
+  const strip = slots.slice(slots.indexOf('export function SlotStrip'), slots.indexOf('export function SlotsSection'));
+  assert.doesNotMatch(strip, /<SlotOffers /, 'not in the strip above every job');
+  assert.match(strip, /<SlotOfferHint /);
+  const list = slots.slice(slots.indexOf('export function SlotList'), slots.indexOf('export function SlotStrip'));
+  assert.match(list, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
+  assert.match(slots, /\(only == null \|\| o\.job\.id === only\)/, 'a tab shows only its own job\'s offer');
+  assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
+  // The hint opens the list at the free slot, where the offer is.
+  const hint = slots.slice(slots.indexOf('function SlotOfferHint'), slots.indexOf('export function SlotStrip'));
+  assert.match(hint, /onClick=\{\(\) => onOpen\(o\.slot\)\}/);
+  assert.match(hint, /Slot \{o\.slot\} is free: a waiting job could move there/);
+  // (The offers themselves are as before: a free slot and a job waiting behind another.)
+  const jobs = [job('a', 'running', 1), job('b', 'queued', 1, { queuedAt: 2 })];
+  assert.equal(slotOffers(jobs, 2)[0].job.id, 'b');
+});
+
+test('"Runs in" says what it is about: the Python environment of jobs and terminals', () => {
+  assert.match(console_, /Python environment for jobs and terminals:\{' '\}/);
+  assert.doesNotMatch(console_, />\s*Runs in: </);
+  assert.equal(runsInWords(envSummary(null)), 'none picked (the computer’s usual Python)');
+  assert.equal(runsInWords(envSummary({ effective: { kind: 'uv' } })), 'uv');
+});
+
+test('"+ Terminal" asks which branch in a view of its own, not inside another job\'s tab', () => {
+  assert.doesNotMatch(console_, /pickingTerminal/);
+  assert.match(console_, /\{h\.view === 'terminal' && \(\n\s+<section className="console-tab console-terminal-new" aria-label="New terminal">/);
+  assert.match(console_, /change\(\(s\) => setView\(s, activeHalf\(s\)\.view === 'terminal' \? 'tab' : 'terminal'\)\)/);
+  assert.match(console_, /className=\{`term-add term-add-terminal\$\{view === 'terminal' \? ' active' : ''\}`\}/);
+  // Opening it shows the new terminal's tab in place of the picker.
+  assert.match(console_, /change\(\(s, now\) => showTab\(setView\(s, 'tab', s\.active\), res\.tab\.id, now, s\.active\)\);/);
+});
+
+test('a terminal tab says it is the person\'s own terminal, a job\'s terminal still that typing goes to the job', () => {
+  assert.match(terminal, /shell=\{!!job\?\.terminal\}/);
+  assert.match(terminal, /\{shell \? 'This is your own terminal: what you type here runs in your shell, as in any terminal\.'\n\s+: 'What you type here goes straight to the job, as in a terminal\.'\}/);
+});
+
+test('the files a job made: plain labels, and on a phone each row\'s size and buttons stay with its file', () => {
+  const list = chatRun.slice(chatRun.indexOf('export function OtherFiles'), chatRun.indexOf('function FilePreview'));
+  assert.match(list, />Open this folder<\/button>/);
+  assert.match(list, />Show in its folder<\/button>/);
+  assert.match(list, /aria-label=\{`Download \$\{name\}`\}>Download<\/a>/);
+  assert.doesNotMatch(list, />↓</);
+  assert.doesNotMatch(list, />Open in folder</);
+  assert.match(css, /\.also-made\.here \.also-made-name \{ flex: 1 1 0;/, 'the name shares its line with the size');
+  assert.match(css, /\.also-made\.here \.also-made-size \{ flex: none; text-align: right; \}/);
+  assert.match(css, /\.also-made\.here tr \{[^}]*padding-bottom: 6px;/, 'room after a row, before the next file');
+});
+
+test('a job\'s own variables show once: on its Environment line, not again in "Ran with"', () => {
+  const ran = { env: null, vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job' }, { name: 'WANDB_MODE', value: 'offline', from: 'job' }] };
+  assert.equal(ranWithWords(withoutOwn(ran), { more: true }), null, 'only its own: nothing more to say');
+  const mixed = { env: 'conda environment “fit”', vars: [...ran.vars, { name: 'DATA_DIR', value: '/d', from: 'project' }] };
+  assert.equal(ranWithWords(withoutOwn(mixed), { more: true }), 'Ran in: conda environment “fit” · 1 more variable');
+  assert.deepEqual(ranWithList(withoutOwn(mixed)).map((v) => v.name), ['DATA_DIR']);
+  assert.equal(ranWithWords(mixed), 'Ran in: conda environment “fit” · 3 variables', 'unchanged where no Environment line shows');
+  assert.equal(withoutOwn(null), null);
+  // Wherever the Environment line shows, the line under it leaves those out.
+  assert.match(runVars, /const rest = shown \? withoutOwn\(ran\) : ran;/);
+  assert.match(console_, /\{queued \? <WillRunWith own=\{rowsFrom\(run\.jobVars\)\} apart \/> : <RanWithLine ran=\{run\.ranWith\} apart \/>\}/);
+  assert.equal((chatRun.match(/<RanWithLine ran=\{job\?\.ranWith \?\? m\.ranWith\} apart \/>/g) ?? []).length, 2);
+  assert.match(chatRun, /<WillRunWith own=\{rowsFrom\(m\.jobVars \?\? job\?\.jobVars\)\} apart \/>/);
+  assert.match(chatRun, /startOpen=\{false\} apart \/>/);
+});

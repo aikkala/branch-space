@@ -43,8 +43,10 @@ const fontSize = () => (typeof window !== 'undefined' && window.matchMedia?.(PHO
  * terminal sends them, so full-screen programs, tab completion and prompts that redraw work), and the job's terminal
  * takes this view's size (back to the usual size once no Terminal view of it is open, see ChatJobs.terminalSize). A
  * finished job's screen shows how it ended, read-only. `fill`, `big`: it fills the space it is given, as JobOutput does.
+ * `shell`: it is the person's own terminal (a Console terminal tab, see TerminalTab in Console.jsx), not a job, and the
+ * note under it says so.
  */
-export function JobTerminal({ jobId, running, fill = false, big = false }) {
+export function JobTerminal({ jobId, running, fill = false, big = false, shell = false }) {
   const host = useRef(null);
   const live = useRef(running);
   const term = useRef(null);
@@ -192,12 +194,18 @@ export function JobTerminal({ jobId, running, fill = false, big = false }) {
 
   return (
     <div className={`job-terminal-wrap${fill ? ' fill' : ''}${big ? ' big' : ''}`}>
-      <div ref={host} className="job-terminal" aria-label={running ? 'The job\'s terminal: what you type here goes straight to it' : 'The job\'s terminal screen as it ended'}
+      <div ref={host} className="job-terminal" aria-label={shell ? (running ? 'Your terminal: what you type here runs in your shell' : 'Your terminal as it ended')
+        : running ? 'The job\'s terminal: what you type here goes straight to it' : 'The job\'s terminal screen as it ended'}
            onClick={() => running && term.current?.focus()} />
       {state === 'failed' && <span className="error small">The terminal couldn't be shown here. The Log view still has the whole run.</span>}
       {state === 'missing' && <span className="muted small">Its output isn't kept any more.</span>}
       {state === 'empty' && !running && <span className="muted small">It printed nothing.</span>}
-      {running && <span className="muted small job-terminal-note">What you type here goes straight to the job, as in a terminal.</span>}
+      {running && (
+        <span className="muted small job-terminal-note">
+          {shell ? 'This is your own terminal: what you type here runs in your shell, as in any terminal.'
+            : 'What you type here goes straight to the job, as in a terminal.'}
+        </span>
+      )}
     </div>
   );
 }
@@ -209,6 +217,6 @@ export function JobTerminal({ jobId, running, fill = false, big = false }) {
  */
 export function JobView({ job, jobId, running, children, fill = false, big = false, logOnly = false }) {
   const [view] = useJobView(jobId, usualView(job));
-  if (!logOnly && view === TERMINAL && canTerminal(job)) return <JobTerminal key={jobId} jobId={jobId} running={running} fill={fill} big={big} />;
+  if (!logOnly && view === TERMINAL && canTerminal(job)) return <JobTerminal key={jobId} jobId={jobId} running={running} fill={fill} big={big} shell={!!job?.terminal} />;
   return children;
 }

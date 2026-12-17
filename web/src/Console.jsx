@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEnvSummary } from './Environment.jsx';
+import { runsInWords } from './environment.js';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
-import { MoveSlot, QueuePausedNotice, SlotChoice, SlotPicker, useQueuePaused } from './Slots.jsx';
+import { MoveSlot, QueuePausedNotice, SlotChoice, SlotOffers, SlotPicker, useQueuePaused } from './Slots.jsx';
 import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
@@ -106,15 +107,21 @@ function useSplit(tabs) {
  * `slots`: how many slots the project's queue has (a slot is picked when adding a job to the queue, see Slots.jsx), and
  * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice.
  */
-/** "Runs in: …" above the job list: what the project's code runs in (see Environment.jsx), with a way to change it. */
-function RunsIn({ onChange, again }) {
+/**
+ * "Python environment for jobs and terminals: … · Change", above the job list (on a phone, in the folded "Queue and
+ * settings" section, see ConsoleWindow.jsx): what the project's jobs, terminals and Claude's commands run in (see
+ * Environment.jsx), in words that say what it is about, with a way to change it.
+ */
+export function RunsIn({ onChange, again }) {
   const summary = useEnvSummary(again);
   if (!summary) return null;
   return (
     <p className={`console-runs-in muted small${summary.warn ? ' warn' : ''}`}>
-      Runs in: <span className="console-runs-in-what">{summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</span>
+      Python environment for jobs and terminals:{' '}
+      <span className="console-runs-in-what">{summary.warn && <span aria-hidden="true">⚠ </span>}{runsInWords(summary)}</span>
       {' · '}
-      <button type="button" className="link" onClick={onChange} title="Say which Python environment this project's code runs in">Change</button>
+      <button type="button" className="link" onClick={onChange}
+              title="Pick which Python environment (conda, a virtual environment, uv, Poetry…) this project's jobs, terminals and Claude's commands run in, and the variables they get">Change</button>
     </p>
   );
 }
@@ -128,8 +135,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
   // "Make a job from a command here" on a terminal's tab: the New job form, filled in ({ command, branch, n }).
   const [draft, setDraft] = useState(null);
-  // "+ Terminal": its branch picker while open, a terminal being started, and why it couldn't be.
-  const [pickingTerminal, setPickingTerminal] = useState(false);
+  // "+ Terminal" (its branch picker is a view of its own, 'terminal'): a terminal being started, and why it couldn't be.
   const [opening, setOpening] = useState(false);
   const [termError, setTermError] = useState(null);
   const area = useRef(null);
@@ -151,7 +157,6 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
     setTermError(null);
     try {
       const res = await api('/api/console/terminals', { branch: on || branch || defaultBranch || '' });
-      setPickingTerminal(false);
       change((s, now) => showTab(setView(s, 'tab', s.active), res.tab.id, now, s.active));
       return res;
     } catch (err) {
@@ -202,6 +207,25 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
                     change((s) => setView(s, 'tab', h.key));
                   } : null} />
         )}
+        {h.view === 'terminal' && (
+          <section className="console-tab console-terminal-new" aria-label="New terminal">
+            <h3 className="small">New terminal</h3>
+            <p className="muted small">
+              Your own shell, in the folder of the branch you pick, with the same setup its jobs get. It opens right away,
+              never in the queue.
+            </p>
+            <TerminalPicker branch={branch} branches={branches} defaultBranch={defaultBranch} opening={opening}
+                            onOpen={openTerminal} onCancel={() => {
+                              setTermError(null);
+                              change((s) => setView(s, 'tab', h.key));
+                            }} />
+            {termError && (
+              <p className="error small console-term-error" role="alert">
+                {termError}{' '}<button type="button" className="link small" onClick={() => setTermError(null)}>OK</button>
+              </p>
+            )}
+          </section>
+        )}
         {h.view === 'closed' && <ClosedList tabs={closed} jobs={jobs} made={made} branches={branches} toast={toast} onOpened={(t) => showIn(h.key, t.id)}
                                              onRemove={(t) => setRemoving({ tab: t, title: tabTitle(t, jobs), runs: tabRuns(t, jobs).length, files: !!t.made })} />}
         {h.view === 'tab' && !shown && !isSplit(state) && (
@@ -236,7 +260,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   }
   return (
     <div className="console-body">
-      {onChangeEnv && <RunsIn onChange={onChangeEnv} again={envTick} />}
+      {onChangeEnv && !one && <RunsIn onChange={onChangeEnv} again={envTick} />}
       <div className="term-bar">
         <ConsoleTabRow tabs={open} jobs={jobs} active={mark.active} other={mark.other} onPick={pick} toast={toast} />
         {/* (Always after the tabs and in sight, however many there are.) */}
@@ -246,8 +270,11 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
             change((s) => setView(s, 'new'));
           }}
                   title="Run a command of your own, on the branch you choose">+ New job</button>
-          <button type="button" className={`term-add term-add-terminal${pickingTerminal ? ' active' : ''}`} disabled={opening}
-                  onClick={() => setPickingTerminal((p) => !p)} aria-expanded={pickingTerminal}
+          <button type="button" className={`term-add term-add-terminal${view === 'terminal' ? ' active' : ''}`} disabled={opening}
+                  onClick={() => {
+                    setTermError(null);
+                    change((s) => setView(s, activeHalf(s).view === 'terminal' ? 'tab' : 'terminal'));
+                  }} aria-pressed={view === 'terminal'}
                   title="Open a terminal of your own (your usual shell). It first asks which branch's folder to open it in, with the same setup jobs there get. It starts at once, never in the queue.">
             {opening ? 'Opening…' : '+ Terminal'}
           </button>
@@ -262,15 +289,6 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
           )}
         </div>
       </div>
-      {pickingTerminal && (
-        <TerminalPicker branch={branch} branches={branches} defaultBranch={defaultBranch} opening={opening}
-                        onOpen={openTerminal} onCancel={() => setPickingTerminal(false)} />
-      )}
-      {termError && (
-        <p className="error small console-term-error" role="alert">
-          {termError}{' '}<button type="button" className="link small" onClick={() => setTermError(null)}>OK</button>
-        </p>
-      )}
       <div className="console-view">
         <div ref={area} className={`console-halves ${two ? layout : 'single'}`}>{halves}</div>
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
@@ -440,6 +458,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         />
       )}
       {error && <span className="error small">{error}</span>}
+      {queued && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} only={run.id} onError={setError} />}
       {!expanded && runs.length > 1 && (
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
           {runs.map((j, i) => (
@@ -466,7 +485,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           <RunDepsLine deps={run.deps} ran={!queued} />
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
           {/* "Ran in: conda environment “fit” · 3 variables", opening to list them (before it starts: what it will run with). */}
-          {queued ? <WillRunWith own={rowsFrom(run.jobVars)} /> : <RanWithLine ran={run.ranWith} />}
+          {/* (Without the variables the Environment line above shows already: each is shown once.) */}
+          {queued ? <WillRunWith own={rowsFrom(run.jobVars)} apart /> : <RanWithLine ran={run.ranWith} apart />}
         </div>
       )}
       {queued ? (
@@ -498,10 +518,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
 const TabContents = memo(TabView);
 
 /**
- * "+ Terminal" asks first which branch's folder to open the terminal in: the same branches as the New job form (see
- * terminalChoices), starting on the one it used to open on (the chat's branch, else the main line), so Enter or one
- * "Open" keeps the quick path. `onOpen(branch)` opens it (the picker closes once it has); Cancel or Escape closes it.
- * `opening`: one is being started.
+ * "+ Terminal" asks first which branch's folder to open the terminal in, in a view of its own ("New terminal", in place
+ * of the tab on show, as the New job form is, so it never reads as part of another job): the same branches as the New
+ * job form (see terminalChoices), starting on the one it used to open on (the chat's branch, else the main line), so
+ * Enter or one "Open" keeps the quick path. `onOpen(branch)` opens it (its tab then shows); Cancel or Escape goes back
+ * to the tab. `opening`: one is being started.
  */
 function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOpen, onCancel }) {
   const [{ choices, start }] = useState(() => terminalChoices(branch, branches, defaultBranch));
@@ -517,7 +538,7 @@ function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOp
     if (on && !opening) onOpen(on);
   };
   return (
-    <form ref={box} className="terminal-pick" role="dialog" aria-label="Open a terminal" onSubmit={go}
+    <form ref={box} className="terminal-pick" aria-label="Open a terminal" onSubmit={go}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();

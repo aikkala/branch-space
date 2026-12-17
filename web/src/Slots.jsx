@@ -9,7 +9,8 @@ import { canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoice
 // picker used when adding a job in the Console (each with the computer's free memory, CPU and graphics card beside it,
 // as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
-// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself), the setting
+// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself; in the slots' list
+// and the waiting job's own tab, with a short line in the strip pointing there), the setting
 // itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together). Temporary slots (added by
 // the person with "+ New slot" on a job's card, after the usual ones, gone once empty) show everywhere as the others do,
 // with a small "temporary" mark.
@@ -235,20 +236,23 @@ export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabl
 /**
  * The offers to move a waiting job to a free slot (see slotOffers): "Slot 2 is free. Move “eval” there?" with "Move it"
  * and "Not now" (remembered on this page until the job or slot changes). Nothing moves until the person says so. None
- * while the queue is paused: moved, it wouldn't start either.
+ * while the queue is paused: moved, it wouldn't start either. Shown only where the queue is: the list of the slots, and
+ * the waiting job's own tab (`only`: that job's id), never above another job's output. `onError(message)`: where a
+ * failed move is told (else `toast`).
  */
-export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast }) {
+export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast, only = null, onError = null }) {
   const [dismissed, setDismissed] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
   const paused = useQueuePaused();
-  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`));
+  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`) && (only == null || o.job.id === only));
   if (!offers.length) return null;
   const move = async (o) => {
     setBusy(o.job.id);
     try {
       await jobAct(o.job.id, 'slot', { slot: o.slot });
     } catch (err) {
-      toast?.(err.message, 'error');
+      if (onError) onError(err.message);
+      else toast?.(err.message, 'error');
     } finally {
       setBusy(null);
     }
@@ -359,10 +363,29 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
+ * A short line in the Console's strip when a slot is free while a job waits in another one (see slotOffers): "Slot 3 is
+ * free: a waiting job could move there", which opens the list of the slots at that slot (`onOpen(slot)`), where the
+ * offer itself is. The offer is not shown in full there, as the strip sits above whatever job is on show.
+ */
+function SlotOfferHint({ jobs = [], slots = 1, onOpen }) {
+  const paused = useQueuePaused();
+  const offers = paused ? [] : slotOffers(jobs, slots);
+  if (!offers.length || !onOpen) return null;
+  const o = offers[0];
+  return (
+    <button type="button" className="link small slot-offer-hint" onClick={() => onOpen(o.slot)}
+            title="Show the slots, with the suggestion to move a waiting job to the free slot (nothing moves unless you say so)">
+      Slot {o.slot} is free: a waiting job could move there{offers.length > 1 ? ` (and ${offers.length - 1} more)` : ''}
+    </button>
+  );
+}
+
+/**
  * The Console's strip about the slots, under the computer's memory and CPU: a small chip for each slot (or one for "Queue"
  * with a single slot) with its name and the same dots a job's card shows (SlotDots: a dot for each job running, each
  * waiting, an empty one when free, "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be
- * paused before jobs are lined up), a notice while paused and any offer to move a waiting job to a free slot. Pressing
+ * paused before jobs are lined up), a notice while paused and, when a slot is free while a job waits in another, a line
+ * saying so that opens the slots' list, where the offer to move it is (SlotOfferHint). Pressing
  * a chip opens the full list (see SlotList) at that slot in place of the Console's jobs (`open`, `at`: the slot shown,
  * `onOpen(slot)`); while it is open, "Back to the jobs" (`onClose()`) goes back. The chips sit on one line and wrap into
  * a grid on a phone; each says in words how its slot stands, for screen readers.
@@ -404,7 +427,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
         </span>
       </div>
       {!open && <QueuePausedNotice />}
-      {!open && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />}
+      {!open && <SlotOfferHint jobs={jobs} slots={slots} onOpen={onOpen} />}
     </div>
   );
 }
