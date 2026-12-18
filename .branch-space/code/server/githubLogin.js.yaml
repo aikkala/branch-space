@@ -1,0 +1,16 @@
+description: >
+  "Sign in to GitHub" without a terminal: Branch Space runs `gh auth login --web` (GitHub's device flow) itself, reads the one-time code and the address gh prints, and reports how the sign-in stands until gh finishes. One sign-in at a time for the whole app.
+symbols:
+  GithubLogin:
+    description: The sign-in in progress or the last one (starting, waiting for the code, done or failed). Asking again while one waits keeps the same code; Cancel stops it.
+    notes: Once signed in it also runs `gh auth setup-git`, so pushing to GitHub with git uses the same sign-in, and reads the account's name. It gives up a little after GitHub's code expires.
+    fingerprint: dc1c93bc
+  readLoginOutput:
+    description: Finds the one-time code and the address to enter it at in what gh printed so far.
+    fingerprint: de3b9c72
+  loginFailure:
+    description: Why a sign-in didn't work, in plain words (gh not installed, a GH_TOKEN in the way, code expired, turned down on GitHub, offline).
+    fingerprint: 6d307874
+  githubLoginRouter:
+    description: The app-wide routes under /api/github-login for starting, following and cancelling the sign-in.
+    fingerprint: b4967faa

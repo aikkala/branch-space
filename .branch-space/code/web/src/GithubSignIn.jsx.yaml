@@ -1,0 +1,7 @@
+description: >
+  The shared "Sign in to GitHub" panel for windows that need GitHub's command-line tool (Put it on GitHub, Report an issue, a suggestion, the start screen).
+symbols:
+  GithubSignIn:
+    description: >
+      When gh is signed out, a "Sign in to GitHub" button that has Branch Space run the sign-in, then shows the one-time code (with Copy) and a link to GitHub's page for it, and checks by itself until it is done; the window then checks GitHub again. When gh isn't installed, a link to install it. "Check again" stays as a fallback.
+    fingerprint: 9bd8e64b

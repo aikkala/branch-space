@@ -7,6 +7,9 @@ symbols:
   githubReady:
     description: Says whether GitHub's command-line tool is installed and signed in, with the usual plain sign-in hint when it isn't; decides whether "Also put it on GitHub" starts ticked.
     fingerprint: 45df27d9
+  githubAccount:
+    description: The signed-in GitHub account's name, so "Put it on GitHub" can show the address the new repository will have.
+    fingerprint: d339376c
   gitKnowsWho:
     description: Tells whether git has a name and email to write next to saved versions, so a missing one is reported plainly before anything is made.
     fingerprint: 258f840a

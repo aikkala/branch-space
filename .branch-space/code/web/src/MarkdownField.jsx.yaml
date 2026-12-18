@@ -2,5 +2,5 @@ description: >
   The text box for longer text written in Markdown (tasks, descriptions, release notes), with a switch to see how it will look.
 symbols:
   MarkdownField:
-    description: A labelled text box that can be swapped for a formatted preview of what was written, with a hint about Markdown. Anything extra (a ref to the box, class, key and paste/drop handlers, placeholder) goes to the text box, so it replaces a plain text box wherever the text is Markdown.
-    fingerprint: 15ebfba1
+    description: A labelled text box that can be swapped for a formatted preview of what was written, with a hint about Markdown. Anything extra (a ref to the box, class, key and paste/drop handlers, placeholder) goes to the text box, so it replaces a plain text box wherever the text is Markdown. Text someone else wrote (Claude's issue) can open on the formatted view, with "Edit the text" to change it.
+    fingerprint: c19b853c
