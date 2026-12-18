@@ -66,6 +66,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { overlayDir } from '../server/branchEnvs.js';
 import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
@@ -300,6 +301,7 @@ export const SCREENS = [
   { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what changed so far and what they can do with it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
@@ -853,6 +855,13 @@ function seedProject(dataDir) {
     { id: 'tour-tab-2', n: 2, name: null, runs: ['tour-cmd-3'], closed: false, openedAt: at(300), closedAt: null, from: null },
   ];
   fs.writeFileSync(path.join(dataDir, 'console-tabs.json'), JSON.stringify({ lastN: 2, order: tabs.map((t) => t.id), tabs }, null, 2));
+  // feature/farewell's own extra packages, as if built in its overlay environment (see server/branchEnvs.js), for the
+  // branch panel's "Own packages". Nothing is built for real: only what the panel reads.
+  const own = overlayDir(dataDir, 'feature/farewell');
+  fs.mkdirSync(path.join(own, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(own, 'bin', 'python'), '');
+  const ownPackages = [{ name: 'httpx', spec: 'httpx>=0.27' }, { name: 'rich', spec: 'rich==13.7.1' }];
+  fs.writeFileSync(`${own}.json`, JSON.stringify({ branch: 'feature/farewell', base: '/tour/envs/demo', fingerprint: 'tour', packages: ownPackages, untried: [], builtAt: at(20) }, null, 2));
 }
 
 /**

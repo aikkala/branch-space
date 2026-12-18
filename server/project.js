@@ -42,6 +42,7 @@ import { LinkSuggestions } from './linkSuggest.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
+import { BranchEnvs } from './branchEnvs.js';
 import { publicVars, readDotEnv, readVars, saveVars } from './projectVars.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
 import { checkGithubName, githubNameFor, githubAccount, githubReady, putOnGithub } from './newProject.js';
@@ -164,9 +165,18 @@ export async function openProject(repoArg, opts = {}) {
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;
+  // Each branch's own overlay environment for its extra packages, with a conda environment or venv (see branchEnvs.js):
+  // used by everything that runs the branch's code, never taken away while something runs on the branch.
+  const branchEnvs = new BranchEnvs(dataDir, {
+    repo,
+    projectEnv: () => jobs.envOf(repo.path),
+    busy: (b) => jobs.isRunning(b) || chatJobs.list().some((j) => j.status === 'running' && j.branch === b),
+  });
+  jobs.branchEnvs = branchEnvs;
   const chats = new Chats(repo, dataDir, {
     jobs: chatJobs,
     runDeps,
+    branchEnvs,
     // The computer's memory, CPU and graphics card right now (one line for Claude with each message, see resources.js).
     resources,
     console: consoleTabs,
@@ -254,7 +264,7 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf() });
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
@@ -499,6 +509,13 @@ export async function openProject(repoArg, opts = {}) {
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     // The branches here whose work is in the main line already (what they used from other projects is done with).
     const finished = finishedHere(branches, defaultBranch, vsDefault, merged);
+    // Branches merged into the main line (also through an autopilot round) or gone: their own extra packages go.
+    const names = branches.map((b) => b.name);
+    try {
+      branchEnvs.sweep({ branches: names, finished });
+    } catch (err) {
+      log.error(`branch-space: couldn't clear away branches' own environments: ${err.message}`);
+    }
     res.json({
       // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one).
       mergeMethod: await repo.mergeMethod(),
@@ -557,6 +574,8 @@ export async function openProject(repoArg, opts = {}) {
       branchSpaceTags: jobs.tagsOn,
       // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
+      // Branches with their own extra packages in an overlay environment (see branchEnvs.js): the panel lists them.
+      branchEnvs: branchEnvs.view(names),
       ...(await appState()),
     });
   }));
@@ -1141,6 +1160,8 @@ export async function openProject(repoArg, opts = {}) {
     const earlier = removed.get(branch);
     if (earlier) chats.forgetForGood(earlier.chat);
     removed.set(branch, { sha, job: jobs.forget(branch), ideas: suggestions.forget(branch), pr: prs.forget(branch), chat: chats.forget(branch), runDeps: runDeps.forget(branch) });
+    // (Its own extra packages go too; undo brings the branch back, and its overlay is built again when something runs.)
+    branchEnvs.remove(branch);
     return sha;
   };
   // Put back what was removed with a branch (undo).
@@ -2278,6 +2299,8 @@ export async function openProject(repoArg, opts = {}) {
     const result = await repo.merge(source, target, { method, message: method === 'squash' ? squashMessageFor(source, target) : null, issues: mergedIssues(source) });
     if (result.status !== 'clean') return res.json(result);
     if (result.method === 'squash') await recordSquash(source, target, result);
+    // Merged into the main line: the branch's own extra packages are done with (the person updates their own environment).
+    if (target === (await currentDefault()) && !branchEnvs.busy(source)) branchEnvs.remove(source);
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
@@ -2340,10 +2363,12 @@ export async function openProject(repoArg, opts = {}) {
    * Start Branch Space's own check of the comparison from..to: the new and changed tests on the old code and the
    * new, and Claude's evidence commands rerun, in fresh copies. `deps`: the other projects the work used (a job's).
    */
-  async function checkEvidence({ from, to, deps = [], auto = false }) {
+  async function checkEvidence({ from, to, deps = [], auto = false, branch = null }) {
     if (!/^[0-9a-f]{40,64}$/i.test(from) || !/^[0-9a-f]{40,64}$/i.test(to)) throw new Error('Those are not commits');
     const [tests, manifests] = await Promise.all([changedTestFiles(from, to), readManifests(repo, from, to)]);
-    return evidenceChecks.start({ from, to, tests, manifests, deps, auto });
+    // (`branch`: a local branch whose newest commit is `to`, so its new code runs with its own packages, see branchEnvs.js.)
+    const here = branch && (await repo.resolve(`refs/heads/${branch}`).catch(() => null)) === to ? branch : null;
+    return evidenceChecks.start({ from, to, tests, manifests, deps, auto, branch: here });
   }
 
   /**
@@ -2360,7 +2385,7 @@ export async function openProject(repoArg, opts = {}) {
     if (mb.code !== 0 || !from || from === tip.sha) return null;
     const had = evidenceChecks.get(from, tip.sha);
     if (had && had.status !== 'failed') return had; // already checked (or being checked) as it is now
-    return checkEvidence({ from, to: tip.sha, deps: job.deps ?? [], auto: true });
+    return checkEvidence({ from, to: tip.sha, deps: job.deps ?? [], auto: true, branch: job.branch });
   }
 
   // "Check again" (or, for a PR, "Let Branch Space check"): check a comparison's evidence now (this runs commands
@@ -2369,7 +2394,22 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/evidence/check', wrap(async (req, res) => {
     const branch = req.body.branch ? String(req.body.branch) : null;
     const deps = branch ? jobs.jobs.get(branch)?.deps ?? [] : [];
-    res.json({ check: checkInView(await checkEvidence({ from: String(req.body.from ?? ''), to: String(req.body.to ?? ''), deps })) });
+    res.json({ check: checkInView(await checkEvidence({ from: String(req.body.from ?? ''), to: String(req.body.to ?? ''), deps, branch })) });
+  }));
+
+  // "Rebuild" in the branch panel: make the branch's own overlay environment for its extra packages afresh (see
+  // branchEnvs.js), in the background; the panel shows it being built, then the packages or what went wrong.
+  router.post('/branch-env/rebuild', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    if (!branch || !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
+    if (branchEnvs.busy(branch)) throw new Error(`Something runs on '${branch}' right now. Rebuild once it has finished.`);
+    const done = branchEnvs.ensure(branch, { rebuild: true });
+    broadcast({ type: 'graph' });
+    done.then((r) => {
+      if (r.error) log.error(`branch-space: ${branch}: ${r.error}`);
+      broadcast({ type: 'graph' });
+    });
+    res.json({ branch, building: true });
   }));
 
   // How a check is going (the page asks now and then while it runs).

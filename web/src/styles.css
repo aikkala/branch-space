@@ -154,6 +154,9 @@
   --c-since-asking: #7dd3fc; /* …a command waiting for the person's OK */
   --c-since-off: #9aa3bd; /* …a command stopped or not run */
   --c-since-bg: rgba(125, 211, 252, 0.05); /* …the part's background */
+  --c-branch-env: #7dd3fc; /* the branch panel's "Own packages": the line beside it */
+  --c-branch-env-bg: rgba(125, 211, 252, 0.07); /* …its background */
+  --c-branch-env-untried: var(--c-warning); /* …packages pip couldn't install there */
   --c-danger: #f87171;
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-unfinished: #f87171;
@@ -3853,6 +3856,11 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .kept-outputs .kept-files summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .kept-outputs .kept-files .files { max-height: 220px; overflow: auto; }
 .kept-outputs .kept-folder { word-break: break-all; }
+.branch-env { padding: 6px 10px; border-left: 3px solid var(--c-branch-env); background: var(--c-branch-env-bg); border-radius: 0 8px 8px 0; margin: 6px 0; }
+.branch-env p { margin: 4px 0; }
+.branch-env-line { font-size: 13px; overflow-wrap: anywhere; }
+.branch-env-untried { color: var(--c-branch-env-untried); }
+.branch-env button { margin-top: 4px; }
 .kept-outputs button.wide { margin-top: 6px; }
 .kept-outputs .kept-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 /* A task's or new branch's own Claude model: one folded line ("Model: as in Settings · change") until opened, then

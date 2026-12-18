@@ -274,3 +274,48 @@ test('when the work\'s own code can\'t be loaded, the check says its results may
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('a branch\'s new code is checked with its own extra packages (its overlay environment); the old code without them', async () => {
+  const p = project({
+    'tests/test_a.py': 'x\n',
+    '.branch-space/evidence/x.yaml': evidence(['tests: { run: "python -m pytest {files}" }', 'claims:', '  - claim: It runs', '    evidence:', '      - { kind: command, command: "python -m app" }']),
+  });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-checks-data-'));
+  try {
+    const env = { kind: 'conda', name: 'ml', prefix: '/opt/conda/envs/ml', python: '/opt/conda/envs/ml/bin/python', found: true };
+    const overlay = path.join(dataDir, 'envs', 'feature_x-0');
+    const asked = [];
+    const seen = [];
+    const checks = new EvidenceChecks(new Repo(p.dir), dataDir, {
+      projectEnv: () => env,
+      imports: () => ({ roots: [], warning: null, names: [] }),
+      branchEnvs: { ensure: async (branch) => (asked.push(branch), { overlay, packages: [{ spec: 'rich' }], untried: [], error: null }) },
+      run: async (command, opts) => {
+        seen.push({ command, cwd: opts.cwd, env: opts.env });
+        return { code: 0, output: '', timedOut: false };
+      },
+    });
+    const check = checks.start({ from: p.from, to: p.to, tests: ['tests/test_a.py'], manifests: await readManifests(new Repo(p.dir), p.from, p.to), branch: 'feature/x' });
+    await checks.idle();
+    assert.equal(check.status, 'done', check.error ?? check.note);
+    assert.deepEqual(asked, ['feature/x']);
+    const onNew = seen.filter((s) => /-new-|new/.test(path.basename(s.cwd)));
+    const onOld = seen.filter((s) => !onNew.includes(s));
+    assert.ok(onNew.length >= 2 && onOld.length >= 1);
+    for (const s of onNew) {
+      assert.ok(s.env.PATH.startsWith(`${overlay}/bin${path.delimiter}/opt/conda/envs/ml/bin`), 'the overlay first, then the person\'s environment');
+      assert.equal(s.env.VIRTUAL_ENV, overlay);
+    }
+    for (const s of onOld) assert.ok(s.env.PATH.startsWith('/opt/conda/envs/ml/bin'), 'the old code runs as the main line does');
+    assert.match(check.ranWith, /with the branch's own packages \(rich\)/);
+
+    // Without a branch (a PR from elsewhere) nothing is got ready.
+    asked.length = 0;
+    checks.start({ from: p.from, to: p.to, tests: [], manifests: await readManifests(new Repo(p.dir), p.from, p.to) });
+    await checks.idle();
+    assert.deepEqual(asked, []);
+  } finally {
+    fs.rmSync(p.dir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

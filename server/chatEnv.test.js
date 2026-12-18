@@ -158,3 +158,68 @@ test('a branch\'s copy for chat commands doesn\'t bring along the folder uv buil
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a command on a branch with its own packages gets the branch\'s overlay ready first, says so in its output, and runs with it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chatenv-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    await git(['branch', 'feature/x'], { cwd: repoDir });
+    const work = path.join(dir, 'work');
+    fs.mkdirSync(work);
+    fs.writeFileSync(path.join(work, 'show.sh'), 'echo "VIRTUAL_ENV=$VIRTUAL_ENV"\npython\n');
+    const env = fakeVenv(dir);
+    // The branch's overlay (see branchEnvs.js), with a `python` that says it is the overlay's.
+    const overlay = path.join(dir, 'data', 'envs', 'feature_x-0');
+    fs.mkdirSync(path.join(overlay, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(overlay, 'bin', 'python'), '#!/bin/sh\necho "the overlay python"\n', { mode: 0o755 });
+    const asked = [];
+    const branchEnvs = {
+      ensure: async (branch, { say }) => {
+        asked.push(branch);
+        say('Branch Space: making this branch\'s own environment for its extra packages (rich)…');
+        return { overlay, packages: [{ spec: 'rich' }], untried: [], error: null };
+      },
+    };
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), '```run\nbash show.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work, projectEnv: () => env, branchEnvs });
+    await chats.send('run show.sh', 'feature/x', { defaultBranch: 'main' });
+    let view = await until(chats, 'feature/x', (v) => idle(v) && lastRun(v) && !lastRun(v).checking);
+    await chats.approveRun('feature/x', lastRun(view).id);
+    view = await until(chats, 'feature/x', (v) => lastRun(v).status === 'done');
+    assert.deepEqual(asked, ['feature/x']);
+    const out = lastRun(view).output;
+    assert.match(out, /^Branch Space: making this branch's own environment for its extra packages \(rich\)…\n/, 'the build is a visible step of the run');
+    assert.match(out, /Branch Space: using this branch's own environment, with rich\.\n/);
+    assert.ok(out.endsWith(`VIRTUAL_ENV=${overlay}\nthe overlay python\n`), 'the overlay\'s python comes first, and it is the active environment');
+
+    // The main line, and the project's own folder, are left as they were.
+    assert.equal(chats.branchEnvPrep('main', work), null);
+    assert.equal(chats.branchEnvPrep('feature/x', repoDir), null);
+    assert.equal(new Chats(new Repo(repoDir), path.join(dir, 'data2'), { bin: fakeClaude(dir), projectEnv: () => env }).branchEnvPrep('feature/x', work), null, 'without branch overlays, nothing to get ready');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('if the branch\'s overlay can\'t be got ready, the command runs with the person\'s environment', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chatenv-'));
+  try {
+    const repoDir = await makeRepo(dir);
+    const work = path.join(dir, 'work');
+    fs.mkdirSync(work);
+    const env = fakeVenv(dir);
+    const branchEnvs = {
+      ensure: async (_b, { say }) => {
+        say('Branch Space: Couldn\'t get this branch\'s own packages ready: pip couldn\'t install rich. This run goes on with the virtual environment alone.');
+        return { overlay: null, packages: [], untried: [], error: 'x' };
+      },
+    };
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => work, projectEnv: () => env, branchEnvs });
+    const prep = chats.branchEnvPrep('feature/x', work);
+    const written = [];
+    assert.equal(await prep((t) => written.push(t), { PATH: '/usr/bin' }), null, 'nothing changes in its environment');
+    assert.match(written.join(''), /This run goes on with the virtual environment alone/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

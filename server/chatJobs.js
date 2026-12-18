@@ -528,15 +528,16 @@ export class ChatJobs extends EventEmitter {
    * `type`: where Claude said it runs ('desktop', 'container' or 'terminal'), else guessed from the command; `where`,
    * `mismatch`, `codeWarning`: where it runs, as its card says; `sha`, `dirty`: the version it runs on (see Chats.versionOf); `tab`: its
    * Console tab, if it starts there; `source`: 'chat' or 'person' (see SAVED); `deps`, `depWarning`: the other projects
-   * it runs with (see runDeps.js). Returns its view.
+   * it runs with (see runDeps.js); `prepare(write, env)`: what is got ready first, inside the job (its output, through
+   * `write`, is the job's), resolving with changes to its environment, or null (see Chats.branchEnvPrep). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [], terminal = null }) {
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [], terminal = null, prepare = null }) {
     const j = this.make({ command: terminal ? terminal.name : command, branch, chat, runId, laterId, name, type, tab, source, jobVars });
     // (A terminal: the person's shell, `terminal` { path, name } (see terminalShell), started interactive, see spawn.)
     if (terminal) Object.assign(j, { terminal: terminal.name, shellPath: terminal.path, type: 'terminal' });
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
-    return this.launch(j, env, secrets);
+    return this.launch(j, env, secrets, prepare);
   }
 
   /** A new job's record, not started yet (see start and enqueue). */
@@ -570,11 +571,11 @@ export class ChatJobs extends EventEmitter {
    * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
    * `mismatch`, `codeWarning`, `sha`, `dirty` as for start. Returns its view.
    */
-  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null, ranWith = null, secrets = [] }) {
+  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null, ranWith = null, secrets = [], prepare = null }) {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
-    return this.launch(j, env, secrets);
+    return this.launch(j, env, secrets, prepare);
   }
 
   /** The variables job `id` was given for itself only, with their values (secret ones too): to run it again with them. */
@@ -632,9 +633,9 @@ export class ChatJobs extends EventEmitter {
   /**
    * Run job `j` (already in the list, marked running) with `env`. Its folder's files are listed first (see jobFiles.js),
    * which takes a moment at most; then its program starts (see spawn). `secrets`: the secret values of its settings,
-   * shown as dots wherever they come up in its output (see scrubStream).
+   * shown as dots wherever they come up in its output (see scrubStream). `prepare`: see start.
    */
-  launch(j, env, secrets = []) {
+  launch(j, env, secrets = [], prepare = null) {
     const { id, command, folder } = j;
     const hidden = (secrets ?? []).filter(Boolean).map((text) => ({ text, all: true, mask: '••••••', until: Infinity }));
     const live = { handle: null, pending: '', held: '', secrets: hidden, buffer: '', timer: null, heldTimer: null, fd: null, logBytes: 0, watch: null, lastAt: this.now(), viewers: new Map(), typing: '', hush: 0 };
@@ -658,7 +659,11 @@ export class ChatJobs extends EventEmitter {
     }
     // (A command that opens a window gets the desktop's screen settings if this one has none; with no screen to be found
     // its card says so, since such a command often ends well without any window showing.)
-    const ready = listed.then(() => (j.type === 'desktop' ? this.screen(env).catch(() => ({ env, screen: true })) : { env, screen: true }));
+    // (What is got ready first, such as the branch's own environment, writes into the job's output as it goes.)
+    const prepared = !prepare ? listed.then(() => env) : listed
+      .then(() => prepare((text) => this.live.get(id) === live && this.onOutput(id, j.pty ? String(text).replace(/\r?\n/g, '\r\n') : String(text)), env))
+      .then((extra) => (extra ? { ...env, ...extra } : env), () => env);
+    const ready = prepared.then((e) => (j.type === 'desktop' ? this.screen(e).catch(() => ({ env: e, screen: true })) : { env: e, screen: true }));
     ready.then((got) => {
       if (j.status !== 'running' || j.stopping || this.live.get(id) !== live) return;
       if (!got.screen) {

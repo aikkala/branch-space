@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   cleanEnv, condaPrefix, depEnvLine, effectiveEnv, envFolders, envProcess, envPrompt, envState, guessEnv, poetryEnvName,
-  poetryEnvs, looksLikePython, overlayCommand, readEnv, resolveEnv, saveEnv, withoutEnvFolder, OVERLAY,
+  poetryEnvs, looksLikePython, overlayCommand, readEnv, resolveEnv, saveEnv, withOverlay, withoutEnvFolder, OVERLAY,
 } from './projectEnv.js';
 import { findLinks, lineFor } from './depLinks.js';
 import { copiesPrompt } from './deps.js';
@@ -176,6 +176,45 @@ test('the job\'s process: a conda environment or venv first on PATH; uv, pixi an
   const poetry = envProcess({ kind: 'poetry' }, base);
   assert.equal(poetry.POETRY_VIRTUALENVS_IN_PROJECT, 'true', 'poetry makes the task\'s environment inside the task\'s folder');
   assert.equal(poetry.POETRY_VIRTUALENVS_CREATE, 'true', 'and never installs into whatever is active');
+});
+
+test('a branch\'s own overlay: its programs first, then the person\'s environment (conda\'s tools still found), and it is the active one', () => {
+  const base = { PATH: '/usr/bin', VIRTUAL_ENV: '/home/me/.venv' };
+  const overlay = '/data/envs/feature_x-12345678';
+  const conda = { kind: 'conda', name: 'ml', prefix: '/c/envs/ml', found: true };
+  const withIt = envProcess(conda, base, { overlay });
+  assert.equal(withIt.PATH, [`${overlay}/bin`, '/c/envs/ml/bin', '/usr/bin'].join(path.delimiter));
+  assert.equal(withIt.VIRTUAL_ENV, overlay);
+  assert.equal(withIt.CONDA_PREFIX, '/c/envs/ml', 'conda still knows its environment');
+  assert.ok('PYTHONHOME' in withIt && withIt.PYTHONHOME === undefined);
+  const venv = envProcess({ kind: 'venv', folder: '.venv', prefix: '/p/.venv', found: true }, base, { overlay });
+  assert.equal(venv.PATH, [`${overlay}/bin`, '/p/.venv/bin', '/usr/bin'].join(path.delimiter));
+  assert.equal(venv.VIRTUAL_ENV, overlay);
+
+  // Without one (the main line), and in the project's own folder: exactly as before.
+  assert.deepEqual(envProcess(conda, base, { overlay: null }), envProcess(conda, base));
+  assert.deepEqual(envProcess(conda, base, { overlay, ownFolder: true }), envProcess(conda, base));
+  assert.equal(envProcess(conda, base).PATH, ['/c/envs/ml/bin', '/usr/bin'].join(path.delimiter));
+  // uv, pixi and poetry have no overlays: nothing changes for them.
+  assert.deepEqual(envProcess({ kind: 'uv' }, base, { overlay }), envProcess({ kind: 'uv' }, base));
+
+  // Put on top of a whole environment (a chat command's), it isn't listed twice.
+  const again = withOverlay({ PATH: [`${overlay}/bin`, '/c/envs/ml/bin'].join(path.delimiter) }, overlay);
+  assert.equal(again.PATH, [`${overlay}/bin`, '/c/envs/ml/bin'].join(path.delimiter));
+});
+
+test('a task is pointed at the branch\'s own overlay, kept for it, and told what is in it already', () => {
+  const env = { kind: 'conda', name: 'ml', prefix: '/opt/conda/envs/ml', python: '/opt/conda/envs/ml/bin/python', found: true };
+  const overlay = '/data/envs/feature_x-12345678';
+  const text = envPrompt(env, { work: '/jobs/w', overlay }).join('\n');
+  assert.ok(text.includes(`/opt/conda/envs/ml/bin/python -m venv --system-site-packages ${overlay}`));
+  assert.ok(text.includes(`${overlay}/bin/python -m pip install <package>`));
+  assert.ok(!text.includes('/jobs/w/.branch-space-run/env'), 'not in the task\'s folder any more');
+  assert.match(text, /kept outside this folder for this branch/);
+  assert.match(text, /removed once the branch is merged or removed/);
+  assert.match(text, /conda env update -n ml -f environment\.yml/, 'the person still updates their own after merging');
+  const later = envPrompt(env, { work: '/jobs/w', overlay, packages: ['rich==13'] }).join('\n');
+  assert.ok(later.includes(`This branch already has its own overlay environment at \`${overlay}\`, with rich==13 installed, and it is first on your PATH`));
 });
 
 test('the folder a tool builds its environment in is never brought along into a task\'s folder', () => {
@@ -406,6 +445,64 @@ test('a project looks like Python when it has Python files or a Python project f
     const state = envState({ dataDir: path.join(dir, 'data'), projectPath: path.join(dir, 'js') }, { home: dir, env: {} });
     assert.equal(state.python, false);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task gets its branch\'s own overlay ready first (a step in its console), runs with it first on PATH and is pointed at it', async () => {
+  const dir = tmp();
+  const before = process.env.CLAUDE_BIN;
+  try {
+    const app = await repo(path.join(dir, 'app'), { 'README.md': 'app' });
+    const prefix = fakeEnv(path.join(dir, 'conda', 'envs', 'ml'));
+    const data = path.join(dir, 'data');
+    saveEnv(data, { kind: 'conda', name: prefix });
+    const out = path.join(dir, 'run.txt');
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(fake, `#!/bin/sh
+cat >/dev/null
+{ echo "PATH=$PATH"; echo "VIRTUAL_ENV=$VIRTUAL_ENV"; echo "ARGS: $*"; } > "${out}"
+echo '{"type":"system","subtype":"init","session_id":"s1"}'
+echo '{"type":"result","result":"All done"}'
+`, { mode: 0o755 });
+    process.env.CLAUDE_BIN = fake;
+
+    const jobs = new Jobs(new Repo(app), data);
+    const { overlayDir } = await import('./branchEnvs.js');
+    const overlay = overlayDir(data, 'feature/env');
+    const asked = [];
+    const claimed = [];
+    // A stand-in for BranchEnvs: the branch already needs rich, so its overlay is made before Claude starts.
+    jobs.branchEnvs = {
+      dir: (b) => overlayDir(data, b),
+      claim: (b) => claimed.push(b),
+      ensure: async (b, { say, output }) => {
+        asked.push(b);
+        say('Branch Space: making this branch\'s own environment for its extra packages (rich)…');
+        output('Successfully installed rich\n');
+        write(path.join(overlay, 'bin', 'python'), '#!/bin/sh\n');
+        return { overlay, packages: [{ spec: 'rich' }], untried: [], error: null };
+      },
+    };
+    const done = new Promise((resolve) => jobs.on('job', (j) => j.status !== 'running' && resolve(j)));
+    const job = await jobs.start({ branch: 'feature/env', base: 'main', prompt: 'Use rich' });
+    assert.equal(job.overlay, overlay, 'the branch\'s own, in the project\'s data folder');
+    await done;
+    assert.deepEqual(asked, ['feature/env']);
+    assert.deepEqual(claimed, ['feature/env']);
+    assert.deepEqual(jobs.jobs.get('feature/env').overlayPackages, ['rich']);
+    const ran = fs.readFileSync(out, 'utf8');
+    assert.ok(ran.match(/^PATH=(.*)$/m)[1].includes(`${overlay}/bin${path.delimiter}${prefix}/bin`), 'the overlay first, then the conda environment');
+    assert.match(ran, new RegExp(`VIRTUAL_ENV=${overlay.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\n`));
+    assert.ok(ran.includes(`This branch already has its own overlay environment at \`${overlay}\`, with rich installed`));
+    assert.ok(!ran.includes('.branch-space-run/env'), 'not an overlay in the task\'s own folder');
+    const step = jobs.consoles.get('feature/env').steps.steps.find((s) => s.id.startsWith('branch-env-'));
+    assert.match(step.title, /Getting this branch's own packages ready/);
+    assert.match(step.output, /making this branch's own environment[\s\S]*Successfully installed rich/);
+    assert.match(fs.readFileSync(job.log, 'utf8'), /"type":"branch-space","text":"Branch Space: making this branch's own environment/);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_BIN;
+    else process.env.CLAUDE_BIN = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

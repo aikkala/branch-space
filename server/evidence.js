@@ -10,6 +10,7 @@ import { EVIDENCE_DIR } from './codespace.js';
 import { safeFileName } from './attachments.js';
 import { copiesEnv } from './deps.js';
 import { envProcess } from './projectEnv.js';
+import { packageWords } from './branchEnvs.js';
 import { withVars } from './projectVars.js';
 import { ownImports, importEnv } from './ownImports.js';
 
@@ -585,7 +586,7 @@ export function ranWithWords(env) {
  * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
-  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports } = {}) {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports, branchEnvs = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -595,6 +596,8 @@ export class EvidenceChecks extends EventEmitter {
     // The person's own environment variables for the project (see projectVars.js): the checks run with them too.
     this.projectVars = projectVars;
     this.imports = imports;
+    // Each branch's own overlay environment for its extra packages (see branchEnvs.js): the new code runs with it.
+    this.branchEnvs = branchEnvs;
     this.tmpRoot = tmpRoot ?? path.join(dataDir, 'evidence-checks');
     this.file = path.join(dataDir, 'evidence-checks.json');
     this.checks = {};
@@ -629,10 +632,11 @@ export class EvidenceChecks extends EventEmitter {
    * Start checking the comparison `from` (the merge base) .. `to` (the newest commit): `tests` the test files it
    * added or changed, `manifests` its evidence files (readManifests), `deps` the other projects the work used (a
    * job's deps: each gets a fresh copy too, put on PYTHONPATH as for Claude), `auto` whether Branch Space started it
-   * by itself. Returns the check at once ('running', or 'waiting' while another one runs); it goes on in the
+   * by itself, `branch` the local branch it is about (its new code runs with that branch's own packages, see
+   * branchEnvs.js). Returns the check at once ('running', or 'waiting' while another one runs); it goes on in the
    * background. Asking again while the same comparison is being checked gives that check.
    */
-  start({ from, to, tests = [], manifests = [], deps = [], auto = false }) {
+  start({ from, to, tests = [], manifests = [], deps = [], auto = false, branch = null }) {
     if (!/^[0-9a-f]{40,64}$/i.test(String(from)) || !/^[0-9a-f]{40,64}$/i.test(String(to))) throw new Error('Those are not commits');
     const key = `${from}..${to}`;
     const busy = this.checks[key];
@@ -642,7 +646,7 @@ export class EvidenceChecks extends EventEmitter {
       tests: [], commands: [], error: null, note: null, summary: null,
     };
     this.checks[key] = check;
-    this.queue.push({ check, tests: tests.slice(0, MAX_TEST_FILES), manifests, deps: Array.isArray(deps) ? deps : [] });
+    this.queue.push({ check, tests: tests.slice(0, MAX_TEST_FILES), manifests, deps: Array.isArray(deps) ? deps : [], branch: branch || null });
     this.next();
     if (check.status === 'waiting') {
       this.save();
@@ -729,7 +733,7 @@ export class EvidenceChecks extends EventEmitter {
     return out;
   }
 
-  async work(check, { tests, manifests, deps }) {
+  async work(check, { tests, manifests, deps, branch = null }) {
     const good = manifests.filter((m) => !m.error);
     let testCmd = good.find((m) => m.tests)?.tests ?? null;
     if (!testCmd && tests.length) testCmd = await guessTestCommand(this.repo, check.to, tests);
@@ -760,8 +764,10 @@ export class EvidenceChecks extends EventEmitter {
       // The new code: its tests, then the evidence commands.
       this.step(check, 'Making a fresh copy of the new code…');
       after = await this.copyAt(check.to, 'new');
-      let env = this.envIn(check, after, projectEnv, shared, seen);
-      check.ranWith = [ranWithWords(projectEnv), seen.ownCode ? "loading the work's own Python code" : null].filter(Boolean).join(', ') || null;
+      // (The branch's own extra packages, in its overlay environment: for the new code only.)
+      const overlay = await this.overlayFor(check, branch, seen);
+      let env = this.envIn(check, after, projectEnv, shared, seen, overlay);
+      check.ranWith = [ranWithWords(projectEnv), seen.overlay ? `with the branch's own packages (${seen.overlay})` : null, seen.ownCode ? "loading the work's own Python code" : null].filter(Boolean).join(', ') || null;
       const afterReady = await this.setUp(check, after, setup, 'new', env);
       const results = new Map(tests.map((t) => [t, { path: t, before: null, after: null, beforeOutput: null, afterOutput: null }]));
       if (runTests) {
@@ -832,19 +838,33 @@ export class EvidenceChecks extends EventEmitter {
   }
 
   /**
+   * Get `branch`'s own overlay environment ready for its new code (see BranchEnvs.ensure), as a step of the check:
+   * its folder, or null (none needed, or it couldn't be made: the check's note says so). `seen.overlay`: its packages.
+   */
+  async overlayFor(check, branch, seen = {}) {
+    if (!this.branchEnvs || !branch) return null;
+    const got = await this.branchEnvs.ensure(branch, { say: (text) => this.step(check, text.replace(/^Branch Space: /, '')) });
+    if (got?.error) this.addNote(check, `${got.error} The new code ran with the project's environment alone.`);
+    if (!got?.overlay) return null;
+    seen.overlay = packageWords(got.packages);
+    return got.overlay;
+  }
+
+  /**
    * The environment for what runs in the fresh copy `dir`, as the person runs the project: the project's own Python
-   * environment (a conda environment or venv first on PATH, see envProcess), the copy's own code first on PYTHONPATH
+   * environment (a conda environment or venv first on PATH, see envProcess; `overlay`: the branch's own overlay
+   * environment before it, see branchEnvs.js), the copy's own code first on PYTHONPATH
    * when the project is installed editable from the person's folder (see ownImports.js), then the other projects'
    * copies (`shared`, from copiesEnv). A warning that the copy's code couldn't be put first goes in the check's note.
    */
-  envIn(check, dir, env, shared, seen = {}) {
+  envIn(check, dir, env, shared, seen = {}, overlay = null) {
     let vars = [];
     try {
       vars = this.projectVars() ?? [];
     } catch {
       vars = [];
     }
-    const out = withVars({ ...envProcess(env), ...shared }, vars);
+    const out = withVars({ ...envProcess(env, process.env, { overlay }), ...shared }, vars);
     // (pip then refuses to install into the person's own conda environment, as for files Claude makes.)
     if (env?.kind === 'conda' && env.found) out.PIP_REQUIRE_VIRTUALENV = '1';
     let info = null;

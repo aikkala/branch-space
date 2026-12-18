@@ -264,10 +264,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   so `python` is the right one. **Your own environments are never changed**: when a task needs a new package, Claude
   adds it to the project's own list of dependencies (pyproject.toml, uv.lock, pixi.toml, poetry.lock,
   environment.yml or requirements.txt) so it is part of the branch. With uv, pixi or Poetry it then just uses the
-  tool there; with a conda environment or a venv (slow to rebuild) it makes a small overlay environment in the
-  task's folder on top of yours (`--system-site-packages`) and installs only the new packages into it. Everything a
-  task builds is removed with the task's folder, and its summary says which new packages the branch needs (and any
-  version clash with your environment), so you can update your own after merging. An environment folder a tool
+  tool there; with a conda environment or a venv (slow to rebuild) the branch gets one small overlay environment of
+  its own on top of yours (`--system-site-packages`), kept in Branch Space's data folder for the project
+  (`envs/<branch>`), not in the task's folder, with only the new packages installed into it. Everything that runs the
+  branch's code afterwards uses it: the chat's commands and Console jobs on that branch, evidence checks of its new
+  code and later tasks on it. Before such a run Branch Space compares the branch's dependency files (environment.yml,
+  requirements*.txt, pyproject.toml) with the main line, and builds the overlay or installs what changed when it is
+  missing or out of date, as a visible step in the run's output; if that fails, the run says so and goes on with
+  your environment alone. A package only on conda can't go in (it is listed as not tried). The branch panel shows
+  **Own packages** with the list and **Rebuild**; the overlay is removed once the branch is merged into the main line
+  or removed, and a branch made from another starts without one. uv, pixi and Poetry need none of this. Everything
+  else a task builds is removed with the task's folder, and its summary says which new packages the branch needs
+  (and any version clash with your environment), so you can update your own after merging. An environment folder a tool
   builds itself (`.venv` for uv and Poetry, `.pixi` for pixi) is never brought along into a task's folder, even if
   it is on the bring-along list, so the tool can't install into yours through it. The branch chat goes by the same
   setting: Claude there is told how the project runs (so it asks to run, say, `uv run python script.py`), and the

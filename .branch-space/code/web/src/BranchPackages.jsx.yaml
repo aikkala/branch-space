@@ -1,0 +1,6 @@
+description: >
+  "Own packages" in the branch panel: the extra packages a branch has in its own overlay environment on top of the person's conda environment or venv (see server/branchEnvs.js), with "Rebuild".
+symbols:
+  BranchPackages:
+    description: Lists the branch's own packages and any pip couldn't install, says that the person's environment stays as it is and when the overlay goes, shows it being built or why that failed, and offers "Rebuild" (not while Claude works on the branch).
+    fingerprint: "24871979"

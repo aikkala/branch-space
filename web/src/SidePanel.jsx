@@ -24,6 +24,7 @@ import { offersPr } from './mergeAdvice.js';
 import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
+import { BranchPackages } from './BranchPackages.jsx';
 import { bothChangedRemote, newerRemoteCopy } from './layout.js';
 import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
@@ -354,6 +355,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <b>New packages this branch needs:</b> {newPackages(job.summary)}
           </p>
         )}
+        {/* With a conda environment or venv, those are installed in the branch's own environment (see BranchPackages). */}
+        {!isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} running={running} />}
         {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
@@ -550,6 +553,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       <>
         {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
         {stepsIn === 'details' && steps}
+
+        {/* (With a task, it shows under the task, next to the new packages it added.) */}
+        {!job && !isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} />}
 
         {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
           <KeptOutputs branch={branch} remote={!!state.repo?.remote} running={running} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />

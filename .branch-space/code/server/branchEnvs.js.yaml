@@ -1,0 +1,53 @@
+description: >
+  Each branch's own extra Python packages, for projects that run in the person's own conda environment or venv: one overlay environment per branch on top of the person's, kept in the project's data folder (outside every worktree), with the packages the branch's dependency files add compared with the main line. Everything that runs the branch's code uses it; the person's own environment is never changed.
+notes: >
+  Built or brought up to date lazily before a run when the branch's extra packages changed (a fingerprint kept in a manifest next to it) or it is missing, as a visible step; if that fails the run goes on with the person's environment. Removed when the branch is merged into the main line or removed. Packages only on conda can't be pip-installed and are listed as not tried. uv, pixi and Poetry projects don't use this.
+symbols:
+  branchSlug:
+    description: A branch's folder name for its overlay - readable, with a short hash so branches whose names look alike don't share one.
+    fingerprint: 97c952ac
+  overlayDir:
+    description: Where a branch's own overlay environment goes, in the project's data folder.
+    fingerprint: e78f171c
+  overlaysApply:
+    description: Whether branch overlays apply to how the project runs - only the person's own conda environment or venv, found on this computer.
+    fingerprint: 1c8c1df6
+  isDepFile:
+    description: Whether a file is one of the dependency lists read for a branch's packages (environment.yml, requirements*.txt or .in, pyproject.toml).
+    fingerprint: 0e9f676f
+  depsIn:
+    description: The packages listed in one dependency file - pip requirements, environment.yml's conda dependencies (turned into pip requirements, marked as from conda) and those under its pip section, and pyproject.toml's dependencies, optional ones and dependency groups.
+    fingerprint: 4346da9b
+  addedDeps:
+    description: What a branch adds compared with where it left the main line - the packages that are new or whose requirement changed, each once.
+    fingerprint: 43d085d4
+  depsFingerprint:
+    description: The fingerprint of what a branch needs on top of the person's environment, so a change to its packages (or another base environment) is noticed.
+    fingerprint: 3b3feb24
+  overlayAction:
+    description: Decides what to do with a branch's overlay before a run - nothing, remove it (it needs none any more), build it (none yet, another base environment, or Rebuild), install what changed into it, or use it as it is.
+    fingerprint: f8aa7d66
+  packageWords:
+    description: A branch's packages as a short line of text.
+    fingerprint: f949e52d
+  BranchEnvs:
+    description: The branches' overlay environments of one project - working out what each branch needs, getting its overlay ready before something runs, and removing it when the branch is done with.
+    fingerprint: 4eb2c9d3
+  BranchEnvs.needs:
+    description: What a branch needs on top of the person's environment, from its dependency files compared with the merge base with the main line.
+    fingerprint: 2020524c
+  BranchEnvs.ensure:
+    description: Gets a branch's overlay ready before a run (one build at a time per branch), saying what it does and passing on the commands' output; gives the overlay's folder, or none when the run should use the person's environment alone. Never fails.
+    fingerprint: 17f661b9
+  BranchEnvs.claim:
+    description: Notes that a task on a branch may make the overlay itself, so it is known to be that branch's and removed with it.
+    fingerprint: 1002052f
+  BranchEnvs.remove:
+    description: Removes a branch's overlay and its manifest.
+    fingerprint: abe5432d
+  BranchEnvs.sweep:
+    description: Removes the overlays of branches that are gone or whose work is in the main line, unless something runs on them now.
+    fingerprint: cff869ec
+  BranchEnvs.view:
+    description: What the branch panel shows for each branch with its own packages - the list, those not tried, whether it is ready or being built, and why the last build failed.
+    fingerprint: 2066ffa7

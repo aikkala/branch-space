@@ -89,7 +89,9 @@ fresh copy at the version the job used, put first on `PYTHONPATH` as it was for 
 
 Everything runs as the person runs the project: in its own Python environment from Settings or guessed from its files
 (a conda environment or venv first on `PATH`, uv, pixi or poetry left to build the copy's own; see `projectEnv.js`,
-`envProcess`), and pip may not install into a conda environment there. When the project is installed editable from the
+`envProcess`), and pip may not install into a conda environment there. For a local branch whose dependency files add
+packages, the new code runs with that branch's own overlay environment first on `PATH` (got ready first, see
+`branchEnvs.js`); the old code runs without it. When the project is installed editable from the
 person's own folder (`pip install -e .`), each copy's own code goes first on `PYTHONPATH` (see `ownImports.js`), so the
 old code and the new are each really tested; when that can't be arranged, the check's note says its results may be
 the project folder's code. The review's "Last checked" line says where they ran (`ranWith`, from `ranWithWords`).
