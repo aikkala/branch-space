@@ -6,7 +6,7 @@
 //                               [--phone-only | --desktop-only] [--only <name,…>] [--mouse]
 //                               [--compare <folder> | --no-compare]
 //                               [--look [--look-model <model>]] [--sense [--sense-model <model>]] [--serve] [--list]
-//                               [--app <folder>]
+//                               [--app <folder>] [--theme <id>] [--styles]
 //
 // --out           where the screenshots, report.md and index.html go (default: phone-tour-<date> in the system's
 //                 temporary folder)
@@ -32,6 +32,11 @@
 // --list          print the screens' names and stop
 // --app           run the server and page of another copy of Branch Space (for example an export of main, with its page
 //                 built), to compare before and after a change; by default this copy
+// --theme         take every screenshot in this theme (an id from web/src/themes.js, e.g. circuit-light), set in each
+//                 screenshot's fresh browser profile as if chosen in Settings. Runs in a theme other than the default
+//                 are remembered (and compared) apart from the default theme's runs
+// --styles        also save each screen's computed colours (styles/<picture>.json, see tour-styles.mjs), to check that a
+//                 change to the colours left a theme exactly as it was: `node scripts/tour-styles.mjs <before> <after>`
 //
 // Each screenshot is checked in the page just before it is taken (see tour-measure.mjs): sideways scrolling, things
 // sticking out of the screen at the sides or the bottom, things on top of each other, text cut off, button labels on
@@ -71,6 +76,8 @@ import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
 import { lookAtScreenshots } from './tour-look.mjs';
+import { stylesScript } from './tour-styles.mjs';
+import { THEMES, DEFAULT_THEME } from '../web/src/themes.js';
 import { outlineScript, senseOfScreens, compareSense, earlierSense, senseScreens, verdictLine, verdictWords, senseCounts, senseKind } from './tour-sense.mjs';
 
 const ownAppDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,13 +96,13 @@ const parseSizes = (text) => text.split(',').map((s) => {
 
 /**
  * The command line as { out, sizes, desktopSizes, phoneOnly, desktopOnly, only, mouse, compare, noCompare, look,
- * lookModel, sense, senseModel, serve, list, app }; throws on mistakes.
+ * lookModel, sense, senseModel, serve, list, app, theme, styles }; throws on mistakes.
  */
 export function parseTourArgs(argv) {
   const opts = {
     out: null, sizes: PHONE_SIZES, desktopSizes: DESKTOP_SIZES, phoneOnly: false, desktopOnly: false, only: [], mouse: false,
     compare: null, noCompare: false, look: false, lookModel: null, sense: false, senseModel: null, serve: false, list: false,
-    app: ownAppDir,
+    app: ownAppDir, theme: null, styles: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -121,6 +128,10 @@ export function parseTourArgs(argv) {
     else if (a === '--serve') opts.serve = true;
     else if (a === '--list') opts.list = true;
     else if (a === '--app') opts.app = path.resolve(value());
+    else if (a === '--theme') {
+      opts.theme = value();
+      if (!THEMES.some((t) => t.id === opts.theme)) throw new Error(`There is no theme "${opts.theme}" (the themes are ${THEMES.map((t) => t.id).join(', ')}).`);
+    } else if (a === '--styles') opts.styles = true;
     else throw new Error(`Unknown option ${a}`);
   }
   if (opts.compare && opts.noCompare) throw new Error('--compare and --no-compare go against each other');
@@ -162,9 +173,9 @@ export function shotFile(screen, size) {
 export const TOUR_STATE = path.join(os.tmpdir(), 'branch-space-phone-tour');
 
 /** The folder of the last run (to compare with), or null when there was none or it is gone. */
-export function lastRun(stateDir = TOUR_STATE) {
+export function lastRun(stateDir = TOUR_STATE, theme = null) {
   try {
-    const { out } = JSON.parse(fs.readFileSync(path.join(stateDir, 'last-run.json'), 'utf8'));
+    const { out } = JSON.parse(fs.readFileSync(path.join(stateDir, runFile(theme)), 'utf8'));
     return out && fs.existsSync(out) ? out : null;
   } catch {
     return null;
@@ -172,10 +183,14 @@ export function lastRun(stateDir = TOUR_STATE) {
 }
 
 /** Remember `out` as the last run's folder. */
-export function rememberRun(out, stateDir = TOUR_STATE) {
+export function rememberRun(out, stateDir = TOUR_STATE, theme = null) {
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(path.join(stateDir, 'last-run.json'), JSON.stringify({ out, at: new Date().toISOString() }));
+  fs.writeFileSync(path.join(stateDir, runFile(theme)), JSON.stringify({ out, at: new Date().toISOString() }));
 }
+
+// Where the last full run is remembered: the default theme's in last-run.json, another theme's apart (a light theme's
+// pictures compared with a dark one's would all count as changed).
+const runFile = (theme) => (!theme || theme === DEFAULT_THEME ? 'last-run.json' : `last-run-${theme}.json`);
 
 /** Branch Space's id for the project in `repoPath` (the same as projectId in server/project.js). */
 export function tourProjectId(repoPath) {
@@ -1134,7 +1149,7 @@ async function main() {
     fs.mkdirSync(out, { recursive: true });
     // The earlier run to compare with: the one named, or else the tour's own last run. When it is this same folder,
     // its pictures are moved aside first (to previous-run/), as this run overwrites them.
-    let earlier = opts.noCompare ? null : opts.compare ?? lastRun();
+    let earlier = opts.noCompare ? null : opts.compare ?? lastRun(TOUR_STATE, opts.theme);
     if (earlier && path.resolve(earlier) === out) {
       const aside = path.join(out, 'previous-run');
       fs.rmSync(aside, { recursive: true, force: true });
@@ -1147,7 +1162,8 @@ async function main() {
     for (const d of ['before', 'changes']) fs.rmSync(path.join(out, d), { recursive: true, force: true });
     const jobs = tourJobs(screens, opts);
     const steady = steadyNames(path.basename(copy.root), path.basename(copy.root).replace(/[^-]+$/, (t) => '0'.repeat(t.length)));
-    log(`Taking ${jobs.length} screenshots${opts.phoneOnly ? ' (phone sizes only)' : opts.desktopOnly ? ' (desktop sizes only)' : ''}…`);
+    if (opts.styles) fs.rmSync(path.join(out, 'styles'), { recursive: true, force: true });
+    log(`Taking ${jobs.length} screenshots${opts.theme ? ` in the ${opts.theme} theme` : ''}${opts.phoneOnly ? ' (phone sizes only)' : opts.desktopOnly ? ' (desktop sizes only)' : ''}…`);
     const rows = new Array(jobs.length);
     let next = 0;
     // A few browsers at a time (each its own, see screenshot.mjs).
@@ -1165,12 +1181,17 @@ async function main() {
         try {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
-            wait: screen.wait ?? 1200, timeout: 60000, steps,
+            wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
-            measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''} return found; })()`,
+            measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''}${opts.styles ? ` found.styles = ${stylesScript()};` : ''} return found; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });
         } catch (err) {
           error = err.message.split('\n')[0];
+        }
+        if (found?.styles) {
+          fs.mkdirSync(path.join(out, 'styles'), { recursive: true });
+          fs.writeFileSync(path.join(out, 'styles', shotFile(screen, size).replace(/\.png$/, '.json')), JSON.stringify(found.styles, null, 1));
+          delete found.styles;
         }
         if (!error && found?.missing?.length) error = `it didn't show what it should (${found.missing.join('; ')})`;
         rows[i] = { screen: screen.name, size: `${size.width}x${size.height}`, touch: size.touch, phone: size.phone, keyboardOpen: !!size.keyboard, file: path.basename(file), shot: fs.existsSync(file), error, ...found };
@@ -1195,7 +1216,7 @@ async function main() {
     write();
     // Only a full run is remembered as the one to compare with next time (a partial one would make the next full run
     // see the pictures it left out as new).
-    if (!opts.only.length && !opts.phoneOnly && !opts.desktopOnly) rememberRun(out);
+    if (!opts.only.length && !opts.phoneOnly && !opts.desktopOnly) rememberRun(out, TOUR_STATE, opts.theme);
     await finish();
     if (opts.look) {
       log('Claude is looking at the screenshots (this uses your Claude usage)…');

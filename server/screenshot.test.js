@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  parseArgs, parseActivePort, waitForActivePort, findBrowser, browserArgs, removeProfile, BROWSERS,
+  parseArgs, parseActivePort, waitForActivePort, findBrowser, browserArgs, removeProfile, BROWSERS, themeScript,
 } from '../scripts/screenshot.mjs';
 import { evidencePrompt, BROWSER_RULE } from './evidence.js';
 import { systemPrompt } from './jobs.js';
@@ -60,6 +60,8 @@ test('reads the command line', () => {
   assert.throws(() => parseArgs(['http://x/', 'a.png', '--width', 'wide']), /whole number/);
   assert.throws(() => parseArgs(['http://x/', 'a.png', '--click']), /needs a value/);
   assert.throws(() => parseArgs(['javascript:alert(1)', 'a.png']), /must start with/);
+  assert.equal(parseArgs(['http://x/', 'a.png', '--theme', 'circuit-light']).theme, 'circuit-light');
+  assert.equal(parseArgs(['http://x/', 'a.png']).theme, undefined);
 });
 
 test('finds a browser only under the names it knows', () => {
@@ -131,4 +133,14 @@ test('the chat Claude is told the browser rule too', async () => {
   const { chatSystemPrompt } = await import('./chat.js');
   const p = chatSystemPrompt({ branch: 'b', defaultBranch: 'main' });
   assert.match(p, /--remote-debugging-port=0/);
+});
+
+test('--theme puts the theme where the page looks for it, before the page runs', () => {
+  const store = new Map();
+  const localStorage = { setItem: (k, v) => store.set(k, v) };
+  new Function('localStorage', themeScript('circuit-light'))(localStorage);
+  assert.equal(store.get('branch-space:theme'), 'circuit-light');
+  // a strange id stays a string and can't break out of it
+  new Function('localStorage', themeScript("x'); throw 1; ('"))(localStorage);
+  assert.equal(store.get('branch-space:theme'), "x'); throw 1; ('");
 });

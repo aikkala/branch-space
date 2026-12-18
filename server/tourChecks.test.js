@@ -16,6 +16,7 @@ import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from '../scripts/tour-mea
 import { decodePng, encodePng, comparePictures, compareRuns, describeChange } from '../scripts/tour-images.mjs';
 import { lookBatches, lookPrompt, parseLook, lookArgs, lookEnv, LOOK_TOOLS } from '../scripts/tour-look.mjs';
 import { screenshot, findBrowser } from '../scripts/screenshot.mjs';
+import { stylesScript, compareStyles, compareStyleFolders, STYLE_PROPS } from '../scripts/tour-styles.mjs';
 
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `tour-test-${name}-`));
 
@@ -65,6 +66,16 @@ test('the tour remembers its last run in its own temporary folder', () => {
     assert.equal(lastRun(state), run);
     fs.rmSync(run, { recursive: true, force: true });
     assert.equal(lastRun(state), null, 'a folder that is gone is not compared with');
+    // A run in another theme is remembered apart, so a light run is never compared with a dark one.
+    const light = tmp('run-light');
+    rememberRun(light, state, 'circuit-light');
+    assert.equal(lastRun(state, 'circuit-light'), light);
+    assert.equal(lastRun(state), null);
+    rememberRun(run, state, 'space');
+    fs.mkdirSync(run, { recursive: true });
+    assert.equal(lastRun(state, null), run, 'the default theme named is the same as none');
+    assert.equal(lastRun(state, 'circuit-light'), light);
+    fs.rmSync(light, { recursive: true, force: true });
   } finally {
     fs.rmSync(state, { recursive: true, force: true });
   }
@@ -308,4 +319,43 @@ test('a partial run says which screens were not re-run', async () => {
   assert.match(gallery(rows, meta), /class="partial">PARTIAL RUN.*queue, settings/);
   assert.equal(partialNote(rows, {}), null);
   assert.doesNotMatch(report(rows, {}), /PARTIAL RUN/);
+});
+
+test('--theme takes a theme that exists; --styles saves the computed colours to compare', () => {
+  assert.equal(parseTourArgs([]).theme, null);
+  assert.equal(parseTourArgs(['--theme', 'circuit-light']).theme, 'circuit-light');
+  assert.throws(() => parseTourArgs(['--theme', 'neon']), /no theme "neon".*circuit-light/);
+  assert.throws(() => parseTourArgs(['--theme']), /needs a value/);
+  assert.equal(parseTourArgs(['--styles']).styles, true);
+  assert.equal(parseTourArgs([]).styles, false);
+});
+
+test('the colour check compares two runs element by element', () => {
+  const before = { 'a': 'color=rgb(1, 2, 3);fill=none', 'b': 'color=rgb(0, 0, 0)', 'gone': 'color=red' };
+  const after = { 'a': 'color=rgb(1, 2, 3);fill=rgb(9, 9, 9)', 'b': 'color=rgb(0, 0, 0)', 'new': 'color=blue' };
+  assert.deepEqual(compareStyles(before, before), []);
+  const d = compareStyles(before, after);
+  assert.deepEqual(d.find((x) => x.key === 'a'), { key: 'a', before: 'fill=none', after: 'fill=rgb(9, 9, 9)' });
+  assert.deepEqual(d.find((x) => x.key === 'gone'), { key: 'gone', before: 'color=red', after: null });
+  assert.deepEqual(d.find((x) => x.key === 'new'), { key: 'new', before: null, after: 'color=blue' });
+  assert.equal(d.length, 3);
+  const one = tmp('styles-a');
+  const two = tmp('styles-b');
+  try {
+    fs.mkdirSync(path.join(one, 'styles'));
+    fs.writeFileSync(path.join(one, 'styles', 'main-390x844.json'), JSON.stringify(before));
+    fs.writeFileSync(path.join(one, 'styles', 'chat-390x844.json'), JSON.stringify(before));
+    fs.writeFileSync(path.join(two, 'main-390x844.json'), JSON.stringify(before));
+    const r = compareStyleFolders(one, two);
+    assert.equal(r.compared, 1);
+    assert.deepEqual(r.differing, []);
+    assert.deepEqual(r.missing, ['chat-390x844.json']);
+    fs.writeFileSync(path.join(two, 'main-390x844.json'), JSON.stringify(after));
+    assert.equal(compareStyleFolders(one, two).differing[0].file, 'main-390x844.json');
+  } finally {
+    fs.rmSync(one, { recursive: true, force: true });
+    fs.rmSync(two, { recursive: true, force: true });
+  }
+  assert.ok(STYLE_PROPS.includes('background-color') && STYLE_PROPS.includes('fill'));
+  assert.doesNotThrow(() => new Function(`return ${stylesScript()}`), 'the page script is valid JavaScript');
 });
