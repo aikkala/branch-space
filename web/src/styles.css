@@ -306,6 +306,10 @@
   --c-gh-accent: #67e8f9;
   --c-gh-task-done: #4ade80;
   --c-gh-task-failed: #f87171;
+}
+/* The page itself (the variables above are also set on the small previews in Settings, which carry their own
+   data-theme, so they can show any theme). */
+:root {
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -3310,7 +3314,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-choice-tile: rgba(22, 52, 34, 0.027);
   --c-choice-tile-hover: rgba(22, 52, 34, 0.063);
   --c-settings-card: rgba(22, 52, 34, 0.027);
-  --c-switch-off: rgba(22, 52, 34, 0.09);
+  --c-switch-off: rgba(22, 52, 34, 0.2);
   --c-switch-knob: #ffffff;
   --c-console-bg: #f1f6f0;
   --c-console-border: rgba(28, 72, 44, 0.2);

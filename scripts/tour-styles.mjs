@@ -3,7 +3,7 @@
 // computed colours (text, background, borders, shadows, SVG fill and stroke, filters, opacity), and the two runs can
 // then be compared exactly, element by element. This shows whether a change to the colours (moving them into CSS
 // variables, say) left a theme exactly as it was, which a picture comparison can't promise (stars and fireflies are
-// placed at random).
+// placed at random; an opacity set on an element's own attribute, such as a star's random brightness, is left out).
 //
 //   node scripts/tour-styles.mjs <before folder> <after folder> [--max 20]
 //
@@ -43,7 +43,8 @@ export function stylesScript() {
         for (const pseudo of [null, '::before', '::after']) {
           const cs = getComputedStyle(el, pseudo);
           if (pseudo && (cs.content === 'none' || cs.content === 'normal')) continue;
-          out[key + (pseudo ?? '')] = props.map((p) => p + '=' + cs.getPropertyValue(p)).join(';');
+          // (An opacity written on the element itself is the page's own doing, such as each star's, picked at random.)
+          out[key + (pseudo ?? '')] = props.map((p) => p + '=' + (p === 'opacity' && !pseudo && el.hasAttribute('opacity') ? 'attribute' : cs.getPropertyValue(p))).join(';');
         }
       }
       for (const c of el.children) walk(c, key);
