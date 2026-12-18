@@ -565,4 +565,4 @@ symbols:
     fingerprint: e7e32527
   Chats.branchEnvPrep:
     description: "For a command on a branch: what gets that branch's own overlay environment for its extra packages ready as the job starts (built or brought up to date when needed, saying so in the job's output, see server/branchEnvs.js) and puts it first in the job's environment. Nothing on the main line or in the project's own folder; if it can't be got ready, the job runs with the person's environment and says so."
-    fingerprint: cd81c4c3
+    fingerprint: "13189881"

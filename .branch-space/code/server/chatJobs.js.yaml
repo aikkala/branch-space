@@ -115,7 +115,7 @@ symbols:
     fingerprint: 5e4de76e
   ChatJobs.launch:
     description: "Runs a job's command: its folder's files are listed first (for a moment at most) and other jobs running in the same folder noted, so the files it makes can be found later (see jobFiles.js); then what it needs is got ready (such as the branch's own overlay environment, whose steps show in the job's output, and whose failure leaves the environment as it was), then its program starts. A command meant to open a window on the screen is first given the desktop's screen settings, and its card gets a warning when no screen can be found. The secret values of its variables are shown as dots wherever its output prints them."
-    fingerprint: "4e00c712"
+    fingerprint: "fad6465c"
   ChatJobs.spawn:
     description: "Starts a job's program, in a pseudo-terminal where the computer has one, follows its output and its end, and has its open files watched. Its terminal starts at the size of a Terminal view already open on it, else the usual size. A terminal starts the person's shell with its own start-up file and history (see prepareTerminal in terminal.js), pagers off."
     fingerprint: ec810139

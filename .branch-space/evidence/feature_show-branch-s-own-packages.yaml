@@ -1,0 +1,12 @@
+done:
+  - A run that used its branch's own packages says so on the "Runs in" line of chat run cards and Console jobs
+  - Runs that didn't use them are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: When the branch's overlay was used, the job records it and the "Ran in" line reads "… + this branch's own packages"
+    done: [1, 2]
+    files: [server/chat.js, server/chatJobs.js, web/src/runVars.js, web/src/Console.jsx, .branch-space/code]
+    evidence:
+      - { kind: test, what: Job records the overlay use, test: server/chatJobs.test.js }
+      - { kind: test, what: Line wording with and without it, test: server/runVarsPage.test.js }
+      - { kind: command, what: Full suite, command: npm test }
