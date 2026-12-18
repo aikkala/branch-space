@@ -1,0 +1,11 @@
+done:
+  - A screen the tour could not reach counts as a failing check
+  - The tour then says FAILED (not "passed") and exits with code 1
+  - The report lists the unreached screens under "Failing checks"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Unreached screens fail the tour, so the verdict says FAILED and the exit code is 1
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, server/tourChecks.test.js]
+    evidence:
+      - { kind: test, what: Verdict and failing checks include an unreached screen, test: server/tourChecks.test.js }
