@@ -2,6 +2,7 @@
   "name": "branch-space",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Branches as lines flowing in space; Claude writes the code.",
   "bin": {
