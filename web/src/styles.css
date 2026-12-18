@@ -4308,3 +4308,13 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .time-often-row code { display: block; }
 .time-often { display: block; }
 .build-time { min-width: 0; }
+
+/* Stop (amber) and Force stop (red) for a job or command: the same look in the Console, the chat card and the bigger window. */
+:root, [data-theme] {
+  --c-stop: var(--c-warning); --c-stop-bg: var(--c-warning-bg); --c-stop-border: color-mix(in srgb, var(--c-warning) 55%, transparent);
+  --c-force-stop: var(--c-danger); --c-force-stop-bg: var(--c-danger-bg); --c-force-stop-border: color-mix(in srgb, var(--c-danger) 55%, transparent);
+}
+button.stop-btn { color: var(--c-stop); background: var(--c-stop-bg); border-color: var(--c-stop-border); }
+button.stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-stop) 22%, transparent); border-color: var(--c-stop); }
+button.force-stop-btn { color: var(--c-force-stop); background: var(--c-force-stop-bg); border-color: var(--c-force-stop-border); }
+button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-force-stop) 22%, transparent); border-color: var(--c-force-stop); }

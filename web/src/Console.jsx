@@ -379,11 +379,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {queued && <MoveSlot job={run} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={setError} />}
           {run.status === 'running' && !stopping && (
-            <button className="msg-build" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
+            <button className="msg-build stop-btn" disabled={!!busy} onClick={() => act('stop', `/api/chat-jobs/${encodeURIComponent(run.id)}/stop`)}
                     title="Ask it to stop, as Ctrl+C would. It may take a while to finish up.">{busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
           )}
           {stopping && (
-            <button className="msg-build" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
+            <button className="msg-build force-stop-btn" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
                     title="End it right away, without letting it finish up">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
           )}
           {!running && (
