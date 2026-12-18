@@ -460,14 +460,16 @@ test('what a job gets ready first (a branch\'s own environment) writes into its 
   try {
     const jobs = new ChatJobs(path.join(dir, 'data'));
     const seen = [];
-    const prepare = async (write, env) => {
+    const prepare = async (write, env, used) => {
       seen.push(env.MARK);
+      used(['rich']);
       write('Branch Space: getting this branch\'s own packages ready…\n');
       return { MARK: 'overlay' };
     };
     const j = jobs.start({ command: 'echo "MARK=$MARK"', folder: dir, env: { ...process.env, MARK: 'base' }, prepare });
     await until(jobs, j.id, (x) => x.status === 'done');
     assert.deepEqual(seen, ['base'], 'it gets the job\'s environment');
+    assert.deepEqual(jobs.get(j.id).ranWith.overlay, ['rich'], 'its card learns the branch\'s own packages were used');
     assert.equal(jobs.tailText(j.id), 'Branch Space: getting this branch\'s own packages ready…\nMARK=overlay\n');
 
     // A queued job (a Console job's turn came) the same; and when getting ready fails, the job runs as it was.

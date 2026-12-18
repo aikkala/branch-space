@@ -661,7 +661,12 @@ export class ChatJobs extends EventEmitter {
     // its card says so, since such a command often ends well without any window showing.)
     // (What is got ready first, such as the branch's own environment, writes into the job's output as it goes.)
     const prepared = !prepare ? listed.then(() => env) : listed
-      .then(() => prepare((text) => this.live.get(id) === live && this.onOutput(id, j.pty ? String(text).replace(/\r?\n/g, '\r\n') : String(text)), env))
+      .then(() => prepare((text) => this.live.get(id) === live && this.onOutput(id, j.pty ? String(text).replace(/\r?\n/g, '\r\n') : String(text)), env, (packages) => {
+        // (The branch's own packages were used: its card's "Runs in" line says so.)
+        j.ranWith = { ...(j.ranWith ?? { env: null, vars: [] }), overlay: packages?.length ? packages : true };
+        this.save();
+        this.emit('job', this.view(j));
+      }))
       .then((extra) => (extra ? { ...env, ...extra } : env), () => env);
     const ready = prepared.then((e) => (j.type === 'desktop' ? this.screen(e).catch(() => ({ env: e, screen: true })) : { env: e, screen: true }));
     ready.then((got) => {

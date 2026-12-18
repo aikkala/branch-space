@@ -2245,11 +2245,12 @@ export class Chats extends EventEmitter {
     if (this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path)) return null;
     const main = this.defaultBranchOf(on);
     if (main && on === main) return null;
-    return async (write, env) => {
+    return async (write, env, used = () => {}) => {
       const line = (text) => write(`${text}\n`);
       const got = await envs.ensure(on, { say: line, output: write });
       if (!got?.overlay) return null;
       line(`Branch Space: using this branch's own environment, with ${packageWords(got.packages)}.`);
+      used(got.packages);
       return withOverlay(env, got.overlay);
     };
   }
