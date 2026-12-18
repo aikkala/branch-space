@@ -5,6 +5,7 @@ import { MarkdownField } from './MarkdownField.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
 import { DiscardDialog, RUNNING_NOTE, openCustomisation } from './Customise.jsx';
 import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
+import { GithubSignIn } from './GithubSignIn.jsx';
 
 // "Suggest this to Branch Space": offer a branch of the person's customised copy (or the whole of its main line) to
 // the official Branch Space on GitHub, then follow each suggestion until it is accepted or turned down (see
@@ -30,19 +31,14 @@ function OneFeatureRule() {
   );
 }
 
-/** When GitHub can't be used on this computer: what to do instead (no error messages). */
+/** When GitHub can't be used on this computer: the sign-in (or how to install gh), no error messages. */
 function GithubHelp({ signedIn, onRetry, busy }) {
   return (
     <div className="suggest-help">
-      <p>
-        {signedIn.problem === 'missing'
-          ? 'Before you can send a suggestion, this computer needs GitHub\'s helper program.'
-          : 'Before you can send a suggestion, you need to sign in to GitHub on this computer.'}
-      </p>
-      <p className="muted">{signedIn.help}</p>
-      <div className="actions">
-        <button onClick={onRetry} disabled={busy}>{busy ? 'Checking…' : "I've done that, check again"}</button>
-      </div>
+      <GithubSignIn problem={signedIn.problem === 'missing' ? 'missing' : 'signed-out'} onCheck={onRetry} checking={busy}
+                    lead={signedIn.problem === 'missing'
+                      ? 'Before you can send a suggestion, this computer needs GitHub’s command-line tool (gh).'
+                      : 'Before you can send a suggestion, sign in to GitHub on this computer.'} />
     </div>
   );
 }

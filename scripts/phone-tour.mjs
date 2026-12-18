@@ -318,7 +318,10 @@ export const SCREENS = [
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project'] },
   { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['It opens beside this one', 'Start a new project…'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
-  { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put notes on GitHub'] },
+  { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
+  // "Sign in to GitHub" pressed: the one-time code and the address to enter it at (the gh stand-in's made-up code; it
+  // gives up after 20 seconds and never signs in, so the other screens still show the button).
+  { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
@@ -435,7 +438,7 @@ export const SCREENS = [
   { name: 'settings-app-end', page: 'project', situation: "The person scrolled to the end of the app's settings, looking for the app log or other help.", steps: [...settings('App'), scrollEnd], shows: ['App log'] },
   { name: 'app-log', page: 'project', situation: 'Something went wrong with the app, and the person wants to see what it did lately.', steps: [...settings('App'), tap('Show the app log')], shows: ['What Branch Space itself did lately'] },
   { name: 'report-issue', page: 'project', situation: 'The person wants to tell the makers of Branch Space about a problem or an idea.', steps: [...settings('App'), tap('Report an issue')], shows: ['Tell the people who make Branch Space'] },
-  { name: 'report-issue-write', page: 'project', situation: 'The person writes their report to the makers of Branch Space in their own words.', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like'],
+  { name: 'report-issue-write', page: 'project', situation: 'The person writes their report to the makers of Branch Space in their own words.', steps: [...settings('App'), tap('Report an issue'), tap('Write it myself')], shows: ['What happened, or what you’d like', 'Send to GitHub'],
     typing: { input: 'css:.backdrop textarea', button: 'css:.backdrop .actions.keep-in-reach button' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
@@ -458,7 +461,9 @@ export const SCREENS = [
   { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
   { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
   { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
-  { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain'] },
+  { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
+  // "Send to GitHub" pressed while not signed in (the tour's gh is signed out): the sign-in, and GitHub's website instead.
+  { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub')], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
   { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
   { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
@@ -563,7 +568,8 @@ function freePort() {
 /**
  * Stand-ins for `claude` and `gh`: the test copy can never start Claude or reach GitHub with them. `claude` does
  * nothing. `gh` only answers reads about one made-up open PR (#7, from someone else's copy of the project), from the
- * files in `gh-data/` next to it (see githubStandIn); everything else (making a PR, posting, accepting) fails.
+ * files in `gh-data/` next to it (see githubStandIn), and shows a made-up code for "Sign in to GitHub" that never
+ * signs in; everything else (making a PR, posting, accepting, `auth status`) fails, so the tour is signed out.
  */
 function writeStandIns(binDir) {
   fs.mkdirSync(path.join(binDir, 'gh-data'), { recursive: true });
@@ -575,6 +581,7 @@ case "$1 $2" in
   "pr list") cat "$d/pr-list.json" ;;
   "pr view") if [ -f "$d/pr-view-$3.json" ]; then cat "$d/pr-view-$3.json"; else cat "$d/pr-view.json"; fi ;;
   "issue list") echo '[]' ;;
+  "auth login") echo "! First copy your one-time code: TOUR-1234" >&2; echo "Open this URL to continue in your web browser: https://github.com/login/device" >&2; sleep 20; exit 1 ;;
   "api user") echo demo ;;
   "api repos/"*) echo '[]' ;;
   *) echo "This is the phone tour's stand-in for gh; it only answers reads about the sample PRs." >&2; exit 1 ;;

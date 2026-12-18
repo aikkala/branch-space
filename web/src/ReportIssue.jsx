@@ -3,6 +3,7 @@ import { MarkdownField } from './MarkdownField.jsx';
 import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
+import { GithubSignIn } from './GithubSignIn.jsx';
 import { chatRequest, detailsRequest, fullIssueBody, needsPlace } from './reportShare.js';
 import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 
@@ -26,11 +27,12 @@ const SHARE_ITEMS = [
 
 const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: [] };
 
-// `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check.
+// `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check
+// (mode 'check': no "Tell Claude / Write it myself" tabs, and the text shown rendered, with a link to edit it).
 // `onSent(issue)` hears the issue ({ url, number }) once it is on GitHub.
 export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent = null }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
-  const [mode, setMode] = useState(draft ? 'write' : 'claude'); // 'claude' | 'write'
+  const [mode, setMode] = useState(draft ? 'check' : 'claude'); // 'claude' | 'write' | 'check' (Claude's issue from the chat)
   const [title, setTitle] = useState(draft?.title ?? '');
   const [body, setBody] = useState(draft?.body ?? '');
   const [details, setDetails] = useState(''); // the extra information in the issue, from what was shared
@@ -55,6 +57,9 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(null); // { url, number }
+  // The person pressed "Send to GitHub" while GitHub wasn't ready here: only then does the sign-in show.
+  const [triedSend, setTriedSend] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null); // { message, webUrl }
   const ask = useRef(null); // the request Claude is answering, to stop it when the window closes
   const end = useRef(null);
@@ -62,7 +67,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   const project = projectIdFromPath();
 
   useEffect(() => {
-    api('/api/report/status').then(setStatus).catch((e) => setError({ message: e.message }));
+    api('/api/report/status').then(setStatus).catch(() => setStatus(null));
     return () => {
       ask.current?.abort();
       forget(shareRef.current);
@@ -76,6 +81,43 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   const choosing = mode === 'claude' && kind === null;
   const asking = mode === 'claude' && needsPlace(kind) && share === null;
   const waiting = choosing || asking; // a question above has to be answered before chatting
+  const editing = mode === 'write' || mode === 'check' || drafted; // the issue's fields are on show
+  const fromClaude = mode === 'check' || (mode === 'claude' && drafted); // Claude wrote the text: shown rendered first
+
+  /** Asks again whether issues can be sent from here; resolves with the answer. */
+  async function recheck() {
+    setChecking(true);
+    try {
+      const s = await api('/api/report/status');
+      setStatus(s);
+      return s;
+    } catch {
+      return status;
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  /** "Send to GitHub": asks once more when it can be sent, and offers the sign-in when it can't. */
+  async function trySend() {
+    setError(null);
+    const s = canSend ? status : await recheck();
+    if (s?.github?.ok) {
+      setTriedSend(false);
+      setConfirming(true);
+    } else {
+      setTriedSend(true);
+    }
+  }
+
+  /** After signing in: check again and, once GitHub is ready, go straight on to "Send it now?". */
+  async function signedIn() {
+    const s = await recheck();
+    if (s?.github?.ok) {
+      setTriedSend(false);
+      setConfirming(true);
+    }
+  }
 
   function forget(id) {
     if (!id) return;
@@ -190,8 +232,14 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError({ message: data.error || `${res.status} ${res.statusText}`, webUrl: data.webUrl });
         setConfirming(false);
+        // Signed out after all (or gh gone): the sign-in, rather than GitHub's words about a terminal.
+        const s = await recheck();
+        if (s && !s.github?.ok) {
+          setTriedSend(true);
+          return;
+        }
+        setError({ message: data.error || `${res.status} ${res.statusText}`, webUrl: data.webUrl });
         return;
       }
       setSent(data.issue);
@@ -223,18 +271,18 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
 
   const fields = (
     <div className="report-fields">
-      {draft && mode === 'write' && <p className="muted report-note">Claude wrote this issue in the chat. Read it through and change anything you like before sending it.</p>}
+      {mode === 'check' && <p className="muted report-note">Claude wrote this issue in the chat. Read it through and change anything you like (“Edit the text”) before sending it.</p>}
       {drafted && mode === 'claude' && <p className="muted report-note">Claude wrote the issue below. Read it through and change anything you like before sending it.</p>}
       <label>
         Title
         <input className="plain" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)}
                placeholder="One short line, like “The merge button does nothing”" />
       </label>
-      <MarkdownField label="What happened, or what you’d like" rows={mode === 'write' ? 9 : 7} value={body} onChange={(e) => setBody(e.target.value)}
+      <MarkdownField label="What happened, or what you’d like" rows={mode === 'claude' ? 7 : 9} value={body} startPreview={fromClaude && !!body.trim()} onChange={(e) => setBody(e.target.value)}
                      placeholder="For a problem: what you did, what you expected, and what happened instead. For an idea: what you’d like and why it would help." />
       {cause && (
         <div className="report-details">
-          <MarkdownField label="Claude’s guess at the cause" rows={5} value={cause} onChange={(e) => setCause(e.target.value)} />
+          <MarkdownField label="Claude’s guess at the cause" rows={5} value={cause} startPreview onChange={(e) => setCause(e.target.value)} />
           <p className="muted">
             Claude looked through Branch Space’s own code for what probably went wrong. It’s only a guess, to help the
             people who make Branch Space. It goes on GitHub with the issue, so check it and change or remove anything
@@ -247,7 +295,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
         <div className="report-details">
           {details ? (
             <>
-              <MarkdownField label="Extra information Branch Space added" rows={6} value={details} onChange={(e) => setDetails(e.target.value)} />
+              <MarkdownField label="Extra information Branch Space added" rows={6} value={details} startPreview onChange={(e) => setDetails(e.target.value)} />
               <p className="muted">
                 Claude took this from what you let it look at. It goes on GitHub with the issue,
                 where anyone can read it, so check it and change or remove anything you’d rather not share.
@@ -269,23 +317,29 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   );
 
   return (
-    <Modal onCancel={onClose} name="settings">
+    <Modal onCancel={onClose} name="settings" className="report-window">
       <div className="report">
-        <h2>Report an issue</h2>
+        <h2>{mode === 'check' ? 'Check and send the issue' : 'Report an issue'}</h2>
         <p className="muted">
           Tell the people who make Branch Space about a problem or an idea. It goes to Branch Space’s page on GitHub
           (<a href={`https://github.com/${repo}/issues`} target="_blank" rel="noopener noreferrer">{repo}</a>), where anyone can read it,
           so leave out anything private.
         </p>
 
-        <div className="report-modes" role="tablist">
+        {mode !== 'check' && <div className="report-modes" role="tablist">
           <button role="tab" aria-selected={mode === 'claude'} className={mode === 'claude' ? 'on' : ''} onClick={() => setMode('claude')}>
             Tell Claude about it
           </button>
           <button role="tab" aria-selected={mode === 'write'} className={mode === 'write' ? 'on' : ''} onClick={() => setMode('write')}>
             Write it myself
           </button>
-        </div>
+        </div>}
+        {mode === 'claude' && (
+          <p className="muted report-intro">
+            This is a short chat with Claude here: “Send to Claude” sends your message to Claude, which asks what it needs and
+            then writes the issue for you to check. Nothing goes to GitHub until you press “Send to GitHub” under the issue.
+          </p>
+        )}
 
         {mode === 'claude' && (
           <div className="report-chat">
@@ -388,7 +442,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
                         placeholder={waiting ? 'Answer the question above first' : messages.length ? 'Answer Claude, or ask for changes to the issue' : kind === 'idea' ? 'What would you like?' : 'What happened?'} />
               <div className="report-input-buttons">
                 <SendKeyHint nudge={keys.nudge && !!input} />
-                <button type="submit" disabled={!input.trim() || thinking || waiting}>Send to Claude</button>
+                <button type="submit" disabled={!input.trim() || thinking || waiting} title="Send your message to Claude in this chat (nothing goes to GitHub yet)">Send to Claude</button>
                 {messages.length > 0 && (
                   <button type="button" disabled={thinking} onClick={() => talk(input.trim(), { writeNow: true })}
                           title="Have Claude write the issue now from what you’ve told it">
@@ -400,32 +454,47 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
             {drafted && fields}
           </div>
         )}
-        {mode === 'write' && fields}
+        {(mode === 'write' || mode === 'check') && fields}
 
         {error && (
           <div className="report-error">
             <p>{error.message}</p>
-            {error.webUrl && <p><a href={error.webUrl} target="_blank" rel="noopener noreferrer">Open it on GitHub’s website instead</a> (sign in there, then press “Create”).</p>}
+            {error.webUrl && (
+              <p className="report-web">
+                <a className="button-like" href={error.webUrl} target="_blank" rel="noopener noreferrer">Open it on GitHub’s website instead</a>
+              </p>
+            )}
+            {error.webUrl && <p className="muted">It opens with your text filled in: sign in there if asked, then press “Create”.</p>}
           </div>
         )}
-        {status && !canSend && (
-          <div className="report-error">
-            <p>{status.github.help}</p>
-            <p>
-              Or {ready
-                ? <a href={webUrl} target="_blank" rel="noopener noreferrer">open it on GitHub’s website</a>
-                : 'open it on GitHub’s website'} with your text filled in, sign in there and press “Create”.
+        {triedSend && status && !canSend && (
+          <div className="report-signin">
+            <GithubSignIn problem={status.github.problem} onCheck={signedIn} checking={checking}
+                          lead={status.github.problem === 'missing'
+                            ? 'To send it from here, Branch Space needs GitHub’s command-line tool (gh), and it isn’t installed on the computer Branch Space runs on.'
+                            : 'To send it from here, sign in to GitHub on this computer.'} />
+            <p className="report-web">
+              {ready
+                ? <a className="button-like" href={webUrl} target="_blank" rel="noopener noreferrer">Open it on GitHub’s website instead</a>
+                : <button type="button" disabled title="Give the issue a title and a few words first">Open it on GitHub’s website instead</button>}
             </p>
+            <p className="muted small">GitHub’s website opens with your text filled in: sign in there if asked, then press “Create”.</p>
+          </div>
+        )}
+        {triedSend && !status && (
+          <div className="report-error">
+            <p>Branch Space couldn’t check GitHub from here.</p>
+            <p className="report-web"><a className="button-like" href={webUrl} target="_blank" rel="noopener noreferrer">Open it on GitHub’s website instead</a></p>
           </div>
         )}
         {confirming && <p className="report-confirm">This puts the issue on GitHub where anyone can read it. Send it now?</p>}
       </div>
       <div className="actions keep-in-reach">
         <button onClick={confirming ? () => setConfirming(false) : onClose}>{confirming ? 'Not yet' : 'Cancel'}</button>
-        {canSend && (mode === 'write' || drafted) && (
+        {editing && (
           confirming
             ? <button className="primary" disabled={sending} onClick={send}>{sending ? 'Sending…' : 'Yes, send it'}</button>
-            : <button className="primary" disabled={!ready || thinking} onClick={() => setConfirming(true)}
+            : <button className="primary" disabled={!ready || thinking || checking} onClick={trySend}
                       title={ready ? 'Put this issue on Branch Space’s GitHub page' : 'Give the issue a title and a few words first'}>
                 Send to GitHub
               </button>

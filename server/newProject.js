@@ -30,6 +30,13 @@ export async function githubReady({ run = runCommand, gh = process.env.GH_BIN ||
   return found.ok ? { ready: true } : { ready: false, problem: found.problem, help: forProjects(found.help) };
 }
 
+/** The signed-in GitHub account's name (to show where a new repository goes), or null when gh doesn't say. */
+export async function githubAccount({ run = runCommand, gh = process.env.GH_BIN || 'gh' } = {}) {
+  const r = await run(gh, ['api', 'user', '--jq', '.login'], {});
+  const login = r.code === 0 ? r.stdout.trim().split('\n')[0] : '';
+  return /^[A-Za-z0-9-]+$/.test(login) ? login : null;
+}
+
 export const NO_IDENTITY_TEXT =
   'Before Branch Space can save the first version of a project, git needs to know your name and email address ' +
   '(they are written next to every saved version). Open a terminal and type  git config --global user.name "Your Name"  ' +

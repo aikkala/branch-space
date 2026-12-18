@@ -6,6 +6,7 @@ import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog, usableAccounts } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
 import { GithubVisibility } from './PutOnGithub.jsx';
+import { GithubSignIn } from './GithubSignIn.jsx';
 import { CHOICES, choiceFromHash, hashFor, initialChoice } from './launcherChoice.js';
 import { recentLine, recentRows } from './recentProjects.js';
 
@@ -24,7 +25,15 @@ export default function Launcher() {
   const [opening, setOpening] = useState(null);
   const [showAll, setShowAll] = useState(false); // the whole recent list, not only the first few
   const [managingAccounts, setManagingAccounts] = useState(false);
-  const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, help }
+  const [github, setGithub] = useState(null); // can a new project go on GitHub: { ready } or { ready: false, problem, help }
+  const [checkingGithub, setCheckingGithub] = useState(false);
+  const checkGithub = useCallback(() => {
+    setCheckingGithub(true);
+    api('/api/launcher/github')
+      .then(setGithub)
+      .catch(() => setGithub({ ready: false }))
+      .finally(() => setCheckingGithub(false));
+  }, []);
   const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
   const [madeNote, setMadeNote] = useState(null); // made, but GitHub didn't work: { opened, message }
   const [choice, setChoice] = useState(() => choiceFromHash(window.location.hash)); // 'open' | 'download' | 'new' | null
@@ -52,10 +61,8 @@ export default function Launcher() {
         setChoice((c) => initialChoice({ hash: hashFor(c), clone: fresh.clone }));
       })
       .catch((e) => setError(e.message));
-    api('/api/launcher/github')
-      .then(setGithub)
-      .catch(() => setGithub({ ready: false }));
-  }, []);
+    checkGithub();
+  }, [checkGithub]);
 
   // A project's Claude account changed: show it on both lists (a project can be open and recent).
   const accountChanged = (folder, account) =>
@@ -268,7 +275,7 @@ export default function Launcher() {
       )}
 
       {askMake && (
-        <MakeProjectAsk ask={askMake} github={github} onMade={made} onCancel={() => setAskMake(null)} />
+        <MakeProjectAsk ask={askMake} github={github} onCheckGithub={checkGithub} checkingGithub={checkingGithub} onMade={made} onCancel={() => setAskMake(null)} />
       )}
 
       {choice === null ? (
@@ -300,7 +307,7 @@ export default function Launcher() {
             <CloneCard defaultParent={info.cloneParent} initialClone={info.clone} onOpened={goTo}
                        onClone={(clone) => setInfo((i) => ({ ...i, clone }))} />
           )}
-          {choice === 'new' && <NewProjectCard defaultParent={info.cloneParent} github={github} onMade={made} />}
+          {choice === 'new' && <NewProjectCard defaultParent={info.cloneParent} github={github} onCheckGithub={checkGithub} checkingGithub={checkingGithub} onMade={made} />}
         </div>
       )}
 
@@ -489,7 +496,7 @@ function useGithubChoice(github) {
   };
 }
 
-function GithubOption({ github, choice, disabled }) {
+function GithubOption({ github, choice, disabled, onCheck, checking }) {
   return (
     <div className="github-option">
       <label className="tick">
@@ -497,13 +504,16 @@ function GithubOption({ github, choice, disabled }) {
         Also put it on GitHub
       </label>
       {choice.on && <GithubVisibility visibility={choice.visibility} onChange={choice.setVisibility} disabled={disabled} />}
-      {github && !github.ready && github.help && <p className="check-note small">{github.help}</p>}
+      {github && !github.ready && (github.problem
+        ? <GithubSignIn problem={github.problem} onCheck={onCheck} checking={checking}
+                        lead={github.problem === 'signed-out' ? 'To put it on GitHub, sign in to GitHub on this computer first.' : null} />
+        : github.help && <p className="check-note small">{github.help}</p>)}
     </div>
   );
 }
 
 // Start a new project: a folder with a short README in it, its first version saved, then opened.
-function NewProjectCard({ defaultParent, github, onMade }) {
+function NewProjectCard({ defaultParent, github, onCheckGithub, checkingGithub, onMade }) {
   const [name, setName] = useState('');
   const [parent, setParent] = useState(defaultParent);
   const [picking, setPicking] = useState(false);
@@ -547,7 +557,7 @@ function NewProjectCard({ defaultParent, github, onMade }) {
         {picking && (
           <FolderBrowser start={parent} onPick={(p) => { setParent(p); setPicking(false); }} onClose={() => setPicking(false)} />
         )}
-        <GithubOption github={github} choice={choice} disabled={busy} />
+        <GithubOption github={github} choice={choice} disabled={busy} onCheck={onCheckGithub} checking={checkingGithub} />
         {busy && <p className="activity"><span className="spinner" />{choice.on ? 'Making the project and putting it on GitHub…' : 'Making the project…'}</p>}
         {error && <p className="problem">{error}</p>}
         <button className="primary wide" onClick={submit} disabled={!ready}>
@@ -559,7 +569,7 @@ function NewProjectCard({ defaultParent, github, onMade }) {
 }
 
 // A chosen folder isn't a project yet: say what making it one does, and do it once the person agrees.
-function MakeProjectAsk({ ask, github, onMade, onCancel }) {
+function MakeProjectAsk({ ask, github, onCheckGithub, checkingGithub, onMade, onCancel }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const choice = useGithubChoice(github);
@@ -581,7 +591,7 @@ function MakeProjectAsk({ ask, github, onMade, onCancel }) {
     <section className="card open-now make-project-ask" ref={ref}>
       <h2>Make “{ask.name}” a project?</h2>
       <p>{ask.message}</p>
-      <GithubOption github={github} choice={choice} disabled={busy} />
+      <GithubOption github={github} choice={choice} disabled={busy} onCheck={onCheckGithub} checking={checkingGithub} />
       {busy && <p className="activity"><span className="spinner" />{choice.on ? 'Making the project and putting it on GitHub…' : 'Making the project…'}</p>}
       {error && <p className="problem">{error}</p>}
       <div className="make-project-buttons">

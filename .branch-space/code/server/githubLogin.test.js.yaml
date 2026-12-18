@@ -1,0 +1,3 @@
+description: >
+  Checks "Sign in to GitHub" with a stand-in gh: the code and address are read, the sign-in finishes by itself once the
+  code is entered (and sets up git), a turned-down or cancelled one and a missing gh are handled, and the routes work.

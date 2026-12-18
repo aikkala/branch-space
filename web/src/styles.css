@@ -3383,6 +3383,28 @@ button.cs-review-button { margin-top: 6px; }
 .report-place { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
 .report-place label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
 .report-place select { max-width: 100%; }
+.report-intro { margin: 8px 0 0; }
+.report-web { margin-top: 10px; }
+.report-signin { margin-top: 14px; }
+.report-signin .github-sign-in { margin-top: 0; }
+.report-signin p.small { margin: 6px 0 0; font-size: 12.5px; }
+/* The windows that send to GitHub (Report an issue, Put it on GitHub): their buttons stay pinned to the bottom of the
+   window while it scrolls, at every size, so "Send to GitHub" is never out of sight below a long issue. */
+.modal.report-window .actions.keep-in-reach, .modal.put-on-github .actions.keep-in-reach {
+  position: sticky; bottom: 0; z-index: 1; margin: 12px -6px 0; padding: 10px 6px 2px;
+  background: var(--c-modal-bg); border-top: 1px solid var(--border);
+}
+
+/* "Sign in to GitHub" (GithubSignIn.jsx): runs gh auth login for the person and shows its one-time code. */
+.github-sign-in { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--c-chat-accent); background: var(--c-chat-you); font-size: 13.5px; }
+.github-sign-in p { margin: 0 0 8px; }
+.github-sign-in p:last-child { margin-bottom: 0; }
+.github-sign-in .problem { font-size: 13px; }
+.github-sign-in-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+.github-sign-in-buttons:last-child { margin-bottom: 0; }
+.github-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.github-code code { font-size: 22px; letter-spacing: 0.12em; padding: 4px 10px; border-radius: 8px; background: var(--c-modal-bg); border: 1px solid var(--border); user-select: all; }
+.github-code button { font-size: 13px; padding: 5px 12px; }
 .chat-empty button.link { margin-top: 4px; align-self: flex-start; }
 .report-details { margin-top: 10px; }
 .report-details p { margin: 6px 0; font-size: 12.5px; }

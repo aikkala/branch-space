@@ -47,6 +47,7 @@ if [ "$1 $2" = "repo create" ]; then
   git init -q --bare "${hub}/$3.git" && git -C "$6" remote add origin "${hub}/$3.git" || exit 1
   echo "https://github.com/someone/$3"; exit 0
 fi
+if [ "$1 $2" = "api user" ]; then echo someone; exit 0; fi
 echo '[]'
 `, { mode: 0o755 });
   process.env.GH_BIN = fakeGh;
@@ -105,7 +106,7 @@ test('a project only on this computer can be put on GitHub from its page, sendin
     // Ready, with the folder's name made fit for GitHub.
     const ready = await call('/github/put-on');
     assert.equal(ready.status, 200, ready.data.error);
-    assert.deepEqual(ready.data, { ready: true, name: 'My-Notes' });
+    assert.deepEqual(ready.data, { ready: true, name: 'My-Notes', login: 'someone' });
 
     // A name GitHub would refuse is caught first; one already taken is said plainly, and nothing is connected.
     assert.match((await call('/github/put-on', { name: 'My Notes' })).data.error, /without spaces/);

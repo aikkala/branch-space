@@ -1,0 +1,56 @@
+done:
+  - Where the app told people to open a terminal and type gh auth login (Put on GitHub, Report an issue, checking a Claude-written issue; also Suggest and the start screen), a "Sign in to GitHub" button runs gh auth login --web for them, shows the one-time code and the link, and checks again by itself; "Check again" stays only as a fallback
+  - '"Open it on GitHub''s website instead" is a real link styled as a button, not plain text'
+  - The Send to GitHub button is visible in Report an issue (write mode) and in the chat's issue check at phone and desktop sizes, pinned at the bottom of the window
+  - Report an issue says that "Send to Claude" starts a chat with Claude and files nothing; the GitHub sign-in notice only shows after the person tried to send
+  - An issue Claude wrote opens without "Write it myself" selected, and its text is shown rendered as Markdown
+  - Put on GitHub makes clear "notes" is the project's name and says it creates the repository and pushes main
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server runs gh auth login --web for the person, reads the one-time code and link it prints, reports progress, and once signed in sets up git with the same sign-in; it can be cancelled and explains failures plainly
+    done: [1]
+    files: [server/githubLogin.js, server/index.js, web/src/api.js, .branch-space/code/server/githubLogin.js.yaml, .branch-space/code/server/githubLogin.test.js.yaml, server/githubLogin.test.js]
+    evidence:
+      - { kind: test, what: Sign-in with a stand-in gh (code read, finishes by itself, setup-git, refused, cancelled, gh missing, routes), test: server/githubLogin.test.js }
+  - claim: A shared "Sign in to GitHub" panel shows the code (with Copy) and a link to github.com/login/device, polls until GitHub says it's done and then has the window check again, with "Check again" as a small fallback; it is used in Put on GitHub, Report an issue, Suggest and the start screen's "Also put it on GitHub"
+    done: [1]
+    files: [web/src/GithubSignIn.jsx, web/src/Launcher.jsx, web/src/Suggest.jsx, web/src/styles.css, .branch-space/code/web/src/GithubSignIn.jsx.yaml, .branch-space/code/web/src/Launcher.jsx.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: picture, what: Put on GitHub after pressing Sign in to GitHub (phone), file: github-sign-in-390x844.png, result: "The code TOUR-1234 with Copy, the github.com/login/device link, 'Waiting for GitHub…' and Cancel sign-in" }
+      - { kind: picture, what: The same on desktop, file: github-sign-in-1280x800.png }
+      - { kind: command, what: Lint (rules of hooks) over the page, command: "npm run lint" }
+  - claim: Report an issue always shows Send to GitHub under the issue, pinned at the bottom of the window at every size; pressing it while gh isn't signed in shows the sign-in panel and a real "Open it on GitHub's website instead" button (never before), and after signing in it goes straight on to "Send it now?"
+    done: [1, 2, 3, 4]
+    files: [web/src/ReportIssue.jsx, web/src/styles.css, server/githubDialogs.test.js, .branch-space/code/server/githubDialogs.test.js.yaml, .branch-space/code/web/src/ReportIssue.jsx.yaml]
+    evidence:
+      - { kind: test, what: The windows as first drawn (Send to GitHub there, no sign-in notice yet), test: server/githubDialogs.test.js }
+      - { kind: picture, what: Write it myself on a phone, Send to GitHub pinned at the bottom, file: report-issue-write-390x844.png }
+      - { kind: picture, what: The same on desktop, file: report-issue-write-1280x800.png }
+      - { kind: picture, what: After pressing Send to GitHub while signed out (phone), file: chat-issue-signin-390x844.png, result: "Sign in to GitHub button, Check again as a small link, and an 'Open it on GitHub's website instead' button" }
+      - { kind: picture, what: Report an issue start, explaining Send to Claude (phone), file: report-issue-390x844.png }
+      - { kind: text, what: Phone tour of the GitHub screens, phone and desktop, text: "npm run phone-tour -- --out <folder> --only project-put-on-github,github-sign-in,report-issue,report-issue-write,chat-issue-check,chat-issue-signin; the tour's shows: lists now require 'Send to GitHub' on report-issue-write and chat-issue-check" }
+  - claim: An issue Claude wrote in the chat opens as "Check and send the issue" without the Tell Claude / Write it myself tabs, its text shown rendered as Markdown, with "Edit the text" to change it
+    done: [5]
+    files: [web/src/ReportIssue.jsx, web/src/MarkdownField.jsx, server/markdownField.test.js, .branch-space/code/web/src/MarkdownField.jsx.yaml]
+    evidence:
+      - { kind: test, what: Claude's issue drawn without tabs and with <strong> instead of raw **, test: server/githubDialogs.test.js }
+      - { kind: test, what: The Markdown box can open on its formatted view, test: server/markdownField.test.js }
+      - { kind: picture, what: Checking Claude's issue on a phone, file: chat-issue-check-390x844.png }
+      - { kind: picture, what: The same on desktop, file: chat-issue-check-1280x800.png }
+  - claim: Put on GitHub is titled 'Put the project “notes” on GitHub', says it creates a repository on the person's account, adds it as origin and pushes main, shows the address it will have (github.com/<account>/<name>), and its button reads "Create repository and push main"
+    done: [6, 1]
+    files: [web/src/PutOnGithub.jsx, server/project.js, server/newProject.js, server/putOnGithub.test.js, .branch-space/code/web/src/PutOnGithub.jsx.yaml, .branch-space/code/server/newProject.js.yaml, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: The put-on check also gives the account name, test: server/putOnGithub.test.js }
+      - { kind: test, what: Title and wording, test: server/githubDialogs.test.js }
+      - { kind: picture, what: Put on GitHub while signed out (phone), file: project-put-on-github-390x844.png }
+  - claim: The phone tour's gh stand-in now answers "auth login" with a made-up code that never signs in, and the tour has two new screens (github-sign-in, chat-issue-signin)
+    done: [1, 3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: file, what: Tour report for the six GitHub screens, file: tour-report.md }
+  - claim: Code Space descriptions are updated for the changed and new code
+    done: []
+    files: [.branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: command, what: Updated entries confirmed, command: "node bin/branch-space.js map status", result: "Entries for this work were confirmed; the remaining 'may be out of date' lines are for code this task didn't touch" }
