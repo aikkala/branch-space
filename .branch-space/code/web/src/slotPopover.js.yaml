@@ -1,0 +1,8 @@
+description: "Where the Console's slot popover goes: under the chip that opened it, lined up with it and kept on the page (above the chip when there is too little room under it)."
+symbols:
+  popoverPlace:
+    description: "Works out the popover's place and size for a chip's box on a page of a given size: under the chip, moved left to stay on the page, as high as the room allows (it scrolls inside beyond that), or above the chip when there is little room below."
+    fingerprint: 89c416ad
+  samePlace:
+    description: "Whether two places are the same, so the popover isn't drawn again for nothing."
+    fingerprint: af2556ba

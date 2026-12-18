@@ -4000,22 +4000,36 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
 .slot-chip.current { border-color: var(--c-slot-suggested); }
 .slot-chip.temporary { border-style: dashed; border-color: var(--c-slot-temp); }
 /* A free slot a waiting job could move to: its chip is marked "free" in the offer colour (its words say so too); the offer
-   itself is in the slots' list it opens, never on a line above whatever job is on show. */
+   itself is in the slot's popover it opens, never on a line above whatever job is on show. */
 .slot-chip.offer { border-color: var(--c-slot-offer); }
 .slot-chip.offer::after { content: 'free'; font-size: 10.5px; color: var(--c-slot-offer); }
 .slot-chip-name { font-weight: 600; }
 .slot-chip.busy .slot-chip-name { color: var(--c-slot-busy); }
 .slot-chip .slot-temp { font-size: 10px; }
-.slot-line.at { box-shadow: -3px 0 0 var(--c-slot-suggested); }
-.slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
+/* A slot's popover (Slots.jsx: SlotPopover), opened from its chip: just that slot, under the chip, over the Console's
+   jobs (which stay in sight and live). Drawn at the page's level so the Console window's edges never cut it off, above
+   every window (7–17) and the top bar's menus (18), under the dialogs (20). On a phone or a narrow Console, a sheet
+   along the bottom of the screen with a faint scrim behind it. */
+:root, [data-theme] { --c-slot-pop-bg: var(--bg2); /* (solid: the job output under it must not show through) */ --c-slot-pop-border: var(--border); --c-slot-pop-shadow: rgba(0, 0, 0, 0.45);
+  --c-slot-pop-scrim: rgba(3, 4, 12, 0.35); }
+.slot-pop { position: fixed; z-index: 19; display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; overflow: hidden;
+  background: var(--c-slot-pop-bg); border: 1px solid var(--c-slot-pop-border); border-radius: 10px; box-shadow: 0 10px 32px var(--c-slot-pop-shadow); color: var(--text); }
+.slot-pop:focus { outline: none; }
+.slot-pop-head { flex: none; display: flex; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--border); }
+.slot-pop-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 600; }
+.slot-pop-head button.queue-pause.small { margin-left: 0; }
+.slot-pop-close { flex: none; width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; border-radius: 6px; background: none; border: 1px solid transparent; color: var(--muted); }
+.slot-pop-close:hover { color: var(--text); background: var(--c-slot-row-hover); }
+.slot-pop-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 6px 8px; }
+.slot-pop-foot { flex: none; display: flex; justify-content: flex-end; padding: 4px 10px 6px; border-top: 1px solid var(--border); }
+.slot-pop.sheet { left: 0; right: 0; bottom: 0; top: auto; max-height: 75vh; border-radius: 14px 14px 0 0; border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px); }
+.slot-pop.sheet .slot-pop-close { width: 40px; height: 40px; font-size: 22px; }
+.slot-pop-scrim { position: fixed; inset: 0; z-index: 19; background: var(--c-slot-pop-scrim); }
 .slot-offers { display: flex; flex-direction: column; gap: 4px; }
 .slot-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px;
   border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
 .slot-offer > .small { flex: 1 1 260px; min-width: 0; }
-/* The strip's line saying a slot is free while a job waits elsewhere: it opens the slots' list, where the offer is. */
-/* "‹ Back to the jobs" over the slots' list on a phone (the strip with its own one is folded away at the bottom there). */
-.slot-pane-back { display: inline-block; margin: 0 0 6px; }
 /* On a phone or a narrow page: "Queue and settings" under the jobs (ConsoleWindow.jsx), folded away at first, with how
    the queue stands on its button; open, it holds the computer's line, the slots, what jobs run in and the text size. */
 .console-more { flex: none; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; min-width: 0; }

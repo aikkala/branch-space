@@ -75,8 +75,8 @@ test('one "Run again" whose menu lists each way with a hint saying how it differ
 test('the suggestion to move a waiting job to a free slot is never a line above another job\'s output', () => {
   assert.doesNotMatch(slots, /SlotOfferHint|could move there/);
   assert.match(css, /\.slot-chip\.offer \{ border-color: var\(--c-slot-offer\); \}/);
-  // (It stays in full in the slots' list and in the waiting job's own tab.)
-  assert.match(slots, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
+  // (It stays in full in the slots' list (and a slot's popover, for that slot) and in the waiting job's own tab.)
+  assert.match(slots, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} slot=\{only\} \/>/);
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
 });
 
