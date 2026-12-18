@@ -1973,11 +1973,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-menu .new-tab { display: grid; place-items: center; padding: 0 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
 .project-menu .menu-actions { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; }
 .project-menu .project-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-menu button.project-link { background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
-.project-menu button.project-link:disabled { opacity: 0.6; cursor: default; }
-.project-menu .project-menu-note { margin: 0 8px 8px; line-height: 1.4; white-space: normal; max-width: 260px; }
-.project-menu .menu-actions .menu-heading { margin-top: 2px; }
-.project-menu .menu-back { color: var(--muted); }
 .project-menu .menu-action {
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
