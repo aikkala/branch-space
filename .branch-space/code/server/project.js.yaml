@@ -7,7 +7,6 @@ symbols:
       - Set up the project's jobs, tasks, chats, ideas, PRs, reviews and links
       - Tell the chat how Claude's work and the work in every open project stand, so commands set up to run once work has finished start on time
       - Answer the page's requests under /api/p/<id>/
-      - Give a light summary of the project (its name and a sketch of its main line) for the peek from a neighbouring project's page, without building the whole picture
       - Give the chat the computer's resources and send them to a page as soon as it connects (the server's shared reader sends the later ones, see resources.js)
       - Notice PRs accepted on GitHub, bring their main lines up to date, and remember the ones combined into one step there (see githubSquashes.js)
       - Right after a PR is accepted here, run the same steps as "Check GitHub now" so the main line here catches up at once when it can simply move ahead (never a merge or a forced move), and keep a note for the page while that happens, when the main line has work not sent yet, or when GitHub couldn't be reached (with "Try again")
@@ -38,4 +37,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "8e0f97da"
+    fingerprint: "61f7478a"

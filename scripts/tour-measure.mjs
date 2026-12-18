@@ -226,7 +226,7 @@ export function measurePage(opts = {}) {
   const barShaped = (el) => { const cs = css(el); const r = el.getBoundingClientRect(); return (cs.position === 'fixed' || cs.position === 'sticky') && r.width >= 0.6 * Math.min(W, (el.parentElement ?? document.body).getBoundingClientRect().width || W) && r.height <= 0.35 * H; };
   // Menus, pop-ups and hints are meant to sit on top of what is under them.
   const popup = (el) => /^(menu|listbox|dialog|tooltip|alertdialog)$/.test(el.getAttribute('role') ?? '') || el.getAttribute('aria-modal') === 'true'
-    || /menu|popover|dropdown|tooltip|\btip\b|toast|hint|peek/i.test(typeof el.className === 'string' ? el.className : '') || (css(el).position === 'absolute' && !barShaped(el));
+    || /menu|popover|dropdown|tooltip|\btip\b|toast|hint/i.test(typeof el.className === 'string' ? el.className : '') || (css(el).position === 'absolute' && !barShaped(el));
   // Whether an element paints something one can see (so covering with it hides what is under it).
   const paints = (el) => {
     const cs = css(el);

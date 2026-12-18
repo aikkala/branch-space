@@ -2634,69 +2634,6 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .edge-switch-label { writing-mode: vertical-rl; white-space: nowrap; max-height: 70vh; overflow: hidden; text-overflow: ellipsis; }
 .edge-switch.left .edge-switch-label { transform: rotate(180deg); }
 
-
-/* ---- the open project above or below (ProjectPeek.jsx) ----------------------------------------------------------
-   Pushing past the top or bottom of the picture shows a faint strip with that project's name and a dimmed sketch of
-   its main line; it grows and fills (--peek, 0–1) as the push goes on, and spreads out while the page switches. */
-:root, [data-theme] {
-  --c-peek-bg: var(--panel);
-  --c-peek-border: var(--border);
-  --c-peek-text: var(--text);
-  --c-peek-muted: var(--muted);
-  --c-peek-line: var(--c-default);
-  --c-peek-fill: var(--c-default);
-  --c-peek-glow: rgba(143, 180, 255, 0.35);
-}
-.project-peek {
-  position: absolute; left: 50%; z-index: 6; translate: -50% 0;
-  width: min(420px, calc(100% - 140px)); height: calc(58px + var(--peek, 0) * 56px);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden;
-  padding: 6px 18px; margin: 0; font: inherit; color: var(--c-peek-text); cursor: pointer;
-  background: var(--c-peek-bg); border: 1px solid var(--c-peek-border);
-  opacity: calc(0.6 + var(--peek, 0) * 0.4);
-  box-shadow: 0 0 calc(var(--peek, 0) * 28px) var(--c-peek-glow);
-  transition: height 0.12s ease-out, opacity 0.2s, box-shadow 0.12s;
-  animation: peek-show 0.2s ease-out;
-}
-.project-peek.above { top: var(--peek-top, 0px); border-top: 0; border-radius: 0 0 16px 16px; }
-.project-peek.below { bottom: var(--peek-bottom, 0px); border-bottom: 0; border-radius: 16px 16px 0 0; }
-.project-peek.below.lifted { border-bottom: 1px solid var(--c-peek-border); border-radius: 16px; }
-.project-peek:hover, .project-peek:focus-visible { opacity: 1; }
-.project-peek.go { height: 46%; opacity: 1; transition: height 0.38s ease-in, opacity 0.2s; }
-.project-peek-fill {
-  position: absolute; left: 0; right: 0; height: 3px; background: var(--c-peek-fill);
-  transform: scaleX(var(--peek, 0)); transition: transform 0.12s ease-out;
-}
-.project-peek.above .project-peek-fill { bottom: 0; }
-.project-peek.below .project-peek-fill { top: 0; }
-.project-peek-arrow { position: absolute; left: 14px; top: 50%; translate: 0 -50%; font-size: 18px; color: var(--c-peek-muted); }
-.project-peek-sketch { width: min(240px, 70%); height: 24px; flex: none; opacity: calc(0.45 + var(--peek, 0) * 0.4); filter: blur(0.3px); }
-.project-peek.above .project-peek-sketch { order: -1; }
-.project-peek.below .project-peek-sketch { order: 3; }
-.project-peek-sketch path { fill: none; stroke: var(--c-peek-line); stroke-width: 2.4; stroke-linecap: round; }
-.project-peek-sketch path.stub { stroke-width: 1.6; opacity: 0.7; }
-.project-peek-sketch circle { fill: var(--c-peek-line); stroke: var(--c-peek-bg); stroke-width: 1; }
-.project-peek-name { font-weight: 600; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-peek-say { font-size: 12px; color: var(--c-peek-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes peek-show { from { opacity: 0; } }
-/* Switching: the picture slides away the way the person pushed, and the new project's slides in from that side. */
-.stage[class*="peek-go-"] .graph { opacity: 0; transition: transform 0.38s ease-in, opacity 0.38s ease-in; }
-.stage.peek-go-above .graph { transform: translateY(35%); }
-.stage.peek-go-below .graph { transform: translateY(-35%); }
-.stage.peek-arrive-from-above .graph { animation: peek-in-from-below 0.45s ease-out; }
-.stage.peek-arrive-from-below .graph { animation: peek-in-from-above 0.45s ease-out; }
-@keyframes peek-in-from-below { from { transform: translateY(30%); opacity: 0; } }
-@keyframes peek-in-from-above { from { transform: translateY(-30%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .project-peek, .project-peek.go, .project-peek-fill, .stage[class*="peek-go-"] .graph { transition: none; animation: none; }
-  .stage[class*="peek-arrive-"] .graph { animation: none; }
-}
-/* On a phone the strip takes nearly the whole width (there are no side buttons there). */
-@media (max-width: 640px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
-  .project-peek { width: calc(100% - 24px); }
-  .project-peek-arrow { left: 10px; }
-}
-
 .cs-topbar { justify-content: flex-start; }
 .cs-title { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .cs-title .spinner { margin: 0; }

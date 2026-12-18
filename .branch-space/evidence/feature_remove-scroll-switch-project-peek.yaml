@@ -1,0 +1,39 @@
+done:
+  - The peek strip is gone: scrolling or dragging past the top or bottom of the graph no longer opens another project
+  - Wheel zoom and drag panning on the graph work as before, including at the top and bottom edges with two projects open
+  - No code, tests, tour screens, CSS, docs or Code Space descriptions refer to the peek strip any more
+  - The project menu still switches projects; tests, lint, vite build and the phone tour pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: ProjectPeek.jsx, projectPeek.js and their use in App.jsx (hook, wheel, pan, stage class, strip, arrival fit) are removed; drag panning is plain again
+    done: [1, 2, 3]
+    files: [web/src/App.jsx, web/src/ProjectPeek.jsx, web/src/projectPeek.js, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Nothing refers to the strip any more, command: "! git grep -n -i 'projectpeek\\|project-peek\\|--c-peek' -- web server scripts README.md docs .branch-space/system.yaml .branch-space/code", result: "no matches" }
+      - { kind: command, what: Lint (React hook rules), command: "npm run lint" }
+      - { kind: command, what: Page still builds, command: "npx vite build", expect: "built in" }
+  - claim: The /peek route and Repo.peek, which only served the strip, are removed together with server/projectPeek.test.js
+    done: [3]
+    files: [server/project.js, server/repo.js, server/projectPeek.test.js]
+    evidence:
+      - { kind: command, what: Nothing else called them, command: "! git grep -n '\\.peek(\\|/peek' -- server web scripts" }
+      - { kind: text, what: Whole suite, result: "npm test: 2059 tests, 0 failures" }
+  - claim: The two peek screens are gone from the phone tour (SCREENS, helpers, comments, the sweep test's list)
+    done: [3, 4]
+    files: [scripts/phone-tour.mjs, scripts/tour-measure.mjs, server/phoneSweep.test.js]
+    evidence:
+      - { kind: test, what: The phone sweep test no longer lists the peek screens, test: server/phoneSweep.test.js }
+      - { kind: text, what: Phone tour on the graph screens (main, more, project-menu, branch-*), result: "passed, 360x740 and 390x844, no layout problems" }
+      - { kind: text, what: Full phone tour, result: "passed (phone sizes, all screens): no layout problems; report in the branch outputs folder, full/" }
+  - claim: README, system.yaml and the Code Space descriptions no longer mention the strip
+    done: [3]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code]
+    evidence:
+      - { kind: command, what: No mention left in docs or descriptions, command: "! git grep -n -i 'peek' -- README.md docs .branch-space/system.yaml .branch-space/code" }
+  - claim: At the graph's top and bottom edges the wheel zooms and drags pan one-to-one, and the page stays on the same project (two projects open)
+    done: [2, 4]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: text, what: "Temporary tour screens (not committed) drove the sealed-off test copy with the demo and 'notes' open at 1280x800 and 1920x1080: 25 wheel turns at the bottom edge (and the top edge of the second project) zoomed in and out; a 300px drag past the edge moved the picture exactly 300px with no resistance; the URL stayed on the same project and no peek element existed", result: "all checks passed" }
+      - { kind: picture, what: Demo (first project, project below it) after dragging up past its bottom edge - still /p/demo, picture moved with the pointer, file: edge-bottom-drag.png }
+      - { kind: picture, what: notes (second project, project above it) after dragging down past its top edge - still notes, file: edge-top-drag.png }
