@@ -35,6 +35,12 @@ test('the description box starts as a text box, with the preview link and the Ma
     assert.match(html, /Preview how it will look/);
     assert.match(html, /You can write it with Markdown \(# headings, \*\*bold\*\*, - lists, `code`\)\./);
     assert.doesNotMatch(html, /pr-preview md-preview/);
+    // Text Claude wrote opens rendered (no raw **), with a link to edit it.
+    const shown = renderToStaticMarkup(createElement(MarkdownField, { label: 'Issue', value: '**What happens**', rows: 5, startPreview: true, onChange() {} }));
+    assert.match(shown, /pr-preview md-preview/);
+    assert.match(shown, /<strong>What happens<\/strong>/);
+    assert.doesNotMatch(shown, /<textarea/);
+    assert.match(shown, /Edit the text/);
   } finally {
     await server.close();
   }
@@ -44,7 +50,7 @@ test('the preview shows the formatted text, or says nothing is written yet', () 
   const field = read('MarkdownField.jsx');
   assert.match(field, /pr-preview md-preview/);
   assert.match(field, /value\.trim\(\) \? <Markdown text=\{value\} \/> : <p className="muted">Nothing written yet\.<\/p>/);
-  assert.match(field, /preview \? '✎ Back to writing' : '👁 Preview how it will look'/);
+  assert.match(field, /preview \? \(startPreview \? '✎ Edit the text' : '✎ Back to writing'\) : '👁 Preview how it will look'/);
   assert.match(field, /type="button" className="link"/, 'switching never sends the form');
 });
 

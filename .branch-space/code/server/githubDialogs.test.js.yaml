@@ -1,0 +1,4 @@
+description: >
+  Checks the windows that send to GitHub as first drawn: an issue Claude wrote opens without the tabs, formatted, with
+  "Send to GitHub" and no sign-in notice yet; Report an issue explains "Send to Claude"; Put it on GitHub names the
+  project and says it creates the repository and pushes the main line.
