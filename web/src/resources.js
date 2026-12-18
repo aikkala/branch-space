@@ -1,5 +1,5 @@
-// The Console's strip of the computer's resources (see Resources.jsx and server/resources.js): plain words for the
-// numbers the server sends every few seconds while a page is open.
+// The computer's resources in the Console's status line (ConsoleStatus.jsx) and beside a slot picker (Resources.jsx; the
+// numbers come from server/resources.js, sent every few seconds while a page is open): plain words for them.
 
 const GB = 1024 ** 3;
 
@@ -49,4 +49,47 @@ export function resourceTitle(r) {
   return lines.join('\n');
 }
 
-export const LOW_MEMORY_WARNING = 'Your computer is running low on memory; a heavy command now may make Branch Space or other programs stop.';
+/** Whether the CPU is nearly fully busy (90% or more), so a heavy command now would have to share it. */
+export function busyCpu(r) {
+  return r?.cpu?.busy != null && r.cpu.busy >= 90;
+}
+
+/** Whether graphics card `g` ({ used, total }) has little memory left (under 10% of it free). */
+export function lowGpu(g) {
+  return !!g?.total && g.total - g.used < g.total * 0.1;
+}
+
+/**
+ * The parts of the Console's status line (ConsoleStatus.jsx): [{ key, text, low, title }], e.g. "Memory 11.6/15.2 GB
+ * free", "CPU 2%", "GPU 7.4/8 GB free, 8%"; [] when nothing is known yet. `short` (a phone): the same without the totals
+ * ("Memory 11.6 GB free", "GPU 7.4 GB free"). `low` marks a part that is running low (see lowMemory, busyCpu, lowGpu),
+ * and `title` says why. A graphics card shows only when the computer has one nvidia-smi can read.
+ */
+export function statusParts(r, { short = false } = {}) {
+  if (!r?.memory?.total) return [];
+  const free = (avail, total) => (short ? `${gbText(avail)} GB free` : `${gbText(avail)}/${gbText(total)} GB free`);
+  const parts = [];
+  const mem = lowMemory(r);
+  parts.push({ key: 'memory', text: `Memory ${free(r.memory.available, r.memory.total)}`, low: mem, title: mem ? LOW_MEMORY_WARNING : '' });
+  if (r.cpu?.busy != null) {
+    const busy = busyCpu(r);
+    parts.push({ key: 'cpu', text: `CPU ${r.cpu.busy}%`, low: busy, title: busy ? BUSY_CPU_WARNING : '' });
+  }
+  const gpus = r.gpus ?? [];
+  gpus.forEach((g, i) => {
+    const low = lowGpu(g);
+    const left = Math.max(0, g.total - g.used);
+    parts.push({
+      key: `gpu${i}`,
+      text: `GPU${gpus.length > 1 ? ` ${i + 1}` : ''} ${free(left, g.total)}${!short && g.busy != null ? `, ${g.busy}%` : ''}`,
+      low,
+      title: low ? LOW_GPU_WARNING : '',
+    });
+  });
+  return parts;
+}
+
+export const BUSY_CPU_WARNING = 'The CPU is nearly fully busy; a heavy command now would run slowly and slow other programs down.';
+export const LOW_GPU_WARNING = 'The graphics card is nearly out of memory; a command that needs it now may fail with an out-of-memory error.';
+
+export const LOW_MEMORY_WARNING ='Your computer is running low on memory; a heavy command now may make Branch Space or other programs stop.';

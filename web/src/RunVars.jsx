@@ -58,21 +58,32 @@ export function RanWithLine({ ran: all, will = false, apart = false }) {
   const ran = apart ? withoutOwn(all) : all;
   const words = ranWithWords(ran, { will, fromProject: apart });
   if (!words) return null;
-  const list = ranWithList(ran);
-  if (!list.length) return <span className="ran-with small muted">{words}</span>;
+  if (!ranWithList(ran).length) return <span className="ran-with small muted">{words}</span>;
   return (
     <details className="ran-with small">
       <summary title="The environment variables it runs with: click to list them">{words}</summary>
-      <ul className="ran-with-list">
-        {list.map((v) => (
-          <li key={v.name}>
-            <code>{v.name}</code>
-            {v.value != null && <> = <span className={v.secret ? 'ran-with-secret' : 'ran-with-value'}>{v.value}</span></>}
-            {v.note && <span className="muted"> ({v.note})</span>}
-          </li>
-        ))}
-      </ul>
+      <ProjectVarList ran={ran} />
     </details>
+  );
+}
+
+/**
+ * The variables in `ran` (see ranWithList), one to a line: each name, its value (dots for a secret) and where it came
+ * from. For the list under RanWithLine, and in the Console's folded "Run details" (where `ran` is without the run's own).
+ */
+export function ProjectVarList({ ran }) {
+  const list = ranWithList(ran);
+  if (!list.length) return null;
+  return (
+    <ul className="ran-with-list">
+      {list.map((v) => (
+        <li key={v.name}>
+          <code>{v.name}</code>
+          {v.value != null && <> = <span className={v.secret ? 'ran-with-secret' : 'ran-with-value'}>{v.value}</span></>}
+          {v.note && <span className="muted"> ({v.note})</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
