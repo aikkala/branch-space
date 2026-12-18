@@ -1,0 +1,58 @@
+done:
+  - With a conda environment or venv, a branch whose dependency files add packages gets one overlay environment of its own, kept outside every worktree (<dataDir>/envs/<branch>), on top of the person's env, which is never changed
+  - The branch's extra packages are worked out from its dependency files compared with the merge base with main, with a fingerprint in a manifest next to the overlay; it is built or updated lazily before a run, visibly, and a failure is said plainly and the run goes on with the base env
+  - Everything that runs the branch's code uses it (chat commands and jobs, Console jobs and re-runs, terminals, run-later commands, evidence checks of the new code, tasks continuing the branch); main and the project's own folder are unchanged
+  - Tasks are pointed at the branch's persistent overlay (and told what is in it already) instead of a per-task one
+  - The overlay is removed when the branch is merged into main (directly or through an autopilot round) or removed in Branch Space
+  - The branch panel shows "Own packages" with the list and a Rebuild button
+  - Tests, docs and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each branch gets its own overlay folder in the project's data folder; its packages come from its dependency files (requirements*, environment.yml conda and pip entries, pyproject) diffed against the merge base with main, and a fingerprint decides between nothing, build, update, remove and use as is
+    done: [1, 2]
+    files: [server/branchEnvs.js, server/branchEnvs.test.js]
+    evidence:
+      - { kind: test, what: Overlay path, parsing, fingerprint decision, lazy build/update/rebuild, failure fallback, uv and main untouched, test: server/branchEnvs.test.js }
+      - { kind: command, what: The branchEnvs tests, command: "node --test server/branchEnvs.test.js", expect: "fail 0" }
+  - claim: A real overlay made on a real venv is used through envProcess (python on PATH is the overlay's and sees the branch's package) and the person's venv is byte-for-byte unchanged
+    done: [1, 3]
+    files: [server/branchEnvs.test.js]
+    evidence:
+      - { kind: test, what: "The real thing test (pip stands in, venv is real)", test: server/branchEnvs.test.js }
+  - claim: envProcess takes the branch overlay (its bin first, then the base env's bin, VIRTUAL_ENV set, CONDA_PREFIX kept); without one, or in the project's own folder, nothing changes
+    done: [3]
+    files: [server/projectEnv.js, server/projectEnv.test.js]
+    evidence:
+      - { kind: test, what: envProcess with and without an overlay, test: server/projectEnv.test.js }
+  - claim: Chat commands, Console jobs (also queued and re-run on another branch), terminals and run-later commands get the overlay ready inside the job, so its steps show in the job's output, then run with it; the main line and own folder get none; a failure leaves the environment as it was
+    done: [2, 3]
+    files: [server/chat.js, server/chatJobs.js, server/chatEnv.test.js, server/chatJobs.test.js]
+    evidence:
+      - { kind: test, what: A chat command on a branch runs with the overlay's python and says so; main and own folder unaffected, test: server/chatEnv.test.js }
+      - { kind: test, what: ChatJobs prepare hook for started and queued jobs, test: server/chatJobs.test.js }
+  - claim: Evidence checks run the branch's new code with its overlay (the old code without), and say so in "ran with"
+    done: [3]
+    files: [server/evidence.js, server/evidence-checks.test.js, docs/evidence.md]
+    evidence:
+      - { kind: test, what: New code with the overlay first on PATH, old code without, test: server/evidence-checks.test.js }
+  - claim: Tasks get the overlay ready before Claude starts (a step in the branch's console and a line in the log), run with it first on PATH, and the prompt points at the branch's persistent overlay with what is in it already
+    done: [3, 4]
+    files: [server/jobs.js, server/projectEnv.js, server/projectEnv.test.js]
+    evidence:
+      - { kind: test, what: A task with a stand-in claude sees the overlay first on PATH and the persistent path in its prompt, test: server/projectEnv.test.js }
+  - claim: Removing a branch, merging it into main, and the state refresh (merged through a round, or deleted outside the app) remove its overlay, never while something runs on it; /state lists branches' own packages and /branch-env/rebuild rebuilds
+    done: [5, 6]
+    files: [server/project.js, server/branchEnvs.test.js]
+    evidence:
+      - { kind: test, what: "Route test: remove, merge into main, state view, rebuild refusal; sweep test", test: server/branchEnvs.test.js }
+  - claim: The branch panel shows "Own packages" with the list, any not installed, building or the error, and Rebuild
+    done: [6]
+    files: [web/src/BranchPackages.jsx, web/src/SidePanel.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: The branch panel on a phone with the branch's own packages, file: branch-own-packages.png }
+      - { kind: text, what: Phone tour of the branch panel screens, text: "npm run phone-tour -- --only branch-own-packages,branch-done,branch-done-end,branch-plain,branch-working-end --phone-only", result: "Passed: no failing checks; branch-own-packages is a new screen" }
+  - claim: Docs and Code Space descriptions describe the per-branch overlay
+    done: [7]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of a changed function out of date, command: "node bin/branch-space.js map status server/branchEnvs.js server/projectEnv.js web/src/BranchPackages.jsx" }

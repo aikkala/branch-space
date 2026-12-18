@@ -454,3 +454,28 @@ test('a Terminal view not heard from for a while is forgotten, so a page that we
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('what a job gets ready first (a branch\'s own environment) writes into its output, then the job runs with what it gave', { skip: !posix && 'needs a POSIX shell' }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(path.join(dir, 'data'));
+    const seen = [];
+    const prepare = async (write, env) => {
+      seen.push(env.MARK);
+      write('Branch Space: getting this branch\'s own packages ready…\n');
+      return { MARK: 'overlay' };
+    };
+    const j = jobs.start({ command: 'echo "MARK=$MARK"', folder: dir, env: { ...process.env, MARK: 'base' }, prepare });
+    await until(jobs, j.id, (x) => x.status === 'done');
+    assert.deepEqual(seen, ['base'], 'it gets the job\'s environment');
+    assert.equal(jobs.tailText(j.id), 'Branch Space: getting this branch\'s own packages ready…\nMARK=overlay\n');
+
+    // A queued job (a Console job's turn came) the same; and when getting ready fails, the job runs as it was.
+    const q = jobs.enqueue({ command: 'echo "MARK=$MARK"', source: 'person' });
+    jobs.begin(q.id, { folder: dir, env: { ...process.env, MARK: 'base' }, prepare: async () => { throw new Error('no'); } });
+    await until(jobs, q.id, (x) => x.status === 'done');
+    assert.equal(jobs.tailText(q.id), 'MARK=base\n');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

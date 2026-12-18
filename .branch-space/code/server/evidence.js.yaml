@@ -62,10 +62,10 @@ symbols:
       - Do it in fresh copies of the project (and of the other projects the work used) that are cleaned away afterwards
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: 33d6b9d8
+    fingerprint: f105632e
   EvidenceChecks.start:
-    description: Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on.
-    fingerprint: 51f92a0e
+    description: "Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on. Given the local branch it is about, the new code runs with that branch's own extra packages."
+    fingerprint: 0608663d
   EvidenceChecks.next:
     description: Starts the next check that is waiting, once none is running, and writes down how the finished one went.
     fingerprint: db6dbb9c
@@ -76,8 +76,8 @@ symbols:
     description: Fresh copies of the other projects the work used, at the versions Claude worked with, so tests and commands can load them as Claude's did.
     fingerprint: 108a4cbd
   EvidenceChecks.envIn:
-    description: "The settings for what runs in one fresh copy - the project's own Python environment, that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, so the checks run as the person's commands do."
-    fingerprint: 1d0dfdd6
+    description: "The settings for what runs in one fresh copy - the project's own Python environment (with the branch's own overlay environment first, for the new code), that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, so the checks run as the person's commands do."
+    fingerprint: ab97e361
   ranWithWords:
     description: Where a check's tests and commands ran (the project's conda environment, its Python environment, or uv, pixi or poetry), in a few plain words for the review.
     fingerprint: 0a3dd085
@@ -88,3 +88,6 @@ symbols:
     description: >
       Puts the evidence pictures in a secret gist so a PR's readers can see them without adding them to the project's history; only for public projects.
     fingerprint: 46d74d62
+  EvidenceChecks.overlayFor:
+    description: "Gets the branch's own overlay environment for its extra packages ready for the new code, as a step of the check (see server/branchEnvs.js); when it can't be, the check's note says so and the new code runs with the project's environment alone."
+    fingerprint: 3bc1ceb4
