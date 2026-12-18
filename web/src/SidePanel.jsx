@@ -24,13 +24,14 @@ import { offersPr } from './mergeAdvice.js';
 import { BuildSteps } from './BuildSteps.jsx';
 import { SinceThen } from './SinceThen.jsx';
 import { KeptOutputs } from './KeptOutputs.jsx';
+import { BranchPackages } from './BranchPackages.jsx';
 import { bothChangedRemote, newerRemoteCopy } from './layout.js';
 import { prOffersClashFix } from './branchLabel.js';
 import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
-import { branchPanelOrder, claudeStepsPart, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { afterWorkLine, anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
 import { prStatus } from './prStatus.js';
@@ -130,6 +131,46 @@ function ConsoleSection({ branch, state, job, consoles }) {
   );
 }
 
+/** The nearest element above `el` that scrolls (the panel's body, or the whole panel on a phone). */
+function scrollerOf(el) {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if (y === 'auto' || y === 'scroll') return p;
+  }
+  return null;
+}
+
+/**
+ * Keeps the branch's header and what is happening now (`nowRef`, the `now` part) in place when the panel switches
+ * between its working and full layouts, as when Claude finishes: see anchoredScroll() in branchPanelOrder.js.
+ */
+function usePanelAnchor(nowRef, branch, working) {
+  const anchor = useRef({ branch: null, working: false, nowBefore: null, scrollTop: 0 });
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const el = nowRef.current;
+    const scroller = scrollerOf(el);
+    if (el && scroller && a.branch === branch && a.working !== working && a.nowBefore != null) {
+      const nowAt = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      const head = scroller.querySelector('.panel-head');
+      scroller.scrollTop = anchoredScroll({ scrollTop: a.scrollTop, nowBefore: a.nowBefore, nowAt, headHeight: head?.offsetHeight ?? 0 });
+    }
+    a.branch = branch;
+    a.working = working;
+    if (!el || !scroller) {
+      a.nowBefore = null;
+      return undefined;
+    }
+    const record = () => {
+      a.nowBefore = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      a.scrollTop = scroller.scrollTop;
+    };
+    record();
+    scroller.addEventListener('scroll', record, { passive: true });
+    return () => scroller.removeEventListener('scroll', record);
+  });
+}
+
 export function SidePanel({ open, branch, commit, forkPr, state, status, prLink, prLine = null, onClose, onMerge, onNewBranch, onKeepWorking, onNewBranchFromCommit, onFixRelease, onRollback, onSelectBranch, onCatchUp, onGetNewest, onBringIn, broughtIn = null, onResolve, onContinue, onContinueLater, onCarryOn, onOpenSettings, onStop, onRestart, onRemove, onChat, onTry, suggest, onCreatePr, onUpdatePr, onCheckPrs, onFollowPr, askBeforeMerging, onAskBeforeMerging, onSendMain, sendingMain, onSendBranch, onReviewBranch, onReviewPr, onFixPrClash, onCodeSpace, consoles = null, knownIssues = [], githubPr = null }) {
   const [details, setDetails] = useState(null);
   const local = state.branches.find((b) => b.name === branch);
@@ -140,6 +181,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const job = branch ? state.jobs[branch] : null;
   // Autopilot carries on the task Claude's usage limit stopped here: it is the only one to do so (see HeldByAutopilot).
   const held = autopilotHolds(state.tasks, branch);
+  // While Claude works on the branch the panel has its working layout (see branchPanelOrder.js).
+  const working = isWorking(job);
+  const nowRef = useRef(null);
+  usePanelAnchor(nowRef, branch, working);
 
   useEffect(() => {
     if (!branch) return;
@@ -197,7 +242,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     />
   );
 
-  const running = job?.status === 'running';
+  const running = working;
   // An open PR is how this branch stands on GitHub: its part moves up, right under what needs the person now.
   const openPr = !isDefault && pr?.state === 'open' && !!proposal;
   const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
@@ -215,6 +260,18 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     </WaitGroup>
   );
 
+  const chatButton = (
+    <button
+      className="wide"
+      onClick={() => onChat(branch)}
+      title={running
+        ? 'Ask about the work in progress: a separate Claude answers without changing anything, and the build carries on undisturbed'
+        : 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'}
+    >
+      {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
+    </button>
+  );
+
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
   const parts = {
     header: (
@@ -225,6 +282,12 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             {statusText(status, state.defaultBranch)}
           </div>
         )} />
+      </>
+    ),
+
+    // GitHub's copy of the branch moved on: take its newest version, or bring its changes in.
+    remoteCopy: (
+      <>
         {newer && onGetNewest && (
           <NewerOnRemote branch={branch} remoteName={newer} ahead={state.remoteVsLocal[newer].ahead} github={onGitHub}
                          busy={running} onGetNewest={onGetNewest} />
@@ -244,7 +307,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
     // What needs the person, or is happening, now.
     now: job && (
-      <div className="side-group side-now">
+      <div className="side-group side-now" ref={nowRef}>
         {/* The question is answered in the branch's chat, where it can be talked over first. */}
         {job.status === 'question' && (
           <div className="question-box">
@@ -292,6 +355,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <b>New packages this branch needs:</b> {newPackages(job.summary)}
           </p>
         )}
+        {/* With a conda environment or venv, those are installed in the branch's own environment (see BranchPackages). */}
+        {!isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} running={running} />}
         {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
@@ -347,16 +412,18 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       <div className="side-group side-check">
         <TryButton branch={branch} state={state} running={running} onTry={onTry} />
         {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
-        {job && !running && (
-          <button
-            className="wide"
-            onClick={() => onChat(branch)}
-            title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"
-          >
-            {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
-          </button>
-        )}
+        {job && !running && chatButton}
       </div>
+    ),
+
+    // While Claude works: the chat about the work, which a separate read-only Claude answers (the build is left alone).
+    chat: job && <div className="side-group side-check">{chatButton}</div>,
+
+    // While Claude works: what opens up once it finishes, in place of the parts that wait for it.
+    afterWork: (
+      <p className="muted small after-work" title="These wait for Claude to finish: the work is still changing">
+        {afterWorkLine({ isDefault, codeSpace: !!onCodeSpace })}
+      </p>
     ),
 
     // The main line's own pieces, and a fix branch's steps to get the fix out.
@@ -487,6 +554,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
         {stepsIn === 'details' && steps}
 
+        {/* (With a task, it shows under the task, next to the new packages it added.) */}
+        {!job && !isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} />}
+
         {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
           <KeptOutputs branch={branch} remote={!!state.repo?.remote} running={running} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
         )}
@@ -549,7 +619,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={branch} onClose={onClose}>
-      {branchPanelOrder({ task: !!job, openPr }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+      {branchPanelOrder({ task: !!job, openPr, working }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
     </Window>
   );
 }
@@ -1579,9 +1649,11 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
               ? <> and press <b>Send the newest changes</b></>
               : canCreate && <> and make a new PR from this branch</>}; nothing is sent by itself.
           </p>
-          <button className="wide" onClick={run(onCatchUp)} disabled={working || busy} title={waitTitle}>
-            Fix the clash with Claude
-          </button>
+          {!busy && (
+            <button className="wide" onClick={run(onCatchUp)} disabled={working}>
+              Fix the clash with Claude
+            </button>
+          )}
         </div>
       )}
       {pr.state === 'open' && cantSendTo(pr) && (
@@ -1592,15 +1664,15 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
               : <>GitHub didn't let the newest changes be sent to this PR ({pr.sendError}).</>}
             {canCreate && ' You can make a new PR from this branch instead; the old one stays as it is on GitHub.'}
           </p>
-          {canCreate && <button className="wide" onClick={onCreate} disabled={busy} title={waitTitle}>⇪ Make a new PR from this branch…</button>}
+          {canCreate && !busy && <button className="wide" onClick={onCreate}>⇪ Make a new PR from this branch…</button>}
         </div>
       )}
       {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}
       {pr.checkError && <p className="error small">Couldn't ask GitHub how it is going: {pr.checkError}</p>}
       {pr.state === 'open' && (
         <div className="row">
-          {newer && !(pr.fromFork || !pr.remote) && (
-            <button className="primary" onClick={run(onSend)} disabled={working || busy} title={waitTitle}>
+          {newer && !busy && !(pr.fromFork || !pr.remote) && (
+            <button className="primary" onClick={run(onSend)} disabled={working}>
               Send the newest changes
             </button>
           )}

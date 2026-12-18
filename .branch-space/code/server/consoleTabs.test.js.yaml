@@ -1,2 +1,2 @@
-description: "Tests for the Console's tabs: runs kept as a history, closing and reopening, limits, keeping tabs across a restart, and what Claude is told about them."
+description: "Tests for the Console's tabs: runs kept as a history, closing and reopening, removing one run on its own (or the tab with its last), limits, keeping tabs across a restart, and what Claude is told about them."
 symbols: {}

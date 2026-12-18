@@ -19,17 +19,25 @@ import { prefixSitePackages } from './depLinks.js';
  *
  * Jobs (see jobs.js): uv, pixi and poetry build the task's own environment in the task's folder from the branch's lock
  * file (cheap thanks to their shared caches), so a new package is simply added with the tool. A conda environment or a
- * plain venv is the person's own and slow to rebuild, so a task that needs a new package makes an overlay environment
- * in its run folder (`python -m venv --system-site-packages`) on top of it and installs only the new packages there.
- * Either way the new package also goes into the project's own list of dependencies, so it is part of the branch, and
- * the summary says which ones the branch needs. Everything a task builds is removed with the task's folder.
+ * plain venv is the person's own and slow to rebuild, so a branch that needs a new package gets one overlay environment
+ * of its own on top of it (`python -m venv --system-site-packages`, see overlayCommand), kept in the project's data
+ * folder (<dataDir>/envs/<branch>, see branchEnvs.js) rather than the task's folder, with only the new packages
+ * installed there. A task is told to make it (or finds it made) there; everything else that runs the branch's code
+ * afterwards (the chat's commands, Console jobs, evidence checks, later tasks on the branch) gets it first on PATH
+ * (envProcess's `overlay`), built or brought up to date from the branch's dependency files before it runs. It goes when
+ * the branch is merged into the main line or removed. Either way the new package also goes into the project's own list
+ * of dependencies, so it is part of the branch, and the summary says which ones the branch needs; after merging, the
+ * person updates their own environment themselves.
  */
 
 export const ENV_FILE = 'environment.json';
 export const ENV_KINDS = ['uv', 'pixi', 'poetry', 'conda', 'venv', 'none'];
 /** Tools that build a per-folder environment from the project's lock file. */
 const PER_FOLDER = new Set(['uv', 'pixi', 'poetry']);
-/** Where a task's overlay environment goes (conda and venv), inside its run folder (ignored by git, never kept). */
+/**
+ * Where a task makes an overlay environment for another project it uses (conda and venv), inside its run folder
+ * (ignored by git, never kept); this project's own goes in the branch's overlay (see branchEnvs.js).
+ */
 export const OVERLAY = `${RUN_FOLDER}/env`;
 
 const isWin = process.platform === 'win32';
@@ -342,7 +350,7 @@ function updateHint(env) {
 }
 
 /** The Python of an overlay environment in the folder `overlay`. */
-const overlayPython = (overlay) => (isWin ? path.join(overlay, 'Scripts', 'python.exe') : path.join(overlay, 'bin', 'python'));
+export const overlayPython = (overlay) => (isWin ? path.join(overlay, 'Scripts', 'python.exe') : path.join(overlay, 'bin', 'python'));
 
 /**
  * The command that makes an overlay environment in `overlay` on top of `env` (a resolved conda environment or venv).
@@ -358,13 +366,23 @@ export function overlayCommand(env, overlay) {
   return `${sh(python)} -m venv ${sh(overlay)} && ${sh(overlayPython(overlay))} -c ${sh(code)}`;
 }
 
-/** Overlay steps for an environment the person uses themselves (`env`: a resolved conda environment or venv). */
-function overlaySteps(env, overlay, { listFile }) {
+/**
+ * Overlay steps for an environment the person uses themselves (`env`: a resolved conda environment or venv).
+ * `overlay`: the branch's own overlay (see branchEnvs.js), kept for everything that runs the branch afterwards;
+ * `packages`: what is in it already (made by Branch Space before the task started), if anything.
+ */
+function overlaySteps(env, overlay, { listFile, packages = [] }) {
   const opy = overlayPython(overlay);
+  const has = packages.length
+    ? `  This branch already has its own overlay environment at \`${overlay}\`, with ${packages.join(', ')} installed, and it is first on your PATH. ` +
+      `Use it, and install any further new package into it too (step 2 without making it again).`
+    : null;
   return [
+    ...(has ? [has] : []),
     `  1. Add it to the project's own list of dependencies (${listFile}), so it is part of the branch.`,
-    `  2. Make an overlay environment for this task only, on top of the person's: \`${overlayCommand(env, overlay)}\` ` +
-      `(once), then install only the new packages into it: \`${sh(opy)} -m pip install <package>\`. It is removed together with this folder.`,
+    `  2. Make the branch's own overlay environment on top of the person's, if it isn't there yet: \`${overlayCommand(env, overlay)}\` ` +
+      `(once), then install only the new packages into it: \`${sh(opy)} -m pip install <package>\`. It is kept outside this folder for this branch ` +
+      '(everything that runs the branch later uses it, and Branch Space rebuilds it from the dependency list when needed), and removed once the branch is merged or removed.',
     `  3. From then on run everything with the overlay's Python (\`${sh(opy)} -m pytest\`, \`${sh(opy)} script.py\`), which still sees all of the person's packages.`,
     `  4. Check it with \`${sh(opy)} -m pip check\`. If a new package needed a different version of something that is already in the person's ` +
       'environment (pip says so when installing, or pip check complains), say so in your summary: their own environment would need that change too.',
@@ -374,9 +392,10 @@ function overlaySteps(env, overlay, { listFile }) {
 
 /**
  * The lines in Claude's instructions about how this project's code runs: `env` from effectiveEnv(), `work` the job's
- * folder. Nothing when there is no setting.
+ * folder, `overlay` the branch's own overlay environment for a conda environment or venv (see branchEnvs.js; without
+ * one, an overlay in the job's run folder), `packages` what is installed there already. Nothing when there is no setting.
  */
-export function envPrompt(env, { work = null } = {}) {
+export function envPrompt(env, { work = null, overlay = null, packages = [] } = {}) {
   if (!env) return [];
   const lines = ['', 'How this project\'s code runs (its Python environment):'];
   const never =
@@ -416,7 +435,7 @@ export function envPrompt(env, { work = null } = {}) {
         lines.push(`  It wasn't found on this computer, so try \`conda run -n ${sh(env.name)} --no-capture-output <command>\`; if that fails too, say so in your summary.`);
       }
       lines.push('- Rebuilding it for this task would be slow, so if the task needs a new package:');
-      lines.push(...overlaySteps(env, path.join(work ?? '.', OVERLAY), { listFile: 'environment.yml, requirements.txt or pyproject.toml, whichever it uses' }));
+      lines.push(...overlaySteps(env, overlay ?? path.join(work ?? '.', OVERLAY), { listFile: 'environment.yml, requirements.txt or pyproject.toml, whichever it uses', packages }));
       break;
     }
     case 'venv': {
@@ -427,7 +446,7 @@ export function envPrompt(env, { work = null } = {}) {
         lines.push('  It wasn\'t found on this computer, so use the Python you have; say so in your summary.');
       }
       lines.push('- Rebuilding it for this task would be slow, so if the task needs a new package:');
-      lines.push(...overlaySteps(env, path.join(work ?? '.', OVERLAY), { listFile: 'requirements.txt or pyproject.toml, whichever it uses' }));
+      lines.push(...overlaySteps(env, overlay ?? path.join(work ?? '.', OVERLAY), { listFile: 'requirements.txt or pyproject.toml, whichever it uses', packages }));
       break;
     }
     default:
@@ -484,9 +503,14 @@ export function envHow(env) {
 export function chatEnvNote(env) {
   const how = envHow(env);
   if (!how) return '';
+  // (A branch whose dependency files add packages runs with its own overlay environment, see branchEnvs.js.)
+  const own = (env.kind === 'conda' || env.kind === 'venv') && env.found
+    ? ' On a branch whose dependency list (environment.yml, requirements.txt, pyproject.toml) adds packages, Branch Space runs commands with that ' +
+      'branch\'s own overlay environment on top of it, with those packages installed, and builds it before the command runs when needed.'
+    : '';
   return (
-    `${how} Never ask to install packages into an environment the person uses themselves (no \`pip install\`, \`conda install\` or the like): ` +
-    'if a package is missing, explain which and offer a task, which adds it to the project the safe way.'
+    `${how}${own} Never ask to install packages into an environment the person uses themselves (no \`pip install\`, \`conda install\` or the like): ` +
+    'if a package is missing, explain which and offer a task, which adds it to the branch\'s dependency list the safe way.'
   );
 }
 
@@ -530,9 +554,11 @@ export function depEnvLine(dep, { work = null } = {}) {
  * activating it would); for uv, pixi and poetry, any environment active where Branch Space was started is left out,
  * so the tools use the task folder's own (poetry is told to make it in the folder). `undefined` removes a variable.
  * `ownFolder`: it runs in the project's own folder (a chat command on the main line), where poetry keeps using the
- * person's environment as it would for them, instead of making a new one there.
+ * person's environment as it would for them, instead of making a new one there. `overlay`: the branch's own overlay
+ * environment (see branchEnvs.js), for a conda environment or venv: its programs come before the environment's
+ * (whose programs, conda's own tools among them, still come next) and it is the active one (VIRTUAL_ENV).
  */
-export function envProcess(env, base = process.env, { ownFolder = false } = {}) {
+export function envProcess(env, base = process.env, { ownFolder = false, overlay = null } = {}) {
   if (!env) return {};
   const out = {};
   if ((env.kind === 'conda' || env.kind === 'venv') && env.found) {
@@ -540,11 +566,22 @@ export function envProcess(env, base = process.env, { ownFolder = false } = {}) 
     out.PYTHONHOME = undefined;
     if (env.kind === 'conda') Object.assign(out, { CONDA_PREFIX: env.prefix, CONDA_DEFAULT_ENV: env.name, VIRTUAL_ENV: undefined });
     else Object.assign(out, { VIRTUAL_ENV: env.prefix, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined });
+    if (overlay && !ownFolder) Object.assign(out, withOverlay(out, overlay));
   } else if (PER_FOLDER.has(env.kind)) {
     Object.assign(out, { VIRTUAL_ENV: undefined, CONDA_PREFIX: undefined, CONDA_DEFAULT_ENV: undefined, UV_PROJECT_ENVIRONMENT: undefined });
     if (env.kind === 'poetry' && !ownFolder) Object.assign(out, { POETRY_VIRTUALENVS_CREATE: 'true', POETRY_VIRTUALENVS_IN_PROJECT: 'true' });
   }
   return out;
+}
+
+/**
+ * What changes in a process's environment `env` (with its PATH) to use the branch overlay `overlay` (see
+ * branchEnvs.js): its programs first on PATH, the rest after, and it is the active environment.
+ */
+export function withOverlay(env, overlay) {
+  const bin = binOf(overlay, 'venv');
+  const rest = String(env?.PATH ?? env?.Path ?? process.env.PATH ?? '').split(path.delimiter).filter((p) => p && p !== bin);
+  return { PATH: [bin, ...rest].join(path.delimiter), VIRTUAL_ENV: overlay, PYTHONHOME: undefined };
 }
 
 /**

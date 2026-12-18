@@ -20,7 +20,8 @@ import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBro
 import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
-import { effectiveEnv, envFolders, envPrompt, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { effectiveEnv, envFolders, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
+import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
@@ -294,7 +295,8 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
-  lines.push(...envPrompt(job.env, { work: job.worktree }));
+  // (A conda environment or venv: new packages go into the branch's own overlay, kept for it, see branchEnvs.js.)
+  lines.push(...envPrompt(job.env, { work: job.worktree, overlay: job.overlay ?? null, packages: job.overlayPackages ?? [] }));
   // The person's own environment variables for the project (see projectVars.js): names, and values only of those not secret.
   const varsLine = varsNote(vars, { where: 'for you and everything you run here', hidden: process.platform !== 'win32' });
   if (varsLine) lines.push('', varsLine);
@@ -1024,6 +1026,10 @@ export class Jobs extends EventEmitter {
       worktree,
       // How the project's code runs (see projectEnv.js): for Claude's instructions and its process's environment.
       env: env ?? undefined,
+      // With a conda environment or venv: the branch's own overlay environment for its extra packages (see
+      // branchEnvs.js), and the packages in it when the job started (got ready first, see readyBranchEnv).
+      overlay: this.branchEnvs && overlaysApply(env) ? this.branchEnvs.dir(branch) : undefined,
+      overlayPackages: undefined,
       // The other projects this one uses, each in its own copy for this job (see deps.js), with what in this
       // project (or its environment) points at their own folders instead (npm link, editable installs, …), and how
       // each of them runs, for Claude's instructions.
@@ -1059,12 +1065,68 @@ export class Jobs extends EventEmitter {
   }
 
   /**
-   * Start Claude for a new `job`, with the other projects installed in this project's environment on the branches
+   * Start Claude for a new `job`: with a conda environment or venv, the branch's own overlay environment is got ready
+   * first (see readyBranchEnv), then the rest (see startClaudeNow).
+   */
+  startClaude(job) {
+    if (!job.overlay || !this.branchEnvs) return this.startClaudeNow(job);
+    this.readyBranchEnv(job)
+      .catch(() => null)
+      .then(() => {
+        if (job.stopRequested) return this.finish(job, null, '');
+        return this.startClaudeNow(job);
+      })
+      .catch((err) => {
+        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.save();
+      });
+    return undefined;
+  }
+
+  /**
+   * Get the branch's own overlay environment ready before Claude starts on it (see BranchEnvs.ensure): a branch whose
+   * dependency list already adds packages (work carrying on, a later task) finds them installed there, first on its
+   * PATH. What was done shows as a step in the branch's console (and a line in the job's log); if it fails, Claude
+   * starts with the person's environment, and makes or fixes the overlay itself as its instructions say.
+   */
+  async readyBranchEnv(job) {
+    const said = [];
+    let out = '';
+    const got = await this.branchEnvs.ensure(job.branch, {
+      say: (text) => {
+        said.push(text);
+        this.update(job, { activity: text.replace(/^Branch Space: /, '') });
+      },
+      output: (chunk) => {
+        out = (out + chunk).slice(-20000);
+      },
+    });
+    // (So the overlay a task makes itself is known to be this branch's, and goes with it.)
+    this.branchEnvs.claim(job.branch);
+    job.overlayPackages = got?.overlay ? got.packages.map((p) => p.spec) : undefined;
+    if (!said.length) return;
+    const text = [...said, out.trim()].filter(Boolean).join('\n');
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+    const con = this.consoles.get(job.branch);
+    if (con?.jobId === job.id) {
+      const step = con.steps.push({ id: `branch-env-${Date.now().toString(36)}`, kind: 'ran', tool: 'Bash', title: "Getting this branch's own packages ready (Branch Space)", command: `# ${job.overlay}`, running: undefined });
+      con.steps.setOutput(step, text, !!got?.error);
+      this.emit('console', { branch: job.branch, jobId: job.id, steps: [step], dropped: con.steps.dropped });
+    }
+    this.save();
+  }
+
+  /**
+   * Start Claude for `job`, with the other projects installed in this project's environment on the branches
    * chosen for its branch or task (see runDeps.js): copies of chosen branches are got ready first, so its commands
    * (and its tests) run against them; with none chosen, Claude starts at once, and what it runs with is noted after.
    * A chosen branch that can't be got ready doesn't stop the work: the branch's panel and Claude are told plainly.
    */
-  startClaude(job) {
+  startClaudeNow(job) {
     const rd = this.runDeps;
     if (!rd) return this.spawnClaude(job);
     // (Projects the task has a copy of its own of come first already, see deps.js.)
@@ -1276,7 +1338,9 @@ export class Jobs extends EventEmitter {
   jobEnv(job, imports = null) {
     // (The task's own copies of other projects first, then the chosen branches of those installed in the environment.)
     const extra = [...importRoots(job.deps), ...(job.runDepRoots ?? [])];
-    const env = { ...envProcess(job.env), ...(extra.length ? { PYTHONPATH: [...extra, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) } : {}) };
+    // (The branch's own overlay environment first, once it is there: see readyBranchEnv.)
+    const overlay = job.overlay && fs.existsSync(overlayPython(job.overlay)) ? job.overlay : null;
+    const env = { ...envProcess(job.env, process.env, { overlay }), ...(extra.length ? { PYTHONPATH: [...extra, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter) } : {}) };
     imports ??= this.importsOf(job);
     if (imports?.roots?.length) Object.assign(env, importEnv(imports.roots, { PYTHONPATH: env.PYTHONPATH ?? process.env.PYTHONPATH }));
     try {

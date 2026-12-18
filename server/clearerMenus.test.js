@@ -28,17 +28,15 @@ test('the GitHub count says it is about GitHub, in the bar and in More; Settings
   assert.match(app, /className="tb-hint">Explore the code: parts, files and how they connect</);
 });
 
-test('"Open another project…" swaps the menu for a view that says where it opens and offers the ways in', () => {
+test('"Open another project…" is a plain link to the start screen, also one for a new tab; no sub-view', () => {
   const src = read('Projects.jsx');
-  assert.match(src, /onClick=\{\(\) => setView\('another'\)\}[\s\S]*Open another project…/);
-  assert.doesNotMatch(src, /<a className="menu-action" href=\{projectPage\(null\)\} target="_blank" rel="noreferrer" title="Opens the start screen in a new tab">\s*Open another project…/);
-  const view = src.slice(src.indexOf('function OpenAnother'), src.indexOf('export function ProjectClosed'));
-  assert.match(view, /It opens beside this one: this project stays open/);
-  for (const hash of ['#open', '#download', '#new']) assert.ok(view.includes(hash), hash);
-  assert.match(view, /Start a new project…/);
+  assert.match(src, /<a className="menu-action" href=\{projectPage\(null\)\} role="menuitem"[\s\S]*?Open another project…\s*<\/a>/);
+  assert.match(src, /<a className="menu-action" href=\{projectPage\(null\)\} target="_blank" rel="noreferrer"[\s\S]*?Open another project in a new tab ↗/);
+  assert.match(src, /This project stays open/);
+  assert.doesNotMatch(src, /OpenAnother|setView/);
 });
 
-test('recent projects for "Open another project…": the open ones are left out, the folders that are gone too', () => {
+test('recent projects on the start screen: the open ones are left out, the folders that are gone too', () => {
   const info = {
     open: [{ id: 'a', path: '/p/a', name: 'a' }],
     recent: [

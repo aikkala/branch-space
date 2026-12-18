@@ -441,7 +441,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
                         onKeyDown={keys.onKeyDown}
                         placeholder={waiting ? 'Answer the question above first' : messages.length ? 'Answer Claude, or ask for changes to the issue' : kind === 'idea' ? 'What would you like?' : 'What happened?'} />
               <div className="report-input-buttons">
-                <SendKeyHint nudge={keys.nudge && !!input} />
+                <SendKeyHint />
                 <button type="submit" disabled={!input.trim() || thinking || waiting} title="Send your message to Claude in this chat (nothing goes to GitHub yet)">Send to Claude</button>
                 {messages.length > 0 && (
                   <button type="button" disabled={thinking} onClick={() => talk(input.trim(), { writeNow: true })}

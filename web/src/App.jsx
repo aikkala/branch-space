@@ -26,8 +26,6 @@ import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLi
 import { vineLeaves } from './themes.js';
 import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
-import { useProjectPeek } from './ProjectPeek.jsx';
-import { arrivalView } from './projectPeek.js';
 import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
@@ -68,7 +66,7 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { GithubSignIn } from './GithubSignIn.jsx';
 import { needsGithubSignIn } from './githubSignInHint.js';
@@ -76,9 +74,9 @@ import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
-import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
+import { runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
-import { RemoveTabDialog } from './RemoveTab.jsx';
+import { RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
 import { goingInList } from './prCatchUp.js';
 import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
@@ -163,6 +161,8 @@ export default function App() {
   const closeRunsMenu = useCallback(() => setRunsMenu(null), []);
   const [runsHover, setRunsHover] = useState(null);
   const [removingTab, setRemovingTab] = useState(null);
+  // One run picked from a version's menu in the picture to remove ({ run, total }, see RemoveRunDialog).
+  const [removingRun, setRemovingRun] = useState(null);
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
@@ -308,13 +308,6 @@ export default function App() {
     shownFrom.current = from;
   }, [graph]);
 
-  // The other open projects, above and below this one: pushing past the picture's top or bottom shows a strip with
-  // the one there, and pushing on (or clicking it) opens it (ProjectPeek.jsx).
-  const projectPeek = useProjectPeek({ svgRef, graph, viewRef, setView, projects: state?.projects, currentId: state?.repo.id });
-  // Just arrived from the project above (or below): the first fit opens at the picture's edge facing it, so going
-  // back the other way feels continuous (only matters when the picture doesn't fit on the screen).
-  const arrivalFrom = useRef(projectPeek.arrival);
-
   // Fit the graph to the canvas (newest commits win if it's too wide). Keeps
   // re-fitting on resize until the user pans or zooms themselves.
   const fit = useCallback(() => {
@@ -322,17 +315,9 @@ export default function App() {
     if (!graph || !svg) return;
     const { width: W, height: H } = svg.getBoundingClientRect();
     if (!W || !H) return;
-    const place = (v) => {
-      const from = arrivalFrom.current;
-      if (!from) return v;
-      arrivalFrom.current = null;
-      const placed = arrivalView(v, graph, H, from);
-      if (placed !== v) userMoved.current = true; // keep it there, rather than fitting it again
-      return placed;
-    };
     // On a phone: readable names, the newest work in sight (see phoneFitView); the sheets cover the picture anyway.
     if (phone) {
-      setView(place(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines) })));
+      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines) }));
       return;
     }
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
@@ -345,7 +330,7 @@ export default function App() {
     const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(span, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
-    setView(place({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k }));
+    setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
   }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, phone]);
 
   useEffect(() => {
@@ -466,8 +451,6 @@ export default function App() {
   };
 
   const onWheel = (e) => {
-    // Turning the wheel towards the strip at the top or bottom pushes it (opening the project there), not the zoom.
-    if (projectPeek.wheel(e)) return;
     userMoved.current = true;
     const r = svgRef.current.getBoundingClientRect();
     const px = e.clientX - r.left;
@@ -484,18 +467,13 @@ export default function App() {
     userMoved.current = true;
     const start = { cx: e.clientX, cy: e.clientY, ...view };
     const id = e.pointerId;
-    // Pushing past the top or bottom, with another project there, resists and shows that project (ProjectPeek.jsx).
-    const push = projectPeek.panStart(view, e.pointerType);
     // Only this finger (or the mouse) pans; once a second finger has made it a pinch, the pinch moves the picture.
     const move = (ev) => {
       if (ev.pointerId !== id || fingers.current.pinched) return;
-      const raw = { ...start, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy };
-      const to = projectPeek.panMove(push, raw);
-      setView((v) => ({ ...v, x: to.x, y: to.y }));
+      setView((v) => ({ ...v, x: start.x + ev.clientX - start.cx, y: start.y + ev.clientY - start.cy }));
     };
     const up = (ev) => {
       if (ev.pointerId !== id) return;
-      projectPeek.panEnd(push, { cancelled: ev.type === 'pointercancel' || fingers.current.pinched });
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
@@ -1402,9 +1380,10 @@ export default function App() {
   // ---- the shared Console, in its own window (see ConsoleWindow.jsx and Console.jsx) ------------------------
   // Show the Console window (on tab `tab`, when given): it opens, or unfolds and comes back to the tab if already open.
   // The chat stays as it is.
-  const showConsoleTab = (tab) => {
+  // (`run`: one run of the tab to show, rather than its latest; see Console's `look`.)
+  const showConsoleTab = (tab, run = null) => {
     setConsoleOpen(true);
-    if (tab) setConsoleLook(tab);
+    if (tab) setConsoleLook(run ? { tab, run } : tab);
     setConsoleFocus((n) => n + 1);
   };
   // A web page a job made (from its card in a chat or its tab): shown in the Console window.
@@ -1889,7 +1868,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className={`stage ${projectPeek.stageClass}`}>
+      <div className="stage">
         <Backdrop kind={theme.backdrop} view={view} />
         <svg ref={svgRef} className="graph" onWheel={onWheel} onPointerDown={startPan} onPointerDownCapture={onGraphTouch}>
           <defs>
@@ -2339,8 +2318,6 @@ export default function App() {
           folder is on, else the main line). */}
       <EdgeSwitch side="right" active={!codeSpace?.open} label={`Code Space · ${edgeBranch}`}
                   title={`See the code of "${edgeBranch}" in Code Space`} onGo={() => openCodeSpace(edgeBranch)} />
-      {/* The neighbouring project above or below, while pushing past the picture's edge (ProjectPeek.jsx). */}
-      {!codeSpace?.open && projectPeek.strip}
       </div>
 
       {codeSpace && (
@@ -2479,9 +2456,11 @@ export default function App() {
       {runsMenu && runsBy.has(runsMenu.sha) && (
         <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} commit={nodes.get(runsMenu.sha)?.commit} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
                   onClose={closeRunsMenu} onShowTab={showConsoleTab}
-                  onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
+                  onRemove={(job) => setRemovingTab({ tab: job.tab, title: job.name, runs: job.total, here: job.here, closeFirst: !job.tab.closed, command: true })}
+                  onRemoveRun={setRemovingRun} />
       )}
       {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
+      {removingRun && <RemoveRunDialog key={removingRun.run.job.id} {...removingRun} onClose={() => setRemovingRun(null)} />}
       {depMenu && (() => {
         const d = depDrawn.find((o) => o.key === depMenu.key);
         return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;
@@ -2586,6 +2565,7 @@ export default function App() {
           slots={state.jobSlots ?? 1}
           onChangeEnv={() => setEnvOpen(true)}
           envTick={envTick}
+          onAllSlots={queueText ? () => setQueueOpen(true) : null}
         />
       )}
 

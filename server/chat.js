@@ -25,7 +25,8 @@ import { MAKE_BLOCKS, filesEndedText, madeNote, makeHowTo } from './makeFiles.js
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
-import { envProcess, withoutEnvFolder } from './projectEnv.js';
+import { envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
+import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { sameDeps } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
@@ -894,6 +895,8 @@ const emptyChat = (branch) => ({
  * - `projectVars(jobVars)`: the person's own environment variables for the project, with `jobVars` (one job's own) on
  *   top (see varsFor in projectVars.js): every command run from the chat or the Console gets them, and Claude is told
  *   their names (and only the values that aren't secret).
+ * - `branchEnvs`: each branch's own overlay environment for its extra packages (a BranchEnvs, see branchEnvs.js): a
+ *   command on a branch gets it ready as it starts (see branchEnvPrep) and runs with it first on PATH.
  * - `nameTopic(prompt)`: resolves with Claude's reply to the request for a chat's short topic title (see nameChat; the
  *   project passes askTopic from chatTopic.js, a small, fast Claude with no tools). Without it chats get no titles.
  *
@@ -904,10 +907,12 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
+    // Each branch's own overlay environment for its extra packages (see branchEnvs.js), for the commands run on it.
+    this.branchEnvs = branchEnvs;
     // Each chat's short topic title, written in the background (see nameChat): the ids of chats being named right now,
     // and of those to name again once that is done (they changed meanwhile, such as being closed with "New chat").
     this.nameTopic = nameTopic;
@@ -2222,10 +2227,31 @@ export class Chats extends EventEmitter {
   async depsFor(on, folder, override = null, jobVars = null) {
     // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
     const vars = this.varsOf(jobVars ?? []);
-    const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars) };
+    const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.branchEnvPrep(on, folder) };
     if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, ...ran };
     const prepared = await this.runDeps.prepare(on, override);
     return { env: this.envFor(folder, prepared.roots, { vars }), used: prepared.used, warning: prepared.warning, ...ran };
+  }
+
+  /**
+   * For a command on branch `on` in `folder`: what gets the branch's own overlay environment ready as the job starts
+   * (see BranchEnvs.ensure: built or brought up to date when its dependency list changed, saying so in the job's
+   * output), giving what changes in the job's environment to use it; null on the main line, in the project's own
+   * folder, or without the `branchEnvs` option. If it can't be got ready, the job runs with the person's environment.
+   */
+  branchEnvPrep(on, folder) {
+    const envs = this.branchEnvs;
+    if (!envs || !on || !folder) return null;
+    if (this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path)) return null;
+    const main = this.defaultBranchOf(on);
+    if (main && on === main) return null;
+    return async (write, env) => {
+      const line = (text) => write(`${text}\n`);
+      const got = await envs.ensure(on, { say: line, output: write });
+      if (!got?.overlay) return null;
+      line(`Branch Space: using this branch's own environment, with ${packageWords(got.packages)}.`);
+      return withOverlay(env, got.overlay);
+    };
   }
 
   /**
@@ -2780,7 +2806,7 @@ export class Chats extends EventEmitter {
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
       this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
@@ -3025,6 +3051,7 @@ export class Chats extends EventEmitter {
       jobVars: now.jobVars ?? null,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
+      prepare: deps.prepare,
       branch: on,
       chat: { id: chat.id, branch },
       runId: m.id,
@@ -3129,6 +3156,7 @@ export class Chats extends EventEmitter {
       jobVars,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
+      prepare: deps.prepare,
       branch,
       where: this.runWhereOf(folder),
       mismatch,
@@ -3175,6 +3203,7 @@ export class Chats extends EventEmitter {
       depWarning: deps.warning,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
+      prepare: deps.prepare,
       branch,
       where: this.runWhereOf(folder),
       mismatch,
@@ -3785,6 +3814,7 @@ export class Chats extends EventEmitter {
       laterId: id,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
+      prepare: deps.prepare,
       where,
       mismatch,
       codeWarning: laterWarning,

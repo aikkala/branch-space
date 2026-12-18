@@ -369,6 +369,26 @@ export class ConsoleTabs extends EventEmitter {
     return id;
   }
 
+  /**
+   * Remove one run (`jobId`) of tab `id` for good: its job record and saved output go, and it leaves the tab's runs.
+   * Refused while it runs or waits in the queue. When it was the tab's last run the tab goes too (open or closed), as a
+   * tab left without runs always does (see jobGone). The files it made in the project stay. Returns { removed: the
+   * run's id, tab: the tab's id, tabGone: whether the tab went with it }.
+   */
+  removeRun(id, jobId) {
+    const t = this.mustGet(id);
+    if (t.made) throw new Error('This tab holds files Claude made. Remove it on its own, so you are asked about them.');
+    if (!t.runs.includes(jobId)) throw new Error('That run isn\'t in this job any more.');
+    if (this.removing.has(id)) throw new Error('This job is being removed already.');
+    const j = this.jobs.items.get(jobId);
+    if (j?.status === 'queued') throw new Error('It is waiting in the queue. Take it out of the queue first.');
+    if (j?.status === 'running') throw new Error('It is still running. Stop it first, or wait for it to finish.');
+    // (Dropping the job tells this tab through jobGone, which takes the run out and the tab too when it was the last.)
+    if (j) this.jobs.drop(jobId);
+    else this.jobGone(jobId);
+    return { removed: jobId, tab: id, tabGone: !this.tabs.has(id) };
+  }
+
   /** The files the runs of tab `id` made that may be deleted with it (see offer in jobFiles.js), for "Also delete files". */
   async files(id) {
     if (this.mustGet(id).made) return this.made.offer(this.mustGet(id).made);

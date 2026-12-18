@@ -20,12 +20,13 @@ const hint = read('SendKeyHint.jsx');
 const css = read('styles.css');
 
 test('the send keys\' hint is always shown under the chat box, not only as its placeholder', () => {
-  assert.match(hint, /<kbd>Shift<\/kbd>\+<kbd>Enter<\/kbd> \{does\} · <kbd>Enter<\/kbd> new line/);
-  assert.match(chat, /<SendKeyHint nudge=\{keys\.nudge && !!text\} \/>/);
+  assert.match(hint, /<kbd>⇧Enter<\/kbd> \{does\} · <kbd>Enter<\/kbd> newline/);
+  assert.match(chat, /<SendKeyHint \/>\s+<button type=\"submit\" className=\"primary chat-send\"/, 'inline, next to Send');
   assert.match(chat, /onKeyDown=\{keys\.onKeyDown\}/);
   assert.doesNotMatch(chat, /Shift\+Enter to send, Enter for a new line/, 'the placeholder no longer carries it alone');
-  // It stands out once plain Enter only started a new line, in colours from the CSS variables.
-  assert.match(css, /\.send-key-hint\.nudge \{ color: var\(--c-send-key-nudge\); \}/);
+  // Quiet, in a colour from the CSS variables, with no nudge colour change.
+  assert.doesNotMatch(css, /nudge/);
+  assert.doesNotMatch(hint, /nudge/);
   assert.match(css, /--c-send-key: #[0-9a-f]+;/);
   // Hidden on touch screens without a keyboard, where the Send button sends.
   assert.match(css, /@media \(hover: none\) and \(pointer: coarse\) \{\n\s+\.send-key-hint \{ display: none; \}/);
@@ -74,8 +75,8 @@ test('one "Run again" whose menu lists each way with a hint saying how it differ
 test('the suggestion to move a waiting job to a free slot is never a line above another job\'s output', () => {
   assert.doesNotMatch(slots, /SlotOfferHint|could move there/);
   assert.match(css, /\.slot-chip\.offer \{ border-color: var\(--c-slot-offer\); \}/);
-  // (It stays in full in the slots' list and in the waiting job's own tab.)
-  assert.match(slots, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
+  // (It stays in full in the slots' list (and a slot's popover, for that slot) and in the waiting job's own tab.)
+  assert.match(slots, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} slot=\{only\} \/>/);
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
 });
 

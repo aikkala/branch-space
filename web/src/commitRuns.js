@@ -5,7 +5,7 @@
 
 import { jobCard } from './chatRun.js';
 import { whenAgo } from './chatHistory.js';
-import { shortCommand, tabBusy } from './consoleTabs.js';
+import { shortCommand, tabBusy, tabRuns } from './consoleTabs.js';
 
 /**
  * The runs on each version: Map sha -> [{ job, tab }], newest first. `jobs`: every job the page has (state.chatJobs);
@@ -33,19 +33,23 @@ export function runsByCommit(jobs = [], tabs = []) {
 }
 
 const commands = (n) => (n === 1 ? '1 job' : `${n} jobs`);
+const runsWord = (n) => (n === 1 ? '1 run' : `${n} runs`);
+// (How many jobs the runs belong to: each Console tab is one job.)
+const jobCount = (runs = []) => new Set(runs.map((r) => r.tab?.id ?? r.job.id)).size;
 
 /**
- * The badge on a version with `runs` (see runsByCommit): { count, label ("▶ 3"), running (how many still run), dirty
- * (some ran with changes not saved yet, so not on exactly this version: the badge is drawn hollow), title }.
+ * The badge on a version with `runs` (see runsByCommit): { count (runs), label ("▶ 3"), running (how many still run),
+ * dirty (some ran with changes not saved yet, so not on exactly this version: the badge is drawn hollow), title }.
  */
 export function runsBadge(runs = []) {
   const count = runs.length;
+  const jobs = jobCount(runs);
   const running = runs.filter((r) => r.job.status === 'running').length;
   const dirty = runs.filter((r) => r.job.dirty).length;
   const title = [
-    `${commands(count)} ran on this version${running ? ` (${running} still running)` : ''}.`,
+    `${commands(jobs)} ran on this version${count > jobs ? `, ${count} runs in all` : ''}${running ? ` (${running} still running)` : ''}.`,
     dirty
-      ? `${dirty === count ? (count === 1 ? 'It' : 'All of them') : dirty === 1 ? 'One of them' : `${dirty} of them`} also had changes that weren't saved yet, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
+      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had changes that weren't saved yet, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
       : '',
     'Click to see them.',
   ].filter(Boolean).join(' ');
@@ -53,21 +57,66 @@ export function runsBadge(runs = []) {
 }
 
 /**
- * What one run says in the menu: { key, name, command, when, state, tone, dirty, place }. `name`: the name it was
- * given, else its tab's, else its command shortened; `state`: how it ended, or that it still runs; `place`: where it is
- * now ("Job 3 in the Console", "Job 3 in the Console, closed").
+ * The runs on version `sha` (see runsByCommit, newest first) grouped by the job they belong to (their Console tab), the
+ * job with the newest run here first: [{ key, tab, runs (newest first, each { job, tab, n }: `n` is its number among the
+ * job's runs, as the Console's "Run 2" says), total (all the job's runs, on any version), elsewhere (how many of those ran
+ * on other versions) }]. `jobs`: every job the page has, to count the job's other runs.
  */
-export function runRow({ job, tab }, now = Date.now()) {
+export function runsByJob(runs = [], jobs = [], sha = '') {
+  const groups = new Map();
+  for (const run of runs) {
+    const key = run.tab?.id ?? run.job.id;
+    if (!groups.has(key)) {
+      const all = run.tab ? tabRuns(run.tab, jobs.length ? jobs : runs.map((r) => r.job)) : [run.job];
+      groups.set(key, {
+        key,
+        tab: run.tab ?? null,
+        all,
+        runs: [],
+        total: all.length,
+        elsewhere: all.filter((j) => j.sha && j.sha !== sha && j.startedAt != null && !j.terminal).length,
+      });
+    }
+    const g = groups.get(key);
+    const at = g.all.findIndex((j) => j.id === run.job.id);
+    g.runs.push({ ...run, n: at >= 0 ? at + 1 : null });
+  }
+  return [...groups.values()].map(({ all, ...g }) => g);
+}
+
+/**
+ * What a job's header in the menu says: { name, described, command, place, others }. `name`: its tab's name, else the
+ * name of its newest run here, else that run's command shortened; `place`: where it is now ("Job 3 in the Console",
+ * "Job 3 in the Console, closed"); `others`: its runs on other versions, which this menu doesn't list ("+2 runs on other
+ * versions"), or ''.
+ */
+export function jobRow({ tab, runs = [], elsewhere = 0 }) {
+  const job = runs[0]?.job ?? {};
+  return {
+    name: tab?.name || job.name || shortCommand(job.command, 40) || 'Job',
+    // (Whether `name` is a plain description, not just the command again: then the raw command is shown below it.)
+    described: !!(tab?.name || job.name),
+    command: shortCommand(job.command, 60),
+    place: tab ? `Job ${tab.n} in the Console${tab.closed ? ', closed' : ''}` : '',
+    others: elsewhere ? `+${elsewhere === 1 ? '1 run on another version' : `${elsewhere} runs on other versions`}` : '',
+  };
+}
+
+/**
+ * What one run says in the menu: { key, name, number ("Run 2", as the Console calls it, when known), command, when, state,
+ * tone, dirty, place }. `name`: the name it was given, else its tab's, else its command shortened; `state`: how it
+ * ended, or that it still runs; `place`: where it is now ("Job 3 in the Console", "Job 3 in the Console, closed").
+ */
+export function runRow({ job, tab, n = null }, now = Date.now()) {
   const card = jobCard(job, job, now);
   const place = tab ? `Job ${tab.n} in the Console${tab.closed ? ', closed' : ''}` : '';
   return {
     key: job.id,
     name: job.name || tab?.name || shortCommand(job.command, 40) || 'Job',
-    // (Whether `name` is a plain description, not just the command again: then the raw command is shown below it.)
-    described: !!(job.name || tab?.name),
+    number: n ? `Run ${n}` : 'Run',
     command: shortCommand(job.command, 60),
     when: whenAgo(job.startedAt, now),
-    state: job.status === 'running' ? 'Running' : card.state.replace(/\.$/, ''),
+    state: job.status === 'running' ? 'Running' : job.status === 'queued' ? 'Waiting in the queue' : card.state.replace(/\.$/, ''),
     tone: card.tone,
     dirty: !!job.dirty,
     place,
@@ -75,22 +124,64 @@ export function runRow({ job, tab }, now = Date.now()) {
 }
 
 /**
- * What can be done with a run from the menu (every run is in a Console tab): [{ id, label, hint, danger }].
- * "Open in Console" (shows the tab, opening it again first when it was closed), "Close tab" (an open tab whose runs have
- * all finished) and "Remove…" (once they have all finished: asks first, see RemoveTab.jsx).
- * `jobs`: every job the page has, to tell whether a tab's other runs still run.
+ * What can be done with a whole job (its Console tab) from the menu, on its header only: [{ id, label, hint, danger }].
+ * "Open in Console" (shows the tab, opening it again first when it was closed), "Close job" (an open tab whose runs have
+ * all finished) and "Remove job…" (once they have all finished: asks first, see RemoveTab.jsx). `hint`: what it does, for
+ * the button's tooltip. `jobs`: every job the page has, to tell whether the tab's runs still run.
  */
-export function runActions({ job, tab }, { jobs = [] } = {}) {
+export function jobActions(tab, { jobs = [] } = {}) {
   if (!tab || tab.made) return [];
-  const busy = tabBusy(tab, jobs.length ? jobs : [job]);
+  const busy = tabBusy(tab, jobs);
   const out = [{
     id: 'open',
     label: 'Open in Console',
-    hint: tab.closed ? 'Opens the job again and shows it in the Console.' : 'Shows the job in the Console.',
+    hint: tab.closed ? 'Opens the job again and shows it in the Console, at its latest run.' : 'Shows the job in the Console, at its latest run.',
   }];
-  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Only tidies it away: the job stays under Closed in the Console and can be opened again.' });
-  if (!busy) out.push({ id: 'remove', label: 'Remove…', hint: 'Deletes the job and its saved output for good (asks first); the files it made stay unless you choose otherwise.', danger: true });
+  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Only tidies it away: the job and all its runs stay under Closed in the Console and can be opened again.' });
+  if (!busy) out.push({ id: 'remove', label: 'Remove job…', hint: 'Deletes the job with all its runs, on every version, and their saved output for good (asks first). The files they made stay unless you choose otherwise.', danger: true });
   return out;
+}
+
+/**
+ * What can be done with one run from the menu: [{ id, label, hint, danger }]. A finished run can be removed on its own
+ * ("Remove run…", asks first, see RemoveRunDialog); one that still runs or waits in the queue can't. `total`: how many
+ * runs its job has (removing the only one removes the job too, which the hint says).
+ */
+export function runActions({ job, tab }, { total = 2 } = {}) {
+  if (!tab || tab.made || job.status === 'running' || job.status === 'queued') return [];
+  return [{
+    id: 'remove-run',
+    label: 'Remove run…',
+    hint: total <= 1
+      ? `Deletes this run and its saved output for good (asks first). It is the job's only run, so Job ${tab.n} goes too.`
+      : "Deletes only this run and its saved output for good (asks first); the job's other runs stay.",
+    danger: true,
+  }];
+}
+
+/**
+ * What "Remove job…" from a version's menu says it deletes: Job `n` and all its runs (`total`, on every version), with
+ * how many of them ran on this version (`here`): "Removes Job 3 and its 5 runs (2 on this version), with their saved
+ * output."
+ */
+export function removeJobWords({ n, total = 1, here = 1 }) {
+  if (total <= 1) return `Removes Job ${n} and its only run, with its saved output.`;
+  return `Removes Job ${n} and its ${total} runs (${here >= total ? 'all' : here} on this version), with their saved output.`;
+}
+
+/**
+ * What "Remove run…" asks: { title, text, last, button }. `number`: "Run 2"; `name`: the job's name; `when`: when it
+ * started ("5 min ago"); `total`: the job's runs; `n`: its number in the Console. The job's only run takes the job along
+ * (`last`), which it says.
+ */
+export function removeRunWords({ number = 'Run', name = 'Job', when = '', total = 2, n }) {
+  const last = total <= 1;
+  return {
+    title: 'Remove this run?',
+    text: `${number} of ${name} (Job ${n})${when ? `, started ${when},` : ''} and its saved output go for good. This can't be undone. Files it made in the project stay.`,
+    last: last ? `It is the job's only run, so Job ${n} goes from the Console too.` : `The job's ${total === 2 ? 'other run stays' : `other ${total - 1} runs stay`}.`,
+    button: last ? 'Remove run and job' : 'Remove run',
+  };
 }
 
 /**
@@ -112,9 +203,10 @@ export function runsDeps(runs = []) {
   return [...seen.values()];
 }
 
-/** The menu's heading: how many jobs ran on this version (its short form). */
+/** The menu's heading: how many jobs ran on this version, and how many runs when that is more (its short form). */
 export function runsHeading(runs = [], sha = '') {
-  return `${commands(runs.length)} ran on version ${String(sha).slice(0, 7)}`;
+  const jobs = jobCount(runs);
+  return `${commands(jobs)} ran on version ${String(sha).slice(0, 7)}${runs.length > jobs ? `, ${runsWord(runs.length)} in all` : ''}`;
 }
 
 /**

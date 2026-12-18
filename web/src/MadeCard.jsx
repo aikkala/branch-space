@@ -164,7 +164,7 @@ export function MadeFilesView({ d, onMoved = null, onRemove = null, extra = null
         </span>
         <span className="msg-task-buttons console-buttons">
           {r.status === 'running' && (
-            <button className="msg-build" disabled={!!busy || r.stopping} onClick={() => act('stop', () => api(`${url}/stop`, {}))}
+            <button className="msg-build stop-btn" disabled={!!busy || r.stopping} onClick={() => act('stop', () => api(`${url}/stop`, {}))}
                     title="Stop Claude. Earlier runs and their files stay as they are.">{r.stopping || busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
           )}
           {!making && r.status !== 'running' && r.status !== 'done' && (
@@ -372,12 +372,12 @@ function ChangeForm({ d, run, onSend, onCancel }) {
         </label>
       )}
       <span className="muted small">Claude starts on it when you press the button, by itself as before. It becomes run {lastRun(d).n + 1}; the files of every earlier run stay as they are.</span>
-      <SendKeyHint nudge={keys.nudge && !!text} />
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={sending || attach.busy || !text.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
           {sending ? 'Starting…' : attach.busy ? 'Attaching…' : 'Make this change'}
         </button>
         <button type="button" className="msg-build" onClick={onCancel} disabled={sending}>Cancel</button>
+        <SendKeyHint />
       </div>
     </form>
   );

@@ -9,7 +9,7 @@ symbols:
   ConsoleTabs:
     description: "The Console's tabs, open and closed, kept in the project's data folder across restarts, each with its number (\"tab 3\", never reused), name, runs, the chat it came from and whether Claude started it there (any other tab is one the person chose to keep), and the order the person put the open ones in (new and reopened tabs go at the end). Keeps the runs of open tabs however old they are, and tells the page whenever a tab changes or goes. Open terminals don't count among the Console's jobs running, so an update of the app doesn't wait for them."
     notes: A tab whose runs have all gone goes too. Only the newest closed tabs, as many as Settings → Chats says (40 unless changed), (or those the person has not removed) and the newest 30 runs of a tab are kept, with their saved output. A tab can instead hold files Claude made for the person (see deliverables.js); those limits never apply to it or its runs.
-    fingerprint: 8c9211c3
+    fingerprint: a66db6d5
   ConsoleTabs.open:
     description: "Opens a new tab for a job: one moved there from a chat's card, one Claude ran straight in the Console (marked so, until the person runs it again or renames it), or one the person started with \"New job\". Moving a job that already has a tab gives that tab."
     fingerprint: 3070ae93
@@ -34,6 +34,9 @@ symbols:
   ConsoleTabs.remove:
     description: Removes one closed tab for good, with its runs and their saved output (the same way the automatic pruning drops a tab). Refuses a tab that is still open or has a run going, or that holds files Claude made (the person is asked about those). The files its runs made stay.
     fingerprint: 2ead1983
+  ConsoleTabs.removeRun:
+    description: "Removes one finished run of a tab for good: its job record and saved output go and it leaves the tab's runs; the tab goes too when it was its last. Refused while the run still runs or waits in the queue, and for tabs holding files Claude made. The files it made stay."
+    fingerprint: 0e78bfb5
   ConsoleTabs.files:
     description: "The files a closed tab's runs made that may be deleted with it, for \"Also delete files\" (see JobFiles.offer)."
     fingerprint: ff4eb340

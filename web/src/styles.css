@@ -143,8 +143,7 @@
   --c-term-fold-bg: rgba(255, 255, 255, 0.08); /* …the fold button, when pointed at */
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's, a job's answer line and the Console's */
-  --c-send-key: #b9c0dc; /* "Shift + Enter sends · Enter new line" under a box where a message to Claude is typed */
-  --c-send-key-nudge: #fcd34d; /* …after plain Enter only started a new line, in case the person meant to send */
+  --c-send-key: #8a92b0; /* "⇧Enter sends · Enter newline" by a box where a message to Claude is typed */
   --c-slot-offer: #fcd34d; /* a free slot's chip in the Console when a waiting job could move there */
   --c-kbd-bg: rgba(255, 255, 255, 0.08); /* a key drawn as a key (<kbd>) */
   --c-kbd-border: rgba(255, 255, 255, 0.28);
@@ -155,6 +154,9 @@
   --c-since-asking: #7dd3fc; /* …a command waiting for the person's OK */
   --c-since-off: #9aa3bd; /* …a command stopped or not run */
   --c-since-bg: rgba(125, 211, 252, 0.05); /* …the part's background */
+  --c-branch-env: #7dd3fc; /* the branch panel's "Own packages": the line beside it */
+  --c-branch-env-bg: rgba(125, 211, 252, 0.07); /* …its background */
+  --c-branch-env-untried: var(--c-warning); /* …packages pip couldn't install there */
   --c-danger: #f87171;
   --c-danger-bg: rgba(248, 113, 113, 0.12);
   --c-unfinished: #f87171;
@@ -841,6 +843,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .win.phone .panel-head .chip { flex: none; font-size: 11.5px; padding: 2px 8px; white-space: nowrap; }
 /* What a button in the branch panel does, in a few words right under it ("New branch from here", Code Space…). */
 .panel .button-note { margin: 3px 2px 10px; }
+.panel .after-work { margin: 4px 2px 12px; }
 /* Buttons greyed out for now, with the reason beside them in the same box (WaitGroup.jsx). */
 .wait-group { margin: 8px 0; padding: 8px 10px 10px; border: 1px dashed var(--border); border-radius: 10px; }
 .panel .wait-group > .wait-reason, .wait-group > .wait-reason { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
@@ -1554,15 +1557,22 @@ button.link:hover { background: none; }
   .chat-actions-left .attach-button { order: -1; }
   .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
 }
-/* "Shift + Enter sends · Enter new line" under every box where a message to Claude is typed (SendKeyHint.jsx): always in
-   sight while typing, not only as the box's placeholder, and brighter once plain Enter only started a new line. Hidden on
-   touch screens without a keyboard, where the button sends. */
-.send-key-hint { display: block; margin: 5px 2px 0; color: var(--c-send-key); line-height: 1.5; text-align: right; }
-.send-key-hint kbd { display: inline-block; padding: 0 5px; font: inherit; font-size: 11.5px; line-height: 1.45; color: inherit; background: var(--c-kbd-bg); border: 1px solid var(--c-kbd-border); border-bottom-width: 2px; border-radius: 4px; }
-.send-key-hint.nudge { color: var(--c-send-key-nudge); }
-.send-key-hint.nudge kbd { border-color: var(--c-send-key-nudge); }
+/* "⇧Enter sends · Enter newline" by every box where a message to Claude is typed (SendKeyHint.jsx): small and quiet, inline in
+   the row of the box's buttons (flat keys). Hidden on touch screens without a keyboard, where the button sends. */
+.send-key-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.4; color: var(--c-send-key); }
+.send-key-hint kbd { display: inline-block; padding: 0 3px; font: inherit; line-height: 1.3; color: inherit; background: none; border: 1px solid var(--c-kbd-border); border-radius: 3px; }
+.chat-actions .send-key-hint { margin-left: auto; align-self: center; }
+.chat-actions .send-key-hint + button[type="submit"] { margin-left: 0; }
+/* Too narrow for the hint beside the buttons (the default chat is 380px): it takes a small row of its own above them rather than squeezing them. */
+@container (max-width: 520px) {
+  .chat-actions { flex-wrap: wrap; }
+  .chat-actions .send-key-hint { order: -1; flex: 1 0 100%; margin: 0 0 -2px; text-align: right; }
+}
+.question-buttons .send-key-hint, .msg-task-buttons .send-key-hint { align-self: center; }
+.question-buttons .send-key-hint { margin-right: auto; }
+.msg-task-buttons .send-key-hint { margin-left: auto; }
 .report-input-buttons .send-key-hint { margin: 0 auto 0 0; align-self: center; }
-.backdrop form > .send-key-hint, .backdrop .win-body form > .send-key-hint { margin-top: -4px; }
+.backdrop form > .send-key-hint, .backdrop .win-body form > .send-key-hint { display: block; margin: -4px 2px 0; text-align: right; }
 @media (hover: none) and (pointer: coarse) {
   .send-key-hint { display: none; }
 }
@@ -1967,11 +1977,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-menu .new-tab { display: grid; place-items: center; padding: 0 10px; border-radius: 8px; color: var(--muted); text-decoration: none; }
 .project-menu .menu-actions { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; }
 .project-menu .project-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-menu button.project-link { background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
-.project-menu button.project-link:disabled { opacity: 0.6; cursor: default; }
-.project-menu .project-menu-note { margin: 0 8px 8px; line-height: 1.4; white-space: normal; max-width: 260px; }
-.project-menu .menu-actions .menu-heading { margin-top: 2px; }
-.project-menu .menu-back { color: var(--muted); }
 .project-menu .menu-action {
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
@@ -2632,69 +2637,6 @@ button.codespace-button { border-color: var(--c-cs-1); color: var(--c-cs-1); }
 .edge-switch-arrow { font-size: 28px; line-height: 1; }
 .edge-switch-label { writing-mode: vertical-rl; white-space: nowrap; max-height: 70vh; overflow: hidden; text-overflow: ellipsis; }
 .edge-switch.left .edge-switch-label { transform: rotate(180deg); }
-
-
-/* ---- the open project above or below (ProjectPeek.jsx) ----------------------------------------------------------
-   Pushing past the top or bottom of the picture shows a faint strip with that project's name and a dimmed sketch of
-   its main line; it grows and fills (--peek, 0–1) as the push goes on, and spreads out while the page switches. */
-:root, [data-theme] {
-  --c-peek-bg: var(--panel);
-  --c-peek-border: var(--border);
-  --c-peek-text: var(--text);
-  --c-peek-muted: var(--muted);
-  --c-peek-line: var(--c-default);
-  --c-peek-fill: var(--c-default);
-  --c-peek-glow: rgba(143, 180, 255, 0.35);
-}
-.project-peek {
-  position: absolute; left: 50%; z-index: 6; translate: -50% 0;
-  width: min(420px, calc(100% - 140px)); height: calc(58px + var(--peek, 0) * 56px);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden;
-  padding: 6px 18px; margin: 0; font: inherit; color: var(--c-peek-text); cursor: pointer;
-  background: var(--c-peek-bg); border: 1px solid var(--c-peek-border);
-  opacity: calc(0.6 + var(--peek, 0) * 0.4);
-  box-shadow: 0 0 calc(var(--peek, 0) * 28px) var(--c-peek-glow);
-  transition: height 0.12s ease-out, opacity 0.2s, box-shadow 0.12s;
-  animation: peek-show 0.2s ease-out;
-}
-.project-peek.above { top: var(--peek-top, 0px); border-top: 0; border-radius: 0 0 16px 16px; }
-.project-peek.below { bottom: var(--peek-bottom, 0px); border-bottom: 0; border-radius: 16px 16px 0 0; }
-.project-peek.below.lifted { border-bottom: 1px solid var(--c-peek-border); border-radius: 16px; }
-.project-peek:hover, .project-peek:focus-visible { opacity: 1; }
-.project-peek.go { height: 46%; opacity: 1; transition: height 0.38s ease-in, opacity 0.2s; }
-.project-peek-fill {
-  position: absolute; left: 0; right: 0; height: 3px; background: var(--c-peek-fill);
-  transform: scaleX(var(--peek, 0)); transition: transform 0.12s ease-out;
-}
-.project-peek.above .project-peek-fill { bottom: 0; }
-.project-peek.below .project-peek-fill { top: 0; }
-.project-peek-arrow { position: absolute; left: 14px; top: 50%; translate: 0 -50%; font-size: 18px; color: var(--c-peek-muted); }
-.project-peek-sketch { width: min(240px, 70%); height: 24px; flex: none; opacity: calc(0.45 + var(--peek, 0) * 0.4); filter: blur(0.3px); }
-.project-peek.above .project-peek-sketch { order: -1; }
-.project-peek.below .project-peek-sketch { order: 3; }
-.project-peek-sketch path { fill: none; stroke: var(--c-peek-line); stroke-width: 2.4; stroke-linecap: round; }
-.project-peek-sketch path.stub { stroke-width: 1.6; opacity: 0.7; }
-.project-peek-sketch circle { fill: var(--c-peek-line); stroke: var(--c-peek-bg); stroke-width: 1; }
-.project-peek-name { font-weight: 600; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-peek-say { font-size: 12px; color: var(--c-peek-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes peek-show { from { opacity: 0; } }
-/* Switching: the picture slides away the way the person pushed, and the new project's slides in from that side. */
-.stage[class*="peek-go-"] .graph { opacity: 0; transition: transform 0.38s ease-in, opacity 0.38s ease-in; }
-.stage.peek-go-above .graph { transform: translateY(35%); }
-.stage.peek-go-below .graph { transform: translateY(-35%); }
-.stage.peek-arrive-from-above .graph { animation: peek-in-from-below 0.45s ease-out; }
-.stage.peek-arrive-from-below .graph { animation: peek-in-from-above 0.45s ease-out; }
-@keyframes peek-in-from-below { from { transform: translateY(30%); opacity: 0; } }
-@keyframes peek-in-from-above { from { transform: translateY(-30%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .project-peek, .project-peek.go, .project-peek-fill, .stage[class*="peek-go-"] .graph { transition: none; animation: none; }
-  .stage[class*="peek-arrive-"] .graph { animation: none; }
-}
-/* On a phone the strip takes nearly the whole width (there are no side buttons there). */
-@media (max-width: 640px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
-  .project-peek { width: calc(100% - 24px); }
-  .project-peek-arrow { left: 10px; }
-}
 
 .cs-topbar { justify-content: flex-start; }
 .cs-title { display: flex; align-items: center; gap: 10px; font-weight: 600; }
@@ -3914,6 +3856,11 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .kept-outputs .kept-files summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .kept-outputs .kept-files .files { max-height: 220px; overflow: auto; }
 .kept-outputs .kept-folder { word-break: break-all; }
+.branch-env { padding: 6px 10px; border-left: 3px solid var(--c-branch-env); background: var(--c-branch-env-bg); border-radius: 0 8px 8px 0; margin: 6px 0; }
+.branch-env p { margin: 4px 0; }
+.branch-env-line { font-size: 13px; overflow-wrap: anywhere; }
+.branch-env-untried { color: var(--c-branch-env-untried); }
+.branch-env button { margin-top: 4px; }
 .kept-outputs button.wide { margin-top: 6px; }
 .kept-outputs .kept-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 /* A task's or new branch's own Claude model: one folded line ("Model: as in Settings · change") until opened, then
@@ -4061,22 +4008,36 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
 .slot-chip.current { border-color: var(--c-slot-suggested); }
 .slot-chip.temporary { border-style: dashed; border-color: var(--c-slot-temp); }
 /* A free slot a waiting job could move to: its chip is marked "free" in the offer colour (its words say so too); the offer
-   itself is in the slots' list it opens, never on a line above whatever job is on show. */
+   itself is in the slot's popover it opens, never on a line above whatever job is on show. */
 .slot-chip.offer { border-color: var(--c-slot-offer); }
 .slot-chip.offer::after { content: 'free'; font-size: 10.5px; color: var(--c-slot-offer); }
 .slot-chip-name { font-weight: 600; }
 .slot-chip.busy .slot-chip-name { color: var(--c-slot-busy); }
 .slot-chip .slot-temp { font-size: 10px; }
-.slot-line.at { box-shadow: -3px 0 0 var(--c-slot-suggested); }
-.slot-pane { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.console-win.slots-open .console-body { display: none; } /* (kept, only hidden: what runs there goes on showing after) */
+/* A slot's popover (Slots.jsx: SlotPopover), opened from its chip: just that slot, under the chip, over the Console's
+   jobs (which stay in sight and live). Drawn at the page's level so the Console window's edges never cut it off, above
+   every window (7–17) and the top bar's menus (18), under the dialogs (20). On a phone or a narrow Console, a sheet
+   along the bottom of the screen with a faint scrim behind it. */
+:root, [data-theme] { --c-slot-pop-bg: var(--bg2); /* (solid: the job output under it must not show through) */ --c-slot-pop-border: var(--border); --c-slot-pop-shadow: rgba(0, 0, 0, 0.45);
+  --c-slot-pop-scrim: rgba(3, 4, 12, 0.35); }
+.slot-pop { position: fixed; z-index: 19; display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; overflow: hidden;
+  background: var(--c-slot-pop-bg); border: 1px solid var(--c-slot-pop-border); border-radius: 10px; box-shadow: 0 10px 32px var(--c-slot-pop-shadow); color: var(--text); }
+.slot-pop:focus { outline: none; }
+.slot-pop-head { flex: none; display: flex; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--border); }
+.slot-pop-title { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 600; }
+.slot-pop-head button.queue-pause.small { margin-left: 0; }
+.slot-pop-close { flex: none; width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; border-radius: 6px; background: none; border: 1px solid transparent; color: var(--muted); }
+.slot-pop-close:hover { color: var(--text); background: var(--c-slot-row-hover); }
+.slot-pop-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 6px 8px; }
+.slot-pop-foot { flex: none; display: flex; justify-content: flex-end; padding: 4px 10px 6px; border-top: 1px solid var(--border); }
+.slot-pop.sheet { left: 0; right: 0; bottom: 0; top: auto; max-height: 75vh; border-radius: 14px 14px 0 0; border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px); }
+.slot-pop.sheet .slot-pop-close { width: 40px; height: 40px; font-size: 22px; }
+.slot-pop-scrim { position: fixed; inset: 0; z-index: 19; background: var(--c-slot-pop-scrim); }
 .slot-offers { display: flex; flex-direction: column; gap: 4px; }
 .slot-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-radius: 8px;
   border: 1px dashed var(--c-slot-busy); background: var(--c-slot-offer-bg); }
 .slot-offer > .small { flex: 1 1 260px; min-width: 0; }
-/* The strip's line saying a slot is free while a job waits elsewhere: it opens the slots' list, where the offer is. */
-/* "‹ Back to the jobs" over the slots' list on a phone (the strip with its own one is folded away at the bottom there). */
-.slot-pane-back { display: inline-block; margin: 0 0 6px; }
 /* On a phone or a narrow page: "Queue and settings" under the jobs (ConsoleWindow.jsx), folded away at first, with how
    the queue stands on its button; open, it holds the computer's line, the slots, what jobs run in and the text size. */
 .console-more { flex: none; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; min-width: 0; }
@@ -4142,7 +4103,6 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .runs-menu .runs-title { margin: 0; font-size: 14px; color: var(--text); }
 .runs-menu .runs-version { margin: 2px 0 0; overflow-wrap: anywhere; }
 .runs-menu .runs-close { flex: 0 0 auto; }
-.runs-menu .runs-hint { flex: 1 1 100%; margin: 0; font-size: 11.5px; color: var(--muted); }
 .runs-menu .runs-list { list-style: none; margin: 0; padding: 0; }
 .runs-menu .runs-item { padding: 7px 10px; border-radius: 8px; }
 .runs-menu .runs-item + .runs-item { border-top: 1px solid var(--border); border-radius: 0; }
@@ -4157,9 +4117,20 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .runs-menu .runs-action { font-size: 12px; padding: 3px 9px; border-radius: 7px; }
 .runs-menu .runs-action.danger { border-color: var(--c-runs-remove); color: var(--c-runs-remove); background: var(--c-runs-remove-bg); }
 .runs-menu .runs-action.danger:hover:not(:disabled) { background: var(--c-runs-remove); color: var(--c-runs-remove-ink); }
+/* A job's runs on this version, indented under its header: each opens that run in the Console; "Remove run…" beside it. */
+.runs-menu .runs-runs { list-style: none; margin: 6px 0 0 4px; padding: 0 0 0 8px; border-left: 2px solid var(--border); }
+.runs-menu .runs-run { display: flex; align-items: center; gap: 6px; }
+.runs-menu .runs-run + .runs-run { margin-top: 2px; }
+.runs-menu .runs-run-open { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; text-align: left; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+.runs-menu .runs-run-open:hover:not(:disabled) { background: var(--c-menu-hover); color: var(--text); }
+.runs-menu .runs-run-n { color: var(--text); font-weight: 600; }
+.runs-menu .runs-run-open .runs-dirty { margin-top: 0; }
+.runs-menu .runs-run-action { flex: 0 0 auto; font-size: 11px; padding: 2px 7px; }
 @media (pointer: coarse) {
   .runs-badge .runs-hit { display: inline; }
   .runs-menu .runs-action { font-size: 14px; padding: 6px 12px; }
+  .runs-menu .runs-run-open { font-size: 13.5px; padding: 8px 6px; }
+  .runs-menu .runs-run-action { font-size: 13px; padding: 5px 10px; }
 }
 
 /* Found with the phone tour (scripts/phone-tour.mjs), phone only: */
@@ -4308,3 +4279,13 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .time-often-row code { display: block; }
 .time-often { display: block; }
 .build-time { min-width: 0; }
+
+/* Stop (amber) and Force stop (red) for a job or command: the same look in the Console, the chat card and the bigger window. */
+:root, [data-theme] {
+  --c-stop: var(--c-warning); --c-stop-bg: var(--c-warning-bg); --c-stop-border: color-mix(in srgb, var(--c-warning) 55%, transparent);
+  --c-force-stop: var(--c-danger); --c-force-stop-bg: var(--c-danger-bg); --c-force-stop-border: color-mix(in srgb, var(--c-danger) 55%, transparent);
+}
+button.stop-btn { color: var(--c-stop); background: var(--c-stop-bg); border-color: var(--c-stop-border); }
+button.stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-stop) 22%, transparent); border-color: var(--c-stop); }
+button.force-stop-btn { color: var(--c-force-stop); background: var(--c-force-stop-bg); border-color: var(--c-force-stop-border); }
+button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-force-stop) 22%, transparent); border-color: var(--c-force-stop); }

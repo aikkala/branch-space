@@ -1,0 +1,13 @@
+done:
+  - Stop on a job's tab is amber, Force stop is red, as tinted text/border/background (not a solid fill), from CSS variables
+  - The same look wherever a job or command has Stop / Force stop (Console, chat card, bigger window, later-command card, made-files card)
+  - Wording and flow unchanged; descriptions updated; checks pass
+claims:
+  - claim: Stop and Force stop buttons get amber and red tinted looks, shared everywhere they appear
+    done: [1, 2, 3]
+    files: [web/src/styles.css, web/src/Console.jsx, web/src/ChatRun.jsx, web/src/MadeCard.jsx, .branch-space/code/web/src]
+    evidence:
+      - { kind: command, what: Tests, command: npm test, result: 2074 pass, 0 fail }
+      - { kind: picture, what: Amber Stop on a running job's tab (phone tour console-running), file: amber-stop.png }
+      - { kind: picture, what: Red Force stop after Stop was pressed on a job that ignores Ctrl+C, file: red-force-stop.png }
+      - { kind: text, what: Phone tour of console-running, console-waiting, chat-console passed with no layout findings }

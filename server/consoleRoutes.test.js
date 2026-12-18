@@ -247,6 +247,14 @@ test('jobs move to the shared Console, run again there on other branches and ver
     assert.ok((await state()).consoleTabs.every((t) => !t.closed), 'no closed tab is left');
     assert.equal((await state()).consoleTabs.length, 2, 'open tabs stay');
     assert.deepEqual((await call('/console/closed/remove', {})).removed, []);
+    // One run of an open job removed on its own (from a version's list in the picture): the job keeps its other runs.
+    const one = await call(`/console/tabs/${tab}/runs/${second.id}/remove`, {});
+    assert.deepEqual(one, { removed: second.id, tab, tabGone: false });
+    const left = (await state()).consoleTabs.find((t) => t.id === tab);
+    assert.equal(left.runs.length, 4);
+    assert.ok(!left.runs.includes(second.id));
+    assert.equal(jobs.get(second.id), null, 'its record and output go');
+    assert.equal((await post(`/console/tabs/${tab}/runs/${second.id}/remove`)).status, 400, 'it is not there any more');
   } finally {
     project?.chats.jobs.endAll();
     project?.close();

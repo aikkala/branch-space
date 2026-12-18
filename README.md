@@ -264,10 +264,18 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   so `python` is the right one. **Your own environments are never changed**: when a task needs a new package, Claude
   adds it to the project's own list of dependencies (pyproject.toml, uv.lock, pixi.toml, poetry.lock,
   environment.yml or requirements.txt) so it is part of the branch. With uv, pixi or Poetry it then just uses the
-  tool there; with a conda environment or a venv (slow to rebuild) it makes a small overlay environment in the
-  task's folder on top of yours (`--system-site-packages`) and installs only the new packages into it. Everything a
-  task builds is removed with the task's folder, and its summary says which new packages the branch needs (and any
-  version clash with your environment), so you can update your own after merging. An environment folder a tool
+  tool there; with a conda environment or a venv (slow to rebuild) the branch gets one small overlay environment of
+  its own on top of yours (`--system-site-packages`), kept in Branch Space's data folder for the project
+  (`envs/<branch>`), not in the task's folder, with only the new packages installed into it. Everything that runs the
+  branch's code afterwards uses it: the chat's commands and Console jobs on that branch, evidence checks of its new
+  code and later tasks on it. Before such a run Branch Space compares the branch's dependency files (environment.yml,
+  requirements*.txt, pyproject.toml) with the main line, and builds the overlay or installs what changed when it is
+  missing or out of date, as a visible step in the run's output; if that fails, the run says so and goes on with
+  your environment alone. A package only on conda can't go in (it is listed as not tried). The branch panel shows
+  **Own packages** with the list and **Rebuild**; the overlay is removed once the branch is merged into the main line
+  or removed, and a branch made from another starts without one. uv, pixi and Poetry need none of this. Everything
+  else a task builds is removed with the task's folder, and its summary says which new packages the branch needs
+  (and any version clash with your environment), so you can update your own after merging. An environment folder a tool
   builds itself (`.venv` for uv and Poetry, `.pixi` for pixi) is never brought along into a task's folder, even if
   it is on the bring-along list, so the tool can't install into yours through it. The branch chat goes by the same
   setting: Claude there is told how the project runs (so it asks to run, say, `uv run python script.py`), and the
@@ -778,12 +786,6 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - The **project menu** in the top bar (it shows the project's name) lists the open projects and says where Claude is
   working. Click one to go there, or **↗** to open it in a new tab. A pulsing dot on the menu means Claude is working
   in another open project.
-- **Move up or down to the next project**: the open projects are stacked in the order the start screen lists them.
-  Drag the picture past its top or bottom edge (or, with a mouse, point near the top or bottom of the picture and
-  keep scrolling towards that edge) and a faint strip shows the project above or below, with a sketch of its main
-  line. The edge holds back: the strip fills as you keep going, and only once it is full does the other project
-  open, sliding in from that side (it opens at its edge facing the one you came from). Let go early and it springs
-  back. Clicking or tapping the strip opens that project at once. A finger has to go a little further than a mouse.
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Recent projects**, marked "open".
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
@@ -1015,8 +1017,7 @@ chats, tasks and jobs, a spare port, a stand-in for Claude that does nothing, an
 made-up open PR with a clash and a finished review by Claude, so the PR review window is checked too), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
 the phone sizes 390×844 and 360×740 (as a touch screen) and the desktop sizes 1280×800 and 1920×1080 (with a mouse)
-in a browser of its own (it also opens a second small project, "notes", in its own folder, for the peek at the next
-project), and stops and removes everything again. The sample data has a branch for each state of Claude's work:
+in a browser of its own (it also opens a second small project, "notes", in its own folder, for the screens that need a second project), and stops and removes everything again. The sample data has a branch for each state of Claude's work:
 finished (`feature/farewell`, screens `branch-done` and `branch-done-end`), stopped by the usage limit
 (`feature/excited`, `branch-failed`) and **still being built** (`feature/time-of-day`, screens `branch-working` and
 `branch-working-end`): its plan is 3 of 5 steps done (so the progress bar shows), with what Claude is doing now,

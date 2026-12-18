@@ -1,0 +1,54 @@
+done:
+  - The menu from a version's "▶ N" badge groups runs by job; each job is a header with its name, "Job N in the Console" (closed if so), "+N runs on other versions" when it has some, and the job-level buttons only there (Open in Console, Close job, Remove job…); jobs are ordered by their newest run on this version
+  - Runs sit as smaller, indented rows under their job, newest first, with their number, state, when, and the unsaved-changes mark; clicking one opens that very run in its Console tab; each finished run has "Remove run…" (asks first)
+  - The server can remove one run (job record, saved output, its id in the tab's runs), refuses running or queued runs, and removes the tab with its last run (the confirmation says so); tested next to the existing Console tab tests
+  - The remove-job confirmation says how many runs go in all and how many ran on this version ("Removes Job 3 and its 5 runs (2 on this version)")
+  - Button explanations are tooltips, not hint text under every row
+  - commitRuns tests and .branch-space descriptions are updated; npm test, lint, vite build and a phone-tour run of the badge screens (plus a desktop screenshot of a version with two jobs) pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A finished run can be removed on its own through ConsoleTabs.removeRun and POST /console/tabs/:id/runs/:job/remove; running or queued runs are refused, and the job's last run takes the tab along.
+    done: [3]
+    files: [server/consoleTabs.js, server/project.js, server/consoleTabs.test.js, server/consoleRoutes.test.js]
+    evidence:
+      - { kind: test, what: Removing one run, refusals, last run removes the tab, kept across a restart, test: server/consoleTabs.test.js }
+      - { kind: test, what: The route removes one run of an open job and refuses it a second time, test: server/consoleRoutes.test.js }
+  - claim: The version's menu groups runs by job, with job actions on the header only, "+N runs on other versions", and runs indented under their job (newest first), each finished one with "Remove run…"; explanations are in tooltips.
+    done: [1, 2, 5]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx, web/src/styles.css, server/commitRuns.test.js]
+    evidence:
+      - { kind: test, what: Grouping, order, run numbers, other-version counts, job and run actions and their tooltips, test: server/commitRuns.test.js }
+      - { kind: picture, what: "Desktop: feature/farewell's version with two jobs, Unit tests with two runs there and +3 on other versions", file: commit-runs-jobs-1280x800.png }
+      - { kind: picture, what: "Phone: the same menu", file: commit-runs-jobs-390x844.png }
+      - { kind: picture, what: "Desktop: main's version, a run with unsaved changes marked, running jobs with only Open in Console and no Remove run", file: commit-runs-1920x1080.png }
+  - claim: Clicking a run in the menu opens the Console on that run, not just the job's latest.
+    done: [2]
+    files: [web/src/App.jsx, web/src/Console.jsx, server/consoleLook.test.js]
+    evidence:
+      - { kind: picture, what: "Run 3 of Unit tests picked from the menu is the one on show in the Console", file: commit-runs-open-run-1280x800.png }
+      - { kind: test, what: showConsoleTab passes the run along, test: server/consoleLook.test.js }
+  - claim: "Remove run…" asks first and says when the job goes too; "Remove job…" says how many runs go in all and how many ran on this version.
+    done: [2, 3, 4]
+    files: [web/src/RemoveTab.jsx, web/src/App.jsx, server/jobFilesView.test.js]
+    evidence:
+      - { kind: test, what: removeJobWords and removeRunWords, test: server/commitRuns.test.js }
+      - { kind: picture, what: "Remove this run? on Lint's only run: says Job 12 goes too", file: commit-runs-remove-run-1280x800.png }
+      - { kind: picture, what: "Phone: the same confirmation as a bottom sheet", file: commit-runs-remove-run-390x844.png }
+      - { kind: picture, what: "Remove this job? on Unit tests: Removes Job 11 and its 5 runs (2 on this version)", file: commit-runs-remove-job-1280x800.png }
+  - claim: The phone tour has sample runs on two versions and screens for the grouped menu, opening a run, and both confirmations.
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour of the badge screens, command: "npm run phone-tour -- --out /tmp/version-runs-tour --only commit-runs,commit-runs-jobs,commit-runs-open-run,commit-runs-remove-run,commit-runs-remove-job --phone-only", expect: "Phone tour passed", result: "Passed at phone and desktop sizes; screenshots in the branch's outputs folder (tour/)" }
+  - claim: Code Space descriptions describe the new grouping, run removal and confirmations.
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions of the changed code confirmed, command: "node bin/branch-space.js map status", result: "None of the touched symbols listed as out of date" }
+  - claim: The whole test suite, lint and build pass.
+    done: [6]
+    files: []
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2070 pass, 0 fail (the route checks were added to an existing test, so the count did not change)" }
+      - { kind: command, what: Lint, command: "npm run lint", result: "No problems" }
+      - { kind: command, what: Build, command: "npx vite build", result: "Built" }

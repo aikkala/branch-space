@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
+import { popoverPlace, samePlace } from './slotPopover.js';
 import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
@@ -9,8 +11,9 @@ import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords
 // picker used when adding a job in the Console (each with the computer's free memory, CPU and graphics card beside it,
 // as slots limit how many jobs run, not how much they use), the list of every
 // slot with what runs and waits there (to reorder, move to another slot, start now or remove), the Console's strip saying
-// how each slot stands, the offer to move a waiting job over when a slot is free (never done by itself; in the slots' list
-// and the waiting job's own tab, with a short line in the strip pointing there), the setting
+// how each slot stands (each chip opening a small popover with just that slot, SlotPopover), the offer to move a waiting
+// job over when a slot is free (never done by itself; in the slots' list, that slot's popover and the waiting job's own
+// tab, with the free slot's chip marked), the setting
 // itself, and "Pause the queue" / "Resume the queue" for the whole queue (all slots together). Temporary slots (added by
 // the person with "+ New slot" on a job's card, after the usual ones, gone once empty) show everywhere as the others do,
 // with a small "temporary" mark.
@@ -273,14 +276,14 @@ export function MoveSlot({ job, jobs = [], slots = 1, tabs = [], onError, disabl
  * The offers to move a waiting job to a free slot (see slotOffers): "Slot 2 is free. Move “eval” there?" with "Move it"
  * and "Not now" (remembered on this page until the job or slot changes). Nothing moves until the person says so. None
  * while the queue is paused: moved, it wouldn't start either. Shown only where the queue is: the list of the slots, and
- * the waiting job's own tab (`only`: that job's id), never above another job's output. `onError(message)`: where a
- * failed move is told (else `toast`).
+ * the waiting job's own tab (`only`: that job's id), never above another job's output. `slot`: only the offers to move a
+ * job to that free slot (in its popover). `onError(message)`: where a failed move is told (else `toast`).
  */
-export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast, only = null, onError = null }) {
+export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast, only = null, slot = null, onError = null }) {
   const [dismissed, setDismissed] = useState(() => new Set());
   const [busy, setBusy] = useState(null);
   const paused = useQueuePaused();
-  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`) && (only == null || o.job.id === only));
+  const offers = paused ? [] : slotOffers(jobs, slots).filter((o) => !dismissed.has(`${o.job.id}:${o.slot}`) && (only == null || o.job.id === only) && (slot == null || o.slot === slot));
   if (!offers.length) return null;
   const move = async (o) => {
     setBusy(o.job.id);
@@ -320,18 +323,15 @@ export function SlotOffers({ jobs = [], slots = 1, tabs = [], toast, only = null
  * to say "Job 3"; `onShowTab(id)`: opens a job's tab). Each waiting job can be moved up or down in its slot, put first,
  * moved to another slot, started now or taken out. With one slot it reads as the queue always did. On top, "Pause the
  * queue" / "Resume the queue", and while paused a notice saying so; waiting jobs then read "waiting (queue paused)".
- * `at`: a slot to bring into sight and mark (opened from its chip in the Console's strip).
+ * `only`: just that slot, with only the offers to move a job to it, and `bare`: without the pause button, the notice
+ * and the slot's heading (a slot's popover in the Console has those in its own header, see SlotPopover).
  */
-export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = null, at = null }) {
+export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = null, only = null, bare = false }) {
   const [busy, setBusy] = useState(null);
-  const top = useRef(null);
-  // (Opened from a chip in the Console's strip: that slot is brought into sight.)
-  useEffect(() => {
-    if (at) top.current?.querySelector(`[data-slot="${at}"]`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [at]);
   const paused = useQueuePaused();
-  const lines = slotLines(jobs, slots);
-  const several = lines.length > 1;
+  const all = slotLines(jobs, slots);
+  const several = all.length > 1;
+  const lines = only == null ? all : all.filter((l) => l.slot === only);
   const act = async (id, what, url, body) => {
     setBusy(`${id}:${what}`);
     try {
@@ -352,21 +352,21 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
     : <span className="queue-cmd" title={words(j)}><span className="queue-name">{words(j)}</span><span className="menu-hint">{where(j)}</span></span>);
   const empty = lines.every((l) => !l.running.length && !l.waiting.length);
   return (
-    <div ref={top} className={`slot-list${paused ? ' paused' : ''}`}>
-      <div className="queue-pause-row">
-        <QueuePause toast={toast} />
-      </div>
-      <QueuePausedNotice />
-      {!several && empty && <p className="menu-hint">Nothing runs or waits in the queue.</p>}
-      <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} />
+    <div className={`slot-list${paused ? ' paused' : ''}`}>
+      {!bare && (
+        <>
+          <div className="queue-pause-row">
+            <QueuePause toast={toast} />
+          </div>
+          <QueuePausedNotice />
+        </>
+      )}
+      {(!several || only != null) && empty && <p className="menu-hint">{several ? 'Nothing runs or waits in this slot.' : 'Nothing runs or waits in the queue.'}</p>}
+      <SlotOffers jobs={jobs} slots={slots} tabs={tabs} toast={toast} slot={only} />
       {lines.map((l) => (
-        <section key={l.slot} data-slot={l.slot} className={`slot-line${l.temporary ? ' temporary' : ''}${several && at === l.slot ? ' at' : ''}`} aria-label={several ? slotName(l) : 'The queue'}>
-          {several && (
-            <h4 className="slot-head small">
-              Slot {l.slot}{l.temporary && <> <TempMark /></>}
-              {paused && l.waiting.length > 0 && <span className="queue-paused-word"> · waiting (queue paused)</span>}
-              {!l.running.length && !l.waiting.length && <span className="muted"> · free</span>}
-            </h4>
+        <section key={l.slot} data-slot={l.slot} className={`slot-line${l.temporary ? ' temporary' : ''}`} aria-label={several ? slotName(l) : 'The queue'}>
+          {several && !bare && (
+            <h4 className="slot-head small"><SlotHeading line={l} several paused={paused} /></h4>
           )}
           {l.running.map((j) => (
             <div key={j.id} className="queue-row running">
@@ -399,33 +399,144 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
- * The Console's strip about the slots, under the computer's memory and CPU: a small chip for each slot (or one for "Queue"
- * with a single slot) with its name and the same dots a job's card shows (SlotDots: a dot for each job running, each
- * waiting, an empty one when free, "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be
- * paused before jobs are lined up) and a notice while paused. When a slot is free while a job waits in another, that
- * slot's chip is marked (and says so in words): the offer to move the job is in the slots' list it opens, never on a
- * line above whatever job is on show. Pressing
- * a chip opens the full list (see SlotList) at that slot in place of the Console's jobs (`open`, `at`: the slot shown,
- * `onOpen(slot)`); while it is open, "Back to the jobs" (`onClose()`) goes back. The chips sit on one line and wrap into
- * a grid on a phone; each says in words how its slot stands, for screen readers.
+ * A slot's heading: "Slot 2", its "temporary" mark, "· free" when nothing runs or waits there and "· waiting (queue
+ * paused)" while the queue is paused with jobs waiting in it. With a single slot (`several` false): "The queue".
  */
-export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false, at = null, onOpen, onClose }) {
+export function SlotHeading({ line, several = true, paused = false }) {
+  const free = !line.running.length && !line.waiting.length;
+  return (
+    <>
+      {several ? `Slot ${line.slot}` : 'The queue'}{line.temporary && <> <TempMark /></>}
+      {paused && line.waiting.length > 0 && <span className="queue-paused-word"> · waiting (queue paused)</span>}
+      {free && <span className="muted"> · {several ? 'free' : 'empty'}</span>}
+    </>
+  );
+}
+
+/**
+ * The small popover a slot's chip in the Console's strip opens (see SlotStrip), floating over the jobs, which stay in
+ * sight and live under it: only that slot (`line`, see slotLines; with a single slot, the whole queue), its heading,
+ * what runs there and what waits, in order, with the list's usual buttons, and the offer to move a waiting job here
+ * when this slot is free. In its header "Pause the queue" / "Resume the queue" and ×. `anchor()`: the chip, which it
+ * sits under (drawn at the page's level, so the Console window's edges never cut it off, and kept on the page, see
+ * popoverPlace); `sheet`: on a phone or narrow Console, a sheet along the bottom of the screen instead. It closes with
+ * ×, Esc, a click outside it (`onClose`) or on its chip again (SlotStrip); a job's name opens it in the Console
+ * (`onShowTab(id)`) and closes it. "All slots…" (`onAllSlots`, with more than one slot) opens the list of every slot
+ * from the top bar's queue count.
+ */
+export function SlotPopover({ line, jobs = [], slots = 1, tabs = [], toast, anchor, sheet = false, onShowTab, onAllSlots = null, onClose }) {
   const paused = useQueuePaused();
+  const box = useRef(null);
+  const [place, setPlace] = useState(null);
+  const [tick, remeasure] = useReducer((n) => n + 1, 0);
+  const several = slotLines(jobs, slots).length > 1;
+  // Under its chip, measured again whenever it is drawn (what the slots show changes as jobs run) or the page resizes.
+  useLayoutEffect(() => {
+    if (sheet) return;
+    const chip = anchor?.();
+    if (!chip) return;
+    const next = popoverPlace(chip.getBoundingClientRect(), { w: window.innerWidth, h: window.innerHeight });
+    setPlace((p) => (samePlace(p, next) ? p : next));
+  });
+  useEffect(() => {
+    window.addEventListener('resize', remeasure);
+    return () => window.removeEventListener('resize', remeasure);
+  }, []);
+  // Esc closes it (before anything else hears it, so the Console doesn't also leave full screen), and so does a press
+  // anywhere outside it but on the strip's chips, whose own clicks switch it to another slot or close it.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const key = (e) => {
+      if (e.key !== 'Escape' || document.querySelector('.backdrop:not(.minimised)')) return;
+      e.stopPropagation();
+      close.current({ focusChip: true });
+    };
+    const away = (e) => {
+      if (box.current?.contains(e.target) || e.target.closest?.('.slot-chips')) return;
+      close.current();
+    };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', away);
+    return () => {
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('pointerdown', away);
+    };
+  }, []);
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, [line.slot]);
+  void tick;
+  const name = several ? slotName(line) : 'The queue';
+  return createPortal(
+    <>
+      {sheet && <div className="slot-pop-scrim" aria-hidden="true" />}
+      <div ref={box} className={`slot-pop${sheet ? ' sheet' : ''}${paused ? ' paused' : ''}`} role="dialog" aria-label={name} tabIndex={-1}
+           style={sheet ? undefined : place ?? { visibility: 'hidden' }}>
+        <div className="slot-pop-head">
+          <h3 className="slot-pop-title small"><SlotHeading line={line} several={several} paused={paused} /></h3>
+          <QueuePause toast={toast} small />
+          <button type="button" className="slot-pop-close" onClick={() => onClose({ focusChip: true })} aria-label={`Close ${name.toLowerCase()}`} title="Close (Esc)">×</button>
+        </div>
+        <div className="slot-pop-body">
+          <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} only={line.slot} bare onShowTab={(id) => {
+            onClose();
+            onShowTab?.(id);
+          }} />
+        </div>
+        {several && onAllSlots && (
+          <div className="slot-pop-foot">
+            <button type="button" className="link small" onClick={() => {
+              onClose();
+              onAllSlots();
+            }} title="Open the list of every slot, from the top bar's queue count">All slots…</button>
+          </div>
+        )}
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+/**
+ * The Console's strip about the slots: a small chip for each slot (or one for "Queue" with a single slot) with its name
+ * and the same dots a job's card shows (SlotDots: a dot for each job running, each waiting, an empty one when free,
+ * "temporary" marked), "Pause the queue" / "Resume the queue" (so the queue can be paused before jobs are lined up) and
+ * a notice while paused. When a slot is free while a job waits in another, that slot's chip is marked (and says so in
+ * words): the offer to move the job is in the popover it opens, never on a line above whatever job is on show.
+ * Pressing a chip opens a small popover with just that slot (SlotPopover) under it, over the jobs; pressing it again
+ * closes it, and pressing another chip switches it to that slot. `sheet`: on a phone or narrow Console the popover is
+ * a sheet along the bottom instead. `onShowTab(id)`: a job's name there opens its tab; `onAllSlots`: "All slots…" opens
+ * the list of every slot. The chips sit on one line and wrap into a grid on a phone; each says in words how its slot
+ * stands, for screen readers.
+ */
+export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, sheet = false, onShowTab = null, onAllSlots = null }) {
+  const paused = useQueuePaused();
+  const [at, setAt] = useState(null); // the slot whose popover is open
+  const chips = useRef(null);
   const lines = slotLines(jobs, slots);
   const several = lines.length > 1;
   const used = lines.some((l) => l.running.length || l.waiting.length);
   // (The free slots a waiting job could move to, see slotOffers: their chips are marked.)
   const offered = new Set(paused ? [] : slotOffers(jobs, slots).map((o) => o.slot));
+  // (A temporary slot that went away while its popover was open closes it.)
+  const open = lines.find((l) => l.slot === at) ?? null;
+  const chipOf = (slot) => chips.current?.querySelector(`[data-chip="${slot}"]`) ?? null;
+  const shut = (how) => {
+    const slot = at;
+    setAt(null);
+    if (how?.focusChip) chipOf(slot)?.focus();
+  };
   return (
     <div className={`slot-strip${paused ? ' paused' : ''}`}>
       <div className="slot-strip-line small">
-        <span className="slot-chips" role="group" aria-label={several ? 'How each slot stands' : 'How the queue stands'}>
+        <span ref={chips} className="slot-chips" role="group" aria-label={several ? 'How each slot stands' : 'How the queue stands'}>
           {lines.map((l) => {
             const state = slotState(l, tabs, paused);
             const name = several ? slotName(l) : 'The queue';
             const offer = offered.has(l.slot);
             const words = `${name}: ${state === 'free' && !several ? 'empty' : state}${offer ? ', a waiting job could move here' : ''}`;
-            const here = open && (at === l.slot || !several);
+            const here = open?.slot === l.slot;
             const body = (
               <>
                 <span className="slot-chip-name">{several ? `Slot ${l.slot}` : 'Queue'}</span>
@@ -435,20 +546,24 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, open = false
             );
             const cls = `slot-chip${l.running.length ? ' busy' : ''}${l.temporary ? ' temporary' : ''}${here ? ' current' : ''}${offer ? ' offer' : ''}`;
             return used || several ? (
-              <button key={l.slot} type="button" className={cls} data-tour-wrap-ok aria-pressed={here} aria-label={`${words}. Show the ${several ? 'slots' : 'queue'}`}
-                      title={`${words}${l.temporary ? ' (a slot added just for now)' : ''}. Press to see what runs and waits${several ? ' in the slots' : ''}.`}
-                      onClick={() => onOpen?.(l.slot)}>{body}</button>
+              <button key={l.slot} type="button" className={cls} data-chip={l.slot} data-tour-wrap-ok aria-haspopup="dialog" aria-expanded={here}
+                      aria-label={`${words}. ${here ? 'Close' : 'Show'} what runs and waits ${several ? 'there' : 'in it'}`}
+                      title={`${words}${l.temporary ? ' (a slot added just for now)' : ''}. ${here ? 'Press again to close it' : `Press to see what runs and waits ${several ? 'in this slot' : 'in the queue'}`}.`}
+                      onClick={() => setAt(here ? null : l.slot)}>{body}</button>
             ) : (
               <span key={l.slot} className={cls} role="img" aria-label={words} title={words}>{body}</span>
             );
           })}
         </span>
         <span className="slot-strip-actions">
-          {open && <button type="button" className="link small" onClick={onClose}>Back to the jobs</button>}
-          {!open && <QueuePause toast={toast} small />}
+          <QueuePause toast={toast} small />
         </span>
       </div>
-      {!open && <QueuePausedNotice />}
+      <QueuePausedNotice />
+      {open && (
+        <SlotPopover key={sheet ? 'sheet' : 'pop'} line={open} jobs={jobs} slots={slots} tabs={tabs} toast={toast} sheet={sheet}
+                     anchor={() => chipOf(open.slot)} onShowTab={onShowTab} onAllSlots={onAllSlots} onClose={shut} />
+      )}
     </div>
   );
 }

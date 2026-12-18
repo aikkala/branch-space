@@ -1,0 +1,42 @@
+done:
+  - Clicking a slot chip in the Console opens a small popover under that chip with only that slot (heading, running job, waiting jobs with their buttons, the move offer when free), floating over the jobs, which stay visible
+  - The popover closes with ×, Esc, a click outside it or on the same chip again; another chip switches it; a job's name opens that job and closes it
+  - With a single slot the "Queue" chip opens the same popover with the whole queue; "Pause the queue" stays reachable
+  - '"All slots…" in the popover opens the top bar''s list of every slot; the full-pane slot mode and "Back to the jobs" are gone'
+  - On a phone or narrow Console it is a bottom sheet with ×; the popover is not clipped by the Console window and stacks above it; its colours are CSS variables
+  - The Code Space descriptions of SlotList, SlotStrip and ConsoleWindow are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A slot chip opens a popover with just that slot under the chip, over the still-visible jobs, closed by ×, Esc, a click outside or the same chip, and switched by another chip
+    done: [1, 2, 3]
+    files: [web/src/Slots.jsx, web/src/slotPopover.js]
+    evidence:
+      - { kind: test, what: Popover placement, wiring and one-slot list, test: server/slotPopover.test.js }
+      - { kind: command, what: The new tests, command: "node --test server/slotPopover.test.js", expect: "fail 0" }
+  - claim: The full-pane slot mode and "Back to the jobs" are removed; "All slots…" opens the top bar's queue list
+    done: [4]
+    files: [web/src/ConsoleWindow.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Old tests updated to the popover, test: [server/consoleTidy.test.js, server/consolePhoneFirst.test.js, server/clearerChatConsole.test.js] }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "2075 pass, 0 fail" }
+  - claim: The popover is drawn at the page's level (above every window, under dialogs), a bottom sheet with a scrim on phones, its colours in CSS variables
+    done: [5]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Portal, z-index and variables, test: server/slotPopover.test.js }
+  - claim: In the real page every way to open, switch and close the popover works, the jobs stay visible and nothing covers or clips it; the tour shows it on phones (sheet) and desktop (popover)
+    done: [1, 2, 3, 4, 5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: "Tour screen that presses chip, same chip, Esc, ×, outside, another chip, All slots…, a job name (throws on any failure)", command: "mkdir -p .branch-space-run && npm run phone-tour -- --out .branch-space-run/tour-close --only console-slot-close --desktop-only 2>&1 | tee .branch-space-run/tour-close.log && ! grep -q \"reach it\" .branch-space-run/tour-close.log", expect: "console-slot-close 1280x800", result: "Both desktop sizes reached; popover left open on slot 2 over Job 6, opened from slot 1's job name" }
+      - { kind: picture, what: "Desktop, slot 1's popover over a running job with 4 slots", file: desktop-slot1-popover.png }
+      - { kind: picture, what: "Desktop, after all the checks, slot 2's popover over the job opened from slot 1", file: desktop-slot2-popover-after-checks.png }
+      - { kind: picture, what: "Phone, free slot 3 as a bottom sheet with the move offer and All slots…", file: phone-slot3-sheet.png }
+      - { kind: picture, what: "Phone, busy slot 1 as a bottom sheet with the waiting job's buttons", file: phone-slot1-sheet.png }
+      - { kind: picture, what: "Phone, Queue and settings section with the chips", file: phone-queue-settings.png }
+      - { kind: text, what: Phone tour of the Console screens, text: "npm run phone-tour -- --only console,console-slots,console-slot-busy,console-queue-settings,console-queue-paused --phone-only: passed (no broken button rows or wrapped labels); desktop run of console-slots/console-slot-busy also passed" }
+  - claim: Code Space descriptions updated for SlotList, SlotStrip, SlotPopover, SlotHeading, ConsoleWindow and the new slotPopover.js
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", expect: "built in" }

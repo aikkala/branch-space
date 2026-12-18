@@ -53,7 +53,7 @@
 // picks (never 3001), and only the demo project made by scripts/make-demo-repo.sh. Before any screenshot, the tour
 // asks the test copy which folder it uses and which projects it has open, and stops if that isn't exactly its own
 // temporary folder and the demo project. Only after that check does it open a second small project ("notes", another
-// demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project, and a third
+// demo made in the same temporary folder), for the screens of a project with its own queue, and a third
 // ("solo", with a queue of one slot, for a job's card with a single slot). Screenshots
 // are taken with scripts/screenshot.mjs (a headless browser of its own). At the end the server and everything it
 // started are stopped and the temporary folders removed. Only --look and --sense use the real `claude`, after the test
@@ -66,6 +66,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { overlayDir } from '../server/branchEnvs.js';
 import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
@@ -225,26 +226,6 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // Click a branch's name in the picture.
 const branch = (name) => js(`(() => { const el = [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
-// Push the picture up past its bottom edge with a finger (or the mouse, at a desktop size) and hold it there, so the
-// strip of the project below ("notes", the second project the tour opens) shows part-filled (see ProjectPeek.jsx).
-// `share`: how far to fill it, 0–1; with `release` the finger is then lifted (at 1 that opens "notes").
-const pushToNext = (share = 0.6, { release = false } = {}) => js(`(async () => {
-  const svg = document.querySelector('svg.graph');
-  if (!svg) throw new Error('No picture');
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const pointerType = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
-  const r = svg.getBoundingClientRect();
-  const x = r.left + 12, y0 = r.top + r.height * 0.75;
-  const send = (target, type, y) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType, isPrimary: true, buttons: 1 }));
-  send(svg, 'pointerdown', y0);
-  const filled = () => Number(document.querySelector('.project-peek.below')?.style.getPropertyValue('--peek') || 0);
-  let y = y0;
-  for (; y > r.top - r.height && filled() < ${share}; y -= 6) { send(window, 'pointermove', y); await frame(); }
-  if (!document.querySelector('.project-peek.below')) throw new Error('No strip for the project below');
-  if (${release}) send(window, 'pointerup', y);
-})()`);
-// After pushing all the way: the page must be the next project's ("notes").
-const onNotes = js(`(() => { if (!location.pathname.startsWith('/p/notes-')) throw new Error('Still on ' + location.pathname + ', not on notes'); })()`);
 // Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has unsaved edits, so this opens
 // the "unsaved changes" window).
 const dragPin = js(`(() => {
@@ -312,8 +293,7 @@ export const SCREENS = [
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
   { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', 'GitHub: 2 PRs', 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
-  { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project'] },
-  { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['It opens beside this one', 'Start a new project…'] },
+  { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project', 'Open another project in a new tab'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
   // "Sign in to GitHub" pressed: the one-time code and the address to enter it at (the gh stand-in's made-up code; it
@@ -321,13 +301,14 @@ export const SCREENS = [
   { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
+  { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what changed so far and what they can do with it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
   // The branch Claude is still building (the tour's sample, see seedWorkingJob): its plan's progress bar, what it is
   // doing now, "Stop Claude" and its steps; at the end, the results kept from an earlier run.
   { name: 'branch-working', page: 'project', situation: 'Claude is halfway through building this branch; the person mainly wants to follow along, see how far it has got, or stop it.', steps: [branch(WORKING_BRANCH)], shows: [WORKING_BRANCH, '3 of 5 steps done', 'Running the tests again', 'Stop'] },
-  { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else is here, such as results kept from an earlier run.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Results kept from its folder', 'once Claude finishes'] },
+  { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else they can do: the task and the chat, what opens up once Claude finishes, and removing the branch.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Once Claude finishes: Try it', 'Remove branch'] },
   { name: 'branch-plain', page: 'project', situation: 'A branch nobody asked Claude to build; the person wants to see what is on it and decide what to do with it.', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
   { name: 'branch-main', page: 'project', situation: 'The person tapped the main line and wants to see where the project stands and start something new from it.', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
   { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review this work')], wait: 2500, shows: ['What was asked'] },
@@ -399,8 +380,13 @@ export const SCREENS = [
   { name: 'console-shell-new-job', page: 'project', situation: 'The person turns a command they typed into a job, and checks it before starting it.', steps: [tap('Console'), tap('Terminal · main'), tap('Make a job'), js(`(async () => { const f = () => [...document.querySelectorAll('.terminal-command')].find((x) => x.innerText.includes('ready to train')); let b = f(); for (let i = 0; !b && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); b = f(); } if (!b) throw new Error('No typed command to pick'); b.click(); })()`)], wait: 500, shows: ['New job from a command typed in a terminal', 'css:textarea.msg-run-command-edit'] },
   { name: 'console-new-job', page: 'project', situation: 'The person wants to start a new job by typing a command.', steps: [tap('Console'), tap('New job')], shows: ['css:textarea.msg-run-command-edit'],
     typing: { input: 'css:textarea.msg-run-command-edit', button: 'css:.console-form button[type=submit]' } },
-  // The queue's slots in the Console: what runs and waits in each, and the offer to move a waiting job to a free slot.
-  { name: 'console-slots', page: 'project', situation: "The person wants to see what runs and waits in each of the queue's slots, and use a free one.", steps: [tap('Console'), openQueue, tap('Slot 3')], shows: ['Slot 3', 'Slot 4', 'temporary', 'Move it to slot 3'] },
+  // The queue's slots in the Console: a chip each; pressing one opens just that slot over the jobs (a sheet on a phone),
+  // here the free slot 3 with the offer to move the job waiting in slot 1 to it, and a busy slot 1 with its waiting job.
+  { name: 'console-slots', page: 'project', situation: "The person pressed a free slot's chip in the Console to see whether a waiting job could use it.", steps: [tap('Console'), openQueue, tap('Slot 3')], wait: 300, shows: ['css:.slot-pop', 'Slot 3', 'free', 'Move it to slot 3', 'All slots…'] },
+  // Every way to open, switch and close a slot's popover, checked by pressing them (a step throws if one fails), and
+  // left open on slot 2 over the job it opened from slot 1.
+  { name: 'console-slot-close', page: 'project', situation: "The person opens one slot after another from the Console's chips and closes them again, with the job they opened still in view.", steps: [tap('Console'), js(`(async () => { const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms)); const pop = () => document.querySelector('.slot-pop'); const chip = (n) => document.querySelector('.slot-chip[data-chip="' + n + '"]'); const fail = (m) => { throw new Error('Slot popover: ' + m); }; const title = () => pop()?.querySelector('.slot-pop-title')?.innerText ?? ''; chip(1).click(); await wait(); if (!title().startsWith('Slot 1')) fail('chip 1 did not open slot 1'); if (!document.querySelector('.console-win .console-body')?.getClientRects().length) fail('the jobs are hidden'); const r = pop().getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!pop().contains(hit)) fail('something covers it'); if (r.bottom > innerHeight || r.right > innerWidth) fail('it goes off the page'); if (pop().closest('.console-win')) fail('drawn inside the Console window'); chip(1).click(); await wait(); if (pop()) fail('the same chip did not close it'); chip(1).click(); await wait(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(); if (pop()) fail('Esc did not close it'); if (!document.querySelector('.console-win')) fail('Esc closed the Console too'); chip(1).click(); await wait(); pop().querySelector('.slot-pop-close').click(); await wait(); if (pop()) fail('x did not close it'); chip(1).click(); await wait(); document.querySelector('.console-win-head h2').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(); if (pop()) fail('a press outside did not close it'); chip(1).click(); await wait(); chip(3).click(); await wait(); if (!title().startsWith('Slot 3') || !pop().innerText.includes('Move it to slot 3')) fail('chip 3 did not switch it to slot 3'); if (pop().querySelector('.queue-row')) fail('the free slot 3 lists jobs of another slot'); [...pop().querySelectorAll('button')].find((b) => b.innerText.includes('All slots')).click(); await wait(300); if (pop() || !document.querySelector('.queue-list')) fail('All slots did not open the queue list'); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(); chip(1).click(); await wait(); pop().querySelector('button.queue-cmd').click(); await wait(400); if (pop()) fail('a job name did not close it'); if (!document.querySelector('.console-win')?.innerText.includes('sleep 600')) fail('a job name did not open that job'); chip(2).click(); await wait(); if (!title().startsWith('Slot 2')) fail('chip 2 did not open slot 2'); document.body.dataset.slotCheck = 'ok'; })()`)], wait: 300, shows: ['css:body[data-slot-check="ok"]', 'css:.slot-pop', 'Slot 2', 'Plots'], only: 'desktop' },
+  { name: 'console-slot-busy', page: 'project', situation: "The person pressed a busy slot's chip in the Console to see what runs there and what waits behind it, and to reorder or start the waiting job.", steps: [tap('Console'), openQueue, tap('Slot 1')], wait: 300, shows: ['css:.slot-pop', 'Running', 'Slow job', 'Next in line', 'Start now', 'Remove'] },
   { name: 'console-waiting', page: 'project', situation: 'A job waits its turn in the queue; the person wants to know why, and when it will run.', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', situation: 'On a computer, the person chats with Claude while keeping an eye on the jobs in the Console beside it.', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
@@ -444,6 +430,15 @@ export const SCREENS = [
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
   { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this version'] },
+  // The same on feature/farewell's newest version: two jobs, "Unit tests" with two runs there (and three on main, which it
+  // counts) and "Lint" with one, each job a header with its buttons and its runs indented under it.
+  { name: 'commit-runs-jobs', page: 'project', situation: 'The person wants to see which jobs ran on this version, and tidy away one run or a whole job.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]')], shows: ['Jobs that ran on this version', 'Unit tests', 'Lint', '+3 runs on other versions', 'Run 4', 'Remove run…', 'Remove job…'] },
+  // From that list: a run clicked (Unit tests' run 3) opens that very run in the Console, not the job's latest…
+  { name: 'commit-runs-open-run', page: 'project', situation: 'The person picked one run of a job in a version\'s list and wants to read that run in the Console.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-run:nth-of-type(2) .runs-run-open')], wait: 800, shows: ['css:.console-runs .console-run-pick.active:nth-child(3)', '12 tests passed'] },
+  // …"Remove run…" on Lint's only run says the job goes too…
+  { name: 'commit-runs-remove-run', page: 'project', situation: 'The person wants to delete one run of a job, and checks what else goes with it.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(1) .runs-run-action')], shows: ['Remove this run?', 'Run 1 of Lint', 'goes from the Console too', 'Remove run and job'] },
+  // …and "Remove job…" on Unit tests says how many runs go in all, and how many ran on this version.
+  { name: 'commit-runs-remove-job', page: 'project', situation: 'The person wants to delete a whole job from a version\'s list and checks how much goes.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-actions .runs-action.danger')], shows: ['Remove this job?', 'and its 5 runs (2 on this version)'] },
   { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
   { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
@@ -474,10 +469,6 @@ export const SCREENS = [
   { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
   { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', situation: 'The person wants to start a brand new, empty project.', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
-  // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
-  { name: 'peek-next-project', page: 'project', situation: 'The person pushes the picture up, part of the way towards the next open project, to peek at it.', steps: [pushToNext(0.6)], wait: 400, shows: ['css:.project-peek.below'] },
-  // …and all the way: "notes" opens, its picture sliding in from below.
-  { name: 'peek-opened', page: 'project', situation: 'The person has just moved to the next open project by pushing the picture past its edge.', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500, shows: ['css:svg.graph'] },
 ];
 
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
@@ -487,7 +478,7 @@ export const STACK_OK = [
   // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
   '.also-made.here tr',
   // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
-  // and "Remove…" don't fit side by side on the narrowest phones, so "Remove…" goes under them.
+  // and "Remove job…" don't fit side by side on the narrowest phones, so "Remove job…" goes under them.
   '.runs-actions',
   // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
   '.console-win-head',
@@ -524,6 +515,8 @@ export const WRAP_OK = [
 export function failingChecks(rows) {
   const out = [];
   for (const r of rows) {
+    // A screen that couldn't be reached was not checked at all: that fails the tour too, or "passed" means nothing.
+    if (r.error) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind: 'unreached', label: "Didn't reach it", item: r.error });
     for (const [kind, label] of PROBLEM_KINDS) {
       if (!FAILING_KINDS.includes(kind)) continue;
       for (const item of r[kind] ?? []) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind, label, item });
@@ -537,9 +530,9 @@ export function verdict(rows) {
   const failing = failingChecks(rows);
   const unreached = rows.filter((r) => r.error).length;
   const notChecked = unreached ? ` ${unreached} screenshot${unreached === 1 ? '' : 's'} could not be reached, so ${unreached === 1 ? 'it was' : 'they were'} not checked.` : '';
-  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
+  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.`;
   const shots = new Set(failing.map((f) => `${f.screen} ${f.size}${f.keyboardOpen ? ' (keyboard)' : ''}`)).size;
-  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
+  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (screens that could not be reached, button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
 }
 
 /** One screenshot's outcome in a few words, for the tour's log. */
@@ -864,6 +857,13 @@ function seedProject(dataDir) {
     { id: 'tour-tab-2', n: 2, name: null, runs: ['tour-cmd-3'], closed: false, openedAt: at(300), closedAt: null, from: null },
   ];
   fs.writeFileSync(path.join(dataDir, 'console-tabs.json'), JSON.stringify({ lastN: 2, order: tabs.map((t) => t.id), tabs }, null, 2));
+  // feature/farewell's own extra packages, as if built in its overlay environment (see server/branchEnvs.js), for the
+  // branch panel's "Own packages". Nothing is built for real: only what the panel reads.
+  const own = overlayDir(dataDir, 'feature/farewell');
+  fs.mkdirSync(path.join(own, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(own, 'bin', 'python'), '');
+  const ownPackages = [{ name: 'httpx', spec: 'httpx>=0.27' }, { name: 'rich', spec: 'rich==13.7.1' }];
+  fs.writeFileSync(`${own}.json`, JSON.stringify({ branch: 'feature/farewell', base: '/tour/envs/demo', fingerprint: 'tour', packages: ownPackages, untried: [], builtAt: at(20) }, null, 2));
 }
 
 /**
@@ -1014,13 +1014,32 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'echo "Saved the results of 3 runs"',
       ].join('; '),
     });
+    // …and a job run several times, on main and on feature/farewell ("Unit tests"), beside one run only there ("Lint"), so
+    // a version's list of runs groups them by job, with runs on other versions counted (see CommitRuns.jsx).
+    const tests = await api(p, '/console/jobs', { branch: 'main', command: 'echo "12 tests passed"', name: 'Unit tests' }).catch((err) => log(`Couldn't start the Unit tests job: ${err.message}`));
+    const again = async (branch) => {
+      // (Refused while its run before still runs: tried again for a while.)
+      for (let i = 0; i < 40; i++) {
+        try {
+          return await api(p, `/console/tabs/${encodeURIComponent(tests.tab.id)}/rerun`, { branch });
+        } catch {
+          await sleep(250);
+        }
+      }
+      log(`Couldn't run Unit tests again on ${branch}.`);
+      return null;
+    };
+    if (tests?.tab) for (const b of ['main', 'feature/farewell', 'feature/farewell']) await again(b);
+    await api(p, '/console/jobs', { branch: 'feature/farewell', command: 'echo "lint: no problems"', name: 'Lint' }).catch((err) => log(`Couldn't start the Lint job: ${err.message}`));
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
-    // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above:
-    // the demo then has a neighbour below it, for the peek at the next project (peek-next-project).
+    // (Unit tests once more on main, now with those edits not saved yet: its run there is marked so.)
+    if (tests?.tab) await again('main');
+    // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above,
+    // for the screens that need a project with its own queue and chat.
     const notesPath = path.join(root, 'notes');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), notesPath], { env, stdio: 'ignore' });
     // (Its chat: a job Claude suggested for slot 5, which isn't there.)
