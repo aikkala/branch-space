@@ -1,0 +1,20 @@
+done:
+  - The project menu has "Open another project…", a real link to the start screen in this tab
+  - It also has "Open another project in a new tab ↗" (target _blank), both with a tooltip saying this project stays open
+  - The OpenAnother sub-view, the view state and CSS only it used are gone
+  - The start screen shows which projects are already open
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The two menu items are plain links to the start screen and the sub-view is removed
+    done: [1, 2, 3]
+    files: [web/src/Projects.jsx, web/src/styles.css, .branch-space/code/web/src/Projects.jsx.yaml, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Menu source checks, test: server/clearerMenus.test.js }
+      - { kind: picture, what: Open project menu on desktop, file: project-menu-desktop.png }
+      - { kind: picture, what: Open project menu on a phone, file: project-menu-phone.png }
+      - { kind: text, what: Phone tour of project-menu and launcher, result: passed, no layout problems }
+  - claim: The start screen already marks open projects with an "open" badge and a legend, so nothing was added there
+    done: [4]
+    files: [web/src/Launcher.jsx]
+    evidence:
+      - { kind: command, what: Badge exists in the start screen, command: "grep -c open-badge web/src/Launcher.jsx", expect: "" }
