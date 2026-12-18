@@ -8,7 +8,7 @@ import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, unsavedOf } from './unsavedChanges.js';
-import { NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
+import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { RemoveBranchDialog } from './RemoveBranch.jsx';
 import { removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
@@ -70,6 +70,8 @@ import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
 import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns } from './consoleTabs.js';
 import { madeRuns } from './made.js';
+import { GithubSignIn } from './GithubSignIn.jsx';
+import { needsGithubSignIn } from './githubSignInHint.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
@@ -227,8 +229,11 @@ export default function App() {
   const svgRef = useRef(null);
 
   // `action` (optional): { label, run } shows a button in the message, e.g. Undo.
+  const [signInOpen, setSignInOpen] = useState(false); // the "Sign in to GitHub" window
   const toast = useCallback((text, kind = 'info', action = null) => {
     const id = Math.random();
+    // GitHub wants a sign-in: the notice offers it right there (instead of "run gh auth login in a terminal").
+    if (!action && kind === 'error' && needsGithubSignIn(text)) action = { label: 'Sign in to GitHub', run: () => setSignInOpen(true) };
     setToasts((t) => [...t, { id, text, kind, action }]);
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
@@ -2786,6 +2791,14 @@ export default function App() {
                         onResolve={(how, stamp) => moveHere(unsavedMove.to, unsavedMove.commit, { how, stamp })} />
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
+
+      {signInOpen && (
+        <Modal onCancel={() => setSignInOpen(false)} className="sign-in-github">
+          <h2>Sign in to GitHub</h2>
+          <GithubSignIn problem="signed-out" lead="GitHub doesn’t know who you are yet on this computer."
+            onCheck={() => { setSignInOpen(false); toast('Signed in to GitHub. Try again.', 'ok'); }} />
+        </Modal>
+      )}
 
       <div className="toasts">
         {toasts.map((t) => (

@@ -1,0 +1,16 @@
+done:
+  - No server message for Create a PR, sending main, releases, clearing merged branches or the PRs view tells people to run gh auth login in a terminal
+  - Where such an error shows (notice, Create PR, Mark release and Clear merged windows) the page offers the Sign in to GitHub panel
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Signed-out errors now say to press "Sign in to GitHub" instead of naming a terminal command
+    done: [1]
+    files: [server/cleanup.js, server/publish.js, server/releases.js, server/prs.js, server/github.js]
+    evidence:
+      - { kind: test, what: Messages offer the sign-in and no longer mention a terminal, test: server/githubSignInHint.test.js }
+  - claim: Notices show a "Sign in to GitHub" button for such errors, and the Create PR, Mark release and Clear merged windows show the sign-in panel in place of the error
+    done: [2]
+    files: [web/src/App.jsx, web/src/Dialogs.jsx, web/src/Releases.jsx, web/src/GithubSignIn.jsx, web/src/githubSignInHint.js]
+    evidence:
+      - { kind: test, what: The page recognises the error text, test: server/githubSignInHint.test.js }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build", result: passed; not screenshotted }

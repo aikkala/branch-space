@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
+import { ErrorOrSignIn } from './GithubSignIn.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
 
 // Releases: a named point in the history ("v1.4") with release notes, shown as a flag on the picture. Marking one
@@ -122,7 +123,7 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
             {label === 'GitHub' ? 'Also put the release on GitHub, with its notes on the project’s Releases page' : `Also put the release on ${label}`}
           </label>
         )}
-        {error && <div className="error">{error}</div>}
+        <ErrorOrSignIn error={error} onCheck={() => setError(null)} />
         <div className="actions">
           <button type="button" onClick={onClose}>Cancel</button>
           <button type="submit" className="primary" disabled={busy || !name.trim()}>
