@@ -1,35 +1,29 @@
-import { useState } from 'react';
-import { isNewLineKey, isSendKey } from './sendKey.js';
+import { isSendKey } from './sendKey.js';
 
 /**
  * The keys of a box where a message to Claude is typed (see sendKey.js): `useSendKeys(onSend)` gives the box's
- * `onKeyDown` (Shift+Enter, or Ctrl/Cmd+Enter, calls `onSend(e)`) and `nudge`, which turns on when plain Enter only
- * started a new line, so the hint stands out until the message is sent (`clear()` turns it off again).
+ * `onKeyDown`: Shift+Enter, or Ctrl/Cmd+Enter, calls `onSend(e)`; plain Enter is left alone (a new line).
  */
 export function useSendKeys(onSend) {
-  const [nudge, setNudge] = useState(false);
   const onKeyDown = (e) => {
     if (isSendKey(e)) {
       e.preventDefault();
-      setNudge(false);
       onSend(e);
-    } else if (isNewLineKey(e)) {
-      setNudge(true);
     }
   };
-  return { onKeyDown, nudge, clear: () => setNudge(false) };
+  return { onKeyDown };
 }
 
 /**
- * The always-visible hint under a box where a message to Claude is typed: "Shift + Enter sends · Enter: new line", with
- * the keys drawn as keys. `does`: what Shift+Enter does there ("sends", "adds it"). `nudge`: plain Enter was just
- * pressed, so it is drawn in the accent colour. Hidden on touch screens without a keyboard, where the button sends.
+ * The small, quiet hint by a box where a message to Claude is typed: "⇧Enter sends · Enter newline", with the keys drawn
+ * as flat keys; the full explanation is its tooltip. `does`: what Shift+Enter does there ("sends", "adds it"). Meant to
+ * sit inline in the row of the box's buttons. Hidden on touch screens without a keyboard, where the button sends.
  */
-export function SendKeyHint({ does = 'sends', nudge = false, className = '' }) {
+export function SendKeyHint({ does = 'sends', className = '' }) {
   return (
-    <span className={`send-key-hint small${nudge ? ' nudge' : ''}${className ? ` ${className}` : ''}`}
+    <span className={`send-key-hint${className ? ` ${className}` : ''}`}
           title="Shift+Enter (or Ctrl+Enter) sends. Plain Enter starts a new line, so you can write several lines first.">
-      <kbd>Shift</kbd>+<kbd>Enter</kbd> {does} · <kbd>Enter</kbd> new line
+      <kbd>⇧Enter</kbd> {does} · <kbd>Enter</kbd> newline
     </span>
   );
 }

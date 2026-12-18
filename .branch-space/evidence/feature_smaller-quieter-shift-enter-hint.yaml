@@ -1,0 +1,15 @@
+done:
+  - The send-key hint is small (11px), muted, with flat keys and the wording "⇧Enter sends · Enter newline"; the full text stays in the tooltip
+  - It sits inline in the button row (chat next to Send, Question, MadeCard, Report issue) instead of a full line, and nothing is squeezed at narrow widths
+  - The nudge colour change, the nudge state and --c-send-key-nudge are gone
+  - Still hidden on touch screens without a keyboard
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The hint is smaller, quieter and inline; the nudge is removed
+    done: [1, 2, 3, 4]
+    files: [web/src/SendKeyHint.jsx, web/src/styles.css, web/src/ChatPanel.jsx, web/src/Question.jsx, web/src/MadeCard.jsx, web/src/ReportIssue.jsx, .branch-space/code/web/src/SendKeyHint.jsx.yaml]
+    evidence:
+      - { kind: test, what: Hint markup, placement, no nudge, hidden on touch, test: server/clearerChatConsole.test.js }
+      - { kind: picture, what: Chat box (narrow chat puts the hint on a small row above the buttons rather than squeezing them), file: tour/chat-1280x800.png }
+      - { kind: picture, what: Report-issue box with the hint inline beside Send to Claude, file: tour/report-issue-1280x800.png }
+      - { kind: text, what: Question card and the task dialogs were not screenshotted; checked by CSS/markup only }

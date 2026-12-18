@@ -372,12 +372,12 @@ function ChangeForm({ d, run, onSend, onCancel }) {
         </label>
       )}
       <span className="muted small">Claude starts on it when you press the button, by itself as before. It becomes run {lastRun(d).n + 1}; the files of every earlier run stay as they are.</span>
-      <SendKeyHint nudge={keys.nudge && !!text} />
       <div className="msg-task-buttons">
         <button type="submit" className="msg-build primary" disabled={sending || attach.busy || !text.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
           {sending ? 'Starting…' : attach.busy ? 'Attaching…' : 'Make this change'}
         </button>
         <button type="button" className="msg-build" onClick={onCancel} disabled={sending}>Cancel</button>
+        <SendKeyHint />
       </div>
     </form>
   );
