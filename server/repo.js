@@ -557,22 +557,6 @@ export class Repo {
     return ref.startsWith('origin/') ? ref.slice('origin/'.length) || null : null;
   }
 
-  /**
-   * A light summary of the project for the peek shown from a neighbouring project's page (see projectPeek.js in the
-   * page): which branch is its main line, how many of the newest steps it has (up to `max`), and how many other
-   * branches there are. A few quick git calls, nothing like the whole picture.
-   */
-  async peek(max = 12) {
-    const branches = await this.branches();
-    const mainLine = await this.defaultBranch(branches);
-    const { stdout } = await this.run(['rev-list', '--first-parent', `--max-count=${max}`, `refs/heads/${mainLine}`, '--'], { allowFail: true });
-    return {
-      mainLine,
-      steps: stdout.split('\n').filter(Boolean).length,
-      branches: branches.filter((b) => b.name !== mainLine).length,
-    };
-  }
-
   /** The newest `limit` commits on all branches; with `extra` (e.g. the folder's current commit), those too. */
   async commits(limit = 400, extra = []) {
     const { stdout } = await this.run([

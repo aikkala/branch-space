@@ -778,12 +778,6 @@ tabs. Each project is still drawn in its own space: branches from different proj
 - The **project menu** in the top bar (it shows the project's name) lists the open projects and says where Claude is
   working. Click one to go there, or **↗** to open it in a new tab. A pulsing dot on the menu means Claude is working
   in another open project.
-- **Move up or down to the next project**: the open projects are stacked in the order the start screen lists them.
-  Drag the picture past its top or bottom edge (or, with a mouse, point near the top or bottom of the picture and
-  keep scrolling towards that edge) and a faint strip shows the project above or below, with a sketch of its main
-  line. The edge holds back: the strip fills as you keep going, and only once it is full does the other project
-  open, sliding in from that side (it opens at its edge facing the one you came from). Let go early and it springs
-  back. Clicking or tapping the strip opens that project at once. A finger has to go a little further than a mouse.
 - **Open another project…** opens the start screen in a new tab; the projects already open stay open and are listed
   there under **Recent projects**, marked "open".
 - Running `branch-space <folder>` while Branch Space is already running opens that project in the running app (next to
@@ -1015,8 +1009,7 @@ chats, tasks and jobs, a spare port, a stand-in for Claude that does nothing, an
 made-up open PR with a clash and a finished review by Claude, so the PR review window is checked too), checks that it really
 is sealed off from your own projects before taking any picture, takes screenshots of each screen and window at
 the phone sizes 390×844 and 360×740 (as a touch screen) and the desktop sizes 1280×800 and 1920×1080 (with a mouse)
-in a browser of its own (it also opens a second small project, "notes", in its own folder, for the peek at the next
-project), and stops and removes everything again. The sample data has a branch for each state of Claude's work:
+in a browser of its own (it also opens a second small project, "notes", in its own folder, for the screens that need a second project), and stops and removes everything again. The sample data has a branch for each state of Claude's work:
 finished (`feature/farewell`, screens `branch-done` and `branch-done-end`), stopped by the usage limit
 (`feature/excited`, `branch-failed`) and **still being built** (`feature/time-of-day`, screens `branch-working` and
 `branch-working-end`): its plan is 3 of 5 steps done (so the progress bar shows), with what Claude is doing now,

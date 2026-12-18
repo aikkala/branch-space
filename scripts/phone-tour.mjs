@@ -53,7 +53,7 @@
 // picks (never 3001), and only the demo project made by scripts/make-demo-repo.sh. Before any screenshot, the tour
 // asks the test copy which folder it uses and which projects it has open, and stops if that isn't exactly its own
 // temporary folder and the demo project. Only after that check does it open a second small project ("notes", another
-// demo made in the same temporary folder), so the demo has a neighbour for the peek at the next project, and a third
+// demo made in the same temporary folder), for the screens of a project with its own queue, and a third
 // ("solo", with a queue of one slot, for a job's card with a single slot). Screenshots
 // are taken with scripts/screenshot.mjs (a headless browser of its own). At the end the server and everything it
 // started are stopped and the temporary folders removed. Only --look and --sense use the real `claude`, after the test
@@ -225,26 +225,6 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // Click a branch's name in the picture.
 const branch = (name) => js(`(() => { const el = [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
-// Push the picture up past its bottom edge with a finger (or the mouse, at a desktop size) and hold it there, so the
-// strip of the project below ("notes", the second project the tour opens) shows part-filled (see ProjectPeek.jsx).
-// `share`: how far to fill it, 0–1; with `release` the finger is then lifted (at 1 that opens "notes").
-const pushToNext = (share = 0.6, { release = false } = {}) => js(`(async () => {
-  const svg = document.querySelector('svg.graph');
-  if (!svg) throw new Error('No picture');
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const pointerType = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
-  const r = svg.getBoundingClientRect();
-  const x = r.left + 12, y0 = r.top + r.height * 0.75;
-  const send = (target, type, y) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType, isPrimary: true, buttons: 1 }));
-  send(svg, 'pointerdown', y0);
-  const filled = () => Number(document.querySelector('.project-peek.below')?.style.getPropertyValue('--peek') || 0);
-  let y = y0;
-  for (; y > r.top - r.height && filled() < ${share}; y -= 6) { send(window, 'pointermove', y); await frame(); }
-  if (!document.querySelector('.project-peek.below')) throw new Error('No strip for the project below');
-  if (${release}) send(window, 'pointerup', y);
-})()`);
-// After pushing all the way: the page must be the next project's ("notes").
-const onNotes = js(`(() => { if (!location.pathname.startsWith('/p/notes-')) throw new Error('Still on ' + location.pathname + ', not on notes'); })()`);
 // Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has unsaved edits, so this opens
 // the "unsaved changes" window).
 const dragPin = js(`(() => {
@@ -473,10 +453,6 @@ export const SCREENS = [
   { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
   { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [tap('Download a project')], shows: ['Repository address'] },
   { name: 'launcher-new', page: 'launcher', situation: 'The person wants to start a brand new, empty project.', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
-  // Pushing past the bottom of the picture towards the next open project (the tour opens a second one, "notes").
-  { name: 'peek-next-project', page: 'project', situation: 'The person pushes the picture up, part of the way towards the next open project, to peek at it.', steps: [pushToNext(0.6)], wait: 400, shows: ['css:.project-peek.below'] },
-  // …and all the way: "notes" opens, its picture sliding in from below.
-  { name: 'peek-opened', page: 'project', situation: 'The person has just moved to the next open project by pushing the picture past its edge.', steps: [pushToNext(1, { release: true }), onNotes], wait: 2500, shows: ['css:svg.graph'] },
 ];
 
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
@@ -1018,8 +994,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
-    // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above:
-    // the demo then has a neighbour below it, for the peek at the next project (peek-next-project).
+    // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above,
+    // for the screens that need a project with its own queue and chat.
     const notesPath = path.join(root, 'notes');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), notesPath], { env, stdio: 'ignore' });
     // (Its chat: a job Claude suggested for slot 5, which isn't there.)
