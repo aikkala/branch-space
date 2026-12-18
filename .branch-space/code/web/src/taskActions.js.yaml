@@ -26,8 +26,16 @@ symbols:
     fingerprint: 134efb9e
   canPlanOneTask:
     description: >
-      Decides whether the Tasks panel's "✦ Plan tasks" button is usable and what its tooltip says: two or more waiting tasks plan as before; with exactly one it only picks that task's model (no building), when Settings lets Claude choose models and the task has none of its own; with none it stays greyed out.
-    fingerprint: a51119ef
+      Decides whether the Tasks panel's "✦ Plan tasks" button is usable and what its tooltip says: two or more waiting tasks plan as before; with exactly one it only picks that task's model (no building), when Settings lets Claude choose models and the task has none of its own; with none it stays greyed out. Tasks stopped by the usage limit don't count, as they are never planned.
+    fingerprint: 4c88cba8
+  carriesOn:
+    description: >
+      Whether a waiting task carries on after Claude's usage limit stopped it; the page's copy of the server's check.
+    fingerprint: d49e9933
+  canMoveTask:
+    description: >
+      Whether a waiting task's ↑ or ↓ button works: not off either end of the queue, and never past a task stopped by the usage limit, which stays first.
+    fingerprint: 8ed918b7
   canPlanAndBuild:
     description: >
       Whether a task's window offers "Plan and build" next to "Build it now": only for a waiting task Claude hasn't started on that has no model yet (one picked by the person or suggested by Claude just has "Build it now"), and only while Settings lets Claude choose a model for each task.

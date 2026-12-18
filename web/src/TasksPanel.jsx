@@ -4,7 +4,7 @@ import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope, autopilotSwitches, overlapWaits, overlapWords, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
-import { canEditTask, canPlanOneTask, continuingText, resetText } from './taskActions.js';
+import { canEditTask, canMoveTask, canPlanOneTask, continuingText, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
 import { taskIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
@@ -224,8 +224,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         )}
         {t.status === 'waiting' && waiting.length > 1 && (
           <span className="task-move">
-            <button onClick={() => onMove(t.id, -1)} disabled={i === 0} aria-label="Move up" title="Do this one earlier">↑</button>
-            <button onClick={() => onMove(t.id, 1)} disabled={i === waiting.length - 1} aria-label="Move down" title="Do this one later">↓</button>
+            <button onClick={() => onMove(t.id, -1)} disabled={!canMoveTask(waiting, i, -1)} aria-label="Move up" title="Do this one earlier">↑</button>
+            <button onClick={() => onMove(t.id, 1)} disabled={!canMoveTask(waiting, i, 1)} aria-label="Move down" title="Do this one later">↓</button>
           </span>
         )}
       </li>
