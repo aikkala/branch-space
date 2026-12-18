@@ -164,7 +164,7 @@ export function MadeFilesView({ d, onMoved = null, onRemove = null, extra = null
         </span>
         <span className="msg-task-buttons console-buttons">
           {r.status === 'running' && (
-            <button className="msg-build" disabled={!!busy || r.stopping} onClick={() => act('stop', () => api(`${url}/stop`, {}))}
+            <button className="msg-build stop-btn" disabled={!!busy || r.stopping} onClick={() => act('stop', () => api(`${url}/stop`, {}))}
                     title="Stop Claude. Earlier runs and their files stay as they are.">{r.stopping || busy === 'stop' ? 'Stopping…' : 'Stop'}</button>
           )}
           {!making && r.status !== 'running' && r.status !== 'done' && (

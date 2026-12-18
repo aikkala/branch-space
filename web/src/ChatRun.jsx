@@ -147,13 +147,13 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const stopButtons = (className) => running && (
     <>
       {!stopping && (
-        <button className={className} onClick={() => act('stop')} disabled={busy === 'stop'}
+        <button className={`${className} stop-btn`} onClick={() => act('stop')} disabled={busy === 'stop'}
                 title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">
           {busy === 'stop' ? 'Stopping…' : 'Stop'}
         </button>
       )}
       {stopping && (
-        <button className={className} onClick={() => act('force')} disabled={busy === 'force'}
+        <button className={`${className} force-stop-btn`} onClick={() => act('force')} disabled={busy === 'force'}
                 title="End the command right away, without letting it finish up">
           {busy === 'force' ? 'Ending…' : 'Force stop'}
         </button>
@@ -424,10 +424,10 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
   // (One from before jobs kept only the end of its output; a job's card shows all of it, live.)
   const hasOutput = !m.jobId && m.startedAt != null && (m.status === 'done' || m.status === 'failed' || m.status === 'stopped');
   const laterStop = running && (!m.stopping ? (
-    <button className="msg-build" onClick={() => act('later-stop')} disabled={!!busy}
+    <button className="msg-build stop-btn" onClick={() => act('later-stop')} disabled={!!busy}
             title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
   ) : (
-    <button className="msg-build" onClick={() => act('later-force')} disabled={!!busy}
+    <button className="msg-build force-stop-btn" onClick={() => act('later-force')} disabled={!!busy}
             title="End the command right away, without letting it finish up">Force stop</button>
   ));
   const keepable = !!onKeep && ['done', 'failed', 'stopped'].includes(m.status);
