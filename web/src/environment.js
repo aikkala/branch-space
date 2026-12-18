@@ -83,9 +83,26 @@ export function envSummary(state) {
 }
 
 /**
- * What the jobs run in, for the Console's "Python environment for jobs and terminals" line (`summary` from envSummary):
+ * What the jobs run in, in full (`summary` from envSummary), for the tooltip of the Console's status line (ConsoleStatus.jsx):
  * "none picked (the computer's usual Python)" rather than a bare "Not set", else the summary's own words.
  */
 export function runsInWords(summary) {
   return summary?.text === 'Not set' ? 'none picked (the computer’s usual Python)' : summary?.text ?? '';
+}
+
+/**
+ * What the jobs run in, in as few words as can say it, for the Console's status line (`state` from GET /api/environment):
+ * { text, warn }: "conda environment “fit”" ("conda “fit”" when `short`, on a phone), "none picked", "uv", with ", not
+ * found" when the one set isn't on this computer (`warn`) and " (a guess)" when the project's files only suggest it.
+ * The full words (with the environment's folder) are runsInWords.
+ */
+export function runsInBrief(state, { short = false } = {}) {
+  const eff = state?.effective;
+  if (!eff) return { text: 'none picked', warn: false };
+  let what;
+  if (eff.kind === 'conda') what = short ? `conda “${eff.name}”` : `conda environment “${eff.name}”`;
+  else if (eff.kind === 'venv') what = short ? `venv “${eff.folder}”` : `virtual environment “${eff.folder}”`;
+  else what = eff.kind === 'poetry' ? 'Poetry' : eff.kind;
+  const warn = (eff.kind === 'conda' || eff.kind === 'venv') && !eff.found;
+  return { text: `${what}${warn ? ', not found' : ''}${eff.guessed ? ' (a guess)' : ''}`, warn };
 }

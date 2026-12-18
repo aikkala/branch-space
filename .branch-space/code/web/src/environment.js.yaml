@@ -23,5 +23,8 @@ symbols:
     description: How each project this one uses runs, for the window.
     fingerprint: e3f5467c
   runsInWords:
-    description: "What the jobs run in, for the Console's \"Python environment for jobs and terminals\" line: \"none picked (the computer's usual Python)\" rather than a bare \"Not set\"."
+    description: "What the jobs run in, in full, for the tooltip of the Console's status line: \"none picked (the computer's usual Python)\" rather than a bare \"Not set\"."
     fingerprint: 6a6812ab
+  runsInBrief:
+    description: "What the jobs run in, in as few words as can say it, for the Console's status line (\"conda environment “fit”\", shorter on a phone), saying when the one set isn't found or is only a guess."
+    fingerprint: 9560529e

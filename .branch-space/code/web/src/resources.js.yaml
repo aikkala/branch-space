@@ -1,5 +1,14 @@
-description: "Plain words for the Console's strip of the computer's resources (memory used, CPU, graphics card memory), its tooltip, when free memory counts as low, and the low-memory warning (LOW_MEMORY_WARNING)."
+description: "Plain words for the computer's resources (memory, CPU, graphics card memory): the Console's status line and the strip beside the slot picker, their tooltip, when memory, CPU or graphics card memory count as running low, and the warnings that say so."
 symbols:
+  statusParts:
+    description: 'The parts of the Console''s status line, such as "Memory 11.6/15.2 GB free", "CPU 2%" and "GPU 7.4/8 GB free, 8%" (without the totals on a phone), each marked when it runs low, with the reason.'
+    fingerprint: f16a89c2
+  busyCpu:
+    description: Whether the CPU is nearly fully busy (90% or more).
+    fingerprint: ab004f9c
+  lowGpu:
+    description: Whether a graphics card has under 10% of its memory free.
+    fingerprint: cb91a844
   resourceParts:
     description: The strip's parts, such as "Memory 12.7 of 16 GB used", "CPU 64%" and "GPU 3.1 of 8 GB"; a graphics card shows only when the computer has one.
     fingerprint: 7d756d22

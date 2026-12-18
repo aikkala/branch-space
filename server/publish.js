@@ -57,8 +57,8 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
       `Get them first: press "${bringInWords(label)}" in ${branch}'s panel (or drag the end-dot of ${remote}/${branch} onto ${branch}), then send again.`;
   }
   if (/could not read username|authentication failed|terminal prompts disabled|publickey|could not read from remote/i.test(t)) {
-    return `${label} doesn't know who you are yet, so nothing could be sent. Sign in (for example by running ` +
-      `"gh auth login" and then "gh auth setup-git" in a terminal), then try again.`;
+    return `${label} doesn't know who you are yet, so nothing could be sent. Press "Sign in to GitHub" to sign in, ` +
+      `then try again.`;
   }
   if (/permission|denied|403|forbidden|not allowed/i.test(t)) {
     if (ownBranch && !customisation) {

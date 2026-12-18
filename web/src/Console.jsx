@@ -1,7 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useEnvSummary } from './Environment.jsx';
-import { runsInWords } from './environment.js';
 import { api, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
@@ -19,11 +17,10 @@ import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
-import { EnvLine, JobVars, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
-import { namedRows, ownEnvList, ownEnvWords, rowsBody, rowsFrom } from './runVars.js';
-import { Resources } from './Resources.jsx';
-import { lowMemory } from './resources.js';
-import { rememberTechOpen, techDetailsWords, techOpenAtFirst } from './techDetails.js';
+import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
+import { ownEnvWords, previewRanWith, rowsBody, rowsFrom, withoutOwn } from './runVars.js';
+import { ConsoleStatus } from './ConsoleStatus.jsx';
+import { rememberTechOpen, runDetailsWords, techOpenAtFirst } from './techDetails.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -48,6 +45,8 @@ import {
 // (consoleSplit.js says which tab shows in which half, ConsoleSplit.jsx draws the button and the divider). Everything run here runs without the chat's approval step, as
 // the person typed or confirmed it themselves, and Claude in every chat can see it. A tab can also hold files Claude made for
 // the person (a deck, say; see MadeCard.jsx): there "Ask for a change" takes the place of running something again.
+// Under the row of tabs a thin status line (ConsoleStatus.jsx) shows what is the same for every job: the computer's load
+// and the Python environment the project's jobs run in.
 
 /** The time now, ticking every second while `on`. */
 function useNow(on) {
@@ -109,34 +108,14 @@ function useSplit(tabs) {
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
  * calls `onShowChat(where)` (see runChat in consoleTabs.js), which opens the chat at the message with its command.
  * `slots`: how many slots the project's queue has (a slot is picked when adding a job to the queue, see Slots.jsx), and
- * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice.
+ * `resources`, the computer's memory, CPU and graphics card right now, shown beside that choice and, with what the
+ * project's jobs run in (`onChangeEnv` changes it, `envTick` says it changed), in the status line under the tabs (see
+ * ConsoleStatus.jsx), shorter on a phone (`one`).
  */
-/**
- * "Python environment for jobs and terminals: … · Change", above the job list (on a phone, in the folded "Queue and
- * settings" section, see ConsoleWindow.jsx): what the project's jobs, terminals and Claude's commands run in (see
- * Environment.jsx), in words that say what it is about, with a way to change it.
- */
-export function RunsIn({ onChange, again }) {
-  const summary = useEnvSummary(again);
-  if (!summary) return null;
-  return (
-    <p className={`console-runs-in muted small${summary.warn ? ' warn' : ''}`}>
-      Python environment for jobs and terminals:{' '}
-      <span className="console-runs-in-what">{summary.warn && <span aria-hidden="true">⚠ </span>}{runsInWords(summary)}</span>
-      {' · '}
-      <button type="button" className="link" onClick={onChange}
-              title="Pick which Python environment (conda, a virtual environment, uv, Poetry…) this project's jobs, terminals and Claude's commands run in, and the variables they get">Change</button>
-    </p>
-  );
-}
-
 export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
-  // (On a computer, the computer's memory and CPU and what the project's jobs run in, shown with each job's own technical
-  // details in its folded "Technical details", see TechDetails; a phone has them in "Queue and settings" instead.)
-  const setup = useMemo(() => (one ? null : { resources, onChangeEnv, envTick }), [one, resources, onChangeEnv, envTick]);
   const [live, setLive] = useState(null); // the first half's share while the divider is dragged
   // The closed tab being removed, as it was: its window stays to say how it went, also once the tab (or the list) is gone.
   const [removing, setRemoving] = useState(null); // { tab, title, runs }
@@ -243,7 +222,6 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
               here (“Keep as a job” on its card), ask Claude for a job, or start one of your own with “+ New job”.
               Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
             </p>
-            {setup && <TechDetails setup={setup} />}
           </div>
         )}
         {h.view === 'tab' && !shown && isSplit(state) && (
@@ -254,7 +232,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} setup={setup} />
+                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} />
         )}
       </div>
     );
@@ -296,6 +274,9 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
           )}
         </div>
       </div>
+      {/* The computer's load and what the project's jobs run in: the same for every job, so in sight whatever tab is on
+          show (a shorter line on a phone, where the job comes right under it). */}
+      <ConsoleStatus resources={resources} short={one} onChangeEnv={onChangeEnv} envTick={envTick} />
       <div className="console-view">
         <div ref={area} className={`console-halves ${two ? layout : 'single'}`}>{halves}</div>
         {page && <BrowserPane page={page} onClose={() => onPage?.(null)} />}
@@ -309,11 +290,12 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
- * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its live
+ * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), what it ran
+ * in (see RanIn) and the variables set for it only (the amber "Variables" line, as on a chat's card), its live
  * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
  * and what it made. `half`: it is in one half of a split Console.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, setup = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -347,7 +329,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const paused = useQueuePaused();
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   // (A terminal, the person's own shell: a tab of its own kind, see TerminalTab.)
-  if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} setup={setup} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
+  if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
   const at = runs.indexOf(run);
   // (Once it has ended there is only the Log: the terminal screen would just repeat it.)
   const showTerm = run.status === 'running' && view === 'terminal' && canTerminal(run);
@@ -499,7 +481,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
             {' · '}<RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
+            <RanIn run={run} queued={queued} />
           </span>
+          {/* "Variables: CUDA_VISIBLE_DEVICES= …": those set for this run only, as on a chat's card, never folded away. */}
+          {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
           {!queued && <UsedTags deps={run.deps} />}
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
@@ -527,47 +512,54 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
         </div>
       )}
-      {/* (Its variables, what it ran in and, on a computer, the computer's memory and CPU: folded away under the output.) */}
-      {!expanded && <TechDetails run={run} queued={queued} setup={setup} />}
+      {/* (The variables it got from the project and the other projects it used: folded away under the output.) */}
+      {!expanded && <RunDetails run={run} queued={queued} />}
     </section>
   );
 }
 
 /**
- * "Technical details", folded away under a job's output (open or folded as the person left it last, in this browser):
- * the variables set for the run on show (`run`; `queued`: it hasn't started, so what it will run with), what it ran in
- * with the project's variables and which branch of each other project it used, and, on a computer (`setup`: the
- * computer's `resources`, `onChangeEnv` and `envTick`), what the project's jobs and terminals run in, with Change, and
- * the computer's memory, CPU and graphics card right now. Its heading says what is inside, and when memory runs low.
+ * What the run on show (`run`; `queued`: it hasn't started, so what it will run in, from the project's setup now) ran
+ * in, such as conda environment “fit”, as a small label at the end of its version line; nothing when the project has
+ * none set.
  */
-function TechDetails({ run = null, queued = false, setup = null }) {
-  const [open, setOpen] = useState(techOpenAtFirst);
-  const vars = !run ? 0 : queued ? namedRows(rowsFrom(run.jobVars)) : ownEnvList(run.ranWith).length;
-  const low = !!setup && lowMemory(setup.resources);
+export function RanIn({ run, queued = false }) {
+  const setup = useRunSetup();
+  const env = queued ? previewRanWith(setup?.env, setup?.vars).env : run.ranWith?.env;
+  if (!env) return null;
   return (
-    <details className={`console-tech small${low ? ' low' : ''}`} open={open}
+    <span className="console-ran-in" title={`${queued ? 'It will run' : 'It ran'} in the project's Python environment: ${env}`}>{env}</span>
+  );
+}
+
+/**
+ * "Run details", folded away under a job's or terminal's output (open or folded as the person left it last, in this
+ * browser): the variables the run on show got from the project (`run`; `queued`: it hasn't started, so those it will get,
+ * from the project's setup now) and which branch of each other project it used. Its own variables and what it ran in
+ * are above the output, with the command (see TabView), so each variable shows once. Nothing when there is neither.
+ */
+function RunDetails({ run, queued = false }) {
+  const setup = useRunSetup();
+  const [open, setOpen] = useState(techOpenAtFirst);
+  const ran = withoutOwn(queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith);
+  const vars = ran?.vars?.length ?? 0;
+  const deps = run.deps?.length ?? 0;
+  if (!vars && !deps) return null;
+  return (
+    <details className="console-tech small" open={open}
              onToggle={(e) => {
                const now = e.currentTarget.open;
                setOpen(now);
                rememberTechOpen(now);
              }}>
-      <summary title="The settings and surroundings this job runs with: its variables, what it runs in and the computer's load">
-        <span className="console-tech-name">Technical details</span>
-        <span className="console-tech-what"> · {techDetailsWords({ vars, computer: !!setup, low })}</span>
+      <summary title={`The environment variables it ${queued ? 'will get' : 'got'} from the project's settings, and the other projects it ${queued ? 'will use' : 'used'}`}>
+        <span className="console-tech-name">Run details</span>
+        <span className="console-tech-what"> · {runDetailsWords({ vars, deps, will: queued })}</span>
       </summary>
       {open && (
         <div className="console-tech-body">
-          {run && (
-            <>
-              {/* "Variables: CUDA_VISIBLE_DEVICES= …": the variables set for this run only, apart from the command. */}
-              {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
-              {/* "Ran in: conda environment “fit” · 3 variables from the project", opening to list them (without those above: each shows once). */}
-              {queued ? <WillRunWith own={rowsFrom(run.jobVars)} apart /> : <RanWithLine ran={run.ranWith} apart />}
-              <RunDepsLine deps={run.deps} ran={!queued} />
-            </>
-          )}
-          {setup?.onChangeEnv && <RunsIn onChange={setup.onChangeEnv} again={setup.envTick} />}
-          {setup && <Resources resources={setup.resources} />}
+          {vars > 0 && <ProjectVarList ran={ran} />}
+          <RunDepsLine deps={run.deps} ran={!queued} />
         </div>
       )}
     </details>
@@ -628,7 +620,7 @@ function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOp
  * in it), the Log | Terminal switch and Expand; never "Run again" or the other runs, as a terminal has only the one.
  * `onMakeJob(command, branch)` opens the New job form filled in; the terminal stays open.
  */
-function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob, setup = null }) {
+function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -696,6 +688,7 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob, setu
           <span className="console-version small" title={versionTitle(run, branches)}>
             Your own shell ({run.terminal}), in the folder of <b>{versionWords(run, branches, { quiet: true }) || run.branch}</b>
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
+            <RanIn run={run} />
           </span>
         </div>
       )}
@@ -706,8 +699,8 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob, setu
         {running && <JobInput job={run} quiet={view === 'terminal'} />}
         {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
       </div>
-      {/* (What it runs in, and on a computer the computer's load: folded under the terminal, as for a job.) */}
-      {!expanded && <TechDetails run={run} setup={setup} />}
+      {/* (The variables it got from the project: folded under the terminal, as for a job.) */}
+      {!expanded && <RunDetails run={run} />}
     </section>
   );
 }

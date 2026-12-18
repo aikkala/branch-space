@@ -110,7 +110,7 @@ export function explainRemoteRefusal(text, { name, label = 'GitHub', putBack = f
       : `${name} has newer changes on ${label} that aren't here, so it was left alone. Press Get latest and look again.`;
   }
   if (/could not read username|authentication failed|terminal prompts disabled|publickey|could not read from remote/i.test(t)) {
-    return `${label} doesn't know who you are yet, so ${name} wasn't ${doing}. Sign in (for example with "gh auth login" and "gh auth setup-git" in a terminal), then try again.`;
+    return `${label} doesn't know who you are yet, so ${name} wasn't ${doing}. Press "Sign in to GitHub" to sign in, then try again.`;
   }
   if (/permission|denied|403|forbidden|not allowed/i.test(t)) return `You don't have permission to change ${name} on ${label}.`;
   return `Couldn't ${putBack ? 'put back' : 'remove'} ${name} on ${label}: ${scrubCredentials(t.trim() || 'git refused')}`;

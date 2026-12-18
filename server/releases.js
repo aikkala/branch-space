@@ -234,7 +234,7 @@ export async function shareRelease(repo, name, remote = 'origin') {
 export function explainTagRefusal(text, { name, label = 'GitHub' }) {
   const t = String(text);
   if (/could not read username|authentication failed|terminal prompts disabled|publickey|could not read from remote/i.test(t)) {
-    return `${label} doesn't know who you are yet, so ${name} wasn't sent. Sign in (for example by running "gh auth login" and then "gh auth setup-git" in a terminal), then try again.`;
+    return `${label} doesn't know who you are yet, so ${name} wasn't sent. Press "Sign in to GitHub" to sign in, then try again.`;
   }
   if (/permission|denied|403|forbidden|not allowed|protected/i.test(t)) {
     return `You aren't allowed to add releases on ${label}, so ${name} is only marked here.`;

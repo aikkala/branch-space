@@ -36,7 +36,7 @@ symbols:
     fingerprint: de988af8
   explainTagRefusal:
     description: Turns git's reason for refusing to send a release mark into plain advice.
-    fingerprint: 5e423a1d
+    fingerprint: f4a7a0cc
   isShared:
     description: Asks the shared copy whether it has a release, so removing it can offer to take it off there too.
     fingerprint: 38db1891
