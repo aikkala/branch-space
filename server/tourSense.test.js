@@ -28,7 +28,9 @@ test('the branch Claude is still building has its own screens, top and bottom, w
   assert.ok(top.shows.includes(WORKING_BRANCH));
   assert.ok(top.shows.some((t) => /steps done/.test(t)), 'the plan\'s "X of Y steps done"');
   assert.ok(top.shows.includes('Stop'));
-  assert.ok(end.shows.includes('Results kept from its folder'));
+  // Its working layout ends with what opens up once Claude finishes, and removing the branch.
+  assert.ok(end.shows.some((t) => /^Once Claude finishes/.test(t)));
+  assert.ok(end.shows.includes('Remove branch'));
   // Its progress line holds a sentence (the step Claude is on), so it may take two lines.
   assert.ok(WRAP_OK.includes('.plan-progress summary'));
 });

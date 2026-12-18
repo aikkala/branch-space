@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { branchPanelOrder, claudeStepsPart, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
+import { afterWorkLine, anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
 
 const source = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
 const sidePanel = source.slice(source.indexOf('export function SidePanel('), source.indexOf('\nfunction TaskText('));
@@ -21,20 +21,20 @@ function panelParts() {
 
 test('a branch Claude worked on reads top to bottom: needs you, the task, checking, sending in, building more, details', () => {
   assert.deepEqual(branchPanelOrder({ task: true }),
-    ['header', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
+    ['header', 'remoteCopy', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
 });
 
 test('the main line and branches without a task keep "New branch from here" first, then the main line\'s pieces', () => {
   assert.deepEqual(branchPanelOrder({ task: false }),
-    ['header', 'newBranch', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
+    ['header', 'remoteCopy', 'newBranch', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
   assert.deepEqual(branchPanelOrder(), branchPanelOrder({ task: false }));
 });
 
 test('a branch with an open PR has its PR high up: under what needs you now, or under "New branch from here"', () => {
   assert.deepEqual(branchPanelOrder({ task: true, openPr: true }),
-    ['header', 'now', 'pr', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
+    ['header', 'remoteCopy', 'now', 'pr', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']);
   assert.deepEqual(branchPanelOrder({ task: false, openPr: true }),
-    ['header', 'newBranch', 'pr', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
+    ['header', 'remoteCopy', 'newBranch', 'pr', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
   const p = panelParts();
   assert.match(p.pr, /openPr && proposal/);
   // Shown once: in `sendIn` only when it hasn't moved up.
@@ -46,15 +46,19 @@ test('a branch with an open PR has its PR high up: under what needs you now, or 
 test('every part the order names is built, and the panel renders them in that order', () => {
   const parts = panelParts();
   for (const task of [true, false]) {
-    for (const openPr of [true, false]) for (const name of branchPanelOrder({ task, openPr })) assert.ok(parts[name], name);
+    for (const openPr of [true, false]) {
+      for (const working of [true, false]) for (const name of branchPanelOrder({ task, openPr, working })) assert.ok(parts[name], name);
+    }
   }
-  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job, openPr \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
+  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job, openPr, working \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
 });
 
 test('each part holds what the task asks for', () => {
   const p = panelParts();
   assert.match(p.header, /<PanelHead title=\{branch\}/);
-  assert.match(p.header, /<NewerOnRemote /);
+  assert.match(p.remoteCopy, /<NewerOnRemote /);
+  assert.match(p.remoteCopy, /<BringInRemote /);
+  assert.doesNotMatch(p.header, /<NewerOnRemote |<BringInRemote /);
   assert.match(p.now, /Answer in the chat/);
   assert.match(p.now, /<PlanProgress /);
   assert.match(p.now, /<StopTask /);
@@ -65,7 +69,8 @@ test('each part holds what the task asks for', () => {
   }
   assert.match(p.check, /<TryButton /);
   assert.match(p.check, /<ReviewButton /);
-  assert.match(p.check, /Continue the chat about this work' : 'Chat with Claude about this work'/);
+  assert.match(p.check, /\{job && !running && chatButton\}/);
+  assert.match(sidePanel, /const chatButton = \([\s\S]*Continue the chat about this work' : 'Chat with Claude about this work'/);
   assert.match(p.mainLine, /<SharedCopy /);
   assert.match(p.mainLine, /<MainLineReleases /);
   assert.match(p.mainLine, /<FixBranchSection /);
@@ -94,8 +99,9 @@ test('the chat button and the review button show once in the branch panel', () =
   assert.equal(sidePanel.split("'Chat with Claude about this work'").length - 1, 1);
   assert.equal(sidePanel.split('<ReviewButton ').length - 1, 1);
   assert.equal(sidePanel.split('<TryButton ').length - 1, 1);
-  // Still only once Claude has finished, with the same explanation.
-  assert.match(sidePanel, /\{job && !running && \(\s*<button\s+className="wide"\s+onClick=\{\(\) => onChat\(branch\)\}\s+title="Continue the conversation in which Claude built this branch: ask about the work, without changing anything"/);
+  // Built once: under checking the work once Claude has finished, in its own part while it works.
+  assert.match(sidePanel, /const chatButton = \(\s*<button\s+className="wide"\s+onClick=\{\(\) => onChat\(branch\)\}/);
+  assert.match(sidePanel, /: 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'/);
 });
 
 test('long task text folds to about four lines with "Show all"; the summary stays in full', () => {
@@ -230,4 +236,71 @@ test('the chip under the name is about the branch compared with the main line, n
   // (SidePanel.jsx is JSX, which the tests can't load: its words are checked in the source.)
   assert.match(source, /if \(status === 'clean'\) return `Merges cleanly into \$\{into\}`;/);
   assert.match(source, /if \(status === 'conflict'\) return `Clashes with \$\{into\}`;/);
+});
+
+test('while Claude works, the panel has its working layout: only what can be followed or done now', () => {
+  for (const openPr of [true, false]) {
+    const order = branchPanelOrder({ task: true, openPr, working: true });
+    assert.deepEqual(order, ['header', 'now', ...(openPr ? ['pr'] : []), 'task', 'chat', 'afterWork', 'remove']);
+    // Everything that only makes sense once Claude is done is gone, Code Space and "New branch from here" included.
+    for (const gone of ['check', 'sendIn', 'buildMore', 'details', 'mainLine', 'newBranch', 'remoteCopy', 'time']) assert.ok(!order.includes(gone), gone);
+  }
+  // Without a task there is no run, so no working layout; and the full layout never has the working-only parts.
+  assert.deepEqual(branchPanelOrder({ task: false, working: true }), branchPanelOrder({ task: false }));
+  for (const task of [true, false]) {
+    for (const openPr of [true, false]) {
+      const order = branchPanelOrder({ task, openPr });
+      assert.ok(!order.includes('chat') && !order.includes('afterWork'));
+    }
+  }
+});
+
+test('only a running job is "working": waiting for an answer, stopped, failed and finished keep the full panel', () => {
+  assert.equal(isWorking({ status: 'running' }), true);
+  for (const status of ['question', 'done', 'failed', 'stopped', 'interrupted', 'skipped', 'limit']) assert.equal(isWorking({ status }), false, status);
+  assert.equal(isWorking(null), false);
+  assert.equal(isWorking(undefined), false);
+  assert.match(sidePanel, /const working = isWorking\(job\);/);
+  assert.match(sidePanel, /const running = working;/);
+});
+
+test('the working layout names what comes once Claude finishes, in one quiet line', () => {
+  assert.equal(afterWorkLine(), 'Once Claude finishes: Try it, Review, merge or PR, new branch from here, Code Space.');
+  assert.equal(afterWorkLine({ codeSpace: false }), 'Once Claude finishes: Try it, Review, merge or PR, new branch from here.');
+  assert.equal(afterWorkLine({ isDefault: true }), 'Once Claude finishes: Try it, new branch from here, Code Space.');
+  const p = panelParts();
+  assert.match(p.afterWork, /<p className="muted small after-work"/);
+  assert.match(p.afterWork, /afterWorkLine\(\{ isDefault, codeSpace: !!onCodeSpace \}\)/);
+});
+
+test('the chat about the work stays usable while Claude works: a separate read-only Claude answers', () => {
+  const p = panelParts();
+  assert.match(p.chat, /^\s*chat: job && <div className="side-group side-check">\{chatButton\}<\/div>,/);
+  assert.match(sidePanel, /title=\{running\s*\? 'Ask about the work in progress: a separate Claude answers without changing anything, and the build carries on undisturbed'/);
+});
+
+test("an open PR shown while Claude works offers no actions that would clash with the run", () => {
+  const pr = source.slice(source.indexOf('\nfunction PullRequest('), source.indexOf('\nfunction MadeForSection('));
+  assert.match(pr, /\{!busy && \(\s*<button className="wide" onClick=\{run\(onCatchUp\)\}/);
+  assert.match(pr, /\{canCreate && !busy && <button className="wide" onClick=\{onCreate\}>⇪ Make a new PR/);
+  assert.match(pr, /\{newer && !busy && !\(pr\.fromFork \|\| !pr\.remote\) && \(/);
+  // Looking at it stays: checking with GitHub and opening its review don't touch the branch.
+  assert.match(pr, /<button onClick=\{run\(onCheck\)\} disabled=\{working\}/);
+  assert.match(pr, /<button onClick=\{onReview\}/);
+});
+
+test('when Claude finishes, the panel keeps the header and what is happening now where the person is', () => {
+  // At the top: stays at the top.
+  assert.equal(anchoredScroll({ scrollTop: 0, nowBefore: 60, nowAt: 90, headHeight: 50 }), 0);
+  // "Now" in view: keeps its place in the view.
+  assert.equal(anchoredScroll({ scrollTop: 40, nowBefore: 70, nowAt: 110, headHeight: 50 }), 40);
+  // Scrolled far down Claude's steps (which move down to the details): "now" comes back right under the header.
+  assert.equal(anchoredScroll({ scrollTop: 900, nowBefore: -800, nowAt: 100, headHeight: 50 }), 50);
+  // Never above the top.
+  assert.equal(anchoredScroll({ scrollTop: 10, nowBefore: 200, nowAt: 60, headHeight: 50 }), 0);
+  const hook = source.slice(source.indexOf('function usePanelAnchor('), source.indexOf('export function SidePanel('));
+  assert.match(hook, /a\.branch === branch && a\.working !== working/);
+  assert.match(hook, /scroller\.scrollTop = anchoredScroll\(/);
+  assert.match(sidePanel, /usePanelAnchor\(nowRef, branch, working\);/);
+  assert.match(panelParts().now, /<div className="side-group side-now" ref=\{nowRef\}>/);
 });
