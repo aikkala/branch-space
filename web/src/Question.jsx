@@ -37,10 +37,10 @@ export function AnswerQuestion({ onAnswer, blocked = null }) {
         aria-label="Your answer to Claude"
         onKeyDown={keys.onKeyDown}
       />
-      <SendKeyHint does="answers" nudge={keys.nudge && !!answer} />
       {error && <div className="error small">{error}</div>}
       {blocked && <div className="muted small">{blocked}</div>}
       <div className="question-buttons">
+        <SendKeyHint does="answers" />
         <button onClick={send(true)} disabled={!!busy || !!blocked} title="Claude picks what it thinks is best, says what it chose, and carries on">
           {busy === 'decide' ? 'Sending…' : 'Let Claude decide'}
         </button>

@@ -352,7 +352,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       await onSend(text.trim(), current, files);
       setText('');
       attach.clear();
-      keys.clear();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -840,7 +839,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           onDragOver={attach.onDragOver}
         />
         <AttachmentList attach={attach} />
-        <SendKeyHint nudge={keys.nudge && !!text} />
         {error && <div className="error small">{error}</div>}
         {asking && (
           <button type="button" className="link small question-jump" onClick={() => document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
@@ -857,6 +855,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
+          <SendKeyHint />
           <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)} title="Send the message to Claude (Shift+Enter)">
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
