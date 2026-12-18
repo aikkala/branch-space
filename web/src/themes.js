@@ -1,6 +1,7 @@
 // The looks Branch Space can wear (chosen in Settings). Each theme sets its colours in styles.css under
 // `[data-theme="<id>"]`, picks how branch lines bend (`shape`, see layout.js) and which backdrop is drawn
-// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project.
+// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project. All are dark
+// but "Circuit board (light)", whose second block in styles.css turns the shared colours around for a light page.
 
 export const THEMES = [
   {
@@ -22,6 +23,13 @@ export const THEMES = [
     id: 'circuit',
     name: 'Circuit board',
     description: 'Branches run as copper wires across a circuit board, with pulses of current.',
+    shape: 'trace',
+    backdrop: 'circuit',
+  },
+  {
+    id: 'circuit-light',
+    name: 'Circuit board (light)',
+    description: 'The circuit board in daylight: dark copper wires on a pale green board, with dark text on light panels.',
     shape: 'trace',
     backdrop: 'circuit',
   },

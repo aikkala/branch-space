@@ -1,0 +1,12 @@
+description: >
+  The phone tour's colour check (--styles): lists every element in sight with its computed colours just before each picture, and compares two runs element by element, to show that a change to the colours left a theme exactly as it was.
+symbols:
+  stylesScript:
+    description: The script run in the page that lists each element in sight, and its ::before and ::after, with its computed colours, after stopping animations so the values don't depend on the moment.
+    fingerprint: 12862de1
+  compareStyles:
+    description: The differences between two pictures' colours, element by element.
+    fingerprint: e0f931db
+  compareStyleFolders:
+    description: Compares the saved colours of two tour runs, picture by picture.
+    fingerprint: afce9dea
