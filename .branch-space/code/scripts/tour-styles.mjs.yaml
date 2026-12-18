@@ -3,7 +3,7 @@ description: >
 symbols:
   stylesScript:
     description: The script run in the page that lists each element in sight, and its ::before and ::after, with its computed colours, after stopping animations so the values don't depend on the moment.
-    fingerprint: 12862de1
+    fingerprint: 29e505ab
   compareStyles:
     description: The differences between two pictures' colours, element by element.
     fingerprint: e0f931db
