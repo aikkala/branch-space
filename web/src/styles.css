@@ -4010,7 +4010,7 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
    jobs (which stay in sight and live). Drawn at the page's level so the Console window's edges never cut it off, above
    every window (7–17) and the top bar's menus (18), under the dialogs (20). On a phone or a narrow Console, a sheet
    along the bottom of the screen with a faint scrim behind it. */
-:root, [data-theme] { --c-slot-pop-bg: var(--panel); --c-slot-pop-border: var(--border); --c-slot-pop-shadow: rgba(0, 0, 0, 0.45);
+:root, [data-theme] { --c-slot-pop-bg: var(--bg2); /* (solid: the job output under it must not show through) */ --c-slot-pop-border: var(--border); --c-slot-pop-shadow: rgba(0, 0, 0, 0.45);
   --c-slot-pop-scrim: rgba(3, 4, 12, 0.35); }
 .slot-pop { position: fixed; z-index: 19; display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; overflow: hidden;
   background: var(--c-slot-pop-bg); border: 1px solid var(--c-slot-pop-border); border-radius: 10px; box-shadow: 0 10px 32px var(--c-slot-pop-shadow); color: var(--text); }
