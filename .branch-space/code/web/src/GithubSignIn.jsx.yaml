@@ -8,3 +8,4 @@ symbols:
   ErrorOrSignIn:
     description: >
       Shows an error under a button, but when the error says GitHub doesn't know who the person is yet, shows the sign-in panel in its place.
+    fingerprint: 56510f78
