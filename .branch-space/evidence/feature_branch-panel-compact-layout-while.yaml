@@ -1,0 +1,40 @@
+done:
+  - branchPanelOrder takes a `working` flag (true only while the branch's Claude job is running); the panel stays one component
+  - While working the panel shows only the header, `now` (progress, Stop, live steps, question), an open PR without conflicting actions, the task, the chat (usable mid-run), and "Remove branch…" (asks, says Claude stops)
+  - While working, Try it, Review, the PR / Into main, the whole buildMore part (New branch from here, more work, suggesting, Code Space) and the details are hidden, replaced by one quiet "Once Claude finishes: …" line
+  - Waiting for an answer, stopped, failed and finished keep the full panel
+  - When the job ends the panel switches to the full layout with the header/now area kept in place
+  - Tests, Code Space descriptions, npm test, lint, vite build, phone tour on the panel screens and a full phone tour; desktop screenshots while working and after finishing
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: branchPanelOrder gives a working layout (header, now, pr, task, chat, afterWork, remove) only for a running job, and the full layout for every other status
+    done: [1, 2, 3, 4]
+    files: [web/src/branchPanelOrder.js, web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Working-layout order, isWorking, the quiet line, chat and PR parts, test: server/branchPanelOrder.test.js }
+      - { kind: command, what: Panel order tests, command: "node --test server/branchPanelOrder.test.js", expect: "fail 0" }
+      - { kind: picture, what: Desktop panel while Claude works (top), file: desktop-working-top.png }
+      - { kind: picture, what: Desktop panel while Claude works (scrolled to the end; task, chat, once-finished line, Remove), file: desktop-working-end.png }
+      - { kind: picture, what: Desktop panel of a finished branch (full layout), file: desktop-finished-top.png }
+      - { kind: picture, what: Desktop panel of a finished branch scrolled to the end, file: desktop-finished-end.png }
+      - { kind: picture, what: Phone panel while Claude works, file: phone-working-end.png }
+  - claim: An open PR shown while Claude works hides "Send the newest changes", "Fix the clash with Claude" and "Make a new PR…", keeping Check now and Review the PR
+    done: [2]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: PR part offers no conflicting actions mid-run, test: server/branchPanelOrder.test.js }
+  - claim: When the layout switches (Claude finishes), the scroll keeps the header and `now` part where the person is
+    done: [5]
+    files: [web/src/branchPanelOrder.js, web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: anchoredScroll cases and the hook wiring, test: server/branchPanelOrder.test.js }
+      - { kind: text, what: Not checked live, result: "The switch itself was not driven in a browser (the tour's sample data has fixed job states); the scroll maths is unit-tested and the hook's wiring is checked in the source." }
+  - claim: The phone tour's branch-working-end screen now expects the working layout's end, and its descriptions and Code Space entries are updated
+    done: [6]
+    files: [scripts/phone-tour.mjs, server/tourSense.test.js, .branch-space/code/web/src/branchPanelOrder.js.yaml, .branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: test, what: Tour screen expectations, test: server/tourSense.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "2065 pass, 0 fail" }
+      - { kind: text, what: Lint and build, result: "npm run lint clean; npx vite build succeeded" }
+      - { kind: text, what: Phone tour of the branch panel screens, result: "branch-done(-end,-time), branch-failed(-end), branch-working(-end), branch-plain, branch-main, remove-branch-working, create-pr at 390x844 and 360x740: all ok; desktop 1280x800/1920x1080 for working and done: all ok" }
+      - { kind: text, what: Full phone tour, result: "npm run phone-tour (all screens, phone and desktop) passed: no broken button rows, no over-wide buttons, no unexpected two-line labels" }
