@@ -5,6 +5,8 @@ import { api } from './api.js';
 // GitHub, reporting an issue, suggesting a change. Branch Space runs `gh auth login --web` itself (server/githubLogin.js),
 // shows the one-time code and the address to type it at, and checks by itself until GitHub says it's done; then
 // `onCheck()` has the window check GitHub again. "Check again" stays as a fallback for a sign-in done some other way.
+// (A window opened again while a sign-in still waits shows the button again; pressing it shows the same code, as the
+// server keeps the sign-in that waits.)
 
 const POLL_MS = 2000;
 
@@ -22,12 +24,6 @@ export function GithubSignIn({ problem, onCheck, checking = false, lead = null, 
   const checked = useRef(false); // onCheck() was called for this finished sign-in
   const state = login?.state ?? 'idle';
   const going = state === 'starting' || state === 'waiting';
-
-  // A sign-in already waiting (the window was closed and opened again) is picked up with its code.
-  useEffect(() => {
-    if (problem !== 'signed-out') return;
-    api('/api/github-login').then((s) => { if (s.state === 'starting' || s.state === 'waiting') setLogin(s); }).catch(() => {});
-  }, [problem]);
 
   // While GitHub waits for the code: ask how it stands every few seconds.
   useEffect(() => {

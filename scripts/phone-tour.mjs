@@ -319,9 +319,9 @@ export const SCREENS = [
   { name: 'project-open-another', page: 'project', situation: 'The person wants to open a different project next to this one.', steps: [click('demo'), tap('Open another project')], shows: ['It opens beside this one', 'Start a new project…'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
-  // "Sign in to GitHub" pressed: the one-time code and the address to enter it at (the gh stand-in's made-up code, which
-  // it gives up on after 3 seconds, so the other screens, sharing the test copy, still show the button).
-  { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 800, shows: ['TOUR-1234', 'github.com/login/device'] },
+  // "Sign in to GitHub" pressed: the one-time code and the address to enter it at (the gh stand-in's made-up code; it
+  // gives up after 20 seconds and never signs in, so the other screens still show the button).
+  { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
@@ -581,7 +581,7 @@ case "$1 $2" in
   "pr list") cat "$d/pr-list.json" ;;
   "pr view") if [ -f "$d/pr-view-$3.json" ]; then cat "$d/pr-view-$3.json"; else cat "$d/pr-view.json"; fi ;;
   "issue list") echo '[]' ;;
-  "auth login") echo "! First copy your one-time code: TOUR-1234" >&2; echo "Open this URL to continue in your web browser: https://github.com/login/device" >&2; sleep 3; exit 1 ;;
+  "auth login") echo "! First copy your one-time code: TOUR-1234" >&2; echo "Open this URL to continue in your web browser: https://github.com/login/device" >&2; sleep 20; exit 1 ;;
   "api user") echo demo ;;
   "api repos/"*) echo '[]' ;;
   *) echo "This is the phone tour's stand-in for gh; it only answers reads about the sample PRs." >&2; exit 1 ;;
