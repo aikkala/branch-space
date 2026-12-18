@@ -1211,3 +1211,7 @@ container. The server listens on 127.0.0.1 only and has no authentication.
 - Follow-up tasks on an existing branch, deleting branches, cancelling a running job
 - Stable lanes: lanes can reshuffle when branches are added or removed
 - 3D view
+
+## License
+
+MIT, see [LICENSE](LICENSE).
