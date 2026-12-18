@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as commitRuns from '../web/src/commitRuns.js';
-import { runsByCommit, runsBadge, runRow, runActions, runsDeps, runsHeading } from '../web/src/commitRuns.js';
+import { runsByCommit, runsBadge, runRow, runActions, runsDeps, runsHeading, runsByJob, jobRow, jobActions, removeJobWords, removeRunWords } from '../web/src/commitRuns.js';
 
 const NOW = 1_000_000_000;
 const job = (id, extra = {}) => ({ id, command: `echo ${id}`, branch: 'main', sha: 'aaaaaaa1111', dirty: false, status: 'done', startedAt: NOW - 60_000, endedAt: NOW - 50_000, exitCode: 0, ...extra });
@@ -92,33 +92,121 @@ test('a run in the list: name, command, when and how it ended, or running', () =
   assert.equal(running.place, 'Job 3 in the Console, closed');
 });
 
-test('a finished run in an open tab can be opened, closed or removed (remove is the danger action)', () => {
+test('the job-level choices (open, close, remove the whole job) belong to its header; remove is the danger action', () => {
   const j = job('a');
   const tab = { id: 't-1', n: 1, runs: ['a'], closed: false };
-  const acts = runActions({ job: j, tab }, { jobs: [j] });
+  const acts = jobActions(tab, { jobs: [j] });
   assert.deepEqual(acts.map((a) => a.id), ['open', 'close', 'remove']);
+  assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close job', 'Remove job…']);
   assert.equal(acts.find((a) => a.id === 'remove').danger, true);
-  assert.equal(acts.find((a) => a.id === 'remove').label, 'Remove…');
+  // (What each does is in its tooltip; removing says it takes every run, on every version.)
+  assert.match(acts.find((a) => a.id === 'remove').hint, /all its runs, on every version/);
+  assert.match(acts.find((a) => a.id === 'close').hint, /can be opened again/);
+  assert.deepEqual(jobActions(null), []);
+  assert.deepEqual(jobActions({ ...tab, made: 'm-1' }, { jobs: [j] }), []);
 });
 
-test('a tab that still runs can only be opened; a closed one can be opened again or removed', () => {
+test('a job that still runs can only be opened; a closed one can be opened again or removed', () => {
   const running = job('a', { status: 'running', endedAt: null });
-  assert.deepEqual(runActions({ job: running, tab: { id: 't-1', n: 1, runs: ['a'] } }, { jobs: [running] }).map((a) => a.id), ['open']);
-  // (Another run of the same tab still running counts too: the tab can't be closed or removed yet.)
+  assert.deepEqual(jobActions({ id: 't-1', n: 1, runs: ['a'] }, { jobs: [running] }).map((a) => a.id), ['open']);
+  // (Another run of the same job still running, or waiting in the queue, counts too: it can't be closed or removed yet.)
   const done = job('b');
   const other = job('c', { status: 'running', endedAt: null });
-  assert.deepEqual(runActions({ job: done, tab: { id: 't-2', n: 2, runs: ['b', 'c'] } }, { jobs: [done, other] }).map((a) => a.id), ['open']);
-  const closed = runActions({ job: done, tab: { id: 't-3', n: 3, runs: ['b'], closed: true } }, { jobs: [done] });
+  assert.deepEqual(jobActions({ id: 't-2', n: 2, runs: ['b', 'c'] }, { jobs: [done, other] }).map((a) => a.id), ['open']);
+  const waiting = job('q', { status: 'queued', sha: null, startedAt: null });
+  assert.deepEqual(jobActions({ id: 't-2', n: 2, runs: ['b', 'q'] }, { jobs: [done, waiting] }).map((a) => a.id), ['open']);
+  const closed = jobActions({ id: 't-3', n: 3, runs: ['b'], closed: true }, { jobs: [done] });
   assert.deepEqual(closed.map((a) => a.id), ['open', 'remove']);
   assert.match(closed[0].hint, /again/);
 });
 
-test('every run in the list has the Console choices, never a chat card\'s "move"', () => {
-  const j = job('a');
-  const ids = runActions({ job: j, tab: tabFor(['a']) }, { jobs: [j] }).map((a) => a.id);
-  assert.deepEqual(ids, ['open', 'close', 'remove']);
-  assert.ok(!ids.includes('move'));
+test('each finished run has only "Remove run…"; a running or queued one has nothing; the only run says the job goes too', () => {
+  const tab = { id: 't-3', n: 3, runs: ['a', 'b'] };
+  const acts = runActions({ job: job('a'), tab }, { total: 2 });
+  assert.deepEqual(acts.map((a) => [a.id, a.label, a.danger]), [['remove-run', 'Remove run…', true]]);
+  assert.match(acts[0].hint, /other runs stay/);
+  assert.match(runActions({ job: job('a'), tab }, { total: 1 })[0].hint, /only run, so Job 3 goes too/);
+  assert.deepEqual(runActions({ job: job('r', { status: 'running', endedAt: null }), tab }, { total: 2 }), []);
+  assert.deepEqual(runActions({ job: job('q', { status: 'queued' }), tab }, { total: 2 }), []);
+  assert.deepEqual(runActions({ job: job('a'), tab: { ...tab, made: 'm-1' } }), []);
+  // (Never a chat card's "move": every run in this list is in the Console already.)
+  assert.ok(!acts.some((a) => a.id === 'move'));
   assert.equal(commitRuns.noActionWords, undefined);
+});
+
+test('a version\'s runs are grouped by job, the job with the newest run here first, with its runs on other versions counted', () => {
+  const SHA = 'aaaaaaa1111';
+  const jobs = [
+    // Job 3: five runs, two on this version (runs 2 and 5), two on another, one taken out of the queue before it ran.
+    job('j3-1', { sha: 'bbbbbbb2222', startedAt: NOW - 9000 }),
+    job('j3-2', { startedAt: NOW - 8000 }),
+    job('j3-3', { sha: 'bbbbbbb2222', startedAt: NOW - 7000 }),
+    job('j3-4', { status: 'stopped', sha: null, startedAt: null }),
+    job('j3-5', { startedAt: NOW - 3000, status: 'failed', exitCode: 1 }),
+    // Job 4: one run, on this version, newer than any of Job 3's.
+    job('j4-1', { startedAt: NOW - 1000 }),
+    // Job 5: on this version, oldest.
+    job('j5-1', { startedAt: NOW - 20000 }),
+  ];
+  const tabs = [
+    { id: 't3', n: 3, name: 'tests', runs: ['j3-1', 'j3-2', 'j3-3', 'j3-4', 'j3-5'], closed: false },
+    { id: 't4', n: 4, runs: ['j4-1'], closed: true },
+    { id: 't5', n: 5, runs: ['j5-1'], closed: false },
+  ];
+  const runs = runsByCommit(jobs, tabs).get(SHA);
+  const groups = runsByJob(runs, jobs, SHA);
+  assert.deepEqual(groups.map((g) => g.key), ['t4', 't3', 't5']);
+  const g3 = groups[1];
+  assert.deepEqual(g3.runs.map((r) => [r.job.id, r.n]), [['j3-5', 5], ['j3-2', 2]], 'newest first, numbered as in the Console');
+  assert.equal(g3.total, 5);
+  assert.equal(g3.elsewhere, 2);
+  assert.equal(groups[0].total, 1);
+  assert.equal(groups[0].elsewhere, 0);
+
+  const head = jobRow(g3);
+  assert.equal(head.name, 'tests');
+  assert.equal(head.described, true);
+  assert.equal(head.command, 'echo j3-5');
+  assert.equal(head.place, 'Job 3 in the Console');
+  assert.equal(head.others, '+2 runs on other versions');
+  const closed = jobRow(groups[0]);
+  assert.equal(closed.name, 'echo j4-1');
+  assert.equal(closed.described, false);
+  assert.equal(closed.place, 'Job 4 in the Console, closed');
+  assert.equal(closed.others, '');
+  assert.equal(jobRow({ ...g3, elsewhere: 1 }).others, '+1 run on another version');
+
+  // Each run's own row says which run it is.
+  assert.equal(runRow(g3.runs[0], NOW).number, 'Run 5');
+  assert.match(runRow(g3.runs[0], NOW).state, /^Failed/);
+  assert.equal(runRow({ job: job('x'), tab: null }, NOW).number, 'Run');
+});
+
+test('removing a job from a version\'s list says how many runs go in all, and how many of them ran on this version', () => {
+  assert.equal(removeJobWords({ n: 3, total: 5, here: 2 }), 'Removes Job 3 and its 5 runs (2 on this version), with their saved output.');
+  assert.equal(removeJobWords({ n: 3, total: 3, here: 3 }), 'Removes Job 3 and its 3 runs (all on this version), with their saved output.');
+  assert.equal(removeJobWords({ n: 7, total: 1, here: 1 }), 'Removes Job 7 and its only run, with its saved output.');
+});
+
+test('removing one run asks first, and says when the job goes with it', () => {
+  const some = removeRunWords({ number: 'Run 2', name: 'tests', when: '5 min ago', total: 3, n: 4 });
+  assert.equal(some.title, 'Remove this run?');
+  assert.equal(some.text, "Run 2 of tests (Job 4), started 5 min ago, and its saved output go for good. This can't be undone. Files it made in the project stay.");
+  assert.equal(some.last, "The job's other 2 runs stay.");
+  assert.equal(some.button, 'Remove run');
+  assert.equal(removeRunWords({ number: 'Run 1', name: 'x', total: 2, n: 4 }).last, "The job's other run stays.");
+  const only = removeRunWords({ number: 'Run 1', name: 'tests', total: 1, n: 4 });
+  assert.equal(only.last, 'It is the job\'s only run, so Job 4 goes from the Console too.');
+  assert.equal(only.button, 'Remove run and job');
+});
+
+test('the badge and heading count jobs, and runs too when a job ran more than once here', () => {
+  const tab = { id: 't-1', n: 1, runs: ['a', 'b'] };
+  const runs = [{ job: job('a'), tab }, { job: job('b'), tab }, { job: job('c'), tab: { id: 't-2', n: 2, runs: ['c'] } }];
+  assert.match(runsBadge(runs).title, /^2 jobs ran on this version, 3 runs in all\./);
+  assert.equal(runsBadge(runs).label, '▶ 3');
+  assert.equal(runsHeading(runs, 'abcdef0123'), '2 jobs ran on version abcdef0, 3 runs in all');
+  assert.match(runsBadge([{ job: job('a', { dirty: true }), tab }, { job: job('b'), tab }]).title, /One run also had changes/);
 });
 
 test('the other projects the runs used, once each, with the branch they ran with', () => {

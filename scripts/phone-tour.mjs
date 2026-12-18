@@ -423,6 +423,9 @@ export const SCREENS = [
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
   { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this version'] },
+  // The same on feature/farewell's newest version: two jobs, "Unit tests" with two runs there (and three on main, which it
+  // counts) and "Lint" with one, each job a header with its buttons and its runs indented under it.
+  { name: 'commit-runs-jobs', page: 'project', situation: 'The person wants to see which jobs ran on this version, and tidy away one run or a whole job.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]')], shows: ['Jobs that ran on this version', 'Unit tests', 'Lint', '+3 runs on other versions', 'Run 4', 'Remove run…', 'Remove job…'] },
   { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
   { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
@@ -462,7 +465,7 @@ export const STACK_OK = [
   // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
   '.also-made.here tr',
   // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
-  // and "Remove…" don't fit side by side on the narrowest phones, so "Remove…" goes under them.
+  // and "Remove job…" don't fit side by side on the narrowest phones, so "Remove job…" goes under them.
   '.runs-actions',
   // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
   '.console-win-head',
@@ -989,11 +992,30 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'echo "Saved the results of 3 runs"',
       ].join('; '),
     });
+    // …and a job run several times, on main and on feature/farewell ("Unit tests"), beside one run only there ("Lint"), so
+    // a version's list of runs groups them by job, with runs on other versions counted (see CommitRuns.jsx).
+    const tests = await api(p, '/console/jobs', { branch: 'main', command: 'echo "12 tests passed"', name: 'Unit tests' }).catch((err) => log(`Couldn't start the Unit tests job: ${err.message}`));
+    const again = async (branch) => {
+      // (Refused while its run before still runs: tried again for a while.)
+      for (let i = 0; i < 40; i++) {
+        try {
+          return await api(p, `/console/tabs/${encodeURIComponent(tests.tab.id)}/rerun`, { branch });
+        } catch {
+          await sleep(250);
+        }
+      }
+      log(`Couldn't run Unit tests again on ${branch}.`);
+      return null;
+    };
+    if (tests?.tab) for (const b of ['main', 'feature/farewell', 'feature/farewell']) await again(b);
+    await api(p, '/console/jobs', { branch: 'feature/farewell', command: 'echo "lint: no problems"', name: 'Lint' }).catch((err) => log(`Couldn't start the Lint job: ${err.message}`));
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
+    // (Unit tests once more on main, now with those edits not saved yet: its run there is marked so.)
+    if (tests?.tab) await again('main');
     // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above,
     // for the screens that need a project with its own queue and chat.
     const notesPath = path.join(root, 'notes');
