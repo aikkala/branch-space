@@ -513,6 +513,8 @@ export const WRAP_OK = [
 export function failingChecks(rows) {
   const out = [];
   for (const r of rows) {
+    // A screen that couldn't be reached was not checked at all: that fails the tour too, or "passed" means nothing.
+    if (r.error) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind: 'unreached', label: "Didn't reach it", item: r.error });
     for (const [kind, label] of PROBLEM_KINDS) {
       if (!FAILING_KINDS.includes(kind)) continue;
       for (const item of r[kind] ?? []) out.push({ screen: r.screen, size: r.size, keyboardOpen: !!r.keyboardOpen, phone: r.phone, kind, label, item });
@@ -526,9 +528,9 @@ export function verdict(rows) {
   const failing = failingChecks(rows);
   const unreached = rows.filter((r) => r.error).length;
   const notChecked = unreached ? ` ${unreached} screenshot${unreached === 1 ? '' : 's'} could not be reached, so ${unreached === 1 ? 'it was' : 'they were'} not checked.` : '';
-  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.${notChecked}`;
+  if (!failing.length) return `Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines, apart from those on the allowed lists.`;
   const shots = new Set(failing.map((f) => `${f.screen} ${f.size}${f.keyboardOpen ? ' (keyboard)' : ''}`)).size;
-  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
+  return `Phone tour FAILED: ${failing.length} failing check${failing.length === 1 ? '' : 's'} on ${shots} screenshot${shots === 1 ? '' : 's'} (screens that could not be reached, button rows broken in two, buttons too wide for their grid cell, or button labels on two lines). See "Failing checks" at the top of report.md. A row meant to wrap goes on STACK_OK in scripts/phone-tour.mjs (with a comment saying why); a grid meant to hold wide buttons gets a data-tour-grid-ok attribute.${notChecked}`;
 }
 
 /** One screenshot's outcome in a few words, for the tour's log. */

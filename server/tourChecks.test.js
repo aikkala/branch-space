@@ -184,15 +184,17 @@ test('button rows broken in two and labels on two lines fail the tour, loudly; t
     { screen: 'queue', size: '390x844', error: 'Nothing to click' },
   ];
   const failing = failingChecks(rows);
-  assert.deepEqual(failing.map((f) => `${f.screen} ${f.size} ${f.kind}`), ['tasks 360x740 rows', 'report-issue 1280x800 wrapped']);
-  assert.match(verdict(rows), /^Phone tour FAILED: 2 failing checks on 2 screenshots/);
+  assert.deepEqual(failing.map((f) => `${f.screen} ${f.size} ${f.kind}`), ['tasks 360x740 rows', 'report-issue 1280x800 wrapped', 'queue 390x844 unreached']);
+  assert.match(verdict(rows), /^Phone tour FAILED: 3 failing checks on 3 screenshots/);
+  // A screen that could not be reached fails the tour on its own.
+  assert.match(verdict([rows[3]]), /^Phone tour FAILED: 1 failing check on 1 screenshot /);
   assert.match(verdict(rows), /1 screenshot could not be reached, so it was not checked/);
   assert.match(shortStatus(rows[0]), /^FAILS: .*1 rows/);
   assert.doesNotMatch(shortStatus(rows[2]), /FAILS/, 'cut-short text, small buttons and clipped text are findings, not failures');
   const md = report(rows, {});
   // The failing checks come first, above the summary, each with where it is.
   assert.ok(md.indexOf('## Failing checks') < md.indexOf('## Summary'));
-  assert.match(md, /\*\*Phone tour FAILED: 2 failing checks/);
+  assert.match(md, /\*\*Phone tour FAILED: 3 failing checks/);
   assert.match(md, /## Failing checks\n\n- tasks 360x740 · Button rows broken in two: 3 buttons/);
   assert.match(md, /- report-issue 1280x800 \(desktop\) · Button labels on two lines: “Something went wrong” 2 lines/);
   assert.match(md, /- \*\*360x740\*\* · tasks-360x740\.png · \*\*fails\*\*/);

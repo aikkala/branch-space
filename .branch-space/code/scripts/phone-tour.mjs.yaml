@@ -62,10 +62,10 @@ symbols:
     fingerprint: a632fff6
   failingChecks:
     description: Every button row broken in two and button label on two lines in a run that the allowed lists didn't excuse, with the screen and size each was found on; any of them fails the tour.
-    fingerprint: 39afafd9
+    fingerprint: 76a492b6
   verdict:
     description: The tour's last line, also at the top of the report and page, saying it passed or how many checks failed, and how many screenshots it could not reach and so did not check.
-    fingerprint: b5aa0c91
+    fingerprint: adda46c1
   focusInput:
     description: The step that gives a screen's text box the focus, for the shots with the on-screen keyboard open.
     fingerprint: 0bc3e81e
