@@ -256,7 +256,7 @@ const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' }
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
 
 /**
- * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo', situation, steps, wait, shows, typing, only }.
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo' | 'stuck', situation, steps, wait, shows, typing, only }.
  * `situation`: in plain words, where the person is and what they most want there; --sense asks Claude whether the
  * screen makes sense for it (screens without one are skipped by --sense).
  * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
@@ -401,6 +401,8 @@ export const SCREENS = [
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
   { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['It goes on the task list'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
+  // A job that ignores Ctrl+C (on "stuck"): Stop was pressed, it is still running, so "Force stop" is offered.
+  { name: 'console-stuck', page: 'stuck', situation: "A job was asked to stop but ignores it; the person wants to see that it is still stopping and end it with Force stop.", steps: [tap('Console'), tap('Stuck job')], shows: ['Stuck job', 'Force stop'] },
   { name: 'queue', page: 'project', situation: "The person wants to see what is running and waiting in the project's queue.", steps: [more, tap('Job queue:')], shows: ['The queue, in 4 slots (1 of them temporary)'] },
   // A paused queue (on "notes", whose queue the sample data pauses): the top bar's "Queue paused" list with "Resume the
   // queue", and the Console's strip with its notice and the waiting jobs reading "waiting (queue paused)".
@@ -1067,7 +1069,22 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const solo = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === soloPath);
     if (!solo) throw new Error('The "solo" project did not open.');
     await api(`${base}/api/p/${solo.id}`, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Training', queue: true });
-    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, soloUrl: `${base}/p/${solo.id}/`, base, root, stop };
+    // A fourth project, "stuck", for the one job that doesn't stop: it ignores Ctrl+C (`stty -isig` turns the terminal's
+    // interrupt off), so after Stop it stays "stopping" and the card offers Force stop. It is a project of its own so its
+    // running job doesn't change the running counts or slots on the other screens.
+    const stuckPath = path.join(root, 'stuck');
+    execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), stuckPath], { env, stdio: 'ignore' });
+    await api(base, '/api/projects/open', { target: stuckPath });
+    const stuck = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === stuckPath);
+    if (!stuck) throw new Error('The "stuck" project did not open.');
+    const sp = `${base}/api/p/${stuck.id}`;
+    const stuckJob = await api(sp, '/console/jobs', { branch: 'main', command: 'stty -isig; echo "Training… (Ctrl+C is switched off)"; while true; do sleep 1; done', name: 'Stuck job' });
+    await sleep(1500);
+    const stuckId = stuckJob?.job?.id ?? stuckJob?.tab?.runs?.at?.(-1)?.id;
+    if (!stuckId) throw new Error('Could not start the stuck job.');
+    await api(sp, `/chat-jobs/${encodeURIComponent(stuckId)}/stop`, {});
+    await sleep(500);
+    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, soloUrl: `${base}/p/${solo.id}/`, stuckUrl: `${base}/p/${stuck.id}/`, base, root, stop };
   } catch (err) {
     await stop();
     throw err;
@@ -1147,7 +1164,7 @@ async function main() {
           .map((s) => (s.eval ? { eval: `${steadyLive}; ${s.eval}` } : s));
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
             measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''} return found; })()`,
