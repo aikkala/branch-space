@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { formatBytes } from './diskUse.js';
+import { removeJobWords, removeRunWords, runRow } from './commitRuns.js';
 import {
   jobWords, filesAndSize, keptWords, madeRemovedWords, madeRemoveLabel, madeStayWords, leftOutWords, notRecorded, nothingToDelete, offered, othersAtWork, removedWords, removeLabel, startTicked, tickAll, ticked,
 } from './jobFiles.js';
@@ -87,11 +88,11 @@ function Outcome({ res, files, command, onAgain, onClose }) {
  * Only the names the server gave the files are sent back: it checks each again itself.
  * `closeFirst`: the tab is still open (its runs have finished; asked from the picture, see CommitRuns.jsx): it is
  * closed only once the removal is confirmed, so Cancel leaves it as it was.
- * `command`: asked from the picture too, where the person clicked a job, not a tab: the window then talks about the
- * job ("Remove this job?", `title` is its name, and when its Console tab holds other runs of it it says they go
- * too) and each time it ran is a run; with the Console as the place it is opened from, it says "tab" as before.
+ * `command`: asked from the picture too, from a version's list of runs: the window then talks about the job ("Remove
+ * this job?", `title` is its name) and says how many runs go in all, on every version, and how many of them ran on this
+ * one (`here`), see removeJobWords; with the Console as the place it is opened from, it says "tab" as before.
  */
-export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, closeFirst = false, command = false, onClose }) {
+export function RemoveTabDialog({ tab, title, runs, here = runs, files = false, url = `/api/console/tabs/${encodeURIComponent(tab.id)}`, closeFirst = false, command = false, onClose }) {
   const w = command ? jobWords : (text) => text;
   const [offer, setOffer] = useState(null);
   const [also, setAlso] = useState(false);
@@ -146,10 +147,7 @@ export function RemoveTabDialog({ tab, title, runs, files = false, url = `/api/c
         {files ? (
           <p><b>{title}</b> goes from Branch Space for good, with the history of its {runs === 1 ? 'run' : `${runs} runs`}: you can&apos;t ask for changes to it any more. This can&apos;t be undone.</p>
         ) : command ? (
-          <p>
-            <b>{title}</b> and the saved output of {runs === 1 ? 'its run' : 'this run'} go for good. This can&apos;t be undone.
-            {runs > 1 && <> Its Console tab also holds {runs === 2 ? '1 other run' : `${runs - 1} other runs`} of it; {runs === 2 ? 'it\'s' : 'they\'re'} removed too.</>}
-          </p>
+          <p><b>{title}</b>: {removeJobWords({ n: tab.n, total: runs, here })} This can&apos;t be undone.</p>
         ) : (
           <p><b>{title}</b> and the saved output of its {runs === 1 ? 'run' : `${runs} runs`} go for good. This can&apos;t be undone.</p>
         )}
@@ -230,6 +228,44 @@ export function RemoveAllTabsDialog({ items, left = 0, onClose }) {
         <div className="actions">
           <button type="button" onClick={close} disabled={busy}>Cancel</button>
           <button type="button" className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : n === 1 ? 'Remove tab' : `Remove all ${n} tabs`}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * "Remove run…" on one run in a version's list in the picture (`run`: { job, tab, n }, see runsByJob; `total`: how many
+ * runs its job has): asks first, then removes that run with its saved output for good, leaving the job's other runs. Its
+ * job's only run takes the job (its Console tab) along, which the window says first. The files it made stay.
+ */
+export function RemoveRunDialog({ run, total, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const row = runRow(run);
+  const words = removeRunWords({ number: row.number, name: run.tab?.name || row.name, when: row.when, total, n: run.tab.n });
+  const close = () => !busy && onClose();
+  const remove = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/console/tabs/${encodeURIComponent(run.tab.id)}/runs/${encodeURIComponent(run.job.id)}/remove`, {});
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onCancel={close} label={words.title} className="remove-tab">
+      <div className="job-files">
+        <h2>{words.title}</h2>
+        <p>{words.text}</p>
+        <p className={total <= 1 ? 'warning' : 'muted small'}>{words.last}</p>
+        {error && <div className="error">{error}</div>}
+        <div className="actions">
+          <button type="button" onClick={close} disabled={busy}>Cancel</button>
+          <button type="button" className="danger" onClick={remove} disabled={busy}>{busy ? 'Removing…' : words.button}</button>
         </div>
       </div>
     </Modal>

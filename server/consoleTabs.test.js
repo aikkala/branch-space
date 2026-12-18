@@ -156,6 +156,73 @@ test('closed tabs can be removed for good, one or all; open or running tabs are 
   }
 });
 
+test('one finished run of a job can be removed on its own; running or queued ones are refused, and the last run takes the job along', { skip: !posix && 'needs a POSIX shell' }, async () => {
+  const dir = tmp();
+  try {
+    const jobs = new ChatJobs(dir, { pty: false });
+    const tabs = new ConsoleTabs(dir, jobs);
+    const gone = [];
+    const changed = [];
+    tabs.on('tabGone', (id) => gone.push(id));
+    tabs.on('tab', (t) => changed.push(t.id));
+    const run = async (tab, command) => {
+      const j = jobs.start({ command, folder: dir, branch: 'main', source: 'person', tab });
+      if (!command.startsWith('sleep')) await ended(jobs, j.id);
+      return j.id;
+    };
+    // An open job with three runs (one still going) and one waiting in the queue.
+    const r1 = await run('a', 'echo one');
+    tabs.open({ id: 'a', jobId: r1 });
+    const r2 = await run('a', 'echo two');
+    tabs.addRun('a', r2);
+    const queued = jobs.enqueue({ command: 'echo later', branch: 'main', source: 'person', tab: 'a' });
+    tabs.addRun('a', queued.id);
+    const saved = jobs.logFile(r1);
+    assert.ok(fs.existsSync(saved));
+
+    // Waiting in the queue or running: refused, nothing changes.
+    assert.throws(() => tabs.removeRun('a', queued.id), /waiting in the queue/);
+    jobs.unqueue(queued.id);
+    const live = await run('a', 'sleep 30');
+    tabs.addRun('a', live);
+    assert.throws(() => tabs.removeRun('a', live), /still running/);
+    assert.throws(() => tabs.removeRun('a', 'nope'), /isn't in this job/);
+    assert.throws(() => tabs.removeRun('nope', r1), /isn't there/);
+    assert.deepEqual(tabs.get('a').runs, [r1, r2, queued.id, live]);
+
+    // A finished run goes, with its saved output; the job and its other runs stay, open.
+    changed.length = 0;
+    assert.deepEqual(tabs.removeRun('a', r1), { removed: r1, tab: 'a', tabGone: false });
+    assert.equal(jobs.get(r1), null);
+    assert.deepEqual(tabs.get('a').runs, [r2, queued.id, live]);
+    assert.equal(tabs.get('a').closed, false);
+    assert.ok(changed.includes('a'), 'the page is told the tab changed');
+    assert.deepEqual(gone, []);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(fs.existsSync(saved), false, 'its saved output goes too');
+    // (Kept so across a restart.)
+    assert.deepEqual(new ConsoleTabs(dir, jobs).get('a').runs, [r2, queued.id, live]);
+
+    // The job's last run: the job (its tab) goes with it, open or closed.
+    jobs.force(live);
+    await ended(jobs, live);
+    tabs.removeRun('a', live);
+    tabs.removeRun('a', queued.id);
+    assert.deepEqual(tabs.removeRun('a', r2), { removed: r2, tab: 'a', tabGone: true });
+    assert.equal(tabs.get('a'), null);
+    assert.deepEqual(gone, ['a']);
+    assert.equal(jobs.get(r2), null);
+
+    // Files Claude made for the person are never removed run by run.
+    const b1 = await run('b', 'echo b');
+    tabs.open({ id: 'b', jobId: b1 });
+    tabs.tabs.get('b').made = 'm-1';
+    assert.throws(() => tabs.removeRun('b', b1), /files Claude made/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the number of closed tabs kept comes from Settings, and lowering it removes the extra oldest at once', { skip: !posix && 'needs a POSIX shell' }, async () => {
   const dir = tmp();
   let clock = 1;

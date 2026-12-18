@@ -66,7 +66,7 @@ import { chatBranchFor } from './chatBranch.js';
 import { chatForDraft, talkItOverText } from './talkItOver.js';
 import { waitShort, waitSentence, waitTitle, WAITS_FOR } from './updateWait.js';
 import { runningMark, runningMergeWords, runningOn } from './consoles.js';
-import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle, tabRuns } from './consoleTabs.js';
+import { consoleRunning, consoleWork, consoleWorkLabel, consoleWorkTitle } from './consoleTabs.js';
 import { madeRuns } from './made.js';
 import { GithubSignIn } from './GithubSignIn.jsx';
 import { needsGithubSignIn } from './githubSignInHint.js';
@@ -74,9 +74,9 @@ import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
-import { runRow, runsByCommit, runsDeps } from './commitRuns.js';
+import { runsByCommit, runsDeps } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
-import { RemoveTabDialog } from './RemoveTab.jsx';
+import { RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
 import { goingInList } from './prCatchUp.js';
 import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
@@ -161,6 +161,8 @@ export default function App() {
   const closeRunsMenu = useCallback(() => setRunsMenu(null), []);
   const [runsHover, setRunsHover] = useState(null);
   const [removingTab, setRemovingTab] = useState(null);
+  // One run picked from a version's menu in the picture to remove ({ run, total }, see RemoveRunDialog).
+  const [removingRun, setRemovingRun] = useState(null);
   const [confirmMerge, setConfirmMerge] = useState(null); // { source, target, preview, warnings }: "Merge these branches?"
   const [newBranch, setNewBranch] = useState(null); // { from, label, older?, prompt?, name?, idea? }
   const [conflict, setConflict] = useState(null); // { source, target, files }
@@ -1378,9 +1380,10 @@ export default function App() {
   // ---- the shared Console, in its own window (see ConsoleWindow.jsx and Console.jsx) ------------------------
   // Show the Console window (on tab `tab`, when given): it opens, or unfolds and comes back to the tab if already open.
   // The chat stays as it is.
-  const showConsoleTab = (tab) => {
+  // (`run`: one run of the tab to show, rather than its latest; see Console's `look`.)
+  const showConsoleTab = (tab, run = null) => {
     setConsoleOpen(true);
-    if (tab) setConsoleLook(tab);
+    if (tab) setConsoleLook(run ? { tab, run } : tab);
     setConsoleFocus((n) => n + 1);
   };
   // A web page a job made (from its card in a chat or its tab): shown in the Console window.
@@ -2453,9 +2456,11 @@ export default function App() {
       {runsMenu && runsBy.has(runsMenu.sha) && (
         <RunsMenu key={runsMenu.sha} sha={runsMenu.sha} commit={nodes.get(runsMenu.sha)?.commit} runs={runsBy.get(runsMenu.sha)} at={runsMenu.at} jobs={state.chatJobs ?? []}
                   onClose={closeRunsMenu} onShowTab={showConsoleTab}
-                  onRemove={(run) => setRemovingTab({ tab: run.tab, title: runRow(run).name, runs: tabRuns(run.tab, state.chatJobs ?? []).length, closeFirst: !run.tab.closed, command: true })} />
+                  onRemove={(job) => setRemovingTab({ tab: job.tab, title: job.name, runs: job.total, here: job.here, closeFirst: !job.tab.closed, command: true })}
+                  onRemoveRun={setRemovingRun} />
       )}
       {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
+      {removingRun && <RemoveRunDialog key={removingRun.run.job.id} {...removingRun} onClose={() => setRemovingRun(null)} />}
       {depMenu && (() => {
         const d = depDrawn.find((o) => o.key === depMenu.key);
         return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;

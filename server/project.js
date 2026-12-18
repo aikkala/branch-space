@@ -1772,6 +1772,8 @@ export async function openProject(repoArg, opts = {}) {
     res.json(files.length || consoleTabs.get(req.params.id)?.made ? await consoleTabs.removeWithFiles(req.params.id, files) : { removed: [consoleTabs.remove(req.params.id)] });
   }));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
+  // One finished run of a tab removed for good, with its saved output (the tab goes too when it was its last run).
+  router.post('/console/tabs/:id/runs/:job/remove', wrap(async (req, res) => res.json(consoleTabs.removeRun(req.params.id, req.params.job))));
   // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
   router.post('/console/tabs/:id/move', wrap(async (req, res) => res.json({ order: consoleTabs.move(req.params.id, req.body.before == null ? null : String(req.body.before)) })));
   router.post('/console/tabs/:id/rename', wrap(async (req, res) => res.json({ tab: consoleTabs.rename(req.params.id, req.body.name ?? null) })));

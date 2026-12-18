@@ -97,7 +97,8 @@ test('opened from a version\'s badge, the window talks about the command, not th
   assert.equal(jobWords('Tab removed'), 'Job removed');
   assert.equal(jobWords('Made by this job'), 'Made by this job');
   assert.doesNotMatch(dialog, /Remove this command|Command removed/);
-  assert.match(dialog, /Its Console tab also holds/);
+  // (It says how many runs go in all, on every version, and how many ran on this one: see removeJobWords.)
+  assert.match(dialog, /removeJobWords\(\{ n: tab\.n, total: runs, here \}\)/);
   assert.match(dialog, /'Remove this tab\?'/, 'from the Console it still says tab');
   assert.match(read('App.jsx'), /command: true/);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { badgeAt, runActions, runRow, runsBadge, runsHeading, runsTitle } from './commitRuns.js';
+import { badgeAt, jobActions, jobRow, runActions, runRow, runsBadge, runsByJob, runsHeading, runsTitle } from './commitRuns.js';
 
 // The jobs that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
 // picture ("▶ 3"), and the menu that opens when it is clicked (see commitRuns.js for the words and lists).
@@ -34,13 +34,17 @@ export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
 }
 
 /**
- * The menu of the jobs that ran on version `sha` (`runs`, see runsByCommit), at `at` (page coordinates): each with
- * its name, command, when it ran and how it ended (or that it still runs), "plus changes not saved yet" when its folder
- * had some, and what can be done with it (see runActions): "Open in Console" (`onShowTab(id)` shows its tab), "Close
- * tab", and "Remove…", which hands the run to `onRemove(run)` (the app's own "Remove this job?" window, see
- * RemoveTab.jsx). Looks like the menus of the lines in the picture (see DepLineMenu).
+ * The menu of the jobs that ran on version `sha` (`runs`, see runsByCommit), at `at` (page coordinates), grouped by job
+ * (see runsByJob): each job (a Console tab) is a header with its name, where it is in the Console, how many runs it has
+ * on other versions, and the buttons for the whole job (see jobActions): "Open in Console" (`onShowTab(id)` shows its
+ * tab), "Close job", and "Remove job…", which hands the job to `onRemove({ tab, here, total })` (the app's own "Remove
+ * this job?" window, see RemoveTab.jsx). Under it, indented, its runs on this version, newest first: when, how it ended
+ * (or that it still runs), and "plus changes not saved yet" when its folder had some; clicking one shows that run in its
+ * tab (`onShowTab(id, runId)`), and a finished one has "Remove run…" (`onRemoveRun({ run, total })`, which asks first).
+ * What each button does is in its tooltip, not repeated under every row. Looks like the menus of the lines in the picture
+ * (see DepLineMenu).
  */
-export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove, onClose }) {
+export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove, onRemoveRun, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const ref = useRef(null);
@@ -68,22 +72,30 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
     };
   }, [onClose]);
 
-  const act = async (run, a) => {
+  // Show the job's tab in the Console (opening a closed one again first), at run `runId` when given, else its latest.
+  const show = async (tab, runId = null) => {
+    setError(null);
+    setBusy(true);
+    try {
+      if (tab.closed) await api(`/api/console/tabs/${encodeURIComponent(tab.id)}/reopen`, {});
+      onShowTab?.(tab.id, runId);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  const act = async (group, a) => {
     setError(null);
     if (a.id === 'remove') {
       onClose();
-      onRemove?.(run);
+      onRemove?.({ tab: group.tab, here: group.runs.length, total: group.total, name: jobRow(group).name });
       return;
     }
+    if (a.id === 'open') return show(group.tab);
     setBusy(true);
     try {
-      const tab = encodeURIComponent(run.tab.id);
-      if (a.id === 'open') {
-        if (run.tab.closed) await api(`/api/console/tabs/${tab}/reopen`, {});
-        onShowTab?.(run.tab.id);
-      } else if (a.id === 'close') {
-        await api(`/api/console/tabs/${tab}/close`, {});
-      }
+      if (a.id === 'close') await api(`/api/console/tabs/${encodeURIComponent(group.tab.id)}/close`, {});
       onClose();
     } catch (err) {
       setError(err.message);
@@ -93,6 +105,7 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
 
   const now = Date.now();
   const title = runsTitle(commit, sha);
+  const groups = runsByJob(runs, jobs, sha);
   return (
     <div ref={ref} className="dep-menu runs-menu" role="menu" style={place}>
       <div className="runs-head">
@@ -103,36 +116,57 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
         <button type="button" className="close runs-close" onClick={onClose} aria-label="Close this list" title="Close this list">×</button>
       </div>
       <ul className="runs-list">
-        {runs.map((run) => {
-          const row = runRow(run, now);
-          const acts = runActions(run, { jobs });
+        {groups.map((g) => {
+          const head = jobRow(g);
+          const acts = jobActions(g.tab, { jobs });
           return (
-            <li key={row.key} className={`runs-item tone-${row.tone}`}>
-              <div className="runs-name">{row.name}</div>
-              {row.described && <code className="runs-command" title={run.job.command}>{row.command}</code>}
+            <li key={g.key} className="runs-item runs-job">
+              <div className="runs-name">{head.name}</div>
+              {head.described && <code className="runs-command" title={g.runs[0].job.command}>{head.command}</code>}
               <div className="runs-meta">
-                <span className="runs-state">{row.state}</span>
-                {row.when && <span> · {row.when}</span>}
-                {row.place && <span> · {row.place}</span>}
+                <span>{head.place}</span>
+                {head.others && <span className="runs-others" title="This list shows only the runs on this version; the job's other runs are in its Console tab."> · {head.others}</span>}
               </div>
-              {row.dirty && (
-                <div className="runs-dirty" title="Its folder had changes that weren't saved as a version yet, so it didn't run exactly this version.">
-                  plus changes not saved yet
-                </div>
-              )}
               {acts.length > 0 && (
                 <div className="runs-actions">
                   {acts.map((a) => (
                     <button key={a.id} type="button" role="menuitem" className={`runs-action${a.danger ? ' danger' : ''}`} disabled={busy} title={a.hint}
-                            onClick={() => act(run, a)}>
+                            onClick={() => act(g, a)}>
                       {a.label}
                     </button>
                   ))}
-                  {acts.filter((a) => a.id === 'close' || a.id === 'remove').map((a) => (
-                    <p key={a.id} className="runs-hint"><b>{a.label.replace('…', '')}:</b> {a.hint}</p>
-                  ))}
                 </div>
               )}
+              <ul className="runs-runs" aria-label={`Runs of ${head.name} on this version`}>
+                {g.runs.map((run) => {
+                  const row = runRow(run, now);
+                  const ra = runActions(run, { total: g.total });
+                  return (
+                    <li key={row.key} className={`runs-run tone-${row.tone}`}>
+                      <button type="button" role="menuitem" className="runs-run-open" disabled={busy}
+                              title={`Shows this run in its tab in the Console.\n${run.job.command}`} onClick={() => show(run.tab, run.job.id)}>
+                        <span className="runs-run-n">{row.number}</span>
+                        <span className="runs-state">{row.state}</span>
+                        {row.when && <span className="runs-when"> · {row.when}</span>}
+                        {row.dirty && (
+                          <span className="runs-dirty" title="Its folder had changes that weren't saved as a version yet, so it didn't run exactly this version.">
+                            · plus changes not saved yet
+                          </span>
+                        )}
+                      </button>
+                      {ra.map((a) => (
+                        <button key={a.id} type="button" role="menuitem" className={`runs-action runs-run-action${a.danger ? ' danger' : ''}`} disabled={busy} title={a.hint}
+                                onClick={() => {
+                                  onClose();
+                                  onRemoveRun?.({ run, total: g.total });
+                                }}>
+                          {a.label}
+                        </button>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           );
         })}

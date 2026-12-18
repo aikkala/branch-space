@@ -42,7 +42,7 @@ test('the top bar has a Console button beside "Chat with Claude" that opens and 
   // Whatever brings up the Console opens its window on the tab, without opening the chat.
   const show = app.slice(app.indexOf('const showConsoleTab'), app.indexOf('const showConsolePage'));
   assert.match(show, /setConsoleOpen\(true\)/);
-  assert.match(show, /setConsoleLook\(tab\)/);
+  assert.match(show, /setConsoleLook\(run \? \{ tab, run \} : tab\)/, 'the tab, or one run of it (see Console\'s `look`)');
   assert.doesNotMatch(show, /openChat/);
   assert.match(app, /onShowConsole=\{showConsoleTab\}/);
   assert.match(app, /onPage=\{showConsolePage\}/);

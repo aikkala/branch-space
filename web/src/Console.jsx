@@ -102,7 +102,8 @@ function useSplit(tabs) {
  * `tabs`: every tab (see server/consoleTabs.js); `order`: the ids of the open ones in the order they are shown; `jobs`: every job the page has; `branches`, `defaultBranch`: to say
  * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
  * `branch` may be null (no chat open): a new job then runs on the main line by default.
- * `look`: a tab the Console is asked to show, if any (`onLook(null)` says it has been taken up); `page` (`onPage(page)`): a
+ * `look`: a tab the Console is asked to show, if any (its id, or { tab, run } to show one of its runs rather than its latest,
+ * as from a version's list of runs in the picture; `onLook(null)` says it has been taken up); `page` (`onPage(page)`): a
  * web page a job made, shown over the Console's view, both halves. `one`: no room for two halves (a phone, or a page so
  * narrow that the Console fills it): only the active half shows, and a split is kept for when there is room again.
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
@@ -128,10 +129,14 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
   const size = useSize(area);
   const open = openTabs(tabs, order);
   const closed = closedTabs(tabs);
-  // (Asked to show a tab: in the active half, back from the form or the closed list.)
+  // (Asked to show a tab: in the active half, back from the form or the closed list; with a run, that run is picked in it
+  // once its tab shows, see TabView's `ask`.)
+  const [asked, setAsked] = useState(null); // { tab, run }
   useEffect(() => {
     if (!look) return;
-    change((s, now) => showTab(s, look, now));
+    const id = typeof look === 'object' ? look.tab : look;
+    change((s, now) => showTab(s, id, now));
+    setAsked(typeof look === 'object' && look.run ? { tab: id, run: look.run } : null);
     onLook?.(null);
   }, [look]);
   const pick = (id) => change((s, now) => showTab(s, id, now));
@@ -232,7 +237,8 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob} />
+                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob}
+                   ask={asked?.tab === shown.id ? asked.run : null} onAsked={setAsked} />
         )}
       </div>
     );
@@ -293,9 +299,10 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), what it ran
  * in (see RanIn) and the variables set for it only (the amber "Variables" line, as on a chat's card), its live
  * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
- * and what it made. `half`: it is in one half of a split Console.
+ * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a version's
+ * list in the picture): it is put on show, and `onAsked(null)` says so.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   const [picked, setPicked] = useState(null);
@@ -318,6 +325,12 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
     }
     seen.current = count;
   }, [count]);
+  useEffect(() => {
+    if (!ask) return;
+    setPicked(ask);
+    setExpanded(false);
+    onAsked?.(null);
+  }, [ask]);
   const run = runs.find((j) => j.id === picked) ?? latest;
   // (A run waiting in the queue counts as going on: nothing else can start in the tab meanwhile.)
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
