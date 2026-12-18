@@ -468,11 +468,11 @@ export class GithubOverview {
   async gh(args) {
     const r = await this.runCmd(this.ghBin, args, { cwd: this.repo.path });
     if (r.code === 'ENOENT') {
-      throw new Error('Seeing PRs and issues needs the GitHub command-line tool. Install it from https://cli.github.com and sign in by running "gh auth login" in a terminal.');
+      throw new Error('Seeing PRs and issues needs the GitHub command-line tool. Install it from https://cli.github.com and sign in to GitHub from here.');
     }
     if (r.code !== 0) {
       const msg = scrubCredentials((r.stderr || r.stdout).trim());
-      throw new Error(/auth login|not logged in|authenticat/i.test(msg) ? `GitHub doesn't know who you are yet. Run "gh auth login" in a terminal, then try again. (${msg})` : msg || 'GitHub did not answer');
+      throw new Error(/auth login|not logged in|authenticat/i.test(msg) ? `GitHub doesn't know who you are yet. Press "Sign in to GitHub" to sign in, then try again. (${msg})` : msg || 'GitHub did not answer');
     }
     return r.stdout;
   }

@@ -5,3 +5,6 @@ symbols:
     description: >
       When gh is signed out, a "Sign in to GitHub" button that has Branch Space run the sign-in, then shows the one-time code (with Copy) and a link to GitHub's page for it, and checks by itself until it is done; the window then checks GitHub again. When gh isn't installed, a link to install it. "Check again" stays as a fallback.
     fingerprint: 9bd8e64b
+  ErrorOrSignIn:
+    description: >
+      Shows an error under a button, but when the error says GitHub doesn't know who the person is yet, shows the sign-in panel in its place.

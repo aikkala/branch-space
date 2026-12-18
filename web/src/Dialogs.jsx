@@ -16,6 +16,7 @@ import { JoinSwitch } from './JoinMethod.jsx';
 import { isSendKey } from './sendKey.js';
 import { SendKeyHint } from './SendKeyHint.jsx';
 import { planProgress } from './planProgress.js';
+import { ErrorOrSignIn } from './GithubSignIn.jsx';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -651,7 +652,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
             </span>
           </label>
         )}
-        {error && <div className="error">{error}</div>}
+        <ErrorOrSignIn error={error} onCheck={() => setError(null)} lead="GitHub doesn’t know who you are yet on this computer, so the PR wasn’t created." />
         <div className="actions">
           <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="submit" className="primary" disabled={busy || !title.trim()}>

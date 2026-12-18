@@ -1,0 +1,6 @@
+description: >
+  Recognises error texts that mean GitHub needs a sign-in, so notices and dialogs can offer "Sign in to GitHub" instead of terminal advice.
+symbols:
+  needsGithubSignIn:
+    description: >
+      True when an error text says GitHub doesn't know who the person is yet.

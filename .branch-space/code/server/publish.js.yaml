@@ -4,7 +4,7 @@ symbols:
   explainRefusal:
     description: >
       Turns git's reason for refusing a send into plain advice. The advice fits what was sent: the main line (go through a PR), a branch sent on its own (ask the project's owner, or use "Create a PR…"), or the customised copy (use Suggest). When the shared copy has newer changes, it points to the "Bring in GitHub's changes" button in the branch's panel.
-    fingerprint: 6434f7aa
+    fingerprint: f9df0d80
   checkRemoteBranch:
     description: >
       Downloads what the shared copy has of one branch right now (forgetting its copy if it was removed there), so the branch panel doesn't judge from an older download, and compares the branch with it.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { needsGithubSignIn } from './githubSignInHint.js';
 
 // "Sign in to GitHub" for wherever GitHub's command-line tool (gh) isn't ready on this computer: putting a project on
 // GitHub, reporting an issue, suggesting a change. Branch Space runs `gh auth login --web` itself (server/githubLogin.js),
@@ -129,4 +130,11 @@ export function GithubSignIn({ problem, onCheck, checking = false, lead = null, 
       </p>
     </div>
   );
+}
+
+/** An error under a button: when it says GitHub needs a sign-in, the sign-in panel shows instead; `onCheck()` after it worked. */
+export function ErrorOrSignIn({ error, onCheck, lead = 'GitHub doesn’t know who you are yet on this computer.' }) {
+  if (!error) return null;
+  if (!needsGithubSignIn(error)) return <div className="error">{error}</div>;
+  return <GithubSignIn problem="signed-out" lead={lead} onCheck={onCheck} />;
 }
