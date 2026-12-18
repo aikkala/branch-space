@@ -21,7 +21,10 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  *   usage limit or nothing more can be started.
  * - When Claude reports its usage limit, autopilot pauses until the limit resets (autopilot.pausedUntil): the task
  *   it was working on goes back to the queue and later carries on, on the same branch, from where it stopped
- *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn). With the
+ *   (resumeFrom; Claude resumes its own conversation when it can, see Jobs.continueOn). Such a task always goes first:
+ *   it stays at the front of the waiting tasks whatever a plan or the person's moves say (reorder), autopilot picks
+ *   it before any other waiting task (startable) and carries it on before planning the rest (tick), and planning
+ *   leaves it out (needsPlan, startPlan: Claude is only told it is already in progress). With the
  *   `resumeAfterLimit` setting off (Settings: "carry on after the usage limit resets"), autopilot switches itself
  *   off instead of waiting; the interrupted task still waits in the queue and carries on from where it stopped the
  *   next time autopilot is switched on. While autopilot is on and holds such a task, it is the only way to carry it
@@ -134,10 +137,6 @@ export function resumePrompt(prompt, branch) {
 }
 
 /**
- * The request sent to Claude when planning. `planModels` (see cleanPlanModels in models.js): whether Claude suggests
- * a model for each task at all, and which models it may pick from.
- */
-/**
  * The rules Claude follows when it suggests a model and reasoning level for a task, the same for planning and for
  * one task's "Plan and build": what suits which kind of change, what "" means (`buildDefault`: Settings'
  * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. Lines of text.
@@ -162,7 +161,12 @@ export function modelRules(pm, buildDefault = null) {
   ];
 }
 
-export function planPrompt({ tasks, defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
+/**
+ * The request sent to Claude when planning. `planModels` (see cleanPlanModels in models.js): whether Claude suggests
+ * a model for each task at all, and which models it may pick from. `held`: tasks stopped by the usage limit, only
+ * mentioned as already in progress and going first (they are never planned again, see carriesOn).
+ */
+export function planPrompt({ tasks, held = [], defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
   const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
@@ -204,6 +208,12 @@ export function planPrompt({ tasks, defaultBranch, branches = [], running = [], 
     '',
     'Tasks Claude is working on right now:',
     list(running, '(none)'),
+    ...(held.length ? [
+      '',
+      'Tasks already in progress that Claude\'s usage limit interrupted; they carry on first, before every task above,',
+      'so leave them out of "order" (do not plan them again):',
+      list(held.map((t) => `${t.title} (on branch ${t.resumeFrom})`), '(none)'),
+    ] : []),
     '',
     'Write "why" and "summary" concisely; technical terms are fine.',
     'Reply with ONLY a JSON object, no other text, in this shape (every task id exactly once, first task first):',
@@ -403,11 +413,18 @@ export function touchesOverlap(a, b) {
   return a.some((x) => b.some((y) => x === y || y.startsWith(`${x}/`) || x.startsWith(`${y}/`)));
 }
 
+/**
+ * A waiting task Claude has already started on, stopped by the usage limit (resumeFrom): it carries on before any
+ * other waiting task and is never planned again. The page has a copy (carriesOn in web/src/taskActions.js).
+ */
+export const carriesOn = (t) => t?.status === 'waiting' && !!t.resumeFrom;
+
 /** Claude is busy with the task's work: building it, or fitting it in with the work gathered on autopilot's branch. */
 const running = (t) => t.status === 'building' || t.gathered === 'catching-up';
 
 /**
- * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order. A task that builds on
+ * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order, except that tasks stopped
+ * by the usage limit (carriesOn) come before every other waiting task. A task that builds on
  * another one waits until that one is done. `only`: the ids autopilot was given (see autopilotScope); others wait.
  * Tasks that change the same parts of the project (touchesOverlap) never run side by side: a task that overlaps one
  * Claude is busy with, or one picked earlier in this round, waits its turn (it still starts from its own branch,
@@ -420,7 +437,7 @@ export function startable(tasks, slots, only = null) {
   const scope = autopilotScope(tasks, only);
   const out = [];
   const busy = tasks.filter(running);
-  for (const t of tasks) {
+  for (const t of [...tasks.filter(carriesOn), ...tasks.filter((x) => !carriesOn(x))]) {
     if (t.status !== 'waiting') continue;
     if (scope && !scope.has(t.id)) continue;
     const dep = t.dependsOn && byId.get(t.dependsOn);
@@ -887,13 +904,15 @@ export class Tasks extends EventEmitter {
 
   /**
    * Put the waiting tasks in the order of `ids` (others keep their place in front). Ids not mentioned keep their
-   * relative order after the ones that are.
+   * relative order after the ones that are. Tasks stopped by the usage limit (carriesOn) always stay at the front of
+   * the waiting tasks, so neither a plan nor moving tasks by hand puts them behind others.
    */
   reorder(ids) {
     const want = ids.map(String);
     const waiting = this.tasks.filter((t) => t.status === 'waiting');
     const rank = (t) => (want.includes(t.id) ? want.indexOf(t.id) : want.length + waiting.indexOf(t));
-    const ordered = [...waiting].sort((a, b) => rank(a) - rank(b));
+    const sorted = [...waiting].sort((a, b) => rank(a) - rank(b));
+    const ordered = [...sorted.filter(carriesOn), ...sorted.filter((t) => !carriesOn(t))];
     this.tasks = [...this.tasks.filter((t) => t.status !== 'waiting'), ...ordered];
     // A task can only wait for one that comes before it (or that has started already).
     const pos = new Map(this.tasks.map((t, i) => [t.id, i]));
@@ -903,7 +922,7 @@ export class Tasks extends EventEmitter {
     this.changed();
   }
 
-  /** Move one waiting task up (-1) or down (+1) in the queue. */
+  /** Move one waiting task up (-1) or down (+1) in the queue (never past a task stopped by the usage limit, see reorder). */
   move(id, delta) {
     const waiting = this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id);
     const i = waiting.indexOf(String(id));
@@ -1075,7 +1094,8 @@ export class Tasks extends EventEmitter {
 
   /**
    * The project now uses another Claude account: a pause for the old account's usage limit no longer holds, so
-   * autopilot carries on right away (with the tasks the limit stopped first). Returns whether it was paused.
+   * autopilot carries on right away. The tasks the limit stopped go first: the next tick carries them on before it
+   * plans or starts anything else (see tick, startable and reorder). Returns whether it was paused.
    */
   accountChanged() {
     return this.resume();
@@ -1454,11 +1474,12 @@ export class Tasks extends EventEmitter {
   /**
    * Whether the waiting tasks should be planned before autopilot starts more of them: there are at least two, and
    * some have not been part of a plan yet (new since the last plan, or no plan made at all). When the person picked
-   * tasks for autopilot, only the picked ones count (the plan still puts the whole list in order).
+   * tasks for autopilot, only the picked ones count (the plan still puts the whole list in order). Tasks stopped by
+   * the usage limit (carriesOn) don't count: they carry on first and are never planned again.
    */
   needsPlan() {
     const scope = this.scope();
-    const waiting = this.tasks.filter((t) => t.status === 'waiting' && (!scope || scope.has(t.id)));
+    const waiting = this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t) && (!scope || scope.has(t.id)));
     const planned = new Set(this.plan.plannedIds ?? []);
     // A task still on a model Claude suggested earlier but may no longer use gets a new suggestion.
     const pm = this.planModels();
@@ -1471,7 +1492,8 @@ export class Tasks extends EventEmitter {
    * start(). Turns autopilot off when the list is finished or stuck. Safe to call often.
    * `planContext()` (optional) gives startPlan()'s context: with it, autopilot first has Claude plan the order of
    * the waiting tasks, and plans again when new tasks have arrived since; it waits while a plan is being made. If
-   * planning fails, it carries on in the list's current order.
+   * planning fails, it carries on in the list's current order. Tasks stopped by the usage limit that can carry on
+   * now do so before any planning, so their work goes on at once when the limit resets or the account changes.
    */
   async tick({ startJob, continueJob = null, isRunning = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
     if (this.ticking) {
@@ -1492,49 +1514,64 @@ export class Tasks extends EventEmitter {
           return; // try again on the next tick
         }
         if (this.plan.status === 'thinking') return; // ticked again once the plan is in (the 'planned' event)
-        if (planContext && this.needsPlan()) {
-          try {
-            await this.startPlan(await planContext());
-          } catch (err) {
-            log.error(`branch-space: autopilot could not plan the order: ${err.message}`);
-            Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now(), plannedIds: this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id) });
-            this.changed();
-          }
-          if (this.plan.status === 'thinking') return;
-        }
         const only = this.autopilot.only;
         const scope = this.scope();
         const mine = (t) => !scope || scope.has(t.id);
-        if (this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1, only).length) {
+        // Fitting a finished task in with the gathered work also keeps Claude busy, so it takes a place too.
+        const busyNow = () => this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
+        const gatherReady = async () => {
+          if (!(this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1, only).length)) return true;
           try {
             await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
+            return true;
           } catch (err) {
             Object.assign(this.autopilot, { on: false, leftover: null, note: `Stopped: ${err.message}.` });
             this.changed();
             this.emit('autopilotStopped', { reason: 'error' });
-            return;
+            return false;
           }
-        }
-        // Fitting a finished task in with the gathered work also keeps Claude busy, so it takes a place too.
-        const building = this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
-        const next = startable(this.tasks, this.autopilot.maxParallel - building, only);
-        for (const task of next) {
-          // Paused (or switched off) meanwhile, e.g. another task hit the usage limit while this one was starting:
-          // start no more until it carries on (this tick returns at the top of the next round).
-          if (!this.autopilot.on || this.autopilot.pausedUntil) {
-            this.tickAgain = true;
-            break;
+        };
+        // Returns false when autopilot paused or switched off meanwhile (this tick then returns at the next round).
+        const startAll = async (tasks) => {
+          for (const task of tasks) {
+            // Paused (or switched off) meanwhile, e.g. another task hit the usage limit while this one was starting:
+            // start no more until it carries on (this tick returns at the top of the next round).
+            if (!this.autopilot.on || this.autopilot.pausedUntil) {
+              this.tickAgain = true;
+              return false;
+            }
+            if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
+            try {
+              await this.start(task.id, { startJob, continueJob, isRunning, taken: await taken(), defaultBranch });
+            } catch (err) {
+              log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
+              Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });
+              this.changed();
+              this.tickAgain = true;
+            }
           }
-          if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
+          return true;
+        };
+        if (planContext && this.needsPlan()) {
+          // Tasks the usage limit stopped carry on first, before Claude plans the rest (they aren't planned again).
+          const held = startable(this.tasks, this.autopilot.maxParallel - busyNow(), only).filter(carriesOn);
+          if (held.length) {
+            if (!(await gatherReady())) return;
+            if (!(await startAll(held))) continue;
+          }
           try {
-            await this.start(task.id, { startJob, continueJob, isRunning, taken: await taken(), defaultBranch });
+            await this.startPlan(await planContext());
           } catch (err) {
-            log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
-            Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });
+            log.error(`branch-space: autopilot could not plan the order: ${err.message}`);
+            Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now(), plannedIds: this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t)).map((t) => t.id) });
             this.changed();
-            this.tickAgain = true;
           }
+          if (this.plan.status === 'thinking') return;
         }
+        if (!(await gatherReady())) return;
+        const building = busyNow();
+        const next = startable(this.tasks, this.autopilot.maxParallel - building, only);
+        await startAll(next);
         // Only the tasks autopilot was given count: a question or suggestion about another task doesn't hold it up.
         const asking = this.tasks.filter((t) => t.status === 'question' && mine(t));
         const merges = (this.plan.merges ?? []).filter((m) => m.ids.some((id) => !scope || scope.has(id))).length;
@@ -1580,15 +1617,16 @@ export class Tasks extends EventEmitter {
    * Resolves once Claude has started; listen for 'tasks' events. With just one waiting task there is nothing to put
    * in order, so it only has Claude pick that task's model (see suggestModel: the quick, cheap run, no building after);
    * `context.buildDefault` is Settings' "Building branches". Keep in step with canPlanOneTask in web/src/taskActions.js.
+   * Tasks stopped by the usage limit (carriesOn) are left out: Claude is only told they are in progress and go first.
    */
   async startPlan(context) {
     if (this.plan.status === 'thinking') return this.plan;
-    const waiting = this.tasks.filter((t) => t.status === 'waiting');
+    const waiting = this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t));
+    const held = this.tasks.filter(carriesOn);
     if (waiting.length === 1) {
       const [only] = waiting;
       if (!this.planModels().suggest) throw new Error("With one task, planning only picks its model. Turn on 'Let Claude choose a model for each task' in Settings to use it.");
       if (hasOwnModel(only)) throw new Error('This task already has a model, so there is nothing for Claude to pick.');
-      if (only.resumeFrom) throw new Error('Claude has already started on this task, so it carries on with the model it had.');
       this.suggestModel(only.id, { buildDefault: context.buildDefault ?? null });
       return this.plan;
     }
@@ -1606,7 +1644,7 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: waiting.map((t) => t.id) });
     this.changed();
 
-    const prompt = planPrompt({ ...context, planModels, tasks: waiting, maxParallel: this.autopilot.maxParallel });
+    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, maxParallel: this.autopilot.maxParallel });
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
