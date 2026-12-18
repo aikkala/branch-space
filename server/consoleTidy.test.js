@@ -47,18 +47,21 @@ test('the files a job made sit in their own section under a heading, off the log
   assert.match(css, /--c-made-bg: transparent;/);
 });
 
-test('the Console\'s slot strip shows a chip per slot with the card\'s dots, opening the list at that slot', () => {
+test('the Console\'s slot strip shows a chip per slot with the card\'s dots, each opening its own slot\'s popover', () => {
   assert.match(slots, /export function SlotDots/);
   assert.equal((slots.match(/<SlotDots /g) ?? []).length, 2, 'shared by the chips and the card\'s rows');
   const strip = slots.slice(slots.indexOf('export function SlotStrip'), slots.indexOf('export function SlotsSection'));
-  assert.match(strip, /aria-label=\{`\$\{words\}\. Show the/);
-  assert.match(strip, /onClick=\{\(\) => onOpen\?\.\(l\.slot\)\}/);
-  assert.match(strip, /Back to the jobs/);
+  assert.match(strip, /aria-label=\{`\$\{words\}\. \$\{here \? 'Close' : 'Show'\} what runs and waits/);
+  // (Pressing a chip opens its slot's popover; pressing the same chip again closes it; another chip switches to it.)
+  assert.match(strip, /onClick=\{\(\) => setAt\(here \? null : l\.slot\)\}/);
+  assert.match(strip, /<SlotPopover [^>]*line=\{open\}/);
+  assert.doesNotMatch(strip + window_, /Back to the jobs/);
   assert.doesNotMatch(strip, /Show the slots<|'Show the slots'/);
   assert.match(strip, /<QueuePause toast=\{toast\} small \/>/);
   // (The offer is not shown above whatever job is on show, not even as a line: the free slot's chip is marked instead.)
   assert.doesNotMatch(strip, /<SlotOffers |SlotOfferHint/);
   assert.match(strip, /\$\{offer \? ' offer' : ''\}/);
-  assert.match(window_, /onOpen=\{\(slot\) => \{ setSlotAt\(slot\); setSlotsOpen\(true\); \}\}/);
+  assert.doesNotMatch(window_, /slotsOpen|setSlotAt|slot-pane/, 'no full-pane slot mode in place of the jobs');
+  assert.doesNotMatch(css, /slots-open \.console-body/, 'the jobs are never hidden for the slots');
   assert.match(css, /\.slot-chips \{[^}]*flex-wrap: wrap/);
 });

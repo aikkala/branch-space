@@ -2565,6 +2565,7 @@ export default function App() {
           slots={state.jobSlots ?? 1}
           onChangeEnv={() => setEnvOpen(true)}
           envTick={envTick}
+          onAllSlots={queueText ? () => setQueueOpen(true) : null}
         />
       )}
 

@@ -56,8 +56,8 @@ test('on a phone the jobs come first, and the queue and settings are folded away
   // The computer's load and what jobs run in left it for the short status line at the top, which says when memory is low.
   assert.doesNotMatch(section, /<Resources |<RunsIn|console-more-low/);
   assert.match(console_, /<ConsoleStatus resources=\{resources\} short=\{one\} onChangeEnv=\{onChangeEnv\} envTick=\{envTick\} \/>/);
-  // The slots' list opened from there has its own way back at the top.
-  assert.match(window_, /\{small && \(\n\s+<button type="button" className="link small slot-pane-back" onClick=\{\(\) => setSlotsOpen\(false\)\}>‹ Back to the jobs<\/button>/);
+  // A slot's chip there opens that slot as a sheet along the bottom (with its own ×), not a popover by the chip.
+  assert.match(window_, /<SlotStrip [^>]*sheet=\{small\}/);
   // While a new job is typed, the section makes way for the form too.
   assert.match(css, /\.console-win:has\(\.console-new textarea:focus\) :is\(.*, \.console-more\) \{ display: none; \}/);
   assert.match(css, /\.console-more \{[^}]*flex: none;/);
@@ -67,13 +67,14 @@ test('the offer to move a waiting job shows only where the queue is: the slots\'
   const strip = slots.slice(slots.indexOf('export function SlotStrip'), slots.indexOf('export function SlotsSection'));
   assert.doesNotMatch(strip, /<SlotOffers |SlotOfferHint/, 'not in the strip above every job, not even as a line');
   const list = slots.slice(slots.indexOf('export function SlotList'), slots.indexOf('export function SlotStrip'));
-  assert.match(list, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} \/>/);
+  assert.match(list, /<SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} toast=\{toast\} slot=\{only\} \/>/);
+  assert.match(slots, /\(slot == null \|\| o\.slot === slot\)/, 'a slot\'s popover shows only the offers to move a job to that slot');
   assert.match(slots, /\(only == null \|\| o\.job\.id === only\)/, 'a tab shows only its own job\'s offer');
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
-  // The free slot's chip is marked and says so; pressing it opens the list at that slot, where the offer is.
+  // The free slot's chip is marked and says so; pressing it opens that slot's popover, where the offer is.
   assert.match(strip, /const offered = new Set\(paused \? \[\] : slotOffers\(jobs, slots\)\.map\(\(o\) => o\.slot\)\);/);
   assert.match(strip, /a waiting job could move here/);
-  assert.match(strip, /onClick=\{\(\) => onOpen\?\.\(l\.slot\)\}/);
+  assert.match(strip, /onClick=\{\(\) => setAt\(here \? null : l\.slot\)\}/);
   // (The offers themselves are as before: a free slot and a job waiting behind another.)
   const jobs = [job('a', 'running', 1), job('b', 'queued', 1, { queuedAt: 2 })];
   assert.equal(slotOffers(jobs, 2)[0].job.id, 'b');

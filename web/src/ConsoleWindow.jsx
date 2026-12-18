@@ -3,7 +3,7 @@ import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
 import { queueSummary } from './runQueue.js';
-import { SlotList, SlotStrip, useQueuePaused } from './Slots.jsx';
+import { SlotStrip, useQueuePaused } from './Slots.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
 // The shared Console's own window (see Console.jsx), apart from the chat: opened and closed with the top bar's
@@ -64,15 +64,13 @@ function measureChat() {
  * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
  * `resources`: the computer's memory, CPU and graphics card right now, shown in the Console's status line (see
  * ConsoleStatus.jsx) with what jobs run in (`onChangeEnv` opens the window to change it; `envTick` changes once it did).
- * `slots`: how many slots the project's queue has; under the computer's strip, a strip says how each slot stands, with
- * the full list of what runs and waits in each and any offer to move a waiting job to a free slot (see Slots.jsx).
+ * `slots`: how many slots the project's queue has; above the jobs, a strip says how each slot stands, each chip opening
+ * a small popover over the jobs with what runs and waits in that slot and any offer to move a waiting job there (see
+ * SlotStrip in Slots.jsx). `onAllSlots`: opens the list of every slot from the top bar's queue count ("All slots…" there).
  */
-export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1, onChangeEnv = null, envTick = 0 }) {
+export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1, onChangeEnv = null, envTick = 0, onAllSlots = null }) {
   const phone = usePhone();
   const narrow = useNarrow();
-  // The full list of the queue's slots, shown in place of the jobs (which keep running, only hidden meanwhile).
-  const [slotsOpen, setSlotsOpen] = useState(false);
-  const [slotAt, setSlotAt] = useState(null); // (the slot whose chip opened the list)
   const [chat, setChat] = useState(null);
   const [below, setBelow] = useState(null); // where the top bar ends, for a narrow page
   const [live, setLive] = useState(null); // where the chat is while it is being dragged or resized
@@ -122,11 +120,10 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
   const style = beside ? { left: beside.x, top: beside.y, width: beside.w, height: beside.h, right: 'auto', bottom: 'auto' }
     : narrow && !phone && below ? { top: below + 8 } : undefined;
   const strip = (
-    <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} open={slotsOpen} at={slotAt}
-               onOpen={(slot) => { setSlotAt(slot); setSlotsOpen(true); }} onClose={() => setSlotsOpen(false)} />
+    <SlotStrip jobs={jobs} slots={slots} tabs={tabs} toast={toast} sheet={small} onShowTab={(id) => onLook?.(id)} onAllSlots={onAllSlots} />
   );
   return (
-    <Window as="aside" className={`console-win${small ? ' narrow' : ''}${slotsOpen ? ' slots-open' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
+    <Window as="aside" className={`console-win${small ? ' narrow' : ''}`} win={win} follow={follow} layer="console" restoreKey={focus}
             title="Console" style={style} onClose={onClose} flexBody aria-label="The Console">
       <div className="console-win-head">
         <h2>Console</h2>
@@ -145,17 +142,6 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
           {strip}
         </>
       )}
-      {slotsOpen && (
-        <div className="slot-pane" role="region" aria-label="The queue's slots">
-          {small && (
-            <button type="button" className="link small slot-pane-back" onClick={() => setSlotsOpen(false)}>‹ Back to the jobs</button>
-          )}
-          <SlotList jobs={jobs} slots={slots} tabs={tabs} toast={toast} at={slotAt} onShowTab={(id) => {
-            setSlotsOpen(false);
-            onLook?.(id);
-          }} />
-        </div>
-      )}
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
                        chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick} />
@@ -170,8 +156,8 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
 
 /**
  * On a phone or a narrow page, under the jobs: "Queue and settings", folded away at first, with how the queue stands in a
- * few words on its button. Open, it shows the queue's strip (`children`: its slots, "Pause the queue" and any free slot
- * to use) and the output's text size. (The computer's load and what jobs run in are in the status line at the top.)
+ * few words on its button. Open, it shows the queue's strip (`children`: its slots, each opening that slot in a sheet
+ * along the bottom, "Pause the queue" and any free slot to use) and the output's text size. (The computer's load and what jobs run in are in the status line at the top.)
  */
 function QueueAndSettings({ jobs, slots, children }) {
   const [open, setOpen] = useState(false);
