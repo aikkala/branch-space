@@ -1,2 +1,2 @@
-description: "Tests the shared Console through the app's own routes: a job moved there from a chat, re-run on another branch and with unsaved changes, edited and re-run, the person's own \"New job\", closing and reopening tabs, Claude running a command straight in the Console, and what Claude in another chat is told about every run."
+description: "Tests the shared Console through the app's own routes: a job moved there from a chat, re-run on another branch and with unsaved changes, edited and re-run, the person's own \"New job\", closing, reopening and removing tabs, removing one run of a job, Claude running a command straight in the Console, and what Claude in another chat is told about every run."
 symbols: {}
