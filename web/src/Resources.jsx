@@ -1,6 +1,6 @@
 import { LOW_MEMORY_WARNING, lowMemory, resourceParts, resourceShort, resourceTitle } from './resources.js';
 
-// A compact line in the Console about the computer's memory, CPU and graphics card right now (see resources.js),
+// A compact line about the computer's memory, CPU and graphics card right now (see resources.js), beside a slot picker,
 // turning to the warning colour, with a plain warning under it, when free memory is low. `short`: one short line that
 // opens to the full one (for a job's card in the chat; the warning still shows when memory is low).
 export function Resources({ resources, short = false }) {

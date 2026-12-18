@@ -1,8 +1,8 @@
 // Run with: npm test
 // The Console on a phone puts the jobs first (web/src/ConsoleWindow.jsx, Console.jsx, Slots.jsx, RunVars.jsx,
 // ChatRun.jsx, JobTerminal.jsx): the row of tabs and the job on show come right under the title, and the queue's slots,
-// "Pause the queue", the computer's line, what jobs run in and the text size go in a "Queue and settings" section at the
-// bottom, folded away at first; the offer to move a waiting job to a free slot shows only where the queue is; the
+// "Pause the queue" and the text size go in a "Queue and settings" section at the bottom, folded away at first (the
+// computer's load and what jobs run in are in the Console's short status line at the top, see consoleStatusLine.test.js); the offer to move a waiting job to a free slot shows only where the queue is; the
 // "+ Terminal" picker is a view of its own; a terminal tab says it is the person's own terminal; the files a job made
 // keep their size and buttons with them; and a job's own variables show once.
 import { test } from 'node:test';
@@ -42,7 +42,7 @@ test('on a phone the jobs come first, and the queue and settings are folded away
   const above = body.slice(0, contents);
   assert.match(above, /\{!small && \(\n\s+<>\n\s+<p className="muted small console-win-intro">[\s\S]*?\{strip\}/,
     'the intro and the slots\' strip are above the jobs only on a wide page');
-  assert.doesNotMatch(above, /<Resources /, 'the computer\'s line is in "Technical details" under the output on a wide page');
+  assert.doesNotMatch(above, /<Resources /, 'the computer\'s line is in the Console\'s status line, under its tabs');
   assert.match(above, /\{!small && <OutputTextControls \/>\}/, 'the text size is not in the phone\'s header');
   assert.match(body, /\{small && \(\n\s+<QueueAndSettings [^>]*>\n\s+\{strip\}\n\s+<\/QueueAndSettings>/);
   // Folded at first, with how the queue stands (and low memory) on its button.
@@ -51,11 +51,11 @@ test('on a phone the jobs come first, and the queue and settings are folded away
   assert.match(section, /aria-expanded=\{open\}/);
   assert.match(section, /Queue and settings<\/span>/);
   assert.match(section, /queueSummary\(jobs, slots, paused\)/);
-  assert.match(section, /\{low && <span className="console-more-low">/);
-  assert.match(section, /\{open && \(\n\s+<div className="console-more-body">\n\s+<Resources resources=\{resources\} \/>\n\s+\{children\}\n\s+\{onChangeEnv && <RunsIn/);
+  assert.match(section, /\{open && \(\n\s+<div className="console-more-body">\n\s+\{children\}\n/);
   assert.match(section, /<OutputTextControls \/>/);
-  // In the Console itself the "Runs in" line is left to that section on a phone (and folded under each job on a computer).
-  assert.match(console_, /const setup = useMemo\(\(\) => \(one \? null : \{ resources, onChangeEnv, envTick \}\)/);
+  // The computer's load and what jobs run in left it for the short status line at the top, which says when memory is low.
+  assert.doesNotMatch(section, /<Resources |<RunsIn|console-more-low/);
+  assert.match(console_, /<ConsoleStatus resources=\{resources\} short=\{one\} onChangeEnv=\{onChangeEnv\} envTick=\{envTick\} \/>/);
   // The slots' list opened from there has its own way back at the top.
   assert.match(window_, /\{small && \(\n\s+<button type="button" className="link small slot-pane-back" onClick=\{\(\) => setSlotsOpen\(false\)\}>‹ Back to the jobs<\/button>/);
   // While a new job is typed, the section makes way for the form too.
@@ -79,8 +79,10 @@ test('the offer to move a waiting job shows only where the queue is: the slots\'
   assert.equal(slotOffers(jobs, 2)[0].job.id, 'b');
 });
 
-test('"Runs in" says what it is about: the Python environment of jobs and terminals', () => {
-  assert.match(console_, /Python environment for jobs and terminals:\{' '\}/);
+test('what jobs run in says what it is about: the Python environment of jobs and terminals', () => {
+  const status = read('ConsoleStatus.jsx');
+  assert.match(status, /\{short \? 'Python:' : 'Python for jobs:'\}/);
+  assert.match(status, /The Python environment this project's jobs, terminals and Claude's commands run in: \$\{runsInWords\(envSummary\(env\)\)\}/);
   assert.doesNotMatch(console_, />\s*Runs in: </);
   assert.equal(runsInWords(envSummary(null)), 'none picked (the computer’s usual Python)');
   assert.equal(runsInWords(envSummary({ effective: { kind: 'uv' } })), 'uv');
@@ -122,7 +124,8 @@ test('a job\'s own variables show once: on its Variables line, not again in "Ran
   assert.equal(withoutOwn(null), null);
   // Wherever the Variables line shows, the line under it leaves those out.
   assert.match(runVars, /const ran = apart \? withoutOwn\(all\) : all;/);
-  assert.match(console_, /\{queued \? <WillRunWith own=\{rowsFrom\(run\.jobVars\)\} apart \/> : <RanWithLine ran=\{run\.ranWith\} apart \/>\}/);
+  // (In the Console the run's own are with its command, and "Run details" lists only those it got from the project.)
+  assert.match(console_, /const ran = withoutOwn\(queued \? \(setup \? previewRanWith\(setup\.env, setup\.vars, rowsFrom\(run\.jobVars\)\) : null\) : run\.ranWith\);/);
   assert.equal((chatRun.match(/<RanWithLine ran=\{job\?\.ranWith \?\? m\.ranWith\} apart \/>/g) ?? []).length, 2);
   assert.match(chatRun, /<WillRunWith own=\{rowsFrom\(m\.jobVars \?\? job\?\.jobVars\)\} apart \/>/);
   // (While a card waits, its CardVars says the variables once, with the project's own counted apart under them.)

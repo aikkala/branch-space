@@ -1,21 +1,21 @@
-// The words on the Console's "Technical details" fold under a job's output (TechDetails in Console.jsx): what it holds,
-// so the person knows whether to open it, without the details themselves taking room above the output.
+// The words on the Console's "Run details" fold under a job's output (RunDetails in Console.jsx): what it holds, so the
+// person knows whether to open it, without the details themselves taking room above the output. (The run's own variables
+// and what it ran in are above the output; the computer's load and what jobs run in are in the Console's status line.)
 
 /**
- * The short line after "Technical details": `vars`, how many variables were set for this run only; `computer`, whether the
- * fold also holds the computer's memory and CPU and the project's Python environment (on a computer; a phone has those in
- * "Queue and settings"); `low`, free memory is low (said, as it matters before running anything heavy).
+ * The short line after "Run details": `vars`, how many variables the run got from the project; `deps`, how many other
+ * projects it used; `will`, it hasn't started yet. E.g. "3 variables from the project · 1 other project it used".
  */
-export function techDetailsWords({ vars = 0, computer = false, low = false } = {}) {
-  const parts = [vars ? `${vars} variable${vars === 1 ? '' : 's'} set for this run` : 'variables', 'what it runs in'];
-  if (computer) parts.push('memory and CPU');
-  const words = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');
-  return low ? `${words} · ⚠ memory low` : words;
+export function runDetailsWords({ vars = 0, deps = 0, will = false } = {}) {
+  const parts = [];
+  if (vars) parts.push(`${vars} variable${vars === 1 ? '' : 's'} from the project`);
+  if (deps) parts.push(`${deps} other project${deps === 1 ? '' : 's'} it ${will ? 'will use' : 'used'}`);
+  return parts.join(' · ');
 }
 
 const KEY = 'branch-space-console-tech-open';
 
-/** Whether the person left "Technical details" open last time (remembered in this browser for every job's tab). */
+/** Whether the person left "Run details" open last time (remembered in this browser for every job's tab). */
 export function techOpenAtFirst(storage = globalThis.localStorage) {
   try {
     return storage?.getItem(KEY) === '1';
@@ -24,7 +24,7 @@ export function techOpenAtFirst(storage = globalThis.localStorage) {
   }
 }
 
-/** Remembers whether "Technical details" is open. */
+/** Remembers whether "Run details" is open. */
 export function rememberTechOpen(open, storage = globalThis.localStorage) {
   try {
     storage?.setItem(KEY, open ? '1' : '0');

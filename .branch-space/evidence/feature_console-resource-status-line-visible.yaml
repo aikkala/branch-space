@@ -1,0 +1,38 @@
+done:
+  - A thin status line under the Console's tab bar, visible whatever tab is on show (also when empty), shows memory, CPU and GPU use (no GPU part without one), e.g. "Memory 11.6/15.2 GB free · CPU 2% · GPU 7.4/8 GB free, 8%"
+  - Parts running low (memory, CPU, GPU memory) turn to a warning colour from CSS variables
+  - The project's Python environment with Change is in that line, and neither it nor the computer's load is in a job's folded details, the empty Console or the phone's "Queue and settings" any more
+  - On phones a shorter version of the line sits at the top of the Console without pushing the job out of view
+  - The run on show shows its own variables (amber "Variables" line, will run / ran with) and what it ran in as a short label with its command, not on the button row
+  - The folded details under the output keep only the project's variables and other projects used (each variable once), renamed "Run details"
+  - Phone-tour Console screens, Code Space descriptions, README and tests are updated, and the usual checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console has a status line under its tabs with the computer's memory, CPU and graphics card and the Python environment jobs run in (with Change), shorter on a phone, each low part in the warning colour
+    done: [1, 2, 3, 4]
+    files: [web/src/ConsoleStatus.jsx, web/src/resources.js, web/src/environment.js, web/src/Console.jsx, web/src/styles.css, web/src/Resources.jsx, server/consoleStatusLine.test.js]
+    workflow: new-console-job
+    evidence:
+      - { kind: test, what: Status line words, low checks, placement under the tab bar, drawn markup, test: server/consoleStatusLine.test.js }
+      - { kind: picture, what: Desktop Console with the status line under the tabs, file: chat-console-details-1280x800.png, result: "Memory 9.5/15.2 GB free · CPU 25% · GPU 7.5/8 GB free, 7% on the left, Python for jobs: none picked · Change on the right" }
+      - { kind: picture, what: Phone Console with the short status line on two short lines above the job, file: console-job-environment-360x740.png }
+  - claim: The computer's load and the Python environment are no longer in a job's folded details, the empty Console or the phone's Queue and settings; the comments saying they lived there are updated
+    done: [3]
+    files: [web/src/Console.jsx, web/src/ConsoleWindow.jsx, server/consolePhoneFirst.test.js, server/clearerChatConsole.test.js]
+    evidence:
+      - { kind: test, what: Structure tests for the Console window and the phone layout, test: [server/consolePhoneFirst.test.js, server/clearerChatConsole.test.js, server/consoleStatusLine.test.js] }
+  - claim: A run's own variables show on the amber Variables line under its command and version (will run / ran with), and what it ran in as a small label at the end of its version line; the project's variables and other projects used are in a folded "Run details" under the output, shown only when there is something in it
+    done: [5, 6]
+    files: [web/src/Console.jsx, web/src/RunVars.jsx, web/src/techDetails.js, web/src/styles.css]
+    workflow: new-console-job
+    evidence:
+      - { kind: test, what: Variables line in the run head, not on the button row; RanIn label drawn; Run details words, test: [server/consoleStatusLine.test.js, server/clearerChatConsole.test.js] }
+      - { kind: picture, what: Desktop job with its Variables line under the version, file: console-job-environment-1280x800.png }
+      - { kind: picture, what: Run details listing the one variable from the project, file: chat-console-details-1280x800.png }
+      - { kind: text, what: Not seen in a screenshot, text: "The tour's demo project has no Python environment set, so the RanIn label (e.g. conda environment “fit”) is only checked by the render test, not seen in a screenshot." }
+  - claim: The phone tour's Console screens check the status line and Run details, the demo's "Long output" job runs with one project variable, and descriptions and README say where things are now
+    done: [7]
+    files: [scripts/phone-tour.mjs, .branch-space/system.yaml, .branch-space/code/, README.md, .branch-space/evidence/feature_console-resource-status-line-visible.yaml]
+    evidence:
+      - { kind: command, what: Phone tour of the Console screens at phone and desktop sizes, command: "npm run phone-tour -- --out /tmp/tour-console --only console,console-job-environment,console-run-details,chat-console-details", expect: "Phone tour passed", result: "Passed; outputs in the branch's results folder (tour/ and tour-phone/)" }
+      - { kind: command, what: Code Space descriptions confirmed, command: "node bin/branch-space.js map status", result: "None of the changed files' entries are listed; 10 older entries in other files (server/chat.js, ReviewPanel.jsx, …) were already listed before this work" }

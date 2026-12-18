@@ -164,6 +164,11 @@
   --c-resources: var(--muted); /* the Console's strip of the computer's memory, CPU and graphics card */
   --c-resources-low: var(--c-warning); /* …when free memory is low */
   --c-resources-low-bg: var(--c-warning-bg); /* …behind the low-memory warning */
+  --c-console-status: var(--c-resources); /* the Console's status line under its tabs: the computer's load, what jobs run in */
+  --c-console-status-low: var(--c-resources-low); /* …a part of it running low (memory, CPU, graphics card memory) */
+  --c-console-status-border: var(--border); /* …the faint line under it */
+  --c-console-ran-in: var(--c-console-label); /* a Console run's "conda environment “fit”" label beside its version */
+  --c-console-ran-in-border: var(--c-console-border); /* …its outline */
   --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
   --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
   --c-run-from: #c4b5fd;
@@ -3773,9 +3778,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
     padding: calc(48px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .console-win.win > .win-bar { top: env(safe-area-inset-top); left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
-  /* While a new job's command is typed (the keyboard takes half the screen) the Console's explanation, the computer's
-     load (unless memory runs low), the slots line and the text-size buttons make way for the form and its "Run". */
-  .console-win:has(.console-new textarea:focus) :is(.console-win-intro, .console-resources:not(.low), .slot-strip, .console-win-head .output-text-controls, .console-more) { display: none; }
+  /* While a new job's command is typed (the keyboard takes half the screen) the Console's explanation, its status line
+     (unless something runs low), the slots line and the text-size buttons make way for the form and its "Run". */
+  .console-win:has(.console-new textarea:focus) :is(.console-win-intro, .console-status:not(.low), .slot-strip, .console-win-head .output-text-controls, .console-more) { display: none; }
 
   .toasts { width: calc(100vw - 24px); bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(.win-dock > .win-tab) .toasts { bottom: calc(130px + env(safe-area-inset-bottom)); }
@@ -4082,9 +4087,8 @@ button.slot-chip:hover:not(:disabled) { background: var(--c-slot-row-hover); }
 .console-more-name { font-weight: 600; white-space: nowrap; }
 .console-more-state { color: var(--muted); font-size: 12px; }
 .console-more-state.paused { color: var(--c-queue-paused); }
-.console-more-low { color: var(--c-resources-low); font-size: 12px; font-weight: 600; }
 .console-more-body { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 2px; }
-.console-more-body .console-resources, .console-more-body .slot-strip { margin: 0; }
+.console-more-body .slot-strip { margin: 0; }
 .console-more-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .console-more-text .output-text-controls { margin-left: 0; }
 .slot-list .menu-hint { display: block; font-size: 11.5px; color: var(--muted); }
@@ -4237,19 +4241,30 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .rv-fold-body { max-height: 45vh; overflow-y: auto; }
 .rv-fold .rv-reply { margin-top: 0; border-top: 0; padding-top: 6px; }
 
-/* The Console's "Runs in: …" line above the job list, and its warning when the environment isn't found. */
-.console-runs-in { margin: 0; padding: 0 2px; line-height: 1.4; overflow-wrap: anywhere; }
-/* "Technical details" under a job's output in the Console (TechDetails in Console.jsx): one quiet line, folded at first,
-   holding the run's variables, what it ran in and, on a computer, the computer's load and what jobs run in. */
+/* The Console's status line under its tabs (ConsoleStatus.jsx): the computer's load on the left, what jobs run in on the
+   right, wrapping between the two (and between the load's parts) when the Console is narrow. A part running low turns
+   to the warning colour. On a phone (.short) it is at most two short lines (the load, then what jobs run in), each
+   cut short at its end rather than wrapping again, so the job right under it stays in view. */
+.console-status { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px;
+  padding: 0 2px 4px; border-bottom: 1px solid var(--c-console-status-border); color: var(--c-console-status); line-height: 1.4; min-width: 0; }
+.console-status-load { font-variant-numeric: tabular-nums; min-width: 0; }
+.console-status-part { white-space: nowrap; }
+.console-status .low, .console-status-warn { color: var(--c-console-status-low); font-weight: 600; }
+.console-status-env { min-width: 0; overflow-wrap: anywhere; }
+.console-status-env.warn .console-status-env-what { color: var(--c-console-status-low); }
+.console-status button.link { padding: 0; font-size: inherit; }
+.console-status.short { gap: 0 10px; font-size: 11.5px; }
+.console-status.short > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What a run in the Console ran in ("conda environment “fit”"), a small label at the end of its version line. */
+.console-ran-in { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--c-console-ran-in-border); border-radius: 8px;
+  font-size: 11.5px; color: var(--c-console-ran-in); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+/* "Run details" under a job's output in the Console (RunDetails in Console.jsx): one quiet line, folded at first, holding
+   the variables the run got from the project and the other projects it used. */
 .console-tech { flex: none; margin: 0; color: var(--muted); border-top: 1px solid var(--border); padding-top: 4px; }
 .console-tech > summary { cursor: pointer; padding: 2px 0; }
 .console-tech-name { color: var(--text); }
-.console-tech.low .console-tech-what { color: var(--c-warning); }
 .console-tech-body { display: flex; flex-direction: column; gap: 5px; padding: 4px 0 2px 14px; }
-.console-tech-body .console-resources { margin: 0; }
-.console-empty .console-tech { margin-top: 10px; }
-.console-runs-in button.link { padding: 0; font-size: inherit; }
-.console-runs-in.warn .console-runs-in-what { color: var(--c-warning); }
+.console-tech-body .ran-with-list { margin: 0; }
 /* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
 .settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
 .settings .setting-summary.warn { color: var(--c-warning); }

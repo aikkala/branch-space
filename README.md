@@ -477,7 +477,11 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   round. Like the other windows it can be moved, resized, folded away and made to fill the page, and it remembers where
   you put it; until then it sits beside the chat when the chat is open, so it doesn't cover it. Clicking a job's line in
   a chat, **Keep as a job**, a job asking for a password and a web page a job made all bring the window up on the
-  right tab. On a phone or a narrow screen it fills the screen, with **Back to chat** to go back. It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
+  right tab. On a phone or a narrow screen it fills the screen, with **Back to chat** to go back. A thin status line
+  under its tabs, whatever tab is on show, says how loaded the computer is right now (`Memory 11.6/15.2 GB free · CPU
+  2% · GPU 7.4/8 GB free, 8%`, each part in the warning colour when it runs low) and which Python environment the jobs
+  run in, with **Change**; on a phone it is shorter, so the job stays in view. A job's own variables and what it ran
+  in show with its command; the variables it got from the project are folded under its output in **Run details**. It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
   three ways:
   - **Keep as a job** on a finished command's card in a chat: it becomes a job with its command, output and how it
     ended, and the card becomes one line, "Kept as Job 3 in the Console", that opens it when clicked. Once the job is

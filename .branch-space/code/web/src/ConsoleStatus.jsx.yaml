@@ -1,0 +1,9 @@
+description: >
+  The Console's status line: one thin line under its row of tabs, there whatever tab is on show (also when the Console is empty), about what is the same for every job.
+symbols:
+  ConsoleStatus:
+    description: "The status line: the computer's memory, CPU and graphics card right now (each part in the warning colour, with why in its tooltip, when it runs low) and the Python environment the project's jobs, terminals and Claude's commands run in, with Change. On a phone it is one shorter line, so the job under it stays in view."
+    fingerprint: e9aab464
+  useEnvState:
+    description: What the project's Python environment setting is now, asked again whenever it was changed.
+    fingerprint: edd55cce

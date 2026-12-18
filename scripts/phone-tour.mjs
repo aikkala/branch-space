@@ -208,9 +208,6 @@ const press = (selector) => js(`(() => { const el = [...document.querySelectorAl
 const tap = (text) => js(`(async () => { const want = ${JSON.stringify(text.toLowerCase())}; const text = (e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/^[^a-z0-9]+/i, '').toLowerCase(); const find = () => { const all = [...document.querySelectorAll('button, a, summary, [role=button], [role=tab], [role=menuitem], label')].filter((e) => e.getClientRects().length); return all.find((e) => text(e).startsWith(want)) || all.find((e) => text(e).includes(want)); }; let el = find(); for (let i = 0; !el && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); el = find(); } if (!el) throw new Error('Nothing to press with ' + want); el.scrollIntoView({ block: 'center' }); el.click(); })()`);
 // Open the Console's folded "Queue and settings" section, on a phone or narrow page (elsewhere its contents are always shown).
 const openQueue = js(`(() => { const b = document.querySelector('.console-more-toggle[aria-expanded="false"]'); if (b) b.click(); })()`);
-// On a wide page, open the folded "Technical details" under the job on show (on a phone what it adds to them is in "Queue
-// and settings" instead, so it is left folded there).
-const openTechWide = js(`(() => { if (document.querySelector('.console-more')) return; document.querySelector('.console-tech:not([open]) > summary')?.click(); })()`);
 // Open the "More ▾" menu of the top bar, when there is one (on a wide screen everything may fit in the bar itself).
 const more = js(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.getClientRects().length && /^more\\b/i.test((e.innerText || '').trim())); if (b) b.click(); })()`);
 // Write the test copy's temporary folder (a new random name each run) the same way every time, keeping its length, so
@@ -370,11 +367,14 @@ export const SCREENS = [
   { name: 'chat-command-other-branch', page: 'project', situation: 'Claude asked earlier to run a command on another branch and it still waits; the person decides whether to run it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-2"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Runs on', 'output comes back to this chat', 'Asked in an earlier session', 'Start now', 'Runs the farewell test'] },
   // A finished command's card, with "Keep as a job".
   { name: 'chat-command-done', page: 'project', situation: 'A command Claude ran from the chat has finished; the person wants to see how it went, and maybe keep it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-run-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['Keep as a job'] },
-  { name: 'console', page: 'project', situation: 'The person opened the Console to see the jobs running or finished in this project.', steps: [tap('Console')], shows: ['css:.term-bar', '+ New job', 'Ran:'] },
-  { name: 'console-queue-settings', page: 'project', situation: "In the Console, the person looks at the queue's slots, the computer's load and what the jobs run in.", steps: [tap('Console'), openQueue, openTechWide, js(`document.querySelector('.console-more, .slot-strip')?.scrollIntoView({ block: 'end' })`)], wait: 300, shows: ['Pause the queue', 'Python environment for jobs and terminals', 'css:.slot-chip.offer'] },
+  // (Its status line under the tabs: the computer's load and what jobs run in, whatever tab is on show.)
+  { name: 'console', page: 'project', situation: 'The person opened the Console to see the jobs running or finished in this project, and how loaded the computer is.', steps: [tap('Console')], shows: ['css:.term-bar', '+ New job', 'Ran:', 'css:.console-status', 'Memory', 'Python'] },
+  { name: 'console-queue-settings', page: 'project', situation: "In the Console, the person looks at the queue's slots, the computer's load and what the jobs run in.", steps: [tap('Console'), openQueue, js(`document.querySelector('.console-more, .slot-strip')?.scrollIntoView({ block: 'end' })`)], wait: 300, shows: ['Pause the queue', 'css:.console-status', 'css:.slot-chip.offer'] },
   { name: 'console-output', page: 'project', situation: 'The person wants to read the output of a finished job.', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
   // (The variables set for that job only, on their own "Variables" line under its command.)
-  { name: 'console-job-environment', page: 'project', situation: 'The person checks which settings a job ran with.', steps: [tap('Console'), tap('Long output'), tap('Technical details'), js(`document.querySelector('.console-tab .run-env')?.scrollIntoView({ block: 'center' })`)], wait: 500, shows: ['Variables', 'WANDB_MODE=offline'] },
+  // (Its own variables with its command; those from the project in "Run details" under the output.)
+  { name: 'console-job-environment', page: 'project', situation: 'The person checks which settings a job ran with.', steps: [tap('Console'), tap('Long output'), js(`document.querySelector('.console-tab .run-env')?.scrollIntoView({ block: 'center' })`)], wait: 500, shows: ['Variables', 'WANDB_MODE=offline'] },
+  { name: 'console-run-details', page: 'project', situation: 'The person checks which variables from the project settings a finished job got.', steps: [tap('Console'), tap('Long output'), tap('Run details'), js(`document.querySelector('.console-tech')?.scrollIntoView({ block: 'end' })`)], wait: 500, shows: ['1 variable from the project', 'DATA_DIR'] },
   // "Run again" with its menu open: each way to run it again, with a hint saying how it differs.
   { name: 'console-run-again', page: 'project', situation: 'The person wants to run a finished job again and wonders how the ways to do so differ.', steps: [tap('Console'), tap('Long output'), press('.rerun-more')], wait: 400, shows: ['Run again on another branch…', 'The same command, on the latest version', 'Edit and run again…'] },
   // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
@@ -404,7 +404,7 @@ export const SCREENS = [
   { name: 'console-waiting', page: 'project', situation: 'A job waits its turn in the queue; the person wants to know why, and when it will run.', steps: [tap('Console'), tap('Next in line')], shows: ['echo waited in line'] },
   // On a desktop the chat and the Console sit side by side.
   { name: 'chat-console', page: 'project', situation: 'On a computer, the person chats with Claude while keeping an eye on the jobs in the Console beside it.', steps: [tap('Chat'), tap('Console')], shows: ['css:.chat-input textarea', 'Jobs from every branch'], only: 'desktop' },
-  { name: 'chat-console-details', page: 'project', situation: "On a computer, the person checks which settings a job ran with while chatting with Claude.", steps: [tap('Chat'), tap('Console'), tap('Long output'), tap('Technical details'), js(`document.querySelector('.console-tech')?.scrollIntoView({ block: 'end' })`)], wait: 500, shows: ['WANDB_MODE=offline', 'Python environment for jobs and terminals'], only: 'desktop' },
+  { name: 'chat-console-details', page: 'project', situation: "On a computer, the person checks which settings a job ran with while chatting with Claude.", steps: [tap('Chat'), tap('Console'), tap('Long output'), tap('Run details'), js(`document.querySelector('.console-tech')?.scrollIntoView({ block: 'end' })`)], wait: 500, shows: ['WANDB_MODE=offline', 'Python for jobs', 'DATA_DIR'], only: 'desktop' },
   { name: 'chat-console-output', page: 'project', situation: "On a computer, the person reads a job's output while chatting with Claude.", steps: [tap('Chat'), tap('Console'), tap('Long output')], shows: ['css:.chat-input textarea', 'of a long output'], only: 'desktop' },
   // …and the branch panel beside the chat.
   { name: 'chat-branch', page: 'project', situation: 'On a computer, the person talks with Claude while looking at a finished branch beside the chat.', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
@@ -981,7 +981,11 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // waiting behind it there, one running in slot 2, and slot 3 free (so moving the waiting one there is offered); and a
     // temporary slot 4 with a job running in it.
     await api(p, '/job-slots', { slots: 3 });
+    // (It runs with a variable from the project's settings too, so its folded "Run details" lists one; the setting is
+    // taken away again right after, so nothing else in the tour runs with it.)
+    await api(p, '/variables', { vars: [{ name: 'DATA_DIR', value: 'data/greetings', secret: false }] }).catch((err) => log(`Couldn't set a project variable: ${err.message}`));
     await api(p, '/console/jobs', { branch: 'main', command: 'for i in $(seq 1 40); do echo "Line $i of a long output that is wider than a phone screen, to see how it wraps or scrolls"; done', name: 'Long output', vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '' }, { name: 'WANDB_MODE', value: 'offline' }] });
+    await api(p, '/variables', { vars: [] }).catch((err) => log(`Couldn't clear the project variable: ${err.message}`));
     // …a full-screen program left running, for the Terminal view (with `cat` where the computer has no `less`)…
     await api(p, '/console/jobs', { branch: 'main', command: 'if command -v less >/dev/null; then less README.md; else cat README.md; sleep 600; fi', name: 'Live screen' });
     // …a terminal of the person's own ("+ Terminal"), with two commands typed in it, for "Make a job from a command here"…

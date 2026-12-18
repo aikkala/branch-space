@@ -1,13 +1,14 @@
 // Run with: npm test
 // The chat and the Console side by side on a computer, made clearer: the send keys' hint always in sight under every box
 // where a message to Claude is typed, the chat's intro in one line (only "About this chat" once a message is sent), one
-// "Run again" whose menu says how each way differs, no slot suggestion above another job's output, and a job's technical
-// details (variables, what it runs in, the computer's memory and CPU) folded under the output.
+// "Run again" whose menu says how each way differs, no slot suggestion above another job's output, and the details a
+// job's run got from the project folded under the output ("Run details"; its own variables and what it ran in are with
+// its command, the computer's load in the Console's status line, see consoleStatusLine.test.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chatIntroLine } from '../web/src/chatIntro.js';
-import { rememberTechOpen, techDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
+import { rememberTechOpen, runDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const chat = read('ChatPanel.jsx');
@@ -78,26 +79,29 @@ test('the suggestion to move a waiting job to a free slot is never a line above 
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
 });
 
-test('a job\'s technical details are folded under one heading below its output, not above it', () => {
-  const view = console_.slice(console_.indexOf('function TabView'), console_.indexOf('function TechDetails'));
+test('a run\'s own variables and what it ran in are with its command; the rest is folded under its output', () => {
+  const view = console_.slice(console_.indexOf('function TabView'), console_.indexOf('function RanIn'));
   const head = view.slice(view.indexOf('className="console-run-head"'), view.indexOf('<JobOutput'));
-  for (const gone of ['<EnvLine', '<WillEnvLine', '<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!head.includes(gone), `${gone} not above the output`);
-  assert.ok(view.indexOf('<TechDetails run={run} queued={queued} setup={setup} />') > view.indexOf('<JobOutput'), 'under the output');
-  const fold = console_.slice(console_.indexOf('function TechDetails'));
-  assert.match(fold, /<span className="console-tech-name">Technical details<\/span>/);
-  for (const part of ['<EnvLine', '<RanWithLine', '<RunDepsLine', '<RunsIn', '<Resources']) assert.ok(fold.includes(part), part);
-  // On a computer the memory line and "Python environment" no longer sit above the jobs.
+  assert.match(head, /\{queued \? <WillEnvLine own=\{rowsFrom\(run\.jobVars\)\} \/> : <EnvLine ran=\{run\.ranWith\} \/>\}/);
+  assert.match(head, /<RanIn run=\{run\} queued=\{queued\} \/>/);
+  for (const gone of ['<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!head.includes(gone), `${gone} not above the output`);
+  assert.ok(view.indexOf('<RunDetails run={run} queued={queued} />') > view.indexOf('<JobOutput'), 'under the output');
+  const fold = console_.slice(console_.indexOf('function RunDetails'), console_.indexOf('const TabContents'));
+  assert.match(fold, /<span className="console-tech-name">Run details<\/span>/);
+  for (const part of ['<ProjectVarList', '<RunDepsLine']) assert.ok(fold.includes(part), part);
+  for (const gone of ['<EnvLine', '<RunsIn', '<Resources']) assert.ok(!fold.includes(gone), `${gone} not in the fold`);
+  assert.match(fold, /if \(!vars && !deps\) return null;/, 'no fold when there is nothing in it');
+  // The memory line and "Python environment" never sit above the jobs in the window, nor in any job's tab.
   const above = window_.slice(window_.indexOf('{!small && (\n        <>'), window_.indexOf('{slotsOpen && ('));
   assert.doesNotMatch(above, /<Resources /);
-  assert.doesNotMatch(console_.slice(console_.indexOf('<div className="console-body">')), /^\s+\{onChangeEnv && !one && <RunsIn/m);
+  assert.doesNotMatch(console_, /<Resources |<RunsIn|TechDetails/);
 });
 
-test('the fold\'s heading says what is inside, and warns when memory is low', () => {
-  assert.equal(techDetailsWords(), 'variables and what it runs in');
-  assert.equal(techDetailsWords({ computer: true }), 'variables, what it runs in and memory and CPU');
-  assert.equal(techDetailsWords({ vars: 2, computer: true }), '2 variables set for this run, what it runs in and memory and CPU');
-  assert.equal(techDetailsWords({ vars: 1 }), '1 variable set for this run and what it runs in');
-  assert.match(techDetailsWords({ computer: true, low: true }), /⚠ memory low$/);
+test('the fold\'s heading says what is inside', () => {
+  assert.equal(runDetailsWords(), '');
+  assert.equal(runDetailsWords({ vars: 1 }), '1 variable from the project');
+  assert.equal(runDetailsWords({ vars: 3, deps: 1 }), '3 variables from the project · 1 other project it used');
+  assert.equal(runDetailsWords({ deps: 2, will: true }), '2 other projects it will use');
 });
 
 test('the fold stays open or folded as the person left it', () => {
