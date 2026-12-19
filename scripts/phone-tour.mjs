@@ -708,7 +708,7 @@ function addWorkingBranch(demoPath, env) {
  * as running: marked as the tour's sample, so the test copy (started with BRANCH_SPACE_SAMPLE_JOBS=1) keeps it showing
  * as running instead of interrupted (see keepsSampleRunning in server/jobs.js). No Claude runs for it, and it has no
  * folder of its own: its steps come from a made-up log in the test copy's data folder, with the last command still
- * going and its live output; a plan partly ticked off; and results kept from an earlier run (see server/outputs.js).
+ * going and its live output; and a plan partly ticked off. (No kept files: the working layout of the panel has no place for them, see branchPanelOrder.js.)
  * `at(minutesAgo)`: a time. Returns the job's record.
  */
 function seedWorkingJob(dataDir, at) {
@@ -733,15 +733,10 @@ function seedWorkingJob(dataDir, at) {
     { type: 'branch-space-live', file: '.branch-space-run/tests.log', text: '> demo@ test\n> node --test\n\n✔ greets by name (0.5ms)\n✔ morning before noon (0.2ms)\n' },
   ];
   fs.writeFileSync(log, `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
-  // Results kept from an earlier run of this branch (a table it made while trying the greeting at every hour).
-  const kept = path.join(dataDir, 'outputs', slug, 'results');
-  fs.mkdirSync(kept, { recursive: true });
-  fs.writeFileSync(path.join(kept, 'greetings-by-hour.csv'), `hour,greeting\n${Array.from({ length: 24 }, (_, h) => `${h},Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}`).join('\n')}\n`);
-  fs.writeFileSync(path.join(kept, 'notes.txt'), 'First try: the evening started at five; moved it to six.\n');
   return {
     id: 'tour-job-3', branch: WORKING_BRANCH, base: 'main', kind: 'task', sample: 'phone-tour',
     prompt: 'Greet people by the time of day: "Good morning", "Good afternoon" or "Good evening" instead of "Hello".',
-    status: 'running', startedAt: at(14), activity: 'Running the tests again', log, keptOutputs: true,
+    status: 'running', startedAt: at(14), activity: 'Running the tests again', log,
     plan: {
       steps: [
         { text: 'Read how the greeting is built', done: true },
