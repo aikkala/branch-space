@@ -1,0 +1,19 @@
+done:
+  - In the Claude accounts window each card stacks the name, then the status chip, then the "Kept in…" line
+  - Recent projects rows put the account picker and the Close / Remove from list button in fixed slots, so pickers line up down the list
+  - Phone layouts still work and both themes look right
+claims:
+  - claim: The account name and its status chip always sit on separate lines, whatever the name length
+    done: [1, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Accounts window on a phone (stacked), file: "/home/aikkala/.branch-space/branch-space-dc3883b5/outputs/feature_line-up-account-names-recent/tour/launcher-accounts-390x844.png" }
+      - { kind: picture, what: Accounts window on desktop, light theme, file: desk-space-light/launcher-accounts-1280x800.png }
+  - claim: Recent projects use a two-column grid (picker, then a button slot as wide as "Remove from list"), on phones the old layout stays
+    done: [2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Rows with pickers, Close, Remove, none, dark theme (static page with the built CSS), file: recent-space.png }
+      - { kind: picture, what: Same, light theme, file: recent-space-light.png }
+      - { kind: text, what: Phone tour of launcher and launcher-accounts, result: "passed, no layout findings" }
+      - { kind: command, what: Test suite, command: npm test, result: "2149 pass" }
