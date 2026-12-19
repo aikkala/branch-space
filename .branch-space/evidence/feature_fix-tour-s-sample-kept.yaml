@@ -1,0 +1,11 @@
+done:
+  - The tour no longer seeds kept files for the working branch, which the app never shows there
+  - The tour's own tests and syntax check still pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The tour drops the sample kept files (and the keptOutputs flag) of feature/time-of-day, because the working layout has no details section to show them; the folder name already matched the server's.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: test, what: Tour sample tests, test: server/tourSample.test.js }
+      - { kind: command, what: Syntax check, command: "node --check scripts/phone-tour.mjs" }

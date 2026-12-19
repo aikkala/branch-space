@@ -13,7 +13,7 @@ symbols:
     description: Makes the branch Claude is still building in the demo project, with the first step it committed there.
     fingerprint: c1cd2122
   seedWorkingJob:
-    description: Writes the job of the branch Claude is still building, saved as running and marked as the tour's sample, with a plan partly ticked off, what it is doing now, a made-up log of its steps with output and the command it is on still going, and results kept from an earlier run; nothing in it points at a project folder.
+    description: Writes the job of the branch Claude is still building, saved as running and marked as the tour's sample, with a plan partly ticked off, what it is doing now, a made-up log of its steps with output and the command it is on still going; no kept files, since the working layout of the panel has no place for them; nothing in it points at a project folder.
     fingerprint: 4fe92591
   tourTip:
     description: The one line a full run prints at its start, pointing at the quicker run with --only and --phone-only (see --list); none when --only is given.
