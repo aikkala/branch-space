@@ -1,6 +1,7 @@
 import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Repo, UNSAVED_CODE } from './repo.js';
 import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
@@ -10,6 +11,7 @@ import { Chats } from './chat.js';
 import { askTopic } from './chatTopic.js';
 import { consoleFile, isOtherFile, madeFile, madeFolder, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
 import { fromThisComputer, openFolder, showInFolder } from './openFile.js';
+import { CopyProblem, copyMade, copyPlan, copySource, lastCopyFolder, listSubfolders, rememberCopyFolder } from './copyTo.js';
 import { ChatJobs } from './chatJobs.js';
 import { RunDeps } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
@@ -1636,6 +1638,38 @@ export async function openProject(repoArg, opts = {}) {
     }
     res.json({ ok: true });
   }));
+  // "Copy to…" on a job's "Also made" list (see copyTo.js): copies one of its made files (`file`) or folders (`folder`),
+  // as listed, into folder `to` (a full path, `~` for the home folder) on the computer Branch Space runs on. Only from a
+  // page on that computer. Something already there is refused (409, `exists`) unless `replace`; `check` only says where
+  // it would go and whether something is there, copying nothing. The folder used is remembered for the project.
+  router.post('/chat-jobs/:id/copy-to', async (req, res) => {
+    if (!fromThisComputer(req)) return res.status(403).json({ error: 'Files can only be copied from the computer Branch Space runs on. Download them instead.' });
+    const { file, folder, to, replace, check } = req.body ?? {};
+    try {
+      if (typeof to !== 'string') throw new CopyProblem('Say which folder to copy it to.');
+      const src = copySource(chatJobs.items.get(req.params.id), { file, folder });
+      if (check) return res.json({ ...(await copyPlan(src, to)), folder: src.folder });
+      const done = await copyMade(src, to, { replace: replace === true });
+      rememberCopyFolder(dataDir, to.trim());
+      res.json(done);
+    } catch (err) {
+      if (!(err instanceof CopyProblem)) log.error(err);
+      res.status(err.status ?? 400).json({ error: err.message, ...(err.exists ? { exists: true, path: err.path } : {}) });
+    }
+  });
+  // The subfolders of folder `path` (full, `~` for the home folder), for the "Copy to…" field's suggestions, with the
+  // home folder (the page writes paths in it with ~) and the last folder copied to in this project. Only reads, and
+  // only for a page on the computer Branch Space runs on.
+  router.get('/folders', async (req, res) => {
+    if (!fromThisComputer(req)) return res.status(403).json({ error: 'Folders can only be listed on the computer Branch Space runs on.' });
+    const home = os.homedir();
+    try {
+      const listed = req.query.path == null ? { path: null, folders: [], exists: false } : await listSubfolders(String(req.query.path), { home });
+      res.json({ ...listed, home, last: lastCopyFolder(dataDir) });
+    } catch (err) {
+      res.status(err.status ?? 400).json({ error: err.message });
+    }
+  });
   // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why
   // there is none (see previewFile).
   router.get('/chat-jobs/:id/preview/*', (req, res) => {
@@ -2284,6 +2318,27 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'graph' });
     }
     res.json(result);
+  }));
+
+  // ---- the project folder's unsaved edits, seen and sorted out without moving it (clicking the pin's note) -----------
+  // GET: { sha, branch, files, total, stamp, untracked, untrackedTotal } (see Repo.unsavedInfo).
+  // POST { how: 'keep' | 'discard', stamp }: keep the edits on a new branch saved/<date> or throw them away, leaving the
+  // folder on its branch; refused with code UNSAVED_CODE and the new list when the files changed (see Repo.resolveUnsaved).
+  router.get('/unsaved', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to show");
+    const info = await repo.unsavedInfo(await repo.defaultBranch());
+    if (!info) throw new Error('This project has no folder of its own, so there are no unsaved changes to show');
+    res.json(info);
+  }));
+  router.post('/unsaved', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to sort out");
+    const defaultBranch = await repo.defaultBranch();
+    try {
+      res.json(await repo.resolveUnsaved({ how: String(req.body.how ?? ''), stamp: req.body.stamp ? String(req.body.stamp) : null, defaultBranch }));
+    } finally {
+      // The pin's note changes (and a kept edit's new branch shows), even when it failed partway.
+      broadcast({ type: 'graph' });
+    }
   }));
 
 

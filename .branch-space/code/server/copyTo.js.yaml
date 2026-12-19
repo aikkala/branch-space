@@ -1,0 +1,30 @@
+description: >-
+  "Copy to…" on a job's "Also made" list: copies one of the files or folders a job made from its folder to a folder the person picks on the computer Branch Space runs on, never over something already there unless asked to replace it. Also the subfolders of a folder for the destination field's suggestions, and the last folder copied to in the project.
+symbols:
+  CopyProblem:
+    description: "A problem with a copy the page shows in the window as it is, with the HTTP status to answer with (409 and `exists` when something is there already)."
+    fingerprint: 6d845650
+  expandHome:
+    description: "A path with a leading ~ turned into the home folder."
+    fingerprint: 5617b37d
+  tildePath:
+    description: "A path in the home folder written with ~, as the page shows it."
+    fingerprint: c105f22e
+  listSubfolders:
+    description: "The subfolders of a folder (full path, ~ allowed), links to folders included, for the destination field's suggestions. Only reads; a folder that isn't there has none."
+    fingerprint: 63b015c5
+  copySource:
+    description: "What of a job is to be copied, from the file or folder the page names as listed: only one of the job's own made files or folders, inside its folder and not through a link (madeFile and madeFolder)."
+    fingerprint: 575c9e02
+  copyPlan:
+    description: "Where a file or folder would go in a destination folder, whether something is there already and whether the folder would be made, without copying. Refuses a destination that isn't a full path or is a file, copying a folder into itself, onto itself, or replacing a folder the source is in."
+    fingerprint: 0ccb82b1
+  copyMade:
+    description: "Copies the file, or the folder with everything in it, into the destination folder under its own name, asynchronously so a big folder doesn't hold up the server. Refuses something already there unless replace is asked for; a replacement is copied beside it first and only swapped in once whole."
+    fingerprint: 3c770253
+  lastCopyFolder:
+    description: "The last folder something was copied to in a project, from its data folder."
+    fingerprint: 8ee67949
+  rememberCopyFolder:
+    description: "Remembers a project's last copy destination, as the person wrote it."
+    fingerprint: 220cf0c1

@@ -258,6 +258,19 @@ const dragPin = js(`(() => {
   send(window, 'pointerup', to);
 })()`);
 
+// Click the pin's "unsaved changes in N files" note (the demo folder has unsaved edits): the window opens to look only.
+const pinNote = js(`(() => {
+  const el = document.querySelector('g.here-pin g.note-link');
+  if (!el) throw new Error('No "unsaved changes" note on the project folder pin');
+  // A whole click, pointer down and up first: the note must not start a drag of the pin (or select its commit).
+  const b = el.getBoundingClientRect();
+  const p = { bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  el.dispatchEvent(new PointerEvent('pointerdown', p));
+  if (document.querySelector('g.here-pin.dragging')) throw new Error('Pressing the note started dragging the pin');
+  window.dispatchEvent(new PointerEvent('pointerup', p));
+  el.dispatchEvent(new MouseEvent('click', p));
+})()`);
+
 /** Opens the sample PR's (#7) review window: the PRs list, then "Review" on that PR (the list has two). */
 function prReview() {
   return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
@@ -302,6 +315,8 @@ function tourTime(scale = 1) {
   };
 }
 
+// ("Copy to…" screens: a row of the Console's "Also made" list by its name, once it shows.)
+const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab .also-made tr')]; const wait = async (t, sel) => { let r; for (let i = 0; i < 50; i++) { r = rows().find((x) => x.querySelector(sel)?.innerText.includes(t)); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error('No row ' + t); };";
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
@@ -375,10 +390,25 @@ export const SCREENS = [
   { name: 'console-run-details', page: 'project', situation: 'The person checks which variables from the project settings a finished job got.', steps: [tap('Console'), tap('Long output'), tap('From the project'), js(`document.querySelector('.console-tech')?.scrollIntoView({ block: 'end' })`)], wait: 500, shows: ['2 variables, 1 overridden', 'DATA_DIR', 'overridden by this job'] },
   // "Run again" with its menu open: each way to run it again, with a hint saying how it differs.
   { name: 'console-run-again', page: 'project', situation: 'The person wants to run a finished job again and wonders how the ways to do so differ.', steps: [tap('Console'), tap('Long output'), press('.rerun-more')], wait: 400, shows: ['Run again on another branch…', 'The same command, on the latest version', 'Edit and run again…'] },
+  // Each way to run it again sets the next run up in a draft "Run 2 (new)" tab of its own, in place of the old run's
+  // output: its command, where it will run, its own variables, and the branch picker, the slot rows or the whole form.
+  { name: 'console-run-again-other', page: 'project', situation: 'The person picked "Run again on another branch…" and sets up the next run: which branch, with what command and variables.', steps: [tap('Console'), tap('Long output'), press('.rerun-more'), tap('Run again on another branch')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Run 2 (new)', 'Run again on another branch', 'Will run on', 'css:.console-draft select.console-rerun-on', 'WANDB_MODE=offline', 'Cancel'] },
+  { name: 'console-run-again-slot', page: 'project', situation: 'The person pressed "Run again" in a project with several slots and must pick the slot the next run goes into.', steps: [tap('Console'), tap('Long output'), press('.rerun-main')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Run 2 (new)', 'css:.console-draft .slot-choice', 'WANDB_MODE=offline'] },
+  { name: 'console-edit-run-again', page: 'project', situation: 'The person picked "Edit and run again…" to change the command or its variables before running it again.', steps: [tap('Console'), tap('Long output'), press('.rerun-more'), tap('Edit and run again')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Run 2 (new)', 'Edit and run again', 'css:.console-draft textarea.msg-run-command-edit', 'WANDB_MODE'] },
+  // The draft tab kept while the old run is looked at: what was typed stays, and Cancel takes the draft tab away again.
+  { name: 'console-run-again-draft-check', page: 'project', situation: 'While setting up the next run, the person looks back at the old run, returns to the setup, and then cancels it.', steps: [tap('Console'), tap('Long output'), press('.rerun-more'), tap('Edit and run again'), js(`(async () => { const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms)); const fail = (m) => { throw new Error('Draft tab: ' + m); }; const seen = (el) => !!el && el.getClientRects().length > 0; const q = (sel) => document.querySelector('.console-tab ' + sel); await wait(); if (!seen(q('.console-run-pick.draft.active'))) fail('no draft tab on show'); if (seen(q('.console-job'))) fail('the old run\\'s output still shows'); const box = q('.console-draft textarea'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(box, box.value + ' --again'); box.dispatchEvent(new Event('input', { bubbles: true })); await wait(); [...document.querySelectorAll('.console-tab .console-run-pick')].find((b) => b.innerText.trim().startsWith('Run 1')).click(); await wait(); if (seen(q('.console-draft'))) fail('the setup still shows over run 1'); if (!seen(q('.console-job'))) fail('run 1\\'s output did not show'); if (!seen(q('.console-run-pick.draft'))) fail('the draft tab went'); q('.console-run-pick.draft').click(); await wait(); if (!q('.console-draft textarea').value.endsWith(' --again')) fail('what was typed was lost'); [...q('.console-draft').querySelectorAll('button')].find((b) => b.innerText.trim() === 'Cancel').click(); await wait(); if (q('.console-run-pick.draft') || q('.console-draft')) fail('Cancel left the draft'); if (!seen(q('.console-job'))) fail('Cancel did not bring the run back'); document.body.dataset.draftCheck = 'ok'; })()`)], wait: 300, shows: ['css:body[data-draft-check="ok"]', 'of a long output'] },
+  // A job whose branch was removed: only another branch can be picked in its draft tab.
+  { name: 'console-branch-removed-run-again', page: 'project', situation: "The person wants to run a job again whose branch was removed, so it must go on another branch.", steps: [tap('Console'), tap('python plot_greetings'), press('.rerun-more'), tap('Run again on another branch')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Its branch was removed', 'css:.console-draft select.console-rerun-on'] },
+  // …and in one half of a split Console.
+  { name: 'console-split-run-again', page: 'project', situation: 'With the Console split in two, the person sets up the next run of the job in one half while watching the other.', steps: [tap('Console'), press('.term-split'), tap('Side by side'), tap('Long output'), press('.console-half.active .rerun-more'), tap('Edit and run again')], wait: 400, shows: ['css:.console-half .console-run-pick.draft.active', 'css:.console-half .console-draft textarea.msg-run-command-edit'], only: 'desktop' },
   // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
   { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
+  // "Copy to…" on a folder of the list: the window starts in the last folder used (~/results/), suggesting its subfolders.
+  { name: 'console-made-files-copy', page: 'project', situation: 'The person wants to keep one run\'s results by copying its folder somewhere of their own.', steps: [tap('Console'), tap('Made files'), js(`(async () => { ${madeRows} (await wait('results/', '.also-made-toggle')).querySelector('.also-made-toggle').click(); (await wait('run1/', '.also-made-toggle')).querySelector('.also-made-copy').click(); })()`)], wait: 800, shows: ['css:.modal.copy-to', 'To the folder', 'paper-figures/', '~/results/run1/', 'Copy'] },
+  // …and on a file already in that folder: it says so and offers Replace instead of Copy.
+  { name: 'console-made-files-copy-replace', page: 'project', situation: 'The person copies a file to a folder that already has a file of that name, and must decide whether to replace it.', steps: [tap('Console'), tap('Made files'), js(`(async () => { ${madeRows} (await wait('summary.csv', '.also-made-name')).querySelector('.also-made-copy').click(); })()`)], wait: 800, shows: ['css:.modal.copy-to', '~/results/summary.csv', 'is there already', 'Replace'] },
   { name: 'console-running', page: 'project', situation: 'A job is still running; the person wants to see that it is going and what it prints.', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
@@ -475,6 +505,7 @@ export const SCREENS = [
   { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
   { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
   { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
+  { name: 'unsaved-changes-view', page: 'project', situation: 'The person clicked the project folder pin\'s "unsaved changes" note to see which files have edits nobody committed, and maybe keep or throw them away, without moving anything.', steps: [pinNote], wait: 2000, shows: ['Unsaved changes in your project folder'] },
   { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
   { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
@@ -948,6 +979,10 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   const demoPath = path.join(root, 'demo');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(fakeHome, { recursive: true });
+  // Folders in the test copy's home for "Copy to…" to suggest, with a summary.csv already in ~/results (so copying the
+  // job's summary.csv there offers "Replace").
+  for (const dir of ['results/paper-figures', 'results/week-51', 'Documents', 'datasets']) fs.mkdirSync(path.join(fakeHome, dir), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, 'results', 'summary.csv'), 'run,loss\n1,0.4\n');
   writeStandIns(binDir);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(BRANCH_SPACE_|CLAUDE_|GH_|GITHUB_|ANTHROPIC_)/.test(k) && !['REPO', 'PORT', 'DATA_DIR', 'CLONE_DIR'].includes(k)));
   Object.assign(env, {
@@ -963,6 +998,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   addWorkingBranch(demoPath, env);
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
+  // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).
+  fs.writeFileSync(path.join(home, tourProjectId(demoPath), 'copy-to.json'), JSON.stringify({ last: '~/results/' }));
   seedPrReview(path.join(home, tourProjectId(demoPath)), prSha);
   seedOwnPr(path.join(home, tourProjectId(demoPath)), execFileSync('git', ['rev-parse', TOUR_OWN_PR.branch], { cwd: demoPath, env, encoding: 'utf8' }).trim());
   const port = await freePort();

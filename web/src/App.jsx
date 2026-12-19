@@ -7,7 +7,7 @@ import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { taskStartBranch } from './taskStart.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
-import { keptWords, unsavedOf } from './unsavedChanges.js';
+import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { RemoveBranchDialog } from './RemoveBranch.jsx';
 import { removedNote } from './removeBranch.js';
@@ -41,6 +41,7 @@ import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
+import { TOAST_EVENT } from './copyTo.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -168,6 +169,8 @@ export default function App() {
   const [conflict, setConflict] = useState(null); // { source, target, files }
   // A pin move refused for the project folder's unsaved edits: { to, commit, info } (see moveHere and UnsavedChanges.jsx).
   const [unsavedMove, setUnsavedMove] = useState(null);
+  // The project folder's unsaved edits, opened from the pin's note with nothing to move: the server's info (see openUnsaved).
+  const [unsavedView, setUnsavedView] = useState(null);
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
@@ -248,6 +251,12 @@ export default function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
+  // A toast asked for from deeper in the page, where `toast` isn't passed down (say, "Copied … to …", see copyTo.js).
+  useEffect(() => {
+    const show = (e) => e.detail?.text && toast(e.detail.text, e.detail.kind ?? 'info');
+    window.addEventListener(TOAST_EVENT, show);
+    return () => window.removeEventListener(TOAST_EVENT, show);
+  }, [toast]);
 
   // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
   const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
@@ -626,6 +635,29 @@ export default function App() {
       : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
     const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
     toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
+  };
+  // Clicking the pin's "unsaved changes in N files" note: the same window, only to look at the edits and keep or throw
+  // them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
+  // that changed meanwhile comes in as the window's new `info`.
+  const openUnsaved = async () => {
+    try {
+      setUnsavedView(await api('/api/unsaved'));
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const resolveUnsaved = async (how, stamp) => {
+    let done;
+    try {
+      done = await api('/api/unsaved', { how, stamp });
+    } catch (err) {
+      const info = unsavedOf(err);
+      if (info) setUnsavedView((v) => ({ ...v, ...info }));
+      throw err;
+    }
+    setUnsavedView(null);
+    refresh();
+    toast(resolvedWords(done.saved, done.here?.branch), 'ok');
   };
   // Plain words for where a refused move was going, for the "unsaved changes" window.
   const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.commit?.subject ? `to “${m.commit.subject}”` : null);
@@ -2116,9 +2148,23 @@ export default function App() {
                     {/* a small folder in the pin's head: the pin is about the project folder */}
                     <path className="pin-folder" d="M-3.5,-24.6 h2.6 l1,1.1 h3.4 v4.6 h-7 Z" />
                     <text className="name" x={-12} y={-22 - 13 * notes.length} textAnchor="end">{label}</text>
-                    {notes.map((n, i) => (
-                      <text key={i} className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={-22 - 13 * (notes.length - 1 - i)} textAnchor="end">{n.text}</text>
-                    ))}
+                    {notes.map((n, i) => {
+                      const y = -22 - 13 * (notes.length - 1 - i);
+                      const text = <text className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={y} textAnchor="end">{n.text}</text>;
+                      if (!n.unsaved) return <g key={i}>{text}</g>;
+                      // The "unsaved changes" note opens them: its own click target, so it never starts a drag of the pin.
+                      const w = textWidth(n.text, 10.5) + 8;
+                      return (
+                        <g key={i} className="note-link" role="button" tabIndex={0} aria-label="See the unsaved changes"
+                           onPointerDown={(e) => e.stopPropagation()}
+                           onClick={(e) => { e.stopPropagation(); openUnsaved(); }}
+                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openUnsaved(); } }}>
+                          <rect className="note-hit" x={-12 - w + 4} y={y - 10} width={w} height={13} rx={3} />
+                          {text}
+                          <title>See the unsaved changes</title>
+                        </g>
+                      );
+                    })}
                     {!dragging && <title>{`${t.title}\nClick to look at this point · drag onto another commit to open that one in your project folder instead.`}</title>}
                   </g>
                 </>
@@ -2769,6 +2815,9 @@ export default function App() {
       {unsavedMove && (
         <UnsavedChanges info={unsavedMove.info} where={unsavedWhere(unsavedMove)} onCancel={() => setUnsavedMove(null)}
                         onResolve={(how, stamp) => moveHere(unsavedMove.to, unsavedMove.commit, { how, stamp })} />
+      )}
+      {unsavedView && (
+        <UnsavedChanges info={unsavedView} purpose="view" onCancel={() => setUnsavedView(null)} onResolve={resolveUnsaved} />
       )}
       {conflict && <ConflictDialog {...conflict} onCancel={() => setConflict(null)} onResolve={() => resolveWithClaude(conflict)} />}
 

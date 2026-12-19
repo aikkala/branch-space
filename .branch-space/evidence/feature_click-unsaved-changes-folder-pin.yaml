@@ -1,0 +1,38 @@
+done:
+  - Clicking the pin's "unsaved changes in N files" note opens the unsaved-changes window in a view mode (its own title, no moving words), without starting a drag of the pin or selecting its commit; the note has a hover title and the pin's tooltip says "Click the note to see them."
+  - The view-mode window lists the edited files (each opens its diff against the last commit), and offers Close, "Keep them on a new branch" and "Throw them away…" (with the "gone for good?" confirmation)
+  - Keeping or throwing away from that window never moves the folder; a changed file list (stale stamp) is refused with the new list; afterwards the page state refreshes and a toast says where kept edits went
+  - The server has a route returning the current unsaved info ({ sha, branch, files, total, stamp }) and a route for keep-only and discard-only
+  - Tests, lint and build pass; a phone-tour screen shows the view-mode window
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: GET /unsaved returns the folder's edited tracked files in the same shape (and stamp) a refused move sends, plus the new untracked files listed apart
+    done: [4]
+    files: [server/project.js, server/repo.js]
+    evidence:
+      - { kind: test, what: Route lists files and matches the refused move's stamp, test: server/unsavedChanges.test.js, result: passes }
+  - claim: POST /unsaved keeps the edits on a new saved/<date> branch or throws them away, leaving the folder on its branch at the same commit, and refuses a stale or missing stamp with the new list
+    done: [3, 4]
+    files: [server/project.js, server/repo.js]
+    evidence:
+      - { kind: test, what: Keep-only, discard-only and stale-stamp route tests, test: server/unsavedChanges.test.js, result: "keep makes saved/<date> on top of HEAD with the edits, folder stays on main and clean, untracked file kept; discard empties the list and makes no branch; stale stamp gets 400 with code unsaved-changes and the new list" }
+  - claim: The window has a view mode with its own words (title "Unsaved changes in your project folder on <branch>", Close, Keep them on a new branch, Throw them away…), and after resolving the page refreshes and shows a toast saying where kept edits went
+    done: [2, 3]
+    files: [web/src/UnsavedChanges.jsx, web/src/unsavedChanges.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: View-mode words with no move/switch wording, test: server/unsavedChanges.test.js, result: passes }
+      - { kind: picture, what: View-mode window on a phone (phone tour), file: view-window-phone.png }
+      - { kind: picture, what: View-mode window on desktop (phone tour), file: view-window-desktop.png }
+  - claim: The pin's unsaved note is its own click target (stops pointer-down, so it never drags the pin), with a hover title, and the pin's tooltip ends its unsaved line with "Click the note to see them."
+    done: [1]
+    files: [web/src/App.jsx, web/src/youAreHere.js, web/src/styles.css, server/layout.test.js]
+    evidence:
+      - { kind: test, what: Only the unsaved note is marked to open the changes; tooltip wording, test: server/layout.test.js, result: passes }
+      - { kind: command, what: Phone-tour screen that presses the note (pointer down and up, then click) and fails if the pin starts dragging, command: "npm run phone-tour -- --out /tmp/tour-unsaved-view --only unsaved-changes-view --phone-only", expect: "Phone tour passed", result: "passed; window open, no drag, no side panel" }
+  - claim: The phone tour has a screen for the view-mode window, and the Code Space descriptions cover the new functions and routes
+    done: [5]
+    files: [scripts/phone-tour.mjs, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2154 tests, 0 failed" }
+      - { kind: command, what: Lint, command: "npm run lint", result: no problems }
+      - { kind: command, what: Build, command: "npx vite build", result: built }

@@ -65,11 +65,11 @@ test('one "Run again" whose menu lists each way with a hint saying how it differ
   assert.match(menu, /<span className="menu-hint">\{c\.hint\}<\/span>/);
   assert.match(menu, /aria-haspopup="menu"/);
   // In the tab's top bar it replaces the three buttons side by side.
-  const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('{otherBranch && !running'));
+  const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('</div>\n      {error && <span className="error small">', console_.indexOf('className="console-run-top"')));
   assert.match(top, /<RerunMenu /);
   assert.doesNotMatch(top, /<RerunOn |>Edit and run again…</);
-  // "Run again on another branch…" shows the branch picker under the bar.
-  assert.match(console_, /<span>Run it again on<\/span>\n\s+<RerunOn /);
+  // "Run again on another branch…" shows the branch picker in the draft tab's card (see RunDraft), not in the bar.
+  assert.match(console_, /Will run on <RerunOn /);
 });
 
 test('the suggestion to move a waiting job to a free slot is never a line above another job\'s output', () => {

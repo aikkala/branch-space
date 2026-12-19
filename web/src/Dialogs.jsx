@@ -148,8 +148,8 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
             e.preventDefault();
             if (!busy && prompt.trim() && (here || effectiveName.trim())) submit(e);
           }}
+          footer={<SendKeyHint does="starts it" />}
         />
-        <SendKeyHint does="starts it" />
         {!here && (
           <label>
             Branch name
@@ -476,6 +476,13 @@ export function UnfinishedSummary({ unfinished, job }) {
  * with what is done and what isn't (UnfinishedSummary); only then the question of a PR or merging here, and no button
  * is the main one.
  */
+function mergeHereTitle(kind, target, method) {
+  const why = kind === 'create'
+    ? `Merges into local ${target} without a PR. origin/${target} doesn't get the commits until you push them, and a PR merged on GitHub later makes a different merge commit for the same change, so ${target} and origin/${target} diverge and the fast-forward (git merge --ff-only) Branch Space uses to catch up fails.`
+    : `The PR's merge commit on GitHub and the one made here differ in history though not in files, so local ${target} and origin/${target} diverge and the fast-forward (git merge --ff-only) Branch Space uses to catch up fails until you merge or reset ${target} by hand.`;
+  return method ? `${why}\n\n${JOIN_WORDS[method].hint}` : why;
+}
+
 export function MergeHereDialog({ source, target, advice, join = null, unfinished = null, job = null, onCancel, onCreatePr, onMergeHere }) {
   const [dontAsk, setDontAsk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -511,8 +518,19 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
         </p>
       )}
       <p className="muted small">
-        Merging here as well puts the same change into <b>{target}</b> twice, in two places. The files end up the same,
-        but <b>{target}</b> here no longer matches GitHub's, and stops catching up with it by itself.
+        {kind === 'create' ? (
+          <>
+            Merging here skips the PR: local <code>{target}</code> gets commits <code>origin/{target}</code> doesn't have yet.
+            Send them with "Send {target} to GitHub" in the top bar. If you also merge a PR for this branch on GitHub
+            later, <code>{target}</code> diverges from <code>origin/{target}</code>.
+          </>
+        ) : (
+          <>
+            Merging here too makes a second merge commit for the same change. Local <code>{target}</code> then diverges
+            from <code>origin/{target}</code>, and Branch Space can no longer fast-forward it from GitHub; you'd have to
+            merge or reset <code>{target}</code> yourself.
+          </>
+        )}
       </p>
       <label className="check">
         <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
@@ -520,7 +538,7 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
       </label>
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
-        <button onClick={mergeHere} disabled={busy} title={method ? JOIN_WORDS[method].hint : undefined}>
+        <button onClick={mergeHere} disabled={busy} title={mergeHereTitle(kind, target, method)}>
           {busy ? 'Merging…' : method ? `Merge here anyway · ${JOIN_WORDS[method].short}` : 'Merge here anyway'}
         </button>
         {kind === 'create' && <button className={unfinished ? '' : 'primary'} onClick={onCreatePr}>⇪ Create a PR…</button>}
@@ -1069,8 +1087,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}
+            footer={<SendKeyHint does="saves" />}
           />
-          <SendKeyHint does="saves" />
           <AttachedFiles attachments={task.attachments} />
           <label>
             Start from

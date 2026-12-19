@@ -1,0 +1,22 @@
+done:
+  - On touch screens the ✕ that removes a variable (VarRows in RunVars.jsx) has at least a 44px touch area
+  - The phone tour no longer flags it as too small to tap on the "Edit and run again" screen
+  - Nothing changes with a mouse
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Under (pointer coarse) the variable remove button is at least 44×44px, centred, with a slightly larger ✕; mouse layouts keep the old small button.
+    done: [1, 3]
+    files: [web/src/styles.css, server/varRemoveTouch.test.js]
+    evidence:
+      - { kind: test, what: The touch rule gives .var-remove at least 44px both ways, test: server/varRemoveTouch.test.js, result: fails on the old styles.css (1 of 2), passes now }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2171 tests, 0 failing" }
+  - claim: The phone tour's "Edit and run again" screen no longer lists the remove buttons as too small to tap.
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: command
+        what: Phone tour of that screen at phone sizes
+        command: "npm run phone-tour -- --out .branch-space-run/tour-var-remove --only console-edit-run-again --phone-only"
+        expect: "Phone tour passed"
+        result: "Before (earlier full run): 'Too small to tap: Remove CUDA_VISIBLE_DEVICES 17×44; Remove WANDB_MODE 17×44' at 390x844 and 360x740. Now: no 'Too small to tap' entries; only the existing ellipsis on 'Python: none picked · Change'."
+      - { kind: picture, what: The screen at 360x740 after the change, file: tour/console-edit-run-again-360x740.png }

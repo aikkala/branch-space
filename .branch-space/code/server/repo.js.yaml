@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "d26c9467"
+    fingerprint: "a765ffba"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -98,11 +98,24 @@ symbols:
   Repo.unsavedFiles:
     description: Lists the tracked files in the project's own folder with unsaved edits, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
     fingerprint: 352e28bb
+  Repo.untrackedFiles:
+    description: Lists the new files in the project's own folder that git doesn't track (ignored ones left out).
+    fingerprint: 77a9ad3c
+  Repo.unsavedInfo:
+    description: >
+      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files, which nothing there touches.
+    fingerprint: df8d24ac
+  Repo.resolveUnsaved:
+    description: >
+      Keeps the folder's unsaved edits on a new saved/<date> branch or throws them away, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).
+    notes: >
+      Refuses, with the new list, unless the fingerprint matches the files as they are now; never throws anything away when keeping them failed.
+    fingerprint: ae0a1ba8
   Repo.saveUnsaved:
     description: >
-      Keeps the edits to the folder's tracked files as one commit ("Changes saved before moving") on a new branch made where the folder is, also when it is on no branch.
+      Keeps the edits to the folder's tracked files as one commit ("Changes saved before moving", or "Changes saved from the project folder" when nothing moves) on a new branch made where the folder is, also when it is on no branch.
     notes: Works on a separate copy of git's list of files, so the folder, its branch and that list are untouched until the edits are safely kept.
-    fingerprint: ddc9b33f
+    fingerprint: 51e97d58
   Repo.discardUnsaved:
     description: Throws away the edits to the folder's tracked files, putting them back as in the last commit; never deletes a file (ones only added to git's list stay as new files).
     fingerprint: "36699e78"
@@ -123,7 +136,10 @@ symbols:
     fingerprint: 742ff2ab
   unsavedError:
     description: Builds the error for a move refused for unsaved edits, carrying the changed files (up to a limit), where the folder is and the fingerprint.
-    fingerprint: f06ced83
+    fingerprint: d3215530
+  unsavedDetails:
+    description: The changed-files details the "unsaved changes" window shows (up to a limit), with where the folder is and the fingerprint of the whole list.
+    fingerprint: 6421b7ad
   savedBranchBase:
     description: The day's name for a branch that keeps saved edits, such as saved/2026-12-13.
     fingerprint: 60049c04

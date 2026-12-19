@@ -1,0 +1,39 @@
+description: >-
+  What the "Copy to…" window says and suggests: the subfolders to offer for what has been typed, the full path the file or folder gets, the toast once it is copied and the main button's label. Also the window event that asks the project page for a toast from deep inside it.
+symbols:
+  showToast:
+    description: "Shows a toast on the project page from anywhere on it, through TOAST_EVENT."
+    fingerprint: 02bb27c1
+  copyToPath:
+    description: "The address that copies one of a job's made files or folders, or only checks where it would go."
+    fingerprint: d850be7a
+  foldersPath:
+    description: "The address that lists the subfolders of a folder, with the home folder and the last folder copied to."
+    fingerprint: "8e168784"
+  isFullPath:
+    description: "Whether what was typed is a full path the server takes (starting with / or ~)."
+    fingerprint: 1cffd312
+  splitTyped:
+    description: "What was typed split into the folder whose subfolders to suggest and the start of a name typed after it."
+    fingerprint: 2e0fa292
+  suggestFolders:
+    description: "The subfolders to suggest: those starting with what was typed, hidden ones only once a dot is typed."
+    fingerprint: 13abba03
+  pickFolder:
+    description: "The field's text after picking a suggested subfolder."
+    fingerprint: 07f7ccb1
+  tidyFolder:
+    description: "A folder as typed, without the slash it may end in."
+    fingerprint: 3678ddee
+  resultPath:
+    description: "The full path the file or folder gets: the destination plus its own name, a folder ending in a slash."
+    fingerprint: 9bf6ef65
+  tildePath:
+    description: "A path in the home folder written with ~."
+    fingerprint: 793b203e
+  copiedWords:
+    description: "What the toast says once copied or replaced, with where it went."
+    fingerprint: a41d08db
+  copyLabel:
+    description: "The main button's label: Copy or Replace, and Copying… or Replacing… while it works."
+    fingerprint: 431b22d3
