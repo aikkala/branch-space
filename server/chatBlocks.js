@@ -115,19 +115,24 @@ const tidy = (text) => text.replace(/\n{3,}/g, '\n\n').trim();
  * in the reply for the person to see). Blocks with other names, and blocks inside other blocks, stay as they are.
  * The blocks named in `takers` count as action blocks too, whose uneven fences are repaired (see splitReply).
  * Returns { text: the reply without the taken blocks, found: [{ name, value, repaired? }] in the order they were
- * written }, `repaired` being true for a block whose end was moved.
+ * written }, `repaired` being true for a block whose end was moved, and `unreadable`: [{ name, raw }] for the blocks
+ * with a name in `takers` that its reader couldn't use (they stay in the reply as written; the app can say so).
  */
 export function takeBlocks(reply, takers) {
   const found = [];
+  const unreadable = [];
   const kept = splitReply(reply, Object.keys(takers)).map((piece) => {
     if (typeof piece === 'string') return piece;
     const take = piece.name && Object.hasOwn(takers, piece.name) ? takers[piece.name] : null;
     const value = take ? take(piece) : null;
-    if (value == null) return piece.raw;
+    if (value == null) {
+      if (take) unreadable.push({ name: piece.name, raw: piece.raw });
+      return piece.raw;
+    }
     found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}) });
     return '';
   });
-  return { text: tidy(kept.join('\n')), found };
+  return { text: tidy(kept.join('\n')), found, unreadable };
 }
 
 /**

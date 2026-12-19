@@ -20,6 +20,7 @@ import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
+import { UnreadableBlock } from './UnreadableBlock.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
 import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './chatRun.js';
@@ -726,6 +727,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     )}
                   </div>
                 </div>
+              ) : m.role === 'unreadable' ? (
+                <UnreadableBlock key={i} m={m} />
               ) : m.role === 'handoff' ? (
                 <HandoffMessage key={m.id ?? i} m={m} />
               ) : m.role === 'task' ? (

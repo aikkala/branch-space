@@ -1186,7 +1186,7 @@ export class Chats extends EventEmitter {
         topic: c.topic || null,
         asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'unreadable').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1987,7 +1987,7 @@ export class Chats extends EventEmitter {
    */
   async replyParts(branch, reply, { github = null, issueOthers = [], runs = true, fromAutoReply = false } = {}) {
     // (All in one pass, so a block written inside another one, such as a run block quoted in a task, stays its text.)
-    const { text: replyText, found } = takeBlocks(reply, {
+    const { text: replyText, found, unreadable } = takeBlocks(reply, {
       ...LATER_BLOCKS,
       ...(runs ? RUN_BLOCKS : {}),
       ...(runs ? JOB_BLOCKS : {}),
@@ -2030,6 +2030,8 @@ export class Chats extends EventEmitter {
       ...of(...Object.keys(MAKE_BLOCKS)).map((b) => mark(b, this.filesMessage(branch, b))),
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
+      // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
