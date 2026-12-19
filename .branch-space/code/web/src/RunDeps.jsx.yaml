@@ -12,7 +12,7 @@ symbols:
     fingerprint: 6943c498
   DepChooser:
     description: "Picks which version of the other project to use - its own folder as installed (no switch) or one of its branches - for this command or task only, or for every command on the branch, or ignores that project for every branch."
-    fingerprint: d85c23cb
+    fingerprint: b69fb6a0
   ChooseRunDeps:
     description: "For the Console's forms, the new-task and new-branch windows and the branch panel, what a command on the picked branch would run with and the projects ignored here, keeping a choice for that one only, or saving one for the whole branch at once."
     fingerprint: 615116b7
