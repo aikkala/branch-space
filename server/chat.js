@@ -4,7 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { unsavedError } from './repo.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
-import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { extractObject, modelRules, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
@@ -38,7 +38,8 @@ import { BROWSER_RULE } from './evidence.js';
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
 const CHAT_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
 // Claude Code's own to-do tools are blocked too: they are not Branch Space's task list (see taskHowTo).
-const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskStop';
+// (Nor timers to wake itself later, which would keep it open after its reply: see NO_TIMER_TOOLS.)
+const BLOCKED_TOOLS = `Bash,Edit,Write,NotebookEdit,MultiEdit,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskStop,${NO_TIMER_TOOLS}`;
 const MAX_MESSAGE = 20000;
 // How much of a job's output its chat message keeps (the job itself keeps all of it, see chatJobs.js).
 const KEPT_OUTPUT = 20_000;

@@ -52,6 +52,13 @@ export function accountById(id) {
 }
 
 /**
+ * Claude Code's tools that set a timer to wake Claude later (or change one): blocked in every headless run, since a
+ * pending timer keeps the process open after its work is done, and Branch Space waits for it to end. A background
+ * command already wakes Claude when it ends, so they add nothing. Add to a run's --disallowedTools.
+ */
+export const NO_TIMER_TOOLS = 'ScheduleWakeup,CronCreate,CronDelete';
+
+/**
  * Kinds of work (see MODEL_USES in models.js) whose runs start without any MCP servers or claude.ai connectors
  * (Gmail, Drive, Slack…): chats, planning and ideas, reviews and PR texts only use the tools Branch Space allows
  * them, so connecting to those would only slow every start. Building ('build') keeps them: a task may rely on one.
@@ -308,7 +315,7 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
     '--output-format', 'stream-json',
     '--verbose',
     '--allowedTools', tools,
-    '--disallowedTools', 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task',
+    '--disallowedTools', `Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task,${NO_TIMER_TOOLS}`,
   ];
   let child;
   const done = new Promise((resolve, reject) => {

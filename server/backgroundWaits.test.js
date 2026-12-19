@@ -109,3 +109,82 @@ test('the job setup prompt tells Claude how to wait', () => {
   assert.match(text, /never start a second watcher/);
   assert.match(text, /poll in a loop/);
 });
+
+// What a job's stream looked like when Claude set a ScheduleWakeup timer while the phone tour ran (from a real log).
+const timer = (name = 'ScheduleWakeup') => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name, input: { delaySeconds: 1500 } }] } });
+const startedBg = (id) => ({ ...started(id), is_backgrounded: true });
+
+test('a run is idle only once its turn ended and no background command it started still runs', () => {
+  const w = new BackgroundWaits();
+  const feed = (...events) => { for (const ev of events) w.event(ev); return w.idle; };
+  assert.equal(feed({ type: 'system', subtype: 'init' }), false, 'not before any result');
+  // A foreground command starts and ends inside the turn.
+  assert.equal(feed(started('fg'), notified('fg')), false);
+  // The tour goes into the background; Claude sets a timer and ends its turn: still waiting for the tour.
+  assert.equal(feed(listed('tour'), startedBg('tour'), timer(), result), false, 'the tour still runs');
+  // The tour ends and wakes Claude: busy again until its next result.
+  assert.equal(feed(updated('tour')), false);
+  assert.equal(feed(notified('tour'), listed()), false, 'woken by the tour, not done yet');
+  assert.equal(feed({ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: [] } }, result), true, 'done, with nothing left running');
+  // A usage report afterwards changes nothing; anything else means Claude is at it again.
+  assert.equal(feed({ type: 'rate_limit_event' }), true);
+  assert.equal(feed({ type: 'assistant', message: { content: [] } }), false);
+});
+
+test('a background command the list no longer shows has ended, even without its own report', () => {
+  const w = new BackgroundWaits();
+  for (const ev of [listed('a', 'b'), result]) w.event(ev);
+  assert.equal(w.idle, false);
+  w.event(listed('b'));
+  w.event(result);
+  assert.equal(w.idle, false, 'b still runs');
+  w.event(listed());
+  w.event(result);
+  assert.equal(w.idle, true);
+  // Reported as still running (task_updated with a running status) counts as running again.
+  w.event({ type: 'system', subtype: 'task_updated', task_id: 'c', patch: { status: 'running' } });
+  w.event(result);
+  assert.equal(w.idle, false);
+});
+
+test('a timer Claude sets to wake itself is named, even with the counts within the limits', () => {
+  const counts = countWaits([timer(), result, timer('CronCreate'), timer()]);
+  assert.deepEqual(counts, { tasks: 0, wakeUps: 0, timers: ['ScheduleWakeup', 'CronCreate'] });
+  assert.equal(tooManyWaits(counts), true);
+  const flag = waitsFlag(counts);
+  assert.deepEqual(flag.timers, ['ScheduleWakeup', 'CronCreate']);
+  assert.equal(flag.note, 'Claude set a timer to wake itself later (ScheduleWakeup and CronCreate), which keeps it open after its work is done.');
+  assert.match(waitsWarning('feature/x', counts), /^Claude set a timer to wake itself later on feature\/x \(ScheduleWakeup and CronCreate\)/);
+  assert.doesNotMatch(waitsWarning('feature/x', counts), /piled up/);
+  // With a pile-up too, both are said.
+  const both = { tasks: 9, wakeUps: 0, timers: ['ScheduleWakeup'] };
+  assert.match(waitsFlag(both).note, /^Claude started 9 background waits here \(expected a few\)\. Claude set a timer/);
+  assert.match(waitsWarning('feature/x', both), /piled up.*ScheduleWakeup/);
+  // Other tools are no timers.
+  assert.deepEqual(countWaits([timer('CronList'), timer('Bash')]), { tasks: 0, wakeUps: 0 });
+});
+
+test('Jobs flags a run that set a timer at once, with one warning naming it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waits-timer-'));
+  const logFile = path.join(dir, 'app.log');
+  const was = process.env.BRANCH_SPACE_LOG_FILE;
+  process.env.BRANCH_SPACE_LOG_FILE = logFile;
+  try {
+    const jobs = new Jobs({ path: dir }, path.join(dir, 'data'));
+    jobs.save = () => {};
+    const job = { id: 'j', branch: 'feature/timer' };
+    for (const ev of [startedBg('tour'), listed('tour'), timer(), result]) jobs.onEvent(job, JSON.stringify(ev));
+    assert.deepEqual(job.backgroundWaits?.timers, ['ScheduleWakeup']);
+    assert.match(job.backgroundWaits.note, /ScheduleWakeup/);
+    jobs.onEvent(job, JSON.stringify(timer('CronCreate')));
+    assert.deepEqual(job.backgroundWaits.timers, ['ScheduleWakeup', 'CronCreate'], 'a second kind of timer is noted at once');
+    jobs.closeWaits(job);
+    const warns = readLog({ file: logFile }).filter((e) => e.level === 'warn');
+    assert.equal(warns.length, 1);
+    assert.match(warns[0].text, /feature\/timer.*ScheduleWakeup/);
+  } finally {
+    if (was === undefined) delete process.env.BRANCH_SPACE_LOG_FILE;
+    else process.env.BRANCH_SPACE_LOG_FILE = was;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -118,6 +118,7 @@ test('each branch has its own chat; a built branch continues the session that bu
     assert.match(first, /Your work above is finished/);
     assert.match(first.split('stdin:')[1], /```task/, 'the build session is told how to add tasks');
     assert.match(first, /--disallowedTools \S*TaskCreate/, "Claude Code's own to-do tools aren't mistaken for the task list");
+    assert.match(first, /--disallowedTools \S*ScheduleWakeup,CronCreate,CronDelete/, 'no timer keeps the chat open after its reply');
     assert.equal(cwdOf(first), buildFolder);
     assert.ok(!fs.existsSync(buildFolder), 'the folder is put away between messages, so Claude can work there again');
 

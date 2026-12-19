@@ -511,6 +511,7 @@ printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
     assert.equal(list.tasks[1].why, 'Then the feature');
     assert.match(fs.readFileSync(path.join(dir, 'stdin.txt'), 'utf8'), /\[1\] Add a feature/);
     assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /--disallowedTools \S*Edit/);
+    assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /--disallowedTools \S*ScheduleWakeup,CronCreate,CronDelete/);
     const cwd = fs.readFileSync(path.join(dir, 'cwd.txt'), 'utf8').trim();
     assert.notEqual(cwd, repoDir);
     assert.equal(fs.existsSync(cwd), false, 'the temporary checkout is removed afterwards');

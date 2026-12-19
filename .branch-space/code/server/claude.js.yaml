@@ -1,5 +1,5 @@
 description: >
-  Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats, ideas, planning, PR texts and reviews. Every run uses the Claude account chosen for the project it is for.
+  Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats, ideas, planning, PR texts and reviews. Every run uses the Claude account chosen for the project it is for. Every headless run is started without Claude Code's timer tools (ScheduleWakeup, CronCreate, CronDelete, listed in NO_TIMER_TOOLS), since a pending timer keeps the process open after its work is done and Branch Space waits for it to end.
 symbols:
   accountFor:
     description: The Claude account a run for a project uses now (its chosen one, or the default account).
