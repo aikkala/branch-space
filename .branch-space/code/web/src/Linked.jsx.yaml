@@ -4,9 +4,8 @@ symbols:
     description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen, and saves the choice.
     fingerprint: e0eae7f6
   LinkSuggestion:
-    description: >
-      A quiet card at the top of the picture, "This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?", for another project installed here straight from its folder but not among the projects this one uses yet (see server/linkSuggest.js). "Add it" adds it to the projects this one uses; "Not now" means it isn't suggested here again.
-    fingerprint: "1ea0f6f7"
+    description: "A quiet card at the top of the picture, \"This project seems to use bike-fit (it's installed here from its folder). Add it to the projects it uses?\", for another project installed here straight from its folder but not among the projects this one uses yet (see server/linkSuggest.js). \"Add it\" adds it to the projects this one uses; \"Not now\" means it isn't suggested here again, and this project's commands ignore it (see server/runDeps.js)."
+    fingerprint: "0a5cf2aa"
   openOtherProject:
     description: Opens another project's page in a new tab, with a branch picked if given, opening the project in Branch Space first when it isn't open.
     fingerprint: cfbd665a

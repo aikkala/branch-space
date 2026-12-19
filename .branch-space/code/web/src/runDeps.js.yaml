@@ -11,8 +11,11 @@ symbols:
     description: How the line starts - "Runs with", "Ran with" or "Claude's commands use".
     fingerprint: d1d84769
   depOptions:
-    description: The picker's choices - its own folder as it is first, then each branch, marking the one open in its folder.
-    fingerprint: 3fe0627f
+    description: "The picker's choices - the project's own folder as installed, never switched, first, then ignoring it, then each branch, marking the one open in its folder."
+    fingerprint: b32c531d
+  ignoreWords:
+    description: The honest hover text for ignoring a project - Branch Space stops tracking and switching it, but Python still imports it as installed until it is uninstalled from the environment.
+    fingerprint: 22b278bc
   withChoice:
     description: A choice for one command or task with one more project's version picked.
     fingerprint: 4da56a21

@@ -314,6 +314,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Environment** line of their own right under the command on the card, before you approve it (you can change them
   there) and after, and on the job in the Console; one that replaces the project's own value of that name says so. A
   command Claude set variables for is asked about every time, even if you chose **Always allow** for it.
+- **Run dependencies**: when another open project is installed into this project's environment straight from its
+  own folder (`pip install -e ../lib`), each command card, Console job and task says which version of it runs, and
+  **Change** picks one: **lib's own folder, as installed (no switch)** (the default), a branch of it (run from a copy
+  Branch Space keeps, so lib's folder is never switched), for that command only or for every command on the branch
+  (the branch panel's **Other projects its commands use**). **Ignore lib** there instead makes this project leave lib
+  out for every branch: no line on cards, nothing recorded, no "its folder is on another branch" warning, nothing told
+  to Claude, and choices saved for it are cleared. **Not now** on the suggestion to link lib does the same. It only
+  stops Branch Space tracking and switching lib: Python still imports it from the environment as installed (from lib's
+  own folder) until you uninstall it there (e.g. `pip uninstall <its package>`). The branch panel then shows
+  **Ignored: lib** with **Stop ignoring**, which tracks it again without linking the projects.
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
   folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
   (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project
