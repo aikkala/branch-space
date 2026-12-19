@@ -154,7 +154,16 @@ test('the .env file is read only when ticked, and the person\'s own values win o
 
 test('a job\'s own values win over the project\'s; a secret stays secret', () => {
   const merged = mergeVars([{ name: 'DEVICE', value: '0', from: 'project' }, { name: 'TOKEN', value: 'a', secret: true }], [{ name: 'DEVICE', value: '1' }, { name: 'TOKEN', value: 'b' }]);
-  assert.deepEqual(merged, [{ name: 'DEVICE', value: '1', secret: false, from: 'job', replaced: 'project' }, { name: 'TOKEN', value: 'b', secret: true, from: 'job', replaced: 'project' }]);
+  assert.deepEqual(merged, [
+    { name: 'DEVICE', value: '1', secret: false, from: 'job', replaced: 'project', wasValue: '0', wasSecret: false },
+    { name: 'TOKEN', value: 'b', secret: true, from: 'job', replaced: 'project', wasValue: 'a', wasSecret: true },
+  ]);
+  // What is kept with the run: the project's value it overrode, unless that was secret (then only that it was).
+  assert.deepEqual(ranWith(null, merged).vars, [
+    { name: 'DEVICE', value: '1', from: 'job', replaced: 'project', replacedValue: '0' },
+    { name: 'TOKEN', secret: true, from: 'job', replaced: 'project', replacedSecret: true },
+  ]);
+  assert.deepEqual(withVars({}, merged), { DEVICE: '1', TOKEN: 'b' }, 'the job itself gets only its own values');
 });
 
 test('added after the environment\'s settings: values win, but PATH keeps the environment\'s programs first', () => {
@@ -278,7 +287,7 @@ test('a chat command gets the project\'s variables, its own values win, and Clau
     assert.match(out, /key: ••••••/);
     const job = chats.jobs.get(lastRun(view).jobId);
     assert.equal(job.ranWith.vars.length, 4);
-    assert.deepEqual(job.ranWith.vars.find((v) => v.name === 'CUDA_VISIBLE_DEVICES'), { name: 'CUDA_VISIBLE_DEVICES', value: '1', from: 'job', replaced: 'project' });
+    assert.deepEqual(job.ranWith.vars.find((v) => v.name === 'CUDA_VISIBLE_DEVICES'), { name: 'CUDA_VISIBLE_DEVICES', value: '1', from: 'job', replaced: 'project', replacedValue: '0' });
     assert.ok(!JSON.stringify(chats.viewOf('main')).includes(SECRET), 'the page never gets it either');
     assert.ok(!JSON.stringify(chats.jobs.list()).includes(SECRET));
     assert.ok(!fs.readFileSync(chats.jobs.logFile(job.id), 'utf8').includes(SECRET), 'nor its saved output');

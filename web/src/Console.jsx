@@ -18,9 +18,9 @@ import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
-import { ownEnvWords, previewRanWith, rowsBody, rowsFrom, withoutOwn } from './runVars.js';
+import { fromProject, overriddenCount, ownEnvWords, previewRanWith, rowsBody, rowsFrom } from './runVars.js';
 import { ConsoleStatus } from './ConsoleStatus.jsx';
-import { rememberTechOpen, runDetailsWords, techOpenAtFirst } from './techDetails.js';
+import { rememberTechOpen, runDetailsTitle, runDetailsWords, techOpenAtFirst } from './techDetails.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -555,16 +555,19 @@ export function RanIn({ run, queued = false }) {
 }
 
 /**
- * "Run details", folded away under a job's or terminal's output (open or folded as the person left it last, in this
- * browser): the variables the run on show got from the project (`run`; `queued`: it hasn't started, so those it will get,
- * from the project's setup now) and which branch of each other project it used. Its own variables and what it ran in
- * are above the output, with the command (see TabView), so each variable shows once. Nothing when there is neither.
+ * "From the project", folded away under a job's or terminal's output (open or folded as the person left it last, in this
+ * browser): the variables the run on show got from the project's settings (`run`; `queued`: it hasn't started, so those
+ * it will get, from the project's setup now) and which branch of each other project it used. Its own variables and what
+ * it ran in are above the output, with the command (see TabView), so each variable shows once; one it set in place of
+ * the project's value stays here too, that value struck through and marked "overridden by this job" (see fromProject).
+ * Nothing when there is neither.
  */
 function RunDetails({ run, queued = false }) {
   const setup = useRunSetup();
   const [open, setOpen] = useState(techOpenAtFirst);
-  const ran = withoutOwn(queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith);
+  const ran = fromProject(queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith);
   const vars = ran?.vars?.length ?? 0;
+  const overridden = overriddenCount(ran);
   const deps = run.deps?.length ?? 0;
   if (!vars && !deps) return null;
   return (
@@ -574,9 +577,9 @@ function RunDetails({ run, queued = false }) {
                setOpen(now);
                rememberTechOpen(now);
              }}>
-      <summary title={`The environment variables it ${queued ? 'will get' : 'got'} from the project's settings, and the other projects it ${queued ? 'will use' : 'used'}`}>
-        <span className="console-tech-name">Run details</span>
-        <span className="console-tech-what"> · {runDetailsWords({ vars, deps, will: queued })}</span>
+      <summary title={runDetailsTitle({ overridden, will: queued })}>
+        <span className="console-tech-name">From the project</span>
+        <span className="console-tech-what"> · {runDetailsWords({ vars, overridden, deps, will: queued })}</span>
       </summary>
       {open && (
         <div className="console-tech-body">

@@ -23,23 +23,29 @@ symbols:
     description: Short words for how the project's code runs.
     fingerprint: c0d8a046
   previewRanWith:
-    description: "What a command will run with before it runs - the project's environment, its variables (and the .env file's, when ticked) and the ones set for that job only. One set for the job that takes the place of the project's says so."
-    fingerprint: 45524f11
+    description: "What a command will run with before it runs - the project's environment, its variables (and the .env file's, when ticked) and the ones set for that job only. One set for the job that takes the place of the project's says so, with the project's value it overrides (or only that it was secret)."
+    fingerprint: afe87cd1
   ranWithWords:
     description: "The one line - \"Runs in: conda environment “fit” · 3 variables\", with \"+ this branch’s own packages\" after the environment when the branch's own packages were used (or \"Ran in\"; \"3 variables from the project\" when the run's own are shown apart), or nothing when there is nothing to say."
     fingerprint: 0edeaf01
   ranWithList:
-    description: "Each variable under that line - its name, its value (dots for a secret) and where it came from. One set for the run only says when it was used instead of the project's value."
-    fingerprint: "69083e47"
+    description: "Each variable under that line - its name, its value (dots for a secret) and where it came from. One set for the run only says when it was used instead of the project's value; one the run overrode (see fromProject) says \"overridden by this job\" and carries the value the run used instead (dots for a secret)."
+    fingerprint: "168943f5"
   replacedWords:
     description: "\"instead of the project's value\" (or the .env file's) for a run's own variable that took the place of one of that name."
     fingerprint: 6b820287
   ownEnvList:
     description: "The variables set for one run only, for its \"Environment\" line apart from the command: each as NAME=value (dots for a secret), whether the value is empty, and whose value it replaces."
-    fingerprint: 41d0db09
+    fingerprint: 1690f134
   ownEnvWords:
     description: "The same in one line of words, so runs of a Console job that differ only in their environment can be told apart."
     fingerprint: 40230c89
   withoutOwn:
     description: "What a run ran with, without the variables set for that run only, so the line under its Variables line doesn't list them a second time."
     fingerprint: "50708065"
+  fromProject:
+    description: "What a run got from the project, for the Console's \"From the project\" fold: without the run's own variables, except that one set in place of the project's value stays, with that value and the one the run used instead, so an overridden variable never disappears without a trace."
+    fingerprint: 95ce422f
+  overriddenCount:
+    description: How many of those variables the run overrode with its own.
+    fingerprint: d17f9b1f

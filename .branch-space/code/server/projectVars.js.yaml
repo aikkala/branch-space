@@ -31,8 +31,8 @@ symbols:
     description: Everything a command of the project gets, in order - the .env file's (when ticked), then the person's own, then one job's own, later ones winning.
     fingerprint: fc9cdae4
   mergeVars:
-    description: "Puts one job's own variables on top of the project's, its values winning and a secret staying secret; one that takes the place of the project's (or the .env file's) value of that name says so."
-    fingerprint: 1def4f09
+    description: "Puts one job's own variables on top of the project's, its values winning and a secret staying secret; one that takes the place of the project's (or the .env file's) value of that name says so, keeping the value it replaced for ranWith (the job itself gets only its own)."
+    fingerprint: f3096760
   withVars:
     description: Adds the variables to a process's extra environment after the environment's own settings, merging PATH and PYTHONPATH so the environment's own folders stay first, and leaving out what Claude itself reads when the process is Claude's.
     fingerprint: 8f103350
@@ -43,8 +43,8 @@ symbols:
     description: Short words for how the project's code runs (a conda environment's name, uv, …).
     fingerprint: ed065c7d
   ranWith:
-    description: "What a job or command ran (or will run) with, safe to keep, show and tell Claude - the environment's name and the variables' names, with values only for those that aren't secret. A job's own variable that replaced the project's value says so."
-    fingerprint: a8fb37ac
+    description: "What a job or command ran (or will run) with, safe to keep, show and tell Claude - the environment's name and the variables' names, with values only for those that aren't secret. A job's own variable that replaced the project's value says so, with the value it replaced (only that it was secret, for a secret)."
+    fingerprint: 5467305f
   ownVarsWords:
     description: "The variables a job was given for itself only, in words for Claude, a secret by name only, each saying when it was used instead of the project's (or the .env file's) value."
     fingerprint: ebcd9198
