@@ -1,10 +1,10 @@
 description: >
-  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. It also names any timer Claude sets to wake itself later (blocked in jobs, so any one is worth a warning), and keeps which background commands are still running, so a job that is done can be told apart from one waiting on its own command. The limits are named constants at the top, easy to tune.
+  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. It also names any timer or watcher Claude sets to wake itself later (ScheduleWakeup, CronCreate, Monitor: blocked in jobs, so any one is worth a warning), and keeps which background commands are still running, so a job left waiting after its turn can be told apart from one whose command still runs. The limits are named constants at the top, easy to tune.
 symbols:
   BackgroundWaits:
     description: Counts, event by event, the distinct background commands, the wake-ups after the first result and the timer tools used in one run of Claude, and keeps which background commands still run.
-    notes: Idle once Claude's turn ended with a result, nothing but usage reports came since, and no background command it started still runs; a command ending wakes Claude, so the run is busy again until its next result.
-    fingerprint: 5491660d
+    notes: Idle once Claude's turn ended with a result, Claude did nothing since (reports about background commands and usage don't count) and no background command it started still runs. So the last command ending without a new turn after it counts as idle; a command ending normally wakes Claude at once, and its new turn makes the run busy again until its next result.
+    fingerprint: 944f8d59
   tooManyWaits:
     description: Whether the counts are past the limits, or Claude set any timer to wake itself.
     fingerprint: ce7ee21a

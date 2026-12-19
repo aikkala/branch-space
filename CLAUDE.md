@@ -81,10 +81,14 @@ a spare port), stops unless that copy has only its own folder and the demo open,
 sizes with `screenshot.mjs`, and shuts it all down. Look at `index.html` and `report.md` in the folder afterwards.
 A full tour takes about 18 minutes, so it is not run after every task.
 
-**Waiting for it:** start it once in the background (or with a single watcher). A background command always reports
-back by itself when it ends, so never start a second watcher, "re-arm" one, or poll in a loop: every extra one
-wakes the session again after the work is done. (Branch Space warns in the app log, and in the branch panel, when a
-job starts more than 5 background commands or is woken more than 3 times after its first result.)
+**Waiting for it:** the full tour is a long command, so inside a Branch Space job hand it over instead of starting it
+in the background: commit your work and end your final message with the line
+`RUN-AFTER: npm run phone-tour -- --out <folder>`. Branch Space runs it after your turn and resumes your conversation
+with its exit code, the end of its output and its log's path (see `server/handOver.js`; at most 2 per job). Short
+`--only … --phone-only` runs can still be run directly, in the foreground. Never detach a command (`nohup`, `setsid`,
+`disown`, a trailing `&`) or wait for one in a `while`/`until` loop with `sleep` or `pgrep`: jobs' hook turns those
+down (`server/jobHook.js`), and timers and watchers (ScheduleWakeup, Cron*, Monitor) are blocked. A job left waiting
+after its final message is ended after 3 minutes and marked unfinished.
 
 When choosing what to run:
 

@@ -1,0 +1,21 @@
+description: >
+  The hook Branch Space gives every job's Claude: before each Bash command, it turns down the ones that detach a process (nohup, setsid, disown, a trailing &) or wait for one in a while/until loop with sleep or pgrep, telling Claude to hand long commands over with a RUN-AFTER line instead (see handOver.js). The checks are conservative, so ordinary commands such as `a && b`, `2>&1` or quoted text that mentions nohup always pass.
+symbols:
+  shellSkeleton:
+    description: A command with its quoted text, escaped characters, comments and here-document bodies taken out, so the checks only see its shape.
+    fingerprint: a311dcd4
+  blockedKind:
+    description: Whether a command detaches, waits in a loop, or may run.
+    fingerprint: e294fa28
+  blockedCommand:
+    description: The message Claude gets for a command that is turned down, or nothing when it may run.
+    fingerprint: 67444f50
+  hookDecision:
+    description: The hook's answer for one call from Claude Code - only Bash commands are looked at, and anything it can't read goes through.
+    fingerprint: 7bafd230
+  jobSettings:
+    description: The settings added to every job's Claude with --settings (merged with the person's own) - the PreToolUse hook on Bash that runs bin/job-hook.js with this Node.
+    fingerprint: d26abeff
+  runHook:
+    description: Runs the hook on one call read from stdin - exit code 2 with the reason on stderr turns the command down, anything else lets it through.
+    fingerprint: 623dd755
