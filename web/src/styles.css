@@ -4203,6 +4203,12 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .recent-row.gone .recent-item { opacity: 0.55; }
 .recent-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-left: auto; padding: 6px 10px 6px 0; min-width: 0; }
 .recent-actions:empty { display: none; }
+/* Fixed slots, so the account pickers line up down the list: the picker first, then a button slot as wide as
+   "Remove from list" with the button at its right edge. A row without a picker or button keeps its empty slot. */
+.recent:has(.account-picker) .recent-actions { display: grid; grid-template-columns: 250px 130px; justify-content: end; column-gap: 8px; }
+.recent:has(.account-picker) .recent-actions:empty { display: grid; }
+.recent-actions .account-picker { grid-column: 1; justify-self: start; min-width: 0; }
+.recent-actions .recent-close, .recent-actions .recent-forget { grid-column: 2; justify-self: end; }
 .recent-actions .account-picker.quiet { padding: 0; }
 .recent-close, .recent-forget { flex: none; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 .recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
@@ -4228,7 +4234,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .account-card { padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; font-size: 13.5px; }
 .account-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .account-title { flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.account-name { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .account-name h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .account-status { font-size: 12.5px; }
 .account-status.muted { color: var(--muted); }
@@ -4534,6 +4540,8 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
      name when they don't fit beside it (with an account picker they never do). */
   .recent-row .recent-item { flex-basis: 150px; min-height: 44px; justify-content: center; }
   .recent-actions { padding: 4px 8px; }
+  .recent:has(.account-picker) .recent-actions { display: flex; }
+  .recent:has(.account-picker) .recent-actions:empty { display: none; }
   .recent-actions:has(.account-picker) { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; padding-left: 12px; }
   /* The account's label over its name (beside it, the name would be cut short next to the button). */
   .recent-actions .account-picker.quiet { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; min-height: 44px; }
