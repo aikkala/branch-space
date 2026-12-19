@@ -1,9 +1,9 @@
 description: >
-  The words the branch panel's "Results kept from its folder" shows (see KeptOutputs.jsx).
+  The words the branch panel's "Untracked files from Claude's copy" shows (see KeptOutputs.jsx).
 symbols:
   keptLine:
     description: How many files are kept and how big they are together, such as "3 files, 12 MB".
     fingerprint: d3649428
   movedLine:
-    description: What moving the results into the project's folder did, including the files left because the project already has files with those names.
+    description: What moving the files into the project's folder did, including the files left because the project already has files with those names.
     fingerprint: 60c37ce8

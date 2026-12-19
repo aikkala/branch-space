@@ -1,0 +1,19 @@
+done:
+  - Circuit board (light) has a darker board and clearly visible borders/dividers, panels still light
+  - Jungle, Circuit board (dark) and Sewer are a little lighter with a stronger border; Space is untouched
+  - Only colour values in web/src/styles.css changed; the raw-colour test, npm test, lint and build pass
+  - Before and after phone-tour pictures exist for each changed theme
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Circuit board (light) bg/bg2/bg-glow/topbar-fade are darker and --border is 0.36; faint console, kbd, attachment, row/folder rule and pcb/brick edges are strengthened in proportion
+    done: [1, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Whole test suite incl. no-raw-colour test, command: "npm test", result: "2106 pass, 0 fail" }
+      - { kind: picture, what: Before/after phone tour in circuit-light, file: after-circuit-light/index.html }
+  - claim: Jungle, Circuit and Sewer backgrounds, panels, modal bg and topbar fade are about 5% lighter in lightness (hue kept) and --border alpha is 0.22
+    done: [2, 3, 4]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before and after in jungle, circuit, sewer (folders before-<theme>, after-<theme>), file: after-jungle/index.html }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build" }

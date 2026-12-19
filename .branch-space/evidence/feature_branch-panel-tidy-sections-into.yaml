@@ -1,0 +1,60 @@
+done:
+  - Each section of the branch panel is a card (faint background from a new CSS variable set for every theme, the light one too, a small heading, buttons side by side where they fit); no explanatory notes under buttons (their text is in hover titles); real information stays as one-line state notes; cards work at phone widths
+  - While Claude works there is one "Claude is working" card (progress, then Chat about this work beside the quieter Stop, then Claude's steps) and no "Once Claude finishes" line (afterWork / afterWorkLine gone, branchPanelOrder, its comments and tests updated)
+  - One "Into <main>" card replaces "Propose this change" and "Into main", with "⇪ Create a PR…" and "Merge into main locally…" side by side (PR primary where the project takes PRs, unless unfinished), clashes and Resolve with Claude, already-in-main notes, Ask me again, Send this branch to GitHub as a small extra, the drag hint in the merge button's hover text; "Merge here instead, without a PR…" gone from SidePanel and ReviewView; with an open PR the local merge sits inside the PR's card
+  - A "Build more" card with "＋ New branch from here" and "Continue work on this branch" side by side (renamed everywhere, incl. the new-branch window's heading), Code Space and SuggestBranch, without MORE_WORK_NOTE / CODE_SPACE_NOTE
+  - Kept outputs are "Untracked files from Claude's copy" (also in keptOutputs.js and Disk use), one short line with the folder and size, the folder tree chat runs use (folderTree + OtherFiles reused), Move and Delete… in one row, still confirming and waiting while Claude works
+  - Code Space descriptions updated; npm test, lint, vite build, node --check and a full phone tour run
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The branch panel's sections are cards on a faint background (--c-card-bg, set in all five themes) whose buttons share a row and wrap to full-width rows when they don't fit, and no button-note paragraphs are left.
+    done: [1]
+    files: [web/src/styles.css, web/src/SidePanel.jsx, web/src/branchPanelOrder.js]
+    evidence:
+      - { kind: test, what: Card styles per theme, no button notes, test: server/branchPanelOrder.test.js }
+      - { kind: test, what: No raw colours outside variable blocks, test: server/cssColours.test.js }
+      - { kind: picture, what: "Into main card states (clash, no-PR project, unfinished) on a phone, light theme", file: into-main-states-phone-light.png }
+      - { kind: picture, what: The same in the dark space theme, file: into-main-states-phone-dark.png }
+  - claim: While Claude works the panel has one "Claude is working" card with Chat about this work beside the quieter Stop and the live steps under them, and the "Once Claude finishes" line is gone.
+    done: [2]
+    files: [web/src/SidePanel.jsx, web/src/branchPanelOrder.js, server/branchPanelOrder.test.js, server/tourSense.test.js]
+    evidence:
+      - { kind: test, what: Working layout order and the card's contents, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Working branch on a 360px phone, file: branch-working-360x740.png }
+      - { kind: picture, what: Working branch on desktop, Chat and Stop side by side, file: branch-working-1280x800.png }
+  - claim: Sending the work in is one "Into main" card with the PR and the local merge side by side and the right one primary, keeping clashes, already-in-main and PR notes; an open PR's card holds the local merge; ReviewView no longer says "Merge here instead".
+    done: [3]
+    files: [web/src/SidePanel.jsx, web/src/ReviewView.jsx, server/branchPanelCards.test.js, server/sendBranchRoute.test.js]
+    evidence:
+      - { kind: test, what: "Into main rendered in each state (primary button, notes, clashes, empty)", test: server/branchPanelCards.test.js }
+      - { kind: test, what: Source checks of IntoMain, PullRequest and ReviewView, test: server/branchPanelOrder.test.js }
+      - { kind: test, what: Send this branch to GitHub's words, test: server/sendBranchRoute.test.js }
+      - { kind: picture, what: "Open PR card with Check now, Review the PR and Merge into main locally… (desktop)", file: branch-done-1280x800.png }
+      - { kind: picture, what: "Plain branch: Into main with Create a PR… and Merge into main locally… side by side (desktop)", file: branch-plain-1280x800.png }
+  - claim: Building more is one card with New branch from here and Continue work on this branch side by side (renamed in the panel, the new-branch window, comments and the tour), Code Space and SuggestBranch.
+    done: [4]
+    files: [web/src/SidePanel.jsx, web/src/Dialogs.jsx, web/src/keepWorking.js, web/src/App.jsx, server/keepWorking.test.js]
+    evidence:
+      - { kind: test, what: Build more card's source, test: server/branchPanelOrder.test.js }
+      - { kind: command, what: No "Add more work" left in the page's code, command: "! grep -rn 'Add more work' web/src" }
+      - { kind: picture, what: Finished branch's Build more card on desktop, file: branch-done-end-1280x800.png }
+      - { kind: picture, what: "Unfinished branch on a 360px phone: Into main row, and New branch / Continue work as two halves", file: branch-failed-end-360x740.png }
+  - claim: Kept outputs are "Untracked files from Claude's copy" with one line, the folder tree chat runs use and Move/Delete… in one row, and Disk use says the same.
+    done: [5]
+    files: [web/src/KeptOutputs.jsx, web/src/keptOutputs.js, web/src/ChatRun.jsx, web/src/DiskUse.jsx, web/src/diskUse.js, server/diskUse.js, server/diskUse.test.js, server/project.js]
+    evidence:
+      - { kind: test, what: The tree without a job's links, test: server/branchPanelCards.test.js }
+      - { kind: test, what: Move/Delete wait while Claude works, test: server/branchPanelOrder.test.js }
+      - { kind: test, what: Disk use wording, test: server/diskUse.test.js }
+      - { kind: picture, what: Kept files card on a phone, file: branch-kept-files-390x844.png }
+  - claim: The phone tour reaches the renamed buttons, has a new screen for the kept files (seeded on feature/farewell), and Code Space describes the changed code.
+    done: [6]
+    files: [scripts/phone-tour.mjs, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_branch-panel-tidy-sections-into.yaml]
+    evidence:
+      - { kind: test, what: Tour screens for the working branch and kept files, test: server/tourSense.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - kind: text
+        what: Full phone tour (npm run phone-tour -- --out <folder>), all 123 screens
+        text: "Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines. Every branch panel screen (branch-done, -end, -kept-files, -failed, -failed-end, -working, -working-end, -plain, -main, pr-line-badge, merge-unfinished, add-more-work, create-pr) reported ok at 390x844 and 360x740; the only findings elsewhere are text shortened with an ellipsis on Console and chat screens this change doesn't touch."
+        result: Report kept in the branch's outputs folder, tour-full/report.md

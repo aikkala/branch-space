@@ -3,11 +3,11 @@ description: >
 symbols:
   branchPanelOrder:
     description: >
-      The panel's parts in order. A branch with a Claude task starts with what needs the person now and the task; the main line and branches without one start with "New branch from here" as the primary button and the main line's own pieces. A branch with an open PR has its PR part high up, right under what needs the person now (or under "New branch from here"). Only a branch with a task gets "Where the time went", last. While Claude works (`working`) it gives the working layout instead: only the header, what is happening now, the open PR, the task, the chat, one quiet "Once Claude finishes: …" line and "Remove branch…", so nothing that waits for Claude (Try it, Review, merging or a PR, New branch, Code Space, the details) is shown greyed out.
-    fingerprint: 82856eb0
+      The panel's parts in order. A branch with a Claude task starts with what needs the person now and the task; the main line and branches without one start with "New branch from here" as the primary button and the main line's own pieces. A branch with an open PR has its PR part high up, right under what needs the person now (or under "New branch from here"). Only a branch with a task gets "Where the time went", last. While Claude works (`working`) it gives the working layout instead: only the header, what is happening now (the "Claude is working" card, with the chat about the work beside Stop), the open PR, the task and "Remove branch…", so nothing that waits for Claude (Try it, Review, merging or a PR, New branch, Code Space, the details) is shown greyed out.
+    fingerprint: 911a2e46
   claudeStepsPart:
     description: >
-      Where "Claude's steps" show in the panel: right under Claude's progress and Stop while it works, so what it does is in sight, and back in the details once it has finished, stopped or waits for an answer, so the summary and next actions come first.
+      Where "Claude's steps" show in the panel: in the "Claude is working" card, under Claude's progress, Chat and Stop, while it works, so what it does is in sight, and back in the details once it has finished, stopped or waits for an answer, so the summary and next actions come first.
     fingerprint: 72096cf1
   isWorking:
     description: >
@@ -17,7 +17,3 @@ symbols:
     description: >
       Where the panel's scroll goes when it switches between the working and the full layout (as when Claude finishes), so the header and what is happening now stay where the person is: at the top it stays at the top, otherwise the "now" part keeps its place, or comes back right under the header if it had been scrolled out of sight.
     fingerprint: 3a890bfe
-  afterWorkLine:
-    description: >
-      The working layout's one quiet line naming what opens up once Claude finishes (Try it, Review, merge or PR, new branch from here, Code Space), in place of the parts that wait for it.
-    fingerprint: 7983f0fb

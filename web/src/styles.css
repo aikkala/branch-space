@@ -846,9 +846,34 @@ p.dep-unsaved { margin: 4px 0 0; }
 .win.phone .panel-head { flex-wrap: nowrap; padding-bottom: 6px; }
 .win.phone .panel-head .branch-name { font-size: 16px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; overflow-wrap: normal; }
 .win.phone .panel-head .chip { flex: none; font-size: 11.5px; padding: 2px 8px; white-space: nowrap; }
-/* What a button in the branch panel does, in a few words right under it ("New branch from here", Code Space…). */
-.panel .button-note { margin: 3px 2px 10px; }
-.panel .after-work { margin: 4px 2px 12px; }
+/* The branch panel's cards (see branchPanelOrder.js): each section on a faint background, with a small heading and its
+   buttons side by side in one row where they fit. A row wraps when they don't: each button keeps its label on one line
+   and grows to fill its row, so on a phone they stack, one full-width button per row. What explains a button is in its
+   hover text, not under it. A card with nothing to show (.hide-empty) is left out. */
+.panel .side-card { margin: 14px -8px 0; padding: 10px 10px 12px; background: var(--c-card-bg); border-radius: 10px; }
+.panel .side-card > h3 { margin-bottom: 6px; }
+.panel .side-card > p:first-of-type { margin-top: 0; }
+.panel .side-card > :last-child { margin-bottom: 0; }
+.panel .side-card .side-consoles { margin-top: 12px; }
+/* (Claude's steps in the "Claude is working" card keep the panel's width: their box reaches out to the card's edges.) */
+.panel .side-card .build-steps { margin-left: -6px; margin-right: -6px; }
+.panel .side-card.hide-empty:not(:has(button, p, li, a)) { display: none; }
+.panel .card-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.panel .side-card > h3 + .card-row { margin-top: 0; }
+.panel .card-row > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.panel .card-row > button { flex: 1 1 max-content; width: auto; min-width: 0; max-width: 100%; margin: 0; padding: 8px 10px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel .card-row > .wait-group > button.wide { margin-top: 0; }
+.panel .card-row:empty { display: none; }
+/* Two buttons that always share their row, in equal halves ("Build more"): a label takes two lines if it must. */
+.panel .card-row.two-up { flex-wrap: nowrap; }
+.panel .card-row.two-up > * { flex: 1 1 0; white-space: normal; overflow: visible; }
+/* While Claude works, Stop is the quieter of the two buttons beside the chat. */
+.panel .working-card .card-row button.stop-task { background: transparent; color: var(--muted); }
+.panel .working-card .card-row button.stop-task:hover:not(:disabled) { color: var(--text); background: var(--c-button-hover); }
+/* Sending the branch to GitHub without a PR: a small extra at the end of the "Into main" card. */
+.panel .into-main .branch-copy { margin: 10px 0 0; }
+.panel .into-main .branch-copy p { margin: 0 0 6px; }
+.panel button.branch-copy-send { padding: 4px 10px; }
 /* Buttons greyed out for now, with the reason beside them in the same box (WaitGroup.jsx). */
 .wait-group { margin: 8px 0; padding: 8px 10px 10px; border: 1px dashed var(--border); border-radius: 10px; }
 .panel .wait-group > .wait-reason, .wait-group > .wait-reason { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
@@ -1131,8 +1156,6 @@ button.warning:hover:not(:disabled) { background: var(--c-warning); color: var(-
 .pr-state.open { color: var(--c-pr-open); }
 .pr-state.merged { color: var(--c-pr-merged); }
 .pr-state.closed { color: var(--c-pr-closed); }
-.pr .row { display: flex; gap: 8px; margin-top: 8px; }
-.pr .row button { flex: 1; }
 button.link { background: none; border: none; padding: 0; color: var(--c-link); font-size: inherit; text-decoration: underline; cursor: pointer; }
 button.link:hover { background: none; }
 .warning { color: var(--c-warning); }
@@ -3043,6 +3066,7 @@ button.cs-review-button { margin-top: 6px; }
   --bg-glow: #111735; /* the lighter middle of the background */
   --panel: rgba(16, 20, 40, 0.92);
   --border: rgba(140, 160, 255, 0.16);
+  --c-card-bg: rgba(140, 160, 255, 0.06); /* the faint background of a card in the branch panel */
   --c-modal-bg: #10142a;
   --c-topbar-fade: rgba(6, 8, 20, 0.9);
   --c-star: #c8d2ff;
@@ -3079,13 +3103,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Jungle: vines with leaves, fireflies and fronds in the dark. */
 [data-theme="jungle"] {
-  --bg: #050d07;
-  --bg2: #0b1a0f;
-  --bg-glow: #12301b;
-  --panel: rgba(12, 28, 17, 0.93);
-  --border: rgba(134, 239, 172, 0.16);
-  --c-modal-bg: #0e2214;
-  --c-topbar-fade: rgba(5, 13, 7, 0.9);
+  --bg: #0c1f11;
+  --bg2: #132c19;
+  --bg-glow: #194325;
+  --panel: rgba(20, 46, 28, 0.93);
+  --border: rgba(134, 239, 172, 0.22);
+  --c-card-bg: rgba(134, 239, 172, 0.06); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #15341f;
+  --c-topbar-fade: rgba(12, 31, 17, 0.9);
   --c-star: #d9f99d;
   --c-default: #84cc16;
   --c-primary: #3f7d1f; /* the main (blue-by-default) buttons */
@@ -3120,13 +3145,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Circuit board: copper wires with square corners, pulses of current, LEDs for status. */
 [data-theme="circuit"] {
-  --bg: #03130b;
-  --bg2: #06200f;
-  --bg-glow: #0a2e17;
-  --panel: rgba(5, 26, 14, 0.94);
-  --border: rgba(74, 222, 128, 0.18);
-  --c-modal-bg: #072213;
-  --c-topbar-fade: rgba(3, 19, 11, 0.92);
+  --bg: #062918;
+  --bg2: #0a3519;
+  --bg-glow: #0f4321;
+  --panel: rgba(9, 47, 26, 0.94);
+  --border: rgba(74, 222, 128, 0.22);
+  --c-card-bg: rgba(74, 222, 128, 0.06); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #0b371f;
+  --c-topbar-fade: rgba(6, 41, 24, 0.92);
   --c-star: #4ade80;
   --c-default: #e0a458;
   --c-primary: #8a5a1c; /* the main (blue-by-default) buttons */
@@ -3161,13 +3187,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Sewer: pipes with elbows along a brick tunnel, water trickling through them. */
 [data-theme="sewer"] {
-  --bg: #0c0a08;
-  --bg2: #1a1612;
-  --bg-glow: #24201a;
-  --panel: rgba(26, 22, 18, 0.94);
-  --border: rgba(214, 190, 150, 0.16);
-  --c-modal-bg: #1c1814;
-  --c-topbar-fade: rgba(12, 10, 8, 0.92);
+  --bg: #1b1712;
+  --bg2: #29231c;
+  --bg-glow: #332d25;
+  --panel: rgba(41, 35, 28, 0.94);
+  --border: rgba(214, 190, 150, 0.22);
+  --c-card-bg: rgba(214, 190, 150, 0.06); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #2b251f;
+  --c-topbar-fade: rgba(27, 23, 18, 0.92);
   --c-star: #7dd3c0;
   --c-default: #9fb3b8;
   --c-primary: #4a6a70; /* the main (blue-by-default) buttons */
@@ -3203,13 +3230,14 @@ button.cs-review-button { margin-top: 6px; }
 /* Circuit board (light): the same board in daylight, pale green solder mask with dark copper wires. Most other
    colours are turned around for a light page in its second block, just below. */
 [data-theme="circuit-light"] {
-  --bg: #e0ebdf;
-  --bg2: #eef4ec;
-  --bg-glow: #e9f2e7;
+  --bg: #d3e2d1;
+  --bg2: #e3ece1;
+  --bg-glow: #dce9da;
   --panel: rgba(249, 252, 248, 0.96);
-  --border: rgba(28, 72, 44, 0.2);
+  --border: rgba(28, 72, 44, 0.36);
+  --c-card-bg: rgba(28, 72, 44, 0.05); /* the faint background of a card in the branch panel */
   --c-modal-bg: #f8fbf6;
-  --c-topbar-fade: rgba(224, 235, 223, 0.92);
+  --c-topbar-fade: rgba(211, 226, 209, 0.92);
   --c-star: #2f7a4a;
   --c-default: #96520f;
   --c-primary: #8a4b0f; /* the main (blue-by-default) buttons */
@@ -3317,7 +3345,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-switch-off: rgba(22, 52, 34, 0.2);
   --c-switch-knob: #ffffff;
   --c-console-bg: #f1f6f0;
-  --c-console-border: rgba(28, 72, 44, 0.2);
+  --c-console-border: rgba(28, 72, 44, 0.36);
   --c-job-grip: rgba(28, 72, 44, 0.3);
   --c-job-grip-hover: rgba(3, 105, 161, 0.7);
   --c-console-text: #1f2f25;
@@ -3347,7 +3375,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-console-tab-also: rgba(3, 105, 161, 0.07);
   --c-console-half: rgba(3, 105, 161, 0.6);
   --c-console-half-off: rgba(3, 105, 161, 0.4);
-  --c-console-divider: rgba(28, 72, 44, 0.3);
+  --c-console-divider: rgba(28, 72, 44, 0.42);
   --c-console-divider-on: #0369a1;
   --c-console-drop: #8f5706;
   --c-term-claude: #6d28d9;
@@ -3359,7 +3387,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-send-key: #56645b;
   --c-slot-offer: #8f5706;
   --c-kbd-bg: rgba(22, 52, 34, 0.072);
-  --c-kbd-border: rgba(22, 52, 34, 0.252);
+  --c-kbd-border: rgba(22, 52, 34, 0.35);
   --c-browser-bar: rgba(3, 105, 161, 0.08);
   --c-since-ok: #166534;
   --c-since-failed: #b91c1c;
@@ -3461,7 +3489,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-chat-shadow: rgba(20, 45, 30, 0.15);
   --c-chat-icon-hover: rgba(22, 52, 34, 0.072);
   --c-attachment-bg: rgba(22, 52, 34, 0.054);
-  --c-attachment-border: rgba(22, 52, 34, 0.126);
+  --c-attachment-border: rgba(22, 52, 34, 0.24);
   --c-attachment-failed: #b91c1c;
   --c-busy: #a04a08;
   --c-menu-hover: rgba(22, 52, 34, 0.063);
@@ -3505,8 +3533,8 @@ button.cs-review-button { margin-top: 6px; }
   --c-button-on: rgba(22, 52, 34, 0.09);
   --c-soft-bg: rgba(22, 52, 34, 0.036);
   --c-job-status-bg: rgba(22, 52, 34, 0.072);
-  --c-row-rule: rgba(22, 52, 34, 0.045);
-  --c-folder-rule: rgba(22, 52, 34, 0.036);
+  --c-row-rule: rgba(22, 52, 34, 0.09);
+  --c-folder-rule: rgba(22, 52, 34, 0.07);
   --c-folder-hover: rgba(22, 52, 34, 0.054);
   --c-diffstat-bg: rgba(22, 52, 34, 0.063);
   --c-quote-bg: rgba(29, 78, 216, 0.07);
@@ -3525,10 +3553,10 @@ button.cs-review-button { margin-top: 6px; }
   --c-pcb-trace: rgba(28, 90, 50, 0.16);
   --c-pcb-via: rgba(138, 75, 15, 0.35);
   --c-pcb-chip: rgba(28, 60, 40, 0.1);
-  --c-pcb-chip-edge: rgba(28, 90, 50, 0.22);
+  --c-pcb-chip-edge: rgba(28, 90, 50, 0.3);
   --c-pcb-dot: rgba(138, 75, 15, 0.35);
   --c-brick: rgba(120, 72, 48, 0.12);
-  --c-brick-edge: rgba(60, 40, 30, 0.2);
+  --c-brick-edge: rgba(60, 40, 30, 0.28);
   --c-rl-new: #167034;
   --c-rl-changed: #a04a08;
   --c-rl-removed: #b91c1c;
@@ -4321,16 +4349,15 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .new-issue .report-fields label.new-issue-task input { width: auto; flex: none; margin: 2px 0 0; }
 .new-issue .report-fields label.new-issue-task span { flex: 1; }
 
-/* Branch panel: results kept from a branch's temporary folder (KeptOutputs.jsx). */
-.kept-outputs .kept-files summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.kept-outputs .kept-files .files { max-height: 220px; overflow: auto; }
+/* Branch panel: the untracked files from Claude's copy of a branch (KeptOutputs.jsx), as a tree of folders like a run's
+   "Also made" list (OtherFiles in ChatRun.jsx). */
 .kept-outputs .kept-folder { word-break: break-all; }
+.kept-outputs .msg-made-others { max-height: 260px; overflow: auto; margin: 6px 0 0; }
 .branch-env { padding: 6px 10px; border-left: 3px solid var(--c-branch-env); background: var(--c-branch-env-bg); border-radius: 0 8px 8px 0; margin: 6px 0; }
 .branch-env p { margin: 4px 0; }
 .branch-env-line { font-size: 13px; overflow-wrap: anywhere; }
 .branch-env-untried { color: var(--c-branch-env-untried); }
 .branch-env button { margin-top: 4px; }
-.kept-outputs button.wide { margin-top: 6px; }
 .kept-outputs .kept-sure { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 /* A task's or new branch's own Claude model: one folded line ("Model: as in Settings · change") until opened, then
    the model and reasoning level side by side. In the task list, a small tag on each task. */

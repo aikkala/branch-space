@@ -799,8 +799,8 @@ function ReviewNext({ next, defaultBranch, onMerge, onCreatePr, onReviewPr, onRe
         </button>
       )}
       {(next.kind === 'merge' || next.kind === 'create') && onMerge && (
-        <button className={next.kind === 'merge' ? 'primary' : ''} onClick={onMerge} title={`Merge this branch into ${into} on this computer (asks first)`}>
-          {next.kind === 'merge' ? `Merge into ${into}…` : 'Merge here instead, without a PR…'}
+        <button className={next.kind === 'merge' ? 'primary' : ''} onClick={onMerge} title={`Merge this branch into ${into} on this computer${next.kind === 'create' ? ', without a PR' : ''} (asks first)`}>
+          Merge into {into} locally…
         </button>
       )}
       {next.kind === 'conflict' && onResolve && (
