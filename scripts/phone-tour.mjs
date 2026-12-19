@@ -258,6 +258,19 @@ const dragPin = js(`(() => {
   send(window, 'pointerup', to);
 })()`);
 
+// Click the pin's "unsaved changes in N files" note (the demo folder has unsaved edits): the window opens to look only.
+const pinNote = js(`(() => {
+  const el = document.querySelector('g.here-pin g.note-link');
+  if (!el) throw new Error('No "unsaved changes" note on the project folder pin');
+  // A whole click, pointer down and up first: the note must not start a drag of the pin (or select its commit).
+  const b = el.getBoundingClientRect();
+  const p = { bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+  el.dispatchEvent(new PointerEvent('pointerdown', p));
+  if (document.querySelector('g.here-pin.dragging')) throw new Error('Pressing the note started dragging the pin');
+  window.dispatchEvent(new PointerEvent('pointerup', p));
+  el.dispatchEvent(new MouseEvent('click', p));
+})()`);
+
 /** Opens the sample PR's (#7) review window: the PRs list, then "Review" on that PR (the list has two). */
 function prReview() {
   return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
@@ -475,6 +488,7 @@ export const SCREENS = [
   { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
   { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
   { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
+  { name: 'unsaved-changes-view', page: 'project', situation: 'The person clicked the project folder pin\'s "unsaved changes" note to see which files have edits nobody committed, and maybe keep or throw them away, without moving anything.', steps: [pinNote], wait: 2000, shows: ['Unsaved changes in your project folder'] },
   { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
   { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },

@@ -6,7 +6,7 @@ const changes = (n) => (n === 1 ? '1 change' : `${n} changes`);
 /**
  * `checkout`: { sha, branch, unsaved, behind: { count, of, shared } | null, at } from the server.
  * `sharedLabel`: what to call the shared copy (e.g. 'GitHub'). `folder`: the project folder's path, for the tooltip.
- * Returns { label, notes: [{ text, warn }], title }.
+ * Returns { label, notes: [{ text, warn, unsaved }], title } (`unsaved`: the note about unsaved changes, which opens them).
  */
 export function youAreHereText(checkout, { sharedLabel = 'the shared copy', folder } = {}) {
   const { branch, unsaved, behind, at } = checkout;
@@ -33,8 +33,8 @@ export function youAreHereText(checkout, { sharedLabel = 'the shared copy', fold
   }
 
   if (unsaved > 0) {
-    notes.push({ text: `unsaved changes in ${files(unsaved)}`, warn: true });
-    title.push(`${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes there that haven't been saved yet (not committed).`);
+    notes.push({ text: `unsaved changes in ${files(unsaved)}`, warn: true, unsaved: true });
+    title.push(`${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes there that haven't been saved yet (not committed). Click the note to see them.`);
   }
 
   return { label, notes, title: title.join('\n') };

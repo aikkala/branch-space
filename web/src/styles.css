@@ -210,6 +210,7 @@
   --c-here: #f0abfc;
   --c-here-text: #f5d0fe;
   --c-here-warn: #fbbf24;
+  --c-here-note-hover: rgba(251, 191, 36, 0.14); /* behind the pin's "unsaved changes" note, pointed at */
   --c-link-line: #7dd3fc; /* faint line from a linked project ("this project uses B") */
   --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
   --c-link-text: rgba(186, 230, 253, 0.72);
@@ -560,6 +561,12 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .here-pin:hover .ring { stroke-width: 2.6; opacity: 1; }
 /* Dragging the pin onto another commit (to open it in the project folder). */
 .here-pin { cursor: grab; touch-action: none; }
+/* The "unsaved changes" note opens them (a click, never a drag of the pin). */
+.here-pin .note-link { cursor: pointer; }
+.here-pin .note-link .note-hit { fill: transparent; }
+.here-pin .note-link:hover .note-hit, .here-pin .note-link:focus-visible .note-hit { fill: var(--c-here-note-hover); }
+.here-pin .note-link:hover .note { text-decoration: underline; }
+.here-pin .note-link:focus { outline: none; }
 
 /* linked projects: faint reference lines drifting in from the edge of the view */
 .link-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
@@ -2490,6 +2497,9 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .unsaved-kind.added { color: var(--c-diff-add-sign); background: var(--c-diff-add-bg); }
 .unsaved-confirm { padding: 8px 12px; border-left: 3px solid var(--c-danger); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .unsaved-actions { flex-wrap: wrap; }
+.unsaved-subhead { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.unsaved-untracked > li { padding: 4px 10px; }
+.unsaved-untracked .unsaved-path { color: var(--muted); }
 
 /* ---- reviewing a PR ------------------------------------------------------- */
 .rv-panel h2 { padding-right: 30px; }
@@ -3587,6 +3597,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-here: #a21caf;
   --c-here-text: #86198f;
   --c-here-warn: #a04a08;
+  --c-here-note-hover: rgba(160, 74, 8, 0.12);
   --c-link-line: #0369a1;
   --c-link-text: rgba(7, 89, 133, 0.72);
   --c-link-warn: #a04a08;
