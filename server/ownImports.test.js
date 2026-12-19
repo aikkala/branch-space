@@ -278,7 +278,7 @@ test('a Console run on a branch carries the warning, and Claude is told it with 
     const { tab, job } = await chats.consoleRun({ command: 'echo hi', branch: 'feature/x' });
     assert.ok(tab);
     assert.match(job.codeWarning, /may use the code from your project folder/, 'the Console run carries the warning');
-    assert.match(jobsNote([{ ...chats.jobs.get(job.id), text: 'hi\n' }]), /careful, Python may have loaded the project folder's code/);
+    assert.match(jobsNote([{ ...chats.jobs.get(job.id), text: 'hi\n' }]), /careful, it may have used other code than this branch's/);
     await new Promise((resolve) => {
       const check = () => (chats.jobs.get(job.id)?.status === 'running' ? setTimeout(check, 20) : resolve());
       check();
