@@ -97,15 +97,17 @@ function AccountSwitchNote({ note, onDone }) {
 export const usableAccounts = (accounts) => accounts?.filter((a) => !a.pending) ?? accounts;
 
 /**
- * The window listing the Claude accounts: whether each is signed in, how to sign one in, and adding or removing
- * one. A new account waits for its sign-in: it can be chosen for projects only once the sign-in has worked, and if
- * the window is closed before that, it is not kept. `onChanged(accounts)` whenever the usable accounts change.
+ * The window listing the Claude accounts, one card each (as the branch panel's cards): its name with whether it is
+ * signed in, where its settings are kept, its buttons in one row, and, for one that isn't signed in, how to sign it in.
+ * A new account waits for its sign-in as a card of its own: it can be chosen for projects only once the sign-in has
+ * worked, and if the window is closed before that, it is not kept. `onChanged(accounts)` whenever the usable accounts
+ * change. `startAdding`: open with the new account's card showing.
  */
 export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
   const [accounts, setAccounts] = useState(null);
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(startAdding);
-  const [added, setAdded] = useState(null); // the account just added: show how to sign it in
+  const [added, setAdded] = useState(null); // the account just added, until the window closes or another one is added
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(null); // { id, name }: the account being renamed and the name typed
@@ -194,100 +196,154 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
     onClose();
   };
 
-  const justAdded = added && (accounts?.find((a) => a.id === added.id) ?? added);
+  // While the account just added waits for its sign-in, no other is added (as closing the window drops it).
+  const waiting = added && accounts?.find((a) => a.id === added.id)?.pending;
+  const startRename = (a) => {
+    setRenaming({ id: a.id, name: a.name });
+    setError(null);
+  };
+  const about = `${ACCOUNT_NOTE} “${defaultAccountName(accounts)}” is the account Claude Code normally uses on this computer.`;
 
   return (
     <Modal onCancel={close} name="accounts" label="Claude accounts">
       <div className="accounts">
-        <h2>Claude accounts</h2>
-        <p className="muted">
-          Each project can use its own Claude account, for example a personal plan for your own projects and a team plan
-          for work. {ACCOUNT_NOTE} “{defaultAccountName(accounts)}” is the account Claude Code normally uses on this computer.
-        </p>
+        <h2 title={about}>Claude accounts</h2>
+        <p className="muted" title={about}>Each project can pick its own Claude account.</p>
         {!accounts && !error && <p className="muted">Looking at the accounts…</p>}
         {accounts && (
           <ul className="account-list">
-            {accounts.filter((a) => a.id !== added?.id).map((a) => (
-              <li key={a.id}>
-                {renaming?.id === a.id ? (
-                  <form className="account-rename" onSubmit={rename}>
-                    <input value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
-                           aria-label={`New name for “${a.name}”`} placeholder={a.id === 'default' ? 'Default' : ''}
-                           maxLength={MAX_NAME} autoFocus disabled={busy}
-                           onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setRenaming(null))} />
-                    <button type="button" className="small" onClick={() => setRenaming(null)} disabled={busy}>Cancel</button>
-                    <button type="submit" className="small primary" disabled={busy || (a.id !== 'default' && !renaming.name.trim())}>Save</button>
-                  </form>
-                ) : (
-                  <div className="account-line">
-                    <strong>{a.name}</strong>
-                    {a.pending ? <span className="account-status bad">Sign-in not finished</span> : <SignedIn account={a} />}
-                    {!a.pending && (
-                      <button className="small" title="Give this account another name (its sign-in and settings stay the same)"
-                              onClick={() => { setRenaming({ id: a.id, name: a.name }); setError(null); }}>Rename</button>
-                    )}
-                    {a.id !== 'default' && <button className="small" onClick={() => remove(a)}>Remove</button>}
-                  </div>
-                )}
-                <div className="muted small">
-                  {a.dir ? `Kept in ${a.dir}` : 'Uses your normal Claude login (~/.claude)'}
-                  {a.pending && ' · It can be chosen for a project once it is signed in.'}
-                </div>
-                {a.dir && a.signedIn === false && <SignInSteps account={a} onCheck={load} />}
-              </li>
+            {accounts.map((a) => (
+              <AccountCard key={a.id} account={a} busy={busy} justAdded={added?.id === a.id}
+                           renaming={renaming?.id === a.id ? renaming : null} onRenaming={setRenaming}
+                           onStartRename={() => startRename(a)} onRename={rename} onRemove={() => remove(a)} onCheck={load} />
             ))}
-          </ul>
-        )}
-        {justAdded && (
-          <div className="account-added">
-            {justAdded.pending ? (
-              <>
-                <p>
-                  <strong>Sign “{justAdded.name}” in to finish adding it.</strong> It can be chosen for a project once the
-                  sign-in has worked. If you close this window before that, it isn’t added.
-                </p>
-                <SignInSteps account={justAdded} onCheck={load} />
-                <button className="link" onClick={() => remove(justAdded)}>Don’t add this account</button>
-              </>
-            ) : (
-              <p><strong>“{justAdded.name}” is added and signed in.</strong> You can now choose it for a project.</p>
+            {adding && (
+              <li className="account-card">
+                <form className="account-add" onSubmit={add}>
+                  <label>
+                    Name
+                    <input value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Team" maxLength={MAX_NAME}
+                           autoFocus disabled={busy} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setAdding(false))}
+                           onFocus={(e) => e.target.closest('.account-card')?.scrollIntoView({ block: 'nearest' })} />
+                  </label>
+                  <div className="account-buttons">
+                    <button type="button" className="small" onClick={() => setAdding(false)} disabled={busy}>Cancel</button>
+                    <button type="submit" className="small primary" disabled={busy || !name.trim()}
+                            title="Add it, then sign it in: it can be chosen for a project once the sign-in has worked">Add</button>
+                  </div>
+                </form>
+              </li>
             )}
-          </div>
-        )}
-        {adding ? (
-          <form className="account-add" onSubmit={add}>
-            <label>
-              Name
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Team" maxLength={40} autoFocus disabled={busy} />
-            </label>
-            <div className="actions">
-              <button type="button" onClick={() => setAdding(false)} disabled={busy}>Cancel</button>
-              <button type="submit" className="primary" disabled={busy || !name.trim()}>Add account</button>
-            </div>
-          </form>
-        ) : (
-          !justAdded?.pending && <button onClick={() => { setAdding(true); setAdded(null); }}>Add account…</button>
+          </ul>
         )}
         {error && <p className="problem">{error}</p>}
       </div>
       <div className="actions">
+        {!adding && !waiting && (
+          <button onClick={() => { setAdding(true); setAdded(null); setError(null); }}
+                  title="Add another Claude account (for example a team plan), with its own sign-in">Add account…</button>
+        )}
+        <span className="spacer" />
         <button className="primary" onClick={close}>Done</button>
       </div>
     </Modal>
   );
 }
 
+/**
+ * One account's card in the accounts window: its name (or, while renaming, the field for the new one) with its
+ * sign-in status, where it's kept, its buttons in one row, and the sign-in steps when it isn't signed in.
+ * `justAdded`: added in this window just now (it then says so once signed in, and a waiting one can't be kept past
+ * the window closing).
+ */
+function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStartRename, onRename, onRemove, onCheck }) {
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    try {
+      await onCheck();
+    } finally {
+      setChecking(false);
+    }
+  };
+  const isDefault = a.id === 'default';
+  // A saved account that isn't signed in (one still being added never is): how to sign it in, and "Check again".
+  const needsSignIn = !!a.dir && (a.pending || a.signedIn === false);
+  const checkAgain = needsSignIn && (
+    <button className="small" onClick={check} disabled={checking || busy}
+            title="Ask Claude Code again whether this account is signed in">{checking ? 'Checking…' : 'Check again'}</button>
+  );
+  const pendingNote = `It can be chosen for a project once the sign-in has worked.${justAdded ? ' If you close this window before that, it isn’t added.' : ''}`;
+  const where = <p className="account-where muted small">{a.dir ? `Kept in ${a.dir}` : 'Uses your normal Claude login (~/.claude)'}</p>;
+  // The name (or the field for the new one) with the place it's kept under it on the left, the buttons on the right.
+  return (
+    <li className="account-card">
+      {renaming ? (
+        <form className="account-head" onSubmit={onRename}>
+          <div className="account-title">
+            <input className="account-name-input" value={renaming.name} onChange={(e) => onRenaming({ ...renaming, name: e.target.value })}
+                   aria-label={`New name for “${a.name}”`} placeholder={isDefault ? 'Default' : ''}
+                   maxLength={MAX_NAME} autoFocus disabled={busy}
+                   onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), onRenaming(null))} />
+            {where}
+          </div>
+          <div className="account-buttons">
+            <button type="button" className="small" onClick={() => onRenaming(null)} disabled={busy}>Cancel</button>
+            <button type="submit" className="small primary" disabled={busy || (!isDefault && !renaming.name.trim())}>Save</button>
+          </div>
+        </form>
+      ) : (
+        <div className="account-head">
+          <div className="account-title">
+            <div className="account-name">
+              <h3 title={isDefault ? 'The account Claude Code normally uses on this computer' : undefined}>{a.name}</h3>
+              {a.pending ? <StatusChip kind="warn" mark="!" text="Sign-in not finished" title={pendingNote} /> : <SignedIn account={a} />}
+            </div>
+            {where}
+          </div>
+          <div className="account-buttons">
+            {checkAgain}
+            {!a.pending && (
+              <button className="small" onClick={onStartRename} disabled={busy}
+                      title="Give this account another name (its sign-in and settings stay the same)">Rename</button>
+            )}
+            {a.pending ? (
+              <button className="small" onClick={onRemove} disabled={busy} title="Stop adding this account">Don’t add</button>
+            ) : (
+              !isDefault && (
+                <button className="small" onClick={onRemove} disabled={busy}
+                        title="Remove this account from Branch Space; projects that use it go back to the default account">Remove</button>
+              )
+            )}
+          </div>
+        </div>
+      )}
+      {justAdded && !a.pending && <p className="account-added-note small">Added. It can now be chosen for a project.</p>}
+      {needsSignIn && <SignInSteps account={a} />}
+    </li>
+  );
+}
+
+function StatusChip({ kind, mark, text, title }) {
+  return (
+    <span className={`status-chip account-status ${kind}`} title={title}>
+      {mark && <span className="mark">{mark}</span>}
+      {text}
+    </span>
+  );
+}
+
+/** Whether an account is signed in (with its plan when Claude Code says), as a chip beside its name. */
 function SignedIn({ account }) {
-  if (account.signedIn === undefined) return null;
-  if (account.signedIn === true) return <span className="account-status ok">✓ Signed in{account.plan ? ` (${account.plan})` : ''}</span>;
-  if (account.signedIn === false) return <span className="account-status bad">Not signed in yet</span>;
-  return <span className="account-status muted">Couldn’t check the sign-in</span>;
+  if (account.signedIn === undefined) return <StatusChip kind="muted" text="Checking…" />;
+  if (account.signedIn === true) return <StatusChip kind="ok" mark="✓" text={`Signed in${account.plan ? ` (${account.plan})` : ''}`} />;
+  if (account.signedIn === false) return <StatusChip kind="bad" mark="!" text="Not signed in" title="Sign it in with the steps below, then press Check again" />;
+  return <StatusChip kind="warn" mark="?" text="Couldn’t check" title="Claude Code didn’t say whether this account is signed in (it may be missing here, or too old to tell)" />;
 }
 
 /** How to sign an account in: the command to run once in a terminal, then /login. */
-function SignInSteps({ account, onCheck }) {
+function SignInSteps({ account }) {
   const [copied, setCopied] = useState(false);
-  const [checking, setChecking] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(account.command);
@@ -297,31 +353,17 @@ function SignInSteps({ account, onCheck }) {
       /* the person can still select it */
     }
   };
-  const check = async () => {
-    setChecking(true);
-    try {
-      await onCheck();
-    } finally {
-      setChecking(false);
-    }
-  };
   return (
-    <div className="sign-in-steps">
-      <ol>
-        <li>
-          Open a terminal and run:
-          <div className="command-line">
-            <code>{account.command}</code>
-            <button className="link" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-          </div>
-        </li>
-        <li>In Claude, type <code>/login</code> and sign in with the account you want here. Then close Claude (type <code>/exit</code>).</li>
-      </ol>
-      <div className="account-line">
-        <SignedIn account={account} />
-        <button className="link" onClick={check} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>
-      </div>
-    </div>
+    <ol className="sign-in-steps">
+      <li>
+        Open a terminal and run:
+        <div className="command-line">
+          <code>{account.command}</code>
+          <button className="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+        </div>
+      </li>
+      <li>In Claude, type <code>/login</code> and sign in with the account you want here. Then close Claude (type <code>/exit</code>).</li>
+    </ol>
   );
 }
 

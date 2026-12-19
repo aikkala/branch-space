@@ -4221,24 +4221,29 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 }
 .account-picker.quiet .plain-select:hover, .account-picker.quiet .plain-select:focus-visible { color: var(--text); background: var(--c-button); border-color: var(--border); }
 .account-picker.quiet .plain-select:disabled { cursor: default; opacity: 0.6; }
-.accounts > p { font-size: 13.5px; line-height: 1.45; }
-.account-list { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
-.account-list > li { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-.account-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.account-line button.link { margin-left: auto; }
+/* The accounts window: one card per account, as the branch panel's cards. Its name and sign-in status chip on the left,
+   its buttons in one row on the right, in the same place on every card; on a phone the row goes under the name. */
+.accounts > p { font-size: 13.5px; line-height: 1.45; margin: 0; }
+.account-list { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.account-card { padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; font-size: 13.5px; }
+.account-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.account-title { flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.account-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.account-name h3 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .account-status { font-size: 12.5px; }
-.account-status.ok { color: var(--c-clean); }
-.account-status.bad { color: var(--c-update); }
-.sign-in-steps { margin-top: 8px; font-size: 13px; }
-.sign-in-steps ol { margin: 0 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.command-line { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-.command-line code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 6px 8px; border-radius: 6px; background: var(--c-cs-source-bg); user-select: all; }
-.account-added { border: 1px solid var(--c-clean); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 13.5px; }
-.account-added p { margin: 0; }
-.account-rename { display: flex; align-items: center; gap: 8px; }
-.account-rename input { flex: 1; min-width: 0; }
-.account-add label { display: block; font-size: 13px; color: var(--muted); }
-.account-add input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+.account-status.muted { color: var(--muted); }
+.account-buttons { flex: 0 0 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.account-buttons button { margin: 0; white-space: nowrap; }
+.account-name-input { width: 100%; box-sizing: border-box; margin: 0; }
+.account-where { margin: 0; overflow-wrap: anywhere; }
+.account-added-note { margin: 6px 0 0; color: var(--c-clean); }
+.sign-in-steps { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.command-line { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.command-line code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; border-radius: 6px; background: var(--c-cs-source-bg); user-select: all; }
+.command-line button { flex: none; margin: 0; }
+.account-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.modal .account-add label { flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; }
+.account-add input { width: 100%; box-sizing: border-box; margin: 0; }
 
 /* Workflows when comparing: what happened to a workflow and its steps (WorkflowTour.jsx, the review's design step) */
 .cs-tour-step.removed { border-color: var(--c-cs-removed); }
@@ -4408,6 +4413,9 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .modal .actions > button { flex: 1 1 auto; }
   .modal .actions > .choice-button { flex: 1 1 auto; }
   .modal .actions > .choice-button > button { flex: 1 1 auto; }
+  /* The accounts window's cards: their buttons go under the name and share the row, as in the branch panel's cards. */
+  .account-buttons { flex: 1 1 100%; }
+  .account-buttons button { flex: 1 1 auto; }
   .choice-menu { width: min(270px, calc(100vw - 48px)); }
   /* The windows where people type (a new task, editing a task, a new branch, a new or edited Console job): their
      buttons stay pinned to the bottom of the window while it scrolls, so the on-screen keyboard, which leaves only

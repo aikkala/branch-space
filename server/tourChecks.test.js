@@ -57,6 +57,18 @@ test('every screen says what it should show, screens where people type say where
   assert.ok(Array.isArray(WRAP_OK) && WRAP_OK.every((sel) => typeof sel === 'string' && sel.length));
 });
 
+test('the accounts window is toured as cards: the list, an account waiting for its sign-in, and adding one', () => {
+  const screen = (name) => SCREENS.find((s) => s.name === name);
+  const window = fs.readFileSync(new URL('../web/src/Accounts.jsx', import.meta.url), 'utf8');
+  // What the tour looks for is what the window says (its one-line intro).
+  const intro = screen('launcher-accounts')?.shows?.find((t) => !t.startsWith('css:'));
+  assert.ok(intro && window.includes(intro), `the accounts window says "${intro}"`);
+  assert.ok(screen('launcher-accounts').shows.includes('css:.account-card'));
+  assert.ok(screen('launcher-accounts-signin')?.shows.includes('Sign-in not finished'));
+  assert.ok(screen('launcher-accounts-signin').situation);
+  assert.ok(screen('launcher-accounts-add')?.typing, 'the new account\'s name is also taken with the keyboard open');
+});
+
 test('the tour remembers its last run in its own temporary folder', () => {
   const state = tmp('state');
   const run = tmp('run');
