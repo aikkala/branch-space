@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "3e74afaf"
+    fingerprint: "2238f7ee"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -112,10 +112,14 @@ symbols:
   Repo.untrackedFiles:
     description: Lists the new files in the project's own folder that git doesn't track (ignored ones left out).
     fingerprint: 77a9ad3c
+  untrackedTree:
+    description: >
+      The new untracked files as the unsaved-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
+    fingerprint: ea643d66
   Repo.unsavedInfo:
     description: >
-      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files, which nothing there touches.
-    fingerprint: df8d24ac
+      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
+    fingerprint: 47525e1a
   Repo.resolveUnsaved:
     description: >
       Keeps the folder's unsaved edits on a new saved/<date> branch or throws them away, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).

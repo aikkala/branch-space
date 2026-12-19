@@ -20,11 +20,14 @@ symbols:
     description: "The plain sentence shown instead of a preview when there is none to show: the file is too big (with its size and the limit), isn't plain text, is empty, or has no preview."
     fingerprint: 01cba2cb
   folderTree:
-    description: "The files as folders, each with its files, the folders inside it, how many files it holds and their total size; a folder holding only one other folder is shown as one (\"results/run1\"), and each folder is named from the one it is shown in."
-    fingerprint: af0b1719
+    description: "The files as folders, each with its files, the folders inside it, how many files it holds and their total size; a folder holding only one other folder is shown as one (\"results/run1\"), and each folder is named from the one it is shown in. Files too many to list can be given as folders with only their counts and sizes."
+    fingerprint: 18652cf4
+  openSmall:
+    description: "Which folders are open at first for a list shown as a whole (the new files in the unsaved-changes window): all of them when it is short, otherwise only what openAtFirst opens."
+    fingerprint: f4e6825d
   listRows:
-    description: "The rows the list shows, in order, for the folders that are open: folders first, then files, a long list of files cut to its first few with a \"Show all N\" row unless all of it was asked for."
-    fingerprint: 81d6dd96
+    description: "The rows the list shows, in order, for the folders that are open: folders first, then files, a long list of files cut to its first few with a \"Show all N\" row unless all of it was asked for, and a row for files only counted, not listed."
+    fingerprint: 12a6dc5e
   openAtFirst:
     description: "Which folders are open at first: the only one, when every file is in one folder."
     fingerprint: "68480236"

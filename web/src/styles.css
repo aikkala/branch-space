@@ -2523,8 +2523,9 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .unsaved-confirm { padding: 8px 12px; border-left: 3px solid var(--c-danger); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .unsaved-actions { flex-wrap: wrap; }
 .unsaved-subhead { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
-.unsaved-untracked > li { padding: 4px 10px; }
-.unsaved-untracked .unsaved-path { color: var(--muted); }
+/* The new files as the folder tree the Console's made files use (OtherFiles in ChatRun.jsx), in a scrolling box like the list above. */
+.unsaved-untracked { margin: 6px 0 4px; max-height: 30vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.unsaved-untracked .msg-made-others { margin: 0; padding: 2px 4px; }
 
 /* ---- reviewing a PR ------------------------------------------------------- */
 .rv-panel h2 { padding-right: 30px; }

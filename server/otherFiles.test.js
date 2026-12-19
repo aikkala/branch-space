@@ -352,3 +352,26 @@ test('the page groups the files by folder, with how many and their size, and sho
   assert.equal(filesWord(3), '3 files');
   assert.equal(openFolderPath('j 1'), '/api/chat-jobs/j%201/open-folder');
 });
+
+test('the "unsaved changes" window shows new files as the same tree: folders counted from summaries, small lists open, large ones collapsed', async () => {
+  const { folderTree, listRows, openSmall, openAtFirst } = await import('../web/src/otherFiles.js');
+  const f = (p, size = 10) => ({ path: p, size });
+  // A few files: every folder starts open.
+  const small = folderTree([f('out/run1/a.json'), f('out/run1/b.json'), f('out/run2/c.json'), f('top.txt')]);
+  assert.deepEqual([...openSmall(small)].sort(), ['out', 'out/run1', 'out/run2']);
+  // A long list starts collapsed, as the other tree does.
+  const big = folderTree(Array.from({ length: 31 }, (_, i) => f(`out/run${i % 2}/f${i}.json`)));
+  assert.deepEqual([...openSmall(big)], [...openAtFirst(big)]);
+  assert.deepEqual([...openSmall(folderTree([]))], []);
+
+  // Folders only counted (too many files to list): counts and sizes add up, nothing is listed one by one.
+  const counted = folderTree([], [
+    { path: '', count: 2, size: 5 }, { path: 'data/raw', count: 40000, size: 4000000 }, { path: 'data/raw/old', count: 10, size: 100 }, { path: 'logs', count: 3, size: 30 },
+  ]);
+  assert.equal(counted.count, 40015);
+  assert.equal(counted.size, 4000135);
+  assert.deepEqual(counted.folders.map((x) => [x.name, x.count, x.size]), [['data/raw', 40010, 4000100], ['logs', 3, 30]],
+    '"data" holds only one folder, so it shows as data/raw; data/raw has files of its own counted, so it stays a folder with old inside');
+  const rows = listRows(counted, { open: new Set(['data/raw', 'logs']) }).map((r) => `${r.depth}:${r.kind === 'folder' ? r.folder.name : r.kind === 'rest' ? `rest ${r.count}` : r.kind}`);
+  assert.deepEqual(rows, ['0:data/raw', '1:old', '1:rest 40000', '0:logs', '1:rest 3', '0:rest 2']);
+});

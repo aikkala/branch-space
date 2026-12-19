@@ -44,6 +44,61 @@ export function parseBranchStart(line) {
 export const UNSAVED_CODE = 'unsaved-changes';
 /** At most this many changed files are sent to the page (the rest are only counted). */
 export const UNSAVED_SHOWN = 500;
+/**
+ * At most this many new (untracked) files, or, beyond it, this many folders with their counts and sizes, are sent to the
+ * page for the "unsaved changes" window's tree of new files (see Repo.untrackedTree).
+ */
+export const UNTRACKED_SHOWN = 20000;
+/** How many files are measured at once when listing the new files with their sizes. */
+const STAT_AT_ONCE = 64;
+
+/**
+ * `paths` (relative to `dir`, sorted) as what the "unsaved changes" window shows of the new files: { files: [{ path,
+ * size }], folders: [] } while there are at most `cap` of them; beyond that { files: [], folders: [{ path, count, size }] },
+ * each folder with all files directly in it (path '' for the project folder itself), and folders beyond `cap` rolled up
+ * into the folder they are in, so the counts and sizes always add up to everything. A file that can't be measured
+ * (gone meanwhile) counts as size 0.
+ */
+export async function untrackedTree(dir, paths, cap = UNTRACKED_SHOWN) {
+  const sizes = new Array(paths.length).fill(0);
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const i = next++;
+      try {
+        sizes[i] = (await fs.promises.lstat(path.join(dir, paths[i]))).size;
+      } catch {
+        sizes[i] = 0;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(STAT_AT_ONCE, paths.length) }, worker));
+  if (paths.length <= cap) return { files: paths.map((p, i) => ({ path: p, size: sizes[i] })), folders: [] };
+  const folders = new Map();
+  paths.forEach((p, i) => {
+    const d = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+    const f = folders.get(d) ?? { path: d, count: 0, size: 0 };
+    f.count += 1;
+    f.size += sizes[i];
+    folders.set(d, f);
+  });
+  const depth = (d) => (d ? d.split('/').length : 0);
+  while (folders.size > cap) {
+    // Fold the deepest folders into the ones they are in (until few enough remain).
+    const deepest = Math.max(...[...folders.keys()].map(depth));
+    if (deepest === 0) break;
+    for (const [d, f] of [...folders]) {
+      if (depth(d) !== deepest) continue;
+      folders.delete(d);
+      const up = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
+      const g = folders.get(up) ?? { path: up, count: 0, size: 0 };
+      g.count += f.count;
+      g.size += f.size;
+      folders.set(up, g);
+    }
+  }
+  return { files: [], folders: [...folders.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+}
 
 /**
  * The tracked files listed by `git status --porcelain=v1 -z --untracked-files=no` (`out`), each { path, kind } with
@@ -321,15 +376,17 @@ export class Repo {
 
   /**
    * What the "unsaved changes" window shows when opened from the pin's note, with nothing to move: the edited tracked
-   * files as unsavedDetails ({ sha, branch, files, total, stamp }) plus `untracked` (at most UNSAVED_SHOWN new files
-   * git doesn't track, which keeping or throwing away never touch) and `untrackedTotal`. Null when the project has no
-   * folder of its own.
+   * files as unsavedDetails ({ sha, branch, files, total, stamp }) plus the new files git doesn't track, which keeping
+   * or throwing away never touch: `untracked` ([{ path, size }], every one up to UNTRACKED_SHOWN of them), and beyond
+   * that `untrackedFolders` ([{ path, count, size }], see untrackedTree) in its place; `untrackedTotal` is always the
+   * true count. Null when the project has no folder of its own.
    */
   async unsavedInfo(defaultBranch) {
     const here = await this.checkout(defaultBranch);
     if (!here) return null;
     const [files, untracked] = await Promise.all([this.unsavedFiles(), this.untrackedFiles()]);
-    return { ...unsavedDetails(files, here), untracked: untracked.slice(0, UNSAVED_SHOWN), untrackedTotal: untracked.length };
+    const tree = await untrackedTree(this.path, untracked);
+    return { ...unsavedDetails(files, here), untracked: tree.files, untrackedFolders: tree.folders, untrackedTotal: untracked.length };
   }
 
   /**
