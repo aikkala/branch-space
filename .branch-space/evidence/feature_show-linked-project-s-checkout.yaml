@@ -1,0 +1,10 @@
+done:
+  - A linked project's poll no longer counts its unsaved/untracked files, since the page never reads them
+  - Other users of Repo.checkout still get the counts
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: linkedCheckout skips the unsaved and untracked counts and no longer sends checkout.unsaved
+    done: [1, 2]
+    files: [server/links.js, server/repo.js, server/links.test.js, .branch-space/code/server/repo.js.yaml]
+    evidence:
+      - { kind: test, what: Links and repo tests pass, test: [server/links.test.js, server/repo.test.js, server/links-routes.test.js] }
