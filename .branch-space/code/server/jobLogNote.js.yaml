@@ -1,0 +1,14 @@
+description: >
+  What a branch's chat is told about the Claude job on that branch, read from the job's stream log so the chat can say why a job is stuck or what it is doing without the raw log (which can be many megabytes): its state and times, whether it already gave its final result while its process stays open, a pending wakeup or timer, background commands still running, a compact tail of what it said and the tools it used, and the log's path.
+symbols:
+  readJobLog:
+    description: >
+      Reads the end of a job's stream log and sums it up: the results and whether anything came after the last one, the ScheduleWakeup still pending (with the time Claude Code gave for it), CronCreate timers not deleted, background commands still running, and the last lines of what Claude said and the tools it used.
+    notes: A wakeup stops being pending when it fires (a loop_wakeup command_lifecycle event) or is cancelled (ScheduleWakeup with stop). Only the last MAX_LOG_READ bytes are read.
+    fingerprint: 5fd1652d
+  toolLine:
+    description: One short line for a tool Claude used, with its command or description only, never file contents or output.
+    fingerprint: 56f2a228
+  jobLogNote:
+    description: The note the chat gets with each message about the job on its branch, kept small, ending with the log's path so the chat may read more; empty when there is no job.
+    fingerprint: 920b1d1c

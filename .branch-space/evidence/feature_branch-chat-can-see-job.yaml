@@ -1,0 +1,30 @@
+done:
+  - A branch's chat (and the side chat while Claude builds) is told how the job on the branch stands (running, finished, stopped, failed), when it started and its last event
+  - It is told whether the job already emitted its final result while its process is still alive, plus pending wakeups/timers (ScheduleWakeup with scheduledFor, CronCreate) and background commands still running (task_* events)
+  - It gets a compact tail of the log (about 30 lines of what Claude said and the tools it used, trimmed), not the raw JSONL, and the log's path, which it may read
+  - The system prompt says to look at the job state and log first when asked why the job is stuck or what it is doing
+  - Nothing is added on the main line or when the branch has no job
+  - Tests in server/chat*.test.js cover a log with a final result and a pending ScheduleWakeup
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job's stream log is summed up into a small note with its state, final-result-while-alive, pending wakeup and its time, timers, running background commands, a compact tail and the log path
+    done: [1, 2, 3, 6]
+    files: [server/jobLogNote.js]
+    evidence:
+      - { kind: test, what: Log digest and note tests, test: server/chatJobLog.test.js, result: "5 tests pass" }
+      - kind: command
+        what: The note for a log with a result and a pending ScheduleWakeup
+        command: node --test --test-name-pattern "pending wakeup and its time" server/chatJobLog.test.js
+        expect: "pass 1"
+  - claim: The chat and the side chat get the note with each message, may read the log folder (--add-dir, Read only), and their system prompt says to look there first; not on main or without a job
+    done: [1, 3, 4, 5, 6]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Chat runs with a fake claude, test: server/chatJobLog.test.js, result: "the prompt names the pending wakeup at 2026-12-19T11:00:00Z and the log path; main and a job-less branch get nothing" }
+      - { kind: command, what: Full test suite, command: npm test, result: "2123 tests pass" }
+      - { kind: text, what: Tried on a real 260 KB job log on this machine, text: "The note came to 2.9 KB: state, times, 'No pending wakeup...' (it had been cancelled with ScheduleWakeup stop), and 30 compact lines such as 'Bash: Start long 10k-config run in background'." }
+  - claim: Code Space descriptions cover the new module, the test and the changed chat functions
+    done: [1]
+    files: [.branch-space/code/server/*, .branch-space/system.yaml, .branch-space/evidence/feature_branch-chat-can-see-job.yaml]
+    evidence:
+      - { kind: command, what: No stale descriptions for the touched files, command: "node bin/branch-space.js map status", result: "nothing listed for chat.js, project.js, jobLogNote.js" }
