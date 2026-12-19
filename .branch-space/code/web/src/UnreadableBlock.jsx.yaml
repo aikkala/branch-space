@@ -1,0 +1,5 @@
+description: A chat card for an action block Claude wrote (task, issue, command…) that Branch Space couldn't read, saying nothing was done with it, with the raw text and a Copy button.
+symbols:
+  UnreadableBlock:
+    description: The card itself, shown for a chat message with the role "unreadable".
+    fingerprint: a436c66f

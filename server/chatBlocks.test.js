@@ -398,3 +398,19 @@ test('Claude is told to use four backticks around a block holding code, and to n
   assert.match(QUOTE_BLOCK_NOTE, /four\s+backticks/);
   assert.match(QUOTE_BLOCK_NOTE, /always give each code block inside it a language/);
 });
+
+test('a block whose reader cannot use it is reported as unreadable and stays in the reply', async () => {
+  const bad = `${F}task\nno title here\n${F}`;
+  const { text, found, unreadable } = takeBlocks(`hi\n${bad}\nbye`, { task: () => null });
+  assert.equal(found.length, 0);
+  assert.deepEqual(unreadable, [{ name: 'task', raw: bad }]);
+  assert.match(text, /no title here/);
+  // Blocks of other names are not reported.
+  assert.deepEqual(takeBlocks(`${F}js\nx\n${F}`, { task: () => null }).unreadable, []);
+  // In a whole reply: a card message for it, next to the text left in the reply.
+  const whole = await parts(`Here:\n${F}task\n${F}\nok`);
+  const card = whole.added.find((m) => m.role === 'unreadable');
+  assert.equal(card?.name, 'task');
+  assert.match(card.raw, /^```task/);
+  assert.match(whole.replyText, /```task/);
+});

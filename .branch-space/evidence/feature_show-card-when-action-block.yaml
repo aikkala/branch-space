@@ -1,0 +1,17 @@
+done:
+  - An action block the app can't read is reported by the server as an "unreadable" chat message
+  - The chat shows a card saying it couldn't be read, with the raw text and a Copy button
+  - Readable blocks and the reply text are unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A block whose reader rejects it produces an unreadable message with its raw text, and still stays in the reply
+    done: [1, 3]
+    files: [server/chatBlocks.js, server/chat.js, server/chatBlocks.test.js]
+    evidence:
+      - { kind: test, what: takeBlocks and replyParts unreadable test, test: server/chatBlocks.test.js }
+  - claim: The chat shows a card with the raw text and Copy
+    done: [2]
+    files: [web/src/UnreadableBlock.jsx, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: lint and build pass, command: "npx vite build" }
+      - { kind: text, what: Not checked in a browser, only built and linted }
