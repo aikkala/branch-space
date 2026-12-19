@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { consoleRemoveRun } from '../web/src/consoleTabs.js';
 import * as commitRuns from '../web/src/commitRuns.js';
 import { runsByCommit, runsBadge, runRow, runActions, runsDeps, runsHeading, runsByJob, jobRow, jobActions, removeJobWords, removeRunWords } from '../web/src/commitRuns.js';
 
@@ -240,4 +241,29 @@ test('runsTitle names the version by its message and date', async () => {
   assert.match(t.version, /^“Fix the login page” · /);
   assert.equal(runsTitle({}, 'fb922cc1234').version, 'version fb922cc');
   assert.ok(runsTitle({ subject: 'x'.repeat(100) }, 'a').version.includes('…'));
+});
+
+test('Remove run… on a Console tab: shown for a finished run with others, never for a running, waiting or only run', () => {
+  const jobs = [job('a'), job('b'), job('c', { status: 'running' }), job('d', { status: 'queued', sha: null, startedAt: null })];
+  const solo = tabFor(['a'], { n: 3 });
+  const tab = tabFor(['a', 'b']);
+  const got = consoleRemoveRun(tab, jobs[1], jobs);
+  assert.equal(got.total, 2);
+  assert.equal(got.run.n, 2);
+  assert.equal(got.run.job.id, 'b');
+  assert.equal(got.run.tab, tab);
+  assert.equal(consoleRemoveRun(solo, jobs[0], jobs), null);
+  const busy = tabFor(['a', 'c', 'd'], { id: 't-busy' });
+  assert.equal(consoleRemoveRun(busy, jobs[2], jobs), null);
+  assert.equal(consoleRemoveRun(busy, jobs[3], jobs), null);
+  assert.equal(consoleRemoveRun(null, jobs[0], jobs), null);
+});
+
+test('the number the Remove run window names is the one on the run\'s pill (its place in the tab)', () => {
+  const jobs = [job('a'), job('b'), job('c')];
+  const tab = tabFor(['a', 'b', 'c']);
+  for (const [i, j] of jobs.entries()) {
+    const { run } = consoleRemoveRun(tab, j, jobs);
+    assert.equal(runRow(run).number, `Run ${i + 1}`);
+  }
 });
