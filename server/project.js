@@ -296,6 +296,16 @@ export async function openProject(repoArg, opts = {}) {
   // Other projects on the start screen's list that seem installed here from their folder but aren't linked yet: the
   // page offers to link them, and remembers "Not now" (see linkSuggest.js).
   const linkSuggestions = new LinkSuggestions(dataDir);
+  // ("Not now" also means this project's commands ignore that project, see runDeps.js; once, for earlier answers too.)
+  runDeps.takeDismissed(linkSuggestions.dismissed());
+  // "Ignore this project" (or "Not now" to linking it): left out of every branch's commands, and every choice saved
+  // for it goes (for a branch, a command, a queued job, a task or a branch's work); the waiting cards show it at once.
+  const ignoreRunDep = async (p) => {
+    runDeps.ignore(p);
+    jobs.dropRunDepChoice(p);
+    tasks.dropRunDepChoice(p);
+    await chats.refreshAllDeps({ ignored: p });
+  };
   // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
   const ownDataDirFor = (p) => openProjectAt(p)?.dataDir ?? path.join(HOME_STATE, projectId(path.resolve(p)));
   jobs.ownDataDirFor = ownDataDirFor;
@@ -1804,7 +1814,20 @@ export async function openProject(repoArg, opts = {}) {
   // the new-task form.
   router.post('/run-deps/view', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [] });
+    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [], ignored: runDeps.ignoredList() });
+  }));
+  // "Ignore this project" (`ignore`: true) for every branch, or stop ignoring it (which links nothing).
+  router.post('/run-deps/ignore', wrap(async (req, res) => {
+    const p = path.resolve(String(req.body.path ?? ''));
+    if (!req.body.path) throw new Error('Which project?');
+    if (req.body.ignore === false) {
+      runDeps.unignore(p);
+      await chats.refreshAllDeps();
+    } else {
+      if (!runDeps.candidates().some((c) => path.resolve(c.path) === p)) throw new Error('That project isn\'t one this project\'s commands can use');
+      await ignoreRunDep(p);
+    }
+    res.json({ ignored: runDeps.ignoredList() });
   }));
   // The branches of one of those projects, for the picker.
   router.get('/run-deps/branches', wrap(async (req, res) => res.json(await runDeps.branchesOf(String(req.query.path ?? '')))));
@@ -3436,6 +3459,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/links/suggestions/dismiss', wrap(async (req, res) => {
     if (!req.body?.path) throw new Error('Which project?');
     linkSuggestions.dismiss(String(req.body.path));
+    await ignoreRunDep(path.resolve(String(req.body.path)));
     res.json(await linkSuggestReply());
   }));
 

@@ -9,7 +9,7 @@ import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './con
 import { JobFiles, overlaps } from './jobFiles.js';
 import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
-import { usedNote } from './runDeps.js';
+import { usedNote, withoutDep } from './runDeps.js';
 import { ownVarsWords, publicVars } from './projectVars.js';
 import { prepareTerminal, readHistory } from './terminal.js';
 
@@ -540,6 +540,19 @@ export class ChatJobs extends EventEmitter {
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
     return this.launch(j, env, secrets, prepare);
+  }
+
+  /** The project in `depPath` is ignored now (see RunDeps.ignore): jobs drop the choice made for it for them only. */
+  dropDepChoice(depPath) {
+    let changed = false;
+    for (const j of [...this.items.values(), ...this.aside.values()]) {
+      const choice = withoutDep(j.depChoice, depPath);
+      if (choice === j.depChoice) continue;
+      if (choice) j.depChoice = choice;
+      else delete j.depChoice;
+      changed = true;
+    }
+    if (changed) this.save();
   }
 
   /** A new job's record, not started yet (see start and enqueue). */

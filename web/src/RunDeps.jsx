@@ -1,6 +1,16 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
-import { depChosenWords, depOptions, depWhat, depsLead, usedTags, withChoice, withoutChoice } from './runDeps.js';
+import { IGNORE, depChosenWords, depOptions, depWhat, depsLead, ignoreWords, usedTags, withChoice, withoutChoice } from './runDeps.js';
+
+/** Sent on the window when a project is ignored or not any more, so every list of them on the page asks again. */
+const IGNORED_EVENT = 'branch-space-run-deps-ignored';
+
+/** Ignore the project in `path` for this project's commands (`ignore` false: stop ignoring it). */
+async function setIgnored(path, ignore) {
+  const res = await api('/api/run-deps/ignore', { path, ignore });
+  window.dispatchEvent(new Event(IGNORED_EVENT));
+  return res;
+}
 
 /** This project's linked projects ([{ path }], the state's `links`), so a run's tags get each project's own colour. */
 export const LinkedProjects = createContext([]);
@@ -33,18 +43,49 @@ export function UsedTags({ deps, dots = false }) {
  * command here ran; a chosen branch is gone). Before it runs (`onChoose` given), "Change" on each opens a picker:
  * which branch of it, "For this command only" or "For every command on <branch>" (remembered for that branch).
  * `deps`: the server's list; `ran`: it ran already (what it ran with, with the commits); `what`: 'command' or 'task';
- * `branch`: the branch it runs on; `onChoose(path, use, remember)`: returns a promise, errors are shown.
+ * `branch`: the branch it runs on; `onChoose(path, use, remember)`: returns a promise, errors are shown. The picker can
+ * also ignore the project for every branch (`onIgnored(path)` after). `ignored`: the projects ignored here
+ * ([{ path, name }]), each shown as "Ignored: name" with "Stop ignoring" (`onIgnored(path, false)` after).
  */
-export function RunDepsLine({ deps, ran = false, what = 'command', branch = null, onChoose = null, disabled = false }) {
-  if (!deps?.length) return null;
+export function RunDepsLine({ deps, ran = false, what = 'command', branch = null, onChoose = null, disabled = false, ignored = [], onIgnored = null }) {
+  if (!deps?.length && !ignored?.length) return null;
   return (
     <div className={`run-deps small${ran ? ' after' : ''}`}>
-      {deps.map((d) => <RunDepItem key={d.path} d={d} ran={ran} what={what} branch={branch} onChoose={onChoose} disabled={disabled} />)}
+      {(deps ?? []).map((d) => <RunDepItem key={d.path} d={d} ran={ran} what={what} branch={branch} onChoose={onChoose} disabled={disabled} onIgnored={onIgnored} />)}
+      {(ignored ?? []).map((d) => <IgnoredDep key={d.path} d={d} disabled={disabled} onIgnored={onIgnored} />)}
     </div>
   );
 }
 
-function RunDepItem({ d, ran, what, branch, onChoose, disabled }) {
+/** "Ignored: mujoco-cyclist" with "Stop ignoring", so ignoring a project can be undone. */
+function IgnoredDep({ d, disabled, onIgnored }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const stop = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setIgnored(d.path, false);
+      onIgnored?.(d.path, false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="run-dep run-dep-ignored">
+      <span className="run-dep-what muted" title={ignoreWords(d.name)}>Ignored: <b>{d.name}</b></span>
+      <button type="button" className="link small run-dep-change" disabled={disabled || busy} onClick={stop}
+              title={`Track ${d.name} again: commands here show and record which version of it they use. This doesn't add it to the projects this one uses.`}>
+        {busy ? 'Saving…' : 'Stop ignoring'}
+      </button>
+      {error && <span className="error small">{error}</span>}
+    </div>
+  );
+}
+
+function RunDepItem({ d, ran, what, branch, onChoose, disabled, onIgnored }) {
   const [open, setOpen] = useState(false);
   const chosen = ran ? '' : depChosenWords(d, { what, branch });
   return (
@@ -58,13 +99,16 @@ function RunDepItem({ d, ran, what, branch, onChoose, disabled }) {
                 title={`Pick which version of ${d.name} this uses`}>Change</button>
       )}
       {d.warning && <span className="msg-run-warning small" role={ran ? undefined : 'alert'}>{d.warning}</span>}
-      {open && <DepChooser d={d} what={what} branch={branch} onChoose={onChoose} onClose={() => setOpen(false)} />}
+      {open && <DepChooser d={d} what={what} branch={branch} onChoose={onChoose} onIgnored={onIgnored} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-/** The picker for one project: which version of it, for this command (or task) only or for every command on the branch. */
-function DepChooser({ d, what, branch, onChoose, onClose }) {
+/**
+ * The picker for one project: which version of it, for this command (or task) only or for every command on the branch,
+ * or ignoring it for every branch.
+ */
+function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
   const [info, setInfo] = useState(null);
   const [pick, setPick] = useState(d.use ?? '');
   const [busy, setBusy] = useState(null);
@@ -78,6 +122,19 @@ function DepChooser({ d, what, branch, onChoose, onClose }) {
       live = false;
     };
   }, [d.path]);
+  const ignoring = pick === IGNORE;
+  const ignore = async () => {
+    setBusy('ignore');
+    setError(null);
+    try {
+      await setIgnored(d.path, true);
+      onIgnored?.(d.path, true);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+      setBusy(null);
+    }
+  };
   const go = async (remember) => {
     setBusy(remember ? 'remember' : 'once');
     setError(null);
@@ -92,20 +149,27 @@ function DepChooser({ d, what, branch, onChoose, onClose }) {
   return (
     <div className="run-dep-choose">
       <label>
-        Which version of <b>{d.name}</b>?{' '}
+        <span>Which version of <b>{d.name}</b>?</span>
         <select className="plain-select" value={pick} disabled={!info || !!busy} onChange={(e) => setPick(e.target.value)}>
-          {depOptions(info).map((o) => <option key={o.value || '-own'} value={o.value}>{o.label}</option>)}
+          {depOptions(info, d.name).map((o) => <option key={o.value || '-own'} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       <span className="muted small">
-        A branch is used from a copy Branch Space keeps for running, so {d.name}'s own folder stays as it is.
+        {ignoring
+          ? `For every branch: Python still imports ${d.name} as installed, from its own folder, until you uninstall it from the environment.`
+          : `A branch is used from a copy Branch Space keeps for running, so ${d.name}'s own folder stays as it is.`}
       </span>
       <span className="run-dep-buttons">
-        {what !== 'branch' && (
+        {ignoring && (
+          <button type="button" className="small" disabled={!info || !!busy} onClick={ignore} title={ignoreWords(d.name)}>
+            {busy === 'ignore' ? 'Saving…' : `Ignore ${d.name}`}
+          </button>
+        )}
+        {!ignoring && what !== 'branch' && (
           <button type="button" className="small" disabled={!info || !!busy} onClick={() => go(false)}
                   title={`Only this ${what} uses it`}>{busy === 'once' ? 'Saving…' : `For this ${what} only`}</button>
         )}
-        {branch && (
+        {!ignoring && branch && (
           <button type="button" className="small" disabled={!info || !!busy} onClick={() => go(true)}
                   title={`Remember it for ${branch}: every command run on it from now on uses it, and so do new branches made from it`}>
             {busy === 'remember' ? 'Saving…' : what === 'branch' ? 'Use it' : `For every command on ${branch}`}
@@ -125,17 +189,33 @@ function DepChooser({ d, what, branch, onChoose, onClose }) {
  */
 export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoice, disabled = false, heading = null, className = '' }) {
   const [deps, setDeps] = useState([]);
+  const [ignored, setIgnoredList] = useState([]);
   const [n, setN] = useState(0);
   const key = JSON.stringify(choice ?? null);
+  // (A project ignored, or not any more, anywhere on the page: asked for again.)
+  useEffect(() => {
+    const again = () => setN((x) => x + 1);
+    window.addEventListener(IGNORED_EVENT, again);
+    return () => window.removeEventListener(IGNORED_EVENT, again);
+  }, []);
   useEffect(() => {
     if (!branch) {
       setDeps([]);
+      setIgnoredList([]);
       return undefined;
     }
     let live = true;
     api('/api/run-deps/view', { branch, deps: choice ?? null })
-      .then((res) => live && setDeps(res.deps ?? []))
-      .catch(() => live && setDeps([]));
+      .then((res) => {
+        if (!live) return;
+        setDeps(res.deps ?? []);
+        setIgnoredList(res.ignored ?? []);
+      })
+      .catch(() => {
+        if (!live) return;
+        setDeps([]);
+        setIgnoredList([]);
+      });
     return () => {
       live = false;
     };
@@ -151,11 +231,15 @@ export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoic
       onChoice?.(withChoice(choice, path, use));
     }
   };
-  if (!deps.length) return null;
+  // (An ignored project's choice for this one only goes: ignoring wins.)
+  const ignoredNow = (path, ignore) => {
+    if (ignore && choice && Object.prototype.hasOwnProperty.call(choice, path)) onChoice?.(withoutChoice(choice, path));
+  };
+  if (!deps.length && !ignored.length) return null;
   return (
     <div className={`choose-run-deps${className ? ` ${className}` : ''}`}>
       {heading}
-      <RunDepsLine deps={deps} what={what} branch={branch} onChoose={choose} disabled={disabled} />
+      <RunDepsLine deps={deps} what={what} branch={branch} onChoose={choose} disabled={disabled} ignored={ignored} onIgnored={ignoredNow} />
     </div>
   );
 }

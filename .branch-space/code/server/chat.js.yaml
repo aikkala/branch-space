@@ -17,11 +17,14 @@ symbols:
     description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the branch's own overlay environment ready as the job starts (see branchEnvPrep)."
     fingerprint: 86fee228
   Chats.chooseRunDep:
-    description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too."
-    fingerprint: 73a14cf5
+    description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores."
+    fingerprint: ad819e3d
   Chats.refreshDeps:
     description: After the choice for a branch changed, every card still waiting to run on that branch shows what it would run with again.
     fingerprint: 01ef8e4e
+  Chats.refreshAllDeps:
+    description: After another project was ignored (or not any more), every card still waiting to run shows what it would run with again, and choices made for the ignored one for one command only are dropped from cards and queued jobs.
+    fingerprint: bdd3810c
   Chats.importsFor:
     description: Whether Python commands run in a branch's copy would load the project's package from the person's own project folder, with the copy's folders that fix it or a warning when they can't (see server/ownImports.js).
     fingerprint: fc43ae5f

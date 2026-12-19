@@ -9,7 +9,7 @@ import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, acco
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
-import { runDepsPrompt } from './runDeps.js';
+import { runDepsPrompt, withoutDep } from './runDeps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -677,6 +677,18 @@ export class Jobs extends EventEmitter {
     job.deps = keep.length ? keep : undefined;
     this.save();
     return true;
+  }
+
+  /** The project in `depPath` is ignored now (see RunDeps.ignore): branches' work drops the choice made for it for its task only. */
+  dropRunDepChoice(depPath) {
+    let changed = false;
+    for (const job of this.jobs.values()) {
+      const choice = withoutDep(job.runDepChoice, depPath);
+      if (choice === job.runDepChoice) continue;
+      job.runDepChoice = choice;
+      changed = true;
+    }
+    if (changed) this.save();
   }
 
   update(job, patch) {

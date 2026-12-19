@@ -24,8 +24,14 @@ import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
  * When a command is left at "its own folder as it is" and that folder has another branch open than the last time a
  * command of this branch ran, the card warns before running (see view()).
  *
+ * The person can also ignore another project here ("Ignore this project", or "Not now" on the suggestion to link it,
+ * see linkSuggest.js): it is then left out for every branch (no line on a card, nothing recorded, no warning, nothing
+ * told to Claude), and choices saved for it are dropped. Ignoring never hides the package from Python: it stays
+ * importable from the environment as installed (from that project's own folder) until it is uninstalled there.
+ *
  * Saved in `<dataDir>/run-deps.json`: { branches: { [branch]: { [depPath]: depBranch } }, last: { [branch]: { [depPath]:
- * { on, sha } } } }. A choice "for this command only" lives on the command (`override`: { [depPath]: depBranch | null }).
+ * { on, sha } } }, ignored: [depPath] }. A choice "for this command only" lives on the command (`override`: { [depPath]:
+ * depBranch | null }).
  */
 
 /** How long a copy nothing used is kept before it is removed. */
@@ -77,6 +83,18 @@ export function usedWords(d) {
   if (d.use) return `${d.name} on its branch \`${d.use}\`${at}`;
   const on = d.on ? `on branch \`${d.on}\`` : 'on no branch';
   return `${d.name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus unsaved changes' : ''})`;
+}
+
+/**
+ * `choice` ({ [depPath]: depBranch | null }, a choice for one command or task) without the project in `depPath`, or
+ * undefined when nothing is left; the same object when it has nothing for that project.
+ */
+export function withoutDep(choice, depPath) {
+  if (!choice || typeof choice !== 'object') return choice ?? undefined;
+  const p = path.resolve(String(depPath));
+  const keys = Object.keys(choice).filter((k) => path.resolve(k) !== p);
+  if (keys.length === Object.keys(choice).length) return choice;
+  return keys.length ? Object.fromEntries(keys.map((k) => [k, choice[k]])) : undefined;
 }
 
 /** One line for Claude about the other projects a command ran with, or ''. */
@@ -138,10 +156,13 @@ export class RunDeps {
     this.sites = sites;
     this.now = now;
     this.making = new Map();
-    this.data = { branches: {}, last: {} };
+    this.data = { branches: {}, last: {}, ignored: [] };
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (raw && typeof raw === 'object') this.data = { branches: raw.branches ?? {}, last: raw.last ?? {} };
+      if (raw && typeof raw === 'object') {
+        const ignored = Array.isArray(raw.ignored) ? raw.ignored.filter((p) => typeof p === 'string').map((p) => path.resolve(p)) : [];
+        this.data = { branches: raw.branches ?? {}, last: raw.last ?? {}, ignored, ...(raw.tookDismissed ? { tookDismissed: true } : {}) };
+      }
     } catch {
       /* none yet */
     }
@@ -173,13 +194,80 @@ export class RunDeps {
     }
   }
 
+  /** Whether this project ignores the project in `depPath` (see ignore()). */
+  isIgnored(depPath) {
+    return !!depPath && this.data.ignored.includes(path.resolve(String(depPath)));
+  }
+
+  /**
+   * "Ignore this project": the project in `depPath` is left out of every branch's commands from now on (see list()),
+   * and the choices saved for it on any branch, and what its folder had open at the last command, are dropped
+   * (ignoring wins). Returns the branches whose saved choice changed. Python still imports it as installed.
+   */
+  ignore(depPath) {
+    if (!depPath) return [];
+    const p = path.resolve(String(depPath));
+    const changed = [];
+    for (const [b, own] of Object.entries(this.data.branches)) {
+      const rest = withoutDep(own, p);
+      if (rest === own) continue;
+      changed.push(b);
+      if (rest) this.data.branches[b] = rest;
+      else delete this.data.branches[b];
+    }
+    for (const [b, last] of Object.entries(this.data.last)) {
+      const rest = withoutDep(last, p);
+      if (rest === last) continue;
+      if (rest) this.data.last[b] = rest;
+      else delete this.data.last[b];
+    }
+    if (!this.data.ignored.includes(p)) this.data.ignored.push(p);
+    this.save();
+    return changed;
+  }
+
+  /** Stop ignoring the project in `depPath`: it counts again when it is installed in the environment (nothing is linked). */
+  unignore(depPath) {
+    if (!depPath) return;
+    const p = path.resolve(String(depPath));
+    if (!this.data.ignored.includes(p)) return;
+    this.data.ignored = this.data.ignored.filter((x) => x !== p);
+    this.save();
+  }
+
+  /**
+   * Once, for projects from before ignoring existed: the ones the person said "Not now" to linking (`dismissed`, see
+   * linkSuggest.js) are ignored too, unless a branch has a choice saved for one (it is used, then).
+   */
+  takeDismissed(dismissed = []) {
+    if (this.data.tookDismissed) return;
+    const chosen = new Set(Object.values(this.data.branches).flatMap((own) => Object.keys(own ?? {}).map((k) => path.resolve(k))));
+    for (const d of dismissed ?? []) {
+      const p = path.resolve(String(d));
+      if (!chosen.has(p) && !this.data.ignored.includes(p)) this.data.ignored.push(p);
+    }
+    this.data.tookDismissed = true;
+    this.save();
+  }
+
+  /**
+   * The ignored projects worth showing (so ignoring can be undone): those among the candidates still installed straight
+   * from their folder into the environment. [{ path, name }].
+   */
+  ignoredList() {
+    const ignored = this.candidates().filter((c) => this.isIgnored(c.path));
+    if (!ignored.length) return [];
+    const found = new Set(installedFrom({ env: this.env(), candidates: ignored.map((c) => path.resolve(c.path)), base: this.baseOpt(), sites: this.sites }));
+    return ignored.filter((c) => found.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
+  }
+
   /**
    * A choice "for this command only" as the page sent it, cleaned: { [depPath]: depBranch | null } for known other
-   * projects only, or null when there is none.
+   * projects only (not ignored ones), or null when there is none.
    */
   clean(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const known = new Set(this.candidates().map((c) => path.resolve(c.path)));
+    const known = new Set(this.candidates().map((c) => path.resolve(c.path)).filter((p) => !this.isIgnored(p)));
     const out = {};
     for (const [k, v] of Object.entries(raw)) {
       const p = path.resolve(String(k));
@@ -198,6 +286,7 @@ export class RunDeps {
   set(branch, depPath, use) {
     if (!branch || !depPath) return;
     const p = path.resolve(depPath);
+    if (use && this.isIgnored(p)) return;
     const own = { ...(this.data.branches[branch] ?? {}) };
     if (use) own[p] = String(use);
     else delete own[p];
@@ -226,17 +315,20 @@ export class RunDeps {
   /** Put back what forget() returned (when the removal is undone), unless the name has new choices already. */
   restore(branch, saved) {
     if (!saved || this.data.branches[branch] || this.data.last[branch]) return;
-    if (saved.choice) this.data.branches[branch] = saved.choice;
+    // (Not for a project ignored since: ignoring wins.)
+    const choice = saved.choice ? this.data.ignored.reduce((c, p) => withoutDep(c, p), saved.choice) : null;
+    if (choice) this.data.branches[branch] = choice;
     if (saved.last) this.data.last[branch] = saved.last;
     this.save();
   }
 
   /**
    * The dependencies of `branch`'s commands: the other projects installed straight from their folder into this
-   * project's environment, and any other project a choice was saved or made for. [{ path, name }].
+   * project's environment, and any other project a choice was saved or made for, leaving out ignored ones (even with a
+   * choice). [{ path, name }].
    */
   list(branch, override = null) {
-    const all = this.candidates();
+    const all = this.candidates().filter((c) => !this.isIgnored(c.path));
     const found = new Set(installedFrom({ env: this.env(), candidates: all.map((c) => path.resolve(c.path)), base: this.baseOpt(), sites: this.sites }));
     const chosen = new Set([...Object.keys(this.settingFor(branch)), ...Object.keys(override ?? {}).filter((k) => override[k])].map((p) => path.resolve(p)));
     return all.filter((c) => found.has(path.resolve(c.path)) || chosen.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));

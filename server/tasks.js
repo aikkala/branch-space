@@ -5,6 +5,7 @@ import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './clau
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
+import { withoutDep } from './runDeps.js';
 import { askClaude } from './prText.js';
 import { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit.js';
 import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOutSuggestion, suggestableModels, replaceUsedUp, hasOwnModel } from './models.js';
@@ -562,6 +563,19 @@ export class Tasks extends EventEmitter {
     }
     this.save();
     this.emit('tasks', this.view());
+  }
+
+  /** The project in `depPath` is ignored now (see RunDeps.ignore): tasks drop the choice made for it for them only. */
+  dropRunDepChoice(depPath) {
+    let changed = false;
+    for (const t of this.tasks) {
+      const choice = withoutDep(t.runDepChoice, depPath);
+      if (choice === t.runDepChoice) continue;
+      if (choice) t.runDepChoice = choice;
+      else delete t.runDepChoice;
+      changed = true;
+    }
+    if (changed) this.changed();
   }
 
   get(id) {

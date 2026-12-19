@@ -29,7 +29,7 @@ import { envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote, personEnvs } from './ownImports.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
-import { sameDeps } from './runDeps.js';
+import { sameDeps, withoutDep } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
@@ -2400,6 +2400,7 @@ export class Chats extends EventEmitter {
     const p = path.resolve(String(depPath ?? ''));
     const known = this.runDeps.candidates().find((c) => path.resolve(c.path) === p);
     if (!known) throw new Error('That project isn\'t one this project\'s commands can use');
+    if (this.runDeps.isIgnored?.(p)) throw new Error(`This project ignores ${known.name || path.basename(p)}: stop ignoring it first (in the branch panel)`);
     const want = use ? String(use) : null;
     if (want && !(await this.runDeps.tip(p, want))) throw new Error(`${known.name || path.basename(p)} has no branch called '${want}'`);
     if (remember) {
@@ -2414,6 +2415,28 @@ export class Chats extends EventEmitter {
     }
     this.save();
     return this.viewOf(branch);
+  }
+
+  /**
+   * Which other projects count changed for every branch (one is ignored now, or not any more, see RunDeps.ignore): the
+   * cards still waiting to run show what they run with again. `ignored`: the folder of a project now ignored, whose
+   * choices made for one command only are dropped from every card and queued job.
+   */
+  async refreshAllDeps({ ignored = null } = {}) {
+    for (const [b, chat] of this.chats) {
+      let changed = false;
+      for (const m of chat.messages) {
+        if (m.role !== 'run') continue;
+        const choice = ignored ? withoutDep(m.depChoice, ignored) : m.depChoice;
+        const asking = m.status === 'asking';
+        if (choice === m.depChoice && !asking) continue;
+        this.patchRun(b, m.id, { depChoice: choice, ...(asking ? { deps: await this.depsView(this.runBranchOf(b, m), choice) } : {}) }, { quiet: true });
+        changed = true;
+      }
+      if (changed) this.emit('chat', b, this.viewOf(b));
+    }
+    if (ignored) this.jobs?.dropDepChoice?.(ignored);
+    this.save();
   }
 
   /** The choices for branch `on`'s commands changed: every card still waiting to run there shows them again. */

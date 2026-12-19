@@ -208,3 +208,72 @@ test('the page asks, adds it only when "Add it" is pressed, and "Not now" sticks
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('"Not now" also ignores the project for this project\'s commands; stopping ignoring brings it back without linking it', async () => {
+  const dir = tmp('branch-space-link-suggest-ignore-');
+  const { openProject } = await import('./project.js');
+  const { rememberProject } = await import('./projects.js');
+  let project;
+  let server;
+  try {
+    const app = path.join(dir, 'app');
+    const lib = path.join(dir, 'lib');
+    await repoWithCommit(app, 'App start');
+    await repoWithCommit(lib, 'Lib start');
+    venvWithEditable(app, lib, 'lib');
+    // (A python in it, so the venv counts as found for the project's commands.)
+    fs.mkdirSync(path.join(app, '.venv', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(app, '.venv', 'bin', 'python'), '', { mode: 0o755 });
+    rememberProject(lib);
+    rememberProject(app);
+    // lib is open in the app too (not linked), so this project's commands look at it.
+    project = await openProject(app, {
+      dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0, linkCheckSeconds: 0,
+      otherProjects: () => [{ id: 'lib-1' }], projectById: (id) => (id === 'lib-1' ? { id, path: lib, name: 'lib' } : null),
+    });
+    const web = express();
+    web.use(express.json());
+    web.use('/api', project.router);
+    server = http.createServer(web);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const call = async (url, body) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, body === undefined ? undefined : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      return { status: res.status, data: await res.json() };
+    };
+    const view = async () => (await call('/run-deps/view', { branch: 'main' })).data;
+
+    let v = await view();
+    assert.deepEqual(v.deps.map((d) => [d.name, d.use]), [['lib', null]], 'installed from its folder: its commands use it');
+    assert.deepEqual(v.ignored, []);
+    assert.deepEqual((await call('/links/suggestions')).data.suggestions.map((s) => s.name), ['lib']);
+
+    let r = await call('/links/suggestions/dismiss', { path: lib });
+    assert.equal(r.status, 200, r.data.error);
+    v = await view();
+    assert.deepEqual(v.deps, [], '"Not now" ignores it for the commands too');
+    assert.deepEqual(v.ignored, [{ path: lib, name: 'lib' }], 'shown as ignored, so it can be undone');
+    const set = await call('/run-deps/set', { branch: 'main', path: lib, use: 'main' });
+    assert.equal(set.status, 400, 'no branch can be chosen for it while it is ignored');
+
+    r = await call('/run-deps/ignore', { path: lib, ignore: false });
+    assert.equal(r.status, 200, r.data.error);
+    assert.deepEqual(r.data.ignored, []);
+    v = await view();
+    assert.deepEqual(v.deps.map((d) => d.name), ['lib'], 'stopping ignoring brings it back');
+    assert.deepEqual((await call('/links')).data.links, [], 'without linking it');
+    assert.deepEqual((await call('/links/suggestions')).data.suggestions, [], 'and the suggestion stays turned down');
+
+    // "Ignore lib" from the picker, then a choice made for it from a form is dropped.
+    r = await call('/run-deps/ignore', { path: lib, ignore: true });
+    assert.deepEqual(r.data.ignored.map((d) => d.name), ['lib']);
+    assert.deepEqual((await call('/run-deps/view', { branch: 'main', deps: { [lib]: 'main' } })).data.deps, []);
+    const unknown = await call('/run-deps/ignore', { path: path.join(dir, 'nowhere'), ignore: true });
+    assert.equal(unknown.status, 400);
+  } finally {
+    server?.close();
+    project?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

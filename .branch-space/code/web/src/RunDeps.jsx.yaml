@@ -2,17 +2,20 @@ description: >
   The line on a command's card, a Console run, a task and the branch panel saying which branch of each other project installed in this project's environment it uses (or that project's own folder as it is), with a picker to change it for one command or task, or for every command on the branch. Also the small coloured tags naming each other project a run used and which branch.
 symbols:
   RunDepsLine:
-    description: One line for each such project - which version it uses, where that choice came from, and any warning - with "Change" before it runs.
-    fingerprint: 88c9002e
+    description: "One line for each such project - which version it uses, where that choice came from, and any warning - with \"Change\" before it runs, and an \"Ignored\" entry for each project this one ignores."
+    fingerprint: 59b18327
   RunDepItem:
     description: One project's line on the card, with its picker when opened.
-    fingerprint: bc6ea3bf
+    fingerprint: 3b583e93
+  IgnoredDep:
+    description: An "Ignored - mujoco-cyclist" entry with "Stop ignoring", so ignoring a project can be undone.
+    fingerprint: 6943c498
   DepChooser:
-    description: Picks which version of the other project to use - its own folder as it is or one of its branches - for this command or task only, or for every command on the branch.
-    fingerprint: 9e6f0fd8
+    description: "Picks which version of the other project to use - its own folder as installed (no switch) or one of its branches - for this command or task only, or for every command on the branch, or ignores that project for every branch."
+    fingerprint: d85c23cb
   ChooseRunDeps:
-    description: For the Console's forms and the new-task and new-branch windows, what a command on the picked branch would run with, keeping a choice for that one only, or saving one for the whole branch at once.
-    fingerprint: 0d521959
+    description: "For the Console's forms, the new-task and new-branch windows and the branch panel, what a command on the picked branch would run with and the projects ignored here, keeping a choice for that one only, or saving one for the whole branch at once."
+    fingerprint: 615116b7
   BranchRunDeps:
     description: In the branch panel, which branch of each such project every command on that branch uses, changed for the whole branch from there.
     fingerprint: 443980ca

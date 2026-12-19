@@ -24,7 +24,7 @@ symbols:
       - Run a long command Claude hands over at the end of its turn (a RUN-AFTER line) and resume Claude with its result, at most twice per job (see handOver)
       - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "99abcae8"
+    fingerprint: "ac6ad940"
   keepsSampleRunning:
     description: >
       Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
@@ -195,3 +195,6 @@ symbols:
   Jobs.startClaudeNow:
     description: "Starts Claude with the other projects installed in this project's environment on the branches chosen for its branch or task (see server/runDeps.js), getting copies of chosen branches ready first, and notes what its commands use for the branch's panel. A chosen branch that can't be got ready doesn't stop the work; the panel and Claude are told plainly."
     fingerprint: 011bfabe
+  Jobs.dropRunDepChoice:
+    description: Drops the choice made for one task only for another project once that project is ignored.
+    fingerprint: 95c53ee7
