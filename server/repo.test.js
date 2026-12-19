@@ -488,6 +488,40 @@ test('refuses to merge a branch that still has unresolved conflict markers in it
   }
 });
 
+test('the unsaved count is the tracked files with edits (what blocks a move); untracked folders count apart, per file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'b.txt', '1');
+    const repo = new Repo(dir);
+
+    // Only untracked output folders (git status --untracked-files=normal shows them as 2 lines): nothing unsaved.
+    for (const f of ['out/run1/x.json', 'out/run1/y.json', 'out/run2/z.json', 'data/big.csv']) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), 'x');
+    }
+    let here = await repo.checkout('main');
+    assert.equal(here.unsaved, 0, 'untracked folders are no unsaved warning');
+    assert.equal(here.untracked, 4, 'every new file is counted, not each folder');
+    assert.equal(await repo.unsavedCount(), 0);
+    assert.equal((await repo.unsavedFiles()).length, 0);
+
+    // Tracked edits beside them: the count is the tracked edits alone, the same files unsavedFiles() lists.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
+    fs.rmSync(path.join(dir, 'b.txt'));
+    here = await repo.checkout('main');
+    assert.equal(here.unsaved, 2);
+    assert.equal(here.untracked, 4);
+    assert.equal(await repo.unsavedCount(), (await repo.unsavedFiles()).length);
+    const info = await repo.unsavedInfo('main');
+    assert.equal(info.total, here.unsaved);
+    assert.equal(info.untrackedTotal, here.untracked);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('reads what the project folder has open: a branch, with unsaved changes and a shared copy that moved on', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
   try {
@@ -496,13 +530,14 @@ test('reads what the project folder has open: a branch, with unsaved changes and
     const repo = new Repo(dir);
     const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
 
-    assert.deepEqual(await repo.checkout('main'), { sha: first, branch: 'main', unsaved: 0, behind: null, at: null });
+    assert.deepEqual(await repo.checkout('main'), { sha: first, branch: 'main', unsaved: 0, untracked: 0, behind: null, at: null });
 
-    // An edited file and a new file count as unsaved changes.
+    // An edited tracked file counts as unsaved; a new file git doesn't track is counted apart.
     fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
     fs.writeFileSync(path.join(dir, 'new.txt'), 'new');
-    assert.equal((await repo.checkout('main')).unsaved, 2);
-    assert.equal(await repo.unsavedCount(), 2);
+    assert.equal((await repo.checkout('main')).unsaved, 1);
+    assert.equal((await repo.checkout('main')).untracked, 1);
+    assert.equal(await repo.unsavedCount(), 1);
     await git(['checkout', '-q', '--', 'a.txt'], { cwd: dir });
     fs.rmSync(path.join(dir, 'new.txt'));
 

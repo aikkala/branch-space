@@ -636,8 +636,8 @@ export default function App() {
     const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
     toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
   };
-  // Clicking the pin's "unsaved changes in N files" note: the same window, only to look at the edits and keep or throw
-  // them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
+  // Clicking the pin's "unsaved changes in N files" (or "N new files never committed") note: the same window, only to
+  // look at the edits and keep or throw them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
   // that changed meanwhile comes in as the window's new `info`.
   const openUnsaved = async () => {
     try {
@@ -2151,17 +2151,18 @@ export default function App() {
                     {notes.map((n, i) => {
                       const y = -22 - 13 * (notes.length - 1 - i);
                       const text = <text className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={y} textAnchor="end">{n.text}</text>;
-                      if (!n.unsaved) return <g key={i}>{text}</g>;
-                      // The "unsaved changes" note opens them: its own click target, so it never starts a drag of the pin.
+                      if (!n.unsaved && !n.untracked) return <g key={i}>{text}</g>;
+                      // The "unsaved changes" (or "new files") note opens them: its own click target, so it never starts a drag of the pin.
                       const w = textWidth(n.text, 10.5) + 8;
+                      const see = n.unsaved ? 'See the unsaved changes' : 'See the new files';
                       return (
-                        <g key={i} className="note-link" role="button" tabIndex={0} aria-label="See the unsaved changes"
+                        <g key={i} className="note-link" role="button" tabIndex={0} aria-label={see}
                            onPointerDown={(e) => e.stopPropagation()}
                            onClick={(e) => { e.stopPropagation(); openUnsaved(); }}
                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openUnsaved(); } }}>
                           <rect className="note-hit" x={-12 - w + 4} y={y - 10} width={w} height={13} rx={3} />
                           {text}
-                          <title>See the unsaved changes</title>
+                          <title>{see}</title>
                         </g>
                       );
                     })}

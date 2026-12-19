@@ -63,6 +63,7 @@ test('opened from the pin\'s note, the window only shows the edits: no moving or
   assert.match(loose.intro, /^This file was edited since the last commit\./);
   assert.match(loose.keepHint, /the folder stays where it is\./);
   assert.match(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).intro, /Only new files that were never committed/);
+  assert.equal(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).title, 'New files in your project folder on main');
 
   // The move keeps its own words and buttons.
   assert.equal(unsavedWords({ branch: 'main', files: [], total: 1 }).cancel, 'Cancel');

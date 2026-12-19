@@ -441,7 +441,7 @@ test("changes that can't be saved stay in the copy instead of being removed", as
   }
 });
 
-test("unsaved edits in the other project's own folder: counted, ignoring files git ignores", async () => {
+test("unsaved edits in the other project's own folder: tracked edits counted, ignored and untracked files not", async () => {
   const dir = tmp();
   try {
     const lib = await makeRepo(dir, 'lib');
@@ -454,11 +454,11 @@ test("unsaved edits in the other project's own folder: counted, ignoring files g
     fs.writeFileSync(path.join(lib, 'README.md'), 'changed by hand');
     fs.writeFileSync(path.join(lib, 'new.txt'), 'a new file');
     const own = await ownFolder(lib);
-    assert.deepEqual(own, { open: 'main', unsaved: 2 });
+    assert.deepEqual(own, { open: 'main', unsaved: 1 }, 'a new untracked file is not an unsaved edit');
 
     // Only a task working from the branch open there is warned (a new branch counts as working from its start).
-    assert.equal(unsavedFor({ path: lib, branch: 'main' }, own), 2);
-    assert.equal(unsavedFor({ path: lib, create: true, from: 'main' }, own), 2);
+    assert.equal(unsavedFor({ path: lib, branch: 'main' }, own), 1);
+    assert.equal(unsavedFor({ path: lib, create: true, from: 'main' }, own), 1);
     assert.equal(unsavedFor({ path: lib, branch: 'other' }, own), 0);
     assert.equal(unsavedFor({ path: lib, create: true, from: 'other' }, own), 0);
     assert.equal(unsavedFor({ path: lib, skip: true }, own), 0);

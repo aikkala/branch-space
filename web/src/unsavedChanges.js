@@ -49,7 +49,7 @@ export function unsavedWords(info, { where = null, purpose = 'move' } = {}) {
 function viewWords(n, branch) {
   const stays = branch ? `stays on ${branch}` : 'stays where it is';
   return {
-    title: `Unsaved changes in your project folder${branch ? ` on ${branch}` : ''}`,
+    title: `${n ? 'Unsaved changes' : 'New files'} in your project folder${branch ? ` on ${branch}` : ''}`,
     intro: n
       ? `${n === 1 ? 'This file was' : `These ${n} files were`} edited since the last commit. Click a file to see its diff.`
       : 'No committed file has edits. Only new files that were never committed are here.',

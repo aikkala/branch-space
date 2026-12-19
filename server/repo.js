@@ -232,17 +232,29 @@ export class Repo {
     return here ? `${stdout}HEAD ${here.stdout}` : stdout;
   }
 
-  /** How many files in the project's own folder have changes nobody has committed yet (including new files). */
+  /**
+   * How many tracked files in the project's own folder have edits nobody has committed yet: the same files as
+   * unsavedFiles(), which are what blocks moving the folder and what keeping or throwing away touches. New files git
+   * doesn't track don't count (see untrackedCount()). 0 when git can't tell.
+   */
   async unsavedCount() {
-    const { code, stdout } = await this.run(['status', '--porcelain', '--untracked-files=normal'], { allowFail: true });
-    return code === 0 ? stdout.split('\n').filter(Boolean).length : 0;
+    const { code, stdout } = await this.run(['status', '--porcelain=v1', '-z', '--untracked-files=no'], { allowFail: true });
+    return code === 0 ? parseUnsaved(stdout).length : 0;
+  }
+
+  /** How many new files git doesn't track are in the project's own folder (each file, not folders; ignored ones left out). */
+  async untrackedCount() {
+    const { code, stdout } = await this.run(['ls-files', '--others', '--exclude-standard', '-z', '--', ':/'], { allowFail: true });
+    return code === 0 ? stdout.split('\0').filter(Boolean).length : 0;
   }
 
   /**
    * What the project's own folder (not the app's job folders) has open, for the "Your project folder" pin, or null when there
    * is no folder with files (a bare repository) or nothing to show yet (no commits). Returns:
    * - `sha`: the commit the folder is at; `branch`: the branch it is on, or null when it is on a bare commit;
-   * - `unsaved`: how many files have changes not yet committed (including new files);
+   * - `unsaved`: how many tracked files have edits not yet committed (see unsavedCount());
+   * - `untracked`: how many new files git doesn't track are there (see untrackedCount()), counted apart because
+   *   moving the folder and keeping or throwing away edits leave them alone;
    * - `behind`: { count, of, shared } when there are newer commits the folder doesn't have:
    *   on a branch, the newer commits on its shared copy (`of` is e.g. 'origin/main', `shared` true); on a bare
    *   commit, how far the nearest branch containing it has moved on since (`of` is that branch). Null otherwise.
@@ -256,7 +268,7 @@ export class Repo {
     const sha = head.trim();
     const { stdout: sym } = await this.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
     const branch = sym.trim() || null;
-    const unsaved = await this.unsavedCount();
+    const [unsaved, untracked] = await Promise.all([this.unsavedCount(), this.untrackedCount()]);
     let behind = null;
     let at = null;
     if (branch) {
@@ -289,7 +301,7 @@ export class Repo {
         behind = { count: counted[0].count, of: counted[0].name, shared: false };
       }
     }
-    return { sha, branch, unsaved, behind, at };
+    return { sha, branch, unsaved, untracked, behind, at };
   }
 
   /**

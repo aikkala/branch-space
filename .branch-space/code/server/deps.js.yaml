@@ -11,7 +11,7 @@ symbols:
     fingerprint: ef0abbfd
   ownFolder:
     description: >
-      Says which branch another project's own folder has open and how many files there have changes that aren't saved yet (ignoring files git ignores), since Claude's copy is made from saved history only.
+      Says which branch another project's own folder has open and how many tracked files there have uncommitted edits (new untracked files and ignored ones don't count), since Claude's copy is made from saved history only.
     fingerprint: 83c485d4
   unsavedFor:
     description: >
