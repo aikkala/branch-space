@@ -83,7 +83,7 @@ test('the tab\'s top bar holds how it stands, Stop, Run again (with its menu), C
   const top = panel.indexOf('className="console-run-top"');
   const output = panel.indexOf('<JobOutput', top);
   assert.ok(top > 0 && output > top);
-  const bar = panel.slice(top, panel.indexOf('</div>\n      {otherBranch', top));
+  const bar = panel.slice(top, panel.indexOf('</div>\n      {error && <span className="error small">', top));
   for (const words of ['card.state', "'Stop'", "'Run again'", '<RerunMenu ', "way === 'edit'", 'Close tab', "'Expand'"]) assert.ok(bar.includes(words), words);
   // Expand lets the output fill the Console.
   assert.match(panel, /<JobOutput [^>]*fill=\{expanded\}/);

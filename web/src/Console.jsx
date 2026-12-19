@@ -12,6 +12,7 @@ import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { RerunMenu } from './RerunMenu.jsx';
+import { DRAFT, draftLabel, draftRunnable, openDraft } from './runDraft.js';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
@@ -306,24 +307,23 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
 function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
+  // (The run on show: its id, null for the latest, or DRAFT for the next run's setup, see runDraft.js.)
   const [picked, setPicked] = useState(null);
-  const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-  // "Run again" (or "Run again on…" with a branch picked) with several slots: the slot rows to pick from, `{ branch }`.
-  const [choosing, setChoosing] = useState(null);
-  // ("Run again on another branch…" picked from the Run again menu: the branch picker shows under the top bar.)
-  const [otherBranch, setOtherBranch] = useState(false);
+  // The next run's setup, in a draft "Run N+1 (new)" tab of the row of runs, once "Run again on another branch…", "Edit
+  // and run again…", or "Run again" with several slots was picked: `{ way, branch, back, key }` (see openDraft).
+  const [draft, setDraft] = useState(null);
   const [startingIn, setStartingIn] = useState(null);
   const [removingRun, setRemovingRun] = useState(false); // "Remove run…" asks first
-  // (A new run shows at once.)
+  // (A new run shows at once: the draft it was set up in, if any, has become it.)
   const count = runs.length;
   const seen = useRef(count);
   useEffect(() => {
     if (count > seen.current) {
       setPicked(null);
-      setChoosing(null);
+      setDraft(null);
     }
     seen.current = count;
   }, [count]);
@@ -336,6 +336,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const run = runs.find((j) => j.id === picked) ?? latest;
   // (A run waiting in the queue counts as going on: nothing else can start in the tab meanwhile.)
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
+  // (The draft tab on show: only its setup, none of an old run's output.)
+  const drafting = !!draft && !running;
+  const onDraft = drafting && picked === DRAFT;
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
   // (Its Log or Terminal view, see ViewSwitch.)
@@ -365,7 +368,29 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   // (With several slots, or when a temporary one can be added, a run again asks which slot first, with the slot rows of a
   // job's card in the chat; with a single slot it runs at once.)
   const pickSlot = slotLines(jobs, slots).length > 1 || !!newSlotOffer(jobs, slots);
-  const runAgain = (branch) => (pickSlot ? setChoosing((c) => (c?.branch === branch ? null : { branch })) : rerun({ branch }));
+  // (Sets up the next run in the draft tab and puts it on show; the same way again shows the draft as it was left.)
+  const setUp = (way, branch = null) => {
+    setDraft((d) => openDraft(d, { way, branch }, picked));
+    setPicked(DRAFT);
+    setExpanded(false);
+    setError(null);
+  };
+  // (Cancel: the draft tab goes, and the run on show before comes back.)
+  const cancelDraft = () => {
+    setPicked(draft?.back ?? null);
+    setDraft(null);
+    setError(null);
+  };
+  const runAgain = (branch) => (pickSlot ? setUp('slots', branch) : rerun({ branch }));
+  // (Starts the drafted run; once it has, the new run takes the draft's place in the row of runs.)
+  const startDraft = async (body) => {
+    const ok = await rerun(body);
+    if (ok) {
+      setDraft(null);
+      setPicked(null);
+    }
+    return ok;
+  };
   const stopping = run.status === 'running' && run.stopping;
   // (A job that ran through the queue goes back into it when run again, in the slot it ran in, see Chats.rerun; one in a
   // slot that has since been taken away goes to the default one.)
@@ -377,8 +402,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
     <section className={`console-tab${expanded ? ' expanded' : ''}${queued ? ' waiting' : ''}`} aria-label={`Job ${tab.n}`}>
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
       <div className="console-run-top">
-        <span className="msg-run-label">{runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
-        {card.state && (
+        <span className="msg-run-label">{onDraft ? `${draftLabel(count)}:` : runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
+        {onDraft && <span className="msg-run-state small muted">not started yet</span>}
+        {!onDraft && card.state && (
           <span className={`msg-run-state small${run.status === 'running' ? ' live' : ''}${queued ? ' queued' : ''}`}>
             {run.status === 'running' && <span className="spinner" />}
             {card.state}
@@ -405,97 +431,61 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!running && (
             <>
               {/* (One "Run again": the button runs it again as it was; its ▾ lists every way, each saying how it differs.) */}
-              <RerunMenu branch={latest.branch} gone={gone} disabled={!!busy} editing={editing}
+              <RerunMenu branch={latest.branch} gone={gone} disabled={!!busy} editing={drafting && draft.way === 'edit'}
                          label={busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
-                         expanded={pickSlot ? choosing?.branch === latest.branch : undefined}
+                         expanded={pickSlot ? onDraft && draft.way === 'slots' && draft.branch === latest.branch : undefined}
                          title={pickSlot
                            ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
                            : `Run ${latest.command} again, on the latest version of ${latest.branch}`}
-                         onPick={(way) => {
-                           setOtherBranch(way === 'other');
-                           if (way === 'same') runAgain(latest.branch);
-                           else if (way === 'edit') {
-                             setChoosing(null);
-                             setEditing(true);
-                           }
-                         }} />
+                         onPick={(way) => (way === 'same' ? runAgain(latest.branch) : setUp(way))} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
-              {removable && (
+              {removable && !onDraft && (
                 <button type="button" className="msg-build danger console-remove-run" disabled={!!busy} onClick={() => setRemovingRun(true)}
                         title="Remove this run and its saved output for good; the job's other runs stay. Files it made stay.">Remove run…</button>
               )}
             </>
           )}
-          <span className="console-view-buttons">
-            {run.status === 'running' && <ViewSwitch job={run} />}
-            <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
-                    title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
-              {expanded ? 'Shrink' : 'Expand'}
-            </button>
-          </span>
+          {/* (The draft tab has no output to expand.) */}
+          {!onDraft && (
+            <span className="console-view-buttons">
+              {run.status === 'running' && <ViewSwitch job={run} />}
+              <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
+                      title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
+                {expanded ? 'Shrink' : 'Expand'}
+              </button>
+            </span>
+          )}
         </span>
       </div>
-      {otherBranch && !running && !editing && (
-        <div className="console-rerun-pick small">
-          <span>Run it again on</span>
-          <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} onPick={(b) => {
-            setOtherBranch(false);
-            runAgain(b);
-          }} />
-          <button type="button" className="link small" onClick={() => setOtherBranch(false)} disabled={!!busy}>Cancel</button>
-        </div>
-      )}
-      {choosing && !running && !editing && (
-        <div className="console-slot-pick">
-          <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
-                      onPick={async (slot) => {
-                        setStartingIn(slot);
-                        const ok = await rerun({ branch: choosing.branch, queue: true, slot });
-                        if (ok) setChoosing(null);
-                      }} />
-          <button type="button" className="link small" onClick={() => setChoosing(null)} disabled={!!busy}>Cancel</button>
-        </div>
-      )}
-      {editing && !running && (
-        <CommandForm
-          command={latest.command}
-          vars={latest.jobVars}
-          varsOf={latest.id}
-          branch={gone ? defaultBranch : latest.branch}
-          branches={branches}
-          defaultBranch={defaultBranch}
-          submit="Run"
-          hint="It runs on the latest version of the branch you pick, as the next run of this job. “Add to queue” lets it wait until the queued jobs before it have ended."
-          onCancel={() => setEditing(false)}
-          queueable
-          slotRows
-          jobs={jobs}
-          slots={slots}
-          slot={backTo}
-          tabs={tabs}
-          resources={resources}
-          onRun={async (body) => {
-            const ok = await rerun(body);
-            if (ok) setEditing(false);
-            return ok;
-          }}
-        />
-      )}
       {error && <span className="error small">{error}</span>}
       {removingRun && removable && createPortal(<RemoveRunDialog key={run.id} {...removable} onClose={() => { setRemovingRun(false); setPicked(null); }} />, document.body)}
       {queued && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} only={run.id} onError={setError} />}
-      {!expanded && runs.length > 1 && (
+      {!expanded && (runs.length > 1 || drafting) && (
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
           {runs.map((j, i) => (
-            <button key={j.id} type="button" role="tab" aria-selected={j === run} className={`console-run-pick ${jobCard(j, j, now, jobs, paused).tone}${j === run ? ' active' : ''}`}
+            <button key={j.id} type="button" role="tab" aria-selected={!onDraft && j === run} className={`console-run-pick ${jobCard(j, j, now, jobs, paused).tone}${!onDraft && j === run ? ' active' : ''}`}
                     onClick={() => setPicked(j.id)} title={`${j.command}\n${versionWords(j, branches)}${runEnvTitle(j)}`}>
               Run {i + 1}{j.status === 'running' && <span className="spinner" />}
             </button>
           ))}
+          {/* (The next run, set up but not started: an older run can be looked at meanwhile, and the draft comes back as it was left.) */}
+          {drafting && (
+            <button type="button" role="tab" aria-selected={onDraft} className={`console-run-pick draft${onDraft ? ' active' : ''}`}
+                    onClick={() => setPicked(DRAFT)} title="The next run, not started yet: its command, branch, variables and slot">
+              {draftLabel(count)}
+            </button>
+          )}
         </div>
       )}
-      {!expanded && (
+      {/* (Kept while an older run is on show, only hidden, so what was typed or picked in it stays.) */}
+      {drafting && (
+        <RunDraft key={draft.key} draft={draft} shown={onDraft} latest={latest} gone={gone} branches={branches} defaultBranch={defaultBranch}
+                  pickSlot={pickSlot} jobs={jobs} slots={slots} tabs={tabs} resources={resources} backTo={backTo}
+                  busy={busy} startingIn={startingIn} onStartIn={setStartingIn} label={draftLabel(count)}
+                  onBranch={(b) => setDraft((d) => d && { ...d, branch: b })} onStart={startDraft} onCancel={cancelDraft} />
+      )}
+      {!expanded && !onDraft && (
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
           <span className="console-version small" title={versionTitle(run, branches)}>
@@ -512,7 +502,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
         </div>
       )}
-      {queued ? (
+      {onDraft ? null : queued ? (
         <p className="console-empty muted small">
           {paused
             ? <>It hasn't started yet: it waits (queue paused) in {slotLines(jobs, slots).length > 1 ? `slot ${slotOf(run)} of ` : ''}the project's
@@ -534,7 +524,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         </div>
       )}
       {/* (The variables it got from the project and the other projects it used: folded away under the output.) */}
-      {!expanded && <RunDetails run={run} queued={queued} />}
+      {!expanded && !onDraft && <RunDetails run={run} queued={queued} />}
     </section>
   );
 }
@@ -806,14 +796,100 @@ function RunWho({ run, chats, archive, onShowChat }) {
 }
 
 /**
- * "Run it again on [branch]", opened from the Run again menu: pick another branch, and the job runs on its latest version
- * (straight away with one slot, else after tapping a slot).
+ * The next run of a job, set up in its draft "Run N+1 (new)" tab (see TabView and runDraft.js), in a card: its command
+ * (from the latest run, `latest`), the branch it will run on, what it will run in (see RanIn) and the variables set for
+ * this job only, then the branch picker ("Run again on another branch…", `draft.way` 'other'), the slot rows ('slots', or
+ * 'other' with a branch picked when the project asks for a slot first: `pickSlot`), or for "Edit and run again…" ('edit')
+ * all of these to change, in CommandForm. `onStart(body)` starts it; Cancel (`onCancel`) drops the draft. `shown`: it is
+ * on show; while an older run is, it is only hidden, so what was typed or picked stays. `gone`: the job's branch was
+ * removed, so only another branch can be picked.
  */
-function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
+export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, pickSlot, jobs, slots, tabs, resources, backTo, busy, startingIn, onStartIn, label, onBranch, onStart, onCancel }) {
+  const way = draft.way;
+  const on = draft.branch;
+  const slotRows = pickSlot && !!on;
+  const box = useRef(null);
+  // (The branch picker is ready to use at once; "Edit and run again" focuses its command itself, see CommandForm. The tab's
+  // top bar and row of runs stay in sight above it, so the draft tab is seen to be the one on show.)
+  useEffect(() => {
+    box.current?.querySelector('.console-rerun-on')?.focus({ preventScroll: true });
+    box.current?.closest('.console-tab')?.querySelector('.console-run-top')?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+  return (
+    <section ref={box} className="console-draft" hidden={!shown} aria-label={`${label}: set up`}
+             onKeyDown={(e) => {
+               if (e.key === 'Escape' && way !== 'edit') {
+                 e.preventDefault();
+                 e.stopPropagation();
+                 onCancel();
+               }
+             }}>
+      <h3>{way === 'edit' ? 'Edit and run again' : way === 'other' ? 'Run again on another branch' : 'Run again'}</h3>
+      {way === 'edit' ? (
+        <CommandForm
+          command={latest.command}
+          vars={latest.jobVars}
+          varsOf={latest.id}
+          branch={gone ? defaultBranch : latest.branch}
+          branches={branches}
+          defaultBranch={defaultBranch}
+          submit="Run"
+          hint="It runs on the latest version of the branch you pick, as the next run of this job. “Add to queue” lets it wait until the queued jobs before it have ended."
+          onCancel={onCancel}
+          queueable
+          slotRows
+          ranIn
+          jobs={jobs}
+          slots={slots}
+          slot={backTo}
+          tabs={tabs}
+          resources={resources}
+          onRun={onStart}
+        />
+      ) : (
+        <>
+          <code className="msg-run-command">{latest.command}</code>
+          <span className="console-version small">
+            {way === 'other'
+              ? <>Will run on <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} value={on ?? ''} onPick={onBranch} /></>
+              : <>Will run on <b>{on}</b>, on its latest version</>}
+            <RanIn run={latest} queued />
+          </span>
+          <WillEnvLine own={rowsFrom(latest.jobVars)} />
+          {slotRows && (
+            <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
+                        onPick={(slot) => {
+                          onStartIn(slot);
+                          onStart({ branch: on, queue: true, slot });
+                        }} />
+          )}
+          {slotRows && <QueuePausedNotice />}
+          <div className="msg-task-buttons console-draft-buttons">
+            {!pickSlot && way === 'other' && (
+              <button type="button" className="msg-build primary" disabled={!!busy || !draftRunnable(draft, pickSlot)} onClick={() => onStart({ branch: on })}
+                      title={on ? `Run ${latest.command} on the latest version of ${on}` : 'Pick the branch to run it on first'}>
+                {busy === 'rerun' ? 'Starting…' : 'Run'}
+              </button>
+            )}
+            <button type="button" className="msg-build" onClick={onCancel} disabled={!!busy}
+                    title="Drop this run's setup and go back to the run on show before">Cancel</button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * "Run it again on [branch]", in a job's draft tab once "Run again on another branch…" is picked from the Run again
+ * menu: the branch picked (`value`, '' for none yet), another than the job's own (`own`), typically where Claude built
+ * a fix; `onPick(branch)` when one is picked. It says so when there is no other branch.
+ */
+function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick }) {
   const choices = rerunChoices(own, branches, defaultBranch).filter((c) => c.name !== own);
   if (!choices.length) return <span className="muted">another branch: there is none yet.</span>;
   return (
-    <select className="console-rerun-on" value="" disabled={disabled} aria-label="Run again on another branch"
+    <select className="console-rerun-on" value={value} disabled={disabled} aria-label="Run again on another branch"
             title="Run it again on the latest version of another branch, for example the one where Claude built a fix"
             onChange={(e) => e.target.value && onPick(e.target.value)}>
       <option value="">Pick a branch…</option>
@@ -828,8 +904,9 @@ function RerunOn({ own, branches, defaultBranch, disabled, onPick }) {
  * false`). With `queueable`, an "Add to queue" button puts it in the project's queue instead (`onRun({ command, branch,
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
+ * `ranIn`: say what it will run in (see RanIn) beside the branch.
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
+function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, ranIn = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
   const [text, setText] = useState(command);
   // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
   const [name, setName] = useState('');
@@ -906,6 +983,8 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
         <select value={on} onChange={(e) => setOn(e.target.value)}>
           {rerunChoices(branch, branches, defaultBranch, { ownWord }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
         </select>
+        {/* (`ranIn`, "Edit and run again": what it will run in, as for a run waiting in the queue.) */}
+        {ranIn && <RanIn run={null} queued />}
       </label>
       <ChooseRunDeps branch={on} choice={depChoice} onChoice={setDepChoice} disabled={!!sending} />
       <JobVars rows={ownVars} onChange={setOwnVars} disabled={!!sending} reveal={reveal} />

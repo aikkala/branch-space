@@ -76,7 +76,7 @@ test('the status line sits right under the row of tabs, whatever tab is on show,
 });
 
 test('a run\'s own variables are with its command, not on its row of buttons', () => {
-  const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('{otherBranch && !running'));
+  const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('</div>\n      {error && <span className="error small">', console_.indexOf('className="console-run-top"')));
   assert.doesNotMatch(top, /EnvLine|RanIn|ownEnv/);
   const head = console_.slice(console_.indexOf('<div className="console-run-head">'), console_.indexOf('{queued ? (\n        <p className="console-empty'));
   assert.match(head, /<EnvLine ran=\{run\.ranWith\} \/>/, '"ran with" once it started');
