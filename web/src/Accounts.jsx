@@ -17,7 +17,7 @@ export const defaultAccountName = (accounts) => accounts?.find((a) => a.id === '
  * The account picker for the project in the folder `path`. `accounts`: the accounts to choose from (from the
  * server; those still waiting for their sign-in aren't offered), `value`: the one it uses. `onChanged(accountId)`
  * once a new one is saved. Adding or removing accounts is a link next to the picker (on the start screen and in
- * Settings), not a choice in the list. `quiet`: drawn as a small muted line ("Claude account: Personal ▾") that only
+ * Settings), not a choice in the list. `quiet`: drawn as a small pill ("Claude account · Personal ▾") that only
  * looks like a control when pointed at, for under a project's name on the start screen.
  */
 export function AccountPicker({ path, value, accounts, onChanged, className = '', quiet = false }) {
@@ -49,7 +49,7 @@ export function AccountPicker({ path, value, accounts, onChanged, className = ''
   );
   return (
     <span className={`account-picker ${quiet ? 'quiet' : ''} ${className}`} title={note}>
-      <span className="account-picker-label">{quiet ? 'Claude account:' : 'Claude account'}</span>
+      <span className="account-picker-label">{quiet ? 'Claude account ·' : 'Claude account'}</span>
       {quiet ? <span className="account-picker-select">{select}</span> : select}
       {error && <span className="problem small">{error}</span>}
       {switched && <AccountSwitchNote note={switched} onDone={() => setSwitched(null)} />}
@@ -311,7 +311,7 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
               <button className="small" onClick={onRemove} disabled={busy} title="Stop adding this account">Don’t add</button>
             ) : (
               !isDefault && (
-                <button className="small" onClick={onRemove} disabled={busy}
+                <button className="small danger" onClick={onRemove} disabled={busy}
                         title="Remove this account from Branch Space; projects that use it go back to the default account">Remove</button>
               )
             )}

@@ -1,0 +1,20 @@
+done:
+  - Recent project rows are cards with the name left, the account pill and the button right, vertically centred
+  - The account picker is a pill ("Claude account · Personal ▾"), right-aligned beside a fixed-width button slot so pills line up
+  - Phones keep pill left / button right on their own line with 44px targets
+  - Remove in the Claude accounts window is red (danger)
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The start screen's recent projects show the account as a pill in each row card, aligned down the list next to the button.
+    done: [1, 2, 3]
+    files: [web/src/styles.css, web/src/Accounts.jsx, README.md]
+    evidence:
+      - { kind: picture, what: Desktop, dark, file: recent-dark-desktop.png }
+      - { kind: picture, what: Desktop, light, file: recent-light-desktop.png }
+      - { kind: picture, what: Phone, light, file: recent-light-phone.png }
+      - { kind: command, what: Full phone tour of the start screens passes, command: "npm run lint", result: lint clean; npm test 2149 pass; phone tour launcher,launcher-accounts passed }
+  - claim: The Remove button for an account is shown as a danger button.
+    done: [4]
+    files: [web/src/Accounts.jsx]
+    evidence:
+      - { kind: text, what: Class added on the Remove button only; Don't add, Rename, Check again unchanged, result: seen in code }
