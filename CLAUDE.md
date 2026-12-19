@@ -105,6 +105,9 @@ own scratch copy, which the app clears before Claude replies there.
 ## Conventions
 
 - Keep dependencies minimal; ask before adding a UI framework or state library.
+- The branch panel's cards are the UI reference for cards, panels, windows and views: sections as cards with a faint
+  background (`--c-card-bg`) and a small heading, buttons grouped in rows, explanations in hover text (`title`) rather
+  than notes under buttons, and text in a card only when it says something about the current state.
 - Colours go in the CSS variables in `web/src/styles.css`, not inline.
 - The audience is developers. Use normal developer terms freely (branch, commit, merge, PR, push, class, function, diff,
   venv/uv, environment variable names, …); don't invent plain-language replacements for them and don't explain them.
