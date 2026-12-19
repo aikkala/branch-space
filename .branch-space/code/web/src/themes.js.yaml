@@ -1,5 +1,5 @@
 description: >
-  The looks Branch Space can wear (Space, Jungle, Circuit board, Sewer), chosen in Settings and remembered in the browser, and where to draw the leaves on Jungle's vines.
+  The looks Branch Space can wear (Space, Jungle, Circuit board, Circuit board (light), Sewer), chosen in Settings and remembered in the browser, and where to draw the leaves on Jungle's vines. Each theme's colours are a block of CSS variables in styles.css; the light one has a second block that turns the colours all themes share around for a light page, keeping job output and terminals dark.
 symbols:
   themeById:
     description: Finds a theme, falling back to the default one for unknown names.

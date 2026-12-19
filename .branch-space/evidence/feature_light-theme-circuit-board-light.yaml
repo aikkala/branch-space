@@ -1,0 +1,84 @@
+done:
+  - Every colour in styles.css that would look wrong on a light page is a CSS variable; the four dark themes look exactly as before
+  - Settings → Look offers a fifth theme, "Circuit board (light)", with its own variable block that sets every shared colour
+  - The light theme reads well everywhere (dark text, darker status colours near WCAG AA, no glow, visible lines), with job output and terminals kept dark
+  - The phone tour has --theme <id> (documented in the README) and full tours were run in the light theme and in the default theme
+  - Tests show the new theme is listed, loads, and covers every shared colour; npm test, lint and build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The ~45 colours written straight into rules (button and menu tints, field backgrounds, shadows, the dialog backdrop, toast borders, check marks, the backdrops' wires, fronds and bricks) are now variables with today's values, and the dark themes' computed colours are unchanged element by element
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: text
+        what: Computed colours of every element in sight, before (an export of the branch's starting commit, built, run with --app) and after, on every screen
+        text: >
+          Space: full tour, 482 pictures at all four sizes. Jungle, Circuit board, Sewer: 123 pictures each at 390x844.
+          After fixing one finding (the theme previews in Settings picked up the page background once the top variable block
+          also applied to them; the page's font, colour and background now sit in a :root rule of their own), the only
+          remaining differences are the new theme card in Settings → Look (Sewer's card moved one place along), the stars'
+          random brightness, the live memory figure and log paths (content), and two file rows listed in another order.
+        result: No colour of any dark theme changed
+      - { kind: picture, what: Space main view before the change, file: space-before-main-1280x800.png }
+      - { kind: picture, what: Space main view after the change, file: space-after-main-1280x800.png }
+      - kind: command
+        what: The light theme's block sets every colour the themes share (except the ANSI colours, only shown on dark output)
+        command: "node --test server/themes.test.js"
+        expect: "pass 10"
+  - claim: '"Circuit board (light)" is a fifth theme in Settings → Look: pale green board, near-white panels, dark text, dark copper wires without glow, pale current pulses, darker status colours, white primary-button text, and job output, terminals, Claude''s steps and the app log kept dark with their dark colours restored inside'
+    done: [2, 3]
+    files: [web/src/themes.js, web/src/styles.css, web/src/thinkingWords.js, server/themes.test.js, server/uiReview.test.js, .branch-space/code/web/src/themes.js.yaml, .branch-space/code/web/src/Backdrop.jsx.yaml, .branch-space/code/web/src/thinkingWords.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Theme is listed, can be saved and loads again, sets every shared colour, test: server/themes.test.js }
+      - { kind: test, what: Drop-down lists follow the theme's colour scheme (light in the light theme), test: server/uiReview.test.js }
+      - kind: table
+        what: Contrast of the main colours on the light panels (#f8fbf6) and the page background (#e0ebdf)
+        table: |
+          colour            value    panel  page
+          --text            #15231a  15.6   13.3
+          --muted           #4f6357  6.2    5.3
+          --c-default       #96520f  5.7    4.9
+          --c-clean         #167034  5.9    5.0
+          --c-conflict      #b91c1c  6.2    5.3
+          --c-source        #8f5706  5.7    4.8
+          --c-remote        #0b6680  6.2    5.3
+          --c-warning       #a04a08  5.8    4.9
+          --c-link          #1d4ed8  6.4    5.5
+          --c-merged        #74897c  3.6    3.1   (faded lines, as in the dark themes)
+          white on --c-primary #8a4b0f: 6.8
+        result: Text colours ≥ 4.5:1 on panels and page, line colours ≥ 3:1
+      - kind: command
+        what: A short tour of the main view and Settings → Look in the light theme
+        command: "npm run phone-tour -- --out /tmp/light-theme-tour --only main,settings-look --phone-only --theme circuit-light --no-compare"
+        expect: "Phone tour passed"
+      - { kind: picture, what: Main view, file: light-main-1280x800.png }
+      - { kind: picture, what: Branch panel with Claude's steps (dark log), file: light-branch-working-1280x800.png }
+      - { kind: picture, what: Console with job output kept dark, file: light-console-output-1280x800.png }
+      - { kind: picture, what: Chat beside the Console, file: light-chat-console-1280x800.png }
+      - { kind: picture, what: PR review window, file: light-pr-review-1280x800.png }
+      - { kind: picture, what: Code Space, file: light-codespace-1280x800.png }
+      - { kind: picture, what: Start screen, file: light-launcher-1280x800.png }
+      - { kind: picture, what: Phone main view, file: light-main-390x844.png }
+      - { kind: picture, what: Phone chat job card with slots, file: light-chat-job-card-390x844.png }
+      - { kind: picture, what: Phone app log (dark), file: light-app-log-390x844.png }
+      - { kind: picture, what: Settings → Look with the five themes, file: light-settings-look-390x844.png }
+      - kind: text
+        what: Full phone tour in the light theme (482 pictures), looked through on contact sheets
+        text: Passed with no failing checks; its findings (text shortened with "…") are the same as the default theme's. Looked through every desktop and phone screen; the one problem found (off switches faint on light panels) was fixed.
+        result: Phone tour passed
+  - claim: The phone tour takes --theme <id> (set in each screenshot's fresh profile, runs in another theme remembered apart) and --styles to save and compare computed colours (scripts/tour-styles.mjs); screenshot.mjs takes --theme too; the README documents both
+    done: [4]
+    files: [scripts/phone-tour.mjs, scripts/screenshot.mjs, scripts/tour-styles.mjs, server/tourChecks.test.js, server/screenshot.test.js, README.md, .branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/code/scripts/screenshot.mjs.yaml, .branch-space/code/scripts/tour-styles.mjs.yaml]
+    evidence:
+      - { kind: test, what: --theme parsing, unknown themes refused, runs remembered per theme, colour comparison, test: server/tourChecks.test.js }
+      - { kind: test, what: screenshot.mjs --theme and its localStorage script, test: server/screenshot.test.js }
+      - kind: text
+        what: Full tours run
+        text: "npm run phone-tour -- --out …/light --theme circuit-light (482 pictures, passed); npm run phone-tour -- --out …/after-space --compare …/before-space --styles (482 pictures, passed; 15 pictures changed, all content: Settings → Look's new card, app log text, live memory figure)."
+        result: Both passed
+  - claim: npm test, lint and the build pass
+    done: [5]
+    files: []
+    evidence:
+      - { kind: command, what: Theme and tour tests, command: "node --test server/themes.test.js server/tourChecks.test.js server/screenshot.test.js server/uiReview.test.js server/thinkingWords.test.js server/phoneSweep.test.js", expect: "fail 0" }
+      - { kind: text, what: Whole suite, text: "npm test: 2104 tests, 2104 pass; npm run lint clean; npx vite build built (run again after the last fixes)", result: All pass }

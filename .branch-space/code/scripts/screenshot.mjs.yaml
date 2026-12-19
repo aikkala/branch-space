@@ -1,9 +1,9 @@
 description: >
-  Takes a screenshot of a web page (usually a test server) for jobs, optionally after clicking buttons or running some JavaScript in the page, and optionally as a phone's touch screen sees it (--touch). It always starts a headless Chrome/Chromium of its own with a fresh temporary profile and a port the system picks, so it can never drive the person's own browser, and always closes it again.
+  Takes a screenshot of a web page (usually a test server) for jobs, optionally after clicking buttons or running some JavaScript in the page, and optionally as a phone's touch screen sees it (--touch) and in a chosen theme (--theme). It always starts a headless Chrome/Chromium of its own with a fresh temporary profile and a port the system picks, so it can never drive the person's own browser, and always closes it again.
 symbols:
   parseArgs:
-    description: Reads the command line (address, picture file, size, wait, touch screen or not, and the clicks and JavaScript to run in order), refusing unknown options such as a fixed port.
-    fingerprint: 5a76bcab
+    description: Reads the command line (address, picture file, size, wait, touch screen or not, theme, and the clicks and JavaScript to run in order), refusing unknown options such as a fixed port.
+    fingerprint: f3e4e6cf
   parseActivePort:
     description: Reads the port and socket path the browser wrote into its profile's DevToolsActivePort file, or nothing when the file is incomplete or odd.
     fingerprint: 7245a757
@@ -18,7 +18,10 @@ symbols:
     fingerprint: 7f25783d
   screenshot:
     description: Starts its own browser, opens a new tab of its own there, loads the page (as a phone's touch screen when asked), does the clicks and JavaScript, and saves the picture, handing back what an optional measuring script found in the page just before; the browser is killed and its profile removed afterwards, also on errors and timeouts.
-    fingerprint: 49f870c1
+    fingerprint: a7e3fe5d
   removeProfile:
     description: Removes the temporary browser profile, only ever one of its own.
     fingerprint: 54b4ee58
+  themeScript:
+    description: The small script run before the page's own that stores the chosen theme in the fresh profile, as Settings would.
+    fingerprint: b2bba022

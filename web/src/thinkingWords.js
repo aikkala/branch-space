@@ -31,6 +31,8 @@ export const THEME_THINKING_WORDS = {
   space: ['Charting a course…', 'Plotting an orbit…', 'Scanning the stars…', 'Aligning the telescope…', 'Drifting through ideas…', 'Calculating trajectory…', 'Tuning the signal…'],
   jungle: ['Following the vines…', 'Hacking through the leaves…', 'Listening to the canopy…', 'Tracking through the undergrowth…', 'Swinging between ideas…', 'Reading the tree rings…'],
   circuit: ['Routing the traces…', 'Tracing the circuit…', 'Soldering ideas together…', 'Checking the connections…', 'Counting clock ticks…', 'Flipping some bits…'],
+  // (the same board in daylight)
+  'circuit-light': ['Routing the traces…', 'Tracing the circuit…', 'Soldering ideas together…', 'Checking the connections…', 'Counting clock ticks…', 'Flipping some bits…'],
   sewer: ['Following the pipes…', 'Wading through the tunnels…', 'Checking the valves…', 'Tracing the flow…', 'Navigating the tunnels…', 'Unclogging the thoughts…'],
 };
 

@@ -1,5 +1,5 @@
 description: >
-  What is drawn behind the branch picture for the chosen theme: stars, a jungle with fronds and fireflies, a circuit board or a brick tunnel with drips. Each shifts a little when the picture is panned.
+  What is drawn behind the branch picture for the chosen theme: stars, a jungle with fronds and fireflies, a circuit board (dark or light) or a brick tunnel with drips. Each shifts a little when the picture is panned. Their colours come from CSS variables (--c-frond, --c-pcb-*, --c-brick*), so a theme can recolour them.
 symbols:
   Backdrop:
     description: Picks the background for the theme in use.
@@ -8,7 +8,7 @@ symbols:
     description: Dark leaves and blinking fireflies at different depths.
     fingerprint: 8830c760
   Circuit:
-    description: A repeating circuit-board pattern of faint wires, holes and chips.
+    description: A repeating circuit-board pattern of faint wires, holes and chips, in the theme's colours (green on dark, muted green and copper on the light board).
     fingerprint: 9c1ec322
   Bricks:
     description: A repeating brick wall with drops of water running down.

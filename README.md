@@ -1097,6 +1097,15 @@ the desktop sizes, for example with `--sense`), `--only chat,console`,
 <model>`), `--sense` (and `--sense-model <model>`), `--app <folder>` (another copy of Branch Space with its page built, for before/after), `--serve` (keep the
 test copy running to look around by hand), `--list` (the screens).
 
+`--theme <id>` takes every picture in that theme (an id from `web/src/themes.js`: `space`, `jungle`, `circuit`,
+`circuit-light`, `sewer`), set in each picture's fresh browser profile as if chosen in Settings → Look; a run in
+another theme than the default is remembered and compared apart from the default theme's runs. A change to the
+shared styles is checked in the light theme too: `npm run phone-tour -- --out <folder> --theme circuit-light`.
+`--styles` also saves the computed colours of every element in sight for each picture (`styles/` in the folder), and
+`node scripts/tour-styles.mjs <before folder> <after folder>` compares two such runs element by element. Run it with
+`--app` on a copy from before a change to show that the change left a theme's colours exactly as they were (the
+pictures alone can't, as stars and fireflies are placed at random).
+
 ### Running from a remote address
 
 `REPO` can also be a git remote URL instead of a folder:
