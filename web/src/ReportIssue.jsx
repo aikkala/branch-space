@@ -271,7 +271,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
 
   const fields = (
     <div className="report-fields">
-      {mode === 'check' && <p className="muted report-note">Claude wrote this issue in the chat. Read it through and change anything you like (“Edit the text”) before sending it.</p>}
+      {mode === 'check' && <p className="muted report-note">Claude wrote this issue in the chat. Read it through and change anything you like (the Write tab) before sending it.</p>}
       {drafted && mode === 'claude' && <p className="muted report-note">Claude wrote the issue below. Read it through and change anything you like before sending it.</p>}
       <label>
         Title

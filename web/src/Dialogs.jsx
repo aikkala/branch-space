@@ -749,19 +749,21 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           </p>
         )}
         {issue && (
-          <p className="issue-source">
+          <p className="issue-source" title="The issue's text and comments are below, so Claude knows what is asked. Change or add to it if you like.">
             From issue{' '}
             {issue.url
               ? <a href={issue.url} target="_blank" rel="noreferrer">#{issue.number} {issue.title}</a>
               : <>#{issue.number} {issue.title}</>}
           </p>
         )}
-        <p className="muted">
-          {issue
-            ? "The issue's text and comments are below, so Claude knows what is asked. Change or add to it if you like."
-            : 'It goes on the task list.'}{' '}
-          When it is built, Claude makes a new branch for it and works there.
+        <p className="task-from">
+          <span>Claude builds it on a new branch from</span>
+          <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)} aria-label="Start from"
+                  title="When it is built, Claude makes a new branch for it from this one and works there.">
+            {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
+          </select>
         </p>
+        {startNote && <p className="muted small task-start-note">{startNote}</p>}
         <MarkdownField
           label="What should be done?"
           textareaRef={ref}
@@ -773,57 +775,44 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
           onPaste={attach.onPaste}
           onDrop={attach.onDrop}
           onDragOver={attach.onDragOver}
-        />
-        <SendKeyHint does="adds it" />
-        <div className="task-attach">
-          <AttachButton onFiles={attach.add} disabled={busy} />
-          {!attach.items.length && <span className="muted small">Pictures or files for Claude to look at, such as a screenshot or a design.</span>}
-        </div>
-        <AttachmentList attach={attach} />
-        <label>
-          Start from
-          <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
-            {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
-          </select>
-        </label>
-        {startNote && <p className="muted small task-start-note">{startNote}</p>}
-        {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
-        <ChooseRunDeps branch={base} what="task" choice={runDeps} onChoice={setRunDeps} disabled={busy} />
-        <div className="task-options">
-        {hasMap && (
-          <label className="check">
-            <input type="checkbox" checked={useMap} onChange={(e) => setUseMap(e.target.checked)} />
-            <span>
-              Give Claude the Code Space summary of the project{focus ? ' and of this part of it' : ''}
-              <span className="muted small task-map-note">
-                {' '}So Claude needn't look around the project as much.
-              </span>
-            </span>
-          </label>
-        )}
-        <ModelPick value={model} onChange={setModel} disabled={busy}
-                   note="Left as in Settings, Claude may suggest a model for it when it plans the tasks (✦ Plan tasks, autopilot, or “Add and build” → “Plan and build”). A smaller model is quicker and uses less of your usage limit." />
-        </div>
-        {error && <div className="error">{error}</div>}
-        {/* Not ready to add it yet: talk it over, or keep it as a draft, on a quiet line of their own; below it Cancel,
-            "Add and build" (building now folded into one button with a small menu) and "Add to the list". */}
-        <p className="new-task-later muted small">
-          Not ready yet?{' '}
-          {onTalk && (
+          footer={(
             <>
-              <button type="button" className="link" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
-              {' · '}
+              <AttachButton onFiles={attach.add} disabled={busy} label="Attach files" />
+              <SendKeyHint does="adds it" />
             </>
           )}
-          <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
-        </p>
+        />
+        <AttachmentList attach={attach} />
+        <div className="task-options">
+          {usesOthers && <DepPicker onChange={setDeps} disabled={busy} />}
+          <ChooseRunDeps branch={base} what="task" choice={runDeps} onChoice={setRunDeps} disabled={busy} />
+          {hasMap && (
+            <label className="check" title="So Claude needn't look around the project as much.">
+              <input type="checkbox" checked={useMap} onChange={(e) => setUseMap(e.target.checked)} />
+              <span>Give Claude the Code Space summary{focus ? ' and of this part of it' : ''}</span>
+            </label>
+          )}
+          <ModelPick value={model} onChange={setModel} disabled={busy}
+                     note="Claude may suggest a model when it plans the tasks. A smaller one is quicker and uses less usage." />
+        </div>
+        {error && <div className="error">{error}</div>}
+        {/* Footer: quiet links on the left (talk it over, keep as a draft); Cancel, "Add and build" (building now folded
+            into one button with a small menu) and "Add to the list" on the right. */}
         <div className="actions new-task-actions keep-in-reach">
-          <button type="button" onClick={onCancel}>Cancel</button>
-          <AddAndBuild planBuild={planBuild} disabled={!!busy || attach.busy || !prompt.trim()}
-                       onBuild={(e) => submit(e, true)} onPlanBuild={(e) => submit(e, true, true)} />
-          <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
-            {busy && busy !== 'talk' ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
-          </button>
+          <span className="new-task-later">
+            {onTalk && (
+              <button type="button" className="link" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+            )}
+            <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
+          </span>
+          <span className="new-task-main">
+            <button type="button" onClick={onCancel}>Cancel</button>
+            <AddAndBuild planBuild={planBuild} disabled={!!busy || attach.busy || !prompt.trim()}
+                         onBuild={(e) => submit(e, true)} onPlanBuild={(e) => submit(e, true, true)} />
+            <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+              {busy && busy !== 'talk' ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
+            </button>
+          </span>
         </div>
       </form>
     </Modal>

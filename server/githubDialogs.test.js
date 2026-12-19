@@ -49,7 +49,7 @@ test('an issue Claude wrote opens ready to send: no tabs, formatted text, Send t
   assert.doesNotMatch(html, /Write it myself/);
   assert.match(html, /<strong>What happens<\/strong>/, 'the Markdown is shown formatted');
   assert.doesNotMatch(html, /\*\*What happens\*\*<\/textarea>/);
-  assert.match(html, /Edit the text/);
+  assert.match(html, /aria-pressed="true" class="on">Preview/);
   assert.match(html, /class="actions keep-in-reach"/);
   assert.match(html, />Send to GitHub</, 'the send button is there before GitHub was even checked');
   assert.doesNotMatch(html, /Sign in to GitHub/, 'nothing about signing in before trying to send');

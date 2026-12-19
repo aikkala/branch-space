@@ -77,7 +77,7 @@ export function useAttachments() {
 }
 
 /** The "Attach files" button: opens the computer's file picker. */
-export function AttachButton({ onFiles, disabled = false, className = '' }) {
+export function AttachButton({ onFiles, disabled = false, className = '', label = 'Attach' }) {
   const input = useRef(null);
   return (
     <>
@@ -89,7 +89,7 @@ export function AttachButton({ onFiles, disabled = false, className = '' }) {
         aria-label="Attach files"
         title="Add pictures or files for Claude to look at. You can also paste a screenshot or drop files onto the text box."
       >
-        📎<span className="wide-only"> Attach</span>
+        📎<span className="wide-only"> {label}</span>
       </button>
       <input
         ref={input}

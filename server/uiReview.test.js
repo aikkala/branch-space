@@ -51,12 +51,12 @@ test('every drop-down list is drawn in the theme\'s window colour and words (dar
 
 test('New task: building now is one "Add and build" button, with "Build now" and "Plan and build" in its menu', () => {
   const form = dialogs.slice(dialogs.indexOf('export function NewTaskDialog'), dialogs.indexOf('export function AddAndBuild'));
-  const actions = form.slice(form.indexOf('<p className="new-task-later'), form.indexOf('</form>'));
+  const actions = form.slice(form.indexOf('<div className="actions new-task-actions'), form.indexOf('</form>'));
   assert.doesNotMatch(actions, /Add and build now|Add, plan and build/);
   assert.match(actions, /<AddAndBuild planBuild=\{planBuild\}[\s\S]*onBuild=\{\(e\) => submit\(e, true\)\} onPlanBuild=\{\(e\) => submit\(e, true, true\)\}/);
-  // "Not ready yet? Talk it over first · Save as draft" on a quiet line of its own, then the buttons: Cancel, Add and
+  // One row: quiet links on the left ("Talk it over first", "Save as draft"), then the buttons: Cancel, Add and
   // build, and Add to the list (the main one).
-  const order = ['Not ready yet?', 'Talk it over first', 'Save as draft', '</p>', '<div className="actions new-task-actions', '>Cancel<', '<AddAndBuild', "'Add to the list'"].map((w) => actions.indexOf(w));
+  const order = ['<div className="actions new-task-actions', 'Talk it over first', 'Save as draft', '>Cancel<', '<AddAndBuild', "'Add to the list'"].map((w) => actions.indexOf(w));
   assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), `buttons in order: ${order}`);
   const menu = dialogs.slice(dialogs.indexOf('export function AddAndBuild'), dialogs.indexOf('/**\n * Clicked a task on the list'));
   assert.match(menu, /role="menu"/);

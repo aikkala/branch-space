@@ -1,0 +1,22 @@
+done:
+  - New task window follows the branch panel's card style (one "builds on a new branch from [base]" line, footer strip frame, options card, one action row)
+  - MarkdownField has Write | Preview tabs and an optional footer slot, and every window using it still renders
+  - CLAUDE.md names the branch panel's cards as the UI reference
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: MarkdownField shows a Write | Preview group on the label row, opens on Preview for text Claude wrote, and can show a footer strip in its frame
+    done: [2]
+    files: [web/src/MarkdownField.jsx, web/src/styles.css, server/markdownField.test.js, server/githubDialogs.test.js, web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: test, what: MarkdownField and issue window tests, test: [server/markdownField.test.js, server/githubDialogs.test.js] }
+  - claim: The New task window uses the card layout, with the attach button and send hint in the field's footer, an options card, and one action row
+    done: [1]
+    files: [web/src/Dialogs.jsx, web/src/Attachments.jsx, web/src/styles.css, server/uiReview.test.js]
+    evidence:
+      - { kind: test, what: New task action order, test: server/uiReview.test.js }
+      - { kind: text, what: Full phone tour run, result: "full tour (tour/) showed only the New task button row broken at 360px; fixed, rerun of the New task screens (tour2/) passes" }
+  - claim: CLAUDE.md states the branch panel's cards as the UI reference
+    done: [3]
+    files: [CLAUDE.md, .branch-space]
+    evidence:
+      - { kind: command, what: rule present, command: "grep -n 'UI reference' CLAUDE.md", expect: UI reference }
