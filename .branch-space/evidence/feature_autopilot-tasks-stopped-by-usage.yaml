@@ -1,0 +1,36 @@
+done:
+  - A task stopped by the usage limit (waiting with resumeFrom) is carried on before any other waiting task once autopilot resumes (limit reset or account change), even when newer tasks were added and a plan put it last
+  - Neither a plan nor moving tasks by hand can put such a task behind a normal waiting task
+  - Planning leaves such tasks out (not ordered, not counted for "needs a plan"); the planner is only told they are in progress and go first
+  - The page's ↑/↓ buttons and "Plan tasks" check follow the same rules
+  - Doc comments and Code Space descriptions describe the new behaviour; all CLAUDE.md checks pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Autopilot carries on a limit-stopped task first after accountChanged()/the reset, before re-planning, even when a plan ordered it B, C, A
+    done: [1]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: "Regression test: A stopped by the limit, B and C added, accountChanged, plan B,C,A; next tick continues A via continueJob", test: server/tasks.test.js, result: "fails on the old code, passes now" }
+      - { kind: test, what: "With planning on, A carries on before Claude plans, and the plan prompt has no [A] entry", test: server/tasks.test.js, result: "fails on the old code, passes now" }
+  - claim: reorder() pins limit-stopped tasks to the front of the waiting tasks and startable() picks them before others, so move() and plans can't put them behind; the dependsOn clean-up still works
+    done: [2]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: "move() / applyPlan / startable keep the held task first", test: server/tasks.test.js, result: "fails on the old code, passes now" }
+  - claim: Planning leaves limit-stopped tasks out (planPrompt lists them only as already in progress; needsPlan and plannedIds ignore them)
+    done: [3]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: "Planning request wording and needsPlan", test: server/tasks.test.js }
+  - claim: The task list's ↑/↓ buttons can't move a task past a limit-stopped one, and "Plan tasks" doesn't count those tasks
+    done: [4]
+    files: [web/src/taskActions.js, web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: test, what: canMoveTask and canPlanOneTask, test: server/taskActions.test.js }
+  - claim: Doc comments, Code Space descriptions and evidence are updated; the full checks pass
+    done: [5]
+    files: [.branch-space/code/server/tasks.js.yaml, .branch-space/code/web/src/taskActions.js.yaml, .branch-space/evidence/feature_autopilot-tasks-stopped-by-usage.yaml, server/tasks.test.js, server/taskActions.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2099 pass, 0 fail" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Code Space descriptions up to date, command: "node bin/branch-space.js map status", result: "nothing listed for tasks.js or taskActions.js" }

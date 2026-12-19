@@ -538,8 +538,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
  */
 export function RanIn({ run, queued = false }) {
   const setup = useRunSetup();
-  const env = queued ? previewRanWith(setup?.env, setup?.vars).env : run.ranWith?.env;
-  if (!env) return null;
+  const base = queued ? previewRanWith(setup?.env, setup?.vars).env : run.ranWith?.env;
+  if (!base) return null;
+  const env = !queued && run.ranWith?.overlay ? `${base} + this branch’s own packages` : base;
   return (
     <span className="console-ran-in" title={`${queued ? 'It will run' : 'It ran'} in the project's Python environment: ${env}`}>{env}</span>
   );

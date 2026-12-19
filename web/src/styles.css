@@ -1,4 +1,4 @@
-:root {
+:root, [data-theme] {
   /* Code Space: one colour per part of the project (picked by a hash of its name), and the kinds of code */
   --c-cs-0: #8fb4ff;
   --c-cs-1: #c4b5fd;
@@ -71,6 +71,7 @@
   --c-switch-on: #4c6ef5;
   --c-switch-knob: #f1f3fb;
   --c-console-bg: #0a0d18; /* the branch panel's console: what Claude ran and what it printed */
+  --c-output-bg: var(--c-console-bg); /* …the logs and terminals themselves (the light theme keeps these dark, its panes light) */
   --c-console-border: rgba(160, 180, 255, 0.18);
   --c-job-grip: rgba(160, 180, 255, 0.28); /* the bar under a job's output, dragged to make it taller or shorter */
   --c-job-grip-hover: rgba(125, 211, 252, 0.7); /* …when pointed at or dragged */
@@ -93,7 +94,7 @@
   --c-ansi-14: #9cf0f2; /* …bright cyan */
   --c-ansi-15: #ffffff; /* …bright white */
   /* A job's Terminal view (JobTerminal.jsx, drawn by xterm.js, which reads these and the 16 colours above). */
-  --c-term-bg: var(--c-console-bg); /* …behind its screen */
+  --c-term-bg: var(--c-output-bg); /* …behind its screen */
   --c-term-fg: var(--c-console-text); /* …its text */
   --c-term-cursor: var(--c-console-text); /* …its cursor */
   --c-term-selection: rgba(140, 160, 255, 0.32); /* …text selected with the mouse */
@@ -305,6 +306,10 @@
   --c-gh-accent: #67e8f9;
   --c-gh-task-done: #4ade80;
   --c-gh-task-failed: #f87171;
+}
+/* The page itself (the variables above are also set on the small previews in Settings, which carry their own
+   data-theme, so they can show any theme). */
+:root {
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -580,7 +585,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .dep-menu {
   position: fixed; z-index: 40; min-width: 240px; max-width: 340px; transform: translate(8px, 8px);
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column;
+  box-shadow: 0 18px 50px var(--c-pop-shadow); display: flex; flex-direction: column;
 }
 .dep-menu .menu-heading { margin: 2px 8px 6px; font-size: 12px; color: var(--muted); }
 .dep-menu .menu-action {
@@ -618,7 +623,7 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .modal .dep-use button { border-radius: 0; margin: 0; }
 .modal .dep-use button:first-child { border-radius: 6px 0 0 6px; }
 .modal .dep-use button:last-child { border-radius: 0 6px 6px 0; border-left-width: 0; }
-.modal .dep-use button.on { border-color: var(--c-default); box-shadow: inset 0 0 0 1px var(--c-default); background: rgba(255, 255, 255, 0.1); }
+.modal .dep-use button.on { border-color: var(--c-default); box-shadow: inset 0 0 0 1px var(--c-default); background: var(--c-button-on); }
 .modal .dep-choice p { margin: 4px 0 0; }
 .side-deps .dep-row { margin: 4px 0; }
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
@@ -770,7 +775,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .pr-link.conflict .badge rect, .pr-link.conflict .landing { stroke: var(--c-conflict); }
 .pr-link.conflict .badge text { fill: var(--c-conflict); }
 
-.head .handle { fill: var(--c); stroke: rgba(255, 255, 255, 0.85); stroke-width: 2; cursor: grab; filter: url(#glow); }
+.head .handle { fill: var(--c); stroke: var(--c-handle-ring); stroke-width: 2; cursor: grab; filter: url(#glow); }
 .head .handle:hover { stroke-width: 3.5; }
 .head.running .handle { animation: pulse 1.4s ease-in-out infinite; }
 .head .label { cursor: pointer; }
@@ -858,7 +863,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
 .task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
 .task-text-more { margin-top: 2px; }
-blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: rgba(143, 180, 255, 0.07); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
+blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: var(--c-quote-bg); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
 .console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .consoles-toggle.busy { border-color: var(--c-console-win-running); }
 button.consoles-toggle.active { border-color: var(--c-console-you); color: var(--c-console-you); }
@@ -896,7 +901,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .job-console { margin-top: 10px; }
 .console-toggle { background: none; border: 0; padding: 4px 0; color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
 .console-arrow { display: inline-block; width: 1em; color: var(--muted); }
-.console { margin-top: 6px; max-height: 420px; overflow: auto; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
+.console { margin-top: 6px; max-height: 420px; overflow: auto; background: var(--c-output-bg); border: 1px solid var(--c-console-border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--c-console-text); }
 .console pre { margin: 0; font: inherit; white-space: pre-wrap; word-break: break-word; }
 .console-step { padding: 6px 0; border-top: 1px solid var(--c-console-border); }
 .console-step:first-child, .console-note + .console-step { border-top: 0; }
@@ -932,7 +937,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .console-split-menu .menu-action svg { vertical-align: -2px; margin-right: 4px; }
 .console-split-menu .console-split-on { color: var(--c-console-you); }
 .console-split-menu .console-unsplit { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
-.term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-console-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
+.term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-output-bg); border: 1px solid var(--c-console-border); border-radius: 8px; overflow: hidden; }
 /* Where a command runs (ConsoleType.jsx): a note on its card when it uses the person's screen or a container. */
 .type-note { display: flex; gap: 6px; align-items: center; padding: 4px 8px; font-size: 12px; border-radius: 6px; margin: 4px 0; }
 .type-note.desktop { color: var(--c-type-desktop); background: var(--c-type-desktop-soft); }
@@ -960,7 +965,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .merge-running { border-left: 3px solid var(--c-console-win-asking); background: var(--c-console-win-password); padding: 6px 12px; border-radius: 6px; margin-bottom: 8px; }
 .merge-running p { margin: 4px 0; }
 .msg-run-where { color: var(--c-console-you); font-style: normal; font-weight: 600; }
-.summary { margin-top: 10px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; background: rgba(255, 255, 255, 0.04); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow-y: auto; }
+.summary { margin-top: 10px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; background: var(--c-soft-bg); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow-y: auto; }
 .activity { color: var(--muted); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
 /* Branch panel: the activity line always takes two lines (clamped with "…"), so the panel below it never shifts. */
 .panel-activity { line-height: 1.4; min-height: calc(2 * 1.4em); }
@@ -972,7 +977,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .chip.merged { color: var(--c-merged); }
 .chip.running { color: var(--c-running); }
 .chip.remote { color: var(--c-remote); }
-.job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); text-transform: none; letter-spacing: 0; }
+.job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--c-job-status-bg); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
 .job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
 .job-status.skipped { color: var(--c-task-skipped); }
@@ -989,9 +994,9 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .earlier-questions summary { cursor: pointer; color: var(--muted); }
 .earlier-question { margin: 6px 0 0 12px; }
 .commits { list-style: none; padding: 0; margin: 0; font-size: 13px; }
-.commits li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.commits li { padding: 4px 0; border-bottom: 1px solid var(--c-row-rule); }
 .commits code { color: var(--c-default); font-size: 12px; }
-.diffstat { font-size: 11.5px; color: var(--muted); overflow-x: auto; background: rgba(0, 0, 0, 0.25); padding: 8px; border-radius: 8px; }
+.diffstat { font-size: 11.5px; color: var(--muted); overflow-x: auto; background: var(--c-diffstat-bg); padding: 8px; border-radius: 8px; }
 .files { font-family: ui-monospace, monospace; font-size: 13px; padding-left: 18px; color: var(--c-conflict); }
 .muted { color: var(--muted); }
 .small { font-size: 12px !important; }
@@ -1016,7 +1021,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .spinner { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--c-running); animation: pulse 1s infinite; }
 
 /* ---- Claude's ideas ---------------------------------------------------- */
-.idea { --k: var(--c-idea-feature); margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border-left: 3px solid var(--k); }
+.idea { --k: var(--c-idea-feature); margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--c-soft-bg); border-left: 3px solid var(--k); }
 .idea.fix { --k: var(--c-idea-fix); }
 .idea.test { --k: var(--c-idea-test); }
 .idea.cleanup { --k: var(--c-idea-cleanup); }
@@ -1030,13 +1035,47 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .idea .build { padding: 4px 12px; font-size: 13px; }
 .ideas .error { margin-top: 6px; }
 
+/* Tints and shadows shared by many parts of the page. On the dark themes "lighter" is a see-through white and
+   "darker" a see-through black; the light theme turns these around (its block is at the end of this file). */
+:root, [data-theme] {
+  --c-primary-ink: var(--text); /* the words on a main button */
+  --c-button-on: rgba(255, 255, 255, 0.1); /* the chosen one of a pair of buttons (a package's "use") */
+  --c-soft-bg: rgba(255, 255, 255, 0.04); /* a slightly raised box: summaries, ideas, a commit's message */
+  --c-job-status-bg: rgba(255, 255, 255, 0.08); /* a job's small status pill */
+  --c-row-rule: rgba(255, 255, 255, 0.05); /* the line between rows of a list (commits) */
+  --c-folder-rule: rgba(255, 255, 255, 0.04); /* …of the folder picker */
+  --c-folder-hover: rgba(255, 255, 255, 0.06);
+  --c-diffstat-bg: rgba(0, 0, 0, 0.25); /* a sunken box: the files a commit changed */
+  --c-quote-bg: rgba(143, 180, 255, 0.07); /* a quoted message */
+  --c-backdrop: rgba(3, 4, 12, 0.6); /* the dimmed page behind a dialog */
+  --c-modal-shadow: rgba(0, 0, 0, 0.6);
+  --c-pop-shadow: rgba(0, 0, 0, 0.5); /* menus and pop-ups that open over the page */
+  --c-tip-shadow: rgba(0, 0, 0, 0.4); /* small tips */
+  --c-toast-ok-border: rgba(74, 222, 128, 0.5);
+  --c-toast-error-border: rgba(248, 113, 113, 0.6);
+  --c-toast-warn-border: rgba(251, 191, 36, 0.6);
+  --c-danger-ink: #fff; /* the words on a red button while pointed at */
+  --c-ok-mark-bg: rgba(74, 222, 128, 0.18); /* the round ✓ and ✗ marks of checks */
+  --c-bad-mark-bg: rgba(248, 113, 113, 0.2);
+  --c-handle-ring: rgba(255, 255, 255, 0.85); /* the ring around a branch line's drag handle */
+  /* The backdrops (Backdrop.jsx): the jungle's fronds, the circuit board's wires, holes, chips and dots, the bricks. */
+  --c-frond: #133a1e;
+  --c-pcb-trace: rgba(74, 222, 128, 0.1);
+  --c-pcb-via: rgba(224, 164, 88, 0.22);
+  --c-pcb-chip: rgba(0, 0, 0, 0.35);
+  --c-pcb-chip-edge: rgba(74, 222, 128, 0.12);
+  --c-pcb-dot: rgba(74, 222, 128, 0.25);
+  --c-brick: rgba(120, 72, 48, 0.12);
+  --c-brick-edge: rgba(0, 0, 0, 0.35);
+}
+
 /* ---- buttons, dialogs, toasts ------------------------------------------ */
 button {
-  font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.07);
+  font: inherit; font-size: 14px; color: var(--text); background: var(--c-button);
   border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; cursor: pointer;
 }
-button:hover { background: rgba(255, 255, 255, 0.12); }
-button.primary { background: var(--c-primary); border-color: var(--c-primary-border); }
+button:hover { background: var(--c-button-hover); }
+button.primary { background: var(--c-primary); border-color: var(--c-primary-border); color: var(--c-primary-ink); }
 button.primary:hover { background: var(--c-primary-hover); }
 /* The pulsing dot inside a busy button (Settings → App updates, "Update app"): before the text, and light on the main buttons so it shows in every theme. */
 button .spinner { display: inline-block; vertical-align: middle; margin: 0 7px 0 0; }
@@ -1049,13 +1088,13 @@ button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
 .github-check-status.failed { color: var(--c-github-check-failed); }
 button.wide { width: 100%; margin-top: 4px; }
 
-.backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(3, 4, 12, 0.6); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
-.modal { width: min(560px, 100%); background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+.backdrop { position: fixed; inset: 0; z-index: 20; background: var(--c-backdrop); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
+.modal { width: min(560px, 100%); background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px var(--c-modal-shadow); }
 .modal h2 { margin: 0 0 4px; font-size: 20px; }
 .modal label { display: block; margin-top: 16px; font-size: 13px; color: var(--muted); }
 .modal textarea, .modal input {
   display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 15px; color: var(--text);
-  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; resize: vertical;
+  background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; resize: vertical;
 }
 .modal input { font-family: ui-monospace, monospace; font-size: 13.5px; }
 .modal input.plain { font-family: inherit; font-size: 15px; }
@@ -1077,12 +1116,12 @@ button.wide { width: 100%; margin-top: 4px; }
 .toast.closable { cursor: pointer; }
 .toast-close { margin-left: 12px; padding: 0 6px; font-size: 13px; line-height: 1.4; background: transparent; border: none; color: var(--muted, inherit); cursor: pointer; float: right; }
 .toast-close:hover { color: var(--text, inherit); }
-.toast.ok { border-color: rgba(74, 222, 128, 0.5); }
-.toast.error { border-color: rgba(248, 113, 113, 0.6); }
-.toast.warn { border-color: rgba(251, 191, 36, 0.6); }
+.toast.ok { border-color: var(--c-toast-ok-border); }
+.toast.error { border-color: var(--c-toast-error-border); }
+.toast.warn { border-color: var(--c-toast-warn-border); }
 .toast-action { margin-left: 12px; padding: 2px 10px; font-size: 13px; }
 button.danger { border-color: var(--c-danger); color: var(--c-danger); background: var(--c-danger-bg); }
-button.danger:hover:not(:disabled) { background: var(--c-danger); color: #fff; }
+button.danger:hover:not(:disabled) { background: var(--c-danger); color: var(--c-danger-ink); }
 /* Something that can't easily be taken back, like accepting a PR on GitHub. */
 button.warning { border-color: var(--c-warning); color: var(--c-warning); background: var(--c-warning-bg); }
 button.warning:hover:not(:disabled) { background: var(--c-warning); color: var(--c-warning-ink); }
@@ -1841,8 +1880,8 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher-status > summary b { color: var(--text); font-weight: 600; }
 .status-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
 .status-chip .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; }
-.status-chip.ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
-.status-chip.bad .mark { background: rgba(248, 113, 113, 0.2); color: var(--c-conflict); }
+.status-chip.ok .mark { background: var(--c-ok-mark-bg); color: var(--c-clean); }
+.status-chip.bad .mark { background: var(--c-bad-mark-bg); color: var(--c-conflict); }
 .status-chip.warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
 .launcher-accounts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .launcher-accounts .accounts-button { padding: 3px 12px; font-size: 13px; }
@@ -1851,8 +1890,8 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .recent-projects { border-top: 3px solid var(--c-choice-open); }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
-.checks .ok .mark { background: rgba(74, 222, 128, 0.18); color: var(--c-clean); }
-.checks .bad .mark { background: rgba(248, 113, 113, 0.2); color: var(--c-conflict); }
+.checks .ok .mark { background: var(--c-ok-mark-bg); color: var(--c-clean); }
+.checks .bad .mark { background: var(--c-bad-mark-bg); color: var(--c-conflict); }
 .checks .warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
 .problem { color: var(--c-conflict); font-size: 14px; margin: 8px 0 0; }
 .check-note { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
@@ -1864,7 +1903,7 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .card label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .card input {
   display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; color: var(--text);
-  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+  background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
 }
 .card input:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
 .card form .primary, .card .new-project > .primary { margin-top: 16px; }
@@ -1875,7 +1914,7 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .put-on-github label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .put-on-github .new-project input:not([type]) {
   display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; color: var(--text);
-  background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; box-sizing: border-box;
+  background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; box-sizing: border-box;
 }
 .put-on-github label.tick { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
 .put-on-github label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
@@ -1898,11 +1937,11 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .browser-path input { margin: 0; font-family: ui-monospace, monospace; font-size: 12.5px; min-width: 0; }
 .browser-path button { flex: none; padding: 6px 11px; }
 .folders { list-style: none; padding: 0; margin: 10px 0; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
-.folders li { display: flex; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+.folders li { display: flex; align-items: center; border-bottom: 1px solid var(--c-folder-rule); }
 .folders li:last-child { border-bottom: 0; }
 .folders li.muted { padding: 10px 12px; }
 .folders .folder { flex: 1; min-width: 0; text-align: left; background: none; border: 0; border-radius: 0; padding: 8px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folders .folder:hover { background: rgba(255, 255, 255, 0.06); }
+.folders .folder:hover { background: var(--c-folder-hover); }
 .folders .icon { color: var(--muted); display: inline-block; width: 14px; }
 .folders .repo .icon { color: var(--c-clean); }
 .folders .open { flex: none; margin-right: 6px; padding: 3px 10px; font-size: 12.5px; }
@@ -1964,7 +2003,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .project-menu {
   position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; min-width: 280px; max-width: 380px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); font-weight: 400;
+  box-shadow: 0 18px 50px var(--c-pop-shadow); font-weight: 400;
 }
 .project-menu .menu-heading { margin: 4px 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .project-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2045,12 +2084,12 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .task-autopilot-switch.on .task-autopilot-knob::after { left: 9px; background: var(--c-pick-edge); }
 .autopilot-line { margin: 10px 0 0; line-height: 1.6; }
 .autopilot-line select, .plain-select {
-  font: inherit; color: var(--text); background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px;
+  font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px;
 }
 .modal .plain-select { display: block; width: 100%; margin-top: 6px; font-size: 14px; padding: 8px 10px; border-radius: 10px; }
 /* Every drop-down list (the account picker, Start from, models…): its open list drawn dark like the windows, in the
    theme's own colour, so the light words stay readable (left to the browser, the list could be light with light words). */
-select { color-scheme: dark; }
+select { color-scheme: var(--color-scheme, dark); } /* (its list of choices, drawn by the browser) */
 select option, select optgroup { background-color: var(--c-modal-bg); color: var(--text); }
 select option:disabled { color: var(--muted); }
 .tasks .warning, .tasks .error { margin: 10px 0 0; }
@@ -2137,7 +2176,7 @@ h3.question-head { color: var(--c-question); }
 .choice-menu {
   position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; width: 270px; padding: 6px;
   background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 2px;
+  box-shadow: 0 18px 50px var(--c-pop-shadow); display: flex; flex-direction: column; gap: 2px;
 }
 .choice-menu .menu-action {
   display: block; width: 100%; text-align: left; padding: 8px 10px; font-size: 13.5px;
@@ -2154,7 +2193,7 @@ h3.question-head { color: var(--c-question); }
 .commit.selected { r: 8; fill: var(--c); stroke: var(--text); }
 .chip.commit-chip { color: var(--c-default); }
 .commit-title { word-break: normal; }
-.commit-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; background: rgba(255, 255, 255, 0.04); padding: 8px 10px; border-radius: 8px; margin: 10px 0 0; }
+.commit-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; background: var(--c-soft-bg); padding: 8px 10px; border-radius: 8px; margin: 10px 0 0; }
 .commit-branches { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
 .commit-branches li { padding: 3px 0; }
 .from-commit .wide { margin-top: 6px; }
@@ -2598,7 +2637,7 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: 320px; max-width: calc(100vw - 24px);
   white-space: normal; overflow-wrap: anywhere; text-align: left;
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); font-size: 13px;
+  box-shadow: 0 18px 50px var(--c-pop-shadow); font-size: 13px;
 }
 .usage-menu .menu-heading { margin: 2px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .usage-row { margin-bottom: 10px; }
@@ -2916,7 +2955,7 @@ button.cs-review-button { margin-top: 6px; }
 .cs-fbox.cs-ov-box.ch-same { opacity: 0.72; }
 .codespace.comparing .cs-ov-box.ov-changed { --cs: var(--c-cs-overview-changed); border-width: 2px; }
 .cs-ov-changed { color: var(--c-cs-overview-changed); font-weight: 600; }
-.cs-ov-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--c-cs-overview-tip); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); white-space: pre-line; }
+.cs-ov-tip { position: absolute; z-index: 3; pointer-events: none; background: var(--c-cs-overview-tip); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text); box-shadow: 0 6px 20px var(--c-tip-shadow); white-space: pre-line; }
 
 /* Code Space: working from the map (stage 4) */
 .cs-panel-actions { display: flex; gap: 8px; margin-top: 8px; }
@@ -3161,6 +3200,436 @@ button.cs-review-button { margin-top: 6px; }
   --line-flow-speed: 2.4s;
   --commit-ring: 3px;
 }
+/* Circuit board (light): the same board in daylight, pale green solder mask with dark copper wires. Most other
+   colours are turned around for a light page in its second block, just below. */
+[data-theme="circuit-light"] {
+  --bg: #e0ebdf;
+  --bg2: #eef4ec;
+  --bg-glow: #e9f2e7;
+  --panel: rgba(249, 252, 248, 0.96);
+  --border: rgba(28, 72, 44, 0.2);
+  --c-modal-bg: #f8fbf6;
+  --c-topbar-fade: rgba(224, 235, 223, 0.92);
+  --c-star: #2f7a4a;
+  --c-default: #96520f;
+  --c-primary: #8a4b0f; /* the main (blue-by-default) buttons */
+  --c-primary-border: #6f3c0a;
+  --c-primary-hover: #94520f;
+  --c-scroll-thumb: rgba(122, 74, 24, 0.4); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(122, 74, 24, 0.65);
+  --c-scroll-track: transparent;
+  --c-focus: #94520f; /* the ring around a selected field */
+  --c-switch-on: #8a4b0f;
+  --c-clean: #167034;
+  --c-conflict: #b91c1c;
+  --c-merged: #74897c;
+  --c-running: #56645b;
+  --c-source: #8f5706;
+  --c-anon: #b6c6ba;
+  --c-remote: #0b6680;
+  --c-leaf-vein: transparent;
+  --line-cap: square;
+  --line-core-width: 3px;
+  --line-glow-width: 7px;
+  --line-glow-opacity: 0.14; /* no glow on a light page: only a faint band of the line's own colour */
+  --line-glow-opacity-on: 0.3;
+  --line-glow-filter: none;
+  --line-glow-stroke: var(--c);
+  --line-glow-stroke-on: var(--c);
+  --line-flow-stroke: #fff1c9; /* pulses of current: pale spots running along the dark wire */
+  --line-flow-width: 1.6px;
+  --line-flow-dash: 6 46;
+  --line-flow-speed: 0.9s;
+  --commit-ring: 2.6px;
+}
+/* ---- Circuit board (light), the rest of its colours
+   Every colour the dark themes share (the `:root, [data-theme]` blocks above) turned around for a light page: pale
+   see-through whites become see-through dark greens, pastel accents their darker shades (for 4.5:1 text on the
+   panels), dark boxes light ones. On the page itself only (:root), which also makes it win over those shared blocks
+   wherever they are in this file; the small preview in Settings needs only the block above. */
+:root[data-theme="circuit-light"] {
+  --c-cs-0: #1d4ed8;
+  --c-cs-1: #6d28d9;
+  --c-cs-2: #0b6680;
+  --c-cs-3: #167034;
+  --c-cs-4: #a04a08;
+  --c-cs-5: #a21caf;
+  --c-cs-6: #be123c;
+  --c-cs-7: #4338ca;
+  --c-cs-core: #1e293b;
+  --c-cs-class: #854d0e;
+  --c-cs-function: #075985;
+  --c-cs-method: #56645b;
+  --c-cs-edge: rgba(40, 70, 120, 0.3);
+  --c-cs-edge-on: #3730a3;
+  --c-cs-edge-uses: #0369a1;
+  --c-cs-edge-usedby: #be185d;
+  --c-cs-tested-note: #56645b;
+  --c-cs-symbol-edge: rgba(7, 89, 133, 0.3);
+  --c-cs-group-edge: rgba(40, 70, 120, 0.35);
+  --c-cs-member: rgba(40, 70, 120, 0.16);
+  --c-cs-stale: #a04a08;
+  --c-cs-selected: #0f1a14;
+  --c-cs-source-bg: rgba(22, 52, 34, 0.075);
+  --c-cs-line-no: #8a998f;
+  --c-cs-result-on: rgba(22, 52, 34, 0.072);
+  --c-cs-new: #167034;
+  --c-cs-changed: #a04a08;
+  --c-cs-removed: #b91c1c;
+  --c-cs-affected: #334155;
+  --c-cs-desc-changed: #334155;
+  --c-cs-neutral: #56645b;
+  --c-cs-same: #5f6e64;
+  --c-cs-look: #1e293b;
+  --c-cs-look-text: #ffffff;
+  --c-cs-walk-bg: rgba(248, 251, 247, 0.96);
+  --c-cs-route-compare: #334155;
+  --c-cs-route-compare-faint: rgba(51, 65, 85, 0.45);
+  --c-cs-focus-box: rgba(250, 252, 249, 0.92);
+  --c-cs-focus-line: rgba(40, 70, 120, 0.32);
+  --c-cs-focus-line-on: #3730a3;
+  --c-cs-focus-head: #56645b;
+  --c-cs-route: #8f5706;
+  --c-cs-route-faint: rgba(143, 87, 6, 0.45);
+  --c-cs-route-text: #ffffff;
+  --c-cs-tour-on: rgba(143, 87, 6, 0.12);
+  --c-cs-tour-note: #854d0e;
+  --c-cs-tour-missing: #56645b;
+  --c-cs-overview-line: rgba(40, 70, 120, 0.42);
+  --c-cs-overview-back: rgba(190, 24, 93, 0.55);
+  --c-cs-overview-changed: #a04a08;
+  --c-cs-overview-tip: rgba(250, 252, 249, 0.97);
+  --text: #15231a;
+  --muted: #4f6357;
+  --c-history-hover: rgba(79, 99, 87, 0.08);
+  --c-conflict-bg: rgba(185, 28, 28, 0.08);
+  --c-update: #a04a08;
+  --c-env-guess: #0b6680;
+  --c-var-secret: #6d28d9;
+  --c-run-env: #a04a08;
+  --c-var-row-bg: rgba(28, 72, 44, 0.05);
+  --c-choice-open: #167034;
+  --c-choice-download: #0b6680;
+  --c-choice-new: #6d28d9;
+  --c-choice-tile: rgba(22, 52, 34, 0.027);
+  --c-choice-tile-hover: rgba(22, 52, 34, 0.063);
+  --c-settings-card: rgba(22, 52, 34, 0.027);
+  --c-switch-off: rgba(22, 52, 34, 0.2);
+  --c-switch-knob: #ffffff;
+  --c-console-bg: #f1f6f0;
+  --c-console-border: rgba(28, 72, 44, 0.2);
+  --c-job-grip: rgba(28, 72, 44, 0.3);
+  --c-job-grip-hover: rgba(3, 105, 161, 0.7);
+  --c-console-text: #1f2f25;
+  --c-view-switch-on: rgba(28, 72, 44, 0.12);
+  --c-console-command: #166534;
+  --c-console-label: #56645b;
+  --c-console-said: #3730a3;
+  --c-console-failed: #b91c1c;
+  --c-console-live: #8f5706;
+  --c-console-claude: #6d28d9;
+  --c-console-you: #0369a1;
+  --c-console-you-soft: rgba(3, 105, 161, 0.08);
+  --c-console-you-output: #0c4a6e;
+  --c-console-input-bg: rgba(3, 105, 161, 0.06);
+  --c-msg-found: rgba(143, 87, 6, 0.55);
+  --c-msg-found-soft: rgba(143, 87, 6, 0.12);
+  --c-console-seen: #be185d;
+  --c-console-seen-soft: rgba(190, 24, 93, 0.12);
+  --c-type-desktop: #b03a0a;
+  --c-type-desktop-soft: rgba(176, 58, 10, 0.12);
+  --c-type-container: #046c4e;
+  --c-type-container-soft: rgba(4, 108, 78, 0.1);
+  --c-console-note: #a04a08;
+  --c-console-quiet: #56645b;
+  --c-console-tab: rgba(22, 52, 34, 0.045);
+  --c-console-tab-active: rgba(3, 105, 161, 0.16);
+  --c-console-tab-also: rgba(3, 105, 161, 0.07);
+  --c-console-half: rgba(3, 105, 161, 0.6);
+  --c-console-half-off: rgba(3, 105, 161, 0.4);
+  --c-console-divider: rgba(28, 72, 44, 0.3);
+  --c-console-divider-on: #0369a1;
+  --c-console-drop: #8f5706;
+  --c-term-claude: #6d28d9;
+  --c-term-you: #0d6b63;
+  --c-term-failed: #b91c1c;
+  --c-term-fold-bg: rgba(22, 52, 34, 0.072);
+  --c-browser-bg: #ffffff;
+  --c-field-bg: #ffffff;
+  --c-send-key: #56645b;
+  --c-slot-offer: #8f5706;
+  --c-kbd-bg: rgba(22, 52, 34, 0.072);
+  --c-kbd-border: rgba(22, 52, 34, 0.252);
+  --c-browser-bar: rgba(3, 105, 161, 0.08);
+  --c-since-ok: #166534;
+  --c-since-failed: #b91c1c;
+  --c-since-running: #8f5706;
+  --c-since-asking: #0369a1;
+  --c-since-off: #56645b;
+  --c-since-bg: rgba(3, 105, 161, 0.05);
+  --c-branch-env: #0369a1;
+  --c-branch-env-bg: rgba(3, 105, 161, 0.07);
+  --c-danger: #b91c1c;
+  --c-danger-bg: rgba(185, 28, 28, 0.12);
+  --c-unfinished: #b91c1c;
+  --c-warning: #a04a08;
+  --c-warning-bg: rgba(160, 74, 8, 0.12);
+  --c-warning-ink: #ffffff;
+  --c-run-from: #6d28d9;
+  --c-my-version: #a21caf;
+  --c-my-version-bg: rgba(162, 28, 175, 0.14);
+  --c-my-version-accepted: #167034;
+  --c-my-version-clash: #b91c1c;
+  --c-trying: #8f5706;
+  --c-trying-bg: rgba(143, 87, 6, 0.12);
+  --c-test-copy: #0b6680;
+  --c-test-copy-bg: rgba(11, 102, 128, 0.12);
+  --c-suggest: #854d0e;
+  --c-suggest-rule-bg: rgba(160, 74, 8, 0.1);
+  --c-suggestion-waiting: #a04a08;
+  --c-suggestion-accepted: #167034;
+  --c-suggestion-turned-down: #b91c1c;
+  --c-send-main: #0b6680;
+  --c-clear-merged: #56645b;
+  --c-pr-open: #6d28d9;
+  --c-pr-proposed: #6d28d9;
+  --c-pr-badge-bg: #f3effe;
+  --c-pr-going-in: #5b21b6;
+  --c-pr-catchup-note: #6d28d9;
+  --c-pr-catchup-held: #a04a08;
+  --c-pr-catchup-failed: #b91c1c;
+  --c-pr-merged: #167034;
+  --c-pr-closed: #b91c1c;
+  --c-pr-writing-bg: rgba(109, 40, 217, 0.08);
+  --c-link: #1d4ed8;
+  --c-usage-ok: #167034;
+  --c-usage-warning: #a04a08;
+  --c-usage-blocked: #b91c1c;
+  --c-usage-track: rgba(28, 72, 44, 0.14);
+  --c-release: #854d0e;
+  --c-release-text: #ffffff;
+  --c-here: #a21caf;
+  --c-here-text: #86198f;
+  --c-here-warn: #a04a08;
+  --c-link-line: #0369a1;
+  --c-link-text: rgba(7, 89, 133, 0.72);
+  --c-link-warn: #a04a08;
+  --c-dep-2: #45700d;
+  --c-dep-2-text: rgba(63, 98, 18, 0.85);
+  --c-dep-3: #4338ca;
+  --c-dep-3-text: rgba(55, 48, 163, 0.75);
+  --c-dep-4: #0d6b63;
+  --c-dep-4-text: rgba(17, 94, 89, 0.85);
+  --c-dep-5: #be123c;
+  --c-dep-5-text: rgba(159, 18, 57, 0.85);
+  --c-dep-6: #334155;
+  --c-dep-6-text: rgba(51, 65, 85, 0.72);
+  --c-fork-line: #a21caf;
+  --c-fork-text: rgba(134, 25, 143, 0.7);
+  --c-pr-tag: #6d28d9;
+  --c-idea-feature: #1d4ed8;
+  --c-idea-fix: #b91c1c;
+  --c-idea-test: #167034;
+  --c-idea-cleanup: #6d28d9;
+  --c-idea-docs: #a04a08;
+  --c-chat-you: rgba(29, 78, 216, 0.1);
+  --c-chat-claude: rgba(22, 52, 34, 0.045);
+  --c-chat-accent: #6d28d9;
+  --c-chat-task: rgba(22, 112, 52, 0.08);
+  --c-chat-task-accent: #167034;
+  --c-chat-task-failed: #b91c1c;
+  --c-chat-handoff: rgba(22, 52, 34, 0.027);
+  --c-chat-run: rgba(3, 105, 161, 0.08);
+  --c-chat-run-accent: #0369a1;
+  --c-made-file: rgba(22, 52, 34, 0.036);
+  --c-made-preview-bg: rgba(22, 52, 34, 0.063);
+  --c-made-preview-line: rgba(22, 52, 34, 0.072);
+  --c-also-made-line: rgba(22, 52, 34, 0.054);
+  --c-chat-run-output: #101a14;
+  --c-chat-run-queued: #6d28d9;
+  --c-chat-job-action: rgba(160, 74, 8, 0.06);
+  --c-console-win-ok: #167034;
+  --c-console-win-failed: #b91c1c;
+  --c-console-win-running: #0369a1;
+  --c-console-win-asking: #a04a08;
+  --c-console-win-long: #a04a08;
+  --c-console-win-row: rgba(22, 52, 34, 0.036);
+  --c-console-win-row-hover: rgba(22, 52, 34, 0.072);
+  --c-console-win-password: rgba(160, 74, 8, 0.1);
+  --c-console-win-page: #ffffff;
+  --c-chat-code: rgba(22, 52, 34, 0.075);
+  --c-chat-shadow: rgba(20, 45, 30, 0.15);
+  --c-chat-icon-hover: rgba(22, 52, 34, 0.072);
+  --c-attachment-bg: rgba(22, 52, 34, 0.054);
+  --c-attachment-border: rgba(22, 52, 34, 0.126);
+  --c-attachment-failed: #b91c1c;
+  --c-busy: #a04a08;
+  --c-menu-hover: rgba(22, 52, 34, 0.063);
+  --c-menu-shadow: rgba(20, 45, 30, 0.18);
+  --c-button: rgba(22, 52, 34, 0.063);
+  --c-button-hover: rgba(22, 52, 34, 0.108);
+  --c-autopilot: #046c4e;
+  --c-pick-edge: #046c4e;
+  --c-pick-bg: rgba(4, 108, 78, 0.14);
+  --c-pick-along-edge: rgba(4, 108, 78, 0.5);
+  --c-pick-along-bg: rgba(4, 108, 78, 0.06);
+  --c-plan: #6d28d9;
+  --c-plan-bg: rgba(109, 40, 217, 0.08);
+  --c-task-bg: rgba(22, 52, 34, 0.036);
+  --c-task-waiting: #1d4ed8;
+  --c-task-skipped: #a04a08;
+  --c-question: #a21caf;
+  --c-question-bg: rgba(162, 28, 175, 0.08);
+  --c-out-of-usage: #b03a0a;
+  --c-out-of-usage-bg: rgba(176, 58, 10, 0.08);
+  --c-suggested: #0d6b63;
+  --c-suggested-bg: rgba(13, 107, 99, 0.07);
+  --c-gh-ready: #167034;
+  --c-gh-review: #1d4ed8;
+  --c-gh-changes: #a04a08;
+  --c-gh-failing: #b91c1c;
+  --c-gh-conflict: #a21caf;
+  --c-gh-draft: #5f6e64;
+  --c-gh-unassigned: #a04a08;
+  --c-gh-assigned: #1d4ed8;
+  --c-gh-track: rgba(22, 52, 34, 0.054);
+  --c-gh-label-bg: rgba(22, 52, 34, 0.063);
+  --c-gh-accent: #0b6680;
+  --c-gh-task-done: #167034;
+  --c-gh-task-failed: #b91c1c;
+  --c-logo-main: #1d4ed8;
+  --c-logo-mid: #167034;
+  --c-logo-top: #a04a08;
+  --c-main-reach: rgba(60, 80, 68, 0.38);
+  --c-button-hover: rgba(22, 52, 34, 0.108);
+  --c-button-on: rgba(22, 52, 34, 0.09);
+  --c-soft-bg: rgba(22, 52, 34, 0.036);
+  --c-job-status-bg: rgba(22, 52, 34, 0.072);
+  --c-row-rule: rgba(22, 52, 34, 0.045);
+  --c-folder-rule: rgba(22, 52, 34, 0.036);
+  --c-folder-hover: rgba(22, 52, 34, 0.054);
+  --c-diffstat-bg: rgba(22, 52, 34, 0.063);
+  --c-quote-bg: rgba(29, 78, 216, 0.07);
+  --c-backdrop: rgba(30, 50, 38, 0.35);
+  --c-modal-shadow: rgba(20, 45, 30, 0.22);
+  --c-pop-shadow: rgba(20, 45, 30, 0.18);
+  --c-tip-shadow: rgba(20, 45, 30, 0.15);
+  --c-toast-ok-border: rgba(22, 112, 52, 0.5);
+  --c-toast-error-border: rgba(185, 28, 28, 0.6);
+  --c-toast-warn-border: rgba(160, 74, 8, 0.6);
+  --c-danger-ink: #ffffff;
+  --c-ok-mark-bg: rgba(22, 112, 52, 0.18);
+  --c-bad-mark-bg: rgba(185, 28, 28, 0.2);
+  --c-handle-ring: rgba(255, 255, 255, 0.95);
+  --c-frond: #7fae86;
+  --c-pcb-trace: rgba(28, 90, 50, 0.16);
+  --c-pcb-via: rgba(138, 75, 15, 0.35);
+  --c-pcb-chip: rgba(28, 60, 40, 0.1);
+  --c-pcb-chip-edge: rgba(28, 90, 50, 0.22);
+  --c-pcb-dot: rgba(138, 75, 15, 0.35);
+  --c-brick: rgba(120, 72, 48, 0.12);
+  --c-brick-edge: rgba(60, 40, 30, 0.2);
+  --c-rl-new: #167034;
+  --c-rl-changed: #a04a08;
+  --c-rl-removed: #b91c1c;
+  --c-rl-card: rgba(22, 52, 34, 0.036);
+  --c-diff-add-bg: rgba(22, 112, 52, 0.13);
+  --c-diff-del-bg: rgba(185, 28, 28, 0.13);
+  --c-diff-add-sign: #167034;
+  --c-diff-del-sign: #b91c1c;
+  --c-diff-gap-bg: rgba(29, 78, 216, 0.07);
+  --c-diff-line-no: #8a998f;
+  --c-diff-bg: #fbfdfa;
+  --c-unsaved-hover: rgba(22, 52, 34, 0.054);
+  --c-unsaved-kind-bg: rgba(22, 52, 34, 0.063);
+  --c-rv-ok: #167034;
+  --c-rv-talk: #a04a08;
+  --c-rv-changes: #b91c1c;
+  --c-rv-ok-bg: rgba(22, 112, 52, 0.1);
+  --c-rv-talk-bg: rgba(160, 74, 8, 0.1);
+  --c-rv-changes-bg: rgba(185, 28, 28, 0.1);
+  --c-rv-tab-on: #1d4ed8;
+  --c-rv-msg: rgba(22, 52, 34, 0.036);
+  --c-rv-by-person-bg: rgba(22, 52, 34, 0.045);
+  --c-rv-by-commented: #56645b;
+  --c-claude-check: #6d28d9;
+  --c-claude-check-border: rgba(109, 40, 217, 0.55);
+  --c-claude-check-bg: rgba(109, 40, 217, 0.08);
+  --c-rl-affected: #6d28d9;
+  --c-rl-chip: rgba(22, 52, 34, 0.054);
+  --c-rl-step: rgba(29, 78, 216, 0.12);
+  --c-rl-step-on: #1d4ed8;
+  --c-ev-claude: #56645b;
+  --c-ev-checked: #167034;
+  --c-ev-failed: #b91c1c;
+  --c-ev-gap: #a04a08;
+  --c-ev-output: #101a14;
+  --c-time-tests: #2059b5;
+  --c-time-build: #b03a0a;
+  --c-time-install: #0f8a60;
+  --c-time-screens: #8f5706;
+  --c-time-commands: #ad3466;
+  --c-time-reading: #167034;
+  --c-time-editing: #6354cc;
+  --c-time-thinking: #b83434;
+  --c-time-setup: #6b7280;
+  --c-time-retry: #9ca3af;
+  --c-time-clashes: #4b5563;
+  --c-slot-offer-bg: rgba(109, 40, 217, 0.1);
+  --c-slot-row-bg: rgba(22, 52, 34, 0.036);
+  --c-slot-row-hover: rgba(22, 52, 34, 0.09);
+  --c-slot-pop-shadow: rgba(20, 45, 30, 0.18);
+  --c-slot-pop-scrim: rgba(30, 50, 38, 0.2);
+  --c-runs-badge: #0369a1;
+  --c-runs-badge-ink: #ffffff;
+  --c-runs-badge-running: #8f5706;
+  --c-runs-ok: #166534;
+  --c-runs-failed: #b91c1c;
+  --c-runs-running: #8f5706;
+  --c-runs-dirty: #a04a08;
+  --c-runs-remove-ink: #ffffff;
+  --c-primary-ink: #ffffff;
+  --color-scheme: light;
+  --c-output-bg: #101a14;
+  --c-term-fg: #c9d1e8; /* (the terminal's own colours: it sits on the dark output) */
+  --c-term-cursor: #c9d1e8;
+}
+/* What programs print stays on a dark background in the light theme too (their ANSI colours are picked for it):
+   job output, terminals, Claude's steps, the app log. Inside these the dark colours come back. */
+[data-theme="circuit-light"] :is(.console, .term, .app-log-list, .run-output, .job-terminal, .ev-output, .console-command) {
+  --text: #e6e9f5;
+  --muted: #8b93b0;
+  --border: rgba(74, 222, 128, 0.18);
+  --c-link: #8fb4ff;
+  --c-default: #e0a458;
+  --c-clean: #4ade80;
+  --c-conflict: #f87171;
+  --c-source: #fde047;
+  --c-warning: #fbbf24;
+  --c-danger: #f87171;
+  --c-button: rgba(255, 255, 255, 0.07);
+  --c-button-hover: rgba(255, 255, 255, 0.12);
+  --c-menu-hover: rgba(255, 255, 255, 0.07);
+  --c-soft-bg: rgba(255, 255, 255, 0.04);
+  --c-console-border: rgba(160, 180, 255, 0.18);
+  --c-console-text: #c9d1e8;
+  --c-console-command: #8fe3b0;
+  --c-console-label: #7c86a8;
+  --c-console-said: #b8c4ff;
+  --c-console-failed: #f87171;
+  --c-console-live: #fcd34d;
+  --c-console-claude: #c4a5ff;
+  --c-console-you: #7dd3fc;
+  --c-console-you-output: #e2f3ff;
+  --c-console-quiet: #8a93b4;
+  --c-console-note: #fbbf24;
+  --c-term-claude: #c4a5ff;
+  --c-term-you: #2dd4bf;
+  --c-term-failed: #f87171;
+  --c-term-fold-bg: rgba(255, 255, 255, 0.08);
+}
+/* (Their text takes the colour of what is around them, which is dark here.) */
+[data-theme="circuit-light"] :is(.run-output, .console-command, .ev-output):not(.job-output) { color: var(--text); }
 /* Scrollbars in the theme's colours, for every scrolling box at once (chat, side panel, Settings, Console,
    dialogs…). Firefox uses the standard properties; Chrome, Edge and Safari the ::-webkit-scrollbar ones, which
    also give a rounded thumb that brightens on hover. (Chrome ignores the ::-webkit ones wherever the standard
@@ -3173,14 +3642,14 @@ button.cs-review-button { margin-top: 6px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--c-scroll-track); }
 ::-webkit-scrollbar-thumb { background: var(--c-scroll-thumb); border-radius: 9px; border: 1px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--c-scroll-thumb-hover); background-clip: padding-box; }
-.backdrop-jungle .frond { fill: #133a1e; opacity: 0.35; }
+.backdrop-jungle .frond { fill: var(--c-frond); opacity: 0.35; }
 .backdrop-jungle .firefly { fill: var(--c-star); filter: drop-shadow(0 0 3px var(--c-star)); animation: firefly 4s ease-in-out infinite; }
 @keyframes firefly { 0%, 100% { opacity: 0.1; } 50% { opacity: 0.85; } }
-.backdrop-circuit .pcb-trace { fill: none; stroke: rgba(74, 222, 128, 0.1); stroke-width: 2; }
-.backdrop-circuit .pcb-via { fill: none; stroke: rgba(224, 164, 88, 0.22); stroke-width: 1.6; }
-.backdrop-circuit .pcb-chip { fill: rgba(0, 0, 0, 0.35); stroke: rgba(74, 222, 128, 0.12); }
-.backdrop-circuit .pcb-dot { fill: rgba(74, 222, 128, 0.25); }
-.backdrop-bricks .brick { fill: rgba(120, 72, 48, 0.12); stroke: rgba(0, 0, 0, 0.35); }
+.backdrop-circuit .pcb-trace { fill: none; stroke: var(--c-pcb-trace); stroke-width: 2; }
+.backdrop-circuit .pcb-via { fill: none; stroke: var(--c-pcb-via); stroke-width: 1.6; }
+.backdrop-circuit .pcb-chip { fill: var(--c-pcb-chip); stroke: var(--c-pcb-chip-edge); }
+.backdrop-circuit .pcb-dot { fill: var(--c-pcb-dot); }
+.backdrop-bricks .brick { fill: var(--c-brick); stroke: var(--c-brick-edge); }
 .backdrop-bricks .drip { fill: var(--c-star); opacity: 0; animation: drip 4s ease-in infinite; }
 @keyframes drip { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 0.6; } 100% { transform: translateY(110vh); opacity: 0.2; } }
 @media (prefers-reduced-motion: reduce) {
@@ -3894,7 +4363,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .modal label.app-log-filter { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
 .app-log-buttons { display: inline-flex; gap: 8px; }
 .app-log-list {
-  max-height: min(55vh, 520px); overflow: auto; background: var(--c-console-bg); border: 1px solid var(--c-console-border);
+  max-height: min(55vh, 520px); overflow: auto; background: var(--c-output-bg); border: 1px solid var(--c-console-border);
   border-radius: 8px; padding: 6px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
   line-height: 1.45; color: var(--c-console-text);
 }
@@ -3926,7 +4395,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .queue-list {
   position: absolute; z-index: 40; top: 100%; left: 0; margin-top: 6px; width: min(460px, 92vw);
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 4px;
+  box-shadow: 0 18px 50px var(--c-pop-shadow); display: flex; flex-direction: column; gap: 4px;
 }
 .queue-list .menu-heading { margin: 2px 8px 6px; font-size: 12px; color: var(--muted); }
 .queue-list .menu-hint { display: block; font-size: 11.5px; color: var(--muted); }

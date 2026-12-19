@@ -2,12 +2,14 @@
 // Take a screenshot of a web page (usually a test server) in a headless browser of its own.
 //
 //   node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000]
-//                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch]
+//                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>]
 //
 // --touch makes the page see a phone's touch screen (no mouse), so the app's touch-only phone styles apply too.
 // --click and --eval may be given more than once; they run in the order given, each followed by --wait ms.
 // --click presses the first visible button, link or tab whose text is (or else starts with) the given text.
 // --eval runs JavaScript in the page (awaited if it returns a promise), e.g. to scroll to an element.
+// --theme shows the page in that theme (web/src/themes.js): it is put in the fresh profile's localStorage before the
+// page's own scripts run, as if chosen in Settings.
 //
 // Safety: it always starts its own headless Chrome/Chromium with a fresh temporary profile and
 // --remote-debugging-port=0, reads the port the browser really got from DevToolsActivePort in that profile, and
@@ -25,9 +27,9 @@ import WebSocket from 'ws';
 export const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const USAGE = 'Usage: node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000] ' +
-  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch]';
+  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>]';
 
-/** The command line as { url, out, width, height, wait, timeout, touch, steps: [{ click } | { eval }] }; throws on mistakes. */
+/** The command line as { url, out, width, height, wait, timeout, touch, theme, steps: [{ click } | { eval }] }; throws on mistakes. */
 export function parseArgs(argv) {
   const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, steps: [] };
   const plain = [];
@@ -44,6 +46,7 @@ export function parseArgs(argv) {
       opts[name] = n;
     } else if (name === 'click') opts.steps.push({ click: value });
     else if (name === 'eval') opts.steps.push({ eval: value });
+    else if (name === 'theme') opts.theme = value;
     else throw new Error(`Unknown option --${name}. ${USAGE}`);
   }
   if (plain.length !== 2) throw new Error(USAGE);
@@ -219,6 +222,8 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: 1, mobile: !!opts.touch }, s);
       // A phone's screen: touch, no mouse, so (pointer: coarse) and (hover: none) match as they do on a phone.
       if (opts.touch) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, s);
+      // The theme to show, set where the page looks for it (themes.js) before any of its own scripts run.
+      if (opts.theme) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: themeScript(opts.theme) }, s);
       const loaded = cdp.once('Page.loadEventFired', s);
       const nav = await cdp.send('Page.navigate', { url: opts.url }, s);
       if (nav.errorText) throw new Error(`Could not open ${opts.url}: ${nav.errorText}`);
@@ -257,6 +262,9 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The script that makes a page open in this theme: the choice Settings keeps (themes.js), in this fresh profile only. */
+export const themeScript = (id) => `try { localStorage.setItem('branch-space:theme', ${JSON.stringify(String(id))}); } catch {}`;
 
 async function waitForExit(child, done) {
   for (let i = 0; child && !done() && i < 50; i++) await sleep(100);

@@ -54,6 +54,8 @@ test('before it runs: the project\'s variables, the .env file\'s when ticked, an
 });
 
 test('the line on a card: what it ran in and with, a secret as dots', () => {
+  assert.equal(ranWithWords({ env: 'conda environment “fit”', vars: [], overlay: ['rich'] }), 'Ran in: conda environment “fit” + this branch’s own packages');
+  assert.equal(ranWithWords({ env: 'conda environment “fit”', vars: [{ name: 'A', value: '1' }], overlay: true }, { will: true }), 'Runs in: conda environment “fit” + this branch’s own packages · 1 variable');
   assert.equal(ranWithWords(null), null);
   assert.equal(ranWithWords({ env: null, vars: [] }), null);
   assert.equal(ranWithWords({ env: 'uv', vars: [] }), 'Ran in: uv');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autopilotHolds, canEditTask, canContinueTask, canPlanAndBuild, continuingText } from '../web/src/taskActions.js';
+import { autopilotHolds, canEditTask, canContinueTask, canMoveTask, canPlanAndBuild, continuingText } from '../web/src/taskActions.js';
 import { canContinue } from '../web/src/unfinished.js';
 
 test('only a task Claude has not started on can be edited', () => {
@@ -86,4 +86,20 @@ test('a task Claude is continuing says why or which try, when that is known', ()
   assert.equal(continuingText({ attempt: 2 }, { attempts: [{ status: 'limit' }] }), 'Claude continuing (after a usage limit, 2nd try)');
   assert.equal(continuingText({ attempt: 3 }, { attempts: [] }), 'Claude continuing (3rd try)');
   assert.equal(continuingText({ attempt: 12 }, null), 'Claude continuing (12th try)');
+});
+
+test('the page keeps tasks stopped by the usage limit first and out of planning', () => {
+  const held = { id: '1', status: 'waiting', resumeFrom: 'feature/x' };
+  const a = { id: '2', status: 'waiting' };
+  const b = { id: '3', status: 'waiting' };
+  assert.equal(canMoveTask([held, a, b], 0, 1), false, 'held task can\'t go down past a normal one');
+  assert.equal(canMoveTask([held, a, b], 1, -1), false, 'a normal task can\'t go up past it');
+  assert.equal(canMoveTask([held, a, b], 1, 1), true);
+  assert.equal(canMoveTask([held, a, b], 2, 1), false, 'already last');
+  assert.equal(canPlanOneTask([held, a, b], { planModels: { suggest: true } }).enabled, true);
+  const one = canPlanOneTask([held, a], { planModels: { suggest: true } });
+  assert.match(one.why, /only picks the model/, 'only A is planned');
+  const none = canPlanOneTask([held], { planModels: { suggest: true } });
+  assert.equal(none.enabled, false);
+  assert.match(none.why, /already started/);
 });

@@ -18,13 +18,14 @@ symbols:
       - Let the person switch a waiting task on or off for autopilot while it runs, without stopping it
       - Switch autopilot on by itself to use leftover Claude allowance, remembering why so the page can say so
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings; a task stopped by the limit waits to carry on instead of counting as failed, also with autopilot off
+      - Keep tasks stopped by the usage limit first in the queue and out of planning, and carry them on before planning or starting anything else once the limit resets or the account changes
       - Pause as soon as Claude says the usage limit stopped it, before its run has ended, and carry on at once when the project is switched to another Claude account
       - Be the only way to carry on a task stopped by the usage limit while autopilot holds it, so the same work is never built twice, and start nothing while paused, also when the pause comes while it is still starting tasks
       - Clear autopilot's note once it no longer holds, or when the person hides it
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "952a570c"
+    fingerprint: "d881f233"
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -59,20 +60,20 @@ symbols:
     fingerprint: 50721d5c
   planPrompt:
     description: >
-      The request Claude gets when it plans the tasks; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use.
-    fingerprint: 1e67db0d
+      The request Claude gets when it plans the tasks; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order.
+    fingerprint: d8c30978
   Tasks.applyPlan:
     description: >
       Puts the plan into the list - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
     fingerprint: 2821b3e2
   Tasks.needsPlan:
     description: >
-      Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings.
-    fingerprint: e40f4253
+      Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings. Tasks stopped by the usage limit don't count.
+    fingerprint: b46627cd
   Tasks.startPlan:
     description: >
-      Has Claude plan the waiting tasks, reading only. With exactly one waiting task there is nothing to order, so it only has Claude pick that task's model (the quick suggestModel run, no building); that needs Claude choosing models switched on in Settings and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails.
-    fingerprint: 5332fd6d
+      Has Claude plan the waiting tasks, reading only. With exactly one waiting task there is nothing to order, so it only has Claude pick that task's model (the quick suggestModel run, no building); that needs Claude choosing models switched on in Settings and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan.
+    fingerprint: 1193dd44
   parseMerges:
     description: >
       Reads Claude's suggestions to combine tasks from its plan, keeping only ones that name at least two of the tasks and say what the combined task should do.
@@ -113,10 +114,18 @@ symbols:
     description: >
       The "Autopilot: on / off" switch on a waiting task: changes at once whether autopilot builds it, without stopping autopilot, saves it and tells open pages. Autopilot then plans the newly added task in if needed, or stops as when its picked tasks are done when nothing is left for it.
     fingerprint: d3cf0dbc
+  carriesOn:
+    description: >
+      Whether a task is waiting to carry on after Claude's usage limit stopped it (it has a branch to resume from). Such tasks go first in the queue and in autopilot, and are never planned again.
+    fingerprint: d49e9933
+  Tasks.reorder:
+    description: >
+      Puts the waiting tasks in a new order (from a plan or the person's moves), always keeping tasks stopped by the usage limit at the front, and drops a "builds on" link to a task that no longer comes earlier.
+    fingerprint: 66bb5a1b
   startable:
     description: >
-      Which waiting tasks autopilot can start now, in list order: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given. Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
-    fingerprint: f58a26a0
+      Which waiting tasks autopilot can start now, in list order except that tasks stopped by the usage limit come before all others: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given. Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
+    fingerprint: 0c443fbd
   cleanTouches:
     description: >
       Tidies the list of files and folders Claude's plan expects a task to change into paths from the project folder; no list when it is missing or names the whole project.
@@ -168,7 +177,7 @@ symbols:
   modelSuggestPrompt:
     description: >
       The request for "Plan and build" on one task: planning's model rules applied to that task alone, judged from its description, asking for a model, a reasoning level and a short reason.
-    fingerprint: f2f4f091
+    fingerprint: fc2cce10
   parseModelSuggestion:
     description: >
       Reads Claude's answer to that request into the task's model with its reason (or none, when Claude says the Settings model is right), dropping a model Claude may not use as planning does.
@@ -198,5 +207,5 @@ symbols:
     description: Claude's usage limit stopped work while autopilot is on, said before the run has even ended - autopilot pauses at once until the reset, so it starts nothing more on the used-up account.
     fingerprint: 6b313581
   Tasks.accountChanged:
-    description: The project now uses another Claude account - a pause for the old account's usage limit no longer holds, so autopilot carries on right away, starting with the tasks the limit stopped.
+    description: The project now uses another Claude account - a pause for the old account's usage limit no longer holds, so autopilot carries on right away, starting with the tasks the limit stopped (the next tick carries them on before it plans or starts anything else).
     fingerprint: f4e37de1

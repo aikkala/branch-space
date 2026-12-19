@@ -1,0 +1,10 @@
+done:
+  - The phone tour has a screen where a job ignoring Ctrl+C was asked to stop and shows "Force stop"
+  - That job does not change the running counts or slots of the other tour screens
+claims:
+  - claim: The tour opens a fourth sample project "stuck" with a job that ignores Ctrl+C, stops it once, and screenshots the Console (screen console-stuck)
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: Tour run of just that screen at phone sizes, command: "npm run phone-tour -- --out /tmp/stuck-tour --only console-stuck --phone-only", expect: "Phone tour passed" }
+      - { kind: picture, what: The stuck job showing Stopping and Force stop, file: console-stuck-390x844.png }

@@ -10,8 +10,9 @@ const memory = (init = {}) => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), map: m };
 };
 
-test('there is a space, jungle, circuit board and sewer theme, space being the default', () => {
-  assert.deepEqual(THEMES.map((t) => t.id), ['space', 'jungle', 'circuit', 'sewer']);
+test('there is a space, jungle, circuit board (dark and light) and sewer theme, space being the default', () => {
+  assert.deepEqual(THEMES.map((t) => t.id), ['space', 'jungle', 'circuit', 'circuit-light', 'sewer']);
+  assert.equal(themeById('circuit-light').name, 'Circuit board (light)');
   assert.equal(DEFAULT_THEME, 'space');
   for (const t of THEMES) assert.ok(t.name && t.description && t.shape && t.backdrop, t.id);
 });
@@ -23,6 +24,16 @@ test('an unknown or missing theme falls back to the default', () => {
   assert.equal(loadTheme(memory({ 'branch-space:theme': 'gone' })), 'space');
   assert.equal(loadTheme(undefined), 'space');
   assert.equal(loadTheme({ getItem: () => { throw new Error('blocked'); } }), 'space');
+});
+
+test('the light theme can be chosen and loads again', () => {
+  const s = memory();
+  assert.equal(saveTheme('circuit-light', s), 'circuit-light');
+  assert.equal(s.map.get('branch-space:theme'), 'circuit-light');
+  assert.equal(loadTheme(s), 'circuit-light');
+  const t = themeById(loadTheme(s));
+  assert.equal(t.shape, 'trace', 'its wires bend like the dark circuit board');
+  assert.equal(t.backdrop, 'circuit');
 });
 
 test('a chosen theme is remembered', () => {
@@ -88,4 +99,26 @@ test('vine leaves grow along straight stretches, alternating sides, never on a b
   }
   leaves.slice(1).forEach((l, i) => assert.equal(l.side, -leaves[i].side));
   assert.deepEqual(vineLeaves([{ x: 0, y: 0 }]), []);
+});
+
+// The colours every theme shares (`:root, [data-theme]` blocks) are picked for a dark page. The light theme's second
+// block must turn each of them around, or a pale colour meant for a dark page shows on its light one.
+test('the light theme sets every shared colour, except those only shown on the dark output', () => {
+  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const COLOUR = /#[0-9a-f]{3,8}\b|rgba?\(/i;
+  const shared = new Set();
+  for (const m of css.matchAll(/(^|\})\s*:root(, \[data-theme\])?\s*\{([^}]*)\}/g)) {
+    for (const d of m[3].matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) if (COLOUR.test(d[2])) shared.add(d[1]);
+  }
+  assert.ok(shared.size > 300, `found the shared colours (${shared.size})`);
+  // a block like the other themes' and a second one for the shared colours, on the page itself (:root, which also
+  // makes it win over the shared blocks wherever they are)
+  const light = [...css.matchAll(/(?<=^|\})\s*(:root)?\[data-theme="circuit-light"\] \{([^}]*)\}/g)].map((m) => [m[0], m[2]]);
+  assert.equal(light.length, 2);
+  assert.match(light[1][0], /:root\[data-theme="circuit-light"\] \{/);
+  const set = new Set(light.flatMap((m) => [...m[1].matchAll(/(--[\w-]+)\s*:/g)].map((x) => x[1])));
+  // Only ever drawn on job output and terminals, which stay dark in the light theme too.
+  const dark = (v) => /^--c-ansi-\d+$/.test(v) || v === '--c-term-selection';
+  const missing = [...shared].filter((v) => !set.has(v) && !dark(v));
+  assert.deepEqual(missing, [], 'shared colours the light theme leaves as they are for dark pages');
 });

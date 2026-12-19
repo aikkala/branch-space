@@ -1271,3 +1271,149 @@ test('autopilot starts no more tasks once it pauses part-way through starting th
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- tasks stopped by the usage limit go first -----------------------------------------------------------------
+
+test('a task stopped by the usage limit carries on before newer tasks, whatever the plan says', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'A', base: 'main' });
+    const started = [];
+    const continued = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      continueJob: async (job) => (continued.push(job), { branch: job.branch, attempt: 2 }),
+      taken: async () => started.map((j) => j.branch),
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, gather: false, maxParallel: 1 });
+    await list.tick(opts);
+    const branch = a.branch;
+    assert.equal(a.status, 'building');
+
+    // 1. A hits the usage limit: it waits to carry on from its branch, and autopilot pauses.
+    list.jobEnded({ branch, status: 'limit', summary: 'limit' });
+    assert.deepEqual([a.status, a.resumeFrom], ['waiting', branch]);
+    assert.ok(list.autopilot.pausedUntil > Date.now());
+    // 2. Newer tasks arrive meanwhile.
+    const b = list.add({ prompt: 'B', base: 'main' });
+    const c = list.add({ prompt: 'C', base: 'main' });
+    // 3. The project switches Claude account: the pause no longer holds.
+    assert.equal(list.accountChanged(), true);
+    assert.equal(list.autopilot.pausedUntil, null);
+    // 4. A plan puts A last: it stays first all the same.
+    list.applyPlan({ summary: 'B, C, A', order: [{ id: b.id }, { id: c.id }, { id: a.id }] });
+    assert.deepEqual(list.tasks.filter((t) => t.status === 'waiting').map((t) => t.id), [a.id, b.id, c.id]);
+    assert.deepEqual(startable(list.tasks, 1).map((t) => t.id), [a.id]);
+    // 5. The next tick carries A on, on its own branch, before B or C start.
+    await list.tick(opts);
+    assert.deepEqual(continued, [{ branch, reason: 'limit', model: null }]);
+    assert.equal(started.length, 1, 'only A\'s first start: B and C wait');
+    assert.deepEqual([a.status, a.branch, b.status, c.status], ['building', branch, 'waiting', 'waiting']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('after the limit, autopilot carries the stopped task on before it plans the newer ones, and leaves it out of the plan', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeRepo(dir);
+    // A fake Claude that keeps what it was asked and puts the tasks in reverse id order.
+    const fake = path.join(dir, 'fake-claude.sh');
+    fs.writeFileSync(
+      fake,
+      `#!/usr/bin/env node
+const fs = require('fs');
+const input = fs.readFileSync(0, 'utf8');
+fs.writeFileSync(${JSON.stringify(path.join(dir, 'stdin.txt'))}, input);
+const ids = [...input.matchAll(/^\\[(\\d+)\\]/gm)].map((m) => m[1]).sort((a, b) => b - a);
+console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ summary: 'Planned.', order: ids.map((id) => ({ id })) }) }));
+`,
+      { mode: 0o755 },
+    );
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    const a = list.add({ prompt: 'A', base: 'main' });
+    const started = [];
+    const continued = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      continueJob: async (job) => (continued.push(job), { branch: job.branch, attempt: 2 }),
+      taken: async () => started.map((j) => j.branch),
+      planContext: async () => ({ defaultBranch: 'main', branches: ['main'] }),
+      log: quiet,
+    };
+    list.setAutopilot({ on: true, gather: false, maxParallel: 2 });
+    await list.tick(opts); // one task: nothing to plan
+    const branch = a.branch;
+    list.jobEnded({ branch, status: 'limit', summary: 'limit' });
+    const b = list.add({ prompt: 'B', base: 'main' });
+    const c = list.add({ prompt: 'C', base: 'main' });
+    assert.equal(list.needsPlan(), true, 'B and C are new');
+    list.accountChanged();
+
+    const planned = new Promise((resolve) => list.once('planned', resolve));
+    await list.tick(opts);
+    assert.deepEqual(continued.map((j) => j.branch), [branch], 'A carries on at once, before the plan');
+    assert.equal(a.status, 'building');
+    assert.equal(started.length, 1, 'B and C wait for the plan');
+    await planned;
+    assert.equal(list.plan.status, 'done', list.plan.error);
+    const asked = fs.readFileSync(path.join(dir, 'stdin.txt'), 'utf8');
+    assert.doesNotMatch(asked, new RegExp(`^\\[${a.id}\\]`, 'm'), 'A is not planned again');
+    assert.match(asked, new RegExp(`^\\[${b.id}\\] B`, 'm'));
+    assert.deepEqual(list.plan.plannedIds, [b.id, c.id]);
+    list.jobEnded({ branch, status: 'done' }); // without "touches", nothing runs next to A
+    await list.tick(opts);
+    assert.deepEqual(started.slice(1).map((j) => j.prompt), ['C'], 'the rest in the planned order');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('moving tasks by hand never puts a task stopped by the usage limit behind a normal one', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'A', base: 'main' });
+    const b = list.add({ prompt: 'B', base: 'main' });
+    const c = list.add({ prompt: 'C', base: 'main' });
+    Object.assign(c, { resumeFrom: 'feature/c' });
+    list.reorder([]);
+    const order = () => list.tasks.filter((t) => t.status === 'waiting').map((t) => t.id);
+    assert.deepEqual(order(), [c.id, a.id, b.id], 'pinned to the front');
+    list.move(c.id, 1);
+    assert.deepEqual(order(), [c.id, a.id, b.id], 'can\'t be moved down past A');
+    list.move(a.id, -1);
+    assert.deepEqual(order(), [c.id, a.id, b.id], 'A can\'t be moved up past it');
+    list.move(b.id, -1);
+    assert.deepEqual(order(), [c.id, b.id, a.id], 'normal tasks still move among themselves');
+    // A plan that names only normal tasks, or puts it last, leaves it first; dependsOn clean-up still works.
+    b.dependsOn = a.id;
+    list.applyPlan({ summary: '', order: [{ id: b.id, after: a.id }, { id: a.id }, { id: c.id }] });
+    assert.deepEqual(order(), [c.id, b.id, a.id]);
+    assert.equal(b.dependsOn, null, 'B can\'t wait for A, which comes after it');
+    // startable picks it first even when the list holds it later (e.g. records from before this fix).
+    list.tasks = [a, b, c];
+    assert.deepEqual(startable(list.tasks, 1).map((t) => t.id), [c.id]);
+    assert.deepEqual(startable(list.tasks, 3).map((t) => t.id), [c.id], 'none side by side without touches');
+    a.touches = ['x.js'];
+    c.touches = ['y.js'];
+    assert.deepEqual(startable(list.tasks, 2).map((t) => t.id), [c.id, a.id]);
+    // Left out of planning: a held task with one new one is nothing to plan.
+    list.reorder([]);
+    list.tasks = list.tasks.filter((t) => t.id !== b.id);
+    assert.equal(list.needsPlan(), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the planning request mentions limit-stopped tasks only as already in progress', () => {
+  const text = planPrompt({ tasks: [{ id: '2', title: 'B', base: 'main', prompt: 'B' }], held: [{ id: '1', title: 'A', resumeFrom: 'feature/a' }], defaultBranch: 'main' });
+  assert.match(text, /usage limit interrupted; they carry on first/);
+  assert.match(text, /- A \(on branch feature\/a\)/);
+  assert.doesNotMatch(text, /^\[1\]/m);
+  assert.doesNotMatch(planPrompt({ tasks: [], defaultBranch: 'main' }), /usage limit interrupted/);
+});

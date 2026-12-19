@@ -97,7 +97,7 @@ export function ranWithWords(ran, { will = false, fromProject = false } = {}) {
   if (!ran?.env && !n) return null;
   const count = n ? `${n} ${n === 1 ? 'variable' : 'variables'}${fromProject ? ' from the project' : ''}` : '';
   if (!ran.env) return `${will ? 'Runs with' : 'Ran with'} ${count}`;
-  return `${will ? 'Runs in' : 'Ran in'}: ${ran.env}${count ? ` · ${count}` : ''}`;
+  return `${will ? 'Runs in' : 'Ran in'}: ${ran.env}${ran.overlay ? ' + this branch’s own packages' : ''}${count ? ` · ${count}` : ''}`;
 }
 
 const FROM = { project: '', job: 'for this one only', '.env': 'from the .env file' };
