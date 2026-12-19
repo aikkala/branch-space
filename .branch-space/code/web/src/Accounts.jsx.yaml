@@ -4,7 +4,7 @@ symbols:
   AccountPicker:
     description: >
       The small list for picking a project's Claude account (only accounts that are signed in); on the start screen it is a quiet Claude account line (the account's name with a small arrow) that looks like a control only when pointed at. It lists only accounts; adding or removing them is the link beside it on the start screen and in Settings. After a switch while Claude works in the project, or while work there is out of usage, it says so under it (see AccountSwitchNote).
-    fingerprint: b7b741bd
+    fingerprint: 299f68fe
   AccountsDialog:
     description: The "Claude accounts" window, one card per account (as the branch panel's cards), with Add account… and Done in its footer. Adding opens a small card with a name field at the end of the list; the new account then waits for its sign-in as a card of its own, can't be chosen for projects until signed in, and is dropped if the window closes before that.
     fingerprint: 9b2a4ebb

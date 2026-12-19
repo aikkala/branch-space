@@ -499,7 +499,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   under its tabs, whatever tab is on show, says how loaded the computer is right now (`Memory 11.6/15.2 GB free · CPU
   2% · GPU 7.4/8 GB free, 8%`, each part in the warning colour when it runs low) and which Python environment the jobs
   run in, with **Change**; on a phone it is shorter, so the job stays in view. A job's own variables and what it ran
-  in show with its command; the variables it got from the project are folded under its output in **Run details**. It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
+  in show with its command; the variables it got from the project's settings are folded under its output in **From the project** ("2 variables, 1 overridden · 1 other project it used"), where one the job set itself in place of the project's value is still listed, that value struck through and marked "overridden by this job" (point at it to see the job's value). It holds jobs from every branch and chat, each in a tab of its own, and several can run at once. A job gets there in
   three ways:
   - **Keep as a job** on a finished command's card in a chat: it becomes a job with its command, output and how it
     ended, and the card becomes one line, "Kept as Job 3 in the Console", that opens it when clicked. Once the job is
@@ -687,7 +687,7 @@ Your browser opens on the start screen. At the top, **Recent projects** lists th
 first (about five; **Show all** lists the rest). Click one to open it in one click, or to go to its page if it is
 already open (it is marked "open", and says "Claude is working" when Claude is busy there). Projects open right now are
 always listed first. The little **×** takes a project off the list (the folder is left alone). When you have more than
-one Claude account, each project has a quiet "Claude account: …" line under its name to change it. Below the list you
+one Claude account, each project has a small "Claude account · …" pill beside its name to change it. Below the list you
 can:
 
 - **Open a project on this computer**: browse to a folder with a git project in it that isn't on the list. If the

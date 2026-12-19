@@ -69,7 +69,9 @@ export function RanWithLine({ ran: all, will = false, apart = false }) {
 
 /**
  * The variables in `ran` (see ranWithList), one to a line: each name, its value (dots for a secret) and where it came
- * from. For the list under RanWithLine, and in the Console's folded "Run details" (where `ran` is without the run's own).
+ * from. For the list under RanWithLine, and in the Console's folded "From the project" (where `ran` is what the run got
+ * from the project, see fromProject): there a value the run overrode with its own is struck through and dimmed, its
+ * hover text saying which value the run used instead.
  */
 export function ProjectVarList({ ran }) {
   const list = ranWithList(ran);
@@ -77,7 +79,8 @@ export function ProjectVarList({ ran }) {
   return (
     <ul className="ran-with-list">
       {list.map((v) => (
-        <li key={v.name}>
+        <li key={v.name} className={v.overridden ? 'ran-with-overridden' : undefined}
+            title={v.overridden ? `This job sets ${v.name}=${v.overridden.by}${v.overridden.by === '' ? ' (empty)' : ''} itself, which it runs with instead of the project's value` : undefined}>
           <code>{v.name}</code>
           {v.value != null && <> = <span className={v.secret ? 'ran-with-secret' : 'ran-with-value'}>{v.value}</span></>}
           {v.note && <span className="muted"> ({v.note})</span>}

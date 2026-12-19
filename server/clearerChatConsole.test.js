@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chatIntroLine } from '../web/src/chatIntro.js';
-import { rememberTechOpen, runDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
+import { rememberTechOpen, runDetailsTitle, runDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const chat = read('ChatPanel.jsx');
@@ -88,7 +88,9 @@ test('a run\'s own variables and what it ran in are with its command; the rest i
   for (const gone of ['<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!head.includes(gone), `${gone} not above the output`);
   assert.ok(view.indexOf('<RunDetails run={run} queued={queued} />') > view.indexOf('<JobOutput'), 'under the output');
   const fold = console_.slice(console_.indexOf('function RunDetails'), console_.indexOf('const TabContents'));
-  assert.match(fold, /<span className="console-tech-name">Run details<\/span>/);
+  assert.match(fold, /<span className="console-tech-name">From the project<\/span>/);
+  assert.match(fold, /<summary title=\{runDetailsTitle\(\{ overridden, will: queued \}\)\}>/);
+  assert.match(fold, /runDetailsWords\(\{ vars, overridden, deps, will: queued \}\)/);
   for (const part of ['<ProjectVarList', '<RunDepsLine']) assert.ok(fold.includes(part), part);
   for (const gone of ['<EnvLine', '<RunsIn', '<Resources']) assert.ok(!fold.includes(gone), `${gone} not in the fold`);
   assert.match(fold, /if \(!vars && !deps\) return null;/, 'no fold when there is nothing in it');
@@ -100,9 +102,14 @@ test('a run\'s own variables and what it ran in are with its command; the rest i
 
 test('the fold\'s heading says what is inside', () => {
   assert.equal(runDetailsWords(), '');
-  assert.equal(runDetailsWords({ vars: 1 }), '1 variable from the project');
-  assert.equal(runDetailsWords({ vars: 3, deps: 1 }), '3 variables from the project · 1 other project it used');
+  assert.equal(runDetailsWords({ vars: 1 }), '1 variable');
+  assert.equal(runDetailsWords({ vars: 3, deps: 1 }), '3 variables · 1 other project it used');
+  assert.equal(runDetailsWords({ vars: 2, overridden: 1, deps: 1 }), '2 variables, 1 overridden · 1 other project it used');
+  assert.equal(runDetailsWords({ vars: 1, overridden: 1 }), '1 variable, 1 overridden', 'only an overridden one');
   assert.equal(runDetailsWords({ deps: 2, will: true }), '2 other projects it will use');
+  // Its hover text: what it holds, and what a struck-through value means once there is one.
+  assert.equal(runDetailsTitle(), 'What this job got from the project: the environment variables in the project\'s settings and the other projects it used.');
+  assert.match(runDetailsTitle({ overridden: 1, will: true }), /will get .* will use\. A value struck through is one this job will override with its own \(on its Variables line above the output\)\.$/);
 });
 
 test('the fold stays open or folded as the person left it', () => {

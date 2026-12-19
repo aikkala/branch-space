@@ -80,7 +80,7 @@ test('a run\'s own value that takes the place of the project\'s says so, for the
   assert.equal(replacedWords(undefined), '');
   // Before it runs, from the project's settings as the page has them.
   const before = previewRanWith(null, { vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '0', secret: false }] }, [{ name: 'CUDA_VISIBLE_DEVICES', value: '' }, { name: 'MODE', value: 'x' }]);
-  assert.deepEqual(before.vars, [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project' }, { name: 'MODE', value: 'x', from: 'job' }]);
+  assert.deepEqual(before.vars, [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project', replacedValue: '0' }, { name: 'MODE', value: 'x', from: 'job' }]);
   // Only the run's own go on the Environment line; a secret as dots.
   assert.deepEqual(ownEnvList({ vars: [{ name: 'P', value: '1', from: 'project' }, { name: 'HF_TOKEN', secret: true, from: 'job' }] }).map((v) => v.text), ['HF_TOKEN=••••••']);
   assert.equal(ownEnvWords({ vars: [] }), '');
@@ -182,7 +182,7 @@ test('a command Claude set variables for: kept with it, asked about every time, 
     m = lastRun(view);
     assert.match(m.output, /DEVICE=\[\] MODE=fast/);
     const job = chats.jobs.get(m.jobId);
-    assert.deepEqual(job.ranWith.vars.find((v) => v.name === 'CUDA_VISIBLE_DEVICES'), { name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project' });
+    assert.deepEqual(job.ranWith.vars.find((v) => v.name === 'CUDA_VISIBLE_DEVICES'), { name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project', replacedValue: '0' });
 
     // Kept as a job in the Console and run again: the same variables.
     const kept = await chats.keepAsJob('main', m.id);

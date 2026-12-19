@@ -671,6 +671,10 @@ p.dep-unsaved { margin: 4px 0 0; }
 .ran-with-list { margin: 4px 0 0; padding-left: 18px; word-break: break-all; }
 .ran-with-secret { color: var(--c-var-secret); letter-spacing: 1px; }
 .ran-with-value { color: var(--text); }
+/* A project's value the run overrode with its own (the Console's "From the project" fold): dimmed, the value struck through. */
+.ran-with-overridden { color: var(--muted); }
+.ran-with-overridden code, .ran-with-overridden .ran-with-value, .ran-with-overridden .ran-with-secret { color: var(--muted); }
+.ran-with-overridden .ran-with-value, .ran-with-overridden .ran-with-secret { text-decoration: line-through; }
 /* "Environment: NAME=value …": a run's own variables on a line of their own under its command (RunVars.jsx, EnvLine). */
 .run-env { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .run-env-label { font-weight: 600; color: var(--c-run-env); }
@@ -4201,31 +4205,31 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .recent-row .recent-item:hover { background: none; }
 .recent-row .recent-item:disabled { opacity: 1; cursor: default; }
 .recent-row.gone .recent-item { opacity: 0.55; }
-.recent-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-left: auto; padding: 6px 10px 6px 0; min-width: 0; }
+.recent-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-left: auto; padding: 6px 10px 6px 0; min-width: 0; align-self: center; }
 .recent-actions:empty { display: none; }
-/* Fixed slots, so the account pickers line up down the list: the picker first, then a button slot as wide as
-   "Remove from list" with the button at its right edge. A row without a picker or button keeps its empty slot. */
-.recent:has(.account-picker) .recent-actions { display: grid; grid-template-columns: 250px 130px; justify-content: end; column-gap: 8px; }
+/* Fixed slots, so the account pills line up down the list: the pill (right-aligned, so every pill ends at the same x)
+   directly left of a button slot as wide as "Remove from list". A row without a picker or button keeps its empty slot. */
+.recent:has(.account-picker) .recent-actions { display: grid; grid-template-columns: minmax(0, 260px) 130px; justify-content: end; align-items: center; column-gap: 8px; }
 .recent:has(.account-picker) .recent-actions:empty { display: grid; }
-.recent-actions .account-picker { grid-column: 1; justify-self: start; min-width: 0; }
+.recent-actions .account-picker { grid-column: 1; justify-self: end; min-width: 0; }
 .recent-actions .recent-close, .recent-actions .recent-forget { grid-column: 2; justify-self: end; }
-.recent-actions .account-picker.quiet { padding: 0; }
 .recent-close, .recent-forget { flex: none; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 .recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
 .account-picker .plain-select { margin: 0; min-width: 120px; max-width: 170px; }
-/* On the start screen: a small muted line, "Claude account: Personal ▾", that only looks like a control when pointed at. */
-.account-picker.quiet { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 12px 6px; color: var(--muted); }
-.account-picker.quiet .account-picker-label { font-size: 12px; }
+/* On the start screen: a small pill with its own background, "Claude account · Personal ▾", a setting of its project. */
+.account-picker.quiet { display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px; padding: 0 4px 0 10px; color: var(--muted); background: var(--c-button); border: 1px solid var(--border); border-radius: 999px; max-width: 100%; }
+.account-picker.quiet:hover, .account-picker.quiet:focus-within { border-color: var(--muted); }
+.account-picker.quiet .account-picker-label { font-size: 12px; white-space: nowrap; }
 .account-picker-select { position: relative; display: inline-flex; align-items: center; min-width: 0; }
-.account-picker-select::after { content: '▾'; position: absolute; right: 4px; font-size: 11px; color: var(--muted); pointer-events: none; }
+.account-picker-select::after { content: '▾'; position: absolute; right: 8px; font-size: 11px; color: var(--muted); pointer-events: none; }
 .account-picker.quiet .plain-select {
   appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; margin: 0; cursor: pointer;
-  font-size: 12px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px;
-  padding: 1px 15px 1px 4px; text-overflow: ellipsis;
+  font-size: 12px; color: var(--text); background: transparent; border: 0; border-radius: 999px;
+  padding: 3px 22px 3px 2px; text-overflow: ellipsis;
 }
-.account-picker.quiet .plain-select:hover, .account-picker.quiet .plain-select:focus-visible { color: var(--text); background: var(--c-button); border-color: var(--border); }
+.account-picker.quiet .plain-select:focus-visible { outline: 2px solid var(--c-link); outline-offset: 1px; }
 .account-picker.quiet .plain-select:disabled { cursor: default; opacity: 0.6; }
 /* The accounts window: one card per account, as the branch panel's cards. Its name and sign-in status chip on the left,
    its buttons in one row on the right, in the same place on every card; on a phone the row goes under the name. */
@@ -4543,10 +4547,14 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .recent:has(.account-picker) .recent-actions { display: flex; }
   .recent:has(.account-picker) .recent-actions:empty { display: none; }
   .recent-actions:has(.account-picker) { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; padding-left: 12px; }
-  /* The account's label over its name (beside it, the name would be cut short next to the button). */
-  .recent-actions .account-picker.quiet { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; min-height: 44px; }
-  .recent-actions .account-picker.quiet .account-picker-label { font-size: 12px; white-space: nowrap; }
-  .recent-actions .account-picker.quiet .plain-select { font-size: 14px; min-height: 30px; margin-left: -4px; max-width: 150px; }
+  /* The pill on the left, the button on the right, both 44px tall. */
+  .recent-actions .account-picker.quiet { flex: 0 1 auto; min-width: 0; min-height: 44px; padding-left: 12px; }
+  .recent-actions .account-picker.quiet .plain-select { font-size: 14px; min-height: 40px; max-width: 150px; }
+  .recent-actions .account-picker.quiet .account-picker-label { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .recent-actions .account-picker.quiet .account-picker-select { flex: none; }
+  .recent-actions .account-picker.quiet .plain-select { max-width: 110px; }
+  .recent-actions:has(.account-picker) { gap: 8px; }
+  .recent-actions:has(.account-picker) .recent-close, .recent-actions:has(.account-picker) .recent-forget { padding: 4px 10px; }
   .recent-close, .recent-forget { min-height: 44px; font-size: 14px; }
   .computer-accounts .accounts-button { min-height: 44px; font-size: 14px; }
   .launcher-status > summary { min-height: 44px; }
