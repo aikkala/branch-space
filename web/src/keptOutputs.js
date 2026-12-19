@@ -1,8 +1,8 @@
 import { formatSize } from './attachments.js';
 
-// The branch panel's "Results kept from its folder" (see server/outputs.js): the words it shows.
+// The branch panel's "Untracked files from Claude's copy" (KeptOutputs.jsx, see server/outputs.js): the words it shows.
 
-/** "3 files, 12 MB" for the kept results `outputs` ({ count, bytes }). */
+/** "3 files, 12 MB" for the untracked files kept from Claude's copy, `outputs` ({ count, bytes }). */
 export function keptLine(outputs) {
   if (!outputs?.count) return '';
   return `${outputs.count} ${outputs.count === 1 ? 'file' : 'files'}, ${formatSize(outputs.bytes ?? 0)}`;

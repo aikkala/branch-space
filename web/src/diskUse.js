@@ -33,7 +33,7 @@ export function cleanupSentence(plan) {
     // ("finished" only when none of them was removed: cleanupDetail then says which are which)
     parts.push(`${what} of ${plan.removed ? count(branches, 'branch', 'branches') : count(branches, 'finished branch', 'finished branches')}`);
   }
-  if (results) parts.push(`the results kept from runs of ${count(results, 'removed branch', 'removed branches')} (${formatBytes(plan.results.bytes)})`);
+  if (results) parts.push(`the untracked files from Claude's copies of ${count(results, 'removed branch', 'removed branches')} (${formatBytes(plan.results.bytes)})`);
   if (tabs) parts.push(`the saved output of ${count(plan.jobOutputs.runs, 'job', 'jobs')} from ${count(tabs, 'Console tab', 'Console tabs')} closed long ago`);
   if (copies) parts.push(`${count(copies, 'leftover test copy folder', 'leftover test copy folders')} (settings and working copies from "Try in a test copy", which nothing uses now)`);
   return `Free ${formatBytes(plan.bytes)}: ${parts.join(', and ')}`;

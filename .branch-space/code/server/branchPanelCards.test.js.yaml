@@ -1,0 +1,5 @@
+description: >
+  Checks the branch panel's cards as they render: the one "Into main" card with "⇪ Create a PR…" and "Merge into main
+  locally…" side by side (the PR the main button where the project takes PRs, unless Claude didn't finish), the state
+  lines it keeps (clashes, already in main, a PR closed or accepted), and the untracked files from Claude's copy shown as
+  the folder tree chat runs use, without a job's links.

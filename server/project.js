@@ -2425,7 +2425,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/outputs/move', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     if (remote) throw new Error("This project is a downloaded copy kept by Branch Space, so the results can't be moved into it. They stay in the results folder.");
-    if (!keptOutputs(dataDir, branch)) throw new Error('There are no results kept for this branch');
+    if (!keptOutputs(dataDir, branch)) throw new Error("There are no untracked files kept from Claude's copy of this branch");
     const result = moveIntoProject(dataDir, branch, repoPath);
     broadcast({ type: 'graph' });
     res.json({ ...result, outputs: keptOutputs(dataDir, branch) });

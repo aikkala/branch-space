@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { afterWorkLine, anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
+import { anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
 
 const source = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
 const sidePanel = source.slice(source.indexOf('export function SidePanel('), source.indexOf('\nfunction TaskText('));
@@ -36,11 +36,12 @@ test('a branch with an open PR has its PR high up: under what needs you now, or 
   assert.deepEqual(branchPanelOrder({ task: false, openPr: true }),
     ['header', 'remoteCopy', 'newBranch', 'pr', 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove']);
   const p = panelParts();
-  assert.match(p.pr, /openPr && proposal/);
-  // Shown once: in `sendIn` only when it hasn't moved up.
-  assert.match(p.sendIn, /\{onGitHub && !openPr && proposal\}/);
-  assert.match(p.sendIn, /\{!onGitHub && !openPr && proposal\}/);
-  assert.match(sidePanel, /const openPr = !isDefault && pr\?\.state === 'open' && !!proposal;/);
+  assert.match(p.pr, /^\s*pr: prCard,/);
+  assert.match(sidePanel, /const openPr = !isDefault && pr\?\.state === 'open';/);
+  assert.match(sidePanel, /const prCard = openPr && \(\s*<PullRequest/);
+  // The open PR's card holds merging here, so the "Into main" card lower down doesn't offer it again.
+  assert.match(sidePanel, /<PullRequest[\s\S]*mergeHere=\{mergeHere\}[\s\S]*askAgain=\{askAgain\}/);
+  assert.match(p.sendIn, /mergeHere=\{openPr \? null : mergeHere\} askAgain=\{openPr \? null : askAgain\}/);
 });
 
 test('every part the order names is built, and the panel renders them in that order', () => {
@@ -62,6 +63,7 @@ test('each part holds what the task asks for', () => {
   assert.match(p.now, /Answer in the chat/);
   assert.match(p.now, /<PlanProgress /);
   assert.match(p.now, /<StopTask /);
+  assert.match(p.now, /\{running && <h3>Claude is working<\/h3>\}/);
   assert.match(p.now, /unfinished-note/);
   for (const piece of ['<FixesIssues ', '<TaskText ', 'packages-note', 'className="summary md-box"', '<SinceThen ', '<ContinueTask ',
     '<RestartTask ', '<HeldByAutopilot ', '<EarlierQuestions ', '<EarlierAttempts ', '<EarlierTasks ', 'Continues an earlier attempt', 'at API prices']) {
@@ -70,16 +72,21 @@ test('each part holds what the task asks for', () => {
   assert.match(p.check, /<TryButton /);
   assert.match(p.check, /<ReviewButton /);
   assert.match(p.check, /\{job && !running && chatButton\}/);
-  assert.match(sidePanel, /const chatButton = \([\s\S]*Continue the chat about this work' : 'Chat with Claude about this work'/);
+  assert.match(sidePanel, /const chatButton = \([\s\S]*'Continue the chat' : 'Chat about this work'/);
   assert.match(p.mainLine, /<SharedCopy /);
   assert.match(p.mainLine, /<MainLineReleases /);
   assert.match(p.mainLine, /<FixBranchSection /);
-  assert.match(p.sendIn, /\{onGitHub && !openPr && proposal\}[\s\S]*Into \{state\.defaultBranch\}[\s\S]*Resolve with Claude[\s\S]*\{!onGitHub && !openPr && proposal\}/);
+  assert.match(p.sendIn, /<IntoMain [\s\S]*copy=\{local && onSendBranch && \(\s*<BranchCopy /);
+  const into = source.slice(source.indexOf('\nexport function IntoMain('), source.indexOf('\nfunction MadeForSection('));
+  assert.match(into, /<h3>Into \{def\}<\/h3>/);
+  assert.match(into, /Resolve with Claude/);
+  assert.match(into, /⇪ Create a PR…/);
   // The PR's dashed line is a matter of the picture: at the end of the details, away from what can be done with the branch.
   assert.doesNotMatch(p.sendIn, /<PrLineChoice /);
   assert.match(p.details, /Recent changes[\s\S]*<PrLineChoice link=\{prLink\} prLine=\{prLine\} \/>\s*<\/>/);
   assert.match(p.buildMore, /\{job && newBranchButton\(false\)\}/);
-  assert.match(p.buildMore, /Add more work to this branch/);
+  assert.match(p.buildMore, /Continue work on this branch/);
+  assert.doesNotMatch(source, /Add more work/);
   assert.match(p.buildMore, /<SuggestBranch /);
   assert.match(p.buildMore, /View in Code Space/);
   for (const piece of ["{stepsIn === 'details' && steps}", '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ', 'Recent changes']) {
@@ -96,11 +103,13 @@ test('"New branch from here" is primary only at the top; on a task\'s branch it 
 });
 
 test('the chat button and the review button show once in the branch panel', () => {
-  assert.equal(sidePanel.split("'Chat with Claude about this work'").length - 1, 1);
+  assert.equal(sidePanel.split("'Chat about this work'").length - 1, 1);
   assert.equal(sidePanel.split('<ReviewButton ').length - 1, 1);
   assert.equal(sidePanel.split('<TryButton ').length - 1, 1);
-  // Built once: under checking the work once Claude has finished, in its own part while it works.
-  assert.match(sidePanel, /const chatButton = \(\s*<button\s+className="wide"\s+onClick=\{\(\) => onChat\(branch\)\}/);
+  // Built once: in "Check the work" once Claude has finished, beside Stop in the "Claude is working" card while it works.
+  assert.match(sidePanel, /const chatButton = \(\s*<button\s+onClick=\{\(\) => onChat\(branch\)\}/);
+  assert.equal(sidePanel.split('{chatButton}').length - 1, 1);
+  assert.equal(sidePanel.split('&& chatButton}').length - 1, 1);
   assert.match(sidePanel, /: 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'/);
 });
 
@@ -128,8 +137,8 @@ test("Claude's steps sit right under its progress while it works, and back in th
   assert.equal(claudeStepsPart(null), 'details');
   assert.equal(claudeStepsPart(undefined), 'details');
   const p = panelParts();
-  // Under PlanProgress, the activity line and Stop, before the "unfinished" note.
-  assert.match(p.now, /<PlanProgress [\s\S]*className="activity panel-activity"[\s\S]*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
+  // Under PlanProgress, the activity line and the row of Chat and Stop, before the "unfinished" note.
+  assert.match(p.now, /<PlanProgress [\s\S]*className="activity panel-activity"[\s\S]*\{chatButton\}\s*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
   assert.match(p.details, /\{stepsIn === 'details' && steps\}/);
   assert.match(sidePanel, /const stepsIn = claudeStepsPart\(job\);/);
   // Never twice: the section is built once, and each place shows it only for its own answer.
@@ -167,7 +176,7 @@ test('kept results cannot be moved or deleted while Claude works on the branch',
   assert.match(kept, /export function KeptOutputs\(\{ branch, marker, remote, running = false \}\)/);
   const group = kept.slice(kept.indexOf('<WaitGroup reason={running ? WAIT_REASON : null}'), kept.indexOf('</WaitGroup>'));
   assert.ok(group.length > 0, 'the buttons sit in a WaitGroup with the reason');
-  for (const label of ["Move them into the project's folder", '>Delete</button>', 'Delete them…']) {
+  for (const label of ['Move into project folder\n', '>Delete</button>', 'Delete…\n']) {
     const at = kept.indexOf(label);
     const tag = kept.slice(kept.lastIndexOf('<button', at), at);
     assert.match(tag, /disabled=\{busy \|\| running\}/, label);
@@ -201,23 +210,70 @@ test('the panel\'s top (name and status) stays in view while it scrolls, compact
   assert.match(panelParts().header, /status === 'running' && <span className="spinner chip-spinner"/);
 });
 
-test('"Into main" says what its button does: merge here, or (in a project that takes PRs) merge here instead of a PR', () => {
-  const p = panelParts().sendIn;
-  assert.match(p, /vs\.status === 'clean' && !viaPr && onMerge[\s\S]*Merge into \{state\.defaultBranch\}…/);
-  assert.match(p, /vs\.status === 'clean' && viaPr[\s\S]*Merge here instead, without a PR…/);
-  // The drag hint is a quiet aside, only with a mouse.
-  assert.match(p, /<span className="mouse-only"> You can also drag its end-dot onto/);
-  assert.doesNotMatch(p, /To merge it here anyway, drag/);
-  assert.doesNotMatch(p, /touch-only/);
+test('"Into main" is one card: "⇪ Create a PR…" and "Merge into main locally…" side by side, the PR first where the project takes PRs', () => {
+  const into = source.slice(source.indexOf('\nexport function IntoMain('), source.indexOf('\nfunction MadeForSection('));
+  const merge = source.slice(source.indexOf('\nfunction MergeHereButton('), source.indexOf('\nfunction AskAgain('));
+  assert.doesNotMatch(source, /Merge here instead/);
+  assert.match(merge, />\s*Merge into \{into\} locally…\s*</);
+  // The drag hint is in the merge button's hover text now.
+  assert.match(merge, /You can also drag its end-dot onto \$\{into\} in the picture\./);
+  assert.match(sidePanel, /<MergeHereButton branch=\{branch\} into=\{state\.defaultBranch\} viaPr=\{viaPr\} primary=\{!viaPr\} onMerge=\{onMerge\} \/>/);
+  // The PR is the main button where changes go in on GitHub, but not for a branch Claude didn't finish.
+  assert.match(into, /<button className=\{viaPr && !unfinished \? 'primary' : ''\} onClick=\{onCreatePr\}/);
+  // One row with both, then the clash fix, the "ask me again" link and the copy on GitHub in the same card.
+  assert.match(into, /<div className="card-row" data-tour-stack>\s*\{create\}\s*\{mergeHere\}\s*\{resolve\}\s*<\/div>/);
+  assert.match(into, /\{askAgain\}\s*\{copy\}\s*<\/section>/);
+  // The real information stays, as one-line state notes.
+  assert.match(into, /This project takes changes in through PRs on GitHub\./);
+  assert.match(into, /Claude hasn't finished this branch: a PR asks for it to go into/);
+  assert.match(into, /Everything here is already in/);
+  assert.match(into, /as one combined step/);
+  // No separate "Propose this change" section any more.
+  assert.doesNotMatch(source, /Propose this change/);
+  const review = fs.readFileSync(new URL('../web/src/ReviewView.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(review, /Merge here instead/);
+  assert.match(review, /Merge into \{into\} locally…/);
 });
 
-test('the ways of building more each say in a few words what they do', () => {
-  assert.match(source, /const NEW_BRANCH_NOTE = 'A separate branch that starts with everything on this one; this branch stays as it is\.';/);
-  assert.match(source, /const MORE_WORK_NOTE = 'Claude carries on on this same branch, on top of the work already here\.';/);
-  assert.match(source, /const CODE_SPACE_NOTE = "Opens a map of this branch's code: [^"]*";/);
+test('with an open PR, merging here is a second button inside the PR\'s card', () => {
+  const pr = source.slice(source.indexOf('\nfunction PullRequest('), source.indexOf('\nfunction MergeHereButton('));
+  assert.match(pr, /<section className="side-card pr">/);
+  assert.match(pr, /Review the PR\s*<\/button>\s*\{!busy && mergeHere\}\s*<\/div>\s*\{!busy && askAgain\}/);
+  assert.match(sidePanel, /const mergeHere = !running && vs\?\.status === 'clean' && onMerge/);
+});
+
+test('no explanatory notes under buttons: what a button does is in its hover text', () => {
+  for (const file of ['SidePanel.jsx', 'KeptOutputs.jsx']) {
+    assert.doesNotMatch(fs.readFileSync(new URL(`../web/src/${file}`, import.meta.url), 'utf8'), /button-note/, file);
+  }
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /button-note|after-work/);
+  assert.doesNotMatch(source, /MORE_WORK_NOTE|CODE_SPACE_NOTE|NEW_BRANCH_NOTE/);
+  assert.match(source, /const NEW_BRANCH_TITLE = 'Give Claude something new to build on a separate branch that starts with everything on this one; this branch stays as it is\.';/);
+  assert.match(source, /const MORE_WORK_TITLE = 'Give Claude more to do on this same branch: [^']*';/);
   const p = panelParts().buildMore;
-  assert.match(p, /Add more work to this branch[\s\S]*\{MORE_WORK_NOTE\}/);
-  assert.match(p, /View in Code Space[\s\S]*\{CODE_SPACE_NOTE\}/);
+  // "＋ New branch from here" and "Continue work on this branch" always side by side (labels may take two lines).
+  assert.match(p, /<div className="card-row two-up" data-tour-wrap-ok>\s*\{job && newBranchButton\(false\)\}\s*\{canKeepWorking/);
+  assert.match(css, /\.panel \.card-row\.two-up \{ flex-wrap: nowrap; \}/);
+  assert.match(p, /<button onClick=\{\(\) => onKeepWorking\(branch\)\} title=\{MORE_WORK_TITLE\}>\s*Continue work on this branch/);
+  assert.match(p, /title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
+});
+
+test('each section is a card on a faint background set for every theme, whose buttons share a row and wrap on a phone', () => {
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.panel \.side-card \{[^}]*background: var\(--c-card-bg\);/);
+  for (const theme of ['space', 'jungle', 'circuit', 'sewer', 'circuit-light']) {
+    const at = css.indexOf(theme === 'space' ? ':root, [data-theme="space"] {' : `[data-theme="${theme}"] {`);
+    assert.ok(at >= 0, theme);
+    assert.match(css.slice(at, css.indexOf('}', at)), /--c-card-bg: /, theme);
+  }
+  assert.match(css, /\.panel \.card-row \{ display: flex; flex-wrap: wrap;/);
+  // Each button is as wide as its label (so the row wraps rather than cut a label short), and grows to fill its row.
+  assert.match(css, /\.panel \.card-row > button \{ flex: 1 1 max-content;[^}]*max-width: 100%;[^}]*white-space: nowrap;/);
+  const p = panelParts();
+  for (const part of ['now', 'task', 'check', 'buildMore']) assert.match(p[part], /side-card/, part);
+  const kept = fs.readFileSync(new URL('../web/src/KeptOutputs.jsx', import.meta.url), 'utf8');
+  assert.match(kept, /<section className="side-card kept-outputs">/);
 });
 
 test('"Remove branch…" stays usable while Claude works; its window says Claude stops and the work in progress is lost', () => {
@@ -241,7 +297,7 @@ test('the chip under the name is about the branch compared with the main line, n
 test('while Claude works, the panel has its working layout: only what can be followed or done now', () => {
   for (const openPr of [true, false]) {
     const order = branchPanelOrder({ task: true, openPr, working: true });
-    assert.deepEqual(order, ['header', 'now', ...(openPr ? ['pr'] : []), 'task', 'chat', 'afterWork', 'remove']);
+    assert.deepEqual(order, ['header', 'now', ...(openPr ? ['pr'] : []), 'task', 'remove']);
     // Everything that only makes sense once Claude is done is gone, Code Space and "New branch from here" included.
     for (const gone of ['check', 'sendIn', 'buildMore', 'details', 'mainLine', 'newBranch', 'remoteCopy', 'time']) assert.ok(!order.includes(gone), gone);
   }
@@ -251,6 +307,7 @@ test('while Claude works, the panel has its working layout: only what can be fol
     for (const openPr of [true, false]) {
       const order = branchPanelOrder({ task, openPr });
       assert.ok(!order.includes('chat') && !order.includes('afterWork'));
+      assert.equal(new Set(order).size, order.length);
     }
   }
 });
@@ -264,25 +321,28 @@ test('only a running job is "working": waiting for an answer, stopped, failed an
   assert.match(sidePanel, /const running = working;/);
 });
 
-test('the working layout names what comes once Claude finishes, in one quiet line', () => {
-  assert.equal(afterWorkLine(), 'Once Claude finishes: Try it, Review, merge or PR, new branch from here, Code Space.');
-  assert.equal(afterWorkLine({ codeSpace: false }), 'Once Claude finishes: Try it, Review, merge or PR, new branch from here.');
-  assert.equal(afterWorkLine({ isDefault: true }), 'Once Claude finishes: Try it, new branch from here, Code Space.');
-  const p = panelParts();
-  assert.match(p.afterWork, /<p className="muted small after-work"/);
-  assert.match(p.afterWork, /afterWorkLine\(\{ isDefault, codeSpace: !!onCodeSpace \}\)/);
+test('the working layout has no "Once Claude finishes" line', () => {
+  assert.doesNotMatch(source, /afterWork|Once Claude finishes/);
+  const order = fs.readFileSync(new URL('../web/src/branchPanelOrder.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(order, /afterWork|Once Claude finishes/);
 });
 
 test('the chat about the work stays usable while Claude works: a separate read-only Claude answers', () => {
   const p = panelParts();
-  assert.match(p.chat, /^\s*chat: job && <div className="side-group side-check">\{chatButton\}<\/div>,/);
+  assert.equal(p.chat, undefined);
+  // In the "Claude is working" card, Chat and Stop share one row; Chat is the ordinary button, Stop the quieter one.
+  assert.match(p.now, /<div className="card-row" data-tour-stack>\s*\{chatButton\}\s*<StopTask /);
+  assert.match(source, /<button\s+className="stop-task"/);
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.panel \.working-card \.card-row button\.stop-task \{ background: transparent; color: var\(--muted\); \}/);
   assert.match(sidePanel, /title=\{running\s*\? 'Ask about the work in progress: a separate Claude answers without changing anything, and the build carries on undisturbed'/);
 });
 
 test("an open PR shown while Claude works offers no actions that would clash with the run", () => {
   const pr = source.slice(source.indexOf('\nfunction PullRequest('), source.indexOf('\nfunction MadeForSection('));
   assert.match(pr, /\{!busy && \(\s*<button className="wide" onClick=\{run\(onCatchUp\)\}/);
-  assert.match(pr, /\{canCreate && !busy && <button className="wide" onClick=\{onCreate\}>⇪ Make a new PR/);
+  assert.match(pr, /\{canCreate && !busy && \(\s*<button className="wide" onClick=\{onCreate\}/);
+  assert.match(pr, /\{!busy && mergeHere\}/);
   assert.match(pr, /\{newer && !busy && !\(pr\.fromFork \|\| !pr\.remote\) && \(/);
   // Looking at it stays: checking with GitHub and opening its review don't touch the branch.
   assert.match(pr, /<button onClick=\{run\(onCheck\)\} disabled=\{working\}/);
@@ -302,5 +362,5 @@ test('when Claude finishes, the panel keeps the header and what is happening now
   assert.match(hook, /a\.branch === branch && a\.working !== working/);
   assert.match(hook, /scroller\.scrollTop = anchoredScroll\(/);
   assert.match(sidePanel, /usePanelAnchor\(nowRef, branch, working\);/);
-  assert.match(panelParts().now, /<div className="side-group side-now" ref=\{nowRef\}>/);
+  assert.match(panelParts().now, /<div className=\{`side-group side-now\$\{running \? ' side-card working-card' : ''\}`\} ref=\{nowRef\}>/);
 });
