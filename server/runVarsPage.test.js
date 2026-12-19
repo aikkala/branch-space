@@ -47,8 +47,10 @@ test('before it runs: the project\'s variables, the .env file\'s when ticked, an
   assert.deepEqual(ran.vars, [
     { name: 'DATA_DIR', secret: false, from: '.env' },
     { name: 'WANDB_API_KEY', secret: true, from: 'project' },
-    { name: 'CUDA_VISIBLE_DEVICES', value: '1', from: 'job', replaced: 'project' },
+    { name: 'CUDA_VISIBLE_DEVICES', value: '1', from: 'job', replaced: 'project', replacedValue: '0' },
   ]);
+  // A secret of the project's the job overrides: only that it was secret, never a value.
+  assert.deepEqual(previewRanWith(env, vars, [{ name: 'WANDB_API_KEY', value: 'mine' }]).vars.at(-1), { name: 'WANDB_API_KEY', secret: true, from: 'job', replaced: 'project', replacedSecret: true });
   assert.equal(ranWithWords(ran, { will: true }), 'Runs in: conda environment “fit” · 3 variables');
   assert.deepEqual(previewRanWith(env, { ...vars, useDotEnv: false }, []).vars.map((v) => v.name), ['CUDA_VISIBLE_DEVICES', 'WANDB_API_KEY']);
 });

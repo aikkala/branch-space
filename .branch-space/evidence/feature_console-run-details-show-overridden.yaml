@@ -1,0 +1,28 @@
+done:
+  - A project variable that a job overrides with its own still shows in the Console's fold under the output, its project value struck through and dimmed, marked "overridden by this job", with the job's value in the hover text (secrets as dots)
+  - The project's overridden value is recorded when a run starts (ranWith) and in a queued job's preview (previewRanWith), without changing what the job itself gets
+  - The fold is renamed "From the project", its summary counts overrides ("2 variables, 1 overridden · 1 other project it used") and its hover text matches; its remembered open/closed state still works
+  - The fold still shows when an overridden variable is all it has
+  - Tests, phone tour screens and demo data, README and Code Space descriptions follow the new name and behaviour
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: When a job overrides a project (or .env) variable, the run keeps the value it replaced (only that it was secret, for a secret), and a queued job's preview does the same; the job's own environment is unchanged
+    done: [2]
+    files: [server/projectVars.js, web/src/runVars.js, server/projectVars.test.js, server/chatRunEnv.test.js, server/runVarsPage.test.js]
+    evidence:
+      - { kind: test, what: mergeVars/ranWith keep replacedValue or replacedSecret, withVars gives the job only its own values, test: server/projectVars.test.js }
+      - { kind: test, what: previewRanWith records the project's value, or only that a secret was secret, test: [server/runVarsPage.test.js, server/chatRunEnv.test.js] }
+  - claim: The Console's fold, now "From the project", lists an overridden variable struck through and dimmed with "overridden by this job" and the job's value in its hover text, counts it in its summary, and shows even when that is all it has
+    done: [1, 3, 4]
+    files: [web/src/Console.jsx, web/src/RunVars.jsx, web/src/runVars.js, web/src/techDetails.js, web/src/styles.css, server/consolePhoneFirst.test.js, server/clearerChatConsole.test.js]
+    evidence:
+      - { kind: test, what: fromProject keeps overridden ones (secret as dots, old runs by name), preview too, fold shows with only an override, test: server/consolePhoneFirst.test.js }
+      - { kind: test, what: Fold name, summary words with overrides, hover text, remembered open state, test: server/clearerChatConsole.test.js }
+      - { kind: picture, what: Phone Console with "From the project · 2 variables, 1 overridden" and WANDB_MODE = online struck through, file: console-run-details-390x844.png }
+      - { kind: picture, what: Same beside the chat on a computer, file: chat-console-details-1280x800.png }
+      - { kind: command, what: Full test suite, command: "npm test", result: 2150 tests pass }
+  - claim: The phone tour's demo job overrides a project variable, its two fold screens tap "From the project" and check the override, and README and Code Space descriptions describe the new fold
+    done: [5]
+    files: [scripts/phone-tour.mjs, README.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_console-run-details-show-overridden.yaml]
+    evidence:
+      - { kind: command, what: Tour of the two screens, command: "npm run phone-tour -- --out /tmp/tour-overridden --only console-run-details,chat-console-details", expect: "Phone tour passed", result: "passed; 6 screenshots; only pre-existing '…' findings (tab names, Python line)" }

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { queueSummary, slotOffers } from '../web/src/runQueue.js';
-import { ranWithList, ranWithWords, withoutOwn } from '../web/src/runVars.js';
+import { fromProject, overriddenCount, previewRanWith, ranWithList, ranWithWords, withoutOwn } from '../web/src/runVars.js';
 import { envSummary, runsInWords } from '../web/src/environment.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
@@ -125,10 +125,43 @@ test('a job\'s own variables show once: on its Variables line, not again in "Ran
   assert.equal(withoutOwn(null), null);
   // Wherever the Variables line shows, the line under it leaves those out.
   assert.match(runVars, /const ran = apart \? withoutOwn\(all\) : all;/);
-  // (In the Console the run's own are with its command, and "Run details" lists only those it got from the project.)
-  assert.match(console_, /const ran = withoutOwn\(queued \? \(setup \? previewRanWith\(setup\.env, setup\.vars, rowsFrom\(run\.jobVars\)\) : null\) : run\.ranWith\);/);
+  // (In the Console the run's own are with its command, and "From the project" lists only those it got from the
+  // project, an overridden one included, see the next test.)
+  assert.match(console_, /const ran = fromProject\(queued \? \(setup \? previewRanWith\(setup\.env, setup\.vars, rowsFrom\(run\.jobVars\)\) : null\) : run\.ranWith\);/);
   assert.equal((chatRun.match(/<RanWithLine ran=\{job\?\.ranWith \?\? m\.ranWith\} apart \/>/g) ?? []).length, 2);
   assert.match(chatRun, /<WillRunWith own=\{rowsFrom\(m\.jobVars \?\? job\?\.jobVars\)\} apart \/>/);
   // (While a card waits, its CardVars says the variables once, with the project's own counted apart under them.)
   assert.match(runVars, /<RanWithLine ran=\{ran\} will apart \/>/);
+});
+
+test('"From the project" keeps a project variable the job overrode, struck through, with the value the job used', () => {
+  const ran = { env: null, vars: [
+    { name: 'DATA_DIR', value: '/d', from: 'project' },
+    { name: 'WANDB_MODE', value: 'offline', from: 'job', replaced: 'project', replacedValue: 'online' },
+    { name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job' },
+  ] };
+  const from = fromProject(ran);
+  assert.deepEqual(from.vars.map((v) => v.name), ['DATA_DIR', 'WANDB_MODE'], 'its own new one stays out; the overridden one stays in');
+  assert.equal(overriddenCount(from), 1);
+  const [plain, over] = ranWithList(from);
+  assert.equal(plain.overridden, undefined);
+  assert.deepEqual(over, { name: 'WANDB_MODE', value: 'online', secret: false, note: 'overridden by this job', overridden: { by: 'offline' } });
+  // Secrets stay dots on both sides; a run from before the project's value was kept shows its name only.
+  const secret = ranWithList(fromProject({ vars: [{ name: 'HF_TOKEN', secret: true, from: 'job', replaced: 'project', replacedSecret: true }] }))[0];
+  assert.deepEqual(secret, { name: 'HF_TOKEN', value: '••••••', secret: true, note: 'secret, overridden by this job', overridden: { by: '••••••' } });
+  assert.equal(ranWithList(fromProject({ vars: [{ name: 'MODE', value: 'x', from: 'job', replaced: 'project' }] }))[0].value, null);
+  assert.deepEqual(ranWithList(fromProject({ vars: [{ name: 'MODE', value: 'x', from: 'job', replaced: '.env' }] }))[0].note, 'from the .env file, overridden by this job');
+  assert.equal(fromProject(null), null);
+  // A queued job's preview says the same, from the project's settings now.
+  const preview = fromProject(previewRanWith(null, { vars: [{ name: 'WANDB_MODE', value: 'online', secret: false }] }, [{ name: 'WANDB_MODE', value: 'offline' }]));
+  assert.deepEqual(ranWithList(preview), [over]);
+  // The fold still shows when the overridden one is all it has: it counts as one of its variables.
+  assert.equal(preview.vars.length, 1);
+  const fold = console_.slice(console_.indexOf('function RunDetails'), console_.indexOf('const TabContents'));
+  assert.match(fold, /const vars = ran\?\.vars\?\.length \?\? 0;/);
+  assert.match(fold, /if \(!vars && !deps\) return null;/);
+  // Drawn dimmed and struck through, with the job's value in the hover text.
+  assert.match(runVars, /className=\{v\.overridden \? 'ran-with-overridden' : undefined\}/);
+  assert.match(runVars, /This job sets \$\{v\.name\}=\$\{v\.overridden\.by\}/);
+  assert.match(css, /\.ran-with-overridden \.ran-with-value, \.ran-with-overridden \.ran-with-secret \{ text-decoration: line-through; \}/);
 });

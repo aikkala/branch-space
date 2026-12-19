@@ -158,7 +158,8 @@ export function varsFor({ dataDir, projectPath }, jobVars = []) {
 
 /**
  * `list` with `jobVars` on top: one entry per name, a job's own value (and its being secret) winning. A job's own that
- * takes the place of one in `list` says where that came from (`replaced`: 'project' or '.env').
+ * takes the place of one in `list` says where that came from (`replaced`: 'project' or '.env') and what it was
+ * (`wasValue`, `wasSecret`), so the Console can show the value it overrode; a job gets only `value` (see withVars).
  */
 export function mergeVars(list, jobVars = []) {
   const out = new Map();
@@ -166,7 +167,7 @@ export function mergeVars(list, jobVars = []) {
   for (const v of jobVars ?? []) {
     const was = out.get(v.name);
     out.delete(v.name);
-    out.set(v.name, { name: v.name, value: v.value, secret: !!v.secret || !!was?.secret, from: 'job', ...(was ? { replaced: was.from ?? 'project' } : {}) });
+    out.set(v.name, { name: v.name, value: v.value, secret: !!v.secret || !!was?.secret, from: 'job', ...(was ? { replaced: was.from ?? 'project', wasValue: was.value, wasSecret: !!was.secret } : {}) });
   }
   return [...out.values()];
 }
@@ -218,7 +219,8 @@ export function envName(env) {
 /**
  * What a job or command ran (or will run) with, safe to keep with it, show on its card and tell Claude: the
  * environment's name and the settings' names, where each came from and, for those that aren't secret, the value; a job's
- * own that took the place of the project's (or the .env file's) value of that name says so (`replaced`).
+ * own that took the place of the project's (or the .env file's) value of that name says so (`replaced`), with the value
+ * it overrode (`replacedValue`), or `replacedSecret` instead when that one was secret.
  */
 export function ranWith(env, list) {
   return {
@@ -226,7 +228,7 @@ export function ranWith(env, list) {
     vars: (list ?? []).map((v) => ({
       ...(v.secret ? { name: v.name, secret: true } : { name: v.name, value: v.value }),
       from: v.from ?? 'project',
-      ...(v.replaced ? { replaced: v.replaced } : {}),
+      ...(v.replaced ? { replaced: v.replaced, ...(v.wasSecret ? { replacedSecret: true } : v.wasValue !== undefined ? { replacedValue: v.wasValue } : {}) } : {}),
     })),
   };
 }
