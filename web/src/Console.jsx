@@ -15,7 +15,7 @@ import { RerunMenu } from './RerunMenu.jsx';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
-import { RemoveAllTabsDialog, RemoveTabDialog } from './RemoveTab.jsx';
+import { RemoveAllTabsDialog, RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
 import { ownEnvWords, previewRanWith, rowsBody, rowsFrom, withoutOwn } from './runVars.js';
@@ -27,6 +27,7 @@ import {
 } from './consoleSplit.js';
 import {
   closedTabs, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, terminalChoices, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
+  consoleRemoveRun,
 } from './consoleTabs.js';
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
@@ -315,6 +316,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   // ("Run again on another branch…" picked from the Run again menu: the branch picker shows under the top bar.)
   const [otherBranch, setOtherBranch] = useState(false);
   const [startingIn, setStartingIn] = useState(null);
+  const [removingRun, setRemovingRun] = useState(false); // "Remove run…" asks first
   // (A new run shows at once.)
   const count = runs.length;
   const seen = useRef(count);
@@ -370,6 +372,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const backTo = latest?.queuedAt ? (slotOf(latest) <= slots ? slotOf(latest) : startSlot(jobs, slots)) : null;
   // (The tab outlives its branch: it can't run on it again, only on another branch.)
   const gone = branchRemoved(latest, branches);
+  const removable = running ? null : consoleRemoveRun(tab, run, jobs);
   return (
     <section className={`console-tab${expanded ? ' expanded' : ''}${queued ? ' waiting' : ''}`} aria-label={`Job ${tab.n}`}>
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
@@ -418,6 +421,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                          }} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
+              {removable && (
+                <button type="button" className="msg-build danger console-remove-run" disabled={!!busy} onClick={() => setRemovingRun(true)}
+                        title="Remove this run and its saved output for good; the job's other runs stay. Files it made stay.">Remove run…</button>
+              )}
             </>
           )}
           <span className="console-view-buttons">
@@ -476,6 +483,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         />
       )}
       {error && <span className="error small">{error}</span>}
+      {removingRun && removable && createPortal(<RemoveRunDialog key={run.id} {...removable} onClose={() => { setRemovingRun(false); setPicked(null); }} />, document.body)}
       {queued && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} only={run.id} onError={setError} />}
       {!expanded && runs.length > 1 && (
         <div className="console-runs" role="tablist" aria-label="Runs of this job">
