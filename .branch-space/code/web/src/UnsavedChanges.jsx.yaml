@@ -3,7 +3,7 @@ description: >
 symbols:
   UnsavedChanges:
     description: >
-      Lists the changed files (clicking one shows its edits in the changes window) and offers "Keep them on a new branch and move", "Discard changes and move" (asking "gone for good?" first) and Cancel. In view mode nothing moves: Close, "Keep them on a new branch" and "Throw them away…", and the new files never committed are listed apart.
+      Lists the changed files (clicking one shows its edits in the changes window) and offers "Keep them on a new branch and move", "Discard changes and move" (asking "gone for good?" first) and Cancel. In view mode nothing moves: Close, "Keep them on a new branch" and "Throw them away…", and the new files never committed are shown apart as a collapsible folder tree (the Console's made-files tree) with counts and sizes, nothing in it clickable.
     notes: >
       Errors stay in the window, which then shows the newest list of files when they changed meanwhile; new files nobody saved are never touched.
-    fingerprint: 420a0da7
+    fingerprint: 1ba22cf6

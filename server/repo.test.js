@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { Repo, parseUnsaved, savedBranchBase, unsavedStamp } from './repo.js';
+import { Repo, UNTRACKED_SHOWN, parseUnsaved, savedBranchBase, unsavedStamp, untrackedTree } from './repo.js';
 import { fileDiff } from './codemap.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -517,6 +517,49 @@ test('the unsaved count is the tracked files with edits (what blocks a move); un
     const info = await repo.unsavedInfo('main');
     assert.equal(info.total, here.unsaved);
     assert.equal(info.untrackedTotal, here.untracked);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the new files in the unsaved-changes info come with sizes, and beyond the cap as folders whose counts and sizes still add up', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const repo = new Repo(dir);
+    const put = (f, n) => {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), 'x'.repeat(n));
+    };
+    put('top.txt', 3);
+    put('out/run1/x.json', 10);
+    put('out/run1/y.json', 20);
+    put('out/run2/deep/z.json', 100);
+    const info = await repo.unsavedInfo('main');
+    assert.equal(info.untrackedTotal, 4);
+    assert.deepEqual(info.untracked, [
+      { path: 'out/run1/x.json', size: 10 }, { path: 'out/run1/y.json', size: 20 }, { path: 'out/run2/deep/z.json', size: 100 }, { path: 'top.txt', size: 3 },
+    ]);
+    assert.deepEqual(info.untrackedFolders, []);
+
+    // The same files with a cap of 3: folders with counts and sizes instead, every file still counted.
+    const paths = info.untracked.map((u) => u.path);
+    const within = await untrackedTree(dir, paths, 4);
+    assert.deepEqual(within.files.length, 4, 'at the cap the files are all listed');
+    const over = await untrackedTree(dir, paths, 3);
+    assert.deepEqual(over.files, []);
+    assert.deepEqual(over.folders, [
+      { path: '', count: 1, size: 3 }, { path: 'out/run1', count: 2, size: 30 }, { path: 'out/run2/deep', count: 1, size: 100 },
+    ]);
+    // Fewer folders still: the deepest fold into the ones they are in, and nothing is lost.
+    const rolled = await untrackedTree(dir, paths, 2);
+    assert.deepEqual(rolled.folders, [{ path: '', count: 1, size: 3 }, { path: 'out', count: 3, size: 130 }]);
+    const one = await untrackedTree(dir, paths, 1);
+    assert.deepEqual(one.folders, [{ path: '', count: 4, size: 133 }]);
+    // A file gone meanwhile counts as size 0.
+    assert.deepEqual((await untrackedTree(dir, ['gone.txt'])).files, [{ path: 'gone.txt', size: 0 }]);
+    assert.equal(UNTRACKED_SHOWN, 20000);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
