@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { readBringAlong } from './bringAlong.js';
+import { jobSettings } from './jobHook.js';
 import { eachLine, plainToolActivity, spawnClaude, NO_TIMER_TOOLS } from './claude.js';
 import { stepsFromLog } from './console.js';
 import { limitedModel } from './continue.js';
@@ -606,6 +607,8 @@ export class Deliverables extends EventEmitter {
       '--allowedTools', ALLOWED_TOOLS,
       // (No timers to wake itself later: a pending one keeps the process open after the files are made.)
       '--disallowedTools', NO_TIMER_TOOLS,
+      // (No detaching or wait loops either: nothing would wake it again. Runs here can't hand a command over.)
+      '--settings', jobSettings({ handOver: false }),
       '--append-system-prompt', fs.existsSync(results) ? `${system}\n\nResults kept from earlier runs of the project's code on this branch are in ${results}: read them when they are what the files are about, never change them.` : system,
       // (Always a copy of the conversation: going back to run 2 finds it as it was then, whatever came after.)
       ...(resume ? ['--resume', resume, '--fork-session'] : []),

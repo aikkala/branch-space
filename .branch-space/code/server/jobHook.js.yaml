@@ -14,7 +14,7 @@ symbols:
     description: The hook's answer for one call from Claude Code - only Bash commands are looked at, and anything it can't read goes through.
     fingerprint: 7bafd230
   jobSettings:
-    description: The settings added to every job's Claude with --settings (merged with the person's own) - the PreToolUse hook on Bash that runs bin/job-hook.js with this Node.
+    description: The settings added to every job's Claude and to make-files runs with --settings (merged with the person's own) - the PreToolUse hook on Bash that runs bin/job-hook.js with this Node. Make-files runs pass handOver: false, so the messages don't mention RUN-AFTER.
     fingerprint: d26abeff
   runHook:
     description: Runs the hook on one call read from stdin - exit code 2 with the reason on stderr turns the command down, anything else lets it through.
