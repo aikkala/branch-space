@@ -303,3 +303,16 @@ export function tabState({ id, n = null }, tabs = [], { last = null, gone = [] }
 export function filesTabWords(name, run, tab = null) {
   return `“${name}”, run ${run}, is in the Console${tab ? ` as Job ${tab.n}` : ''}${stateNote(tab?.closed ? 'closed' : 'open')}`;
 }
+
+/**
+ * "Remove run…" on a Console tab's top bar, for the run on show: `{ run: { job, tab, n }, total }` as RemoveRunDialog
+ * wants it, or null when the button stays away: the run is still going or waiting, it is a terminal, or it is the job's
+ * only run (closing and removing the tab covers that). `n` counts as the "Run N" pills do (by position in the tab).
+ */
+export function consoleRemoveRun(tab, job, jobs = []) {
+  if (!tab || tab.made || !job || job.terminal || job.status === 'running' || job.status === 'queued') return null;
+  const all = tabRuns(tab, jobs);
+  const at = all.findIndex((j) => j.id === job.id);
+  if (at < 0 || all.length <= 1) return null;
+  return { run: { job, tab, n: at + 1 }, total: all.length };
+}

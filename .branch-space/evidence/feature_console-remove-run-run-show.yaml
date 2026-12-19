@@ -1,0 +1,18 @@
+done:
+  - A finished run on a Console job tab with other runs has a "Remove run…" button (danger style, title explains) that opens the existing Remove run window for the run on show
+  - The button is hidden for running/queued runs and for a job's only run
+  - The window names the same run number as the pill
+  - After removal the tab shows the latest remaining run
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console tab's top bar has "Remove run…" using the existing dialog and server route
+    done: [1, 2, 3, 4]
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, .branch-space/code/web/src]
+    evidence:
+      - { kind: test, what: Button shown/hidden cases and number matches pill, test: server/commitRuns.test.js }
+      - { kind: picture, what: Phone tour screen with the dialog open on Run 3 of Unit tests, file: console-remove-run-390x844.png }
+  - claim: The phone tour has a screen for it
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Run only that screen, command: "npm run phone-tour -- --out /tmp/rr-tour --only console-remove-run --phone-only", expect: "Phone tour passed" }

@@ -303,7 +303,7 @@ function tourTime(scale = 1) {
 }
 
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Status', 'Recent projects', 'is already open in Branch Space'] },
+  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
@@ -453,6 +453,8 @@ export const SCREENS = [
   { name: 'commit-runs-jobs', page: 'project', situation: 'The person wants to see which jobs ran on this version, and tidy away one run or a whole job.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]')], shows: ['Jobs that ran on this version', 'Unit tests', 'Lint', '+3 runs on other versions', 'Run 4', 'Remove run…', 'Remove job…'] },
   // From that list: a run clicked (Unit tests' run 3) opens that very run in the Console, not the job's latest…
   { name: 'commit-runs-open-run', page: 'project', situation: 'The person picked one run of a job in a version\'s list and wants to read that run in the Console.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-run:nth-of-type(2) .runs-run-open')], wait: 800, shows: ['css:.console-runs .console-run-pick.active:nth-child(3)', '12 tests passed'] },
+  // In the Console, on a job tab with several runs (Unit tests, opened on its run 3): "Remove run…" in the top bar asks first.
+  { name: 'console-remove-run', page: 'project', situation: 'The person looks at one old run of a job in the Console and wants to delete just that run, not the job.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-run:nth-of-type(2) .runs-run-open'), press('.console-tab .console-remove-run')], wait: 800, shows: ['Remove this run?', 'Run 3 of Unit tests', 'other 4 runs stay', 'Remove run'] },
   // …"Remove run…" on Lint's only run says the job goes too…
   { name: 'commit-runs-remove-run', page: 'project', situation: 'The person wants to delete one run of a job, and checks what else goes with it.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(1) .runs-run-action')], shows: ['Remove this run?', 'Run 1 of Lint', 'goes from the Console too', 'Remove run and job'] },
   // …and "Remove job…" on Unit tests says how many runs go in all, and how many ran on this version.

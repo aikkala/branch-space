@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { THEMES, DEFAULT_THEME, themeById, loadTheme, saveTheme, vineLeaves, applyTheme, themeTone } from '../web/src/themes.js';
+import { THEMES, DEFAULT_THEME, themeById, loadTheme, saveTheme, vineLeaves, applyTheme, themeTone, systemDefaultTheme, followSystemTheme } from '../web/src/themes.js';
 import { flowPath, mergePath, DX } from '../web/src/layout.js';
 
 const memory = (init = {}) => {
@@ -230,4 +230,47 @@ test('text colours in the light themes reach 4.5:1 contrast on their panels, car
     assert.ok(contrast([255, 255, 255], hex(vars['--c-primary'])) >= 4.5, `${t.id}: words on the main button`);
     assert.ok(contrast([255, 255, 255], hex(vars['--c-primary-hover'])) >= 4.5, `${t.id}: words on the main button, pointed at`);
   }
+});
+
+const scheme = (light) => ({ matchMedia: (q) => ({ matches: light && q.includes('light') }) });
+
+test('with no saved theme the system colour scheme picks the start; a saved or unknown theme behaves as described', () => {
+  assert.equal(loadTheme(memory(), scheme(true)), 'space-light');
+  assert.equal(loadTheme(memory(), scheme(false)), 'space');
+  assert.equal(loadTheme(memory(), {}), 'space'); // no matchMedia
+  assert.equal(loadTheme(memory(), undefined), 'space');
+  assert.equal(systemDefaultTheme({ matchMedia: () => { throw new Error('x'); } }), 'space');
+  assert.equal(loadTheme(memory({ 'branch-space:theme': 'jungle' }), scheme(true)), 'jungle'); // saved wins
+  assert.equal(loadTheme(memory({ 'branch-space:theme': 'gone' }), scheme(true)), 'space-light'); // unknown: system
+  assert.equal(loadTheme({ getItem: () => { throw new Error('blocked'); } }, scheme(true)), 'space-light');
+  const s = memory();
+  loadTheme(s, scheme(true));
+  assert.equal(s.map.size, 0); // nothing saved
+});
+
+test('followSystemTheme re-applies the default on a change, but not once a theme is saved', () => {
+  let fire;
+  let light = false;
+  const events = [];
+  const win = {
+    matchMedia: () => ({
+      get matches() { return light; },
+      addEventListener: (_t, f) => { fire = f; },
+      removeEventListener: () => { fire = null; },
+    }),
+    dispatchEvent: (e) => events.push(e.detail),
+  };
+  const doc = { documentElement: { dataset: {} } };
+  const s = memory();
+  const stop = followSystemTheme(s, win, doc);
+  light = true;
+  fire();
+  assert.equal(doc.documentElement.dataset.theme, 'space-light');
+  assert.equal(doc.documentElement.dataset.tone, 'light');
+  s.setItem('branch-space:theme', 'circuit');
+  fire();
+  assert.equal(doc.documentElement.dataset.theme, 'circuit');
+  stop();
+  assert.equal(fire, null);
+  assert.equal(typeof followSystemTheme(s, {}, doc), 'function');
 });

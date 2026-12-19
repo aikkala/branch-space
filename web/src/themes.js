@@ -1,6 +1,8 @@
 // The looks Branch Space can wear (chosen in Settings). Each theme sets its colours in styles.css under
 // `[data-theme="<id>"]`, picks how branch lines bend (`shape`, see layout.js) and which backdrop is drawn
-// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project. Each look
+// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project. Until one is
+// chosen, the starting theme follows the system's colour scheme (Space light for a light system, else Space) and keeps
+// following it, without saving anything. Each look
 // comes dark and light: the light ones (`light: true`) also put `data-tone="light"` on the page, which turns the
 // colours all themes share around for a light page (styles.css, `:root[data-tone="light"]`); their own block sets
 // only their palette.
@@ -76,13 +78,42 @@ const KEY = 'branch-space:theme';
 /** The theme with this id, or the default one when it is unknown (e.g. a theme that was since removed). */
 export const themeById = (id) => THEMES.find((t) => t.id === id) ?? THEMES.find((t) => t.id === DEFAULT_THEME);
 
-/** The theme chosen in this browser. `storage` is for tests. */
-export function loadTheme(storage = globalThis.localStorage) {
+/** The starting theme when none is chosen: Space (light) when the system prefers a light scheme, else Space. `win` is for tests. */
+export function systemDefaultTheme(win = globalThis.window) {
   try {
-    return themeById(storage?.getItem(KEY)).id;
+    if (win?.matchMedia?.('(prefers-color-scheme: light)')?.matches) return 'space-light';
   } catch {
-    return DEFAULT_THEME;
+    // no usable matchMedia: dark
   }
+  return DEFAULT_THEME;
+}
+
+/** The theme chosen in this browser, or the system's default when none is saved (or the saved one is unknown). `storage` and `win` are for tests. */
+export function loadTheme(storage = globalThis.localStorage, win = globalThis.window) {
+  try {
+    const saved = storage?.getItem(KEY);
+    if (THEMES.some((t) => t.id === saved)) return saved;
+  } catch {
+    // storage blocked: same as nothing saved
+  }
+  return systemDefaultTheme(win);
+}
+
+/**
+ * While no theme is chosen, follow the system's colour scheme as it changes (applying the new default, saving nothing).
+ * Returns a function that stops following. `storage`, `win` and `doc` are for tests.
+ */
+export function followSystemTheme(storage = globalThis.localStorage, win = globalThis.window, doc = globalThis.document) {
+  let query;
+  try {
+    query = win?.matchMedia?.('(prefers-color-scheme: light)');
+  } catch {
+    return () => {};
+  }
+  if (!query?.addEventListener) return () => {};
+  const on = () => applyTheme(loadTheme(storage, win), doc, win);
+  query.addEventListener('change', on);
+  return () => query.removeEventListener('change', on);
 }
 
 /** Remember the theme and switch the page to it at once. */
