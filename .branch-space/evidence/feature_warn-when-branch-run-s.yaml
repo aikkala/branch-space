@@ -1,0 +1,50 @@
+done:
+  - A run in a branch's copy whose variables (project's or job's) or command name the project folder or another branch's worktree by an absolute path (symlinks resolved) gets a warning
+  - The warning names the variable (or "the command"), the path and whose copy it points into, and suggests a relative path
+  - It shows where the editable-install warning (codeWarning) shows, on chat command cards and Console jobs, is kept with the job's record, and both show when both apply
+  - Claude is told too wherever importNote is used (the chat, tasks, file-making runs, and the note about finished jobs)
+  - No warning for relative paths, paths into the run's own copy, data outside the project, the data folder, environment folders, or runs in the project folder itself
+  - README explains that editable installs are redirected, relative paths resolve in the branch's copy, and absolute paths into the project folder are not
+  - Tests with temporary folders; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A new check finds absolute paths in a run's variables and command text that point into the project folder or another branch's worktree, and words the warning and Claude's note
+    done: [1, 2, 5]
+    files: [server/mainPaths.js]
+    evidence:
+      - { kind: test, what: Path check against a real git repo with two worktrees, test: server/mainPaths.test.js }
+      - kind: command
+        what: The new tests pass
+        command: node --test server/mainPaths.test.js
+        expect: "fail 0"
+        result: 11 tests pass
+      - kind: text
+        what: The card's warning for PYTHONPATH=/home/me/proj/src
+        text: "PYTHONPATH points into the project folder (main) at /home/me/proj/src, not into this branch's copy, so this run may use main's code. Use a relative path instead (such as PYTHONPATH=src), which resolves inside this branch's copy."
+  - claim: Chat command cards, queued and run-later commands, Console jobs and terminals carry the warning in codeWarning (joined with the editable-install warning when both apply), so the existing card and Run details display and the job record show it
+    done: [3, 5]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Console job and chat card carry the warning; project folder run doesn't; both warnings together, test: server/mainPaths.test.js }
+  - claim: Claude is told about such paths in the chat's instructions, a task's instructions, a file-making run's instructions, and with the results of finished jobs
+    done: [4]
+    files: [server/jobs.js, server/deliverables.js, server/chatJobs.js, server/ownImports.test.js]
+    evidence:
+      - { kind: test, what: Task prompt and chat prompt (via a stand-in claude) mention the path; jobsNote carries it, test: [server/mainPaths.test.js, server/ownImports.test.js] }
+  - claim: README has a paragraph on paths in a branch's runs
+    done: [6]
+    files: [README.md]
+    evidence:
+      - { kind: file, what: README section "Paths in a branch's runs", file: README.md }
+  - claim: Code Space descriptions cover the new module and the changed functions
+    done: [7]
+    files: [.branch-space/code/server/*, .branch-space/system.yaml, .branch-space/evidence/feature_warn-when-branch-run-s.yaml]
+    evidence:
+      - kind: command
+        what: No touched file has descriptions out of date
+        command: "! node bin/branch-space.js map status 2>&1 | grep -E 'server/(mainPaths|chat|chatJobs|jobs|deliverables)\\.js#'"
+        result: nothing listed
+      - kind: command
+        what: Full project checks
+        command: npm test
+        result: "2192 of 2193 passed; githubDownload.test.js failed once under full-suite load and passes on its own (3/3 reruns); unrelated to this change"

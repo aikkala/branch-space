@@ -314,6 +314,13 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Environment** line of their own right under the command on the card, before you approve it (you can change them
   there) and after, and on the job in the Console; one that replaces the project's own value of that name says so. A
   command Claude set variables for is asked about every time, even if you chose **Always allow** for it.
+- **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
+  folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
+  (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project
+  folder are not redirected and will use main's code: when a variable (the project's or the job's) or the command
+  itself names the project folder or another branch's copy that way, its card in the chat and in the Console warns,
+  naming the variable and the path and suggesting a relative one, and Claude is told too. Paths outside the project
+  (data files elsewhere), into the environment's own folders and runs in the project folder itself never warn.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

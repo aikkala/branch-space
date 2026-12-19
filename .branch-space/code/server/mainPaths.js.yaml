@@ -1,0 +1,17 @@
+description: >
+  Catches runs in a branch's copy that would quietly use the project folder's (main's) or another branch's code because a variable (the project's or the job's) or the command itself names that folder by an absolute path, such as PYTHONPATH=/home/me/proj/src or python /home/me/proj/train.py. The run's card warns, next to the editable-install warning from server/ownImports.js, and Claude is told.
+notes: >
+  A path counts when, with symlinks resolved, it lies in the project folder but not in the run's own folder, or in another of the project's worktrees (found from the nearest .git file). Paths outside the project, into Branch Space's data folder, into a Python environment's own folders, secret values, and things only the other copy has (an untracked data folder) unless they are on PATH or PYTHONPATH never warn, nor does a run in the project folder itself.
+symbols:
+  absolutePaths:
+    description: The absolute paths written in a variable's value or a command, split at list separators, spaces, quotes and `=`, leaving out URLs.
+    fingerprint: b68bb96c
+  mainPaths:
+    description: The absolute paths in a run's variables and command text that point into the project folder or another branch's copy instead of the run's own folder, each with the variable that holds it (none for the command), whose copy it is in and the relative path to use instead.
+    fingerprint: 01f6a0ef
+  mainPathsWarning:
+    description: The plain warning for the run's card, naming the variable (or the command), the path and whose copy it points into, and suggesting a relative path.
+    fingerprint: 3f78baee
+  mainPathsNote:
+    description: What Claude is told about such paths, so it prefers relative paths and tells the person when a result may come from main's or another branch's code.
+    fingerprint: f8e32b2f
