@@ -33,6 +33,7 @@ import { withoutInternalEnv } from './internalEnv.js';
 import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
+import { jobLogNote } from './jobLogNote.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -46,6 +47,9 @@ const KEPT_OUTPUT = 20_000;
 // When a conversation can't be continued directly, at most this much of it is repeated to Claude.
 const MAX_TRANSCRIPT = 30000;
 const MAX_CONTEXT = 6000;
+// Told in the system prompt when the chat is about a branch with a Claude job (see jobLogNote.js).
+export const JOB_LOG_RULE =
+  'When the person asks why the job on this branch is stuck, slow or still open, or what it is doing, look first at the job state and the compacted end of its log that Branch Space gives you with the message (whether it already emitted its final result, a pending wakeup or timer, background commands still running), and read its whole stream log at the path given (search it, or read its end) when you need more.';
 // How many closed conversations are kept to look back at, and how many days unused make a chat old, come from
 // Settings → Chats (see chatSettings.js and Chats' `settings`).
 
@@ -358,7 +362,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', vars = '', models = null }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', vars = '', models = null, jobLog = false }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -384,6 +388,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
     'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
+    ...(jobLog ? [JOB_LOG_RULE] : []),
     ...(asking ? [askingNote(asking)] : []),
   ].join(' ');
 }
@@ -393,7 +398,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
  * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
  * can't run commands, and can't pass messages to the builder.
  */
-export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null }) {
+export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null, jobLog = false }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
@@ -416,6 +421,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
     'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
     'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
+    ...(jobLog ? [JOB_LOG_RULE] : []),
   ].join(' ');
 }
 
@@ -849,6 +855,8 @@ const emptyChat = (branch) => ({
  * - `buildSession(branch)`: `{ sessionId, folder, task, summary, account }` for the Claude work that made the branch
  *   (`account`: the Claude account it ran on, see Jobs.buildSession), or null.
  * - `folderFor(branch)`: the folder to chat in when there is no such session.
+ * - `buildJob(branch)`: the Claude job on the branch, running or the latest that ended (`{ status, startedAt, endedAt,
+ *   log, alive }`, `alive`: its process still runs), or null; the chat is told how it stands and the end of its log.
  * - `building(branch)`: while Claude is building the branch, what the side chat may know about the work in progress
  *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
  *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
@@ -908,7 +916,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -972,6 +980,7 @@ export class Chats extends EventEmitter {
     this.dataDir = dataDir;
     this.bin = bin;
     this.buildSession = buildSession;
+    this.buildJob = buildJob;
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.building = building;
     this.addTask = addTask;
@@ -1250,6 +1259,24 @@ export class Chats extends EventEmitter {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The Claude job on `branch` (running, or the latest one that ended) for the chat: { note, logDir }, the note with
+   * how it stands and the compacted end of its log (see jobLogNote.js) and the folder of its log, which Claude may
+   * read; null when there is no job, or for the main line (`defaultBranch`), whose chats aren't about one.
+   */
+  async buildJobContext(branch, defaultBranch = null) {
+    if (!branch || branch === (defaultBranch ?? this.get(branch).defaultBranch ?? null)) return null;
+    let job = null;
+    try {
+      job = (await this.buildJob(branch)) ?? null;
+    } catch {
+      /* treat as no job */
+    }
+    if (!job) return null;
+    const note = jobLogNote(job);
+    return note ? { note, logDir: job.log && fs.existsSync(job.log) ? path.dirname(job.log) : null } : null;
   }
 
   /**
@@ -1684,7 +1711,9 @@ export class Chats extends EventEmitter {
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     // (…and the project's other branches, which a command can run on, see runBranchOf.)
     const branchNames = ((await this.repo.branches?.().catch(() => null)) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
-    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
+    // (…and the Claude job that builds or built the branch: how it stands and the end of its log, see jobLogNote.js.)
+    const buildJob = await this.buildJobContext(branch, defaultBranch);
+    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
@@ -1784,13 +1813,15 @@ export class Chats extends EventEmitter {
         ...(mainFolder ? ['--add-dir', mainFolder] : []),
         // (The jobs' whole output, which Claude may read when asked, see jobsNote and consoleNote.)
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
+        // (The branch job's stream log, which Claude may read when asked why it is stuck, see jobLogNote.)
+        ...(buildJob?.logDir ? ['--add-dir', buildJob.logDir] : []),
         // (The files it had made, to look at when asked about them.)
         ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, vars, models: this.taskModels() }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, vars, models: this.taskModels(), jobLog: !!buildJob }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
@@ -1965,6 +1996,8 @@ export class Chats extends EventEmitter {
     plan.push({ history: earlier.map((m) => (m.role === 'question' ? { role: 'claude', text: `[The builder asked earlier:] ${m.text}` } : m.role === 'handoff' ? { role: 'handoff', text: handoffNote(m) } : m)) });
     // (…and the computer's memory, CPU and graphics card right now.)
     const machine = await this.resourcesNote();
+    // (…and the builder's job: whether it is still in its turn or done but kept open, and the end of its log.)
+    const buildJob = await this.buildJobContext(branch, defaultBranch);
     const attempt = (i) => {
       const step = plan[i];
       const args = [
@@ -1972,15 +2005,16 @@ export class Chats extends EventEmitter {
         '--add-dir', live.folder,
         ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
+        ...(buildJob?.logDir ? ['--add-dir', buildJob.logDir] : []),
         ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels() }),
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {

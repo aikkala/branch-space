@@ -186,6 +186,11 @@ export async function openProject(repoArg, opts = {}) {
     // Each chat's short topic title for "Earlier chats", written by a small, fast Claude in the background.
     nameTopic: (prompt) => askTopic(prompt, { cwd: dataDir, project: repo.path }),
     buildSession: (branch) => jobs.buildSession(branch),
+    // The Claude job on the branch, so the chat can say why it is stuck or what it does (see jobLogNote.js).
+    buildJob: (branch) => {
+      const job = jobs.jobs.get(branch);
+      return job ? { status: job.status, startedAt: job.startedAt ?? null, endedAt: job.endedAt ?? null, log: job.log ?? null, alive: jobs.children.has(branch) || job.status === 'running' } : null;
+    },
     folderFor: (branch) => jobs.worktreeFor(branch),
     // How the project's code runs (uv, a conda environment, …), as tasks go by: the chat's Claude is told it, and the
     // commands it runs for the person get its environment (see Chats.envFor), with the person's own variables on top.
