@@ -1,0 +1,12 @@
+done:
+  - With no saved theme, a light OS scheme starts on space-light; dark or no matchMedia starts on space
+  - A saved theme wins; an unknown saved id falls back to the system default; nothing is written to storage
+  - The theme is applied before React mounts, and follows live OS changes while none is saved
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The starting theme follows the OS colour scheme until the person picks one, live, without saving it
+    done: [1, 2, 3]
+    files: [web/src/themes.js, web/src/main.jsx, server/themes.test.js, .branch-space/code/web/src/themes.js.yaml]
+    evidence:
+      - { kind: test, what: Theme tests (saved wins, light, dark, no matchMedia, unknown id, live follow), test: server/themes.test.js }
+      - { kind: command, what: Full suite, command: "npm test", result: 2141 pass, 0 fail }
