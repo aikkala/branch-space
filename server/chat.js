@@ -750,7 +750,7 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -808,9 +808,38 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
   if (issues) parts.push(issues);
   if (ran) parts.push(`(About the commands you asked to run: ${ran})\n`);
   if (running) parts.push(running);
+  // (Whether the folder it reads in moved on since its last reply, or is behind the branch: see folderNews.)
+  if (aboutFolder) parts.push(aboutFolder);
   if (attached) parts.push(`(${attached})\n`);
   parts.push(text || '(See the attached files.)');
   return parts.join('\n');
+}
+
+const KEPT_WHY = {
+  project: 'it is the project folder itself',
+  job: 'a Claude job is working there',
+  command: 'a command still runs there',
+  changes: 'it has changes of its own',
+};
+
+/**
+ * The line Claude is told when the folder it reads in has changed under it since its last reply (`seen` → `head`,
+ * `count` commits, `ahead`: whether `seen` is in the new history), or, when it couldn't be updated (`kept`, see
+ * Chats.prepareFolder), that it is at `head` while the branch is at `sha`; `projectFolder`: the project folder, when it
+ * has the branch checked out (Claude can read the up-to-date code there). '' when there is nothing to say.
+ */
+export function folderNews({ branch, seen = null, head = null, sha = null, count = null, ahead = true, kept = null, projectFolder = null }) {
+  const short = (s) => String(s ?? '').slice(0, 7);
+  const commits = (n) => (n == null ? '' : `${n} commit${n === 1 ? '' : 's'}`);
+  if (kept) {
+    if (!head || !sha || head === sha) return '';
+    const newer = ahead && count != null ? ` (${commits(count)} newer)` : '';
+    const where = projectFolder ? ` The project folder ${projectFolder} has \`${branch}\` checked out: read the up-to-date code there.` : '';
+    return `(Your folder is at ${short(head)} while \`${branch}\` is at ${short(sha)}${newer}; it wasn't updated because ${KEPT_WHY[kept] ?? kept}, so its files may be out of date.${where})\n`;
+  }
+  if (!seen || !head || seen === head) return '';
+  const how = ahead ? (count != null ? ` (${commits(count)})` : '') : ' (its history was rewritten)';
+  return `(\`${branch}\` moved from ${short(seen)} to ${short(head)} since your last reply${how}; your folder has the new version, so files you read before may have changed.)\n`;
 }
 
 /** Where a command seems to run, when that isn't an ordinary terminal (see consoleTypeOf), else undefined. */
@@ -837,6 +866,7 @@ const emptyChat = (branch) => ({
   status: 'idle',
   sessionId: null,
   folder: null, // where the session runs: Claude finds an earlier session only from the same folder
+  seenSha: null, // the commit that folder was at in Claude's last reply (the next one is told when the branch moved on)
   fromBuild: false, // the conversation continues the Claude session that built the branch
   buildUnavailable: false, // that session couldn't be continued, so don't try again
   account: null, // the Claude account ({ id, name }) the session last ran on: its conversation is in that account's folder
@@ -1616,6 +1646,53 @@ export class Chats extends EventEmitter {
     this.save();
   }
 
+  /**
+   * Gets the folder Claude reads in for a reply in the chat about `branch` ready: the one place that does. When its
+   * HEAD isn't the branch's tip `sha`, it is checked out afresh there (see checkout), but only when it is the chat's own
+   * scratch copy: never the project folder itself, a folder a Claude job is working in or a command (or terminal) runs
+   * in, nor one with changes of its own, which are left as they are. Returns { head: the commit the folder is at now,
+   * kept: why it was left behind the branch ('project', 'job', 'command', 'changes') or null, own: whether it is the
+   * chat's own copy (removed again after the reply) }.
+   */
+  async prepareFolder(branch, folder, sha) {
+    const head = fs.existsSync(folder) ? (await folderHead(folder))?.sha ?? null : null;
+    let kept = null;
+    if (realPath(folder) === realPath(this.repo.path)) kept = 'project';
+    else if (fs.existsSync(folder)) {
+      const live = await this.liveWork(branch);
+      if (live?.folder && realPath(live.folder) === realPath(folder)) kept = 'job';
+      else if (this.folderInUse(folder)) kept = 'command';
+      else if (head) {
+        const { code, stdout } = await git(['status', '--porcelain', '--untracked-files=normal'], { cwd: folder, allowFail: true });
+        if (code === 0 && stdout.trim()) kept = 'changes';
+      }
+    }
+    if (kept) return { head, kept, own: false };
+    if (head !== sha) await this.checkout(folder, sha);
+    return { head: sha, kept: null, own: true };
+  }
+
+  /**
+   * What Claude is told about its folder in this turn: { note: the line (see folderNews), or '', readsProject: the
+   * project folder it is pointed to instead, or null }. `seen`: the commit its folder was at in its last reply;
+   * `prepared`: what prepareFolder did now; `sha`: the branch's tip.
+   */
+  async folderNewsFor(branch, { seen, prepared, sha }) {
+    const between = async (from, to) => {
+      const { code, stdout } = await this.repo.run(['rev-list', '--count', `${from}..${to}`], { allowFail: true });
+      const count = code === 0 ? Number(stdout.trim()) : null;
+      const ahead = (await this.repo.run(['merge-base', '--is-ancestor', from, to], { allowFail: true })).code === 0;
+      return { count: Number.isFinite(count) ? count : null, ahead };
+    };
+    if (prepared.kept && prepared.head && prepared.head !== sha) {
+      const here = prepared.kept === 'project' ? null : await folderHead(this.repo.path);
+      const readsProject = here?.branch === branch ? this.repo.path : null;
+      return { note: folderNews({ branch, kept: prepared.kept, head: prepared.head, sha, ...(await between(prepared.head, sha)), projectFolder: readsProject }), readsProject };
+    }
+    if (seen && prepared.head && seen !== prepared.head) return { note: folderNews({ branch, seen, head: prepared.head, ...(await between(seen, prepared.head)) }), readsProject: null };
+    return { note: '', readsProject: null };
+  }
+
   /** A checkout of `sha` in `folder`, made afresh (a folder left over from earlier is replaced). */
   async checkout(folder, sha) {
     await this.removeFolder(folder);
@@ -1760,6 +1837,8 @@ export class Chats extends EventEmitter {
     } catch {
       /* treat as unknown */
     }
+    // (The commit the folder Claude read in was at in its last reply, see folderNewsFor.)
+    const seen = chat.seenSha ?? null;
     const plan = [];
     // (`from`: the Claude account the conversation was last on; carried over first if the project uses another now.)
     if (chat.sessionId && chat.folder) plan.push({ resume: chat.sessionId, folder: chat.folder, from: chat.account ?? null });
@@ -1801,16 +1880,22 @@ export class Chats extends EventEmitter {
     const attempt = async (i) => {
       const step = plan[i];
       const fallBack = i + 1 < plan.length;
+      // Its folder is moved to the branch's tip when it is the chat's own copy, else left as it is (see prepareFolder);
+      // Claude is told either way when what it reads there isn't what it read in its last reply, or is behind the branch.
+      let prepared;
       try {
-        await this.checkout(step.folder, sha);
+        prepared = await this.prepareFolder(branch, step.folder, sha);
       } catch (err) {
         return this.fail(branch, `Couldn't open branch ${branch}: ${err.message}`);
       }
+      // (A folder left behind may be read in the project folder instead, when that has the branch checked out.)
+      const { note: aboutFolder, readsProject } = await this.folderNewsFor(branch, { seen, prepared, sha }).catch(() => ({ note: '', readsProject: null }));
       const args = [
         '-p',
         ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
         // (The main line's own folder, where its commands run, may hold files not saved on the branch: Claude may read them.)
         ...(mainFolder ? ['--add-dir', mainFolder] : []),
+        ...(readsProject && !mainFolder ? ['--add-dir', readsProject] : []),
         // (The jobs' whole output, which Claude may read when asked, see jobsNote and consoleNote.)
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
         // (The branch job's stream log, which Claude may read when asked why it is stuck, see jobLogNote.)
@@ -1833,12 +1918,13 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels() });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
         onDone: async (outcome) => {
-          await this.removeFolder(step.folder).catch(() => {});
+          // (Only the chat's own copy goes; one a job or command uses, or with changes of its own, stays.)
+          if (prepared.own && !this.folderInUse(step.folder)) await this.removeFolder(step.folder).catch(() => {});
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
             const { replyText, added, commands } = await this.replyParts(branch, outcome.text, { github, issueOthers, fromAutoReply: !!auto });
@@ -1854,6 +1940,8 @@ export class Chats extends EventEmitter {
               error: null,
               sessionId: outcome.sessionId ?? step.resume ?? null,
               folder: step.folder,
+              // (The commit its folder was at: the next reply tells Claude when the branch has moved on since.)
+              seenSha: prepared.head ?? null,
               account: outcome.account ?? null,
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
               messages: [
