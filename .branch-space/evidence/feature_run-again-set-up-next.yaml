@@ -53,6 +53,11 @@ claims:
         command: npm run phone-tour -- --out /tmp/console-tour --only console --phone-only
         expect: Phone tour passed
         result: 60 screenshots, passed (49 s). Reports in the branch's outputs folder, tour-console/ and tour-new2/ (desktop sizes of the new screens, also passed).
+      - kind: command
+        what: Full phone tour (styles.css changed)
+        command: npm run phone-tour -- --out /tmp/full-tour
+        expect: Phone tour passed
+        result: 526 screenshots of 133 screens, no failing checks (7 min). Only notes are shortened text seen before this change and the 17px remove-variable buttons of the existing variables editor on console-edit-run-again. Report in the branch's outputs folder, tour-full/.
   - claim: Code Space descriptions follow the change
     done: [6]
     files: [.branch-space/code/web/src/Console.jsx.yaml, .branch-space/code/web/src/runDraft.js.yaml, .branch-space/system.yaml, .branch-space/evidence/]
