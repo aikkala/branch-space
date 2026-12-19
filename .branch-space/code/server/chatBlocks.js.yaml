@@ -7,4 +7,4 @@ symbols:
     fingerprint: "0016bc62"
   takeBlocks:
     description: Takes the blocks of the given kinds out of a reply, each read by its own reader, in the order they were written, saying which had their end repaired. Blocks of other kinds (such as ordinary code shown to the person), blocks inside other blocks, and blocks a reader can't use stay in the reply as written; those a reader can't use are also listed as unreadable, so the chat can show a card for them.
-    fingerprint: b31161c9
+    fingerprint: be2765f6

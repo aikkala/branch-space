@@ -2,3 +2,4 @@ description: A chat card for an action block Claude wrote (task, issue, commandâ
 symbols:
   UnreadableBlock:
     description: The card itself, shown for a chat message with the role "unreadable".
+    fingerprint: a436c66f
