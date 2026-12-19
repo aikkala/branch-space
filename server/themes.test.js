@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { THEMES, DEFAULT_THEME, themeById, loadTheme, saveTheme, vineLeaves } from '../web/src/themes.js';
+import { THEMES, DEFAULT_THEME, themeById, loadTheme, saveTheme, vineLeaves, applyTheme, themeTone } from '../web/src/themes.js';
 import { flowPath, mergePath, DX } from '../web/src/layout.js';
 
 const memory = (init = {}) => {
@@ -10,11 +10,48 @@ const memory = (init = {}) => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), map: m };
 };
 
-test('there is a space, jungle, circuit board (dark and light) and sewer theme, space being the default', () => {
-  assert.deepEqual(THEMES.map((t) => t.id), ['space', 'jungle', 'circuit', 'circuit-light', 'sewer']);
+test('there is a space, jungle, circuit board and sewer theme, each dark and light, space being the default', () => {
+  assert.deepEqual(THEMES.map((t) => t.id),
+    ['space', 'space-light', 'jungle', 'jungle-light', 'circuit', 'circuit-light', 'sewer', 'sewer-light']);
   assert.equal(themeById('circuit-light').name, 'Circuit board (light)');
+  assert.equal(themeById('space-light').name, 'Space (light)');
+  assert.equal(themeById('jungle-light').name, 'Jungle (light)');
+  assert.equal(themeById('sewer-light').name, 'Sewer (light)');
   assert.equal(DEFAULT_THEME, 'space');
   for (const t of THEMES) assert.ok(t.name && t.description && t.shape && t.backdrop, t.id);
+});
+
+test('each light theme draws like its dark version: the same line shape, backdrop and leaves', () => {
+  const light = THEMES.filter((t) => t.light);
+  assert.deepEqual(light.map((t) => t.id), ['space-light', 'jungle-light', 'circuit-light', 'sewer-light']);
+  for (const t of light) {
+    const dark = themeById(t.id.replace(/-light$/, ''));
+    assert.notEqual(dark.id, t.id);
+    assert.ok(!dark.light, `${dark.id} is dark`);
+    assert.equal(t.shape, dark.shape, t.id);
+    assert.equal(t.backdrop, dark.backdrop, t.id);
+    assert.equal(Boolean(t.leaves), Boolean(dark.leaves), t.id);
+  }
+  assert.equal(themeById('jungle-light').leaves, true);
+});
+
+test('a light theme puts data-tone="light" on the page, a dark one "dark", and says which theme it now is', () => {
+  const doc = { documentElement: { dataset: {} } };
+  const events = [];
+  const win = { dispatchEvent: (e) => events.push(e) };
+  for (const t of THEMES) {
+    applyTheme(t.id, doc, win);
+    assert.equal(doc.documentElement.dataset.theme, t.id);
+    assert.equal(doc.documentElement.dataset.tone, t.light ? 'light' : 'dark', t.id);
+    assert.equal(themeTone(t.id), t.light ? 'light' : 'dark');
+    assert.equal(events.at(-1).type, 'branch-space-theme');
+    assert.equal(events.at(-1).detail, t.id);
+  }
+  applyTheme('sewer-light', doc, win);
+  applyTheme('nope', doc, win);
+  assert.deepEqual(doc.documentElement.dataset, { theme: 'space', tone: 'dark' }, 'an unknown theme is the default, dark');
+  assert.equal(themeTone('space-light'), 'light');
+  applyTheme('space', undefined, win); // no page (tests, the server): nothing to do
 });
 
 test('an unknown or missing theme falls back to the default', () => {
@@ -101,24 +138,96 @@ test('vine leaves grow along straight stretches, alternating sides, never on a b
   assert.deepEqual(vineLeaves([{ x: 0, y: 0 }]), []);
 });
 
-// The colours every theme shares (`:root, [data-theme]` blocks) are picked for a dark page. The light theme's second
-// block must turn each of them around, or a pale colour meant for a dark page shows on its light one.
-test('the light theme sets every shared colour, except those only shown on the dark output', () => {
-  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+// The colours every theme shares (`:root, [data-theme]` blocks) are picked for a dark page. The shared light layer
+// (`:root[data-tone="light"]`) must turn each of them around, or a pale colour meant for a dark page shows on a light
+// one; and each light theme's own page block must set every tint that layer takes from it.
+const cssText = () => readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const blockOf = (css, selector) => {
+  const all = [...css.matchAll(/(?<=^|\})\s*([^{}]+?)\s*\{([^}]*)\}/g)].filter((m) => m[1].trim() === selector);
+  return all.map((m) => Object.fromEntries([...m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)].map((d) => [d[1], d[2].trim()])));
+};
+
+test('the light layer sets every shared colour, except those only shown on the dark output', () => {
+  const css = cssText();
   const COLOUR = /#[0-9a-f]{3,8}\b|rgba?\(/i;
   const shared = new Set();
   for (const m of css.matchAll(/(^|\})\s*:root(, \[data-theme\])?\s*\{([^}]*)\}/g)) {
     for (const d of m[3].matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) if (COLOUR.test(d[2])) shared.add(d[1]);
   }
   assert.ok(shared.size > 300, `found the shared colours (${shared.size})`);
-  // a block like the other themes' and a second one for the shared colours, on the page itself (:root, which also
-  // makes it win over the shared blocks wherever they are)
-  const light = [...css.matchAll(/(?<=^|\})\s*(:root)?\[data-theme="circuit-light"\] \{([^}]*)\}/g)].map((m) => [m[0], m[2]]);
-  assert.equal(light.length, 2);
-  assert.match(light[1][0], /:root\[data-theme="circuit-light"\] \{/);
-  const set = new Set(light.flatMap((m) => [...m[1].matchAll(/(--[\w-]+)\s*:/g)].map((x) => x[1])));
-  // Only ever drawn on job output and terminals, which stay dark in the light theme too.
+  const layer = blockOf(css, ':root[data-tone="light"]');
+  assert.equal(layer.length, 1, 'one shared light layer, on the page itself (:root, so it wins over the shared blocks)');
+  // Only ever drawn on job output and terminals, which stay dark in the light themes too.
   const dark = (v) => /^--c-ansi-\d+$/.test(v) || v === '--c-term-selection';
-  const missing = [...shared].filter((v) => !set.has(v) && !dark(v));
-  assert.deepEqual(missing, [], 'shared colours the light theme leaves as they are for dark pages');
+  for (const t of THEMES.filter((x) => x.light)) {
+    const own = blockOf(css, `[data-theme="${t.id}"]`);
+    const page = blockOf(css, `:root[data-theme="${t.id}"]`);
+    assert.equal(own.length, 1, `${t.id} has one block like the other themes'`);
+    assert.equal(page.length, 1, `${t.id} has one page block for its tints`);
+    const set = new Set([...Object.keys(own[0]), ...Object.keys(layer[0]), ...Object.keys(page[0])]);
+    const missing = [...shared].filter((v) => !set.has(v) && !dark(v) && !/^--c-(frond|brick|brick-edge|pcb-[\w-]+)$/.test(v));
+    assert.deepEqual(missing, [], `shared colours ${t.id} leaves as they are for dark pages`);
+    // every variable the layer (and the output's rules) take from the theme is set by its page block
+    const used = new Set([...css.slice(css.indexOf(':root[data-tone="light"]')).matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]));
+    const fromTheme = [...used].filter((v) => !layer[0][v] && !shared.has(v) && !own[0][v] && /^--c-(ink|edge|shade|scrim)-rgb$|^--c-grey|^--c-out-/.test(v));
+    for (const v of fromTheme) assert.ok(page[0][v], `${t.id} sets ${v}`);
+    for (const v of ['--text', '--muted', '--c-ink-rgb', '--c-edge-rgb', '--c-shade-rgb', '--c-scrim-rgb', '--c-output-bg']) assert.ok(page[0][v], `${t.id} sets ${v}`);
+  }
+  // each backdrop gets its daylight colours from the light theme that draws it
+  assert.ok(blockOf(css, ':root[data-theme="jungle-light"]')[0]['--c-frond']);
+  assert.ok(blockOf(css, ':root[data-theme="sewer-light"]')[0]['--c-brick']);
+  assert.ok(blockOf(css, ':root[data-theme="circuit-light"]')[0]['--c-pcb-trace']);
+  // program output stays dark in every light theme
+  assert.match(css, /\[data-tone="light"\] :is\(\.console, \.term, [^)]*\) \{[^}]*--text: #/);
+});
+
+test('the light themes have clearly visible borders and a light colour scheme', () => {
+  const css = cssText();
+  for (const t of THEMES.filter((x) => x.light)) {
+    const own = blockOf(css, `[data-theme="${t.id}"]`)[0];
+    const alpha = Number(own['--border'].match(/rgba\([^)]*,\s*([\d.]+)\)/)[1]);
+    assert.ok(alpha >= 0.32 && alpha <= 0.4, `${t.id} border alpha ${alpha}`);
+  }
+  assert.equal(blockOf(css, ':root[data-tone="light"]')[0]['--color-scheme'], 'light');
+});
+
+// Text on the light panels must stay readable: every opaque colour the light themes set (their text, greys and the
+// darker shades of the accents) reaches 4.5:1 on the panel, a card on it and the window background. Skipped are
+// colours that are never text on a panel: backgrounds, line-only colours, the dark output's own and white ink.
+test('text colours in the light themes reach 4.5:1 contrast on their panels, cards and windows', () => {
+  const css = cssText();
+  const hex = (h) => { h = h.slice(1); if (h.length === 3) h = [...h].map((c) => c + c).join(''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const parse = (v) => {
+    if (v.startsWith('#')) return [...hex(v), 1];
+    const m = v.match(/^rgba?\(([^)]*)\)$/);
+    if (!m) return null;
+    const p = m[1].split(',').map(Number);
+    return [p[0], p[1], p[2], p[3] ?? 1];
+  };
+  const over = (fg, bg) => fg.slice(0, 3).map((c, i) => c * fg[3] + bg[i] * (1 - fg[3]));
+  const lum = (c) => {
+    const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const NOT_TEXT = /-bg$|-soft$|-rgb$|anon|^--bg|^--panel|-ink$|-text$|-knob|-page|^--c-out-|term-fg|term-cursor|output$|modal|topbar|star|frond|-faint$|line-no|-track|merged$|^--c-time-|^--line-|^--c-(primary|focus|switch-on)$/;
+  const layer = blockOf(css, ':root[data-tone="light"]')[0];
+  for (const t of THEMES.filter((x) => x.light)) {
+    const vars = { ...layer, ...blockOf(css, `[data-theme="${t.id}"]`)[0], ...blockOf(css, `:root[data-theme="${t.id}"]`)[0] };
+    const resolve = (v, depth = 0) => (depth > 8 ? v : v.replace(/var\((--[\w-]+)\)/g, (_, n) => resolve(vars[n] ?? '', depth + 1)));
+    const panel = over(parse(resolve(vars['--panel'])), hex(vars['--bg']));
+    const grounds = [panel, hex(vars['--c-modal-bg']), over(parse(resolve(vars['--c-card-bg'])), panel)];
+    const low = [];
+    for (const [name, value] of Object.entries(vars)) {
+      const c = parse(resolve(value));
+      if (!c || c[3] < 1 || (NOT_TEXT.test(name) && name !== '--text')) continue;
+      const worst = Math.min(...grounds.map((g) => contrast(c.slice(0, 3), g)));
+      if (worst < 4.5) low.push(`${name} ${resolve(value)} ${worst.toFixed(2)}:1`);
+    }
+    assert.deepEqual(low, [], `${t.id}: text colours below 4.5:1`);
+    assert.ok(contrast(hex(vars['--text']), panel) > 12, `${t.id}: body text is near black`);
+    // white words on the main buttons
+    assert.ok(contrast([255, 255, 255], hex(vars['--c-primary'])) >= 4.5, `${t.id}: words on the main button`);
+    assert.ok(contrast([255, 255, 255], hex(vars['--c-primary-hover'])) >= 4.5, `${t.id}: words on the main button, pointed at`);
+  }
 });
