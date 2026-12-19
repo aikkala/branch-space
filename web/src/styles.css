@@ -1893,25 +1893,34 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
 .launcher-head { max-width: 920px; margin: 0 auto 24px; }
 .launcher-head h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: 0.01em; }
 .launcher-head h1 .logo { height: 0.95em; margin-right: 4px; }
-/* The start screen's status: one line of chips (git, Claude Code, test copy), with the details folded under it. */
-.launcher-meta { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; }
+/* "This computer": a card like the branch panel's (faint background, small heading). Its row holds the status on the
+   left and "Claude accounts…" on the right. The accounts float right, so the status flows beside them and its opened
+   details go on under them at the full width, and opening it never moves the button. */
+.launcher-computer { margin: 14px 0 0; padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; }
+.launcher-computer > h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.launcher-computer > .problem { margin: 8px 0 0; }
+.computer-row { display: flow-root; }
+.computer-accounts { float: right; margin: 0 0 4px 16px; display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 60%; }
+.computer-accounts .accounts-button { padding: 3px 12px; font-size: 13px; white-space: nowrap; }
+.accounts-count { white-space: nowrap; }
 .launcher-status { font-size: 13.5px; }
-.launcher-status > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; cursor: pointer; color: var(--muted); }
+.launcher-status > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 26px; cursor: pointer; color: var(--muted); }
 .launcher-status > summary::-webkit-details-marker { display: none; }
 .launcher-status > summary::after { content: "▾"; font-size: 11px; }
 .launcher-status[open] > summary::after { content: "▴"; }
 .launcher-status > summary b { color: var(--text); font-weight: 600; }
-.status-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+/* Open, the detailed list takes the chips' place (nothing is shown twice: the test copy tag moves to its explanation),
+   at the full width under the accounts. */
+.launcher-status[open] > summary :is(.status-chip, .my-version-tag) { display: none; }
+.launcher-status > .checks { clear: right; }
+.status-chip { display: inline-flex; align-items: center; gap: 5px; color: var(--text); white-space: nowrap; }
 .status-chip .mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; }
 .status-chip.ok .mark { background: var(--c-ok-mark-bg); color: var(--c-clean); }
 .status-chip.bad .mark { background: var(--c-bad-mark-bg); color: var(--c-conflict); }
 .status-chip.warn .mark { background: var(--c-warning-bg); color: var(--c-warning); }
-.launcher-accounts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.launcher-accounts .accounts-button { padding: 3px 12px; font-size: 13px; }
-.recent-legend { margin: 10px 2px 4px; line-height: 1.5; }
-.recent-legend .open-badge { margin-left: 0; }
+.computer-accounts .status-chip { font-size: 13px; }
 .recent-projects { border-top: 3px solid var(--c-choice-open); }
-.checks { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
+.checks { list-style: none; padding: 0; margin: 4px 0 0; display: flex; gap: 4px 18px; flex-wrap: wrap; font-size: 13.5px; }
 .checks .mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .checks .ok .mark { background: var(--c-ok-mark-bg); color: var(--c-clean); }
 .checks .bad .mark { background: var(--c-bad-mark-bg); color: var(--c-conflict); }
@@ -4181,20 +4190,21 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .task-attached { margin: 8px 0; }
 
 /* ---- Claude accounts (start screen, Settings, the accounts window) ------- */
-.recent-row { display: flex; align-items: stretch; gap: 8px; }
-/* One project: a box holding the link that opens it and, under its name, the quiet Claude account line. */
-.recent-body {
-  flex: 1; min-width: 0; display: flex; flex-direction: column;
-  background: var(--c-button); border: 1px solid var(--border); border-radius: 8px;
+/* One project, one compact card: the name and place (which open it) on the left, its own buttons (Claude account,
+   Close or Remove from list) in a row on the right; on a phone the buttons wrap under the name. */
+.recent-row {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px;
+  background: var(--c-card-bg); border: 1px solid var(--border); border-radius: 10px;
 }
-.recent-body:hover { background: var(--c-button-hover); }
-.recent-row.gone .recent-body { opacity: 0.55; }
-.recent-body .recent-item { flex: none; min-width: 0; background: none; border: 0; border-radius: 8px; padding: 9px 12px; }
-.recent-body .recent-item:hover { background: none; }
-.recent-body .recent-item:disabled { opacity: 1; cursor: default; }
-.recent-body:has(.account-picker) .recent-item { padding-bottom: 2px; }
-.recent-forget { flex: none; align-self: center; width: 26px; height: 26px; padding: 0; line-height: 1; font-size: 18px; border-radius: 50%; }
-.recent-close { flex: none; align-self: center; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
+.recent-row:has(.recent-item:hover:not(:disabled)) { background: var(--c-button-hover); }
+.recent-row .recent-item { flex: 1 1 260px; width: auto; min-width: 0; background: none; border: 0; border-radius: 10px; padding: 8px 12px; }
+.recent-row .recent-item:hover { background: none; }
+.recent-row .recent-item:disabled { opacity: 1; cursor: default; }
+.recent-row.gone .recent-item { opacity: 0.55; }
+.recent-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; margin-left: auto; padding: 6px 10px 6px 0; min-width: 0; }
+.recent-actions:empty { display: none; }
+.recent-actions .account-picker.quiet { padding: 0; }
+.recent-close, .recent-forget { flex: none; padding: 4px 12px; font-size: 13px; white-space: nowrap; }
 .recent-show-all { display: block; margin: 0 0 4px 2px; font-size: 13px; }
 .account-picker { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .account-picker-label { font-size: 11px; color: var(--muted); }
@@ -4512,13 +4522,18 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
   .choice-tiles { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   button.choice-tile { padding: 16px; }
   .card { padding: 16px; min-width: 0; }
-  /* Tap targets about 44px tall: the project, its account line, and the x that takes it off the list. */
-  .recent-body .recent-item { min-height: 44px; justify-content: center; }
-  .recent-body .account-picker.quiet { min-height: 44px; padding-bottom: 0; }
-  .recent-body .account-picker.quiet .account-picker-label { font-size: 13px; }
-  .recent-body .account-picker.quiet .plain-select { font-size: 14px; min-height: 36px; padding-right: 22px; }
-  .recent-forget { width: 44px; height: 44px; font-size: 22px; }
-  .recent-close { min-height: 44px; font-size: 14px; }
+  /* Tap targets about 44px tall: the project, its account line, Close and Remove from list. The buttons wrap under the
+     name when they don't fit beside it (with an account picker they never do). */
+  .recent-row .recent-item { flex-basis: 150px; min-height: 44px; justify-content: center; }
+  .recent-actions { padding: 4px 8px; }
+  .recent-actions:has(.account-picker) { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; padding-left: 12px; }
+  /* The account's label over its name (beside it, the name would be cut short next to the button). */
+  .recent-actions .account-picker.quiet { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; min-height: 44px; }
+  .recent-actions .account-picker.quiet .account-picker-label { font-size: 12px; white-space: nowrap; }
+  .recent-actions .account-picker.quiet .plain-select { font-size: 14px; min-height: 30px; margin-left: -4px; max-width: 150px; }
+  .recent-close, .recent-forget { min-height: 44px; font-size: 14px; }
+  .computer-accounts .accounts-button { min-height: 44px; font-size: 14px; }
+  .launcher-status > summary { min-height: 44px; }
   .recent-show-all { min-height: 44px; font-size: 14px; }
   .recent > li + li { margin-top: 6px; }
   /* The folder: ↑, the typed place and ⌂ on one row, the place taking what is left (it scrolls sideways when long). */

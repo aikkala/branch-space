@@ -49,21 +49,31 @@ test('recent projects on the start screen: the open ones are left out, the folde
   assert.deepEqual(rows.map((r) => r.name), ['b']);
 });
 
-test('start screen: a one-line Status, the legend for "open" and ×, a × that says why it cannot remove an open project, a findable accounts button', () => {
+test('start screen: a "This computer" card with the Status and the accounts button, and the explanations in hover text', () => {
   const src = read('Launcher.jsx');
+  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.match(src, /<h3>This computer<\/h3>/);
   assert.match(src, /<details className="launcher-status"/);
   assert.match(src, /<b>Status<\/b>/);
   // The test copy's /tmp path is inside the folded details, not on the screen's first lines.
   assert.ok(src.indexOf('<details className="launcher-status"') < src.indexOf('info.testCopy.home'));
   assert.ok(src.indexOf('info.testCopy.home') < src.indexOf('</details>'));
-  assert.match(src, /title="Already open in Branch Space: click to go to it"/);
-  assert.match(src, /is already open in Branch Space: click it to go there/);
-  assert.match(src, /removes a project from this list only; nothing is deleted or stopped/);
+  // The accounts button is outside the details (opening them never moves it), and says what it is for in its hover text.
+  const card = src.slice(src.indexOf('className="launcher-computer"'), src.indexOf('</section>', src.indexOf('className="launcher-computer"')));
+  assert.ok(card.indexOf('className="accounts-button"') < card.indexOf('<details'), 'the button comes before the details, not inside');
+  assert.match(card, /className="accounts-button"[^\n]*\n\s*title=\{`Sign in to a Claude account/);
+  assert.doesNotMatch(src, /Sign in or add the accounts projects use/, 'no sentence after the button');
+  // Each chip says its check in hover text; open, the detailed list takes the chips' place.
+  assert.match(src, /className=\{`status-chip [^`]*`\} title=\{c\.message\}/);
+  assert.match(css, /\.launcher-status\[open\] > summary :is\(\.status-chip, \.my-version-tag\) \{ display: none; \}/);
+  assert.match(css, /\.launcher-computer \{[^}]*background: var\(--c-card-bg\)/);
+  // No legend under the list: "open", Close and Remove from list explain themselves in hover text.
+  assert.doesNotMatch(src, /recent-legend/);
+  assert.match(src, /title="Already open in Branch Space: click to go to it, or press Close to close it"/);
   // An open project has a Close button of its own on the start screen.
   assert.match(src, /className="recent-close"/);
   assert.match(src, /\/api\/p\/\$\{encodeURIComponent\(r\.id\)\}\/close/);
-  assert.match(src, /title="Remove from this list\. Nothing is deleted or stopped/);
-  assert.match(src, /className="accounts-button"[\s\S]*Claude accounts…<\/button>[\s\S]*Sign in or add the accounts projects use/);
+  assert.match(src, /title="Remove from this list\. Nothing is deleted or stopped[^"]*" onClick=\{\(\) => forgetRecent\(r\)\}>Remove from list<\/button>/);
   // The recent projects come before the choices, which come before everything else.
   assert.ok(src.indexOf('recent-projects') < src.indexOf('launcher-choices'));
 });
