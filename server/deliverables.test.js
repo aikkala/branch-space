@@ -50,7 +50,7 @@ process.stdin.on('data', (d) => { input += d; }).on('end', () => {
   const resume = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : null;
   const session = 's' + (runs.length + 1);
   const files = making ? Object.fromEntries(fs.readdirSync('files').map((f) => [f, fs.readFileSync(path.join('files', f), 'utf8')])) : null;
-  runs.push({ making, cwd: process.cwd(), resume, fork: args.includes('--fork-session'), session, input, files, work: making ? fs.readdirSync('work') : null, system: args[args.indexOf('--append-system-prompt') + 1], tools: args[args.indexOf('--allowedTools') + 1], pip: process.env.PIP_REQUIRE_VIRTUALENV });
+  runs.push({ making, cwd: process.cwd(), resume, fork: args.includes('--fork-session'), session, input, files, work: making ? fs.readdirSync('work') : null, system: args[args.indexOf('--append-system-prompt') + 1], tools: args[args.indexOf('--allowedTools') + 1], blocked: args.includes('--disallowedTools') ? args[args.indexOf('--disallowedTools') + 1] : null, pip: process.env.PIP_REQUIRE_VIRTUALENV });
   fs.writeFileSync(at, JSON.stringify(runs));
   const out = (ev) => process.stdout.write(JSON.stringify(ev) + '\\n');
   if (fs.existsSync(path.join(dir, 'no-resume')) && resume) { console.error('No conversation found'); process.exit(1); }
@@ -151,6 +151,7 @@ test('nothing runs before the person presses Start on the card, and declining ma
     const run = t.runs().find((r) => r.making);
     assert.match(run.tools, /Bash/);
     assert.match(run.tools, /Write/);
+    assert.equal(run.blocked, 'ScheduleWakeup,CronCreate,CronDelete', 'no timer keeps Claude open after the files are made');
     assert.equal(run.pip, '1', 'pip can\'t install into the person\'s own Python');
 
     // Asked for in the chat: Claude is told its number, and a change is a card of its own, then run 2 of the same files.

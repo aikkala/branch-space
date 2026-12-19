@@ -1,4 +1,4 @@
-import { spawnClaude } from './claude.js';
+import { spawnClaude, NO_TIMER_TOOLS } from './claude.js';
 import { originalTask } from './continue.js';
 
 /**
@@ -15,7 +15,7 @@ const MAX_TITLE = 100;
 const TIMEOUT_MS = 4 * 60_000;
 
 // No tools at all: everything Claude needs is in the request.
-const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,Read,Glob,Grep,WebFetch,WebSearch,Task';
+const BLOCKED_TOOLS = `Bash,Edit,Write,NotebookEdit,MultiEdit,Read,Glob,Grep,WebFetch,WebSearch,Task,${NO_TIMER_TOOLS}`;
 
 const clip = (text, max, note = '[…cut short]') => {
   const s = String(text ?? '').trim();

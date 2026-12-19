@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
@@ -32,6 +32,11 @@ import { homeFrom, isTestCopy } from './home.js';
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
 export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
+/**
+ * How long Claude may stay open once it is done (its turn ended with a result and no background command it started is
+ * still running) before it is ended to wrap up the job (see Jobs.noteIdle). Normally it ends by itself at once.
+ */
+export const IDLE_AFTER_RESULT_MS = 30_000;
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
 const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'branch-space.js');
 
@@ -364,6 +369,8 @@ export class Jobs extends EventEmitter {
     this.titleOf = () => null;
     this.jobs = new Map(); // branch -> job
     this.waitCounters = new WeakMap(); // job -> its run's BackgroundWaits (see noteWaits)
+    // How long a Claude that is done, with nothing left running, may stay open before it is ended (see noteIdle).
+    this.idleAfterResultMs = IDLE_AFTER_RESULT_MS;
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
     // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
     // (kept in memory only: a finished job's console is rebuilt from its log, see console()).
@@ -1233,6 +1240,9 @@ export class Jobs extends EventEmitter {
       '--verbose',
       '--permission-mode', 'acceptEdits',
       '--allowedTools', ALLOWED_TOOLS,
+      // (No timers to wake itself later: a pending one keeps the process open after the work is done, and a
+      // background command already wakes Claude when it ends. See NO_TIMER_TOOLS.)
+      '--disallowedTools', NO_TIMER_TOOLS,
       '--append-system-prompt', attached ? `${prompt}\n\n${attached}` : prompt,
     ];
     if (resuming) args.push('--resume', job.resumeSession);
@@ -1263,13 +1273,16 @@ export class Jobs extends EventEmitter {
       this.update(job, { activity: `Could not start Claude: ${err.message}` });
     });
     child.on('exit', () => {
-      // Stopped: tools Claude started (a test run, say) may still hold its output open; don't wait for them.
-      if (job.stopRequested) {
+      clearTimeout(child.idleTimer);
+      // Stopped (or ended once done, see noteIdle): tools Claude started (a test run, say) may still hold its output
+      // open; don't wait for them.
+      if (job.stopRequested || child.endedIdle) {
         child.stdout?.destroy();
         child.stderr?.destroy();
       }
     });
     child.on('close', (code) => {
+      clearTimeout(child.idleTimer);
       if (this.children.get(job.branch) === child) this.children.delete(job.branch);
       this.closeWaits(job);
       // (Not when the usage limit turned it away: a fresh conversation would only run into it too, and lose this one.)
@@ -1288,11 +1301,14 @@ export class Jobs extends EventEmitter {
       if (resuming) this.update(job, { resumed: !job.usageLimit || job.gotWork ? true : undefined });
       // Still open a while after the usage limit stopped it, so it was ended (see watchUsageLimit in claude.js).
       if (child.usageLimitEnded) log.write(JSON.stringify({ type: 'branch-space', text: 'Claude stayed open after its usage limit stopped it, so Branch Space ended it (and what it had left running) to wrap up.' }) + '\n');
+      // Done, with nothing left running, but still open (a timer it set, say), so it was ended (see noteIdle).
+      if (child.endedIdle) log.write(JSON.stringify({ type: 'branch-space', text: `Claude finished its work but stayed open with no background command left running, so Branch Space ended it after ${Math.round(this.idleAfterResultMs / 1000)} s to wrap up.` }) + '\n');
       // The last live output stays readable after the folder is gone, also after a restart (see stepsFromLog).
       const live = this.unfollowRunFolder(job, tail);
       if (live) log.write(JSON.stringify({ type: LIVE_EVENT, file: live.file, text: live.text }) + '\n');
       log.end();
-      this.finish(job, code, stderr).catch((err) => {
+      // (Ended once done: its exit code is the signal's, not a failure; its result still says whether it went wrong.)
+      this.finish(job, child.endedIdle ? 0 : code, stderr).catch((err) => {
         this.update(job, { status: 'failed', summary: `${job.summary ?? ''}\n\n${err.message}`.trim() });
         this.save();
       });
@@ -1396,7 +1412,9 @@ export class Jobs extends EventEmitter {
     const flag = waitsFlag(waits.counts());
     const first = !job.backgroundWaits;
     // (Not on every event of a runaway run: the flag moves on every 10th command or wake-up, and the first time.)
-    if (!first && flag.tasks + flag.wakeUps - job.backgroundWaits.tasks - job.backgroundWaits.wakeUps < 10) return;
+    // (A timer Claude set to wake itself is always noted at once.)
+    const newTimer = (flag.timers?.length ?? 0) > (job.backgroundWaits?.timers?.length ?? 0);
+    if (!first && !newTimer && flag.tasks + flag.wakeUps - job.backgroundWaits.tasks - job.backgroundWaits.wakeUps < 10) return;
     if (first) appendLog({ source: 'jobs', level: 'warn', text: waitsWarning(job.branch, flag) });
     this.update(job, { backgroundWaits: flag });
     this.save();
@@ -1410,6 +1428,40 @@ export class Jobs extends EventEmitter {
     if (flag && (flag.tasks > job.backgroundWaits.tasks || flag.wakeUps > job.backgroundWaits.wakeUps)) this.update(job, { backgroundWaits: flag });
   }
 
+  /**
+   * The safety net for a Claude that is done but stays open (a timer it set to wake itself later, say): once its turn
+   * ended with a result, nothing came after it for idleAfterResultMs, and no background command it started is still
+   * running (see BackgroundWaits.idle), its process is ended the way "Stop" ends it, but the job wraps up as if Claude
+   * had ended by itself (done, unfinished, a question…). A job waiting on a background command it started (a phone
+   * tour, say) still has that command running, so it keeps waiting. Called on each event of Claude's stream.
+   */
+  noteIdle(job) {
+    const child = this.children.get(job.branch);
+    if (!child) return;
+    clearTimeout(child.idleTimer);
+    child.idleTimer = null;
+    const waits = this.waitCounters.get(job);
+    // (Not when stopping, nor after the usage limit: that has its own wait, see watchUsageLimit in claude.js.)
+    if (!waits?.idle || job.stopRequested || job.usageLimit || child.endedIdle) return;
+    if (child.exitCode !== null || child.signalCode !== null) return; // already ending by itself
+    child.idleTimer = setTimeout(() => this.endIdle(job, child), this.idleAfterResultMs);
+    child.idleTimer.unref?.();
+  }
+
+  /** Ends a Claude that is done but stayed open (see noteIdle): politely, and for sure a little later, as stop() does. */
+  endIdle(job, child) {
+    child.idleTimer = null;
+    if (this.children.get(job.branch) !== child || job.stopRequested || child.exitCode !== null || child.signalCode !== null) return;
+    if (!this.waitCounters.get(job)?.idle) return;
+    child.endedIdle = true;
+    this.update(job, { activity: 'Claude is done but stayed open; ending it to wrap up…' });
+    child.kill('SIGTERM');
+    const force = setTimeout(() => {
+      if (this.children.get(job.branch) === child) child.kill('SIGKILL');
+    }, 5000);
+    force.unref?.();
+  }
+
   onEvent(job, line) {
     let ev;
     try {
@@ -1419,6 +1471,7 @@ export class Jobs extends EventEmitter {
     }
     this.notePlan(job);
     this.noteWaits(job, ev);
+    this.noteIdle(job);
     // Where the time goes: running totals on the job (see buildTime.js).
     job.timer?.event(ev);
     // The console: what Claude ran and its output (tool_result events come in `user` messages).

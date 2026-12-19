@@ -1,6 +1,6 @@
 description: >
-  The text box for longer text written in Markdown (tasks, descriptions, release notes), with a switch to see how it will look.
+  The text box for longer text written in Markdown (tasks, descriptions, release notes), with a small Write | Preview switch at the right end of its label row.
 symbols:
   MarkdownField:
-    description: A labelled text box that can be swapped for a formatted preview of what was written, with a hint about Markdown. Anything extra (a ref to the box, class, key and paste/drop handlers, placeholder) goes to the text box, so it replaces a plain text box wherever the text is Markdown. Text someone else wrote (Claude's issue) can open on the formatted view, with "Edit the text" to change it.
-    fingerprint: c19b853c
+    description: A labelled text box in a frame, with a Write | Preview group on its label row (as on GitHub) that swaps it for the formatted text. An optional footer slot is a thin strip inside the frame under the text. Anything extra (a ref to the box, class, key and paste/drop handlers, placeholder) goes to the text box, so it replaces a plain text box wherever the text is Markdown. Text someone else wrote (Claude's issue) opens on Preview.
+    fingerprint: 5a85ad42

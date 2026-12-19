@@ -19,10 +19,11 @@ symbols:
       - Notice at once when Claude's usage limit stops it, and end the work as out of usage (its own state, not failed) with the Claude account it ran on and when the limit resets, so it can be continued now on another account or by itself at the reset time
       - Keep job records across restarts, noting which logs were cleaned up to free space; work going on when the app stopped is marked interrupted, except the phone tour's sample of Claude at work in its sealed-off test copy (see keepsSampleRunning)
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
-      - Notice when Claude piles up background commands and wake-ups while it waits (see server/backgroundWaits.js): a warning in the app log and a note on the job for the branch panel
+      - Notice when Claude piles up background commands and wake-ups while it waits, or sets a timer to wake itself (see server/backgroundWaits.js): a warning in the app log and a note on the job for the branch panel
+      - Start Claude without the tools for timers that wake it later (see NO_TIMER_TOOLS in server/claude.js), and end a Claude that is done but stays open anyway (see noteIdle)
       - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "aa2f6396"
+    fingerprint: "9be527fc"
   keepsSampleRunning:
     description: >
       Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
@@ -54,14 +55,22 @@ symbols:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
   Jobs.noteWaits:
-    description: While Claude runs, counts the background commands it starts and the wake-ups after its first result; past the limits, writes one warning to the app log and puts a flag with a plain note on the job for the branch panel.
-    fingerprint: d91e6521
+    description: While Claude runs, counts the background commands it starts, the wake-ups after its first result and any timer it sets to wake itself; past the limits (or at once for a timer), writes one warning to the app log and puts a flag with a plain note on the job for the branch panel.
+    fingerprint: 5bb6b8b3
   Jobs.closeWaits:
     description: When Claude's process ends, brings the flag's counts up to the exact numbers of the run.
     fingerprint: 8e47a7b0
+  Jobs.noteIdle:
+    description: >
+      The safety net for a Claude that is done but stays open (a timer it set to wake itself, say): once its turn ended with a result, nothing came for half a minute and no background command it started still runs, its process is ended the way Stop ends it, and the job wraps up as if Claude had ended by itself (done, unfinished, a question…), with a line in its log saying why.
+    notes: A job waiting on a background command it started (a phone tour, say) still has that command running, so it keeps waiting.
+    fingerprint: 58ebfb5b
+  Jobs.endIdle:
+    description: Ends a Claude that is done but stayed open (see noteIdle), politely and for sure a few seconds later, unless it ended, was stopped or started working again meanwhile.
+    fingerprint: d6ad0a9c
   Jobs.onEvent:
     description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit stopped it.
-    fingerprint: d5a21d76
+    fingerprint: c10aedb5
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085

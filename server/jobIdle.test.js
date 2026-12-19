@@ -1,0 +1,158 @@
+// Run with: npm test — a job's Claude can't set timers to wake itself, and one that is done but stays open is ended.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { git } from './git.js';
+import { readLog } from './appLog.js';
+
+const ID = ['-c', 'user.name=T', '-c', 'user.email=t@example.com'];
+
+const line = (ev) => `echo '${JSON.stringify(ev)}'`;
+const init = line({ type: 'system', subtype: 'init', session_id: 's1' });
+const said = (text) => line({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+const result = (text) => line({ type: 'result', subtype: 'success', result: text });
+
+/**
+ * A stand-in for the claude CLI. It notes its arguments and leaves a file. With the file `tour` in `dir`, it starts a
+ * background command (as the phone tour is run), ends its turn while that still runs, waits longer than the grace
+ * period, then the command ends, Claude is woken, finishes and exits by itself. Otherwise it sets a ScheduleWakeup
+ * timer, ends its turn and stays open (as the real one did, waiting for its timer).
+ */
+function fakeClaude(dir) {
+  const fake = path.join(dir, 'fake-claude.sh');
+  fs.writeFileSync(
+    fake,
+    `#!/bin/sh
+cat > /dev/null
+printf '%s\\n' "$@" > "${dir}/args.txt"
+echo work > work.txt
+${init}
+${said('Working on it')}
+if [ -e "${dir}/tour" ]; then
+  ${line({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'tour1', task_type: 'local_bash' }] })}
+  ${line({ type: 'system', subtype: 'task_started', task_id: 'tour1', is_backgrounded: true, task_type: 'local_bash' })}
+  ${result('Started the phone tour; waiting for it')}
+  sleep 1.5
+  ${line({ type: 'system', subtype: 'task_updated', task_id: 'tour1', patch: { status: 'completed' } })}
+  ${line({ type: 'system', subtype: 'task_notification', task_id: 'tour1', status: 'completed' })}
+  ${line({ type: 'system', subtype: 'background_tasks_changed', tasks: [] })}
+  ${init}
+  ${said('The tour passed')}
+  ${result('All done after the tour')}
+  exit 0
+fi
+${line({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'ScheduleWakeup', input: { delaySeconds: 1500 } }] } })}
+${result('All done')}
+exec sleep 30
+`,
+    { mode: 0o755 },
+  );
+  return fake;
+}
+
+async function withProject(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-job-idle-'));
+  const saved = { home: process.env.BRANCH_SPACE_HOME, bin: process.env.CLAUDE_BIN, log: process.env.BRANCH_SPACE_LOG_FILE };
+  process.env.BRANCH_SPACE_HOME = path.join(dir, 'home');
+  process.env.CLAUDE_BIN = fakeClaude(dir);
+  process.env.BRANCH_SPACE_LOG_FILE = path.join(dir, 'app.log');
+  const { openProject } = await import('./project.js');
+  let project;
+  let server;
+  try {
+    const app = path.join(dir, 'app');
+    fs.mkdirSync(app);
+    await git(['init', '-q', '-b', 'main'], { cwd: app });
+    fs.writeFileSync(path.join(app, 'a.txt'), 'a');
+    await git(['add', '.'], { cwd: app });
+    await git([...ID, 'commit', '-q', '-m', 'start'], { cwd: app });
+    project = await openProject(app, {
+      dataDir: path.join(dir, 'data'),
+      log: { log() {}, error() {} },
+      syncSeconds: 0,
+      prCheckSeconds: 0,
+      linkCheckSeconds: 0,
+    });
+    project.jobs.idleAfterResultMs = 200; // (30 s in the app)
+    const web = express();
+    web.use(express.json());
+    web.use('/api', project.router);
+    server = http.createServer(web);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const call = async (url, body) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      return { status: res.status, data: await res.json() };
+    };
+    const until = async (check, what) => {
+      for (let i = 0; i < 320 && !check(); i++) await new Promise((r) => setTimeout(r, 25));
+      assert.ok(check(), what);
+    };
+    await fn({ dir, project, call, until, logFile: process.env.BRANCH_SPACE_LOG_FILE });
+  } finally {
+    server?.close();
+    project?.close();
+    for (const [key, value] of [['BRANCH_SPACE_HOME', saved.home], ['CLAUDE_BIN', saved.bin], ['BRANCH_SPACE_LOG_FILE', saved.log]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('a job is started with the timer tools blocked', async () => {
+  await withProject(async ({ dir, call, until, project }) => {
+    fs.writeFileSync(path.join(dir, 'tour'), '');
+    const r = await call('/branches', { from: 'main', name: 'feature/args', prompt: 'Do a thing' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    await until(() => fs.existsSync(path.join(dir, 'args.txt')), 'Claude was started');
+    const args = fs.readFileSync(path.join(dir, 'args.txt'), 'utf8').split('\n');
+    const blocked = args[args.indexOf('--disallowedTools') + 1] ?? '';
+    assert.ok(args.includes('--disallowedTools'), 'a --disallowedTools list is given');
+    for (const tool of ['ScheduleWakeup', 'CronCreate', 'CronDelete']) assert.ok(blocked.split(',').includes(tool), `${tool} is blocked`);
+    await until(() => project.jobs.list()['feature/args']?.status === 'done', 'the job finished');
+  });
+});
+
+test('a job that gave its final result with nothing running but never exits is ended and marked done', async () => {
+  await withProject(async ({ project, call, until, logFile }) => {
+    const r = await call('/branches', { from: 'main', name: 'feature/stuck', prompt: 'Do a thing' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const job = () => project.jobs.list()['feature/stuck'];
+    await until(() => job()?.status === 'done', `the job ended as done (it was ${job()?.status}: ${job()?.activity})`);
+    assert.equal(job().summary, 'All done');
+    const log = fs.readFileSync(project.jobs.jobs.get('feature/stuck').log, 'utf8');
+    assert.match(log, /Claude finished its work but stayed open with no background command left running, so Branch Space ended it/);
+    // The timer it set is named, on the job for the branch panel and in the app log.
+    assert.deepEqual(job().backgroundWaits?.timers, ['ScheduleWakeup']);
+    assert.match(job().backgroundWaits.note, /timer to wake itself later \(ScheduleWakeup\)/);
+    const warns = (readLog({ file: logFile }) ?? []).filter((e) => e.level === 'warn' && /feature\/stuck/.test(e.text));
+    assert.equal(warns.length, 1);
+    assert.match(warns[0].text, /ScheduleWakeup/);
+    const files = (await git(['ls-tree', '--name-only', 'feature/stuck'], { cwd: project.repo.path })).stdout;
+    assert.match(files, /work\.txt/, 'its work is saved on the branch');
+  });
+});
+
+test('a job with a background command still running after its result is not ended; it waits for it', async () => {
+  await withProject(async ({ dir, project, call, until }) => {
+    fs.writeFileSync(path.join(dir, 'tour'), '');
+    const r = await call('/branches', { from: 'main', name: 'feature/tour', prompt: 'Run the phone tour' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const job = () => project.jobs.list()['feature/tour'];
+    await until(() => job()?.summary === 'Started the phone tour; waiting for it', 'the first result came');
+    // Well past the grace period (200 ms here): still running, as the tour still runs.
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(job().status, 'running', 'not ended while its background command runs');
+    await until(() => job()?.status === 'done', 'it finished by itself');
+    assert.equal(job().summary, 'All done after the tour', 'Claude was woken by the tour and finished');
+    const log = fs.readFileSync(project.jobs.jobs.get('feature/tour').log, 'utf8');
+    assert.doesNotMatch(log, /so Branch Space ended it/);
+    assert.equal(job().backgroundWaits, undefined, 'a normal wait is not flagged');
+  });
+});

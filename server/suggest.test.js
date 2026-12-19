@@ -99,6 +99,7 @@ printf '%s\\n' '${JSON.stringify({ type: 'result', result: reply })}'
     assert.deepEqual(entry.ideas.map((i) => i.name), ['fix/fix-greeting']);
     assert.match(fs.readFileSync(path.join(dir, 'stdin.txt'), 'utf8'), /branch `main`/);
     assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /--disallowedTools \S*Edit/);
+    assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /--disallowedTools \S*ScheduleWakeup,CronCreate,CronDelete/);
     assert.equal(fs.readFileSync(path.join(dir, 'files.txt'), 'utf8').trim(), 'README.md');
     const cwd = fs.readFileSync(path.join(dir, 'cwd.txt'), 'utf8').trim();
     assert.notEqual(cwd, repoDir);

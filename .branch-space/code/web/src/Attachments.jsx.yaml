@@ -5,8 +5,8 @@ symbols:
     description: Keeps the files being attached and sends each to the server as soon as it is picked, pasted or dropped onto the text box, so sending the task or message is quick. It can also take files already sent, such as those a task brings along to the chat with "Talk it over first".
     fingerprint: 898b0555
   AttachButton:
-    description: The Attach button, which opens the computer's file picker; on a phone the chat shows just the paperclip.
-    fingerprint: e9a25313
+    description: The Attach button, which opens the computer's file picker; on a phone the chat shows just the paperclip. Its label can be changed (the New task window says "Attach files").
+    fingerprint: da88d618
   AttachmentList:
     description: The files being attached, with a small preview for pictures, their size and a button to take each off.
     fingerprint: 494dab1e

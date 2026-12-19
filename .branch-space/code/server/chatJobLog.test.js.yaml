@@ -1,0 +1,2 @@
+description: >
+  Checks that the branch's chat is told about the Claude job on its branch: with a log holding a final result and a pending ScheduleWakeup, the note names the wakeup and its time, the system prompt says to look there first, the log's folder may be read, and nothing of it is added on the main line or without a job; also the compact tail and the side chat while the job still runs.
