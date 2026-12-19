@@ -192,3 +192,22 @@ test('a definition does not run on into the comment of the next one', () => {
   const py = 'def c():\n    pass\n    # inside c\n\n# About d.\ndef d():\n    pass\n';
   assert.deepEqual(findDefinitions(py, 'py').map((d) => [d.name, d.line, d.end]), [['c', 1, 3], ['d', 6, 7]]);
 });
+
+test('findDefinitions: methods and arrows whose default argument calls a function are found', () => {
+  const src = [
+    'class Jobs {',
+    '  pathsOf(job, vars = this.varsOf()) {',
+    '    return 1;',
+    '  }',
+    '  other(a = f(g(1))) {',
+    '  }',
+    '  field = (x = f()) => x;',
+    '}',
+    'const top = (a = f()) => a;',
+    '',
+  ].join('\n');
+  const names = findDefinitions(src, 'js').map((d) => d.qualified);
+  assert.ok(names.includes('Jobs.pathsOf'));
+  assert.ok(names.includes('Jobs.field'));
+  assert.ok(names.includes('top'));
+});

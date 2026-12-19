@@ -25,10 +25,10 @@ const RULES = {
   js: [
     [/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/, 'class', 1],
     [/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(/, 'function', 1],
-    [/^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>|\(\s*$)/, 'arrow', 1],
+    [/^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function\b|\((?:[^()]|\([^()]*\))*\)\s*=>|[A-Za-z_$][\w$]*\s*=>|\(\s*$)/, 'arrow', 1],
     [/^\s*(?:export\s+)?(?:interface|type)\s+([A-Za-z_$][\w$]*)/, 'class', 1],
-    [/^\s+(?:static\s+)?(#?[A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/, 'method', 1],
-    [/^\s+(?:(?:public|private|protected|static|readonly|override|async|get|set)\s+)*\*?\s*(#?[A-Za-z_$][\w$]*)\s*\([^)]*\)?\s*(?::[^={]*)?\{?\s*$/, 'method', 1],
+    [/^\s+(?:static\s+)?(#?[A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:\((?:[^()]|\([^()]*\))*\)|[A-Za-z_$][\w$]*)\s*=>/, 'method', 1],
+    [/^\s+(?:(?:public|private|protected|static|readonly|override|async|get|set)\s+)*\*?\s*(#?[A-Za-z_$][\w$]*)\s*\((?:[^()]|\([^()]*\))*\)?\s*(?::[^={]*)?\{?\s*$/, 'method', 1],
   ],
   py: [
     [/^\s*class\s+([A-Za-z_]\w*)/, 'class', 1],
