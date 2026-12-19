@@ -3103,14 +3103,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Jungle: vines with leaves, fireflies and fronds in the dark. */
 [data-theme="jungle"] {
-  --bg: #050d07;
-  --bg2: #0b1a0f;
-  --bg-glow: #12301b;
-  --panel: rgba(12, 28, 17, 0.93);
-  --border: rgba(134, 239, 172, 0.16);
+  --bg: #0c1f11;
+  --bg2: #132c19;
+  --bg-glow: #194325;
+  --panel: rgba(20, 46, 28, 0.93);
+  --border: rgba(134, 239, 172, 0.22);
   --c-card-bg: rgba(134, 239, 172, 0.06); /* the faint background of a card in the branch panel */
-  --c-modal-bg: #0e2214;
-  --c-topbar-fade: rgba(5, 13, 7, 0.9);
+  --c-modal-bg: #15341f;
+  --c-topbar-fade: rgba(12, 31, 17, 0.9);
   --c-star: #d9f99d;
   --c-default: #84cc16;
   --c-primary: #3f7d1f; /* the main (blue-by-default) buttons */
@@ -3145,14 +3145,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Circuit board: copper wires with square corners, pulses of current, LEDs for status. */
 [data-theme="circuit"] {
-  --bg: #03130b;
-  --bg2: #06200f;
-  --bg-glow: #0a2e17;
-  --panel: rgba(5, 26, 14, 0.94);
-  --border: rgba(74, 222, 128, 0.18);
+  --bg: #062918;
+  --bg2: #0a3519;
+  --bg-glow: #0f4321;
+  --panel: rgba(9, 47, 26, 0.94);
+  --border: rgba(74, 222, 128, 0.22);
   --c-card-bg: rgba(74, 222, 128, 0.06); /* the faint background of a card in the branch panel */
-  --c-modal-bg: #072213;
-  --c-topbar-fade: rgba(3, 19, 11, 0.92);
+  --c-modal-bg: #0b371f;
+  --c-topbar-fade: rgba(6, 41, 24, 0.92);
   --c-star: #4ade80;
   --c-default: #e0a458;
   --c-primary: #8a5a1c; /* the main (blue-by-default) buttons */
@@ -3187,14 +3187,14 @@ button.cs-review-button { margin-top: 6px; }
 }
 /* Sewer: pipes with elbows along a brick tunnel, water trickling through them. */
 [data-theme="sewer"] {
-  --bg: #0c0a08;
-  --bg2: #1a1612;
-  --bg-glow: #24201a;
-  --panel: rgba(26, 22, 18, 0.94);
-  --border: rgba(214, 190, 150, 0.16);
+  --bg: #1b1712;
+  --bg2: #29231c;
+  --bg-glow: #332d25;
+  --panel: rgba(41, 35, 28, 0.94);
+  --border: rgba(214, 190, 150, 0.22);
   --c-card-bg: rgba(214, 190, 150, 0.06); /* the faint background of a card in the branch panel */
-  --c-modal-bg: #1c1814;
-  --c-topbar-fade: rgba(12, 10, 8, 0.92);
+  --c-modal-bg: #2b251f;
+  --c-topbar-fade: rgba(27, 23, 18, 0.92);
   --c-star: #7dd3c0;
   --c-default: #9fb3b8;
   --c-primary: #4a6a70; /* the main (blue-by-default) buttons */
@@ -3230,14 +3230,14 @@ button.cs-review-button { margin-top: 6px; }
 /* Circuit board (light): the same board in daylight, pale green solder mask with dark copper wires. Most other
    colours are turned around for a light page in its second block, just below. */
 [data-theme="circuit-light"] {
-  --bg: #e0ebdf;
-  --bg2: #eef4ec;
-  --bg-glow: #e9f2e7;
+  --bg: #d3e2d1;
+  --bg2: #e3ece1;
+  --bg-glow: #dce9da;
   --panel: rgba(249, 252, 248, 0.96);
-  --border: rgba(28, 72, 44, 0.2);
+  --border: rgba(28, 72, 44, 0.36);
   --c-card-bg: rgba(28, 72, 44, 0.05); /* the faint background of a card in the branch panel */
   --c-modal-bg: #f8fbf6;
-  --c-topbar-fade: rgba(224, 235, 223, 0.92);
+  --c-topbar-fade: rgba(211, 226, 209, 0.92);
   --c-star: #2f7a4a;
   --c-default: #96520f;
   --c-primary: #8a4b0f; /* the main (blue-by-default) buttons */
@@ -3345,7 +3345,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-switch-off: rgba(22, 52, 34, 0.2);
   --c-switch-knob: #ffffff;
   --c-console-bg: #f1f6f0;
-  --c-console-border: rgba(28, 72, 44, 0.2);
+  --c-console-border: rgba(28, 72, 44, 0.36);
   --c-job-grip: rgba(28, 72, 44, 0.3);
   --c-job-grip-hover: rgba(3, 105, 161, 0.7);
   --c-console-text: #1f2f25;
@@ -3375,7 +3375,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-console-tab-also: rgba(3, 105, 161, 0.07);
   --c-console-half: rgba(3, 105, 161, 0.6);
   --c-console-half-off: rgba(3, 105, 161, 0.4);
-  --c-console-divider: rgba(28, 72, 44, 0.3);
+  --c-console-divider: rgba(28, 72, 44, 0.42);
   --c-console-divider-on: #0369a1;
   --c-console-drop: #8f5706;
   --c-term-claude: #6d28d9;
@@ -3387,7 +3387,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-send-key: #56645b;
   --c-slot-offer: #8f5706;
   --c-kbd-bg: rgba(22, 52, 34, 0.072);
-  --c-kbd-border: rgba(22, 52, 34, 0.252);
+  --c-kbd-border: rgba(22, 52, 34, 0.35);
   --c-browser-bar: rgba(3, 105, 161, 0.08);
   --c-since-ok: #166534;
   --c-since-failed: #b91c1c;
@@ -3489,7 +3489,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-chat-shadow: rgba(20, 45, 30, 0.15);
   --c-chat-icon-hover: rgba(22, 52, 34, 0.072);
   --c-attachment-bg: rgba(22, 52, 34, 0.054);
-  --c-attachment-border: rgba(22, 52, 34, 0.126);
+  --c-attachment-border: rgba(22, 52, 34, 0.24);
   --c-attachment-failed: #b91c1c;
   --c-busy: #a04a08;
   --c-menu-hover: rgba(22, 52, 34, 0.063);
@@ -3533,8 +3533,8 @@ button.cs-review-button { margin-top: 6px; }
   --c-button-on: rgba(22, 52, 34, 0.09);
   --c-soft-bg: rgba(22, 52, 34, 0.036);
   --c-job-status-bg: rgba(22, 52, 34, 0.072);
-  --c-row-rule: rgba(22, 52, 34, 0.045);
-  --c-folder-rule: rgba(22, 52, 34, 0.036);
+  --c-row-rule: rgba(22, 52, 34, 0.09);
+  --c-folder-rule: rgba(22, 52, 34, 0.07);
   --c-folder-hover: rgba(22, 52, 34, 0.054);
   --c-diffstat-bg: rgba(22, 52, 34, 0.063);
   --c-quote-bg: rgba(29, 78, 216, 0.07);
@@ -3553,10 +3553,10 @@ button.cs-review-button { margin-top: 6px; }
   --c-pcb-trace: rgba(28, 90, 50, 0.16);
   --c-pcb-via: rgba(138, 75, 15, 0.35);
   --c-pcb-chip: rgba(28, 60, 40, 0.1);
-  --c-pcb-chip-edge: rgba(28, 90, 50, 0.22);
+  --c-pcb-chip-edge: rgba(28, 90, 50, 0.3);
   --c-pcb-dot: rgba(138, 75, 15, 0.35);
   --c-brick: rgba(120, 72, 48, 0.12);
-  --c-brick-edge: rgba(60, 40, 30, 0.2);
+  --c-brick-edge: rgba(60, 40, 30, 0.28);
   --c-rl-new: #167034;
   --c-rl-changed: #a04a08;
   --c-rl-removed: #b91c1c;
