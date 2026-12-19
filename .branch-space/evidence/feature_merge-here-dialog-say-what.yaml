@@ -1,0 +1,13 @@
+done:
+  - The merge-here dialog explains the consequence per case (create vs open/accepted) in developer terms
+  - Longer reasoning is in the "Merge here anyway" button's title
+  - Tests, lint, build and the merge-unfinished tour screen pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The dialog's shared muted line is replaced by one line for "create" and one for "open"/"accepted"; the button title carries the longer reasoning.
+    done: [1, 2]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: test, what: Existing merge-here dialog tests still pass, test: server/mergeUnfinished.test.js }
+      - { kind: command, what: Full suite, command: "npm test", result: "2150 pass, 0 fail" }
+      - { kind: text, what: Lint, build and phone tour screen merge-unfinished (360x740, 390x844) ok, text: "npm run lint, npx vite build and the tour all passed" }
