@@ -1,0 +1,33 @@
+done:
+  - Every folder row and file row of a job's "Also made" list has "Copy to…" beside "Open this folder" / "Show in its folder", only on the computer Branch Space runs on
+  - '"Copy to…" opens a small card-styled window: a destination field starting at the project''s last destination, suggesting subfolders of what is typed (a read-only server route, ~ expanded), the full resulting path, Copy and Cancel'
+  - When the resulting path already exists, the window says so and offers Replace instead of Copy; nothing is merged silently
+  - A server route copies the file, or the folder recursively, from the job's folder; only the job's own made files/folders, nothing escaping its folder, an absolute destination, never a folder into itself, overwriting only with replace, async (the button shows "Copying…")
+  - A toast says where it went; errors show in the window
+  - Tests for the route (escapes refused, existing destination refused without replace, replace works, folder copied recursively); npm test, lint, vite build and a short phone tour pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server copies a job's own made file or folder (recursively, asynchronously) to an absolute destination, refusing escapes, a folder into itself and anything already there unless replace is sent, and lists subfolders of a path for the field
+    done: [3, 4, 6]
+    files: [server/copyTo.js, server/project.js, server/copyTo.test.js]
+    evidence:
+      - { kind: test, what: Copy route and helpers in temporary folders (escapes, existing, replace, recursive, from another device), test: server/copyTo.test.js }
+      - { kind: command, what: The copy route tests, command: "node --test server/copyTo.test.js", expect: "fail 0", result: "6 tests pass" }
+  - claim: '"Copy to…" on every folder and file row (only on this computer) opens a window with the remembered destination, subfolder suggestions, the resulting path, and Replace when it is there already; once copied a toast says where it went'
+    done: [1, 2, 3, 5]
+    files: [web/src/CopyTo.jsx, web/src/copyTo.js, web/src/ChatRun.jsx, web/src/App.jsx, web/src/styles.css, server/copyToView.test.js]
+    evidence:
+      - { kind: test, what: The window's path, suggestion, toast and label words, test: server/copyToView.test.js }
+      - { kind: picture, what: '"Copy to…" on each folder and file row of the Console''s Also made list (phone)', file: console-made-files-390x844.png }
+      - { kind: picture, what: 'The window for run1/: starts at ~/results/, suggests its subfolders, shows ~/results/run1/', file: console-made-files-copy-390x844.png }
+      - { kind: picture, what: 'The window for summary.csv, already in ~/results: says so and offers Replace', file: console-made-files-copy-replace-390x844.png }
+  - claim: The phone tour has two screens for the window, with sample folders in its own temporary home and a remembered destination
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Short phone tour of the made-files screens, command: "npm run phone-tour -- --out /tmp/tour-copy --only console-made-files,console-made-files-copy,console-made-files-copy-replace --phone-only", expect: "Phone tour passed", result: "Passed; screenshots in the branch's outputs folder (tour-copy)" }
+  - claim: Code Space descriptions cover the new files and the changed list
+    done: [6]
+    files: [.branch-space/code/server/copyTo.js.yaml, .branch-space/code/web/src/copyTo.js.yaml, .branch-space/code/web/src/CopyTo.jsx.yaml, .branch-space/code/web/src/ChatRun.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_copy-files-folders-job-made.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "2169 tests, all pass; npm run lint and npx vite build clean too" }

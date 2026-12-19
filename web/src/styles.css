@@ -1246,6 +1246,19 @@ button.link:hover { background: none; }
 .also-made-download { text-decoration: none; }
 .also-made-more td, .also-made-problem { color: var(--muted); }
 .also-made-problem { flex: 1 1 100%; margin: 2px 0 0; }
+/* "Copy to…" (CopyTo.jsx): a small window like the branch panel's cards: the folder field on a card of its own with a
+   small heading, its subfolders as a short list to pick from under it, the path it gets, and Cancel and Copy. */
+.modal.copy-to { width: min(520px, 100%); }
+.modal.copy-to h2 code { font-size: 0.9em; word-break: break-all; }
+.copy-to-card { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 0; padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; font-size: 13.5px; }
+.copy-to-head { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.copy-to-field { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }
+.copy-to-suggest { display: flex; flex-direction: column; max-height: 168px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.copy-to-option { flex: none; margin: 0; padding: 4px 10px; border: none; border-radius: 0; background: none; color: var(--text); font: inherit; font-family: var(--mono, ui-monospace, monospace); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.copy-to-option + .copy-to-option { border-top: 1px solid var(--c-also-made-line); }
+.copy-to-option:hover, .copy-to-option:focus-visible { background: var(--c-card-bg); text-decoration: underline; }
+.copy-to-result, .copy-to-exists { margin: 2px 0 0; word-break: break-all; }
+.copy-to-card .copy-to-problem { margin: 2px 0 0; }
 /* In a narrow window with the Open buttons: each row's size stays on its name's line, and its buttons go right under
    them, close to the name and well apart from the next row, so they read as that file's (not the next one's). */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {

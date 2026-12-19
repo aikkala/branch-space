@@ -17,6 +17,7 @@ import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
 import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
+import { CopyToWindow } from './CopyTo.jsx';
 
 /**
  * A command Claude asked to run, as a card in the chat. There are two kinds (see server/chatRuns.js):
@@ -810,7 +811,8 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * actions: a PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and any
  * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open this folder" and files
  * "Show in its folder" (the server opens them in its file manager: the folder itself, or the folder the file is in, with
- * the file picked out), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
+ * the file picked out), and "Copy to…" (a window to copy the file, or the folder with everything in it, to another folder
+ * there, see CopyTo.jsx), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
  * name's line and its buttons right under it, so they read as that file's, not the next one's.
  * Without a job (`jobId` null, as for the branch panel's untracked files from Claude's copy, see KeptOutputs.jsx) it is
  * the same tree of folders, with each file's name and size only. `label`: the words above it (none when null).
@@ -823,6 +825,7 @@ export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisCo
   const [all, setAll] = useState(() => new Set());
   const [previewing, setPreviewing] = useState(null); // the path of the file being previewed
   const [problem, setProblem] = useState(null);
+  const [copying, setCopying] = useState(null); // "Copy to…": { path, name, folder } of what is being copied
   const shown = files.find((f) => f.path === previewing) ?? null;
   const flip = (setter, key) => setter((s) => {
     const next = new Set(s);
@@ -855,7 +858,13 @@ export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisCo
                   </td>
                   <td className="also-made-size">{formatSize(f.size)}</td>
                   <td className="also-made-actions">
-                    {here && <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open the folder ${f.path} itself in the file manager on this computer`}>Open this folder</button>}
+                    {here && (
+                      <>
+                        <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open the folder ${f.path} itself in the file manager on this computer`}>Open this folder</button>
+                        <button type="button" className="link small also-made-copy" onClick={() => setCopying({ path: f.path, name: fileName(f.path), folder: true })}
+                                title={`Copy the folder ${f.path}, with everything in it, to another folder on this computer`}>Copy to…</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               );
@@ -893,6 +902,8 @@ export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisCo
                   {!jobId ? null : here ? (
                     <>
                       <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Open the folder ${f.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
+                      <button type="button" className="link small also-made-copy" onClick={() => setCopying({ path: f.path, name, folder: false })}
+                              title={`Copy ${f.path} to another folder on this computer`}>Copy to…</button>
                       <a className="also-made-download" href={download} download={name} title={`Download ${f.path} to this device`} aria-label={`Download ${name}`}>Download</a>
                     </>
                   ) : (
@@ -909,6 +920,7 @@ export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisCo
       </table>
       {problem && <p className="also-made-problem">{problem}</p>}
       {shown && <FilePreview key={shown.path} jobId={jobId} file={shown} onClose={() => setPreviewing(null)} />}
+      {copying && <CopyToWindow jobId={jobId} item={copying} onClose={() => setCopying(null)} />}
     </div>
   );
 }
