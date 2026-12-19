@@ -10,18 +10,67 @@
 //
 // Everything inside a block is that block's own text: a block written inside another one is never acted on by itself.
 // Ordinary code blocks (```js, or no name) are found too, so blocks inside them are left alone, and stay in the reply.
+//
+// One repair, for action blocks only (ACTION_BLOCKS, and any others given to takeBlocks): Claude sometimes puts a code
+// block with a bare opening fence (``` then a traceback) inside a ```task or ```issue opened with three backticks, so
+// the inner opener looks like the block's end and the rest leaks into the reply (issue #37). So after an action block's end, the lines up
+// to the next action block (or the end of the reply) are looked at: their bare fence lines (only backticks, at least as
+// long as the block's fence), leaving out those that close a named block (```bash … ```). If there is an even number of
+// them, more than none, the "end" was really an inner opener: the block goes on to the last of them, and is marked
+// `repaired` so its card can say to check where it ends. (Fences alone can't tell this from an action block followed by
+// a bare ordinary code block; that is why Claude is told to give every code block a language, see QUOTE_BLOCK_NOTE.)
 
 const OPEN = /^( {0,3})(`{3,})[ \t]*([^`]*)$/;
 const CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
+/** An opening fence with its name right after the backticks, as in ```run: a line like "``` and so on" is not one. */
+const NAMED = /^ {0,3}`+[\w.+#-]/;
+
+/**
+ * The names of the blocks the app acts on (each has a reader somewhere: chat.js, chatRuns.js, chatLater.js,
+ * makeFiles.js); only these are repaired, and the next one of them bounds the repair (see repairedEnd).
+ */
+export const ACTION_BLOCKS = ['task', 'task-edit', 'issue', 'project-issue', 'make-files', 'run', 'command', 'job', 'when-done', 'later', 'after'];
 
 /** Up to `indent` spaces taken off the front of a line inside a block, as Markdown does. */
 const unindent = (line, indent) => (indent ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line);
 
+/** The first word after an opening fence's backticks, lowercased ('' for none), and the rest of that line. */
+function nameOf(rest) {
+  const [, name = '', info = ''] = /^(\S*)\s*(.*)$/.exec(rest.trim()) ?? [];
+  return { name: name.toLowerCase(), info };
+}
+
+/**
+ * Where an action block that seemed to end at line `end` really ends (see the repair above): the last bare fence line
+ * after it, up to the next action block, when there is an even number of them (more than none); else `end` itself.
+ */
+function repairedEnd(lines, end, fence, actions) {
+  const bare = [];
+  const named = []; // fences of named blocks open in these lines
+  for (let j = end + 1; j < lines.length; j++) {
+    const line = lines[j].replace(/\r$/, '');
+    const close = CLOSE.exec(line);
+    if (close) {
+      if (named.length) {
+        if (close[1].length >= named.at(-1)) named.pop();
+      } else if (close[1].length >= fence) bare.push(j);
+      continue;
+    }
+    const open = OPEN.exec(line);
+    if (!open || !NAMED.test(line)) continue;
+    if (actions.has(nameOf(open[3]).name)) break;
+    named.push(open[2].length);
+  }
+  return bare.length && bare.length % 2 === 0 ? bare.at(-1) : end;
+}
+
 /**
  * The reply cut into its pieces, in order: plain lines (strings) and blocks ({ name: the first word after the fence,
- * lowercased, '' for none; info: the rest of that line; body: the text inside; raw: the block as written }).
+ * lowercased, '' for none; info: the rest of that line; body: the text inside; raw: the block as written; repaired:
+ * true when its end was moved, see above }). `actions`: more names of action blocks, besides ACTION_BLOCKS.
  */
-export function splitReply(reply) {
+export function splitReply(reply, actions = []) {
+  const acts = new Set([...ACTION_BLOCKS, ...[...actions].map((a) => String(a).toLowerCase())]);
   const lines = String(reply ?? '').split('\n');
   const pieces = [];
   for (let i = 0; i < lines.length; i++) {
@@ -31,7 +80,7 @@ export function splitReply(reply) {
       continue;
     }
     const [, indent, fence, rest] = open;
-    const [, name = '', info = ''] = /^(\S*)\s*(.*)$/.exec(rest.trim()) ?? [];
+    const { name, info } = nameOf(rest);
     const inner = []; // fences of named blocks quoted inside this one, still open
     let end = lines.length; // the closing line, or past the end when it is never closed
     for (let j = i + 1; j < lines.length; j++) {
@@ -46,12 +95,13 @@ export function splitReply(reply) {
         continue;
       }
       const quoted = OPEN.exec(line);
-      // (A quoted block has its name right after the backticks, as in ```run: a line like "``` and so on" is not one.)
-      if (quoted && /^ {0,3}`+[\w.+#-]/.test(line)) inner.push(quoted[2].length);
+      if (quoted && NAMED.test(line)) inner.push(quoted[2].length);
     }
-    const body = lines.slice(i + 1, Math.min(end, lines.length)).map((l) => unindent(l.replace(/\r$/, ''), indent.length));
-    pieces.push({ name: name.toLowerCase(), info, body: body.join('\n'), raw: lines.slice(i, end + 1).join('\n') });
-    i = end;
+    const closed = end < lines.length;
+    const real = closed && name && acts.has(name) ? repairedEnd(lines, end, fence.length, acts) : end;
+    const body = lines.slice(i + 1, Math.min(real, lines.length)).map((l) => unindent(l.replace(/\r$/, ''), indent.length));
+    pieces.push({ name, info, body: body.join('\n'), raw: lines.slice(i, real + 1).join('\n'), ...(real !== end ? { repaired: true } : {}) });
+    i = real;
   }
   return pieces;
 }
@@ -63,25 +113,33 @@ const tidy = (text) => text.replace(/\n{3,}/g, '\n\n').trim();
  * Take the blocks the app acts on out of a reply, in one pass. `takers` maps a block name to a function that reads
  * such a block ({ name, info, body, raw }) and returns what it asks for, or null when it isn't usable (it then stays
  * in the reply for the person to see). Blocks with other names, and blocks inside other blocks, stay as they are.
- * Returns { text: the reply without the taken blocks, found: [{ name, value }] in the order they were written }.
+ * The blocks named in `takers` count as action blocks too, whose uneven fences are repaired (see splitReply).
+ * Returns { text: the reply without the taken blocks, found: [{ name, value, repaired? }] in the order they were
+ * written }, `repaired` being true for a block whose end was moved.
  */
 export function takeBlocks(reply, takers) {
   const found = [];
-  const kept = splitReply(reply).map((piece) => {
+  const kept = splitReply(reply, Object.keys(takers)).map((piece) => {
     if (typeof piece === 'string') return piece;
     const take = piece.name && Object.hasOwn(takers, piece.name) ? takers[piece.name] : null;
     const value = take ? take(piece) : null;
     if (value == null) return piece.raw;
-    found.push({ name: piece.name, value });
+    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}) });
     return '';
   });
   return { text: tidy(kept.join('\n')), found };
 }
 
-/** What Claude is told about quoting one block inside another. */
+/**
+ * What Claude is told about code blocks inside the blocks the app acts on: four backticks around a block holding any
+ * code block, and a language on every code block, so a bare ``` never ends a block early (issue #37).
+ */
 export const QUOTE_BLOCK_NOTE = [
   'Start every block like these on a line of its own and end it with a line holding only the closing backticks.',
-  'If a block needs to show another block inside it (for example a task whose description includes a run block),',
-  'open and close the outer block with four backticks (````task … ````); a block inside another is never acted on',
-  'by itself.',
+  'If a block\'s text contains any code block at all (a traceback, a command, a config snippet, or another block like',
+  'these, for example a task whose description includes a run block), open and close the outer block with four',
+  'backticks (````task … ````, ````issue … ````), and always give each code block inside it a language (```text,',
+  '```python, ```bash) rather than a bare ``` fence; a bare ``` line inside a block opened with three backticks ends',
+  'that block early. Give the code blocks in the rest of your reply a language too. A block inside another is never',
+  'acted on by itself.',
 ].join(' ');

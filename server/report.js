@@ -5,6 +5,7 @@ import { runCommand } from './prs.js';
 import { runReadOnlyClaude } from './claude.js';
 import { OFFICIAL_GITHUB, ghProblem, plainGithubError } from './contribute.js';
 import { MAX_BUNDLE, cleanDetails } from './diagnostics.js';
+import { QUOTE_BLOCK_NOTE, splitReply } from './chatBlocks.js';
 
 /**
  * "Report an issue" (in Settings): tell the people who make Branch Space about a problem or an idea, as an issue on
@@ -126,6 +127,7 @@ export function reportPrompt(messages, { repo = ISSUES_REPO, version = null, wri
     '<the issue in Markdown: a short summary, then the details — for a problem, steps to make it happen, what was expected and what happened; for an idea, what and why. Write it for the developers, but keep the person\'s own words where they help.>',
     '```',
     'Write only one such block in a reply. If the person asks for changes, write the whole block again with the changes. Never put names, email addresses, passwords, keys or other private details in the issue.',
+    QUOTE_BLOCK_NOTE,
     ...(kind === 'problem' ? causePrompt({ background: !!background, filesDir }) : []),
     ...(background ? [
       '',
@@ -170,9 +172,11 @@ function causePrompt({ background = false, filesDir = null } = {}) {
  */
 export function parseReply(text) {
   const s = String(text ?? '');
-  const m = s.match(/```issue[^\n]*\n([\s\S]*?)(?:\n```|$)/);
-  if (!m) return { reply: s.trim(), draft: null };
-  const inner = m[1].replace(/^\s*\n/, '');
+  // (Read as the chat reads its blocks, so a code block inside the issue, such as a traceback, stays in it.)
+  const pieces = splitReply(s, ['issue']);
+  const at = pieces.findIndex((p) => typeof p !== 'string' && p.name === 'issue');
+  if (at < 0) return { reply: s.trim(), draft: null };
+  const inner = pieces[at].body.replace(/^\s*\n/, '');
   const t = inner.match(/^\s*(?:\*\*)?title(?:\*\*)?\s*:\s*(.*)$/im);
   let title = '';
   let body = inner;
@@ -180,7 +184,7 @@ export function parseReply(text) {
     title = t[1].replace(/\*\*/g, '').trim();
     body = inner.slice(t.index + t[0].length);
   }
-  const reply = (s.slice(0, m.index) + s.slice(m.index + m[0].length)).trim();
+  const reply = pieces.map((p, i) => (i === at ? '' : typeof p === 'string' ? p : p.raw)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return { reply, draft: { title, ...splitDetails(body) } };
 }
 

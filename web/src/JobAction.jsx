@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { jobActionCard } from './jobAction.js';
 import { earlierNote } from './chatRun.js';
+import { RepairedNote } from './RepairedNote.jsx';
 
 /**
  * Claude asked (in a ```job block) to stop a job, close or remove a Console tab, take a command off the queue, or move a
@@ -30,6 +31,7 @@ export function JobActionMessage({ m, branch, onRun }) {
   return (
     <div className={`msg run job-action ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
+      <RepairedNote m={m} />
       {m.status !== 'unclear' && (card.name || card.command) && (
         <>
           {card.name && <span className="job-action-name">“{card.name}”</span>}

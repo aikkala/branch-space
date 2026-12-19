@@ -21,10 +21,10 @@ symbols:
   reportPrompt:
     description: Tells Claude how to help the person, which questions make a useful issue, and how to write the finished issue so the app can take it out of the reply.
     notes: Says whether it is a problem or an idea. For a problem, Claude is told to take one short look in Branch Space's code (and what was shared) for the likely cause just before writing the issue, not on every message, and to add it in a "Likely cause" section marked as a guess with how sure it is, or leave it out if nothing convincing turned up. When the person let Claude look where a problem happened, that is added as clearly marked background with the folder of the commit's files, and Claude is told to use it for exact error text and steps, put what it used in a "Details from Branch Space" section, and keep private details and the person's file contents out.
-    fingerprint: 48aee84b
+    fingerprint: 53b0edfb
   parseReply:
-    description: Splits Claude's reply into what it says to the person and the issue it wrote, if any, with the issue's "Likely cause" and "Details from Branch Space" sections kept apart.
-    fingerprint: a934088e
+    description: Splits Claude's reply into what it says to the person and the issue it wrote, if any, with the issue's "Likely cause" and "Details from Branch Space" sections kept apart. The issue block is found as the chat finds its blocks (splitReply), so a code block inside it, such as a traceback, stays in the issue.
+    fingerprint: 344b543c
   splitDetails:
     description: Splits an issue's text into its main part, its "Likely cause" section and its "Details from Branch Space" section, in whichever order they come, so the page can show each on its own.
     fingerprint: e187e40d

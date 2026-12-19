@@ -9,6 +9,7 @@ import { filesTabWords } from './consoleTabs.js';
 import { formatBytes } from './diskUse.js';
 import { Markdown } from './Markdown.jsx';
 import { RemoveTabDialog } from './RemoveTab.jsx';
+import { RepairedNote } from './RepairedNote.jsx';
 import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 import { changeFrom, fromWords, isMaking, lastRun, limitWords, madeFileUrl, onThisComputer, previewsOf, runWords, shownRun, startable } from './made.js';
 
@@ -83,6 +84,7 @@ function FilesCard({ m, made = null, here = true, branch, tab = null, onShowTab,
       <div className="msg run made-ask" data-msg={m.id}>
         <span className="msg-run-label">{change ? 'Claude can make this change for you' : 'Claude can make this for you'}</span>
         <b>{m.name}</b>
+        <RepairedNote m={m} />
         <div className="made-request"><Markdown text={m.prompt} /></div>
         {m.change?.from != null && <span className="muted small">It starts from the files of run {m.change.from}.</span>}
         <p className="muted small made-honest">
