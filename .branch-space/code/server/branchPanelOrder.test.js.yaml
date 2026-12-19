@@ -1,0 +1,4 @@
+description: >
+  Checks the order of the branch panel's parts and what each holds: the working layout's "Claude is working" card with
+  the chat beside Stop and no "Once Claude finishes" line, the open PR's card with merging here as its second way in, the
+  "Into main" and "Build more" cards, no explanatory notes under buttons, and the card background set for every theme.

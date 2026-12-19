@@ -1,7 +1,7 @@
 description: >
-  "Results kept from its folder" in the branch panel: files the work wrote that aren't saved on the branch, which Branch Space kept before removing the branch's temporary folder.
+  "Untracked files from Claude's copy" in the branch panel: files the work wrote that git doesn't track, so they aren't on the branch, which Branch Space kept before removing Claude's temporary copy of it.
 symbols:
   KeptOutputs:
     description: >
-      Lists the kept files with their sizes and the folder on the computer they are in, and can move them into the project's own folder or delete them (after asking). Both wait while Claude works on the branch, greyed out in one box with the reason beside them, as new results are saved there when its run ends.
-    fingerprint: 313bfb24
+      A card with one short line (how many files, how big, and the folder on the computer they are in; what they are is in its hover text), the files as a tree of folders that open to show their files and subfolders (the one chat runs use, OtherFiles in ChatRun.jsx), and "Move into project folder" and "Delete…" in one row; deleting asks first. Both wait while Claude works on the branch, greyed out in one box with the reason beside them, as new files are saved there when its run ends.
+    fingerprint: 9b05d0f8

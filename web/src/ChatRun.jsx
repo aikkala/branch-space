@@ -812,8 +812,12 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * "Show in its folder" (the server opens them in its file manager: the folder itself, or the folder the file is in, with
  * the file picked out), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
  * name's line and its buttons right under it, so they read as that file's, not the next one's.
+ * Without a job (`jobId` null, as for the branch panel's untracked files from Claude's copy, see KeptOutputs.jsx) it is
+ * the same tree of folders, with each file's name and size only. `label`: the words above it (none when null).
  */
-export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) {
+export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisComputer(), label = 'Also made:' }) {
+  // Opening, downloading and showing in a folder go through the job's own routes: only for a job's files.
+  const here = !!jobId && onComputer;
   const tree = useMemo(() => folderTree(files), [files]);
   const [open, setOpen] = useState(() => openAtFirst(tree));
   const [all, setAll] = useState(() => new Set());
@@ -833,7 +837,7 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
   const rows = listRows(tree, { open, all });
   return (
     <div className="msg-made-others small">
-      <span className="msg-made-others-label">Also made:</span>
+      {label && <span className="msg-made-others-label">{label}</span>}
       <table className={`also-made${here ? ' here' : ''}`}>
         <tbody>
           {rows.map((r) => {
@@ -873,7 +877,9 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
               <tr key={`f:${f.path}`} className={`also-made-file${previewing === f.path ? ' open' : ''}`} style={{ '--depth': r.depth }}>
                 <td className="also-made-name">
                   <span>
-                    {action === 'preview' ? (
+                    {!jobId ? (
+                      <span className="also-made-text" title={f.path}>{name}</span>
+                    ) : action === 'preview' ? (
                       <button type="button" className="link small also-made-text" title={`${f.path}: ${fileHint(f)}`} aria-expanded={previewing === f.path}
                               onClick={() => setPreviewing((o) => (o === f.path ? null : f.path))}>{name}</button>
                     ) : (
@@ -884,7 +890,7 @@ export function OtherFiles({ jobId, files, more = 0, here = onThisComputer() }) 
                 </td>
                 <td className="also-made-size">{formatSize(f.size)}</td>
                 <td className="also-made-actions">
-                  {here ? (
+                  {!jobId ? null : here ? (
                     <>
                       <button type="button" className="link small" onClick={() => reveal({ file: f.path })} title={`Open the folder ${f.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
                       <a className="also-made-download" href={download} download={name} title={`Download ${f.path} to this device`} aria-label={`Download ${name}`}>Download</a>

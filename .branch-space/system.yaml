@@ -17,7 +17,7 @@ subsystems:
       every way the app can end leaves a line there (Ctrl-C, the terminal closed, stopped by the system or out of memory,
       and a run killed all at once, noticed on the next start).
       Also how much room the project's Branch Space data takes (Settings → Project → Disk use), with "Clean up" for the
-      logs and evidence of finished or removed branches and the results kept from removed branches' runs, only when the person presses it. Also the folder where
+      logs and evidence of finished or removed branches and the untracked files from Claude's copies of removed branches, only when the person presses it. Also the folder where
       everything the app saves goes (~/.branch-space), and `--home <folder>` for a separate test copy that runs next to
       the usual one with its own folder and never updates or switches the shared installed app. Also running without a
       terminal: `--background` and `--stop` (which asks before interrupting Claude and only ever stops its own copy), and

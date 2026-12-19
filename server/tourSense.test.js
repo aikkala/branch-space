@@ -28,9 +28,13 @@ test('the branch Claude is still building has its own screens, top and bottom, w
   assert.ok(top.shows.includes(WORKING_BRANCH));
   assert.ok(top.shows.some((t) => /steps done/.test(t)), 'the plan\'s "X of Y steps done"');
   assert.ok(top.shows.includes('Stop'));
-  // Its working layout ends with what opens up once Claude finishes, and removing the branch.
-  assert.ok(end.shows.some((t) => /^Once Claude finishes/.test(t)));
+  // Its working layout ends with removing the branch (no "Once Claude finishes" line any more).
+  assert.ok(!end.shows.some((t) => /^Once Claude finishes/.test(t)));
   assert.ok(end.shows.includes('Remove branch'));
+  // The untracked files from Claude's copy have a screen of their own, on the finished branch.
+  const kept = SCREENS.find((s) => s.name === 'branch-kept-files');
+  assert.ok(kept?.situation);
+  assert.ok(kept.shows.includes("Untracked files from Claude's copy"));
   // Its progress line holds a sentence (the step Claude is on), so it may take two lines.
   assert.ok(WRAP_OK.includes('.plan-progress summary'));
 });

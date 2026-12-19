@@ -31,7 +31,7 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
-import { afterWorkLine, anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
 import { prStatus } from './prStatus.js';
@@ -39,10 +39,10 @@ import { prStatus } from './prStatus.js';
 // Why a button is greyed out while Claude works on the branch.
 const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing.';
 const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work.';
-// What tells the ways of building more apart (under each button in the branch panel).
-const NEW_BRANCH_NOTE = 'A separate branch that starts with everything on this one; this branch stays as it is.';
-const MORE_WORK_NOTE = 'Claude carries on on this same branch, on top of the work already here.';
-const CODE_SPACE_NOTE = "Opens a map of this branch's code: its parts, files, classes and functions, what each is for and what uses what.";
+// What tells the ways of building more apart: on hover over each button in the branch panel's "Build more" card.
+const NEW_BRANCH_TITLE = 'Give Claude something new to build on a separate branch that starts with everything on this one; this branch stays as it is.';
+const MORE_WORK_TITLE = 'Give Claude more to do on this same branch: it carries on on top of the work already here, with no new branch.';
+const CODE_SPACE_TITLE = "See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what";
 
 const STATUS_TEXT = {
   default: 'Main line',
@@ -220,7 +220,16 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const bothChanged = bothChangedRemote(branch, state.remoteVsLocal);
   const shared = state.remoteVsLocal?.[`origin/${branch}`];
   const justBrought = broughtIn?.branch === branch && broughtIn.after === head && shared?.local === branch && !shared.ahead && shared.behind > 0 ? broughtIn : null;
-  const proposal = !isDefault && (canCreatePr || pr) && (
+  const running = working;
+  const unfinished = !!unfinishedWork(job) || job?.status === 'failed';
+  // An open PR is how this branch stands on GitHub: its card moves up, right under what needs the person now, with
+  // merging here (without the PR) as its quieter second way in.
+  const openPr = !isDefault && pr?.state === 'open';
+  const mergeHere = !running && vs?.status === 'clean' && onMerge
+    ? <MergeHereButton branch={branch} into={state.defaultBranch} viaPr={viaPr} primary={!viaPr} onMerge={onMerge} />
+    : null;
+  const askAgain = !askBeforeMerging && viaPr && mergeHere && <AskAgain onAskBeforeMerging={onAskBeforeMerging} />;
+  const prCard = openPr && (
     <PullRequest
       branch={branch}
       pr={pr}
@@ -230,9 +239,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       defaultBranch={state.defaultBranch}
       update={state.update}
       busy={job?.status === 'running'}
-      unfinished={!!unfinishedWork(job) || job?.status === 'failed'}
       clash={newer ? null : state.prVsBase?.[branch]}
       behindRemote={!!newer}
+      mergeHere={mergeHere}
+      askAgain={askAgain}
       onCatchUp={() => onCatchUp(branch)}
       onCreate={() => onCreatePr(branch)}
       onSend={() => onUpdatePr(branch)}
@@ -241,10 +251,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       onReview={() => onReviewPr({ ...state.prs[branch], branch })}
     />
   );
-
-  const running = working;
-  // An open PR is how this branch stands on GitHub: its part moves up, right under what needs the person now.
-  const openPr = !isDefault && pr?.state === 'open' && !!proposal;
   const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
   // Where "Claude's steps" go: right under its progress while it works, down in the details once it is done.
   const stepsIn = claudeStepsPart(job);
@@ -253,22 +259,22 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const newBranchButton = (primary) => (
     <WaitGroup reason={running ? NEW_BRANCH_WAIT : null} className="new-branch-unavailable">
       <button className={primary ? 'primary wide' : 'wide'} onClick={() => onNewBranch(branch)} disabled={running}
-              title={running ? NEW_BRANCH_WAIT : 'Give Claude something new to build on a new branch, starting with everything on this one'}>
+              title={running ? NEW_BRANCH_WAIT : NEW_BRANCH_TITLE}>
         ＋ New branch from here
       </button>
-      {!running && !isDefault && <p className="muted small button-note">{NEW_BRANCH_NOTE}</p>}
     </WaitGroup>
   );
 
+  // The chat about the work: beside Stop while Claude works (a separate read-only Claude answers, the build goes on),
+  // with Try it and Review once it is done.
   const chatButton = (
     <button
-      className="wide"
       onClick={() => onChat(branch)}
       title={running
         ? 'Ask about the work in progress: a separate Claude answers without changing anything, and the build carries on undisturbed'
         : 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'}
     >
-      {state.chats?.[branch]?.messages?.length ? 'Continue the chat about this work' : 'Chat with Claude about this work'}
+      {state.chats?.[branch]?.messages?.length ? 'Continue the chat' : 'Chat about this work'}
     </button>
   );
 
@@ -305,9 +311,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
     newBranch: newBranchButton(true),
 
-    // What needs the person, or is happening, now.
+    // What needs the person, or is happening, now. While Claude works: one "Claude is working" card with its progress,
+    // the chat about the work beside Stop, then Claude's live steps.
     now: job && (
-      <div className="side-group side-now" ref={nowRef}>
+      <div className={`side-group side-now${running ? ' side-card working-card' : ''}`} ref={nowRef}>
         {/* The question is answered in the branch's chat, where it can be talked over first. */}
         {job.status === 'question' && (
           <div className="question-box">
@@ -322,9 +329,15 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             </button>
           </div>
         )}
+        {running && <h3>Claude is working</h3>}
         {running && <PlanProgress job={job} />}
         {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
-        {running && <StopTask key={job.id} branch={branch} onStop={onStop} />}
+        {running && (
+          <div className="card-row" data-tour-stack>
+            {chatButton}
+            <StopTask key={job.id} branch={branch} onStop={onStop} />
+          </div>
+        )}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
         {stepsIn === 'now' && steps}
         {unfinishedWork(job) && (
@@ -335,7 +348,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
     // What was asked and what Claude did.
     task: job && (
-      <section className="side-task">
+      <section className="side-task side-card">
         <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
         {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
         <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
@@ -408,22 +421,16 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     ),
 
     // Checking the work: trying it, reviewing it, and asking Claude about it.
+    // (A card with nothing in it, as on the main line when it can't be tried here, is hidden: see .hide-empty in styles.css.)
     check: (
-      <div className="side-group side-check">
-        <TryButton branch={branch} state={state} running={running} onTry={onTry} />
-        {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
-        {job && !running && chatButton}
-      </div>
-    ),
-
-    // While Claude works: the chat about the work, which a separate read-only Claude answers (the build is left alone).
-    chat: job && <div className="side-group side-check">{chatButton}</div>,
-
-    // While Claude works: what opens up once it finishes, in place of the parts that wait for it.
-    afterWork: (
-      <p className="muted small after-work" title="These wait for Claude to finish: the work is still changing">
-        {afterWorkLine({ isDefault, codeSpace: !!onCodeSpace })}
-      </p>
+      <section className="side-card side-check hide-empty">
+        <h3>{isDefault ? 'Try it' : 'Check the work'}</h3>
+        <div className="card-row" data-tour-stack>
+          <TryButton branch={branch} state={state} running={running} onTry={onTry} />
+          {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
+          {job && !running && chatButton}
+        </div>
+      </section>
     ),
 
     // The main line's own pieces, and a fix branch's steps to get the fix out.
@@ -437,116 +444,47 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </>
     ),
 
-    // An open PR: how it stands on GitHub, high up (see branchPanelOrder.js); otherwise it stays with sending in.
-    pr: openPr && proposal,
+    // An open PR: how it stands on GitHub, high up (see branchPanelOrder.js), with merging here as its second way in.
+    pr: prCard,
 
-    // Sending the work in: its PR (on GitHub first, as the way in there) and merging into the main line.
-    sendIn: (
-      <>
-        {onGitHub && !openPr && proposal}
-        {!isDefault && vs && !running && (
-          <section className="into-main">
-            <h3>Into {state.defaultBranch}</h3>
-            {state.mergedInto?.[branch]?.length > 0 && (
-              <p>
-                Everything here is already in{' '}
-                {state.mergedInto[branch].map((n, i) => (
-                  <span key={n}>{i > 0 && ', '}<b>{n}</b></span>
-                ))}
-                {vs.status !== 'merged' && <>, but not yet in <b>{state.defaultBranch}</b></>}.
-              </p>
-            )}
-            {vs.status === 'clean' && !viaPr && onMerge && (
-              <>
-                <button className="wide" onClick={() => onMerge(branch, state.defaultBranch)}
-                        title={`Merge this branch into ${state.defaultBranch} here, on this computer (asks first)`}>
-                  Merge into {state.defaultBranch}…
-                </button>
-                <p className="muted small button-note">
-                  Merges cleanly.<span className="mouse-only"> You can also drag its end-dot onto {state.defaultBranch} in the picture.</span>
-                </p>
-              </>
-            )}
-            {vs.status === 'clean' && viaPr && (
-              <>
-                <p>
-                  Merges cleanly. This project takes changes in on GitHub, so this goes in through {pr?.state === 'open' ? 'its PR (above)' : 'a PR'}.
-                </p>
-                {onMerge && (
-                  <button className="wide" onClick={() => onMerge(branch, state.defaultBranch)}
-                          title={`Merge into ${state.defaultBranch} on this computer instead of through GitHub (asks first)`}>
-                    Merge here instead, without a PR…
-                  </button>
-                )}
-                {!askBeforeMerging && (
-                  <p className="muted small">
-                    You chose not to be asked before merging here.{' '}
-                    <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
-                  </p>
-                )}
-              </>
-            )}
-            {vs.status === 'merged' && !vs.combined && <p>Everything here is already in <b>{state.defaultBranch}</b>.</p>}
-            {vs.status === 'merged' && vs.combined && (
-              <p>
-                Everything here went into <b>{state.defaultBranch}</b> as one combined step
-                (<code>{vs.combined.slice(0, 7)}</code>, marked with this branch's name). Its own steps below stay as they were.
-              </p>
-            )}
-            {vs.status === 'conflict' && vs.unrelated && (
-              <p>Can't be merged into <b>{state.defaultBranch}</b>: the two have no history in common.</p>
-            )}
-            {vs.status === 'conflict' && !vs.unrelated && (
-              <>
-                <p>
-                  {vs.unresolved
-                    ? <>Can't be merged yet: clashes from earlier were never fully sorted out in:</>
-                    : <>Clashes with <b>{state.defaultBranch}</b> in:</>}
-                </p>
-                <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
-                {prOffersClashFix(branch, state)
-                  ? <p className="muted small">Fix this through the PR above, so the PR can be accepted.</p>
-                  : <button className="wide" onClick={() => onResolve(branch, state.defaultBranch)}>Resolve with Claude</button>}
-              </>
-            )}
-          </section>
-        )}
-        {!onGitHub && !openPr && proposal}
-        {!isDefault && local && !running && onSendBranch && (
-          <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
-                      onSend={async () => {
-                        const res = await onSendBranch(branch);
-                        if (res) setDetails((d) => (d?.branch === branch ? { ...d, shared: res } : d));
-                        return res;
-                      }} />
-        )}
-      </>
+    // Sending the work in: one "Into main" card with the PR and merging here side by side, what stands in the way
+    // (clashes) or says it is in already, and sending the branch to GitHub as a small extra.
+    sendIn: !isDefault && !running && (
+      <IntoMain branch={branch} state={state} vs={vs} pr={pr} viaPr={viaPr} canCreate={canCreatePr} openPr={openPr}
+                unfinished={unfinished} mergeHere={openPr ? null : mergeHere} askAgain={openPr ? null : askAgain}
+                onCreatePr={() => onCreatePr(branch)} onResolve={onResolve}
+                copy={local && onSendBranch && (
+                  <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
+                              onSend={async () => {
+                                const res = await onSendBranch(branch);
+                                if (res) setDetails((d) => (d?.branch === branch ? { ...d, shared: res } : d));
+                                return res;
+                              }} />
+                )} />
     ),
 
-    // Building more from here.
+    // Building more from here: a new branch and more work on this one side by side, suggesting it, Code Space.
     buildMore: (
-      <div className="side-group side-build">
-        {job && newBranchButton(false)}
-        {canKeepWorking(branch, state) && (
-          <>
-            <button className="wide" onClick={() => onKeepWorking(branch)}
-                    title="Give Claude more to do on this branch itself: it builds on the work already here, with no new branch">
-              ＋ Add more work to this branch
+      <section className="side-card side-build hide-empty">
+        <h3>Build more</h3>
+        {/* The two ways of building more, always side by side: two equal halves, each label on two lines if need be. */}
+        <div className="card-row two-up" data-tour-wrap-ok>
+          {job && newBranchButton(false)}
+          {canKeepWorking(branch, state) && (
+            <button onClick={() => onKeepWorking(branch)} title={MORE_WORK_TITLE}>
+              Continue work on this branch
             </button>
-            <p className="muted small button-note">{MORE_WORK_NOTE}</p>
-          </>
-        )}
-        <SuggestBranch branch={branch} state={state} running={running} suggest={suggest} />
+          )}
+        </div>
         {onCodeSpace && (
-          <>
-            <button className="wide codespace-button" onClick={() => onCodeSpace(branch)}
-                    title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
+          <div className="card-row">
+            <button className="codespace-button" onClick={() => onCodeSpace(branch)} title={CODE_SPACE_TITLE}>
               ✦ View in Code Space
             </button>
-            <p className="muted small button-note">{CODE_SPACE_NOTE}</p>
-          </>
+          </div>
         )}
-      </div>
+        <SuggestBranch branch={branch} state={state} running={running} suggest={suggest} />
+      </section>
     ),
 
     details: (
@@ -731,7 +669,10 @@ function PlanProgress({ job }) {
   );
 }
 
-/** "Stop": end Claude's work on this branch now; what it did so far is kept, and it can be continued or started over. */
+/**
+ * "Stop": end Claude's work on this branch now; what it did so far is kept, and it can be continued or started over.
+ * Beside the chat in the "Claude is working" card, as the quieter of the two.
+ */
 function StopTask({ branch, onStop }) {
   const [busy, setBusy] = useState(false);
   const stop = async () => {
@@ -744,7 +685,7 @@ function StopTask({ branch, onStop }) {
   };
   return (
     <button
-      className="wide"
+      className="stop-task"
       disabled={busy}
       onClick={stop}
       title="Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch"
@@ -1340,11 +1281,12 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
 
 /**
  * A branch's own copy on GitHub (or another shared copy), sent without a PR: to keep it there, carry on from another
- * computer or show it to someone, without proposing it for the main line. Shown below the ways into the main line,
- * as a quieter choice. Nothing to offer when an open PR already carries the branch ("Send the newest changes"), when its
- * work is in the main line already, or when only the copy there is newer (the panel's top offers to take that).
- * `cmp` (from the branch's details) is as of the last download from GitHub, so the part asks GitHub what it has of
- * the branch now (and who can see the project there) before offering to send it.
+ * computer or show it to someone, without proposing it for the main line. A small extra at the end of the "Into main"
+ * card: one state line at most and a small button, its explanation (and who will see it) on hover; only a public
+ * project's warning stays in sight. Nothing to offer when an open PR already carries the branch ("Send the newest
+ * changes"), when its work is in the main line already, or when only the copy there is newer (the panel's top offers to
+ * take that). `cmp` (from the branch's details) is as of the last download from GitHub, so the part asks GitHub what it
+ * has of the branch now (and who can see the project there) before offering to send it.
  */
 export function BranchCopy({ branch, cmp, state, onSend }) {
   const [sending, setSending] = useState(false);
@@ -1371,11 +1313,14 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
   const where = fresh.label;
   if (!fresh.missing && fresh.ahead === 0) {
     // Only behind: "Newer version on GitHub" at the top covers that.
-    return fresh.behind > 0 ? null : (
-      <section className="branch-copy">
-        <h3>Copy on {where}</h3>
-        <p className="muted small">{where} has the same copy of this branch. Nothing new to send.</p>
-      </section>
+    return fresh.behind > 0 ? null : <p className="muted small branch-copy">{where} has the same copy of this branch.</p>;
+  }
+  if (fresh.behind > 0) {
+    return (
+      <p className="muted small branch-copy"
+         title={`This branch and its copy on ${where} each have changes the other doesn't, so it can't be sent as it is. You can also drag the end-dot of ${fresh.remote}/${branch} onto ${branch}.`}>
+        Changed here and on {where}: press <b>{bringInWords(where === 'GitHub')}</b> at the top before sending it.
+      </p>
     );
   }
   const send = async () => {
@@ -1387,42 +1332,30 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
       setSending(false);
     }
   };
+  const what = fresh.missing
+    ? `${where} doesn't have this branch yet. Sending it keeps a copy there, to carry on from another computer or to show someone`
+    : `Send the ${plural(fresh.ahead, 'change', 'changes')} ${where}'s copy of this branch doesn't have yet; nothing there is overwritten`;
   return (
-    <section className="branch-copy">
-      <h3>Copy on {where}</h3>
-      {fresh.missing && (
-        <p className="muted small">
-          {where} doesn't have this branch yet. Sending it keeps a copy there, to carry on from another computer or to
-          show someone, without proposing it for <b>{state.defaultBranch}</b>.
-        </p>
-      )}
-      {!fresh.missing && fresh.behind === 0 && (
-        <p className="muted small">
-          Has {plural(fresh.ahead, 'change', 'changes')} that {where}'s copy of this branch doesn't have yet. Nothing there
-          is overwritten.
-        </p>
-      )}
-      {!fresh.missing && fresh.behind > 0 ? (
-        <p className="muted small">
-          This branch and its copy on {where} each have changes the other doesn't, so it can't be sent as it is. Bring{' '}
-          {where}'s changes in first with <b>{bringInWords(where === 'GitHub')}</b> at the top of this panel (or drag the
-          end-dot of <b>{fresh.remote}/{branch}</b> onto <b>{branch}</b>).
-        </p>
-      ) : (
-        <>
-          <WhoSeesBranch visibility={asked?.visibility} where={where} />
-          <button className="wide" onClick={send} disabled={sending || !asked}
-                  title={`Send ${branch} to ${where} as a branch of its own. It doesn't go into ${state.defaultBranch} and no PR is made.`}>
-            {sending
-              ? `Sending to ${where}…`
-              : !asked
-                ? `Checking ${where}…`
-                : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new change', 'new changes')} to ${where}`}
-          </button>
-        </>
-      )}
-    </section>
+    <div className="branch-copy">
+      {asked?.visibility === 'public' && <WhoSeesBranch visibility="public" where={where} />}
+      <button className="small branch-copy-send" onClick={send} disabled={sending || !asked}
+              title={`${what}. It doesn't go into ${state.defaultBranch} and no PR is made. ${whoSeesText(asked?.visibility, where)}`}>
+        {sending
+          ? `Sending to ${where}…`
+          : !asked
+            ? `Checking ${where}…`
+            : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new change', 'new changes')} to ${where}`}
+      </button>
+    </div>
   );
+}
+
+/** Who will see a branch sent to `where`, in a sentence (see WhoSeesBranch). */
+function whoSeesText(visibility, where) {
+  if (visibility === 'public') return `This project is public on ${where}: once sent, anyone on the internet can see this branch there.`;
+  return visibility === 'private'
+    ? `This project is private on ${where}: only people who can see the project there will see this branch.`
+    : `Once sent, everyone who can see the project on ${where} can see this branch there.`;
 }
 
 /** Who will see a branch sent to `where` ("GitHub"): on a public project anyone, said as a warning. */
@@ -1445,7 +1378,6 @@ export function WhoSeesBranch({ visibility, where }) {
 
 const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };
 
-// Proposing this branch's changes to the project on GitHub (a pull request, "PR"), and how that is going.
 /**
  * A branch here that is only behind its copy on GitHub (newer changes were sent there from another copy of the
  * project): says so and offers to take that newest version. Nothing here is lost, since the branch here has no changes
@@ -1549,7 +1481,13 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
   );
 }
 
-function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defaultBranch, update, busy, unfinished = false, clash, behindRemote = false, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+/**
+ * The branch's open PR (`pr`), high up in the panel: how it stands here and on GitHub, its clash if it can't be accepted
+ * any more, and its buttons in one row: sending the newest changes, asking GitHub now, its review, and merging here
+ * without the PR (`mergeHere`, a quieter second way in, with `askAgain` under it). While Claude works (`busy`) nothing
+ * that would clash with the run is offered.
+ */
+function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defaultBranch, update, busy, clash, behindRemote = false, mergeHere = null, askAgain = null, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -1559,61 +1497,22 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
       setWorking(false);
     }
   };
-  const waitTitle = busy ? 'Wait for Claude to finish this branch first' : undefined;
-
-  if (!pr || pr.state === 'closed') {
-    if (!canCreate) {
-      // Nothing new is offered; a PR made earlier still says how it ended.
-      return pr ? (
-        <section className="pr">
-          <h3>Proposed change</h3>
-          <p>
-            <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was{' '}
-            <span className="pr-state closed">closed without being accepted</span>.
-          </p>
-        </section>
-      ) : null;
-    }
-    return (
-      <section className="pr">
-        <h3>Propose this change</h3>
-        {pr?.state === 'closed' ? (
-          <p>
-            <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was{' '}
-            <span className="pr-state closed">closed without being accepted</span>. You can make a new one.
-          </p>
-        ) : (
-          <p className="muted small">
-            Send this branch to the project on GitHub and ask for it to be added to <b>{defaultBranch}</b>.
-            {update?.canSwitch && ' You can try it in the app until it is accepted.'}
-          </p>
-        )}
-        {unfinished && pr?.state !== 'closed' && (
-          <p className="muted small">
-            Claude hasn't finished this branch. A PR asks for it to be added to <b>{defaultBranch}</b>; to only keep a copy
-            on GitHub, use <b>Send this branch to GitHub</b> instead.
-          </p>
-        )}
-        <button className={unfinished ? 'wide' : 'primary wide'} onClick={onCreate} disabled={busy} title={waitTitle}>
-          ⇪ Create a PR…
-        </button>
-      </section>
-    );
-  }
-
   // (A branch here that is only behind GitHub's copy has nothing newer to send: GitHub has more than it.)
-  const newer = pr.state === 'open' && !behindRemote && head && pr.headSha && head !== pr.headSha;
+  const newer = !behindRemote && head && pr.headSha && head !== pr.headSha;
   const runningHere = update?.branch === branch;
   // What GitHub's list says about it (review, checks, clashes), as the GitHub window shows it.
-  const onGithub = pr.state === 'open' ? prStatus(githubPr, pr.base ?? defaultBranch) : null;
+  const onGithub = prStatus(githubPr, pr.base ?? defaultBranch);
+  const fixWords = `Claude brings the newest ${clash?.against ?? defaultBranch} into this branch and sorts out the clash. You then check the result`
+    + (!(pr.fromFork || !pr.remote) ? ' and press "Send the newest changes"' : canCreate ? ' and make a new PR from this branch' : '')
+    + '; nothing is sent by itself.';
   return (
-    <section className="pr">
+    <section className="side-card pr">
       <h3>Proposed change</h3>
       <p>
         <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a>
         {pr.title && <> · {pr.title}</>}
         <br />
-        <span className={`pr-state ${pr.state}`}>{pr.state === 'merged' ? `Accepted into ${pr.base}` : PR_STATE_TEXT[pr.state]}</span>
+        <span className={`pr-state ${pr.state}`}>{PR_STATE_TEXT[pr.state]}</span>
       </p>
       {onGithub && (
         <p className="pr-github-status" title="How the PR stands on GitHub, as GitHub's list of PRs shows it">
@@ -1622,68 +1521,172 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
           {onGithub.parts.map((part) => <span key={part.key} className={`pr-github-part ${part.tone}`}> · {part.text}</span>)}
         </p>
       )}
-      {pr.state === 'open' && pr.runApp && (
+      {pr.runApp && (
         <p className="run-from-here">
           {runningHere ? 'You are trying this branch' : 'The app will try this branch'} until the PR is accepted, then goes
           back to {pr.base} by itself.{' '}
           <button className="link" onClick={run(() => onFollow(false))} disabled={working}>Stop that</button>
         </p>
       )}
-      {pr.state === 'open' && !pr.runApp && runningHere && update?.canSwitch && (
+      {!pr.runApp && runningHere && update?.canSwitch && (
         <p className="muted small">
           You are trying this branch.{' '}
           <button className="link" onClick={run(() => onFollow(true))} disabled={working}>Go back to {pr.base} once it's accepted</button>
         </p>
       )}
-      {pr.state === 'open' && clash?.status === 'conflict' && (
+      {clash?.status === 'conflict' && (
         <div className="pr-clash">
-          <p>
-            <b>This PR can't be accepted as it is any more.</b> {clash.against} has changed since it was sent (for example
-            another PR was accepted), and both changed the same parts of
-            {clash.files.length ? (clash.files.length === 1 ? ' this file:' : ' these files:') : ' some files.'}
+          <p title={`${clash.against} changed since the PR was sent (for example another PR was accepted), and both changed the same lines.`}>
+            <b>Can't be accepted as it is:</b> it clashes with {clash.against}{clash.files.length ? ' in:' : '.'}
           </p>
           {clash.files.length > 0 && <ul className="files">{clash.files.map((f) => <li key={f}>{f}</li>)}</ul>}
-          <p className="muted small">
-            Claude can bring the newest {clash.against} into this branch and sort out the clash. You then check the
-            result{!(pr.fromFork || !pr.remote)
-              ? <> and press <b>Send the newest changes</b></>
-              : canCreate && <> and make a new PR from this branch</>}; nothing is sent by itself.
-          </p>
           {!busy && (
-            <button className="wide" onClick={run(onCatchUp)} disabled={working}>
+            <button className="wide" onClick={run(onCatchUp)} disabled={working} title={fixWords}>
               Fix the clash with Claude
             </button>
           )}
         </div>
       )}
-      {pr.state === 'open' && cantSendTo(pr) && (
+      {cantSendTo(pr) && (
         <div className="pr-cant-send">
           <p className="small">
             {pr.fromFork || !pr.remote
               ? <>This PR comes from someone else's copy of the project, so changes made here can't be sent to it.</>
               : <>GitHub didn't let the newest changes be sent to this PR ({pr.sendError}).</>}
-            {canCreate && ' You can make a new PR from this branch instead; the old one stays as it is on GitHub.'}
           </p>
-          {canCreate && !busy && <button className="wide" onClick={onCreate}>⇪ Make a new PR from this branch…</button>}
+          {canCreate && !busy && (
+            <button className="wide" onClick={onCreate} title="Make a new PR from this branch; the old one stays as it is on GitHub">
+              ⇪ Make a new PR from this branch…
+            </button>
+          )}
         </div>
       )}
       {newer && <p className="muted small">This branch has changes made after the PR was sent.</p>}
       {pr.checkError && <p className="error small">Couldn't ask GitHub how it is going: {pr.checkError}</p>}
-      {pr.state === 'open' && (
-        <div className="row">
-          {newer && !busy && !(pr.fromFork || !pr.remote) && (
-            <button className="primary" onClick={run(onSend)} disabled={working}>
-              Send the newest changes
-            </button>
-          )}
-          <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
-            {working ? 'Asking GitHub…' : 'Check now'}
+      <div className="card-row" data-tour-stack>
+        {newer && !busy && !(pr.fromFork || !pr.remote) && (
+          <button className="primary" onClick={run(onSend)} disabled={working}>
+            Send the newest changes
           </button>
-          <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments, approve or accept it">
-            Review the PR
-          </button>
+        )}
+        <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
+          {working ? 'Asking GitHub…' : 'Check now'}
+        </button>
+        <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments, approve or accept it">
+          Review the PR
+        </button>
+        {!busy && mergeHere}
+      </div>
+      {!busy && askAgain}
+    </section>
+  );
+}
+
+/**
+ * "Merge into main locally…": merging the branch here, on this computer (the merge window asks first). In a project
+ * that takes changes in through PRs on GitHub (`viaPr`) it is the quieter way in, beside the PR; otherwise the main one
+ * (`primary`). Dragging the branch's end-dot onto the main line does the same, said on hover.
+ */
+function MergeHereButton({ branch, into, viaPr, primary, onMerge }) {
+  const how = viaPr ? `on this computer instead of through a PR on GitHub` : 'here, on this computer';
+  return (
+    <button className={primary ? 'primary' : ''} onClick={() => onMerge(branch, into)}
+            title={`Merge this branch into ${into} ${how} (asks first). You can also drag its end-dot onto ${into} in the picture.`}>
+      Merge into {into} locally…
+    </button>
+  );
+}
+
+/** Under the merge button, once the person chose not to be asked before merging here: a way to be asked again. */
+function AskAgain({ onAskBeforeMerging }) {
+  return (
+    <p className="muted small">
+      You chose not to be asked before merging here.{' '}
+      <button className="link" onClick={() => onAskBeforeMerging(true)}>Ask me again</button>
+    </p>
+  );
+}
+
+/**
+ * The branch panel's "Into main" card: how the branch stands against the main line (already in it, combined into one
+ * step, clashing, a PR closed or accepted), then its two ways in side by side: "⇪ Create a PR…" and "Merge into main
+ * locally…" (`mergeHere`). The PR is the main button when the project takes changes in on GitHub (`viaPr`), unless
+ * Claude didn't finish the branch (`unfinished`); otherwise merging here is. With an open PR (`openPr`) both ways are in
+ * the PR's own card and this one keeps only what there is to say. Clashes come with "Resolve with Claude" (or, when the
+ * open PR offers it, a pointer there), and sending the branch to GitHub (`copy`, see BranchCopy) is a small extra at
+ * the end. Nothing when there is nothing to say or do.
+ */
+export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfinished, mergeHere, askAgain, onCreatePr, onResolve, copy }) {
+  const def = state.defaultBranch;
+  const mergedInto = state.mergedInto?.[branch] ?? [];
+  const offerPr = canCreate && !openPr && pr?.state !== 'merged' && vs?.status !== 'merged';
+  const clash = vs?.status === 'conflict' && !vs.unrelated;
+  const resolve = clash && !prOffersClashFix(branch, state) && (
+    <button onClick={() => onResolve(branch, def)} title={`Claude merges ${def} into a new branch and sorts the clashes out; nothing changes here until you merge that`}>
+      Resolve with Claude
+    </button>
+  );
+  const notes = [
+    mergedInto.length > 0 && (
+      <p key="in">
+        Everything here is already in{' '}
+        {mergedInto.map((n, i) => <span key={n}>{i > 0 && ', '}<b>{n}</b></span>)}
+        {vs?.status !== 'merged' && <>, but not yet in <b>{def}</b></>}.
+      </p>
+    ),
+    vs?.status === 'merged' && !vs.combined && <p key="merged">Everything here is already in <b>{def}</b>.</p>,
+    vs?.status === 'merged' && vs.combined && (
+      <p key="combined" title="Marked with this branch's name. Its own steps below stay as they were.">
+        Already in <b>{def}</b> as one combined step (<code>{vs.combined.slice(0, 7)}</code>).
+      </p>
+    ),
+    vs?.status === 'conflict' && vs.unrelated && <p key="unrelated">Can't be merged into <b>{def}</b>: the two have no history in common.</p>,
+    clash && (
+      <Fragment key="clash">
+        <p>{vs.unresolved ? <>Can't be merged yet: earlier clashes were never fully sorted out in:</> : <>Clashes with <b>{def}</b> in:</>}</p>
+        <ul className="files">{vs.files.map((f) => <li key={f}>{f}</li>)}</ul>
+        {prOffersClashFix(branch, state) && <p className="muted small">Fix it through the PR above, so the PR can be accepted.</p>}
+      </Fragment>
+    ),
+    pr?.state === 'closed' && (
+      <p key="closed" className="small">
+        <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was <span className="pr-state closed">closed without being accepted</span>.
+      </p>
+    ),
+    pr?.state === 'merged' && (
+      <p key="accepted" className="small">
+        <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a> was <span className="pr-state merged">accepted into {pr.base ?? def}</span>.
+      </p>
+    ),
+    viaPr && offerPr && (
+      <p key="via-pr" className="muted small">This project takes changes in through PRs on GitHub.</p>
+    ),
+    offerPr && unfinished && (
+      <p key="unfinished" className="muted small" title={`A PR asks for it to be added to ${def}; to only keep a copy on GitHub, use "Send this branch to GitHub" instead.`}>
+        Claude hasn't finished this branch: a PR asks for it to go into <b>{def}</b>.
+      </p>
+    ),
+  ].filter(Boolean);
+  const create = offerPr && (
+    <button className={viaPr && !unfinished ? 'primary' : ''} onClick={onCreatePr}
+            title={`Send this branch to the project on GitHub and ask for it to be added to ${def}${state.update?.canSwitch ? '. You can try it in the app until it is accepted.' : '.'}`}>
+      ⇪ Create a PR…
+    </button>
+  );
+  if (!notes.length && !create && !mergeHere && !resolve && !copy) return null;
+  return (
+    <section className="side-card into-main hide-empty">
+      <h3>Into {def}</h3>
+      {notes}
+      {(create || mergeHere || resolve) && (
+        <div className="card-row" data-tour-stack>
+          {create}
+          {mergeHere}
+          {resolve}
         </div>
       )}
+      {askAgain}
+      {copy}
     </section>
   );
 }

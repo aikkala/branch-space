@@ -317,13 +317,14 @@ export const SCREENS = [
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what changed and what else they can do with it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Changes since main'] },
   { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
+  { name: 'branch-kept-files', page: 'project', situation: "Claude's run on this finished branch left files git doesn't track; the person wants to see which, and move them into the project or delete them.", steps: [branch('feature/farewell'), js(`document.querySelector('.kept-outputs')?.scrollIntoView({ block: 'center' })`)], shows: ["Untracked files from Claude's copy", 'Move into project folder', 'Delete…'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what changed so far and what they can do with it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
   // The branch Claude is still building (the tour's sample, see seedWorkingJob): its plan's progress bar, what it is
-  // doing now, "Stop Claude" and its steps; at the end, the results kept from an earlier run.
+  // doing now, Chat and "Stop Claude" side by side, and its steps; further down, its task and "Remove branch…".
   { name: 'branch-working', page: 'project', situation: 'Claude is halfway through building this branch; the person mainly wants to follow along, see how far it has got, or stop it.', steps: [branch(WORKING_BRANCH)], shows: [WORKING_BRANCH, '3 of 5 steps done', 'Running the tests again', 'Stop'] },
-  { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else they can do: the task and the chat, what opens up once Claude finishes, and removing the branch.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Once Claude finishes: Try it', 'Remove branch'] },
+  { name: 'branch-working-end', page: 'project', situation: 'Claude is still building this branch; the person scrolled down to see what else they can do: the task and removing the branch.', steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Remove branch'] },
   { name: 'branch-plain', page: 'project', situation: 'A branch nobody asked Claude to build; the person wants to see what is on it and decide what to do with it.', steps: [branch('feature/formal')], shows: ['feature/formal', 'New branch from here'] },
   { name: 'branch-main', page: 'project', situation: 'The person tapped the main line and wants to see where the project stands and start something new from it.', steps: [branch('main')], shows: ['css:aside.panel', 'New branch from here'] },
   { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review this work')], wait: 2500, shows: ['What was asked'] },
@@ -457,9 +458,9 @@ export const SCREENS = [
   // …and "Remove job…" on Unit tests says how many runs go in all, and how many ran on this version.
   { name: 'commit-runs-remove-job', page: 'project', situation: 'The person wants to delete a whole job from a version\'s list and checks how much goes.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-actions .runs-action.danger')], shows: ['Remove this job?', 'and its 5 runs (2 on this version)'] },
   { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
-  { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Add more work to this branch')], shows: ['What should Claude do on this branch now?'] },
+  { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Continue work on this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
-  { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge here instead')], shows: ["Claude didn't finish", 'Not done yet', 'create a PR instead?'], only: 'phone' },
+  { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge into main locally')], shows: ["Claude didn't finish", 'Not done yet', 'create a PR instead?'], only: 'phone' },
   { name: 'remove-branch', page: 'project', situation: 'The person wants to remove a branch and needs to know what goes with it, and whether it can be undone.', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
   // While Claude still builds the branch, removing it says first that Claude stops and its work in progress is lost.
   { name: 'remove-branch-working', page: 'project', situation: 'Claude is still building this branch and the person wants to remove it; they must understand that Claude stops and its work in progress is lost.', steps: [branch(WORKING_BRANCH), tap('Remove branch')], shows: ['Remove this branch?', 'Claude is still building', 'Stop Claude and remove branch'] },
@@ -849,6 +850,13 @@ function seedProject(dataDir) {
     seedWorkingJob(dataDir, at),
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
+  // Untracked files kept from the finished branch's copy (see server/outputs.js), for its panel's card of them: a folder
+  // of results with a subfolder, and a loose file.
+  const farewellKept = path.join(dataDir, 'outputs', 'feature/farewell'.replace(/[^\w.-]+/g, '_')); // (as outputsDir in server/outputs.js)
+  fs.mkdirSync(path.join(farewellKept, 'results', 'plots'), { recursive: true });
+  fs.writeFileSync(path.join(farewellKept, 'results', 'farewells.csv'), 'name,farewell\nAda,Goodbye Ada\nGrace,Goodbye Grace\n');
+  fs.writeFileSync(path.join(farewellKept, 'results', 'plots', 'lengths.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n');
+  fs.writeFileSync(path.join(farewellKept, 'run.log'), 'Tried farewell() on 2 names: both fine.\n');
   // Finished and set-aside tasks, so the end of the task list has its "Done" and "Skipped by Claude" sections.
   const taskBase = { base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(200) };
   const tasks = [

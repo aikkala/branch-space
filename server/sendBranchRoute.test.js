@@ -230,7 +230,7 @@ test('the panel\'s words: spaces kept, who will see it said, and no send before 
   if (!html) return t.skip('the development packages are not installed');
   const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
   const [diverged, missing, pub, priv, unknown] = html;
-  assert.match(text(diverged), /Bring GitHub's changes in first/);
+  assert.match(text(diverged), /press Bring in GitHub's changes at the top before sending it/);
   assert.doesNotMatch(diverged, /<button/, 'both sides changed: nothing to send');
   assert.match(text(missing), /Checking GitHub…/);
   assert.match(missing, /<button[^>]*disabled/, 'not sent before GitHub has been asked what it has');
