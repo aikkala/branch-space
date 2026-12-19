@@ -148,8 +148,8 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
             e.preventDefault();
             if (!busy && prompt.trim() && (here || effectiveName.trim())) submit(e);
           }}
+          footer={<SendKeyHint does="starts it" />}
         />
-        <SendKeyHint does="starts it" />
         {!here && (
           <label>
             Branch name
@@ -1087,8 +1087,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}
+            footer={<SendKeyHint does="saves" />}
           />
-          <SendKeyHint does="saves" />
           <AttachedFiles attachments={task.attachments} />
           <label>
             Start from

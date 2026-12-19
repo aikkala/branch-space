@@ -1,0 +1,14 @@
+done:
+  - The Edit task window's "⇧Enter saves" hint sits in the text box's footer row, not overlapping the box
+  - The "starts it" hint in the start-task dialog is moved the same way
+  - The unused `.backdrop form > .send-key-hint` rule is removed; the hint is still hidden on touch screens
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Both dialog hints are now the text box's footer, right-aligned, and the old negative-margin rule is gone
+    done: [1, 2, 3]
+    files: [web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Edit task window on desktop (1280x800) with the hint under the box, file: tour-desktop/task-edit-1280x800.png }
+      - { kind: command, what: Old rule no longer in the stylesheet, command: "! grep -q 'backdrop form > .send-key-hint' web/src/styles.css" }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: text, what: npm test 2150 pass 0 fail; vite build ok; phone tour task-edit passed at phone and desktop sizes }

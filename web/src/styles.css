@@ -1638,9 +1638,9 @@ button.link:hover { background: none; }
 .question-buttons .send-key-hint { margin-right: auto; }
 .msg-task-buttons .send-key-hint { margin-left: auto; }
 .report-input-buttons .send-key-hint { margin: 0 auto 0 0; align-self: center; }
-.backdrop form > .send-key-hint, .backdrop .win-body form > .send-key-hint { display: block; margin: -4px 2px 0; text-align: right; }
 @media (hover: none) and (pointer: coarse) {
   .send-key-hint { display: none; }
+  .md-footer:has(> .send-key-hint:only-child) { display: none; }
 }
 /* Under a task Claude added from the chat: start it now, see the task list. */
 .msg-task-note { margin-top: 4px; }
@@ -4694,6 +4694,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .modal .md-frame textarea { margin: 0; border: 0; border-radius: 0; background: transparent; outline: none; }
 .md-frame .pr-preview { margin: 0; border: 0; border-radius: 0; }
 .md-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; background: var(--c-card-bg); border-top: 1px solid var(--border); }
+.md-footer .send-key-hint:only-child { margin-left: auto; }
 .md-footer .attach-button { padding: 2px 8px; font-size: 12.5px; }
 
 /* On a phone the console's input line is a plain text box with Run beside it; text at 16px so the phone doesn't zoom in. */
