@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   BackgroundWaits, countWaits, tooManyWaits, waitsFlag, waitsWarning, MAX_BACKGROUND_TASKS, MAX_WAKE_UPS,
 } from './backgroundWaits.js';
-import { Jobs, systemPrompt, WAIT_RULES } from './jobs.js';
+import { Jobs, systemPrompt, HAND_OVER_RULES } from './jobs.js';
 import { readLog } from './appLog.js';
 
 // The shapes Claude Code's stream really has (see a job's log): started, listed, updated, notified, and a result per wake-up.
@@ -103,11 +103,14 @@ test('Jobs flags a run that piles up, logs one warning, and leaves a normal run 
   }
 });
 
-test('the job setup prompt tells Claude how to wait', () => {
-  const text = systemPrompt({ branch: 'feature/x', base: 'main', kind: 'task', prompt: 'x' });
-  assert.ok(text.includes(WAIT_RULES.join('\n')));
-  assert.match(text, /never start a second watcher/);
-  assert.match(text, /poll in a loop/);
+test('the job setup prompt tells Claude to hand long commands over instead of waiting for them', () => {
+  for (const kind of ['task', 'resolve', 'catch-up']) {
+    const text = systemPrompt({ branch: 'feature/x', base: 'main', kind, prompt: 'x', mergeSource: 'main' });
+    assert.ok(text.includes(HAND_OVER_RULES.join('\n')), kind);
+    assert.match(text, /end your final message\s+with one line `RUN-AFTER: <command>`/);
+    assert.match(text, /do not start it in the background, detach it/);
+    assert.doesNotMatch(text, /phone tour/, 'generic, not about this project');
+  }
 });
 
 // What a job's stream looked like when Claude set a ScheduleWakeup timer while the phone tour ran (from a real log).
@@ -122,10 +125,12 @@ test('a run is idle only once its turn ended and no background command it starte
   assert.equal(feed(started('fg'), notified('fg')), false);
   // The tour goes into the background; Claude sets a timer and ends its turn: still waiting for the tour.
   assert.equal(feed(listed('tour'), startedBg('tour'), timer(), result), false, 'the tour still runs');
-  // The tour ends and wakes Claude: busy again until its next result.
-  assert.equal(feed(updated('tour')), false);
-  assert.equal(feed(notified('tour'), listed()), false, 'woken by the tour, not done yet');
-  assert.equal(feed({ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: [] } }, result), true, 'done, with nothing left running');
+  // The tour ends: until Claude is woken by it, it counts as left waiting (the reports are Claude Code's, not Claude's).
+  assert.equal(feed(updated('tour')), true, 'the last command ended and Claude did nothing since');
+  assert.equal(feed(notified('tour'), listed()), true);
+  // Woken by the tour (a new turn starts with init): busy again until its next result.
+  assert.equal(feed({ type: 'system', subtype: 'init' }), false, 'woken by the tour, not done yet');
+  assert.equal(feed({ type: 'assistant', message: { content: [] } }, result), true, 'done, with nothing left running');
   // A usage report afterwards changes nothing; anything else means Claude is at it again.
   assert.equal(feed({ type: 'rate_limit_event' }), true);
   assert.equal(feed({ type: 'assistant', message: { content: [] } }), false);

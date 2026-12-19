@@ -17,26 +17,34 @@ import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './eviden
 import { doneCriteria } from './reviewView.js';
 import { keepOutputs, outputsDir, outputsPrompt } from './outputs.js';
 import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
-import { StepLog, LiveTail, LIVE_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
+import { StepLog, LiveTail, LIVE_EVENT, STEP_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
 import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
-import { hideSecretsEnv } from './hideOutput.js';
+import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
 import { appendLog } from './appLog.js';
 import { homeFrom, isTestCopy } from './home.js';
+import { HAND_OVER_RULES, HAND_OVER_TIMEOUT_MS, MAX_HAND_OVERS, RUN_AFTER_MARK, handOverMessage, endedText, runAfterCommand, runCommand, took } from './handOver.js';
+import { jobSettings } from './jobHook.js';
+import { withoutInternalEnv } from './internalEnv.js';
+import { accountEnv } from './accounts.js';
+import { killTree } from './processTree.js';
+
+export { RUN_AFTER_MARK, MAX_HAND_OVERS, HAND_OVER_RULES };
 
 /** The tools Claude may use when it works by itself (building a branch, or making files: see deliverables.js). */
 export const ALLOWED_TOOLS = process.env.CLAUDE_ALLOWED_TOOLS || 'Bash,Read,Edit,Write,Glob,Grep,TodoWrite';
 /**
- * How long Claude may stay open once it is done (its turn ended with a result and no background command it started is
- * still running) before it is ended to wrap up the job (see Jobs.noteIdle). Normally it ends by itself at once.
+ * How long Claude may stay open after its turn ended with a result, with no background command it started still
+ * running (or the last one ended without waking it), before it is ended and the job marked unfinished (see
+ * Jobs.noteIdle). Normally it ends by itself at once, or a command ending wakes it within seconds.
  */
-export const IDLE_AFTER_RESULT_MS = 30_000;
+export const IDLE_AFTER_RESULT_MS = 3 * 60_000;
 // The `branch-space` command (for `branch-space map confirm`): this copy of it, put first on Claude's PATH.
 const BIN_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'branch-space.js');
 
@@ -59,7 +67,7 @@ export const SUGGESTION_RULES = [
   `on a line of its own in your final message: \`${SUGGEST_MARK} <short title> | <what to do and why, in one to three`,
   'plain-language sentences>`. Suggest at most three, only ones you think are really worth it, and none at all when',
   'nothing stood out. They wait on the person\'s task list until the person accepts them. Put these lines before your',
-  'summary\'s last line (a SKIPPED, UNFINISHED or QUESTION line, if you write one, must still be the last).',
+  `summary's last line (a SKIPPED, UNFINISHED, QUESTION or ${RUN_AFTER_MARK.replace(':', '')} line, if you write one, must still be the last).`,
 ];
 
 /**
@@ -151,17 +159,6 @@ export function belongsIn(summary, names = []) {
 
 // Any job may say it didn't get the work done (see unfinishedReason()): the branch is then marked unfinished, like
 // after a usage limit, so it isn't merged as if it were done and can be continued.
-/**
- * How to wait for a long command (the phone tour, a big test run). Every background command reports back by itself
- * when it ends, and each report wakes Claude again, so a pile of watchers is a pile of wake-ups (see backgroundWaits.js).
- */
-export const WAIT_RULES = [
-  '',
-  'Waiting for a long command (such as the phone tour): start it once in the background, or with a single watcher.',
-  'A background command always reports back by itself when it ends, so never start a second watcher, "re-arm" one,',
-  'or poll in a loop. Trust the first one and wait for it.',
-];
-
 const UNFINISHED_RULES = [
   '',
   'Be honest about how it went. If you could not finish the work, or you believe it is not really done (for example a',
@@ -325,7 +322,8 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   }
   // Long commands also write their output to a log file the panel's console follows live (see server/console.js).
   lines.push(...runFolderPrompt());
-  lines.push(...WAIT_RULES);
+  // Long commands are handed over to Branch Space, which runs them after Claude's turn and resumes it (see handOver.js).
+  lines.push(...HAND_OVER_RULES);
   // A short checklist of Claude's plan, ticked off as it goes: the branch's progress bar (see server/plan.js).
   lines.push(...planPrompt());
   // The folder is removed after the work: results worth keeping go to the branch's results folder (see outputs.js).
@@ -372,6 +370,10 @@ export class Jobs extends EventEmitter {
     // How long a Claude that is done, with nothing left running, may stay open before it is ended (see noteIdle).
     this.idleAfterResultMs = IDLE_AFTER_RESULT_MS;
     this.children = new Map(); // branch -> the running Claude process (so it can be stopped)
+    // branch -> the command Claude handed over, while Branch Space runs it after Claude's turn (see handOver).
+    this.handOverRuns = new Map();
+    this.maxHandOvers = MAX_HAND_OVERS;
+    this.handOverTimeoutMs = HAND_OVER_TIMEOUT_MS;
     // branch -> the panel's console of the latest job run here: { jobId, steps: StepLog, tail: LiveTail|null, live }
     // (kept in memory only: a finished job's console is rebuilt from its log, see console()).
     this.consoles = new Map();
@@ -426,8 +428,10 @@ export class Jobs extends EventEmitter {
   }
 
   save() {
-    // gotWork, planSeen and timer only matter while Claude runs (see spawnClaude, notePlan and BuildTimer).
-    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (key === 'gotWork' || key === 'planSeen' || key === 'timer' ? undefined : value), 2));
+    // gotWork, planSeen, timer and the hand-over's passing flags only matter while Claude runs (see spawnClaude,
+    // notePlan, BuildTimer, handOver and unfinishedByBranchSpace).
+    const passing = new Set(['gotWork', 'planSeen', 'timer', 'handOverResume', 'leftWaiting', 'handOverRefused']);
+    fs.writeFileSync(this.file, JSON.stringify([...this.jobs.values()], (key, value) => (passing.has(key) ? undefined : value), 2));
   }
 
   /**
@@ -515,6 +519,13 @@ export class Jobs extends EventEmitter {
     if (job.stopRequested) return job;
     job.stopRequested = true;
     this.update(job, { activity: 'Stopping…' });
+    // A command Claude handed over, running after its turn: it ends with all it started, and the job winds up as
+    // stopped (see handOver).
+    const run = this.handOverRuns.get(branch);
+    if (run) {
+      killTree(run.pid);
+      return job;
+    }
     const child = this.children.get(branch);
     // The phone tour's sample (see keepsSampleRunning) has no Claude to stop: it just ends as stopped.
     if (!child && job.sample === TOUR_SAMPLE) {
@@ -1185,10 +1196,11 @@ export class Jobs extends EventEmitter {
    * A continued `job` is about to resume its conversation on `account`, the account the project uses now. When the
    * conversation was last on another account (`job.resumeFrom`), Claude Code there can't find it, so it is copied over
    * from that account's settings folder first (see carryConversation.js); the job's log says so, or why it couldn't
-   * be, in which case Claude starts a fresh conversation as usual when the resume doesn't work.
+   * be, in which case Claude starts a fresh conversation as usual when the resume doesn't work. `sessionId` and `from`:
+   * another conversation and the account it was on (after a command Claude handed over, see handOver).
    */
-  carryConversationTo(job, account) {
-    const carried = carryToAccount({ sessionId: job.resumeSession, cwd: job.worktree, from: job.resumeFrom, to: account, byId: accountById });
+  carryConversationTo(job, account, { sessionId = job.resumeSession, from = job.resumeFrom } = {}) {
+    const carried = carryToAccount({ sessionId, cwd: job.worktree, from, to: account, byId: accountById });
     if (!carried) return;
     try {
       fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text: carried.text }) + '\n');
@@ -1203,7 +1215,12 @@ export class Jobs extends EventEmitter {
    * again, fresh, with the full task (`job.prompt`), in the same branch and log.
    */
   spawnClaude(job) {
-    const resuming = !!job.resumeSession && job.resumed === undefined;
+    // After a command Claude handed over (see handOver): its conversation goes on with the result, or, if it can't be
+    // picked up, a fresh one gets the task with the result.
+    const handOver = job.handOverResume ?? null;
+    const resuming = handOver ? !!handOver.session : !!job.resumeSession && job.resumed === undefined;
+    const session = handOver ? handOver.session : job.resumeSession;
+    const input = handOver ? (handOver.session ? handOver.text : `${job.prompt}\n\n${handOver.text}`) : resuming ? job.resumeText : job.prompt;
     // Files the person attached: Claude may read their folder, and is told where each one is.
     const attached = attachmentsPrompt(this.dataDir, job.attachments, { intro: 'The person attached these files to the task' });
     // Where the task's pictures, GIFs and other big evidence go: Branch Space's storage, outside the project.
@@ -1240,20 +1257,22 @@ export class Jobs extends EventEmitter {
       '--verbose',
       '--permission-mode', 'acceptEdits',
       '--allowedTools', ALLOWED_TOOLS,
-      // (No timers to wake itself later: a pending one keeps the process open after the work is done, and a
-      // background command already wakes Claude when it ends. See NO_TIMER_TOOLS.)
+      // (No timers or watchers to wake itself later: a pending one keeps the process open after the work is done, and
+      // long commands are handed over instead. See NO_TIMER_TOOLS.)
       '--disallowedTools', NO_TIMER_TOOLS,
+      // (A hook that turns down Bash commands that detach or wait in a loop, see jobHook.js.)
+      '--settings', jobSettings(),
       '--append-system-prompt', attached ? `${prompt}\n\n${attached}` : prompt,
     ];
-    if (resuming) args.push('--resume', job.resumeSession);
+    if (resuming) args.push('--resume', session);
     job.gotWork = false;
     this.waitCounters.delete(job); // a new run of Claude counts afresh
     // Conflict fixes (and other work not from a task) use the Settings choice; a task its own, when it has one.
     const own = job.kind === 'task' ? job.model ?? null : null;
     job.ranWith = chosenModel('build', own);
     const account = accountFor(this.repo?.path ?? null);
-    if (resuming) this.carryConversationTo(job, account);
-    const child = spawnClaude(args, { cwd: job.worktree, input: resuming ? job.resumeText : job.prompt, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own, account });
+    if (resuming) this.carryConversationTo(job, account, handOver ? { sessionId: session, from: ranOn(job) } : {});
+    const child = spawnClaude(args, { cwd: job.worktree, input, env: this.jobEnv(job, imports), use: 'build', project: this.repo?.path ?? null, model: own, account });
     this.children.set(job.branch, child);
     // The Claude account this run uses (looked up as it started; choosing another one later doesn't change it).
     if (child.account) job.account = child.account;
@@ -1290,7 +1309,9 @@ export class Jobs extends EventEmitter {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
         job.timer?.pause('setup'); // starting Claude again is getting ready, not work
-        this.update(job, { resumed: false, summary: null, costUsd: null, usage: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
+        // (After a hand-over, the fresh conversation gets the task with the command's result.)
+        if (handOver) job.handOverResume = { session: null, text: handOver.text };
+        this.update(job, { ...(handOver ? {} : { resumed: false }), summary: null, costUsd: null, usage: null, claudeError: undefined, activity: 'Starting a fresh conversation with the task…' });
         this.save();
         log.on('close', () => {
           if (!job.stopRequested) return this.spawnClaude(job);
@@ -1298,21 +1319,151 @@ export class Jobs extends EventEmitter {
         });
         return;
       }
-      if (resuming) this.update(job, { resumed: !job.usageLimit || job.gotWork ? true : undefined });
+      if (resuming && !handOver) this.update(job, { resumed: !job.usageLimit || job.gotWork ? true : undefined });
+      job.handOverResume = undefined;
       // Still open a while after the usage limit stopped it, so it was ended (see watchUsageLimit in claude.js).
       if (child.usageLimitEnded) log.write(JSON.stringify({ type: 'branch-space', text: 'Claude stayed open after its usage limit stopped it, so Branch Space ended it (and what it had left running) to wrap up.' }) + '\n');
-      // Done, with nothing left running, but still open (a timer it set, say), so it was ended (see noteIdle).
-      if (child.endedIdle) log.write(JSON.stringify({ type: 'branch-space', text: `Claude finished its work but stayed open with no background command left running, so Branch Space ended it after ${Math.round(this.idleAfterResultMs / 1000)} s to wrap up.` }) + '\n');
+      // Its turn ended, but it stayed open with nothing running that would wake it (see noteIdle), so it was ended.
+      if (child.endedIdle) log.write(JSON.stringify({ type: 'branch-space', text: `Claude was left waiting on a background command after its final message, with nothing running that would wake it, so Branch Space ended it after ${took(this.idleAfterResultMs)}.` }) + '\n');
       // The last live output stays readable after the folder is gone, also after a restart (see stepsFromLog).
       const live = this.unfollowRunFolder(job, tail);
       if (live) log.write(JSON.stringify({ type: LIVE_EVENT, file: live.file, text: live.text }) + '\n');
-      log.end();
-      // (Ended once done: its exit code is the signal's, not a failure; its result still says whether it went wrong.)
-      this.finish(job, child.endedIdle ? 0 : code, stderr).catch((err) => {
-        this.update(job, { status: 'failed', summary: `${job.summary ?? ''}\n\n${err.message}`.trim() });
-        this.save();
+      if (child.endedIdle) job.leftWaiting = true;
+      // (Ended once idle: its exit code is the signal's, not a failure; its result still says whether it went wrong.)
+      // (Once the log is written out: a command handed over goes on in the same log.)
+      log.end(() => {
+        this.afterClaude(job, child.endedIdle ? 0 : code, stderr).catch((err) => {
+          this.update(job, { status: 'failed', summary: `${job.summary ?? ''}\n\n${err.message}`.trim() });
+          this.save();
+        });
       });
     });
+  }
+
+  /**
+   * Claude's process ended. When its final message hands a command over (a RUN-AFTER line, see handOver.js), Branch
+   * Space runs it and resumes Claude with the result (see handOver), at most maxHandOvers times per job; a further
+   * one is not run, and the job ends unfinished, saying so. Otherwise (and when stopped, out of usage or failed) the
+   * job wraps up (see finish).
+   */
+  async afterClaude(job, code, stderr) {
+    const command = !job.stopRequested && !job.usageLimit && code === 0 && !job.claudeError ? runAfterCommand(job.summary) : null;
+    if (command) {
+      if ((job.handOvers?.length ?? 0) < this.maxHandOvers && job.worktree && fs.existsSync(job.worktree)) {
+        job.leftWaiting = undefined; // (its turn ended with a hand-over: it was waiting for that)
+        return this.handOver(job, command);
+      }
+      job.handOverRefused = command;
+    }
+    return this.finish(job, code, stderr);
+  }
+
+  /**
+   * Run the command Claude handed over at the end of its turn (`command`) in the job's folder, with the environment
+   * its own commands get, as a step of the job: the branch panel's console shows it running, with its live output
+   * (written to a log in the run folder, see console.js), and "Stop Claude" ends it. Then Claude's conversation is
+   * resumed with the exit code, the end of the output and the log's path (see handOverMessage). The job keeps a
+   * record of each one (`handOvers`); it stays running until the last command and Claude's turn after it ended.
+   */
+  async handOver(job, command) {
+    if (job.stopRequested) return this.finish(job, null, '');
+    const n = (job.handOvers?.length ?? 0) + 1;
+    const max = this.maxHandOvers;
+    const folder = prepareRunFolder(job.worktree);
+    const slug = job.branch.replace(/[^\w.-]+/g, '_');
+    const log = folder ? path.join(folder, `run-after-${n}.log`) : path.join(this.dataDir, 'logs', `${slug}-run-after-${n}-${Date.now()}.log`);
+    const record = { n, command, startedAt: Date.now(), log };
+    const short = command.length > 120 ? `${command.slice(0, 119)}…` : command;
+    this.update(job, { handOvers: [...(job.handOvers ?? []), record], activity: `Running \`${short}\` after Claude's turn (${n} of ${max})…` });
+    this.save();
+    const note = (text) => {
+      try {
+        fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text }) + '\n');
+      } catch {
+        /* the log is only for the person to read */
+      }
+    };
+    note(`Claude handed over a long command; Branch Space runs it after its turn (${n} of ${max}): ${command}`);
+    // The console: a step of its own, running, with the live output of its log.
+    const stepId = `run-after-${job.id}-${n}`;
+    const title = `Run after Claude's turn (Branch Space, ${n} of ${max})`;
+    const con = this.consoles.get(job.branch);
+    const step = con?.jobId === job.id ? con.steps.push({ id: stepId, kind: 'ran', tool: 'Bash', title, command, running: true }) : null;
+    if (step) this.emit('console', { branch: job.branch, jobId: job.id, steps: [step], dropped: con.steps.dropped });
+    const tail = this.followRunFolder(job);
+    // Where the time goes: as a command Claude ran (see buildTime.js).
+    job.timer?.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: stepId, name: 'Bash', input: { command } }] } });
+
+    const env = this.commandEnv(job);
+    const hider = makeHider(secretsToHide(this.varsOf()));
+    let ran;
+    try {
+      const { child, done } = runCommand(command, {
+        cwd: job.worktree,
+        env,
+        shell: process.platform === 'win32' ? null : pickShell(env) ?? '/bin/sh',
+        log,
+        timeoutMs: this.handOverTimeoutMs,
+        hide: (b) => hider.push(b),
+        flush: () => hider.flush(),
+      });
+      this.handOverRuns.set(job.branch, child);
+      ran = await done;
+      if (this.handOverRuns.get(job.branch) === child) this.handOverRuns.delete(job.branch);
+    } catch (err) {
+      ran = { code: null, signal: null, timedOut: false, error: err.message, ms: Date.now() - record.startedAt, output: '' };
+    }
+    const stopped = !!job.stopRequested;
+    job.timer?.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: stepId }] } });
+    job.timer?.pause('setup');
+    this.unfollowRunFolder(job, tail);
+    const ended = endedText({ ...ran, stopped, timeoutMs: this.handOverTimeoutMs });
+    // The full log is kept with the job's log (the run folder goes with the job's folder).
+    let kept = null;
+    if (folder) {
+      kept = path.join(this.dataDir, 'logs', `${slug}-run-after-${n}-${record.startedAt}.log`);
+      try {
+        fs.copyFileSync(log, kept);
+      } catch {
+        kept = null;
+      }
+    }
+    const failed = stopped || ran.timedOut || !!ran.error || ran.code !== 0;
+    Object.assign(record, { endedAt: Date.now(), exitCode: ran.code, signal: ran.signal ?? undefined, timedOut: ran.timedOut || undefined, error: ran.error ?? undefined, stopped: stopped || undefined, kept: kept ?? undefined });
+    const shown = `${ran.output.replace(/\s+$/, '')}${ran.output.trim() ? '\n' : ''}(${ended} It took ${took(ran.ms)}.)`;
+    if (step) {
+      con.steps.setOutput(step, shown, failed);
+      this.emit('console', { branch: job.branch, jobId: job.id, steps: [step], dropped: con.steps.dropped });
+    }
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: STEP_EVENT, step: { id: stepId, tool: 'Bash', title, command, output: shown, error: failed || undefined } }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+    note(`The handed-over command ended. ${ended} It took ${took(ran.ms)}.${kept ? ` Its full log: ${kept}` : ''}`);
+    this.update(job, { handOvers: [...job.handOvers] });
+    this.save();
+    if (job.stopRequested) return this.finish(job, null, '');
+    // Claude goes on in its own conversation with the result.
+    const text = handOverMessage({ command, n, max, ran: { ...ran, timeoutMs: this.handOverTimeoutMs }, output: ran.output, log });
+    job.handOverResume = { session: job.sessionId ?? null, text };
+    job.timer?.pause('setup'); // starting Claude again is getting ready, not work
+    this.update(job, { activity: `Resuming Claude with the result of \`${short}\`…` });
+    return this.spawnClaude(job);
+  }
+
+  /**
+   * The environment a command Claude handed over runs with: the one Claude's own commands get (see jobEnv), with the
+   * same Claude account, without what only Claude Code reads (the output filter it runs its commands through).
+   */
+  commandEnv(job) {
+    const env = { ...withoutInternalEnv(), ...this.jobEnv(job), ...accountEnv(accountById(job.account?.id ?? 'default')) };
+    for (const key of ['CLAUDE_CODE_SHELL_PREFIX', 'CLAUDE_CODE_SHELL', HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX]) delete env[key];
+    if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
+      delete env.ANTHROPIC_API_KEY;
+      delete env.ANTHROPIC_AUTH_TOKEN;
+    }
+    return env;
   }
 
   /**
@@ -1429,11 +1580,12 @@ export class Jobs extends EventEmitter {
   }
 
   /**
-   * The safety net for a Claude that is done but stays open (a timer it set to wake itself later, say): once its turn
-   * ended with a result, nothing came after it for idleAfterResultMs, and no background command it started is still
-   * running (see BackgroundWaits.idle), its process is ended the way "Stop" ends it, but the job wraps up as if Claude
-   * had ended by itself (done, unfinished, a question…). A job waiting on a background command it started (a phone
-   * tour, say) still has that command running, so it keeps waiting. Called on each event of Claude's stream.
+   * The safety net for a Claude left waiting after its turn: once its turn ended with a result, Claude did nothing
+   * after it for idleAfterResultMs, and no background command it started is still running (none was, or the last one
+   * ended without waking it; see BackgroundWaits.idle), its process is ended the way "Stop" ends it. The job then
+   * wraps up as unfinished, saying it was left waiting on a background command (see finish), unless its final message
+   * handed a command over, which is run as usual (see afterClaude). A job whose background command still runs keeps
+   * waiting for it. Called on each event of Claude's stream.
    */
   noteIdle(job) {
     const child = this.children.get(job.branch);
@@ -1448,13 +1600,13 @@ export class Jobs extends EventEmitter {
     child.idleTimer.unref?.();
   }
 
-  /** Ends a Claude that is done but stayed open (see noteIdle): politely, and for sure a little later, as stop() does. */
+  /** Ends a Claude left waiting after its turn (see noteIdle): politely, and for sure a little later, as stop() does. */
   endIdle(job, child) {
     child.idleTimer = null;
     if (this.children.get(job.branch) !== child || job.stopRequested || child.exitCode !== null || child.signalCode !== null) return;
     if (!this.waitCounters.get(job)?.idle) return;
     child.endedIdle = true;
-    this.update(job, { activity: 'Claude is done but stayed open; ending it to wrap up…' });
+    this.update(job, { activity: 'Claude was left waiting on a background command; ending it to wrap up…' });
     child.kill('SIGTERM');
     const force = setTimeout(() => {
       if (this.children.get(job.branch) === child) child.kill('SIGKILL');
@@ -1523,6 +1675,27 @@ export class Jobs extends EventEmitter {
     this.update(job, { usageLimit, activity: `Claude ran out of usage${usageLimit.account?.name ? ` on ${usageLimit.account.name}` : ''} · wrapping up` });
     this.save();
     if (usageLimit.final && !before?.final) this.emit('usage-limit', job);
+  }
+
+  /**
+   * Why Branch Space itself counts `job`'s work as unfinished, or null: Claude was left waiting on a background command
+   * after its final message and had to be ended (see noteIdle), or it handed over a command past the limit, which was
+   * not run (see afterClaude). Said once in the app log; the passing flags are cleared.
+   */
+  unfinishedByBranchSpace(job) {
+    const { leftWaiting, handOverRefused } = job;
+    job.leftWaiting = undefined;
+    job.handOverRefused = undefined;
+    if (handOverRefused) {
+      const shown = handOverRefused.length > 200 ? `${handOverRefused.slice(0, 199)}…` : handOverRefused;
+      appendLog({ source: 'jobs', level: 'warn', text: `Claude on ${job.branch} handed over a command after its turn a ${ordinal(this.maxHandOvers + 1)} time (\`${shown}\`); a job runs at most ${this.maxHandOvers}, so it was not run and the work is marked unfinished.` });
+      return `Claude asked Branch Space to run \`${shown}\` after its turn, but a job runs at most ${this.maxHandOvers} such commands, so it was not run. Run it yourself, or continue the task.`;
+    }
+    if (leftWaiting) {
+      appendLog({ source: 'jobs', level: 'warn', text: `Claude on ${job.branch} was left waiting on a background command after its final message, with nothing running that would wake it; Branch Space ended it after ${took(this.idleAfterResultMs)} and marked the work unfinished.` });
+      return `Claude was left waiting on a background command after its final message (nothing would wake it again), so Branch Space ended it after ${took(this.idleAfterResultMs)}. Check what it did, or continue the task.`;
+    }
+    return null;
   }
 
   async finish(job, code, stderr) {
@@ -1639,8 +1812,11 @@ export class Jobs extends EventEmitter {
       this.save();
       return;
     }
+    // Branch Space ended Claude, left waiting after its turn (see noteIdle), or didn't run a command it handed over
+    // past the limit (see afterClaude): unfinished, so the branch isn't merged as if it were done and can be continued.
+    const leftBy = this.unfinishedByBranchSpace(job);
     // Claude said the work isn't done (a bug it couldn't fix, parts it didn't get to): unfinished, like a usage limit.
-    const flagged = ok ? unfinishedReason(job.summary) : null;
+    const flagged = ok ? leftBy ?? unfinishedReason(job.summary) : null;
     if (flagged) {
       this.update(job, { status: 'failed', endedAt: Date.now(), activity: 'Not finished', unfinishedReason: flagged });
       this.save();
@@ -1664,6 +1840,9 @@ export class Jobs extends EventEmitter {
     this.save();
   }
 }
+
+/** "2nd", "3rd", "4th"… */
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 /** The tokens a run used, from Claude's final `result` event: { input, cacheWrite, cacheRead, output, turns }, or null. */
 export function usageOf(ev) {

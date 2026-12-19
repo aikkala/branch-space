@@ -7,15 +7,19 @@
 // after its first result, and says when either is far more than a normal run needs. It also notices a timer Claude
 // sets to wake itself later (ScheduleWakeup, CronCreate: blocked in jobs, see NO_TIMER_TOOLS in claude.js), since a
 // pending timer keeps its process open after its work is done, and which background commands are still running, so a
-// job that finished with nothing left running can be ended (see Jobs.noteIdle).
+// job left open after its result with nothing running (or whose last command ended without waking it) can be ended
+// (see Jobs.noteIdle). Long commands are handed over to Branch Space instead (RUN-AFTER, see jobs.js).
 
 /** More background commands than this in one run is a pile-up (a few are normal: a build, a tour, a test run). */
 export const MAX_BACKGROUND_TASKS = 5;
 /** More wake-ups than this after the first result is a pile-up (the work is done; each one costs a turn). */
 export const MAX_WAKE_UPS = 3;
 
-/** Tools that leave a timer behind that wakes Claude later, keeping its process open until then. */
-export const TIMER_TOOLS = Object.freeze(['ScheduleWakeup', 'CronCreate']);
+/** Tools that leave a timer or watcher behind that wakes Claude later, keeping its process open until then. */
+export const TIMER_TOOLS = Object.freeze(['ScheduleWakeup', 'CronCreate', 'Monitor']);
+
+/** The system events that report on background commands (Claude Code's, not Claude's own doing). */
+const TASK_EVENTS = new Set(['task_started', 'task_updated', 'task_notification', 'background_tasks_changed']);
 
 /** Statuses of a background command that is still going (any other status it reports means it ended). */
 const STILL_GOING = new Set(['running', 'pending']);
@@ -35,13 +39,14 @@ export class BackgroundWaits {
     this.timers = []; // the timer tools Claude used (each name once), see TIMER_TOOLS
     this.running = new Set(); // background commands started and not yet reported ended
     this.background = new Set(); // of those, the ones Claude Code lists as running in the background
-    // Claude's turn ended (a result) and nothing happened since: no new step, no command starting or ending.
+    // Claude's turn ended (a result) and Claude did nothing since: no new turn, no new step.
     this.settled = false;
   }
 
   /**
-   * Whether Claude is done: its turn ended with a result, nothing came after it, and no background command it
-   * started is still running (one that is would wake it again when it ends).
+   * Whether Claude is idle: its turn ended with a result, Claude did nothing after it, and no background command it
+   * started is still running (one that is would wake it again when it ends). The last command having ended with no
+   * new turn after it counts as idle too: Claude was left waiting.
    */
   get idle() {
     return this.settled && this.running.size === 0;
@@ -73,9 +78,10 @@ export class BackgroundWaits {
       this.settled = true;
       return this.results > 1;
     }
-    // Anything else after a result (a new step, a command ending, which wakes Claude) means it isn't done yet.
-    // (Usage reports come and go by themselves.)
-    if (ev && typeof ev === 'object' && ev.type !== 'rate_limit_event') this.settled = false;
+    // Anything Claude itself does after a result (a new turn starts with `init`, then its steps) means it isn't done
+    // yet. Reports about background commands starting or ending aren't Claude's doing: a command ending normally wakes
+    // Claude at once, and when nothing follows, it was left waiting. (Usage reports come and go by themselves.)
+    if (ev && typeof ev === 'object' && ev.type !== 'rate_limit_event' && !(ev.type === 'system' && TASK_EVENTS.has(ev.subtype))) this.settled = false;
     if (ev?.type === 'assistant') return this.timerTools(ev);
     if (ev?.type !== 'system') return false;
     this.track(ev);
