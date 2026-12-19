@@ -113,8 +113,8 @@ symbols:
     fingerprint: fd7a35d5
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
-    notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself.
-    fingerprint: "666b561d"
+    notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
+    fingerprint: "960f59a2"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831

@@ -8,6 +8,7 @@ import { movedWords, rerunChoices } from './consoleTabs.js';
 import { addWords, newSlotNumber, newSlotShort, newSlotWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
+import { RepairedNote } from './RepairedNote.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { CardVars, EnvLine, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
@@ -167,6 +168,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   return (
     <div className={`msg run ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{numbered(card.label, n)}</span>
+      <RepairedNote m={m} />
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
@@ -435,6 +437,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
   return (
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
+      <RepairedNote m={m} />
       {!!m.jobId && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
       {!!m.jobId && <EnvLine ran={job?.ranWith ?? m.ranWith} />}

@@ -1995,6 +1995,9 @@ export class Chats extends EventEmitter {
       ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
     });
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
+    // (A block whose uneven code fences were repaired, see splitReply, gets a card that says to check where it ends.)
+    const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
+    const mark = (value, message) => (message && repaired.has(value) ? { ...message, repaired: true } : message);
     const laters = of(...Object.keys(LATER_BLOCKS));
     // (A ```job block is either a job to run or a request to stop, close, remove or unqueue one, see anyJobBlock.)
     const jobBlocks = of(...Object.keys(JOB_BLOCKS));
@@ -2005,25 +2008,25 @@ export class Chats extends EventEmitter {
     const edits = of('task-edit');
     const asked = of('task');
     const taskMessages = [
-      ...(await Promise.all(edits.map((e) => this.taskEditMessage(branch, e)))),
-      ...(await Promise.all(asked.map((t) => this.taskMessage(branch, t)))),
+      ...(await Promise.all(edits.map(async (e) => mark(e, await this.taskEditMessage(branch, e))))),
+      ...(await Promise.all(asked.map(async (t) => mark(t, await this.taskMessage(branch, t))))),
     ];
     // (The commands of one reply run one after another; those of different replies may run side by side.)
     const turn = newId();
     // (Those asked for in a reply Claude gave by itself are marked: one of them that runs without the person approving
     // it never gets another reply by itself, see quickJob.)
-    const runMessages = runBlocks.map((r) => ({ ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
+    const runMessages = runBlocks.map((r) => mark(r, { ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
     const laterMessages = [];
-    for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
-    const actionMessages = jobBlocks.filter((b) => b.kind === 'action').map((a) => this.jobActionMessage(branch, a));
+    for (const later of laters) laterMessages.push(mark(later, await this.laterMessage(branch, later, { newRuns: runMessages })));
+    const actionMessages = jobBlocks.filter((b) => b.kind === 'action').map((a) => mark(a, this.jobActionMessage(branch, a)));
     const added = [
       ...taskMessages,
       ...runMessages,
       ...laterMessages,
       ...actionMessages,
-      ...of(...Object.keys(MAKE_BLOCKS)).map((b) => this.filesMessage(branch, b)),
-      ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
-      ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
+      ...of(...Object.keys(MAKE_BLOCKS)).map((b) => mark(b, this.filesMessage(branch, b))),
+      ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
+      ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
     ];
     return { replyText, added, commands };
   }

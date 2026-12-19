@@ -3,4 +3,4 @@ description: >
 symbols:
   JobActionMessage:
     description: Shows one such request, naming exactly which job it means, and sends the person's yes or no to the server. One still waiting from before its chat was closed and reopened says "Asked in an earlier session".
-    fingerprint: fb5cbace
+    fingerprint: d64a1a61

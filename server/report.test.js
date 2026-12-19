@@ -47,6 +47,18 @@ test('parseReply without a block is just a reply; a bold title and a missing clo
   assert.deepEqual(draft, { title: 'Dark theme', body: 'Please add one.', cause: '', details: '' });
 });
 
+test('parseReply keeps a code block inside the issue (four backticks, a named or a bare inner fence: #37)', () => {
+  const tb = 'Traceback (most recent call last):\nZeroDivisionError';
+  for (const [open, inner, close] of [['````issue', '```', '````'], ['```issue', '```text', '```'], ['```issue', '```', '```']]) {
+    const text = `Here it is:\n\n${open}\nTitle: Crash\n\nIt crashes:\n${inner}\n${tb}\n\`\`\`\nPlease fix.\n${close}\n\nCheck it below.`;
+    const { reply, draft } = parseReply(text);
+    assert.equal(draft.title, 'Crash');
+    assert.equal(draft.body, `It crashes:\n${inner}\n${tb}\n\`\`\`\nPlease fix.`);
+    assert.equal(reply, 'Here it is:\n\nCheck it below.');
+  }
+  assert.match(reportPrompt([]), /four\s+backticks/);
+});
+
 test('reportPrompt includes the conversation and asks for the issue now when told to', () => {
   const messages = [{ role: 'user', text: 'The app froze' }, { role: 'claude', text: 'What were you doing?' }];
   const p = reportPrompt(messages, { repo: REPO, version: 'abcdef1234' });
