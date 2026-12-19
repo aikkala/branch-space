@@ -4,7 +4,7 @@ import { cleanupDetail, cleanupSentence, formatBytes, sharePercent } from './dis
 
 // Settings → Project → "Disk use": how much room this project's Branch Space data takes on this computer, in a few
 // plain groups, and "Clean up", which removes Claude's work logs and the evidence kept for branches that are finished
-// or removed, and the results kept from a removed branch's runs, after showing what it frees and asking first (see
+// or removed, and the untracked files from Claude's copy of a removed branch, after showing what it frees and asking first (see
 // server/diskUse.js). Measured when Settings opens.
 export function DiskUseSection({ Section }) {
   const [data, setData] = useState(null);
@@ -42,7 +42,7 @@ export function DiskUseSection({ Section }) {
     <Section title="Disk use" scope="On this computer">
       <p className="muted setting-note">
         Branch Space keeps its own records for this project outside the project folder: what Claude did on each branch,
-        the evidence from its checks, results kept from runs, files Claude made for you, and the working copies where Claude builds.
+        the evidence from its checks, untracked files from Claude's copies, files Claude made for you, and the working copies where Claude builds.
       </p>
       {!data && !error && <p className="muted"><span className="spinner" />Measuring…</p>}
       {data && (
@@ -65,10 +65,10 @@ export function DiskUseSection({ Section }) {
           <p className="muted">
             {sentence
               ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
-              : 'Nothing to clean up: all logs, evidence and kept results belong to work still in progress or to the main line, no Console tab was closed long ago, and no test copy folders are left over.'}
+              : "Nothing to clean up: all logs, evidence and untracked files from Claude's copies belong to work still in progress or to the main line, no Console tab was closed long ago, and no test copy folders are left over."}
           </p>
           <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
-                  title="Removes Claude's work logs, the evidence of finished or removed branches, the results kept from removed branches' runs and the output of long-closed Console tabs, after asking">Clean up…</button>
+                  title="Removes Claude's work logs, the evidence of finished or removed branches, the untracked files from Claude's copies of removed branches and the output of long-closed Console tabs, after asking">Clean up…</button>
         </div>
       )}
       {asking && sentence && (
@@ -93,7 +93,7 @@ export function DiskUseSection({ Section }) {
           {showWhich && (
             <ul className="disk-use-which small">
               {plan.branches.map((b) => (
-                <li key={b.name}>{b.name} <span className="muted">({b.why === 'finished' ? 'in the main line' : 'removed'}, {formatBytes(b.bytes)}{b.results != null ? `, of which ${formatBytes(b.results)} kept results` : ''})</span></li>
+                <li key={b.name}>{b.name} <span className="muted">({b.why === 'finished' ? 'in the main line' : 'removed'}, {formatBytes(b.bytes)}{b.results != null ? `, of which ${formatBytes(b.results)} untracked files from Claude's copy` : ''})</span></li>
               ))}
             </ul>
           )}

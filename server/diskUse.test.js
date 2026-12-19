@@ -91,7 +91,7 @@ test('the data folder is measured in plain groups, without following links', asy
     fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
     const use = await measureDataDir(dir);
     assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['other', 50]]);
-    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Results kept from runs', 'Files Claude made for you', 'Working copies', 'Other']);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Working copies', 'Other']);
     assert.equal(use.total, 2150);
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
     fs.rmSync(path.dirname(big), { recursive: true, force: true });
@@ -235,11 +235,11 @@ test('Clean up offers the results kept from a removed branch\'s runs, never a fi
     assert.deepEqual(view.results, { branches: 1, bytes: 500 });
     assert.equal(view.recordBranches, 1);
     assert.deepEqual(view.branches.map((b) => [b.name, b.bytes, b.results]), [['feature_gone', 530, 500]]);
-    assert.equal(cleanupSentence(view), 'Free 530 bytes: logs of 1 branch, and the results kept from runs of 1 removed branch (500 bytes)');
+    assert.equal(cleanupSentence(view), "Free 530 bytes: logs of 1 branch, and the untracked files from Claude's copies of 1 removed branch (500 bytes)");
 
     // Only results: the sentence names nothing else.
     const onlyResults = planView(pickCleanup({ items: items.filter((i) => i.kind === 'outputs'), defaultBranch: 'main', branches: [{ name: 'feature/done', finished: true }, { name: 'feature/open', finished: false }] }));
-    assert.equal(cleanupSentence(onlyResults), 'Free 500 bytes: the results kept from runs of 1 removed branch (500 bytes)');
+    assert.equal(cleanupSentence(onlyResults), "Free 500 bytes: the untracked files from Claude's copies of 1 removed branch (500 bytes)");
 
     const done = await applyCleanup(dir, plan);
     assert.equal(done.bytes, 530);

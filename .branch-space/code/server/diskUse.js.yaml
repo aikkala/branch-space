@@ -1,5 +1,5 @@
 description: >
-  How much room a project's Branch Space data folder takes, in a few plain groups, and "Clean up": removing Claude's work logs and the evidence kept for branches that are finished (all in the main line) or removed, and the results kept from a removed branch's runs. Nothing is ever cleaned by itself, only when the person presses the button in Settings.
+  How much room a project's Branch Space data folder takes, in a few plain groups, and "Clean up": removing Claude's work logs and the evidence kept for branches that are finished (all in the main line) or removed, and the untracked files from Claude's copy of a removed branch. Nothing is ever cleaned by itself, only when the person presses the button in Settings.
 symbols:
   sizeOf:
     description: The room a file or folder takes, walked a few files at a time so the server is never held up for long, without following links into the person's own folders.

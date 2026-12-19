@@ -8,8 +8,9 @@ import { branchSlug, storeDir } from './evidence.js';
 // (`evidence/<branch>/`, see storeDir in server/evidence.js) once the branch is finished (its work is in the main line)
 // or removed. Nothing is ever cleaned by itself: only when the person presses the button in Settings → Project.
 // Console jobs' saved output (`chat-jobs/`) goes too, for tabs closed a long time ago (see pickJobOutputs), and the
-// results kept from the runs of a removed branch (`outputs/<branch>/`, see server/outputs.js: what its commands and
-// Claude left in its folders); a finished branch's results stay, as they may still be moved into the project.
+// untracked files from Claude's copy of a removed branch (`outputs/<branch>/`, see server/outputs.js: what its commands
+// and Claude left in its folders that git doesn't track); a finished branch's stay, as they may still be moved into the
+// project.
 // Files Claude made for the person (`made/`, see deliverables.js) are measured but never cleaned up here: they go only when
 // the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
@@ -18,7 +19,7 @@ import { branchSlug, storeDir } from './evidence.js';
 export const DISK_GROUPS = [
   { id: 'logs', label: "Claude's work logs", dir: 'logs' },
   { id: 'evidence', label: 'Evidence from checks', dir: 'evidence' },
-  { id: 'outputs', label: 'Results kept from runs', dir: 'outputs' },
+  { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs' },
   { id: 'made', label: 'Files Claude made for you', dir: 'made' },
   { id: 'worktrees', label: 'Working copies', dir: 'worktrees' },
   { id: 'other', label: 'Other', dir: null },

@@ -51,8 +51,8 @@ symbols:
     fingerprint: d1256089
   ReviewNext:
     description: >
-      The button at the end of a branch's review - merge it here, make a PR (merging here as the quieter choice), accept it through its open PR, or resolve a clash with Claude; nothing while Claude works or once it is merged.
-    fingerprint: db620f5a
+      The button at the end of a branch's review - "Merge into main locally…", make a PR (with "Merge into main locally…" as the quieter choice), accept it through its open PR, or resolve a clash with Claude; nothing while Claude works or once it is merged.
+    fingerprint: a6a69bad
   BranchReviewDialog:
     description: >
       The review view of a branch in its own window, opened from the side panel or from Code Space, leading on to the branch's PR review when it has one. Its end offers what to do next: merge it, make a PR, accept its open PR, or sort out a clash. It stays hidden but as it was while Code Space shows the branch from it.

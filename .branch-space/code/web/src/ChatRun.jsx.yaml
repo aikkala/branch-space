@@ -19,9 +19,9 @@ symbols:
     description: "The pictures a command saved outside the branch's copy (say, figures next to the data in the project's main folder), set apart under the command's own files with how many and where, each shown and opening on its own, with \"Show in folder\" to see it on the computer."
     fingerprint: 1278406b
   OtherFiles:
-    description: "\"Also made\": the other files a job made, grouped by folder as a tidy table of names, sizes and actions. Each folder is a row with how many files and their total size that opens to show its files and folders; long lists show the first few, then \"Show all N\", and \"and N more\" when the server cut the list short. A PDF opens in the browser, a table or text file shows its start below the list, anything else downloads."
+    description: "\"Also made\": the other files a job made, grouped by folder as a tidy table of names, sizes and actions. Each folder is a row with how many files and their total size that opens to show its files and folders; long lists show the first few, then \"Show all N\", and \"and N more\" when the server cut the list short. A PDF opens in the browser, a table or text file shows its start below the list, anything else downloads. Without a job it is the same tree with names and sizes only, as for the branch panel's untracked files from Claude's copy (KeptOutputs.jsx)."
     notes: "On the computer Branch Space runs on, folders get \"Open this folder\" and files \"Show in its folder\" (the server opens the folder itself, or the one the file is in, in the file manager there), beside \"Download\"; on another device, such as a phone, each file has a Download link instead. On a narrow screen a row's size stays on its name's line and its buttons sit right under it, apart from the next row."
-    fingerprint: b6489ecc
+    fingerprint: ac5b3af1
   jobFilePath:
     description: "The address of a picture or web page a job made, for the chat to show it."
     fingerprint: 9a148400
