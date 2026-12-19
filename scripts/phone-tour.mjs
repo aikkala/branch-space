@@ -303,7 +303,7 @@ function tourTime(scale = 1) {
 }
 
 export const SCREENS = [
-  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'Status', 'Recent projects', 'is already open in Branch Space'] },
+  { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).

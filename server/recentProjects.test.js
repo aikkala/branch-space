@@ -56,12 +56,14 @@ test('the line under the name: Claude working, the remote or folder, or that the
   assert.equal(recentLine({ exists: false, busy: 0, open: false, path: '/p/a' }), 'folder no longer there');
 });
 
-test('the start screen: account picker only with more than one usable account, and it sits inside the row, not on the link', () => {
+test('the start screen: account picker only with more than one usable account, beside the link in the card\'s button row, not on it', () => {
   const src = read('Launcher.jsx');
   assert.match(src, /usableAccounts\(info\.accounts\)\?\.length \?\? 0\) > 1/);
-  const body = src.slice(src.indexOf('className="recent-body"'), src.indexOf('recent-forget'));
-  // The picker is next to the link that opens the project, never inside it (a click on it must not open the project).
-  assert.match(body, /<\/a>\s*\) : \(\s*<button[\s\S]*<\/button>\s*\)\}\s*\{r\.exists && picker\(r\)\}/);
+  const row = src.slice(src.indexOf('className={`recent-row'), src.indexOf('</li>', src.indexOf('className={`recent-row')));
+  // The picker is next to the link that opens the project, never inside it (a click on it must not open the project):
+  // it is in the row of the project's own buttons, before Close or Remove from list.
+  assert.match(row, /<\/a>\s*\) : \(\s*<button[\s\S]*<\/button>\s*\)\}\s*<div className="recent-actions">\s*\{r\.exists && picker\(r\)\}/);
+  assert.ok(row.indexOf('picker(r)') < row.indexOf('recent-close') && row.indexOf('recent-close') < row.indexOf('recent-forget'));
   assert.match(src, /quiet/);
   // The other place (Settings) keeps its own look.
   assert.match(read('Accounts.jsx'), /className="no-label"/);
@@ -71,6 +73,6 @@ test('the quiet picker uses colour variables and has phone-sized tap targets', (
   const css = fs.readFileSync(path.join(root, 'web', 'src', 'styles.css'), 'utf8');
   const quiet = css.slice(css.indexOf('.account-picker.quiet {'), css.indexOf('.accounts > p'));
   assert.doesNotMatch(quiet, /#[0-9a-f]{3,6}\b|rgba?\(/i, 'no colours written inline');
-  assert.match(css, /\.recent-body \.account-picker\.quiet \{ min-height: 44px/);
-  assert.match(css, /\.recent-forget \{ width: 44px; height: 44px/);
+  assert.match(css, /\.recent-actions \.account-picker\.quiet \{[^}]*min-height: 44px/);
+  assert.match(css, /\.recent-close, \.recent-forget \{ min-height: 44px/);
 });

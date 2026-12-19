@@ -84,7 +84,7 @@ export default function Launcher() {
                    onChanged={(id) => accountChanged(p.path, id)} className="recent-account" />
   );
 
-  // The x on a recent project: take it off the list (the folder is not touched).
+  // "Remove from list" on a recent project: take it off the list (the folder is not touched).
   const forgetRecent = async (r) => {
     setError(null);
     try {
@@ -153,6 +153,9 @@ export default function Launcher() {
   const shown = recentRows(info, showAll);
   const problems = info.checks.filter((c) => !c.ok || c.warn);
   const blocked = info.checks.some((c) => !c.ok);
+  // Beside "Claude accounts…": how many there are to pick from, or that none is signed in (Claude can't work then).
+  const accountCount = usableAccounts(info.accounts)?.length ?? 0;
+  const noAccount = info.checks.find((c) => c.accounts && !c.ok);
   // After the Claude accounts window closes, ask again whether everything is signed in (one may have been just now).
   const closeAccounts = () => {
     setManagingAccounts(false);
@@ -168,52 +171,63 @@ export default function Launcher() {
       <header className="launcher-head">
         <h1><Logo /> Branch Space</h1>
         <p className="muted">Choose a project to work on.</p>
-        {/* What the app found out about this computer, in one line (open for details when something is wrong). */}
-        <div className="launcher-meta">
-          <details className="launcher-status" open={blocked || undefined}>
-            <summary title="What Branch Space found on this computer: tap for details">
-              <b>Status</b>
-              {info.checks.map((c) => (
-                <span key={c.label} className={`status-chip ${c.warn ? 'warn' : c.ok ? 'ok' : 'bad'}`}>
-                  <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> {c.label}
-                </span>
-              ))}
-              {info.testCopy && <span className="my-version-tag test-copy">test copy</span>}
-            </summary>
-            <ul className="checks">
-              {info.checks.map((c) => (
-                <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
-                  <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> <b>{c.label}</b>
-                  {c.ok && !c.warn && <span className="muted"> · {c.message}</span>}
-                </li>
-              ))}
-            </ul>
-            {problems.filter((c) => c.warn).map((c) => <p key={c.label} className="check-note">{c.message}</p>)}
-            {info.testCopy && (
-              <p className="muted small launcher-test-copy">
-                <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
-                apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
-              </p>
-            )}
-          </details>
-          <p className="launcher-accounts muted small">
-            <button className="accounts-button" onClick={() => setManagingAccounts(true)}
-                    title="Sign in to a Claude account, add another (personal or team) or remove one">Claude accounts…</button>
-            {' '}Sign in or add the accounts projects use{choice === null && shown.rows.length > 0 && (usableAccounts(info.accounts)?.length ?? 0) > 1 ? '; pick one under each project below' : ''}.
-          </p>
-        </div>
-        {/* A check that failed stays in sight: the app can't work without it. */}
-        {problems.filter((c) => !c.warn).map((c) => (
-          <p key={c.label} className="problem">
-            {c.message}
-            {c.accounts && (
-              <>
-                {' '}
-                <button className="link" onClick={() => setManagingAccounts(true)}>Open Claude accounts…</button>
-              </>
-            )}
-          </p>
-        ))}
+        {/* What the app found out about this computer and the Claude accounts, in one card. The accounts come first in
+            the markup and float to the right, so opening the status's details never moves the button. */}
+        <section className="launcher-computer" aria-label="This computer">
+          <h3>This computer</h3>
+          <div className="computer-row">
+            <div className="computer-accounts">
+              <button className="accounts-button" onClick={() => setManagingAccounts(true)}
+                      title={`Sign in to a Claude account, add another (personal or team) or remove one. ${accountCount > 1 ? 'Each project below shows the account it uses and can switch to another.' : 'With more than one account, each project can use its own.'}`}>
+                Claude accounts…
+              </button>
+              {noAccount ? (
+                <span className="status-chip bad" title={noAccount.message}><span className="mark">!</span> none signed in</span>
+              ) : accountCount > 1 && (
+                <span className="accounts-count muted small" title="Accounts projects can use (those still waiting for their sign-in aren't counted)">{accountCount} accounts</span>
+              )}
+            </div>
+            {/* Closed: one line of chips. Open: the same checks in detail, in place of the chips. */}
+            <details className="launcher-status" open={blocked || undefined}>
+              <summary title="What Branch Space found on this computer: click for details">
+                <b>Status</b>
+                {info.checks.map((c) => (
+                  <span key={c.label} className={`status-chip ${c.warn ? 'warn' : c.ok ? 'ok' : 'bad'}`} title={c.message}>
+                    <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> {c.label}
+                  </span>
+                ))}
+                {info.testCopy && <span className="my-version-tag test-copy">test copy</span>}
+              </summary>
+              <ul className="checks">
+                {info.checks.map((c) => (
+                  <li key={c.label} className={c.warn ? 'warn' : c.ok ? 'ok' : 'bad'} title={c.message}>
+                    <span className="mark">{c.warn ? 'i' : c.ok ? '✓' : '!'}</span> <b>{c.label}</b>
+                    {c.ok && !c.warn && <span className="muted"> · {c.message}</span>}
+                  </li>
+                ))}
+              </ul>
+              {problems.filter((c) => c.warn).map((c) => <p key={c.label} className="check-note">{c.message}</p>)}
+              {info.testCopy && (
+                <p className="muted small launcher-test-copy">
+                  <span className="my-version-tag test-copy">test copy</span> Keeps everything it saves in <code>{info.testCopy.home}</code>,
+                  apart from your main Branch Space. The projects are still the real ones: branches Claude makes and merges here are real.
+                </p>
+              )}
+            </details>
+          </div>
+          {/* A check that failed stays in sight: the app can't work without it. */}
+          {problems.filter((c) => !c.warn).map((c) => (
+            <p key={c.label} className="problem">
+              {c.message}
+              {c.accounts && (
+                <>
+                  {' '}
+                  <button className="link" onClick={() => setManagingAccounts(true)}>Open Claude accounts…</button>
+                </>
+              )}
+            </p>
+          ))}
+        </section>
         {error && <p className="problem">{error}</p>}
       </header>
       {managingAccounts && <AccountsDialog onClose={closeAccounts} onChanged={accountsChanged} />}
@@ -222,40 +236,39 @@ export default function Launcher() {
         <section className="card open-now recent-projects">
           <h2>Recent projects</h2>
           <ul className="recent">
+            {/* One card per project: its name and place open it; its own buttons (account, Close or Remove from list)
+                share a row beside it (under it on a phone). */}
             {shown.rows.map((r) => (
               <li key={r.key} className={`recent-row${r.exists ? '' : ' gone'}`}>
-                <div className="recent-body">
-                  {r.open ? (
-                    <a className="recent-item" href={projectPage(r.id)} title={r.path}>
-                      <span className="recent-name">{r.name}<span className="open-badge" title="Already open in Branch Space: click to go to it">open</span></span>
-                      <span className="recent-path">{recentLine(r)}</span>
-                    </a>
-                  ) : (
-                    <button className="recent-item" disabled={!r.exists} onClick={() => openFolder(r.path)} title={r.path}>
-                      <span className="recent-name">{r.name}</span>
-                      <span className="recent-path">{recentLine(r)}</span>
-                    </button>
-                  )}
-                  {r.exists && picker(r)}
-                </div>
                 {r.open ? (
-                  <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
-                          aria-label={`Close ${r.name}`}
-                          title={r.busy > 0
-                            ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
-                            : 'Close this project. Nothing is deleted; you can open it again from this list.'}
-                          onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
-                ) : r.recent && (
-                  <button className="recent-forget" aria-label={`Remove ${r.name} from this list`}
-                          title="Remove from this list. Nothing is deleted or stopped: the folder stays as it is." onClick={() => forgetRecent(r)}>×</button>
+                  <a className="recent-item" href={projectPage(r.id)} title={`${r.path}\nAlready open in Branch Space: click to go to it`}>
+                    <span className="recent-name">{r.name}<span className="open-badge" title="Already open in Branch Space: click to go to it, or press Close to close it">open</span></span>
+                    <span className="recent-path">{recentLine(r)}</span>
+                  </a>
+                ) : (
+                  <button className="recent-item" disabled={!r.exists} onClick={() => openFolder(r.path)}
+                          title={r.exists ? `${r.path}\nClick to open it` : `${r.path}\nThis folder is no longer there`}>
+                    <span className="recent-name">{r.name}</span>
+                    <span className="recent-path">{recentLine(r)}</span>
+                  </button>
                 )}
+                <div className="recent-actions">
+                  {r.exists && picker(r)}
+                  {r.open ? (
+                    <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
+                            aria-label={`Close ${r.name}`}
+                            title={r.busy > 0
+                              ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
+                              : 'Close this project. Nothing is deleted; you can open it again from this list.'}
+                            onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
+                  ) : r.recent && (
+                    <button className="recent-forget" aria-label={`Remove ${r.name} from this list`}
+                            title="Remove from this list. Nothing is deleted or stopped: the folder stays as it is." onClick={() => forgetRecent(r)}>Remove from list</button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
-          <p className="muted small recent-legend">
-            <span className="open-badge">open</span> is already open in Branch Space: click it to go there, or press <b>Close</b> to close it.
-            <b> ×</b> removes a project from this list only; nothing is deleted or stopped.
-          </p>
           {shown.hidden > 0 && (
             <button className="link recent-show-all" onClick={() => setShowAll(true)}>Show all ({shown.hidden} more)</button>
           )}

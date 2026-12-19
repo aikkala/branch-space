@@ -1,0 +1,46 @@
+done:
+  - The top of the start screen is one "This computer" card (faint card background, small heading) with the status chips on the left and "Claude accounts…" on the right, outside the <details>, so opening the status never moves it
+  - The status isn't shown twice - closed it shows the chips (each with its check's message as hover text), open it shows the detailed list in their place. It still starts open when a check fails, and keeps the warn notes, the test copy tag and explanation, and the failed-check lines with "Open Claude accounts…"
+  - The sentence after the accounts button is gone (its meaning is in the button's hover text); beside the button a short state shows the number of accounts, or "none signed in" when Claude can't work
+  - Each recent project is one compact card, with name/path as the click target and its own buttons in one row (account picker, then Close or "Remove from list" instead of ×); one row per project on desktop, buttons wrap under the name on phones; open badge and gone-folder look kept
+  - The legend under the list is gone (its explanations are in hover text); Show all / Show fewer kept; behaviour unchanged, unused CSS removed
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The start screen's header is a "This computer" card with the status (chips closed, the detailed list in their place when open) and the Claude accounts button with a short account state beside it, on one row
+    done: [1, 2, 3]
+    files: [web/src/Launcher.jsx, web/src/styles.css, server/clearerMenus.test.js]
+    evidence:
+      - { kind: test, what: 'Source checks for the card, the button outside the details, chip hover text and no duplicate chips', test: 'server/clearerMenus.test.js', result: 'passes' }
+      - { kind: picture, what: 'Before (desktop)', file: 'before-desktop.png' }
+      - { kind: picture, what: 'After, status closed, 2 accounts, desktop', file: 'desktop-closed.png' }
+      - { kind: picture, what: 'After, status opened - list replaces the chips, button stays put', file: 'desktop-open.png' }
+      - { kind: picture, what: 'Nothing signed in - starts open, "none signed in" chip, problem line with Open Claude accounts…', file: 'desktop-signed-out.png' }
+      - { kind: picture, what: 'Default signed out but Work signed in - warn note in the opened status', file: 'desktop-warn-open.png' }
+      - { kind: picture, what: 'Phone, status opened - list goes full width under the button', file: 'phone-open.png' }
+      - { kind: picture, what: 'Phone, nothing signed in', file: 'phone-signed-out.png' }
+      - { kind: picture, what: 'Dark (space) theme', file: 'desktop-dark.png' }
+  - claim: Each recent project is one compact card with its account picker and Close / "Remove from list" in one button row, explained in hover text instead of a legend
+    done: [4, 5]
+    files: [web/src/Launcher.jsx, web/src/styles.css, server/recentProjects.test.js, server/clearerMenus.test.js]
+    evidence:
+      - { kind: test, what: 'Picker sits in the card''s button row beside the link, never inside it; phone tap targets', test: 'server/recentProjects.test.js', result: 'passes' }
+      - { kind: picture, what: 'Desktop - closed recent projects with picker and Remove from list, gone folder dimmed', file: 'desktop-closed.png' }
+      - { kind: picture, what: 'Phone 390px - buttons under the name, picker and button on one row', file: 'phone-closed.png' }
+      - { kind: picture, what: 'Phone 360px', file: 'phone-360.png' }
+      - { kind: picture, what: 'Before (phone)', file: 'before-phone.png' }
+      - { kind: picture, what: 'Tour, open projects with Close beside the name on a 360px phone', file: 'after-tour-phone.png' }
+      - { kind: picture, what: 'Tour, desktop', file: 'after-tour-desktop.png' }
+  - claim: The phone tour's start screen checks the new card instead of the removed legend text, and passes at phone and desktop sizes
+    done: [1, 5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: text
+        what: Phone tour of the start screens (launcher, launcher-accounts and the other launcher-* screens it took along), phone and desktop sizes
+        text: "npm run phone-tour -- --out <outputs>/tour-after --only launcher,launcher-accounts --compare <outputs>/tour-before"
+        result: "Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines. Pictures in the branch's outputs folder (tour-before, tour-after)."
+  - claim: The whole test suite, lint and build still pass
+    done: [5]
+    files: [.branch-space/code/web/src/Launcher.jsx.yaml]
+    evidence:
+      - { kind: command, what: 'Full test suite', command: "npm test", result: "2143 tests, 0 failures" }
+      - { kind: command, what: 'Lint', command: "npm run lint", result: 'no problems' }
