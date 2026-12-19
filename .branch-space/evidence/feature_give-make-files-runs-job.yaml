@@ -1,0 +1,11 @@
+done:
+  - Make-files runs (server/deliverables.js) start Claude with the job hook that refuses detaching and wait loops
+  - The hook's message for them doesn't point at RUN-AFTER, which these runs can't use
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Make-files runs get --settings with the hook, with advice to run in the foreground instead of a hand-over
+    done: [1, 2]
+    files: [server/deliverables.js, server/jobHook.js, .branch-space/code/server/jobHook.js.yaml]
+    evidence:
+      - { kind: test, what: Hook variant without hand-over, test: server/jobHandOver.test.js }
+      - { kind: command, what: Full test suite, command: npm test, result: 2135 pass }
