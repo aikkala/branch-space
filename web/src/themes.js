@@ -1,7 +1,9 @@
 // The looks Branch Space can wear (chosen in Settings). Each theme sets its colours in styles.css under
 // `[data-theme="<id>"]`, picks how branch lines bend (`shape`, see layout.js) and which backdrop is drawn
-// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project. All are dark
-// but "Circuit board (light)", whose second block in styles.css turns the shared colours around for a light page.
+// behind the picture (Backdrop.jsx). The choice is kept in this browser, so it applies to every project. Each look
+// comes dark and light: the light ones (`light: true`) also put `data-tone="light"` on the page, which turns the
+// colours all themes share around for a light page (styles.css, `:root[data-tone="light"]`); their own block sets
+// only their palette.
 
 export const THEMES = [
   {
@@ -12,12 +14,29 @@ export const THEMES = [
     backdrop: 'stars',
   },
   {
+    id: 'space-light',
+    name: 'Space (light)',
+    description: 'Space at dawn: deep-coloured glowing lines across a pale blue and peach sky, a few faint stars still out.',
+    shape: 'curve',
+    backdrop: 'stars',
+    light: true,
+  },
+  {
     id: 'jungle',
     name: 'Jungle',
     description: 'Branches grow as leafy vines through a dark, misty jungle.',
     shape: 'curve',
     backdrop: 'jungle',
     leaves: true,
+  },
+  {
+    id: 'jungle-light',
+    name: 'Jungle (light)',
+    description: 'The jungle by day: dark leafy vines through pale green mist.',
+    shape: 'curve',
+    backdrop: 'jungle',
+    leaves: true,
+    light: true,
   },
   {
     id: 'circuit',
@@ -32,6 +51,7 @@ export const THEMES = [
     description: 'The circuit board in daylight: dark copper wires on a pale green board, with dark text on light panels.',
     shape: 'trace',
     backdrop: 'circuit',
+    light: true,
   },
   {
     id: 'sewer',
@@ -39,6 +59,14 @@ export const THEMES = [
     description: 'Branches are pipes along a brick tunnel, with water trickling through.',
     shape: 'pipe',
     backdrop: 'bricks',
+  },
+  {
+    id: 'sewer-light',
+    name: 'Sewer (light)',
+    description: 'A lit tunnel: dark pipes along pale brick and stone.',
+    shape: 'pipe',
+    backdrop: 'bricks',
+    light: true,
   },
 ];
 
@@ -69,11 +97,16 @@ export function saveTheme(id, storage = globalThis.localStorage) {
   return theme.id;
 }
 
-/** Put the theme's colours on the page (styles.css keys them on `<html data-theme>`). */
-export function applyTheme(id) {
-  if (typeof document === 'undefined') return;
-  document.documentElement.dataset.theme = themeById(id).id;
-  window.dispatchEvent(new CustomEvent('branch-space-theme', { detail: themeById(id).id }));
+/** Whether the theme is for a light page ('light') or a dark one ('dark'): styles.css keys on `<html data-tone>`. */
+export const themeTone = (id) => (themeById(id).light ? 'light' : 'dark');
+
+/** Put the theme's colours on the page (styles.css keys them on `<html data-theme>` and `<html data-tone>`). */
+export function applyTheme(id, doc = globalThis.document, win = globalThis.window) {
+  if (!doc) return;
+  const theme = themeById(id);
+  doc.documentElement.dataset.theme = theme.id;
+  doc.documentElement.dataset.tone = themeTone(theme.id);
+  win?.dispatchEvent(new CustomEvent('branch-space-theme', { detail: theme.id }));
 }
 
 /**

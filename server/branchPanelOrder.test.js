@@ -262,7 +262,7 @@ test('no explanatory notes under buttons: what a button does is in its hover tex
 test('each section is a card on a faint background set for every theme, whose buttons share a row and wrap on a phone', () => {
   const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.panel \.side-card \{[^}]*background: var\(--c-card-bg\);/);
-  for (const theme of ['space', 'jungle', 'circuit', 'sewer', 'circuit-light']) {
+  for (const theme of ['space', 'jungle', 'circuit', 'sewer', 'circuit-light', 'space-light', 'jungle-light', 'sewer-light']) {
     const at = css.indexOf(theme === 'space' ? ':root, [data-theme="space"] {' : `[data-theme="${theme}"] {`);
     assert.ok(at >= 0, theme);
     assert.match(css.slice(at, css.indexOf('}', at)), /--c-card-bg: /, theme);

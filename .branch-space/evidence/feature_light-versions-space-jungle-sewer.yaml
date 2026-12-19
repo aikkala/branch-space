@@ -1,0 +1,69 @@
+done:
+  - The light themes share one light layer (`:root[data-tone="light"]`), set by `applyTheme` from a `light` flag in THEMES; each light theme's own blocks hold only its palette and tints
+  - Circuit board (light) looks exactly as before the restructure
+  - Space (light), Jungle (light) and Sewer (light) can be chosen in Settings, draw like their dark versions (shape, backdrop, leaves) and have their own thinking words
+  - Text colours in the light themes reach 4.5:1 on their panels, and borders are clearly visible (alpha 0.32–0.38)
+  - Colours stay in CSS variables; npm test, lint and vite build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Themes marked `light` put data-tone="light" on the page (dark ones "dark"), and the three new light themes sit next to their dark versions with the same shape, backdrop and leaves.
+    done: [1, 3]
+    files: [web/src/themes.js, server/themes.test.js, .branch-space/code/web/src/themes.js.yaml]
+    evidence:
+      - { kind: test, what: Theme list, tone attribute and shape/backdrop/leaves of each light theme, test: server/themes.test.js }
+  - claim: circuit-light's 350-line second block became one shared light layer keyed on data-tone, taking its theme tints (text, greys, see-through darks, shadows, paper, output colours, backdrop) from a small page block per light theme; the console/terminal rules moved to `[data-tone="light"]`.
+    done: [1, 5]
+    files: [web/src/styles.css, server/uiReview.test.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Shared layer sets every shared colour and each light theme sets every tint it takes, test: server/themes.test.js }
+      - { kind: test, what: No raw colours outside variable blocks, test: server/cssColours.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2139 tests, all pass" }
+  - claim: Circuit board (light) is unchanged by the restructure, shown by comparing the computed colours of every element in sight with a build of the code from before.
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: text
+        what: Phone tour --styles comparison, before (build of HEAD~ via --app) and after, circuit-light
+        text: "19 screens at 390x844 (61 pictures): 60 identical, 1 different (settings-look, only because the Look tab now lists 8 theme cards, so the cards after Space moved). 8 screens at 1280x800 (35 pictures): 0 different. Command: node scripts/tour-styles.mjs <before> <after>"
+        result: identical apart from the longer theme list
+      - { kind: picture, what: circuit-light picture before, file: circuit-light-main-before.png }
+      - { kind: picture, what: circuit-light picture after, file: circuit-light-main-after.png }
+  - claim: Space (light) is a dawn sky (pale blue, peach in the middle) with faint indigo stars and deep-coloured glowing lines; Jungle (light) is pale misty green with dark leafy vines and pale fronds; Sewer (light) is a lit tunnel of pale brick and stone with dark pipes.
+    done: [3]
+    files: [web/src/styles.css, web/src/thinkingWords.js, README.md, .branch-space/system.yaml, .branch-space/code/web/src/thinkingWords.js.yaml]
+    evidence:
+      - { kind: picture, what: Space (light) picture and branch panel, desktop, file: space-light-branch-done-desktop.png }
+      - { kind: picture, what: Jungle (light) picture and branch panel, desktop, file: jungle-light-branch-done-desktop.png }
+      - { kind: picture, what: Sewer (light) picture and branch panel, desktop, file: sewer-light-branch-done-desktop.png }
+      - { kind: picture, what: Space (light) chat, desktop, file: space-light-chat-desktop.png }
+      - { kind: picture, what: Sewer (light) Code Space, desktop, file: sewer-light-codespace-desktop.png }
+      - { kind: picture, what: Settings previews (each theme's own colours), phone, file: sewer-light-settings-look-phone.png }
+      - { kind: picture, what: Jungle (light) Console with dark job output, phone, file: jungle-light-console-output-phone.png }
+      - { kind: picture, what: Space (light) picture, phone, file: space-light-main-phone.png }
+      - { kind: picture, what: Jungle (light) picture, phone, file: jungle-light-main-phone.png }
+      - { kind: picture, what: Sewer (light) picture, phone, file: sewer-light-main-phone.png }
+      - { kind: test, what: Every theme has its own thinking words, test: server/thinkingWords.test.js }
+      - kind: text
+        what: Full phone tour in space (default), space-light, jungle-light and sewer-light
+        text: "npm run phone-tour -- --out <folder> --theme <id> for each: 486 screenshots of 123 screens at 390x844, 360x740, 1280x800, 1920x1080 and with the keyboard open, per theme. Failing checks: none in any theme. Findings identical in all four (104 texts shortened with an ellipsis, the same as in the dark default), so nothing is specific to the light themes."
+        result: passed in all four themes; spot-checked launcher, app log, tasks and others by eye
+      - { kind: text, what: Phone tour subsets in each new light theme, text: "main, branch-done, chat, console-output, settings-look, codespace, diff, launcher-open (and the screens starting with those names) at 390x844 and 1400x900 with --theme space-light / jungle-light / sewer-light", result: "passed: no broken button rows or two-line labels" }
+  - claim: Text colours in every light theme reach 4.5:1 on the panel, a card and the window background, words on the main buttons too, and borders have alpha 0.34.
+    done: [4]
+    files: [web/src/styles.css, server/themes.test.js]
+    evidence:
+      - { kind: test, what: Contrast and border tests, test: server/themes.test.js }
+      - kind: table
+        what: Contrast on the panel (body text, muted, default branch colour, white on the main button)
+        table: |
+          theme          text   muted  default  button
+          circuit-light  15.6   6.2    5.7      6.8
+          space-light    15.9   7.1    6.7      5.7
+          jungle-light   15.5   6.8    4.9      5.0
+          sewer-light    15.5   7.4    6.6      5.9
+  - claim: npm run lint and npx vite build pass.
+    done: [5]
+    files: []
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build", expect: "built in" }

@@ -1,5 +1,5 @@
 description: >
-  The looks Branch Space can wear (Space, Jungle, Circuit board, Circuit board (light), Sewer), chosen in Settings and remembered in the browser, and where to draw the leaves on Jungle's vines. Each theme's colours are a block of CSS variables in styles.css; the light one has a second block that turns the colours all themes share around for a light page, keeping job output and terminals dark.
+  The looks Branch Space can wear (Space, Jungle, Circuit board and Sewer, each dark and light), chosen in Settings and remembered in the browser, and where to draw the leaves on Jungle's vines. Each theme's colours are a block of CSS variables in styles.css; the light ones also mark the page `data-tone="light"`, whose one shared layer turns the colours all themes share around for a light page (keeping job output and terminals dark), tinted by a small page block per light theme.
 symbols:
   themeById:
     description: Finds a theme, falling back to the default one for unknown names.
@@ -11,8 +11,11 @@ symbols:
     description: Remembers the chosen theme and switches the page to it at once.
     fingerprint: 35d198b5
   applyTheme:
-    description: Puts a theme's colours on the page and tells open views that the theme changed.
-    fingerprint: 3206ba5e
+    description: Puts a theme's colours on the page, marks it light or dark (data-tone) for the shared light layer, and tells open views that the theme changed.
+    fingerprint: 5fdd75b1
+  themeTone:
+    description: Whether a theme is for a light page or a dark one, as the page's data-tone says.
+    fingerprint: "7e746281"
   vineLeaves:
     description: Where leaves go along a vine in the Jungle theme, on the straight stretches and alternating sides.
     fingerprint: 472150a8

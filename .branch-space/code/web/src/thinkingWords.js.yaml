@@ -1,9 +1,9 @@
 description: >
   The friendly "thinking" words the chat shows while Claude thinks, and how the next one is picked: at random, never the same one twice in a row, each staying 3 to 4 seconds.
-notes: Each theme (space, jungle, circuit board, its light version, sewer) adds its own words to the general ones. The words are easy to read, and none could be taken for an error.
+notes: Each theme (space, jungle, circuit board, sewer, and each one's light version) adds its own words to the general ones. The words are easy to read, and none could be taken for an error.
 symbols:
   thinkingWordsFor:
-    description: The thinking words for a theme - the general ones plus that theme's own (space, jungle, circuit board and its light version, sewer).
+    description: The thinking words for a theme - the general ones plus that theme's own (space, jungle, circuit board, sewer, and their light versions).
     fingerprint: 3b30c819
   nextThinkingWord:
     description: Picks the next thinking word at random, never the one shown just before.
