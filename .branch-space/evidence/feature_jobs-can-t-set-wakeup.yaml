@@ -1,0 +1,55 @@
+done:
+  - Headless job runs (claude -p in server/jobs.js) are started with ScheduleWakeup, CronCreate and CronDelete blocked
+  - The other headless Claude runs (deliverables, chat, ideas, planning, PR texts, read-only reviews/reports, chat topics) block the same tools
+  - A job that gave its final result with no background command still running, but whose process never exits, is ended gently after a grace period (30 s) and wraps up as done (not stopped)
+  - A job still waiting on a background command it started (a phone tour) after its result is not ended
+  - If a job still sets a timer, the existing background-waits warning (app log and branch panel note) names it
+  - Tests with a stand-in claude cover the blocked args, the ended idle job and the job kept waiting; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Every headless Claude run Branch Space starts gets ScheduleWakeup, CronCreate and CronDelete in its --disallowedTools.
+    done: [1, 2]
+    files: [server/claude.js, server/jobs.js, server/deliverables.js, server/chat.js, server/suggest.js, server/tasks.js, server/prText.js]
+    evidence:
+      - { kind: test, what: Job spawn args include the blocked timer tools, test: server/jobIdle.test.js, result: "fails on the old code (no --disallowedTools), passes now" }
+      - kind: test
+        what: Chat, ideas, planning, PR text and make-files runs block the timer tools
+        test: [server/chat.test.js, server/suggest.test.js, server/tasks.test.js, server/prText.test.js, server/deliverables.test.js]
+        result: 103 tests pass
+  - claim: A job that is done (final result, nothing after it, no background command running) but stays open is ended like Stop does after 30 s, and finishes as done with its work saved and a log line saying why.
+    done: [3, 6]
+    files: [server/jobs.js, server/backgroundWaits.js, server/jobIdle.test.js]
+    evidence:
+      - { kind: test, what: Stand-in claude that sets ScheduleWakeup and then sleeps is ended and marked done, test: server/jobIdle.test.js, result: "fails on the old code (job stays running), passes now" }
+      - kind: text
+        what: The stuck job's real log replayed through the new tracker
+        text: |
+          node replay of logs/feature_branch-panel-tidy-sections-into-1797665891805.jsonl through BackgroundWaits:
+          line 784 result  running=b8l7vyodh (the full phone tour)  idle=false   -> not ended, keeps waiting
+          line 785-787 tour completed / notified / list emptied      idle=false   -> Claude woken, busy again
+          line 816 result  running=(none)                            idle=true    -> would be ended 30 s later
+          counts {"tasks":9,"wakeUps":1,"timers":["ScheduleWakeup"]}               -> warning names ScheduleWakeup
+        result: The safety net would have ended exactly that job after its last result, and not at its first one while the tour ran.
+  - claim: A job whose background command still runs after its result keeps waiting, and finishes by itself when Claude is woken and done.
+    done: [4, 6]
+    files: [server/jobs.js, server/backgroundWaits.js, server/jobIdle.test.js, server/backgroundWaits.test.js]
+    evidence:
+      - { kind: test, what: Stand-in claude with a background tour running past the grace period is not ended, test: server/jobIdle.test.js }
+      - { kind: test, what: Idle tracking over the real event shapes (task_started, task_updated, task_notification, background_tasks_changed), test: server/backgroundWaits.test.js }
+  - claim: A timer Claude sets (ScheduleWakeup, CronCreate) is flagged at once in the app log and the branch panel note, naming the tool.
+    done: [5]
+    files: [server/backgroundWaits.js, server/jobs.js, server/backgroundWaits.test.js]
+    evidence:
+      - { kind: test, what: Timer named in the flag note and the app-log warning, test: [server/backgroundWaits.test.js, server/jobIdle.test.js] }
+  - claim: Code Space descriptions describe the blocked tools, the idle safety net and the timer warning.
+    done: [6]
+    files: [.branch-space/code/server/jobs.js.yaml, .branch-space/code/server/deliverables.js.yaml, .branch-space/code/server/backgroundWaits.js.yaml, .branch-space/code/server/claude.js.yaml, .branch-space/evidence/feature_jobs-can-t-set-wakeup.yaml]
+    evidence:
+      - { kind: command, what: Descriptions of the changed files are up to date, command: "node bin/branch-space.js map status | grep -E 'jobs.js|backgroundWaits|claude.js|deliverables' ; test $? -eq 1" }
+  - claim: The whole suite, lint and build still pass.
+    done: [6]
+    files: [server/]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 2118 tests pass }
+      - { kind: command, what: Lint, command: npm run lint, result: no problems }
+      - { kind: command, what: Build, command: npx vite build, result: built }

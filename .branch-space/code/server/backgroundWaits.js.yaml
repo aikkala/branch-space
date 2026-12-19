@@ -1,18 +1,19 @@
 description: >
-  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. The limits are named constants at the top, easy to tune.
+  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. It also names any timer Claude sets to wake itself later (blocked in jobs, so any one is worth a warning), and keeps which background commands are still running, so a job that is done can be told apart from one waiting on its own command. The limits are named constants at the top, easy to tune.
 symbols:
   BackgroundWaits:
-    description: Counts, event by event, the distinct background commands and the wake-ups after the first result in one run of Claude.
-    fingerprint: c978a005
+    description: Counts, event by event, the distinct background commands, the wake-ups after the first result and the timer tools used in one run of Claude, and keeps which background commands still run.
+    notes: Idle once Claude's turn ended with a result, nothing but usage reports came since, and no background command it started still runs; a command ending wakes Claude, so the run is busy again until its next result.
+    fingerprint: 5491660d
   tooManyWaits:
-    description: Whether the counts are past the limits.
-    fingerprint: 5d9bf715
+    description: Whether the counts are past the limits, or Claude set any timer to wake itself.
+    fingerprint: ce7ee21a
   countWaits:
     description: The counts of a whole stream of events at once.
     fingerprint: df974313
   waitsFlag:
-    description: What a job keeps when a run piled up waits, with the short plain-language note the branch panel shows; nothing when the counts are within the limits.
-    fingerprint: af610a34
+    description: What a job keeps when a run piled up waits or set a timer, with the short plain-language note the branch panel shows (naming the timer tools); nothing when the counts are within the limits.
+    fingerprint: a285cb4a
   waitsWarning:
-    description: The line the app log gets when a run piled up waits, naming the branch and the counts.
-    fingerprint: ba0d1c6b
+    description: The line the app log gets when a run piled up waits or set a timer, naming the branch and the counts or the timer tools.
+    fingerprint: d6292ca5

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './claude.js';
 
 /** Kinds of suggestion Claude may make, and the branch-name prefix each one gets. */
 export const KINDS = { feature: 'feature', fix: 'fix', test: 'test', cleanup: 'chore', docs: 'docs' };
@@ -9,7 +9,7 @@ const MAX_IDEAS = 6;
 
 // Claude only looks around; it must not change anything while thinking of ideas.
 const READ_TOOLS = 'Read,Glob,Grep';
-const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task';
+const BLOCKED_TOOLS = `Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task,${NO_TIMER_TOOLS}`;
 
 /** The request sent to Claude. */
 export function suggestPrompt({ branch, defaultBranch, branches = [], tasks = [], commits = [] }) {

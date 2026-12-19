@@ -143,6 +143,7 @@ test('askClaude runs Claude without tools and resolves with its reply', async ()
   assert.equal(calls[0].opts.input, 'the request');
   assert.ok(calls[0].args.includes('-p'));
   assert.match(calls[0].args[calls[0].args.indexOf('--disallowedTools') + 1], /Bash.*Edit.*Write/);
+  assert.match(calls[0].args[calls[0].args.indexOf('--disallowedTools') + 1], /ScheduleWakeup,CronCreate,CronDelete/);
 
   await assert.rejects(askClaude('x', { spawn: fakeSpawn({ stdout: JSON.stringify({ is_error: true, result: 'usage limit' }), code: 1 }).spawn }), /usage limit/);
   await assert.rejects(askClaude('x', { spawn: fakeSpawn({ stderr: 'boom', code: 1 }).spawn }), /boom/);

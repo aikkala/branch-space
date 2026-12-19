@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, plainToolActivity } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
@@ -64,7 +64,7 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  */
 
 const READ_TOOLS = 'Read,Glob,Grep';
-const BLOCKED_TOOLS = 'Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task';
+const BLOCKED_TOOLS = `Bash,Edit,Write,NotebookEdit,MultiEdit,WebFetch,WebSearch,Task,${NO_TIMER_TOOLS}`;
 export const MAX_PARALLEL = 3;
 const ALL_DONE = 'All tasks are done.';
 const CHOSEN_DONE = 'The tasks you picked for autopilot are done.';
