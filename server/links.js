@@ -68,8 +68,8 @@ function clean(paths, self) {
 /**
  * What linked project `folder` has open right now, for the line drawn in this project's graph:
  * - `path`, `name`; `missing` when the folder isn't there or isn't a git project (any more);
- * - `checkout`: { sha, branch, unsaved, at, subject } (see Repo.checkout(): `unsaved` counts tracked files with
- *   uncommitted edits, not new untracked files; `subject` is the commit's message), or
+ * - `checkout`: { sha, branch, at, subject } (see Repo.checkout(); `subject` is the commit's message; unsaved
+ *   files aren't counted here, as nothing shows them), or
  *   null when the folder has nothing to show (a bare repository, or no commits yet);
  * - `defaultBranch`: B's main line;
  * - `working`: [{ branch, activity }] for the branches Claude is changing in B's job folders right now.
@@ -85,11 +85,11 @@ export async function linkedCheckout(folder, { jobs = null } = {}) {
   if (code !== 0 || !stdout.trim()) return { ...base, missing: true };
 
   const defaultBranch = await repo.defaultBranch(await repo.branches()).catch(() => null);
-  const here = await repo.checkout(defaultBranch).catch(() => null);
+  const here = await repo.checkout(defaultBranch, { counts: false }).catch(() => null);
   let checkout = null;
   if (here) {
     const { stdout: subject } = await repo.run(['log', '-1', '--format=%s', here.sha], { allowFail: true });
-    checkout = { sha: here.sha, branch: here.branch, unsaved: here.unsaved, at: here.at, subject: subject.trim() };
+    checkout = { sha: here.sha, branch: here.branch, at: here.at, subject: subject.trim() };
   }
   const working = Object.values(jobs ?? {})
     .filter((j) => j?.status === 'running' && j.branch && j.branch !== checkout?.branch)

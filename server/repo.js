@@ -314,8 +314,9 @@ export class Repo {
    *   on a branch, the newer commits on its shared copy (`of` is e.g. 'origin/main', `shared` true); on a bare
    *   commit, how far the nearest branch containing it has moved on since (`of` is that branch). Null otherwise.
    *   Also `at`: when on a bare commit that some branch points at exactly, that branch's name.
+   * `counts: false` skips counting unsaved and untracked files (both then 0), for callers that don't show them.
    */
-  async checkout(defaultBranch) {
+  async checkout(defaultBranch, { counts = true } = {}) {
     const { stdout: inside } = await this.run(['rev-parse', '--is-inside-work-tree'], { allowFail: true });
     if (inside.trim() !== 'true') return null;
     const { code, stdout: head } = await this.run(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { allowFail: true });
@@ -323,7 +324,7 @@ export class Repo {
     const sha = head.trim();
     const { stdout: sym } = await this.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
     const branch = sym.trim() || null;
-    const [unsaved, untracked] = await Promise.all([this.unsavedCount(), this.untrackedCount()]);
+    const [unsaved, untracked] = counts ? await Promise.all([this.unsavedCount(), this.untrackedCount()]) : [0, 0];
     let behind = null;
     let at = null;
     if (branch) {

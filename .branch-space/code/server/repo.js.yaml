@@ -97,8 +97,8 @@ symbols:
     fingerprint: 85aeeb7a
   Repo.checkout:
     description: >
-      What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track.
-    fingerprint: f7c2a5fd
+      What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track (both counts can be skipped by callers that do not show them).
+    fingerprint: 2ca5d9e4
   Repo.unsavedCount:
     description: >
       How many tracked files in the project's own folder have uncommitted edits: the same files unsavedFiles() lists, which block a move and are what keeping or throwing away touches. New untracked files don't count.
