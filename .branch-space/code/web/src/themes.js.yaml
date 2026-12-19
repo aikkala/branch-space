@@ -4,9 +4,15 @@ symbols:
   themeById:
     description: Finds a theme, falling back to the default one for unknown names.
     fingerprint: c4b0412f
+  systemDefaultTheme:
+    description: The starting theme when none is chosen, from the system's colour scheme - Space (light) for a light system, else Space.
+    fingerprint: 69cb522d
   loadTheme:
-    description: The theme chosen in this browser, or the default when none is saved or storage is blocked.
-    fingerprint: 35de026d
+    description: The theme chosen in this browser, or the system's default when none is saved, the saved one is unknown or storage is blocked.
+    fingerprint: 7310f1e8
+  followSystemTheme:
+    description: While no theme is chosen, applies the new default when the system switches between light and dark, saving nothing; returns a function that stops.
+    fingerprint: 4e68a494
   saveTheme:
     description: Remembers the chosen theme and switches the page to it at once.
     fingerprint: 35d198b5
