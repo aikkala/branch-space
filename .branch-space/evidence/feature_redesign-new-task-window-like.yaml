@@ -14,7 +14,7 @@ claims:
     files: [web/src/Dialogs.jsx, web/src/Attachments.jsx, web/src/styles.css, server/uiReview.test.js]
     evidence:
       - { kind: test, what: New task action order, test: server/uiReview.test.js }
-      - { kind: text, what: Full phone tour run, result: "pictures in the branch's outputs folder (tour/); see final summary for what was seen" }
+      - { kind: text, what: Full phone tour run, result: "full tour (tour/) showed only the New task button row broken at 360px; fixed, rerun of the New task screens (tour2/) passes" }
   - claim: CLAUDE.md states the branch panel's cards as the UI reference
     done: [3]
     files: [CLAUDE.md, .branch-space]

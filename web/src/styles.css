@@ -2195,6 +2195,13 @@ h3.question-head { color: var(--c-question); }
 .new-task-main { justify-content: flex-end; gap: 10px; margin-left: auto; }
 .new-task-later button.link { font-size: 13px; color: var(--muted); }
 .new-task-later button.link:disabled { text-decoration: none; }
+/* On a phone the links get a line of their own and the three buttons share the next one, never broken in two. */
+@media (max-width: 480px) {
+  .new-task-later { flex: 1 1 100%; }
+  .new-task-main { flex: 1 1 100%; flex-wrap: nowrap; gap: 6px; }
+  .new-task-main > button, .new-task-main > .add-and-build > button { padding-left: 8px; padding-right: 8px; font-size: 13.5px; }
+  .new-task-main > * { min-width: 0; }
+}
 /* "Add and build" in the New task window, and the small menu above it: "Build now" or "Plan and build". */
 .choice-button { position: relative; display: inline-flex; }
 .choice-arrow { font-size: 11px; margin-left: 2px; opacity: 0.8; }
