@@ -1,0 +1,10 @@
+done:
+  - A test fails when a raw colour (hex, rgb/hsl, named) is written into a styles.css rule outside variable declarations
+  - The current stylesheet passes, and the check itself is tested on good and bad samples
+tests: { run: "node --test {files}" }
+claims:
+  - claim: The whole of styles.css is checked for raw colours outside CSS variable declarations, not just the phone-tour block.
+    done: [1, 2]
+    files: [server/cssColours.test.js]
+    evidence:
+      - { kind: test, what: Colour check and its own sample tests, test: server/cssColours.test.js }
