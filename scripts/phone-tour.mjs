@@ -484,7 +484,14 @@ export const SCREENS = [
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
-  { name: 'launcher-accounts', page: 'launcher', situation: 'The person wants to set up which Claude account each project uses.', steps: [tap('Claude accounts')], shows: ['Each project can use its own Claude account'] },
+  { name: 'launcher-accounts', page: 'launcher', situation: 'The person wants to set up which Claude account each project uses.', steps: [tap('Claude accounts')], shows: ['Each project can pick its own Claude account', 'css:.account-card'] },
+  // The sample "Team" account, added but never signed in (see startTestCopy): its card with the sign-in steps.
+  { name: 'launcher-accounts-signin', page: 'launcher', situation: 'The person added a second Claude account (a team plan) and wants to finish signing it in so projects can use it.',
+    steps: [tap('Claude accounts'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.sign-in-steps'); i++) await new Promise((r) => setTimeout(r, 100)); document.querySelector('.sign-in-steps')?.closest('.account-card')?.scrollIntoView({ block: 'center' }); })()`)],
+    shows: ['Sign-in not finished', 'css:.sign-in-steps code', 'Check again'] },
+  { name: 'launcher-accounts-add', page: 'launcher', situation: 'The person wants to add another Claude account, for example a team plan, and is giving it a name.',
+    steps: [tap('Claude accounts'), tap('Add account')], shows: ['css:.account-add input'],
+    typing: { input: 'css:.account-add input', button: 'css:.account-add button[type=submit]' } },
   // (Scrolled to the folder it shows, with ↑ and ⌂ beside it: with three projects open, the list above it is long.)
   { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
   { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [tap('Download a project')], shows: ['Repository address'] },
@@ -1060,6 +1067,9 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
     // (Unit tests once more on main, now with those edits not saved yet: its run there is marked so.)
     if (tests?.tab) await again('main');
+    // A second Claude account, "Team", added but never signed in (the claude stand-in can't sign anything in), so the
+    // accounts window has a card waiting for its sign-in. It isn't offered to projects, so the other screens don't change.
+    await api(base, '/api/accounts/add', { name: 'Team' }).catch((err) => log(`Couldn't add the Team account: ${err.message}`));
     // A second project, "notes" (another copy of the demo, in the tour's own folder), opened after the checks above,
     // for the screens that need a project with its own queue and chat.
     const notesPath = path.join(root, 'notes');

@@ -6,8 +6,14 @@ symbols:
       The small list for picking a project's Claude account (only accounts that are signed in); on the start screen it is a quiet Claude account line (the account's name with a small arrow) that looks like a control only when pointed at. It lists only accounts; adding or removing them is the link beside it on the start screen and in Settings. After a switch while Claude works in the project, or while work there is out of usage, it says so under it (see AccountSwitchNote).
     fingerprint: b7b741bd
   AccountsDialog:
-    description: Lists the accounts with whether each is signed in, adds one by name (then shows the one-time sign-in command to copy), renames one (the default account too, which is labelled as the normal Claude login) and removes one. A new account is kept only once its sign-in has worked; closing the window before that drops it.
-    fingerprint: "603426e0"
+    description: The "Claude accounts" window, one card per account (as the branch panel's cards), with Add account… and Done in its footer. Adding opens a small card with a name field at the end of the list; the new account then waits for its sign-in as a card of its own, can't be chosen for projects until signed in, and is dropped if the window closes before that.
+    fingerprint: 9b2a4ebb
+  AccountCard:
+    description: One account's card in the accounts window - its name with a sign-in status chip, where its settings are kept, and Rename / Remove (or Check again / Don't add while it waits for its sign-in) in one row on the right that goes under the name on a phone. Renaming happens in the card; an account that isn't signed in shows the sign-in steps under it.
+    fingerprint: b73ff177
+  SignInSteps:
+    description: How to sign an account in, inside its card - the one-time command to run in a terminal (with Copy), then /login and /exit in Claude.
+    fingerprint: 13037bda
   usableAccounts:
     description: The accounts a project can be given, leaving out those still waiting for their sign-in.
     fingerprint: 231d621b

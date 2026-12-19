@@ -1,0 +1,45 @@
+done:
+  - Each account in the Claude accounts window is a card (faint background) with its name as heading, a sign-in status chip, one muted line on where it's kept, and Rename / Remove in one right-aligned row in the same place on every card (no Remove on Default; renaming inline)
+  - An account that isn't signed in has its sign-in steps inside its card and Check again in its row; a new account waiting for sign-in is just such a card with Check again and Don't add (no separate green box), still dropped if the window closes before sign-in
+  - Add account… sits on the left of the footer with Done on the right, and opens a small name card at the end of the list (hidden while a new account waits for sign-in)
+  - The intro is one short line; the longer explanations are hover text
+  - Old styles are gone, colours only through CSS variables; it looks right on phone widths and in light and dark themes
+  - The phone tour matches the new wording and has screens for an account waiting for sign-in and for adding one
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The accounts window shows every account as a card with a status chip, where it's kept, and its buttons in one row on the right (under the name on a phone)
+    done: [1, 4]
+    files: [web/src/Accounts.jsx]
+    evidence:
+      - { kind: picture, what: The window at desktop size in the dark theme, file: accounts-desktop-dark.png, result: "Default and Team cards; Rename / Check again + Don't add right-aligned beside the names" }
+      - { kind: picture, what: The window on a 390px phone in the dark theme, file: accounts-phone-dark.png, result: Button rows go under the name and the Kept in line and share the width }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+  - claim: A Claude account waiting for its sign-in (or not signed in) shows the sign-in steps in its own card with Check again and Don't add, replacing the green "added" box
+    done: [2]
+    files: [web/src/Accounts.jsx]
+    evidence:
+      - { kind: picture, what: The Team account waiting for sign-in on a 360px phone (light), file: accounts-phone-signin-light.png, result: "Chip 'Sign-in not finished', the command with Copy, the /login step; Check again and Don't add in the card's row" }
+      - { kind: text, what: Behaviour kept, text: "The add / close / forget logic is unchanged: close() still removes the just-added account while it is pending, and usableAccounts still leaves pending accounts out of the project pickers." }
+  - claim: Add account… is in the footer beside Done and opens a small name card at the end of the list, which stays in sight with the on-screen keyboard open
+    done: [3]
+    files: [web/src/Accounts.jsx]
+    evidence:
+      - { kind: picture, what: The name card with the keyboard open on a 390px phone, file: accounts-phone-add-keyboard-light.png, result: Name field with Cancel and Add under it fully in sight }
+  - claim: The old account styles (.account-line, .account-added, .account-rename, the old .account-add) are replaced by card styles that use only CSS variables
+    done: [5]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: No old class left in the styles or code, command: "! grep -rnE 'account-line|account-added \\{|account-rename' web/src" }
+      - { kind: text, what: Themes checked, text: "Tour screenshots taken in the default (light-looking in headless Chrome) and --theme space (dark) runs; both look right. Only the accounts section of styles.css and one accounts-only phone rule changed, so no full tour run was needed." }
+  - claim: The phone tour checks the new intro, seeds a never-signed-in "Team" account, and has new screens for its sign-in card and for adding an account
+    done: [6]
+    files: [scripts/phone-tour.mjs, server/tourChecks.test.js]
+    evidence:
+      - { kind: test, what: The tour's accounts screens match the window's wording, test: server/tourChecks.test.js }
+      - { kind: text, what: Partial tour run, text: "npm run phone-tour -- --only launcher-accounts,launcher-accounts-signin,launcher-accounts-add (phone sizes, then all sizes with --theme space): 'Phone tour passed', every shot ok. Outputs in the branch's outputs folder (tour-accounts-2, tour-accounts-dark)." }
+  - claim: The Code Space descriptions describe the new card layout
+    done: [1, 2, 3]
+    files: [.branch-space/code/web/src/Accounts.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No accounts descriptions out of date, command: "! node bin/branch-space.js map status | grep -q 'Accounts.jsx'" }
