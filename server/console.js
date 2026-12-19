@@ -93,6 +93,13 @@ export class StepLog {
       }
     }
     const changed = [];
+    if (ev?.type === STEP_EVENT && ev.step && typeof ev.step === 'object') {
+      // A step Branch Space ran itself (a command Claude handed over, see Jobs.handOver), as written to the job's log.
+      const { output, error, ...rest } = ev.step;
+      const step = this.push({ ...rest, id: String(rest.id ?? `bs-${this.steps.length + this.dropped}`), kind: 'ran', running: undefined });
+      if (output !== undefined) this.setOutput(step, String(output), !!error);
+      return [step];
+    }
     if (ev?.type === 'assistant') {
       for (const part of ev.message?.content ?? []) {
         if (part.type === 'text' && part.text?.trim()) {
@@ -165,6 +172,9 @@ export class StepLog {
     return { steps: this.steps, dropped: this.dropped };
   }
 }
+
+/** The event Branch Space adds to a job's log for a step it ran itself ({ type, step }, see StepLog.add). */
+export const STEP_EVENT = 'branch-space-step';
 
 /** The event Branch Space adds to a job's log when it ends, keeping the last live output (see LiveTail). */
 export const LIVE_EVENT = 'branch-space-live';

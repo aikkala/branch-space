@@ -1,0 +1,2 @@
+description: >
+  The small program Claude Code runs before each of a job's Bash commands (its PreToolUse hook), turning down commands that detach or wait in a loop (see server/jobHook.js).

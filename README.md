@@ -65,6 +65,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   from another branch. While Claude continues it, the task shows under **In progress** in the task list ("Claude
   continuing", with why or which try, such as "after a usage limit" or "2nd try"); if that run ends unfinished it
   is back under **Didn't finish**, and when it finishes it is **Done**.
+- **Long commands are handed over**: Claude doesn't start a long test suite, benchmark or end-to-end run in the
+  background and wait for it. It commits its work and ends its turn with a `RUN-AFTER: <command>` line; Branch Space
+  then runs that command in the branch's folder (same environment as Claude's own commands), as a step in the branch
+  panel's console with its live output and **Stop Claude** to end it, and resumes Claude's conversation with the exit
+  code, the last 50 lines of output and the path of the full log, so it can fix what it shows and finish. The branch
+  keeps building (and isn't merged, notified or counted as done) until that turn ends; at most two per task. Commands
+  that detach (`nohup`, `setsid`, `disown`, a trailing `&`) or wait in a `while`/`until` loop with `sleep` or `pgrep`
+  are turned down by a hook, and timers and watchers (ScheduleWakeup, Cron, Monitor) are blocked. If Claude is still
+  left waiting three minutes after its final message, with nothing running that would wake it, Branch Space ends it
+  and marks the branch unfinished ("left waiting on a background command"), so it can be continued.
 - **Clear merged branches**: when some branches have nothing that isn't in the default branch already, a
   **Clear merged (N)** button appears in the top bar. It lists them, here and on the remote (for example
   `origin/feature` on GitHub), and you tick which ones to remove; nothing is lost, since all their work is in the

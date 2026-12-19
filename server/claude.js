@@ -52,11 +52,11 @@ export function accountById(id) {
 }
 
 /**
- * Claude Code's tools that set a timer to wake Claude later (or change one): blocked in every headless run, since a
- * pending timer keeps the process open after its work is done, and Branch Space waits for it to end. A background
- * command already wakes Claude when it ends, so they add nothing. Add to a run's --disallowedTools.
+ * Claude Code's tools that set a timer or a watcher to wake Claude later (or change one): blocked in every headless
+ * run, since a pending one keeps the process open after its work is done, and Branch Space waits for it to end. A job
+ * hands a long command over instead (RUN-AFTER, see jobs.js). Add to a run's --disallowedTools.
  */
-export const NO_TIMER_TOOLS = 'ScheduleWakeup,CronCreate,CronDelete';
+export const NO_TIMER_TOOLS = 'ScheduleWakeup,CronCreate,CronDelete,Monitor';
 
 /**
  * Kinds of work (see MODEL_USES in models.js) whose runs start without any MCP servers or claude.ai connectors

@@ -1,0 +1,22 @@
+description: >
+  Handing a long command over to Branch Space: instead of starting a long test suite, benchmark or end-to-end run in the background and waiting for it, a job's Claude commits its work and ends its final message with a RUN-AFTER line. Branch Space runs that command in the job's folder after Claude's turn and resumes its conversation with the result (see Jobs.handOver). This file has the rule jobs are told, reading the line, running the command and the message Claude is resumed with.
+symbols:
+  runAfterCommand:
+    description: The command on the last RUN-AFTER line of Claude's final message (markdown and backquotes allowed), or nothing when it handed none over.
+    fingerprint: 4e8bb325
+  outputTail:
+    description: The last lines of a command's output as Claude is given them, without colour codes, with a progress line as it was last and very long lines cut.
+    fingerprint: 97085d7d
+  handOverMessage:
+    description: What Claude's conversation is resumed with after a handed-over command - the command, its exit code (or that it timed out, was stopped or couldn't start), how long it took, its last fifty lines, where its full log is, and how many hand-overs are left.
+    fingerprint: 3424be1a
+  endedText:
+    description: How a handed-over command ended, in one sentence.
+    fingerprint: 7f811dfc
+  took:
+    description: A duration as people read it (45 s, 3 min 20 s, 1 h 5 min).
+    fingerprint: ce9e911f
+  runCommand:
+    description: Runs a handed-over command in a shell in the job's folder, writing what it prints (with the person's secret values hidden) to its log file, and stops it with all it started after a time limit of a few hours.
+    notes: Doesn't wait long for output held open by a program the command left running.
+    fingerprint: fd15414a

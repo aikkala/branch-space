@@ -1,0 +1,48 @@
+done:
+  - The job prompt tells Claude to hand commands longer than a few minutes over with one `RUN-AFTER: <command>` line instead of backgrounding or waiting for them (generic, not about the phone tour)
+  - When Claude's process ends with that line, Branch Space runs the command in the branch's folder with the job's environment, as a console step with live output and the stop button, then resumes the same session with the exit code, the last ~50 lines and the full log's path
+  - At most 2 hand-overs per job (a 3rd is not run; the job ends unfinished with a note); stopping ends the running command; a usage limit in the resumed turn ends as out of usage; the job stays running until the last turn ends
+  - Jobs run with ScheduleWakeup, CronCreate, CronDelete and Monitor disallowed, and a Branch Space PreToolUse hook rejects nohup/setsid/disown, a trailing `&` and while/until wait loops with sleep or pgrep, without blocking normal commands
+  - A run left open a few minutes after its result, with nothing running or its last background task ended with no new events, is ended, marked unfinished ("left waiting on a background command") and logged in the app log
+  - CLAUDE.md's "Waiting for it", README and the .branch-space descriptions match the new behaviour
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A job that ends with a RUN-AFTER line has its command run after Claude exits, in the same folder and environment, shown as a console step, and Claude's session is resumed with the exit code, the last 50 lines and the log path.
+    done: [2]
+    files: [server/handOver.js, server/jobs.js, server/console.js]
+    evidence:
+      - { kind: test, what: Hand-over runs the command and resumes the session with the result, test: server/jobHandOver.test.js, result: "passes: run 2 gets --resume s1, 'Exit code: 3.', lines 31-80 and the run-after-1.log path; the command ran in the job's folder with branch-space on PATH; the console step is there live and rebuilt from the log" }
+  - claim: Hand-overs are capped at 2 per job, Stop ends a running hand-over command with what it started, and a usage limit in the resumed turn ends the job as out of usage.
+    done: [3]
+    files: [server/jobs.js, server/handOver.js]
+    evidence:
+      - { kind: test, what: Limit, stop and usage-limit cases, test: server/jobHandOver.test.js, result: "passes: 3rd RUN-AFTER not run, job 'failed'/'Not finished' with the reason and an app-log warning; Stop during the command gives 'stopped', no resume, its child process gone; resumed turn hitting the limit gives status 'limit'" }
+  - claim: The setup prompt replaces the old waiting advice with a generic hand-over rule, and the suggestion rules keep the RUN-AFTER line last.
+    done: [1]
+    files: [server/jobs.js, server/handOver.js, server/backgroundWaits.test.js]
+    evidence:
+      - { kind: test, what: Prompt names the RUN-AFTER line for every job kind and doesn't mention the phone tour, test: [server/backgroundWaits.test.js, server/jobHandOver.test.js] }
+  - claim: Every job runs with Monitor added to the disallowed timer tools and with a PreToolUse hook (given with --settings) that turns down detaching and wait-loop commands and lets ordinary ones through.
+    done: [4]
+    files: [server/jobHook.js, bin/job-hook.js, server/claude.js, server/jobs.js, server/backgroundWaits.js, server/deliverables.test.js]
+    evidence:
+      - { kind: test, what: Hook patterns (allowed and blocked) and the hook script's exit code 2 with the RUN-AFTER message, test: server/jobHandOver.test.js }
+      - { kind: test, what: A started job gets --disallowedTools with Monitor and --settings with the hook, test: server/jobIdle.test.js }
+      - { kind: command, what: The hook script blocks a nohup command, command: "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"nohup npm run tour &\"}}' | node bin/job-hook.js; test $? -eq 2", result: exit code 2 with the message on stderr }
+      - { kind: command, what: The hook script lets `a && b 2>&1` through, command: "echo '{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"npm test && echo ok 2>&1\"}}' | node bin/job-hook.js" }
+  - claim: A run left open after its result, with nothing running or its last background task ended and no new events, is ended after the grace period (3 min in the app) and marked unfinished with "left waiting on a background command", with an app-log warning.
+    done: [5]
+    files: [server/jobs.js, server/backgroundWaits.js, server/jobIdle.test.js, server/backgroundWaits.test.js]
+    evidence:
+      - { kind: test, what: Both safety-net cases end the job unfinished and log it; a still-running background command keeps the job waiting, test: [server/jobIdle.test.js, server/backgroundWaits.test.js] }
+  - claim: CLAUDE.md, README and the Code Space descriptions describe the hand-over, the hook and the safety net.
+    done: [6]
+    files: [CLAUDE.md, README.md, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No description of the changed files is out of date, command: "node bin/branch-space.js map status | grep -E 'server/(handOver|jobHook|backgroundWaits)\\.js|server/jobs\\.js#(Jobs\\.(handOver|afterClaude|noteIdle|endIdle|finish|commandEnv)|systemPrompt)' ; test $? -eq 1" }
+  - claim: The whole suite, lint and the web build still pass.
+    done: [1, 2, 3, 4, 5]
+    files: [server/]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2134 tests, all pass" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build" }

@@ -151,7 +151,7 @@ test('nothing runs before the person presses Start on the card, and declining ma
     const run = t.runs().find((r) => r.making);
     assert.match(run.tools, /Bash/);
     assert.match(run.tools, /Write/);
-    assert.equal(run.blocked, 'ScheduleWakeup,CronCreate,CronDelete', 'no timer keeps Claude open after the files are made');
+    assert.equal(run.blocked, 'ScheduleWakeup,CronCreate,CronDelete,Monitor', 'no timer or watcher keeps Claude open after the files are made');
     assert.equal(run.pip, '1', 'pip can\'t install into the person\'s own Python');
 
     // Asked for in the chat: Claude is told its number, and a change is a card of its own, then run 2 of the same files.
