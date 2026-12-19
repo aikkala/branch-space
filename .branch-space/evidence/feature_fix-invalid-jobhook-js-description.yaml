@@ -1,0 +1,12 @@
+done:
+  - .branch-space/code/server/jobHook.js.yaml parses as valid YAML
+  - Code Space (branch-space map status) reads the file without an invalid-YAML error
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The jobSettings description is quoted so its "handOver: false" no longer breaks YAML parsing
+    done: [1, 2]
+    files: [.branch-space/code/server/jobHook.js.yaml]
+    evidence:
+      - { kind: command, what: YAML parses, command: "node -e 'import(\"yaml\").then(y=>{y.parse(require(\"fs\").readFileSync(\".branch-space/code/server/jobHook.js.yaml\",\"utf8\"));console.log(\"YAML OK\")})'", expect: "YAML OK" }
+      - { kind: command, what: map status no longer reports invalid YAML for jobHook.js, command: "node bin/branch-space.js map status 2>&1 | grep -c 'invalid' | grep -q '^0$'" }
+      - { kind: text, what: map status result, text: "Only fingerprint staleness remains for server/jobHook.js (may be out of date); no YAML error." }
