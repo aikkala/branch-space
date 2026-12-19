@@ -2286,6 +2286,27 @@ export async function openProject(repoArg, opts = {}) {
     res.json(result);
   }));
 
+  // ---- the project folder's unsaved edits, seen and sorted out without moving it (clicking the pin's note) -----------
+  // GET: { sha, branch, files, total, stamp, untracked, untrackedTotal } (see Repo.unsavedInfo).
+  // POST { how: 'keep' | 'discard', stamp }: keep the edits on a new branch saved/<date> or throw them away, leaving the
+  // folder on its branch; refused with code UNSAVED_CODE and the new list when the files changed (see Repo.resolveUnsaved).
+  router.get('/unsaved', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to show");
+    const info = await repo.unsavedInfo(await repo.defaultBranch());
+    if (!info) throw new Error('This project has no folder of its own, so there are no unsaved changes to show');
+    res.json(info);
+  }));
+  router.post('/unsaved', wrap(async (req, res) => {
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to sort out");
+    const defaultBranch = await repo.defaultBranch();
+    try {
+      res.json(await repo.resolveUnsaved({ how: String(req.body.how ?? ''), stamp: req.body.stamp ? String(req.body.stamp) : null, defaultBranch }));
+    } finally {
+      // The pin's note changes (and a kept edit's new branch shows), even when it failed partway.
+      broadcast({ type: 'graph' });
+    }
+  }));
+
 
   router.post('/merge', wrap(async (req, res) => {
     const { source, target, unfinishedOk } = req.body;

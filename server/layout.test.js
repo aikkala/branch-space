@@ -140,6 +140,8 @@ test('the "Your project folder" pin says where the project folder is, in plain w
 
   t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, behind: { count: 3, of: 'origin/main', shared: true }, at: null }, { sharedLabel: 'GitHub' });
   assert.deepEqual(t.notes.map((n) => n.text), ['3 changes behind GitHub', 'unsaved changes in 2 files']);
+  assert.deepEqual(t.notes.map((n) => !!n.unsaved), [false, true], 'only the unsaved note opens the changes');
+  assert.match(t.title, /haven't been saved yet \(not committed\)\. Click the note to see them\./);
 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 1, behind: { count: 1, of: 'main', shared: false }, at: null });
   assert.equal(t.label, 'Your project folder · a specific save point');

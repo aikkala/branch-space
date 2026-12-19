@@ -85,8 +85,13 @@ export function unsavedError(files, here, message = null) {
   const err = new Error(message ?? (
     `${n === 1 ? '1 file' : `${n} files`} in your project folder ${n === 1 ? 'has' : 'have'} ` +
       'changes that aren\'t saved as a commit yet. Save them as a commit (or put them aside) first, then move the pin.'));
-  err.unsaved = { sha: here?.sha ?? null, branch: here?.branch ?? null, files: files.slice(0, UNSAVED_SHOWN), total: n, stamp: unsavedStamp(files) };
+  err.unsaved = unsavedDetails(files, here);
   return err;
+}
+
+/** The `unsaved` details the page's "unsaved changes" window shows: { sha, branch, files, total, stamp }. */
+export function unsavedDetails(files, here) {
+  return { sha: here?.sha ?? null, branch: here?.branch ?? null, files: files.slice(0, UNSAVED_SHOWN), total: files.length, stamp: unsavedStamp(files) };
 }
 
 /** The name for a branch keeping edits saved on day `now`: saved/2026-12-13. */
@@ -296,6 +301,58 @@ export class Repo {
     return parseUnsaved(stdout);
   }
 
+  /** New files git doesn't track in the project's own folder (ignored ones left out), sorted by path. */
+  async untrackedFiles() {
+    const { stdout } = await this.run(['ls-files', '--others', '--exclude-standard', '-z', '--', ':/']);
+    return stdout.split('\0').filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }
+
+  /**
+   * What the "unsaved changes" window shows when opened from the pin's note, with nothing to move: the edited tracked
+   * files as unsavedDetails ({ sha, branch, files, total, stamp }) plus `untracked` (at most UNSAVED_SHOWN new files
+   * git doesn't track, which keeping or throwing away never touch) and `untrackedTotal`. Null when the project has no
+   * folder of its own.
+   */
+  async unsavedInfo(defaultBranch) {
+    const here = await this.checkout(defaultBranch);
+    if (!here) return null;
+    const [files, untracked] = await Promise.all([this.unsavedFiles(), this.untrackedFiles()]);
+    return { ...unsavedDetails(files, here), untracked: untracked.slice(0, UNSAVED_SHOWN), untrackedTotal: untracked.length };
+  }
+
+  /**
+   * Keep or throw away the edits to tracked files in the project's own folder without moving it (the window opened
+   * from the pin's note). `how`: 'keep' commits them on a new branch saved/<date> made where the folder is (see
+   * saveUnsaved), then puts the files back as they are in the last commit; 'discard' only puts them back. The folder
+   * stays on its branch (or commit). `stamp` (required) must match the files as they are now, else it is refused with
+   * the new list (an error carrying `unsaved`, see unsavedError). Nothing is thrown away when keeping fails.
+   * Returns { here: { sha, branch }, saved } (`saved`: the new branch, or null).
+   */
+  async resolveUnsaved({ how, stamp, defaultBranch, now = null } = {}) {
+    if (how !== 'discard' && how !== 'keep') throw new Error('Say whether to throw the edits away or keep them');
+    const here = await this.checkout(defaultBranch);
+    if (!here) throw new Error('This project has no folder of its own, so there are no unsaved changes to sort out');
+    const files = await this.unsavedFiles();
+    if (!files.length) throw new Error('There are no unsaved edits in your project folder any more, so nothing was changed.');
+    if (!stamp || stamp !== unsavedStamp(files)) {
+      throw unsavedError(files, here, 'The files in your project folder have changed since you looked. Here they are as they are now: choose again.');
+    }
+    let saved = null;
+    if (how === 'keep') {
+      try {
+        saved = await this.saveUnsaved(here, { now, moving: false });
+      } catch (err) {
+        throw new Error(`Nothing was thrown away. ${err.message}`);
+      }
+    }
+    try {
+      await this.discardUnsaved(files);
+    } catch (err) {
+      throw new Error(`Couldn't clear the edits from your project folder${saved ? ` (they are kept on the new branch ${saved})` : ''}: ${err.message}`);
+    }
+    return { here: { sha: here.sha, branch: here.branch }, saved };
+  }
+
   /** A branch name for keeping saved edits that isn't taken yet: saved/2026-12-13, else saved/2026-12-13-2, -3, … */
   async freeSavedName(now = null) {
     const base = savedBranchBase(now ?? new Date());
@@ -309,9 +366,10 @@ export class Repo {
    * Keep the edits to the tracked files in the project's folder as one commit on a new branch made at the commit the
    * folder is at (`here`: { sha, branch }, from checkout), without touching the folder, its branch or git's own list of
    * files there (a separate copy of that list is used). Works on no branch too. Returns the new branch's name.
-   * Throws (and has changed nothing) when the commit or the branch can't be made.
+   * Throws (and has changed nothing) when the commit or the branch can't be made. `moving` false: kept from the
+   * window opened on the pin's note, with no move (only the commit message differs).
    */
-  async saveUnsaved(here, { now = null } = {}) {
+  async saveUnsaved(here, { now = null, moving = true } = {}) {
     const { stdout: indexPath } = await this.run(['rev-parse', '--path-format=absolute', '--git-path', 'index']);
     const real = indexPath.trim();
     const tmp = path.join(path.dirname(real), `branch-space-save-${process.pid}-${Date.now()}.index`);
@@ -322,8 +380,10 @@ export class Repo {
       // Every tracked file as it is in the folder now (edited, deleted, renamed); untracked files stay out.
       await this.run(['add', '-u', '--', ':/'], { env });
       const { stdout: tree } = await this.run(['write-tree'], { env });
-      const message = 'Changes saved before moving\n\n' +
-        `Edits to files in the project folder, kept by Branch Space before it moved the folder away from ${here.branch ? `the branch ${here.branch}` : `the point ${here.sha.slice(0, 7)}`}.`;
+      const from = here.branch ? `the branch ${here.branch}` : `the point ${here.sha.slice(0, 7)}`;
+      const message = moving
+        ? `Changes saved before moving\n\nEdits to files in the project folder, kept by Branch Space before it moved the folder away from ${from}.`
+        : `Changes saved from the project folder\n\nEdits to files in the project folder, kept by Branch Space on a new branch; the folder stayed on ${from}.`;
       const made = await this.run(['commit-tree', tree.trim(), '-p', here.sha, '-m', message], { allowFail: true });
       if (made.code !== 0) {
         if (NO_IDENTITY.test(made.stderr)) {
