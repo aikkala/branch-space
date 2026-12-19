@@ -11,7 +11,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Jobs, systemPrompt } from './jobs.js';
 import { runAfterCommand, outputTail, handOverMessage, RUN_AFTER_MARK, MAX_HAND_OVERS } from './handOver.js';
-import { blockedKind, blockedCommand, hookDecision, jobSettings, shellSkeleton } from './jobHook.js';
+import { BLOCK_MESSAGES_NO_HAND_OVER, blockedKind, blockedCommand, hookDecision, jobSettings, shellSkeleton } from './jobHook.js';
 import { stepsFromLog } from './console.js';
 import { readLog } from './appLog.js';
 
@@ -309,4 +309,16 @@ test('the setup prompt names the hand-over line, and the suggestion rules keep i
   const text = systemPrompt({ branch: 'feature/x', base: 'main', kind: 'task', prompt: 'x' });
   assert.match(text, /`RUN-AFTER: <command>`/);
   assert.match(text, /SKIPPED, UNFINISHED, QUESTION or RUN-AFTER line/);
+});
+
+test('make-files runs get the hook without the hand-over advice', () => {
+  const msg = blockedCommand('nohup x &', { handOver: false });
+  assert.equal(msg, BLOCK_MESSAGES_NO_HAND_OVER.detach);
+  assert.doesNotMatch(msg, /RUN-AFTER/);
+  assert.equal(blockedCommand('npm test', { handOver: false }), null);
+  const cmd = JSON.parse(jobSettings({ handOver: false })).hooks.PreToolUse[0].hooks[0].command;
+  assert.ok(cmd.endsWith(' --no-hand-over'));
+  const run = spawnSync(process.execPath, [HOOK, '--no-hand-over'], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'until false; do sleep 1; done' } }), encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.doesNotMatch(run.stderr, /RUN-AFTER/);
 });

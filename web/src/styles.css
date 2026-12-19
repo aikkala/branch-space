@@ -3241,8 +3241,8 @@ button.cs-review-button { margin-top: 6px; }
   --line-flow-speed: 2.4s;
   --commit-ring: 3px;
 }
-/* Circuit board (light): the same board in daylight, pale green solder mask with dark copper wires. Most other
-   colours are turned around for a light page in its second block, just below. */
+/* Circuit board (light): the same board in daylight, pale green solder mask with dark copper wires. The colours all
+   themes share are turned around for a light page by the shared light layer below (data-tone="light"). */
 [data-theme="circuit-light"] {
   --bg: #d3e2d1;
   --bg2: #e3ece1;
@@ -3284,12 +3284,142 @@ button.cs-review-button { margin-top: 6px; }
   --line-flow-speed: 0.9s;
   --commit-ring: 2.6px;
 }
-/* ---- Circuit board (light), the rest of its colours
+/* Space (light): space at dawn, a pale blue sky warming to peach in the middle, the last stars faint; the lines
+   still glow, in deeper colours. */
+[data-theme="space-light"] {
+  --bg: #d8e1f3;
+  --bg2: #edf0f9;
+  --bg-glow: #f8e5d9; /* the peach of the sunrise in the middle */
+  --panel: rgba(250, 251, 255, 0.96);
+  --border: rgba(40, 56, 110, 0.34);
+  --c-card-bg: rgba(40, 56, 110, 0.05); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #f9faff;
+  --c-topbar-fade: rgba(216, 225, 243, 0.92);
+  --c-star: #5d61a0; /* the last stars: faint and soft indigo, not white */
+  --c-default: #2d4fc2;
+  --c-primary: #3b5bdb; /* the main (blue-by-default) buttons */
+  --c-primary-border: #2c46b0;
+  --c-primary-hover: #3451c8;
+  --c-scroll-thumb: rgba(59, 91, 219, 0.4); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(59, 91, 219, 0.65);
+  --c-scroll-track: transparent;
+  --c-focus: #3b5bdb; /* the ring around a selected field */
+  --c-switch-on: #3b5bdb;
+  --c-clean: #157036;
+  --c-conflict: #b91c1c;
+  --c-merged: #727c99;
+  --c-running: #576079;
+  --c-source: #9a5b06;
+  --c-anon: #bcc4da;
+  --c-remote: #0e7490;
+  --c-leaf-vein: transparent;
+  --line-cap: round;
+  --line-core-width: 3.5px;
+  --line-glow-width: 8px;
+  --line-glow-opacity: 0.3;
+  --line-glow-opacity-on: 0.5;
+  --line-glow-filter: url(#glow);
+  --line-glow-stroke: var(--c);
+  --line-glow-stroke-on: var(--c);
+  --line-flow-stroke: rgba(255, 255, 255, 0.85);
+  --line-flow-width: 1.6px;
+  --line-flow-dash: 2 26;
+  --line-flow-speed: 1.6s;
+  --commit-ring: 2.2px;
+}
+/* Jungle (light): the jungle by day, pale green and misty, the vines a deep leafy green with a dark stem side. */
+[data-theme="jungle-light"] {
+  --bg: #d3e4cb;
+  --bg2: #e5efde;
+  --bg-glow: #edf5e6; /* the bright mist in the middle */
+  --panel: rgba(248, 252, 245, 0.96);
+  --border: rgba(36, 80, 30, 0.34);
+  --c-card-bg: rgba(36, 80, 30, 0.05); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #f7fbf3;
+  --c-topbar-fade: rgba(211, 228, 203, 0.92);
+  --c-star: #9a8619; /* specks of pollen in the light, where the fireflies were */
+  --c-default: #4a7a0c;
+  --c-primary: #3f7d1f; /* the main (blue-by-default) buttons */
+  --c-primary-border: #2d6114;
+  --c-primary-hover: #377019;
+  --c-scroll-thumb: rgba(63, 125, 31, 0.4); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(63, 125, 31, 0.65);
+  --c-scroll-track: transparent;
+  --c-focus: #3f7d1f; /* the ring around a selected field */
+  --c-switch-on: #3f7d1f;
+  --c-clean: #0f766e;
+  --c-conflict: #be123c;
+  --c-merged: #77866a;
+  --c-running: #56634c;
+  --c-source: #866404;
+  --c-anon: #bccdb2;
+  --c-remote: #0369a1;
+  --c-leaf-vein: rgba(240, 253, 220, 0.5);
+  --line-cap: round;
+  --line-core-width: 4px;
+  --line-glow-width: 9px;
+  --line-glow-opacity: 0.4;
+  --line-glow-opacity-on: 0.65;
+  --line-glow-filter: none;
+  --line-glow-stroke: #1d3a12; /* the dark side of the stem */
+  --line-glow-stroke-on: rgba(101, 163, 13, 0.6);
+  --line-flow-stroke: rgba(236, 252, 203, 0.75);
+  --line-flow-width: 1.2px;
+  --line-flow-dash: 10 18;
+  --line-flow-speed: 3.2s;
+  --commit-ring: 2.4px;
+}
+/* Sewer (light): a lit tunnel of pale brick and stone, with dark pipes and water running through them. */
+[data-theme="sewer-light"] {
+  --bg: #d8d1c4;
+  --bg2: #e8e2d7;
+  --bg-glow: #ece6da; /* the lamp-lit middle of the tunnel */
+  --panel: rgba(251, 249, 245, 0.96);
+  --border: rgba(80, 64, 44, 0.34);
+  --c-card-bg: rgba(80, 64, 44, 0.05); /* the faint background of a card in the branch panel */
+  --c-modal-bg: #faf8f3;
+  --c-topbar-fade: rgba(216, 209, 196, 0.92);
+  --c-star: #2f7f76; /* the drips of water */
+  --c-default: #3f5d65;
+  --c-primary: #4a6a70; /* the main (blue-by-default) buttons */
+  --c-primary-border: #36535a;
+  --c-primary-hover: #405e64;
+  --c-scroll-thumb: rgba(74, 106, 112, 0.4); /* scrollbars: a see-through --c-primary-border */
+  --c-scroll-thumb-hover: rgba(74, 106, 112, 0.65);
+  --c-scroll-track: transparent;
+  --c-focus: #4a6a70; /* the ring around a selected field */
+  --c-switch-on: #4a6a70;
+  --c-clean: #456f0d;
+  --c-conflict: #b91c1c;
+  --c-merged: #867d72;
+  --c-running: #5f574d;
+  --c-source: #a14f0e;
+  --c-anon: #c8bfb1;
+  --c-remote: #23716f;
+  --c-leaf-vein: transparent;
+  --line-cap: butt;
+  --line-core-width: 6px;
+  --line-glow-width: 10px;
+  --line-glow-opacity: 1;
+  --line-glow-opacity-on: 1;
+  --line-glow-filter: none;
+  --line-glow-stroke: #1f1a14; /* the pipe's dark rim */
+  --line-glow-stroke-on: rgba(224, 137, 47, 0.7);
+  --line-flow-stroke: rgba(125, 211, 192, 0.8);
+  --line-flow-width: 2px;
+  --line-flow-dash: 8 20;
+  --line-flow-speed: 2.4s;
+  --commit-ring: 3px;
+}
+/* ---- The light themes' shared layer (themes.js `light: true` puts data-tone="light" on the page)
    Every colour the dark themes share (the `:root, [data-theme]` blocks above) turned around for a light page: pale
-   see-through whites become see-through dark greens, pastel accents their darker shades (for 4.5:1 text on the
-   panels), dark boxes light ones. On the page itself only (:root), which also makes it win over those shared blocks
-   wherever they are in this file; the small preview in Settings needs only the block above. */
-:root[data-theme="circuit-light"] {
+   see-through whites become see-through darks, pastel accents their darker shades (for 4.5:1 text on the panels),
+   dark boxes light ones. On the page itself only (:root), which also makes it win over those shared blocks wherever
+   they are in this file; the small previews in Settings need only each theme's first block. The few colours tinted
+   to suit each light theme (its text, greys, see-through darks, shadows, paper and backdrop) come from that theme's
+   own page block just below: --c-ink-rgb (see-through darks), --c-edge-rgb (border-strength tints), --c-shade-rgb
+   (shadows), --c-scrim-rgb (dimming behind windows), --c-grey… (quiet labels), --c-out-… (inside program output). */
+:root[data-tone="light"] {
   --c-cs-0: #1d4ed8;
   --c-cs-1: #6d28d9;
   --c-cs-2: #0b6680;
@@ -3301,71 +3431,62 @@ button.cs-review-button { margin-top: 6px; }
   --c-cs-core: #1e293b;
   --c-cs-class: #854d0e;
   --c-cs-function: #075985;
-  --c-cs-method: #56645b;
+  --c-cs-method: var(--c-grey);
   --c-cs-edge: rgba(40, 70, 120, 0.3);
   --c-cs-edge-on: #3730a3;
   --c-cs-edge-uses: #0369a1;
   --c-cs-edge-usedby: #be185d;
-  --c-cs-tested-note: #56645b;
+  --c-cs-tested-note: var(--c-grey);
   --c-cs-symbol-edge: rgba(7, 89, 133, 0.3);
   --c-cs-group-edge: rgba(40, 70, 120, 0.35);
   --c-cs-member: rgba(40, 70, 120, 0.16);
   --c-cs-stale: #a04a08;
-  --c-cs-selected: #0f1a14;
-  --c-cs-source-bg: rgba(22, 52, 34, 0.075);
-  --c-cs-line-no: #8a998f;
-  --c-cs-result-on: rgba(22, 52, 34, 0.072);
+  --c-cs-source-bg: rgba(var(--c-ink-rgb), 0.075);
+  --c-cs-line-no: var(--c-grey-faint);
+  --c-cs-result-on: rgba(var(--c-ink-rgb), 0.072);
   --c-cs-new: #167034;
   --c-cs-changed: #a04a08;
   --c-cs-removed: #b91c1c;
   --c-cs-affected: #334155;
   --c-cs-desc-changed: #334155;
-  --c-cs-neutral: #56645b;
-  --c-cs-same: #5f6e64;
+  --c-cs-neutral: var(--c-grey);
+  --c-cs-same: var(--c-grey-soft);
   --c-cs-look: #1e293b;
   --c-cs-look-text: #ffffff;
-  --c-cs-walk-bg: rgba(248, 251, 247, 0.96);
   --c-cs-route-compare: #334155;
   --c-cs-route-compare-faint: rgba(51, 65, 85, 0.45);
-  --c-cs-focus-box: rgba(250, 252, 249, 0.92);
   --c-cs-focus-line: rgba(40, 70, 120, 0.32);
   --c-cs-focus-line-on: #3730a3;
-  --c-cs-focus-head: #56645b;
+  --c-cs-focus-head: var(--c-grey);
   --c-cs-route: #8f5706;
   --c-cs-route-faint: rgba(143, 87, 6, 0.45);
   --c-cs-route-text: #ffffff;
   --c-cs-tour-on: rgba(143, 87, 6, 0.12);
   --c-cs-tour-note: #854d0e;
-  --c-cs-tour-missing: #56645b;
+  --c-cs-tour-missing: var(--c-grey);
   --c-cs-overview-line: rgba(40, 70, 120, 0.42);
   --c-cs-overview-back: rgba(190, 24, 93, 0.55);
   --c-cs-overview-changed: #a04a08;
-  --c-cs-overview-tip: rgba(250, 252, 249, 0.97);
-  --text: #15231a;
-  --muted: #4f6357;
-  --c-history-hover: rgba(79, 99, 87, 0.08);
   --c-conflict-bg: rgba(185, 28, 28, 0.08);
   --c-update: #a04a08;
   --c-env-guess: #0b6680;
   --c-var-secret: #6d28d9;
   --c-run-env: #a04a08;
-  --c-var-row-bg: rgba(28, 72, 44, 0.05);
+  --c-var-row-bg: rgba(var(--c-edge-rgb), 0.05);
   --c-choice-open: #167034;
   --c-choice-download: #0b6680;
   --c-choice-new: #6d28d9;
-  --c-choice-tile: rgba(22, 52, 34, 0.027);
-  --c-choice-tile-hover: rgba(22, 52, 34, 0.063);
-  --c-settings-card: rgba(22, 52, 34, 0.027);
-  --c-switch-off: rgba(22, 52, 34, 0.2);
+  --c-choice-tile: rgba(var(--c-ink-rgb), 0.027);
+  --c-choice-tile-hover: rgba(var(--c-ink-rgb), 0.063);
+  --c-settings-card: rgba(var(--c-ink-rgb), 0.027);
+  --c-switch-off: rgba(var(--c-ink-rgb), 0.2);
   --c-switch-knob: #ffffff;
-  --c-console-bg: #f1f6f0;
-  --c-console-border: rgba(28, 72, 44, 0.36);
-  --c-job-grip: rgba(28, 72, 44, 0.3);
+  --c-console-border: rgba(var(--c-edge-rgb), 0.36);
+  --c-job-grip: rgba(var(--c-edge-rgb), 0.3);
   --c-job-grip-hover: rgba(3, 105, 161, 0.7);
-  --c-console-text: #1f2f25;
-  --c-view-switch-on: rgba(28, 72, 44, 0.12);
+  --c-view-switch-on: rgba(var(--c-edge-rgb), 0.12);
   --c-console-command: #166534;
-  --c-console-label: #56645b;
+  --c-console-label: var(--c-grey);
   --c-console-said: #3730a3;
   --c-console-failed: #b91c1c;
   --c-console-live: #8f5706;
@@ -3383,31 +3504,31 @@ button.cs-review-button { margin-top: 6px; }
   --c-type-container: #046c4e;
   --c-type-container-soft: rgba(4, 108, 78, 0.1);
   --c-console-note: #a04a08;
-  --c-console-quiet: #56645b;
-  --c-console-tab: rgba(22, 52, 34, 0.045);
+  --c-console-quiet: var(--c-grey);
+  --c-console-tab: rgba(var(--c-ink-rgb), 0.045);
   --c-console-tab-active: rgba(3, 105, 161, 0.16);
   --c-console-tab-also: rgba(3, 105, 161, 0.07);
   --c-console-half: rgba(3, 105, 161, 0.6);
   --c-console-half-off: rgba(3, 105, 161, 0.4);
-  --c-console-divider: rgba(28, 72, 44, 0.42);
+  --c-console-divider: rgba(var(--c-edge-rgb), 0.42);
   --c-console-divider-on: #0369a1;
   --c-console-drop: #8f5706;
   --c-term-claude: #6d28d9;
   --c-term-you: #0d6b63;
   --c-term-failed: #b91c1c;
-  --c-term-fold-bg: rgba(22, 52, 34, 0.072);
+  --c-term-fold-bg: rgba(var(--c-ink-rgb), 0.072);
   --c-browser-bg: #ffffff;
   --c-field-bg: #ffffff;
-  --c-send-key: #56645b;
+  --c-send-key: var(--c-grey);
   --c-slot-offer: #8f5706;
-  --c-kbd-bg: rgba(22, 52, 34, 0.072);
-  --c-kbd-border: rgba(22, 52, 34, 0.35);
+  --c-kbd-bg: rgba(var(--c-ink-rgb), 0.072);
+  --c-kbd-border: rgba(var(--c-ink-rgb), 0.35);
   --c-browser-bar: rgba(3, 105, 161, 0.08);
   --c-since-ok: #166534;
   --c-since-failed: #b91c1c;
   --c-since-running: #8f5706;
   --c-since-asking: #0369a1;
-  --c-since-off: #56645b;
+  --c-since-off: var(--c-grey);
   --c-since-bg: rgba(3, 105, 161, 0.05);
   --c-branch-env: #0369a1;
   --c-branch-env-bg: rgba(3, 105, 161, 0.07);
@@ -3432,7 +3553,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-suggestion-accepted: #167034;
   --c-suggestion-turned-down: #b91c1c;
   --c-send-main: #0b6680;
-  --c-clear-merged: #56645b;
+  --c-clear-merged: var(--c-grey);
   --c-pr-open: #6d28d9;
   --c-pr-proposed: #6d28d9;
   --c-pr-badge-bg: #f3effe;
@@ -3447,7 +3568,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-usage-ok: #167034;
   --c-usage-warning: #a04a08;
   --c-usage-blocked: #b91c1c;
-  --c-usage-track: rgba(28, 72, 44, 0.14);
+  --c-usage-track: rgba(var(--c-edge-rgb), 0.14);
   --c-release: #854d0e;
   --c-release-text: #ffffff;
   --c-here: #a21caf;
@@ -3475,19 +3596,19 @@ button.cs-review-button { margin-top: 6px; }
   --c-idea-cleanup: #6d28d9;
   --c-idea-docs: #a04a08;
   --c-chat-you: rgba(29, 78, 216, 0.1);
-  --c-chat-claude: rgba(22, 52, 34, 0.045);
+  --c-chat-claude: rgba(var(--c-ink-rgb), 0.045);
   --c-chat-accent: #6d28d9;
   --c-chat-task: rgba(22, 112, 52, 0.08);
   --c-chat-task-accent: #167034;
   --c-chat-task-failed: #b91c1c;
-  --c-chat-handoff: rgba(22, 52, 34, 0.027);
+  --c-chat-handoff: rgba(var(--c-ink-rgb), 0.027);
   --c-chat-run: rgba(3, 105, 161, 0.08);
   --c-chat-run-accent: #0369a1;
-  --c-made-file: rgba(22, 52, 34, 0.036);
-  --c-made-preview-bg: rgba(22, 52, 34, 0.063);
-  --c-made-preview-line: rgba(22, 52, 34, 0.072);
-  --c-also-made-line: rgba(22, 52, 34, 0.054);
-  --c-chat-run-output: #101a14;
+  --c-made-file: rgba(var(--c-ink-rgb), 0.036);
+  --c-made-preview-bg: rgba(var(--c-ink-rgb), 0.063);
+  --c-made-preview-line: rgba(var(--c-ink-rgb), 0.072);
+  --c-also-made-line: rgba(var(--c-ink-rgb), 0.054);
+  --c-chat-run-output: var(--c-output-bg);
   --c-chat-run-queued: #6d28d9;
   --c-chat-job-action: rgba(160, 74, 8, 0.06);
   --c-console-win-ok: #167034;
@@ -3495,21 +3616,21 @@ button.cs-review-button { margin-top: 6px; }
   --c-console-win-running: #0369a1;
   --c-console-win-asking: #a04a08;
   --c-console-win-long: #a04a08;
-  --c-console-win-row: rgba(22, 52, 34, 0.036);
-  --c-console-win-row-hover: rgba(22, 52, 34, 0.072);
+  --c-console-win-row: rgba(var(--c-ink-rgb), 0.036);
+  --c-console-win-row-hover: rgba(var(--c-ink-rgb), 0.072);
   --c-console-win-password: rgba(160, 74, 8, 0.1);
   --c-console-win-page: #ffffff;
-  --c-chat-code: rgba(22, 52, 34, 0.075);
-  --c-chat-shadow: rgba(20, 45, 30, 0.15);
-  --c-chat-icon-hover: rgba(22, 52, 34, 0.072);
-  --c-attachment-bg: rgba(22, 52, 34, 0.054);
-  --c-attachment-border: rgba(22, 52, 34, 0.24);
+  --c-chat-code: rgba(var(--c-ink-rgb), 0.075);
+  --c-chat-shadow: rgba(var(--c-shade-rgb), 0.15);
+  --c-chat-icon-hover: rgba(var(--c-ink-rgb), 0.072);
+  --c-attachment-bg: rgba(var(--c-ink-rgb), 0.054);
+  --c-attachment-border: rgba(var(--c-ink-rgb), 0.24);
   --c-attachment-failed: #b91c1c;
   --c-busy: #a04a08;
-  --c-menu-hover: rgba(22, 52, 34, 0.063);
-  --c-menu-shadow: rgba(20, 45, 30, 0.18);
-  --c-button: rgba(22, 52, 34, 0.063);
-  --c-button-hover: rgba(22, 52, 34, 0.108);
+  --c-menu-hover: rgba(var(--c-ink-rgb), 0.063);
+  --c-menu-shadow: rgba(var(--c-shade-rgb), 0.18);
+  --c-button: rgba(var(--c-ink-rgb), 0.063);
+  --c-button-hover: rgba(var(--c-ink-rgb), 0.108);
   --c-autopilot: #046c4e;
   --c-pick-edge: #046c4e;
   --c-pick-bg: rgba(4, 108, 78, 0.14);
@@ -3517,7 +3638,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-pick-along-bg: rgba(4, 108, 78, 0.06);
   --c-plan: #6d28d9;
   --c-plan-bg: rgba(109, 40, 217, 0.08);
-  --c-task-bg: rgba(22, 52, 34, 0.036);
+  --c-task-bg: rgba(var(--c-ink-rgb), 0.036);
   --c-task-waiting: #1d4ed8;
   --c-task-skipped: #a04a08;
   --c-question: #a21caf;
@@ -3531,31 +3652,29 @@ button.cs-review-button { margin-top: 6px; }
   --c-gh-changes: #a04a08;
   --c-gh-failing: #b91c1c;
   --c-gh-conflict: #a21caf;
-  --c-gh-draft: #5f6e64;
+  --c-gh-draft: var(--c-grey-soft);
   --c-gh-unassigned: #a04a08;
   --c-gh-assigned: #1d4ed8;
-  --c-gh-track: rgba(22, 52, 34, 0.054);
-  --c-gh-label-bg: rgba(22, 52, 34, 0.063);
+  --c-gh-track: rgba(var(--c-ink-rgb), 0.054);
+  --c-gh-label-bg: rgba(var(--c-ink-rgb), 0.063);
   --c-gh-accent: #0b6680;
   --c-gh-task-done: #167034;
   --c-gh-task-failed: #b91c1c;
   --c-logo-main: #1d4ed8;
   --c-logo-mid: #167034;
   --c-logo-top: #a04a08;
-  --c-main-reach: rgba(60, 80, 68, 0.38);
-  --c-button-hover: rgba(22, 52, 34, 0.108);
-  --c-button-on: rgba(22, 52, 34, 0.09);
-  --c-soft-bg: rgba(22, 52, 34, 0.036);
-  --c-job-status-bg: rgba(22, 52, 34, 0.072);
-  --c-row-rule: rgba(22, 52, 34, 0.09);
-  --c-folder-rule: rgba(22, 52, 34, 0.07);
-  --c-folder-hover: rgba(22, 52, 34, 0.054);
-  --c-diffstat-bg: rgba(22, 52, 34, 0.063);
+  --c-button-on: rgba(var(--c-ink-rgb), 0.09);
+  --c-soft-bg: rgba(var(--c-ink-rgb), 0.036);
+  --c-job-status-bg: rgba(var(--c-ink-rgb), 0.072);
+  --c-row-rule: rgba(var(--c-ink-rgb), 0.09);
+  --c-folder-rule: rgba(var(--c-ink-rgb), 0.07);
+  --c-folder-hover: rgba(var(--c-ink-rgb), 0.054);
+  --c-diffstat-bg: rgba(var(--c-ink-rgb), 0.063);
   --c-quote-bg: rgba(29, 78, 216, 0.07);
-  --c-backdrop: rgba(30, 50, 38, 0.35);
-  --c-modal-shadow: rgba(20, 45, 30, 0.22);
-  --c-pop-shadow: rgba(20, 45, 30, 0.18);
-  --c-tip-shadow: rgba(20, 45, 30, 0.15);
+  --c-backdrop: rgba(var(--c-scrim-rgb), 0.35);
+  --c-modal-shadow: rgba(var(--c-shade-rgb), 0.22);
+  --c-pop-shadow: rgba(var(--c-shade-rgb), 0.18);
+  --c-tip-shadow: rgba(var(--c-shade-rgb), 0.15);
   --c-toast-ok-border: rgba(22, 112, 52, 0.5);
   --c-toast-error-border: rgba(185, 28, 28, 0.6);
   --c-toast-warn-border: rgba(160, 74, 8, 0.6);
@@ -3563,27 +3682,18 @@ button.cs-review-button { margin-top: 6px; }
   --c-ok-mark-bg: rgba(22, 112, 52, 0.18);
   --c-bad-mark-bg: rgba(185, 28, 28, 0.2);
   --c-handle-ring: rgba(255, 255, 255, 0.95);
-  --c-frond: #7fae86;
-  --c-pcb-trace: rgba(28, 90, 50, 0.16);
-  --c-pcb-via: rgba(138, 75, 15, 0.35);
-  --c-pcb-chip: rgba(28, 60, 40, 0.1);
-  --c-pcb-chip-edge: rgba(28, 90, 50, 0.3);
-  --c-pcb-dot: rgba(138, 75, 15, 0.35);
-  --c-brick: rgba(120, 72, 48, 0.12);
-  --c-brick-edge: rgba(60, 40, 30, 0.28);
   --c-rl-new: #167034;
   --c-rl-changed: #a04a08;
   --c-rl-removed: #b91c1c;
-  --c-rl-card: rgba(22, 52, 34, 0.036);
+  --c-rl-card: rgba(var(--c-ink-rgb), 0.036);
   --c-diff-add-bg: rgba(22, 112, 52, 0.13);
   --c-diff-del-bg: rgba(185, 28, 28, 0.13);
   --c-diff-add-sign: #167034;
   --c-diff-del-sign: #b91c1c;
   --c-diff-gap-bg: rgba(29, 78, 216, 0.07);
-  --c-diff-line-no: #8a998f;
-  --c-diff-bg: #fbfdfa;
-  --c-unsaved-hover: rgba(22, 52, 34, 0.054);
-  --c-unsaved-kind-bg: rgba(22, 52, 34, 0.063);
+  --c-diff-line-no: var(--c-grey-faint);
+  --c-unsaved-hover: rgba(var(--c-ink-rgb), 0.054);
+  --c-unsaved-kind-bg: rgba(var(--c-ink-rgb), 0.063);
   --c-rv-ok: #167034;
   --c-rv-talk: #a04a08;
   --c-rv-changes: #b91c1c;
@@ -3591,21 +3701,21 @@ button.cs-review-button { margin-top: 6px; }
   --c-rv-talk-bg: rgba(160, 74, 8, 0.1);
   --c-rv-changes-bg: rgba(185, 28, 28, 0.1);
   --c-rv-tab-on: #1d4ed8;
-  --c-rv-msg: rgba(22, 52, 34, 0.036);
-  --c-rv-by-person-bg: rgba(22, 52, 34, 0.045);
-  --c-rv-by-commented: #56645b;
+  --c-rv-msg: rgba(var(--c-ink-rgb), 0.036);
+  --c-rv-by-person-bg: rgba(var(--c-ink-rgb), 0.045);
+  --c-rv-by-commented: var(--c-grey);
   --c-claude-check: #6d28d9;
   --c-claude-check-border: rgba(109, 40, 217, 0.55);
   --c-claude-check-bg: rgba(109, 40, 217, 0.08);
   --c-rl-affected: #6d28d9;
-  --c-rl-chip: rgba(22, 52, 34, 0.054);
+  --c-rl-chip: rgba(var(--c-ink-rgb), 0.054);
   --c-rl-step: rgba(29, 78, 216, 0.12);
   --c-rl-step-on: #1d4ed8;
-  --c-ev-claude: #56645b;
+  --c-ev-claude: var(--c-grey);
   --c-ev-checked: #167034;
   --c-ev-failed: #b91c1c;
   --c-ev-gap: #a04a08;
-  --c-ev-output: #101a14;
+  --c-ev-output: var(--c-output-bg);
   --c-time-tests: #2059b5;
   --c-time-build: #b03a0a;
   --c-time-install: #0f8a60;
@@ -3618,10 +3728,10 @@ button.cs-review-button { margin-top: 6px; }
   --c-time-retry: #9ca3af;
   --c-time-clashes: #4b5563;
   --c-slot-offer-bg: rgba(109, 40, 217, 0.1);
-  --c-slot-row-bg: rgba(22, 52, 34, 0.036);
-  --c-slot-row-hover: rgba(22, 52, 34, 0.09);
-  --c-slot-pop-shadow: rgba(20, 45, 30, 0.18);
-  --c-slot-pop-scrim: rgba(30, 50, 38, 0.2);
+  --c-slot-row-bg: rgba(var(--c-ink-rgb), 0.036);
+  --c-slot-row-hover: rgba(var(--c-ink-rgb), 0.09);
+  --c-slot-pop-shadow: rgba(var(--c-shade-rgb), 0.18);
+  --c-slot-pop-scrim: rgba(var(--c-scrim-rgb), 0.2);
   --c-runs-badge: #0369a1;
   --c-runs-badge-ink: #ffffff;
   --c-runs-badge-running: #8f5706;
@@ -3632,21 +3742,133 @@ button.cs-review-button { margin-top: 6px; }
   --c-runs-remove-ink: #ffffff;
   --c-primary-ink: #ffffff;
   --color-scheme: light;
-  --c-output-bg: #101a14;
   --c-term-fg: #c9d1e8; /* (the terminal's own colours: it sits on the dark output) */
   --c-term-cursor: #c9d1e8;
 }
-/* What programs print stays on a dark background in the light theme too (their ANSI colours are picked for it):
+/* Circuit board (light), page only: the shared light layer's tints in green, and its board. */
+:root[data-theme="circuit-light"] {
+  --text: #15231a;
+  --muted: #4f6357;
+  --c-ink-rgb: 22, 52, 34;
+  --c-edge-rgb: 28, 72, 44;
+  --c-shade-rgb: 20, 45, 30;
+  --c-scrim-rgb: 30, 50, 38;
+  --c-grey: #56645b;
+  --c-grey-soft: #5f6e64;
+  --c-grey-faint: #8a998f;
+  --c-history-hover: rgba(79, 99, 87, 0.08);
+  --c-main-reach: rgba(60, 80, 68, 0.38);
+  --c-cs-selected: #0f1a14;
+  --c-console-text: #1f2f25;
+  --c-console-bg: #f1f6f0;
+  --c-diff-bg: #fbfdfa;
+  --c-cs-walk-bg: rgba(248, 251, 247, 0.96);
+  --c-cs-focus-box: rgba(250, 252, 249, 0.92);
+  --c-cs-overview-tip: rgba(250, 252, 249, 0.97);
+  --c-output-bg: #101a14;
+  --c-out-border: rgba(74, 222, 128, 0.18);
+  --c-out-default: #e0a458;
+  --c-out-clean: #4ade80;
+  --c-out-source: #fde047;
+  --c-pcb-trace: rgba(28, 90, 50, 0.16);
+  --c-pcb-via: rgba(138, 75, 15, 0.35);
+  --c-pcb-chip: rgba(28, 60, 40, 0.1);
+  --c-pcb-chip-edge: rgba(28, 90, 50, 0.3);
+  --c-pcb-dot: rgba(138, 75, 15, 0.35);
+}
+/* Space (light), page only: the shared light layer's tints in slate blue, and output in the night sky's colours. */
+:root[data-theme="space-light"] {
+  --text: #161e33;
+  --muted: #4b5573;
+  --c-ink-rgb: 24, 34, 70;
+  --c-edge-rgb: 40, 56, 110;
+  --c-shade-rgb: 22, 30, 60;
+  --c-scrim-rgb: 30, 40, 72;
+  --c-grey: #535c78;
+  --c-grey-soft: #5c6580;
+  --c-grey-faint: #8a92aa;
+  --c-history-hover: rgba(75, 85, 115, 0.08);
+  --c-main-reach: rgba(64, 74, 106, 0.38);
+  --c-cs-selected: #0f1424;
+  --c-console-text: #1d263f;
+  --c-console-bg: #f1f3fb;
+  --c-diff-bg: #fbfcff;
+  --c-cs-walk-bg: rgba(248, 249, 255, 0.96);
+  --c-cs-focus-box: rgba(250, 251, 255, 0.92);
+  --c-cs-overview-tip: rgba(250, 251, 255, 0.97);
+  --c-output-bg: #0d1124;
+  --c-out-border: rgba(160, 180, 255, 0.18);
+  --c-out-default: #8fb4ff;
+  --c-out-clean: #4ade80;
+  --c-out-source: #fbbf24;
+}
+/* Jungle (light), page only: the shared light layer's tints in leaf green, misty fronds, output in the night jungle. */
+:root[data-theme="jungle-light"] {
+  --text: #16240f;
+  --muted: #4a5d40;
+  --c-ink-rgb: 24, 48, 18;
+  --c-edge-rgb: 36, 80, 30;
+  --c-shade-rgb: 22, 44, 16;
+  --c-scrim-rgb: 30, 52, 24;
+  --c-grey: #54634a;
+  --c-grey-soft: #5d6c53;
+  --c-grey-faint: #88977f;
+  --c-history-hover: rgba(74, 93, 64, 0.08);
+  --c-main-reach: rgba(62, 82, 52, 0.38);
+  --c-cs-selected: #0e1a0a;
+  --c-console-text: #1e2f17;
+  --c-console-bg: #f0f6ea;
+  --c-diff-bg: #fafdf7;
+  --c-cs-walk-bg: rgba(247, 251, 243, 0.96);
+  --c-cs-focus-box: rgba(249, 252, 246, 0.92);
+  --c-cs-overview-tip: rgba(249, 252, 246, 0.97);
+  --c-output-bg: #0c1f11;
+  --c-out-border: rgba(134, 239, 172, 0.18);
+  --c-out-default: #84cc16;
+  --c-out-clean: #2dd4bf;
+  --c-out-source: #facc15;
+  --c-frond: #7fa86c;
+}
+/* Sewer (light), page only: the shared light layer's tints in warm stone, the tunnel's pale bricks, output in the
+   dark tunnel's colours. */
+:root[data-theme="sewer-light"] {
+  --text: #241e16;
+  --muted: #5a5044;
+  --c-ink-rgb: 52, 40, 26;
+  --c-edge-rgb: 80, 64, 44;
+  --c-shade-rgb: 48, 36, 22;
+  --c-scrim-rgb: 50, 40, 28;
+  --c-grey: #5e554a;
+  --c-grey-soft: #665d52;
+  --c-grey-faint: #958b7e;
+  --c-history-hover: rgba(90, 80, 68, 0.08);
+  --c-main-reach: rgba(84, 72, 58, 0.38);
+  --c-cs-selected: #19140e;
+  --c-console-text: #2b241b;
+  --c-console-bg: #f5f2ec;
+  --c-diff-bg: #fdfcf9;
+  --c-cs-walk-bg: rgba(251, 249, 245, 0.96);
+  --c-cs-focus-box: rgba(252, 250, 247, 0.92);
+  --c-cs-overview-tip: rgba(252, 250, 247, 0.97);
+  --c-output-bg: #1b1712;
+  --c-out-border: rgba(214, 190, 150, 0.18);
+  --c-out-default: #9fb3b8;
+  --c-out-clean: #84cc16;
+  --c-out-source: #e0892f;
+  --c-brick: rgba(250, 244, 232, 0.42);
+  --c-brick-edge: rgba(120, 96, 72, 0.22);
+}
+/* What programs print stays on a dark background in the light themes too (their ANSI colours are picked for it):
    job output, terminals, Claude's steps, the app log. Inside these the dark colours come back. */
-[data-theme="circuit-light"] :is(.console, .term, .app-log-list, .run-output, .job-terminal, .ev-output, .console-command) {
+[data-tone="light"] :is(.console, .term, .app-log-list, .run-output, .job-terminal, .ev-output, .console-command) {
   --text: #e6e9f5;
   --muted: #8b93b0;
-  --border: rgba(74, 222, 128, 0.18);
+  --border: var(--c-out-border);
   --c-link: #8fb4ff;
-  --c-default: #e0a458;
-  --c-clean: #4ade80;
+  --c-default: var(--c-out-default);
+  --c-clean: var(--c-out-clean);
   --c-conflict: #f87171;
-  --c-source: #fde047;
+  --c-source: var(--c-out-source);
   --c-warning: #fbbf24;
   --c-danger: #f87171;
   --c-button: rgba(255, 255, 255, 0.07);
@@ -3671,7 +3893,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-term-fold-bg: rgba(255, 255, 255, 0.08);
 }
 /* (Their text takes the colour of what is around them, which is dark here.) */
-[data-theme="circuit-light"] :is(.run-output, .console-command, .ev-output):not(.job-output) { color: var(--text); }
+[data-tone="light"] :is(.run-output, .console-command, .ev-output):not(.job-output) { color: var(--text); }
 /* Scrollbars in the theme's colours, for every scrolling box at once (chat, side panel, Settings, Console,
    dialogs…). Firefox uses the standard properties; Chrome, Edge and Safari the ::-webkit-scrollbar ones, which
    also give a rounded thumb that brightens on hover. (Chrome ignores the ::-webkit ones wherever the standard

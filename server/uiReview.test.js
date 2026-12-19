@@ -41,9 +41,9 @@ test('the account picker lists only accounts; adding or removing them is the lin
   assert.match(read('Launcher.jsx'), /Claude accounts…<\/button>/);
 });
 
-test('every drop-down list is drawn in the theme\'s window colour and words (dark, but light in the light theme)', () => {
+test('every drop-down list is drawn in the theme\'s window colour and words (dark, but light in the light themes)', () => {
   assert.match(rule('select'), /color-scheme: var\(--color-scheme, dark\)/);
-  assert.match(css, /:root\[data-theme="circuit-light"\] \{[^}]*--color-scheme: light;/);
+  assert.match(css, /:root\[data-tone="light"\] \{[^}]*--color-scheme: light;/);
   const options = rule('select option, select optgroup');
   assert.match(options, /background-color: var\(--c-modal-bg\)/);
   assert.match(options, /color: var\(--text\)/);

@@ -36,6 +36,23 @@ export const BLOCK_MESSAGES = Object.freeze({
 });
 
 /**
+ * What a make-files run (see deliverables.js) is told instead: it has no hand-over, so the advice is to keep
+ * commands short and in the foreground.
+ */
+export const BLOCK_MESSAGES_NO_HAND_OVER = Object.freeze({
+  detach:
+    'Branch Space blocked this command: it detaches a process (nohup, setsid, disown or a trailing `&`), and nothing ' +
+    'would wake you again when it ends. Run it in the foreground. A server you need while you work may run with the ' +
+    "Bash tool's run_in_background option; it is stopped when you finish.",
+  wait:
+    'Branch Space blocked this command: it waits in a loop (while/until with sleep or pgrep), which can keep you waiting ' +
+    'on a command that nothing reports back from. Run the command in the foreground; for a short wait (a server starting), ' +
+    'use a bounded loop such as `for i in $(seq 30); do curl -sf URL && break; sleep 1; done`.',
+});
+
+const NO_HAND_OVER_FLAG = '--no-hand-over';
+
+/**
  * `command` with what can't detach or loop taken out, so the checks see only its shape: quoted text (kept as an empty
  * '' or ""), escaped characters, comments and here-document bodies.
  */
@@ -123,18 +140,18 @@ export function blockedKind(command) {
 }
 
 /** What Claude is told when `command` is turned down (see BLOCK_MESSAGES), or null when it may run. */
-export function blockedCommand(command) {
+export function blockedCommand(command, { handOver = true } = {}) {
   const kind = blockedKind(command);
-  return kind ? BLOCK_MESSAGES[kind] : null;
+  return kind ? (handOver ? BLOCK_MESSAGES : BLOCK_MESSAGES_NO_HAND_OVER)[kind] : null;
 }
 
 /**
  * The hook's answer for one call (`input`: what Claude Code gives the hook, parsed): { block: message } for a Bash
  * command that is turned down, else null. Anything it can't read is let through.
  */
-export function hookDecision(input) {
+export function hookDecision(input, { handOver = true } = {}) {
   if (input?.tool_name !== 'Bash') return null;
-  const message = blockedCommand(input?.tool_input?.command ?? '');
+  const message = blockedCommand(input?.tool_input?.command ?? '', { handOver });
   return message ? { block: message } : null;
 }
 
@@ -143,17 +160,18 @@ const shellWord = (s) => (/^[\w./:@%+-]+$/.test(s) ? s : `"${String(s).replace(/
 /**
  * The settings Branch Space adds to every job's Claude (with --settings, merged with the person's own): the
  * PreToolUse hook on Bash commands (see the top of this file). `node`: the Node that runs it (this one).
+ * `handOver: false` for runs that can't hand a command over (make-files runs): the messages don't mention RUN-AFTER.
  */
-export function jobSettings({ node = process.execPath, script = SCRIPT } = {}) {
+export function jobSettings({ node = process.execPath, script = SCRIPT, handOver = true } = {}) {
   return JSON.stringify({
     hooks: {
-      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `${shellWord(node)} ${shellWord(script)}`, timeout: 10 }] }],
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `${shellWord(node)} ${shellWord(script)}${handOver ? '' : ` ${NO_HAND_OVER_FLAG}`}`, timeout: 10 }] }],
     },
   });
 }
 
 /** Runs the hook on `stdin`'s call: exit code 2 and the reason on stderr to turn the command down, else 0. */
-export async function runHook({ stdin = process.stdin, stderr = process.stderr } = {}) {
+export async function runHook({ stdin = process.stdin, stderr = process.stderr, argv = process.argv.slice(2) } = {}) {
   let text = '';
   for await (const chunk of stdin) text += chunk;
   let input = null;
@@ -162,7 +180,7 @@ export async function runHook({ stdin = process.stdin, stderr = process.stderr }
   } catch {
     return 0;
   }
-  const decision = hookDecision(input);
+  const decision = hookDecision(input, { handOver: !argv.includes(NO_HAND_OVER_FLAG) });
   if (!decision) return 0;
   stderr.write(`${decision.block}\n`);
   return 2;
