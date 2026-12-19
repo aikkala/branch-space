@@ -687,7 +687,7 @@ Your browser opens on the start screen. At the top, **Recent projects** lists th
 first (about five; **Show all** lists the rest). Click one to open it in one click, or to go to its page if it is
 already open (it is marked "open", and says "Claude is working" when Claude is busy there). Projects open right now are
 always listed first. The little **×** takes a project off the list (the folder is left alone). When you have more than
-one Claude account, each project has a quiet "Claude account: …" line under its name to change it. Below the list you
+one Claude account, each project has a small "Claude account · …" pill beside its name to change it. Below the list you
 can:
 
 - **Open a project on this computer**: browse to a folder with a git project in it that isn't on the list. If the
