@@ -81,4 +81,4 @@ claims:
     files: []
     evidence:
       - { kind: command, what: Theme and tour tests, command: "node --test server/themes.test.js server/tourChecks.test.js server/screenshot.test.js server/uiReview.test.js server/thinkingWords.test.js server/phoneSweep.test.js", expect: "fail 0" }
-      - { kind: text, what: Whole suite, text: "npm test: 2104 tests, 2104 pass; npm run lint clean; npx vite build built", result: All pass }
+      - { kind: text, what: Whole suite, text: "npm test: 2104 tests, 2104 pass; npm run lint clean; npx vite build built (run again after the last fixes)", result: All pass }
