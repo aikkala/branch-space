@@ -315,6 +315,8 @@ function tourTime(scale = 1) {
   };
 }
 
+// ("Copy to…" screens: a row of the Console's "Also made" list by its name, once it shows.)
+const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab .also-made tr')]; const wait = async (t, sel) => { let r; for (let i = 0; i < 50; i++) { r = rows().find((x) => x.querySelector(sel)?.innerText.includes(t)); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error('No row ' + t); };";
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
@@ -403,6 +405,10 @@ export const SCREENS = [
   { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
+  // "Copy to…" on a folder of the list: the window starts in the last folder used (~/results/), suggesting its subfolders.
+  { name: 'console-made-files-copy', page: 'project', situation: 'The person wants to keep one run\'s results by copying its folder somewhere of their own.', steps: [tap('Console'), tap('Made files'), js(`(async () => { ${madeRows} (await wait('results/', '.also-made-toggle')).querySelector('.also-made-toggle').click(); (await wait('run1/', '.also-made-toggle')).querySelector('.also-made-copy').click(); })()`)], wait: 800, shows: ['css:.modal.copy-to', 'To the folder', 'paper-figures/', '~/results/run1/', 'Copy'] },
+  // …and on a file already in that folder: it says so and offers Replace instead of Copy.
+  { name: 'console-made-files-copy-replace', page: 'project', situation: 'The person copies a file to a folder that already has a file of that name, and must decide whether to replace it.', steps: [tap('Console'), tap('Made files'), js(`(async () => { ${madeRows} (await wait('summary.csv', '.also-made-name')).querySelector('.also-made-copy').click(); })()`)], wait: 800, shows: ['css:.modal.copy-to', '~/results/summary.csv', 'is there already', 'Replace'] },
   { name: 'console-running', page: 'project', situation: 'A job is still running; the person wants to see that it is going and what it prints.', steps: [tap('Console'), tap('Slow job'), js(`document.querySelector('.console-tab .msg-run-command')?.scrollIntoView({ block: 'center' })`)], shows: ['sleep 600'] },
   // A running job in its Terminal view: a live terminal screen (xterm.js) of a full-screen program (less), typed to
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
@@ -973,6 +979,10 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   const demoPath = path.join(root, 'demo');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(fakeHome, { recursive: true });
+  // Folders in the test copy's home for "Copy to…" to suggest, with a summary.csv already in ~/results (so copying the
+  // job's summary.csv there offers "Replace").
+  for (const dir of ['results/paper-figures', 'results/week-51', 'Documents', 'datasets']) fs.mkdirSync(path.join(fakeHome, dir), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, 'results', 'summary.csv'), 'run,loss\n1,0.4\n');
   writeStandIns(binDir);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(BRANCH_SPACE_|CLAUDE_|GH_|GITHUB_|ANTHROPIC_)/.test(k) && !['REPO', 'PORT', 'DATA_DIR', 'CLONE_DIR'].includes(k)));
   Object.assign(env, {
@@ -988,6 +998,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   addWorkingBranch(demoPath, env);
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
+  // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).
+  fs.writeFileSync(path.join(home, tourProjectId(demoPath), 'copy-to.json'), JSON.stringify({ last: '~/results/' }));
   seedPrReview(path.join(home, tourProjectId(demoPath)), prSha);
   seedOwnPr(path.join(home, tourProjectId(demoPath)), execFileSync('git', ['rev-parse', TOUR_OWN_PR.branch], { cwd: demoPath, env, encoding: 'utf8' }).trim());
   const port = await freePort();

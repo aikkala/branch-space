@@ -41,6 +41,7 @@ import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
+import { TOAST_EVENT } from './copyTo.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -250,6 +251,12 @@ export default function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
   }, [state?.defaultBranch]);
   const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
+  // A toast asked for from deeper in the page, where `toast` isn't passed down (say, "Copied … to …", see copyTo.js).
+  useEffect(() => {
+    const show = (e) => e.detail?.text && toast(e.detail.text, e.detail.kind ?? 'info');
+    window.addEventListener(TOAST_EVENT, show);
+    return () => window.removeEventListener(TOAST_EVENT, show);
+  }, [toast]);
 
   // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
   const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
