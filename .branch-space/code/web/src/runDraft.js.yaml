@@ -1,0 +1,12 @@
+description: >
+  The setup of a Console job's next run before it starts: picking a way to run it again adds a draft "Run N+1 (new)" tab to the job's row of runs, and this keeps track (with the DRAFT value the row of runs picks while it is on show) of which way, the branch picked, and the run to go back to on Cancel.
+symbols:
+  openDraft:
+    description: The draft after a way to run it again was picked; the same way again keeps the draft as it was left, another starts a fresh one, and either way it remembers the run that was on show first, for Cancel.
+    fingerprint: f2d38d84
+  draftLabel:
+    description: The draft tab's name after the job's runs, such as "Run 3 (new)".
+    fingerprint: 15c6ce4d
+  draftRunnable:
+    description: Whether the draft's Run button can start it, which needs another branch picked and only one slot (with several, the slot rows start it).
+    fingerprint: 79c97bcc

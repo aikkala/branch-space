@@ -132,6 +132,7 @@
   --c-console-quiet: #8a93b4; /* …Claude's reading and searching, folded into one line */
   --c-console-tab: rgba(255, 255, 255, 0.05); /* …a console's tab */
   --c-console-tab-active: rgba(125, 211, 252, 0.16); /* …the tab on show */
+  --c-console-run-draft: var(--muted); /* …the edge of a job's draft "Run N+1 (new)" tab, for the next run before it starts */
   --c-console-tab-also: rgba(125, 211, 252, 0.07); /* …the tab on show in the other half, while the Console is split */
   --c-console-half: rgba(125, 211, 252, 0.6); /* …the edge of the active half, and the line over the tabs on show */
   --c-console-half-off: rgba(125, 211, 252, 0.4); /* …that line over the other half's tab */
@@ -1316,6 +1317,14 @@ button.link:hover { background: none; }
 .console-run-pick.off { border-left-color: var(--muted); }
 .console-run-pick.active { background: var(--c-console-tab-active); font-weight: 600; }
 .console-run-pick .spinner { margin: 0; }
+/* A job's draft "Run N+1 (new)" tab (see RunDraft in Console.jsx): dashed, as it hasn't run yet. Its setup is a card, as
+   in the branch panel, in place of an old run's output; kept but hidden while an older run is on show. */
+.console-run-pick.draft { border-left-style: dashed; border-left-color: var(--c-console-run-draft); }
+.console-draft { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 10px 12px; background: var(--c-card-bg); border-radius: 10px; }
+.console-draft[hidden] { display: none; }
+.console-draft > h3 { margin: 0 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.console-draft > .msg-run-command, .console-draft > .console-form, .console-draft > .slot-choice { align-self: stretch; }
+.console-draft-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 /* (The tab's top bar: how the run stands, then its buttons, in one place however much it printed.) */
 .console-run-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .console-run-top .msg-run-state { margin: 0; }
@@ -1426,7 +1435,6 @@ button.link:hover { background: none; }
 }
 .console-run-top .console-buttons > .rerun-group > .rerun-main { flex: 1 1 auto; min-width: 0; }
 .dep-menu.console-rerun-menu { background: var(--c-modal-bg); width: 300px; transform: none; }
-.console-rerun-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
 .console-form-branch select { font: inherit; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
 .console-new h3, .console-closed h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }

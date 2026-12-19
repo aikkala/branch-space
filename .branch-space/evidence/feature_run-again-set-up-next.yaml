@@ -1,0 +1,65 @@
+done:
+  - Picking "Run again on another branch…", "Edit and run again…", or "Run again" when it asks for a slot adds a draft "Run N+1 (new)" tab to the job's row of runs and puts it on show, with none of the old run's output
+  - The draft tab shows only the next run's setup in a card (faint --c-card-bg, small heading) with the command, the job's own variables, the Python environment (as RanIn shows it for a queued run) and the branch picker or slot rows
+  - Cancel removes the draft tab and shows the run that was on show before; starting it makes the draft the real new run; plain "Run again" with one slot still runs at once
+  - An older run can be looked at while the draft exists, and the draft comes back with its edits
+  - It works for a job whose branch was removed (only other branches) and in a split Console half
+  - Colours in CSS variables; npm test, lint and vite build pass; the Console tour screens pass and new screens cover the draft tab
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Run again ways set up the next run in a draft "Run N+1 (new)" tab of the row of runs, in place of the old run, instead of inline pickers between the top bar and the old run
+    done: [1, 3, 4]
+    files: [web/src/Console.jsx, web/src/runDraft.js]
+    workflow: check-fix-in-console
+    evidence:
+      - { kind: test, what: Draft logic, TabView wiring and the drawn card, test: server/runDraft.test.js }
+      - kind: command
+        what: Tour screen that opens the edit draft, types, looks at run 1 (setup hidden, output shown), comes back (typing kept), and cancels (draft tab gone, run shown)
+        command: npm run phone-tour -- --out /tmp/draft-check-tour --only console-run-again-draft-check --phone-only
+        expect: Phone tour passed
+        result: Passed; the in-page check sets data-draft-check="ok" only if every step held.
+      - { kind: picture, what: After the check, cancelled back to run 1's output, file: console-run-again-draft-check-390x844.png }
+  - claim: The draft tab's card holds only the setup - command, own variables, Python environment, branch picker or slot rows, or the whole edit form - on the faint card background with a small heading
+    done: [2]
+    files: [web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Each way's card drawn (command, branch picker without its own branch, variables, slot rows, edit form), test: server/runDraft.test.js }
+      - { kind: picture, what: Run again on another branch, phone, file: console-run-again-other-390x844.png }
+      - { kind: picture, what: Run again with several slots, phone, file: console-run-again-slot-390x844.png }
+      - { kind: picture, what: Edit and run again, phone, file: console-edit-run-again-390x844.png }
+      - kind: text
+        what: Python environment
+        text: The card shows RanIn in queued mode (the project's setup), beside the branch; the tour's demo project has no Python environment set, so no label shows in the pictures (RanIn draws nothing then, as before).
+  - claim: Works for a job whose branch was removed and in one half of a split Console
+    done: [5]
+    files: [web/src/Console.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: Removed branch, draft with only other branches, file: console-branch-removed-run-again-1280x800.png }
+      - { kind: picture, what: Draft tab in the right half of a split Console, file: console-split-run-again-1280x800.png }
+      - { kind: test, what: Removed branch - the picker and edit form leave its branch out, test: server/runDraft.test.js }
+  - claim: Colours are CSS variables, the old inline picker style is gone, and the existing Console source tests follow the new layout
+    done: [6]
+    files: [web/src/styles.css, server/consoleLook.test.js, server/consoleTidy.test.js, server/clearerChatConsole.test.js, server/consoleStatusLine.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: npm test, result: 2159 tests pass }
+      - { kind: command, what: Lint, command: npm run lint, result: no problems }
+      - { kind: command, what: Build, command: npx vite build, result: built }
+  - claim: New tour screens cover the draft tab for each way, the flow check, a removed branch and a split half; all Console screens pass at phone sizes
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: Console screens at phone sizes
+        command: npm run phone-tour -- --out /tmp/console-tour --only console --phone-only
+        expect: Phone tour passed
+        result: 60 screenshots, passed (49 s). Reports in the branch's outputs folder, tour-console/ and tour-new2/ (desktop sizes of the new screens, also passed).
+      - kind: command
+        what: Full phone tour (styles.css changed)
+        command: npm run phone-tour -- --out /tmp/full-tour
+        expect: Phone tour passed
+        result: 526 screenshots of 133 screens, no failing checks (7 min). Only notes are shortened text seen before this change and the 17px remove-variable buttons of the existing variables editor on console-edit-run-again. Report in the branch's outputs folder, tour-full/.
+  - claim: Code Space descriptions follow the change
+    done: [6]
+    files: [.branch-space/code/web/src/Console.jsx.yaml, .branch-space/code/web/src/runDraft.js.yaml, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No out-of-date entries for the files touched, command: "node bin/branch-space.js map status", result: none listed for Console.jsx or runDraft.js }

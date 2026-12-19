@@ -29,10 +29,10 @@ test('"Type to it" is left out for a job that has a Terminal view, and kept for 
 
 test('"Run again", "Run again on…" and "Edit and run again" pick the slot with the slot rows, not a dropdown', () => {
   assert.match(console_, /const pickSlot = slotLines\(jobs, slots\)\.length > 1 \|\| !!newSlotOffer\(jobs, slots\);/);
-  assert.match(console_, /pickSlot \? setChoosing\(.*\) : rerun\(\{ branch \}\)/, 'one slot: it runs at once');
+  assert.match(console_, /pickSlot \? setUp\('slots', branch\) : rerun\(\{ branch \}\)/, 'one slot: it runs at once');
   assert.match(console_, /<SlotChoice again jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} suggested=\{backTo\}/, 'the slot it ran in is marked');
-  assert.match(console_, /rerun\(\{ branch: choosing\.branch, queue: true, slot \}\)/);
-  assert.match(console_, /setOtherBranch\(false\);\n\s+runAgain\(b\);/, 'Run again on another branch goes through the same rows');
+  assert.match(console_, /onStart\(\{ branch: on, queue: true, slot \}\)/);
+  assert.match(console_, /const slotRows = pickSlot && !!on;/, 'Run again on another branch goes through the same rows');
   assert.match(console_, /\{queueable && !rows && <SlotPicker/);
   assert.match(console_, /queueable\n\s+slotRows/, 'Edit and run again uses the rows');
   assert.doesNotMatch(console_, /Run again in slot/);
