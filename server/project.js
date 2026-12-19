@@ -3670,13 +3670,15 @@ export async function openProject(repoArg, opts = {}) {
   await dropGoneChats().catch((err) => log.error(`branch-space: couldn't tidy the chats of removed branches: ${err.message}`));
 
   // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…), and, for a local project,
-  // switching branches or commits in its own folder. Whether that folder has unsaved changes is checked less often
-  // (git has to look at every file for it).
+  // switching branches or commits in its own folder. Whether that folder has unsaved edits to tracked files, or new
+  // files git doesn't track (both shown on the "Your project folder" pin), is checked less often (git has to look at
+  // every file for it).
   const watchHead = !remote;
   const unsavedEvery = 4; // ticks
   let tick = 0;
+  const folderCounts = async () => (await Promise.all([repo.unsavedCount(), repo.untrackedCount()])).join('/');
   let fingerprint = await repo.refsFingerprint({ head: watchHead });
-  let unsaved = watchHead ? await repo.unsavedCount() : 0;
+  let unsaved = watchHead ? await folderCounts() : '';
   timers.push(
     setInterval(async () => {
       try {
@@ -3684,7 +3686,7 @@ export async function openProject(repoArg, opts = {}) {
         let changed = next !== fingerprint;
         fingerprint = next;
         if (watchHead && ++tick % unsavedEvery === 0) {
-          const now = await repo.unsavedCount();
+          const now = await folderCounts();
           if (now !== unsaved) changed = true;
           unsaved = now;
         }

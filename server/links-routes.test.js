@@ -78,7 +78,8 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     assert.deepEqual(state.links[0].working.map((w) => w.branch), ['feature/y']);
 
     // The new-task form's list of lib's branches says which one lib's own folder has open and how many files there
-    // aren't saved yet (new or changed; files git ignores don't count), so the form can warn Claude won't see them.
+    // have uncommitted edits (tracked files only: the new .gitignore and files it ignores don't count), so the form can
+    // warn Claude won't see them.
     r = await call('/links/branches');
     assert.deepEqual(r.data.projects.map((p) => [p.name, p.open, p.unsaved]), [['lib', 'main', 0]]);
     fs.writeFileSync(path.join(lib, '.gitignore'), 'build/\n');
@@ -86,7 +87,7 @@ test('linking a project from the menu: it is saved, listed and shown in the stat
     fs.writeFileSync(path.join(lib, 'build', 'out.txt'), 'made');
     fs.writeFileSync(path.join(lib, 'a.txt'), 'changed by hand');
     r = await call('/links/branches');
-    assert.deepEqual(r.data.projects.map((p) => [p.name, p.open, p.unsaved]), [['lib', 'main', 2]]);
+    assert.deepEqual(r.data.projects.map((p) => [p.name, p.open, p.unsaved]), [['lib', 'main', 1]]);
 
     // Only project folders can be linked, and not the project itself.
     r = await call('/links', { paths: [path.join(dir, 'nothing-here')] });

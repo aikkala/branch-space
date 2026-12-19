@@ -152,6 +152,24 @@ test('the "Your project folder" pin says where the project folder is, in plain w
   assert.doesNotMatch(t.title + t.label, /HEAD|detached|checkout|upstream/i);
 });
 
+test('the pin warns only about edited tracked files; new untracked files get a quiet note, or none beside edits', () => {
+  // Only untracked output: no warning, just a quiet note that still opens the window.
+  let t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, untracked: 5, behind: null, at: null });
+  assert.deepEqual(t.notes.map((n) => n.text), ['5 new files never committed']);
+  assert.equal(t.notes[0].warn, undefined, 'new files are not a warning');
+  assert.equal(t.notes[0].untracked, true);
+  assert.ok(!t.notes[0].unsaved);
+  assert.doesNotMatch(t.notes[0].text, /unsaved/);
+  assert.match(t.title, /never committed; moving the folder leaves them as they are/);
+  t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, untracked: 1, behind: null, at: null });
+  assert.deepEqual(t.notes.map((n) => n.text), ['1 new file never committed']);
+
+  // Tracked edits beside new files: the warning counts the edits alone, and the quiet note is left out.
+  t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, untracked: 7, behind: null, at: null });
+  assert.deepEqual(t.notes.map((n) => n.text), ['unsaved changes in 2 files']);
+  assert.equal(t.notes[0].warn, true);
+});
+
 test('the dragged "Your project folder" pin drops onto the nearest commit dot, or nowhere when none is close', () => {
   const nodes = new Map([
     ['a', { x: 0, y: 0, commit: { sha: 'a' } }],

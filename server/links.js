@@ -68,7 +68,8 @@ function clean(paths, self) {
 /**
  * What linked project `folder` has open right now, for the line drawn in this project's graph:
  * - `path`, `name`; `missing` when the folder isn't there or isn't a git project (any more);
- * - `checkout`: { sha, branch, unsaved, at, subject } (see Repo.checkout(); `subject` is the commit's message), or
+ * - `checkout`: { sha, branch, unsaved, at, subject } (see Repo.checkout(): `unsaved` counts tracked files with
+ *   uncommitted edits, not new untracked files; `subject` is the commit's message), or
  *   null when the folder has nothing to show (a bare repository, or no commits yet);
  * - `defaultBranch`: B's main line;
  * - `working`: [{ branch, activity }] for the branches Claude is changing in B's job folders right now.
