@@ -3,6 +3,7 @@ description: >
 symbols:
   cutShortNote:
     description: The note Claude gets on its next message when a block of its last reply probably ended early at a longer fence inside it, asking it to send the block again with an outer fence longer than any fence inside it.
+    fingerprint: bd3db831
   Chats.carryConversation:
     description: Before a chat message continues an earlier Claude conversation (the one that built the branch, or the chat's own) on an account other than the one it was on, copies it over from the old account's Claude folder, so Claude can pick it up there; the app log says what happened. If it can't be copied, the chat tells Claude the conversation afresh, as before.
     fingerprint: 72efa0bc

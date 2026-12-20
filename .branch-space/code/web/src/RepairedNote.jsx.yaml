@@ -3,4 +3,4 @@ description: >
 symbols:
   RepairedNote:
     description: Shows "This block's code fences were uneven; check that its end is right." on a task, issue, command, job or files card marked repaired, with what happened and what to do in its hover text. On a card marked cut short it warns instead that a longer fence inside the block ended it early, with the cut-off text to look at. Nothing for other messages.
-    fingerprint: 3f37f68f
+    fingerprint: 4fe09b86
