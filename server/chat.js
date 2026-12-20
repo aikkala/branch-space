@@ -735,6 +735,21 @@ export function runPlace(branch, defaultBranch, folder = null, { here = null, sh
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /**
+ * What Claude is told about its blocks that probably ended early at a longer fence inside them (see strayFenceAfter in
+ * chatBlocks.js): they were acted on cut short (or not at all), so it should send them again. '' for none.
+ */
+export function cutShortNote(messages) {
+  if (!messages.length) return '';
+  const names = [...new Set(messages.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
+  return (
+    `(About the blocks in your last reply: your ${names} block was probably cut short. A longer fence inside it (a line of ` +
+    'more backticks than the block opened with) ended it early, so it was acted on without the rest, and the app showed a ' +
+    'warning. Send it again with the outer fence longer than any fence inside it, for example five backticks around a ' +
+    'block that holds a line of four.)\n'
+  );
+}
+
+/**
  * The text sent to Claude for one turn.
  * - `fromBuild`: this is the first message, continuing the Claude session that built the branch.
  * - `build`: what Claude was asked to do on the branch and what it reported, for when that session can't be continued.
@@ -1787,12 +1802,13 @@ export class Chats extends EventEmitter {
     // (…and the files it had made, by the numbers it can ask for a change with.)
     const files = this.filesFor(branch);
     // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
+    const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     // (…and the project's other branches, which a command can run on, see runBranchOf.)
     const branchNames = ((await this.repo.branches?.().catch(() => null)) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
     // (…and the Claude job that builds or built the branch: how it stands and the end of its log, see jobLogNote.js.)
     const buildJob = await this.buildJobContext(branch, defaultBranch);
-    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
@@ -1869,7 +1885,7 @@ export class Chats extends EventEmitter {
       error: null,
       messages: [
         // (Claude hears about these now, with the person's message.)
-        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m)),
+        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
         ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
       ],
@@ -2001,7 +2017,13 @@ export class Chats extends EventEmitter {
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
     // (A block whose uneven code fences were repaired, see splitReply, gets a card that says to check where it ends.)
     const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
-    const mark = (value, message) => (message && repaired.has(value) ? { ...message, repaired: true } : message);
+    // (…and one that probably ended early at a longer fence inside it gets a warning, with the cut-off text, and Claude is told.)
+    const cut = new Map(found.filter((f) => f.cutShort != null).map((f) => [f.value, f.cutShort]));
+    const mark = (value, message) => {
+      if (!message) return message;
+      const marked = repaired.has(value) ? { ...message, repaired: true } : message;
+      return cut.has(value) ? { ...marked, cutShort: true, cutOff: cut.get(value) } : marked;
+    };
     const laters = of(...Object.keys(LATER_BLOCKS));
     // (A ```job block is either a job to run or a request to stop, close, remove or unqueue one, see anyJobBlock.)
     const jobBlocks = of(...Object.keys(JOB_BLOCKS));
@@ -2032,7 +2054,7 @@ export class Chats extends EventEmitter {
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
-      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, branch, at: Date.now() })),
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : {}), branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
