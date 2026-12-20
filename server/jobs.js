@@ -20,11 +20,11 @@ import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBro
 import { StepLog, LiveTail, LIVE_EVENT, STEP_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
-import { effectiveEnv, envFolders, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
+import { effectiveEnv, envFolders, envPrefixes, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
 import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
-import { ownImports, importEnv, importNote, personEnvs } from './ownImports.js';
+import { ownImports, importEnv, importNote } from './ownImports.js';
 import { mainPaths, mainPathsNote } from './mainPaths.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
@@ -1552,7 +1552,7 @@ export class Jobs extends EventEmitter {
    * instead of job's own folder (see mainPaths.js).
    */
   pathsOf(job, vars = null) {
-    return mainPaths({ vars: vars ?? this.varsOf(), folder: job.worktree, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: personEnvs(job.env ?? null) });
+    return mainPaths({ vars: vars ?? this.varsOf(), folder: job.worktree, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: envPrefixes(job.env ?? null, this.repo?.path ?? null, { folder: job.worktree }) });
   }
 
   /**

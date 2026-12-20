@@ -1,0 +1,33 @@
+done:
+  - One helper (envPrefixes in server/projectEnv.js, built on envFolders) is the only source of the Python environments a project's commands use, covering conda, venv, uv (project .venv plus a branch copy's own .venv), Poetry and pixi (default env when it can be told, else all)
+  - personEnvs is gone; ownImports, installedFrom (runDeps) and mainPaths' env prefixes all go by the helper, and conda/venv behave as before
+  - No fallback to Branch Space's own VIRTUAL_ENV/CONDA_PREFIX; a guessed env is used
+  - Tests per kind (conda, venv, uv, Poetry, pixi, none) in fake temp folders
+  - uv path sources in branch worktrees investigated; broken ones warned about on the card and told to Claude
+  - README and .branch-space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: For conda, venv, uv, Poetry and pixi projects, the project's own editable install is redirected into a branch's copy and another open project installed editable is found (so the command picker offers its branches)
+    done: [1, 2, 4]
+    files: [server/projectEnv.js, server/ownImports.js, server/runDeps.js, server/project.js, server/chat.js, server/jobs.js, server/deliverables.js, server/envPrefixes.test.js, server/ownImports.test.js, server/runDeps.test.js]
+    evidence:
+      - { kind: test, what: One test per environment kind, plus uv copy .venv, pixi default and Poetry default selection, test: server/envPrefixes.test.js }
+      - { kind: test, what: Existing conda/venv tests unchanged and passing, test: [server/ownImports.test.js, server/runDeps.test.js, server/projectEnv.test.js, server/linkSuggest.test.js, server/deps.test.js, server/depLinks.test.js] }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2215 tests, 0 failures" }
+      - { kind: file, what: Real uv project (uv 0.12) - Branch Space now finds the own install and the ../x library in uv's .venv, file: uv-check.txt, result: "own roots: <copy>/src, other projects installed: projs/x (before this change: nothing, personEnvs returned [] for uv)" }
+  - claim: With no environment set or guessed, nothing is searched; Branch Space's own VIRTUAL_ENV/CONDA_PREFIX is never used, while a guessed environment is
+    done: [3]
+    files: [server/projectEnv.js, server/ownImports.js, server/runDeps.js]
+    evidence:
+      - { kind: test, what: "'none' test sets VIRTUAL_ENV/CONDA_PREFIX to an env with both installs and finds nothing; the uv/Poetry/pixi tests run on effectiveEnv's guess", test: server/envPrefixes.test.js }
+  - claim: "In uv, Poetry and pixi projects, a relative path dependency ([tool.uv.sources] x = { path = \"../x\" }) that leads elsewhere from a branch's copy gets a warning on the command card, and Claude is told to point it at the absolute folder for the moment and restore it before committing"
+    done: [5]
+    files: [server/ownImports.js, server/chat.js, server/deliverables.js, server/envPrefixes.test.js]
+    evidence:
+      - { kind: file, what: "Real uv run in an out-of-tree git worktree fails ('Distribution not found at file:///…/data/worktrees/x') and Branch Space's warning", file: uv-check.txt }
+      - { kind: test, what: brokenSources, the warning text, importNote advice, and the chat card's warning, test: server/envPrefixes.test.js }
+  - claim: README says which environment kinds are searched and that non-Python installs (cmake --install) aren't tracked, and explains the path dependency warning; Code Space descriptions match the code
+    done: [6]
+    files: [README.md, .branch-space/code/server/*, .branch-space/evidence/feature_one-source-python-env-prefixes.yaml]
+    evidence:
+      - { kind: command, what: No stale descriptions for the changed functions, command: "node bin/branch-space.js map status | grep -E 'ownImports.js#|projectEnv.js#env|runDeps.js#' ; test $? -eq 1" }

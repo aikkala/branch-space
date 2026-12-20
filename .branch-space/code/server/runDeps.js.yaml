@@ -4,8 +4,8 @@ notes: >
   The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since, and the projects this one ignores. Ignoring a project only stops Branch Space tracking and switching it: Python still imports it from the environment as installed until it is uninstalled there. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one).
 symbols:
   installedFrom:
-    description: Which of the other projects' folders the environment a command uses has installed straight from those folders.
-    fingerprint: 0e5e2dee
+    description: Which of the other projects' folders the environments a project's commands use (see envPrefixes in server/projectEnv.js) have installed straight from those folders.
+    fingerprint: 948c135b
   usedWords:
     description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was.
     fingerprint: 6c07a7c8
@@ -23,7 +23,7 @@ symbols:
     fingerprint: 15186d28
   RunDeps:
     description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with, and gets the copies ready."
-    fingerprint: 69f01348
+    fingerprint: 24facac0
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
     fingerprint: 9c13d8d9
@@ -38,7 +38,7 @@ symbols:
     fingerprint: 5d8f8ea7
   RunDeps.ignoredList:
     description: The ignored projects still installed in the environment, for the entries that undo ignoring.
-    fingerprint: fb1496f8
+    fingerprint: b97e613f
   RunDeps.clean:
     description: "A choice for one command or task as the page sent it, kept only for known other projects that aren't ignored."
     fingerprint: 6848ad75
@@ -59,7 +59,7 @@ symbols:
     fingerprint: edfe1d5e
   RunDeps.list:
     description: "The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for - leaving out ignored ones."
-    fingerprint: 585951f9
+    fingerprint: f7523fe7
   RunDeps.plan:
     description: Without asking git, which branch of each would be used and where that choice comes from (this command only, the branch, or the default).
     fingerprint: 0f23cce2
@@ -80,7 +80,7 @@ symbols:
     fingerprint: 4abbea8e
   RunDeps.prepare:
     description: Gets a command's other projects ready - a copy of each chosen branch's latest version and the folders to put on PYTHONPATH after the project's own code - and returns what it runs with for its record.
-    fingerprint: 46e025e5
+    fingerprint: 290a433e
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5

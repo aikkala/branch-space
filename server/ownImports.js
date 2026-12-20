@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { prefixSitePackages } from './depLinks.js';
+import { envPrefixes } from './projectEnv.js';
 
 /**
  * Making Python load a branch's own code when a command runs in the branch's copy of the project.
@@ -11,8 +12,9 @@ import { prefixSitePackages } from './depLinks.js';
  * project's package from the project folder: a module only on the branch fails with "No module named …", and one in
  * both quietly runs the project folder's version.
  *
- * ownImports() looks in the environment the command uses (the project's conda environment or venv from its settings,
- * see projectEnv.js, else one active where Branch Space was started) for editable installs from the project folder
+ * ownImports() looks in the environments the command uses (see envPrefixes() in projectEnv.js: the project's conda
+ * environment or venv, uv's or poetry's .venv, pixi's environments, and the copy's own one for uv, poetry and pixi; none
+ * when the project has no setting or guess) for editable installs from the project folder
  * (.pth lines, .egg-link files, setuptools' editable finders, direct_url.json) and returns the copy's matching folders
  * (`<copy>/src` for a src layout, the copy itself for a flat one), to go first on PYTHONPATH. When that can't fix it
  * (a compiled package, an editable loader it can't redirect, a layout it can't work out, a folder missing from the
@@ -56,21 +58,13 @@ function isDir(p) {
 }
 
 /**
- * The folders of the Python environments a command run with `env` (from effectiveEnv()) uses, whose installs point
- * at the person's own folder: the conda environment or venv from the project's settings, or with no setting, the one
- * active where Branch Space was started (`base`). uv, pixi and poetry build the copy's own environment from the copy,
- * so they need nothing.
+ * "__editable__.my_pkg-0.1.pth", "__editable___my_pkg_0_1_finder.py", "_my_pkg.pth" / "_editable_impl_my_pkg.pth"
+ * (hatchling, as uv installs a project), "my-pkg.egg-link" → "my_pkg" / "my-pkg".
  */
-export function personEnvs(env, base = process.env) {
-  if (env && (env.kind === 'conda' || env.kind === 'venv')) return env.found && env.prefix ? [env.prefix] : [];
-  if (env) return [];
-  return [...new Set([base?.VIRTUAL_ENV, base?.CONDA_PREFIX].filter(Boolean))];
-}
-
-/** "__editable__.my_pkg-0.1.pth", "__editable___my_pkg_0_1_finder.py", "my-pkg.egg-link" → "my_pkg" / "my-pkg". */
 function recordName(file) {
   return file
     .replace(/^__editable__[._]+/, '')
+    .replace(/^_+(editable_impl_)?/, '')
     .replace(/_finder\.py$|\.pth$|\.egg-link$/, '')
     .replace(/-[^-]+\.dist-info$/, '')
     .replace(/[-_]\d.*$/, '');
@@ -180,28 +174,77 @@ export function importWarning(problems) {
 }
 
 /**
- * For a command run in `folder` with the project's environment `env` (effectiveEnv()): { roots, warning, names }.
- * `roots`: the copy's folders to put first on PYTHONPATH (none when `folder` is the project folder `projectPath`
- * itself, or the project isn't installed editable from there); `warning`: why it couldn't be fixed, or null;
- * `names`: the packages found installed from the project folder. Never throws; never changes anything.
- * `sites`: the site-packages folders to look in (by default those of personEnvs()).
+ * The path dependencies in the project files of `folder` (a copy of the project in `projectPath`: pyproject.toml's
+ * `[tool.uv.sources] x = { path = "../x" }`, poetry's `{ path = … }`, pixi.toml's) written relative to the file, that
+ * lead somewhere else from the copy than from the project folder: [{ name, spec, file, from, here }] (`from`: where
+ * it leads from the project folder, `here`: from the copy). A branch's copy lives in Branch Space's data folder, not
+ * next to the project, so `../x` there is another folder (usually none) and the tool can't build the copy's own
+ * environment. Only for uv, poetry and pixi (`env`), which build it from those files; a conda environment or venv is
+ * the person's own and isn't built from them.
  */
-export function ownImports({ env = null, projectPath, folder, base = process.env, sites = null }) {
+export function brokenSources({ env = null, projectPath, folder }) {
+  try {
+    if (!env || !['uv', 'poetry', 'pixi'].includes(env.kind) || !projectPath || !folder) return [];
+    const project = real(projectPath);
+    const copy = real(folder);
+    if (copy === project) return [];
+    const out = [];
+    for (const file of ['pyproject.toml', 'pixi.toml']) {
+      const text = readText(path.join(copy, file));
+      if (!text) continue;
+      for (const m of text.matchAll(/^\s*["']?([\w.-]+)["']?\s*=\s*\{[^}\n]*\bpath\s*=\s*["']([^"']+)["']/gm)) {
+        const spec = m[2];
+        if (path.isAbsolute(spec) || spec.startsWith('~')) continue;
+        const from = real(path.resolve(project, spec));
+        const here = real(path.resolve(copy, spec));
+        // (Inside the project itself, `./libs/x` is in the copy too.)
+        if (from === here || inside(from, project) || !fs.existsSync(from)) continue;
+        if (!out.some((o) => o.name === m[1])) out.push({ name: m[1], spec, file, from, here });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+const TOOL = { uv: '`uv run` and `uv sync`', poetry: '`poetry install`', pixi: '`pixi run` and `pixi install`' };
+
+/** The warning for the card about `broken` (from brokenSources()) with the tool of `env`, or null. */
+export function sourcesWarning(broken, env) {
+  if (!broken?.length) return null;
+  const parts = broken.map((b) => `${b.file} takes ${b.name} from ${b.spec}, which is ${b.from} from your project folder but ${b.here}${fs.existsSync(b.here) ? '' : ' (not there)'} from this branch's copy`);
+  return `${parts.join('; ')}. So ${TOOL[env?.kind] ?? 'the tool'} can't build this branch's own environment as your project folder's does.`;
+}
+
+/**
+ * For a command run in `folder` with the project's environment `env` (effectiveEnv()): { roots, warning, names,
+ * sources? }. `roots`: the copy's folders to put first on PYTHONPATH (none when `folder` is the project folder
+ * `projectPath` itself, or the project isn't installed editable from there); `warning`: why it couldn't be fixed, or
+ * null; `names`: the packages found installed from the project folder; `sources`: a warning that relative path
+ * dependencies don't lead to the same folders from the copy (see brokenSources()), only when there are some and
+ * `checkSources` is on. Never throws; never changes anything.
+ * `prefixes`: the environments to look in (by default envPrefixes() of the project's, with the copy's own); `sites`:
+ * their site-packages folders (by default found in `prefixes`).
+ */
+export function ownImports({ env = null, projectPath, folder, prefixes = null, sites = null, checkSources = true }) {
   const none = { roots: [], warning: null, names: [] };
   try {
     if (!projectPath || !folder) return none;
     const project = real(projectPath);
     const copy = real(folder);
     if (copy === project || !isDir(copy)) return none;
-    const prefixes = personEnvs(env, base);
-    const searched = sites ?? prefixes.flatMap((p) => prefixSitePackages(p));
+    const sources = checkSources ? sourcesWarning(brokenSources({ env, projectPath, folder }), env) : null;
+    const extra = sources ? { sources } : {};
+    const envs = prefixes ?? envPrefixes(env, projectPath, { folder });
+    const searched = sites ?? envs.flatMap((p) => prefixSitePackages(p));
     // Not the environment's own folders (a .venv inside the project folder lists folders of its own in .pth files).
-    const own = [...prefixes, ...searched].map(real);
+    const own = [...envs, ...searched].map(real);
     const found = editableRecords(searched)
       .map((r) => ({ ...r, real: real(r.target) }))
       // Into the project folder, but not into this copy (a copy kept inside the project folder, say).
       .filter((r) => inside(r.real, project) && !inside(r.real, copy) && !own.some((o) => inside(r.real, o)) && !r.real.split(path.sep).includes('site-packages'));
-    if (!found.length) return none;
+    if (!found.length) return { ...none, ...extra };
     const roots = [];
     const problems = [];
     const add = (p) => !roots.includes(p) && roots.push(p);
@@ -240,7 +283,7 @@ export function ownImports({ env = null, projectPath, folder, base = process.env
     // Installed editable (direct_url.json) without anything above saying how: its layout isn't known.
     if (!mapped) for (const r of found) if (r.kind === 'dist') problems.push({ name: r.name, why: 'layout' });
     const names = [...new Set(found.map((r) => r.module ?? r.name).filter(Boolean))];
-    return { roots, warning: importWarning(problems), names };
+    return { roots, warning: importWarning(problems), names, ...extra };
   } catch {
     return none;
   }
@@ -270,6 +313,12 @@ export function importNote(info, { who = 'commands run in this branch\'s copy' }
     lines.push(
       `Careful: ${info.warning} Check which code a Python command loaded when it matters (for example \`python -c "import pkg; print(pkg.__file__)"\` ` +
         'with the real package name), and tell the person plainly when a result may come from the project folder\'s code instead of this branch\'s.',
+    );
+  }
+  if (info.sources) {
+    lines.push(
+      `Careful: ${info.sources} If you need that tool here, point that line at the absolute folder (or at a copy of the other project you were given) ` +
+        'for the moment, and put it back as it was before you commit (in the lock file too), so the project\'s setup is unchanged; when you can\'t, tell the person plainly.',
     );
   }
   return lines.join(' ');

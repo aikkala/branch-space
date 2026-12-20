@@ -25,9 +25,9 @@ import { MAKE_BLOCKS, filesEndedText, madeNote, makeHowTo } from './makeFiles.js
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
-import { envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
+import { envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
-import { ownImports, importEnv, importNote, personEnvs } from './ownImports.js';
+import { ownImports, importEnv, importNote } from './ownImports.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { sameDeps, withoutDep } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
@@ -2458,7 +2458,7 @@ export class Chats extends EventEmitter {
    */
   importsFor(folder) {
     if (!folder || !this.repo?.path) return { roots: [], warning: null, names: [] };
-    return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder, base: withoutInternalEnv() });
+    return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder });
   }
 
   /**
@@ -2467,7 +2467,7 @@ export class Chats extends EventEmitter {
    */
   pathsFor(folder, { command = null, jobVars = null } = {}) {
     if (!folder || !this.repo?.path) return [];
-    return mainPaths({ command, vars: this.varsOf(jobVars ?? []), folder, projectPath: this.repo.path, dataDir: this.dataDir, envPrefixes: personEnvs(this.projectEnv(), withoutInternalEnv()) });
+    return mainPaths({ command, vars: this.varsOf(jobVars ?? []), folder, projectPath: this.repo.path, dataDir: this.dataDir, envPrefixes: envPrefixes(this.projectEnv(), this.repo.path, { folder }) });
   }
 
   /**
@@ -2476,7 +2476,8 @@ export class Chats extends EventEmitter {
    * another branch's copy by an absolute path (see pathsFor). Both are shown when both apply.
    */
   codeWarningFor(folder, { command = null, jobVars = null } = {}) {
-    const warnings = [this.importsFor(folder).warning, mainPathsWarning(this.pathsFor(folder, { command, jobVars }))].filter(Boolean);
+    const imports = this.importsFor(folder);
+    const warnings = [imports.warning, imports.sources, mainPathsWarning(this.pathsFor(folder, { command, jobVars }))].filter(Boolean);
     return warnings.length ? warnings.join(' ') : null;
   }
 

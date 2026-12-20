@@ -1,0 +1,5 @@
+description: >
+  Checks the one source of a project's Python environments (envPrefixes) for every kind - conda, venv, uv, Poetry,
+  pixi and none - in fake temporary folders: the project's own editable install is redirected to a branch's copy and
+  another open project's is found, guessed environments count, no setting searches nothing (not Branch Space's own
+  VIRTUAL_ENV), and the warning for uv path dependencies that lead elsewhere from a branch's copy.

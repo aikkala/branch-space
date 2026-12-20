@@ -1,23 +1,26 @@
 description: >
   Makes commands run in a branch's copy of the project load that branch's Python code when the project is installed into its environment straight from the person's project folder (`pip install -e .`, as a conda environment.yml often does). Without it, a module only on the branch isn't found, and one in both quietly runs the project folder's version.
 notes: >
-  It looks in the environment the command uses (the project's conda environment or venv, else one active where Branch Space was started; uv, pixi and Poetry build the copy its own) for editable installs from the project folder, and puts the copy's matching folders first on PYTHONPATH, before what the person already has there. When that can't work (compiled parts the copy lacks, a build-step loader, an unknown layout, a folder the branch no longer has) it gives a plain warning for the command's card and for Claude instead. Nothing changes in the project folder itself.
+  It looks in the environments the command uses (envPrefixes in server/projectEnv.js: conda, venv, uv, Poetry or pixi, with the copy's own for the last three; none without a setting or guess) for editable installs from the project folder, and puts the copy's matching folders first on PYTHONPATH, before what the person already has there. When that can't work (compiled parts the copy lacks, a build-step loader, an unknown layout, a folder the branch no longer has) it gives a plain warning for the command's card and for Claude instead. Nothing changes in the project folder itself.
 symbols:
-  personEnvs:
-    description: The environments a command uses whose installs may point at the person's own project folder.
-    fingerprint: 6f907564
   editableRecords:
     description: Reads the editable-install records in an environment's site-packages folders (.pth lines, .egg-link files, setuptools' finders, build-step loaders, direct_url.json) and where each points.
     fingerprint: "598e9733"
   importWarning:
     description: The plain-language warning that a branch's commands may use the code from the project folder, naming the packages and why it couldn't be fixed.
     fingerprint: 1d4c1399
+  brokenSources:
+    description: "Relative path dependencies in a copy's pyproject.toml or pixi.toml (such as uv's `x = { path = \"../x\" }`) that lead somewhere else from the copy than from the project folder, for uv, Poetry and pixi, which build the copy's environment from them; a branch's copy lives in Branch Space's data folder, so `uv run` there fails."
+    fingerprint: "82809281"
+  sourcesWarning:
+    description: The plain warning for the card that the tool can't build the branch copy's own environment because of such path dependencies.
+    fingerprint: b06cb600
   ownImports:
-    description: For a command run in some folder, the copy's folders to put first on PYTHONPATH and any warning; nothing for the project folder itself or a project not installed this way.
-    fingerprint: 7adf7937
+    description: For a command run in some folder, the copy's folders to put first on PYTHONPATH and any warning (also the path dependency warning, unless turned off for another project's copy); nothing for the project folder itself or a project not installed this way.
+    fingerprint: cb8af281
   importEnv:
     description: PYTHONPATH with the copy's folders first, followed by whatever the person already had there.
     fingerprint: f809ee04
   importNote:
-    description: What Claude is told about it - that its commands load this branch's code through PYTHONPATH, or the warning and how to check which code was loaded.
-    fingerprint: 2f749859
+    description: What Claude is told about it - that its commands load this branch's code through PYTHONPATH, or the warning and how to check which code was loaded, and for broken path dependencies how to point them at the absolute folder for the moment and put them back before committing.
+    fingerprint: 14b3a27e

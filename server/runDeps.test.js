@@ -64,7 +64,7 @@ async function world() {
   const env = { kind: 'venv', folder: prefix, prefix, python: path.join(prefix, 'bin', 'python'), found: true };
   const candidates = () => [{ path: lib, name: 'lib', linked: true }, { path: other, name: 'other' }];
   const data = path.join(dir, 'data');
-  const runDeps = (opts = {}) => new RunDeps(data, { candidates, projectEnv: () => env, base: () => ({}), ...opts });
+  const runDeps = (opts = {}) => new RunDeps(data, { candidates, projectEnv: () => env, projectPath: app, ...opts });
   return { dir, lib, app, other, env, site, data, candidates, runDeps, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -75,7 +75,7 @@ test('other open projects installed straight from their folder into the environm
   const w = await world();
   try {
     assert.deepEqual(installedFrom({ env: w.env, candidates: [w.lib, w.other] }), [w.lib]);
-    assert.deepEqual(installedFrom({ env: null, candidates: [w.lib], base: {} }), [], 'no environment, nothing to look in');
+    assert.deepEqual(installedFrom({ env: null, candidates: [w.lib] }), [], 'no environment, nothing to look in');
     const rd = w.runDeps();
     assert.deepEqual(rd.list('main').map((d) => d.name), ['lib'], 'the project not installed there is no dependency');
     // A project chosen for a branch counts too, even if it isn't installed there.

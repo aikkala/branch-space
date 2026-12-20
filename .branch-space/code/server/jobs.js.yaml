@@ -147,7 +147,7 @@ symbols:
     fingerprint: 5e5cbfe7
   Jobs.pathsOf:
     description: The absolute paths in the person's variables for the project that point into the project folder or another branch's copy instead of the task's own folder, so Claude is warned about them (see server/mainPaths.js).
-    fingerprint: 9b5ac681
+    fingerprint: 0baca82d
   suggestedTasks:
     description: The other tasks Claude suggested in its final message (things it noticed while working, even ones unrelated to its task), each with a short title and what to do, at most three.
     fingerprint: 9711de39
