@@ -285,6 +285,33 @@ test('copies nothing used for days are removed, but never one a command still ru
   }
 });
 
+test('Clean up removes every idle copy and setup of other projects, whatever its age, but not one a command runs with', async () => {
+  const w = await world();
+  try {
+    let busy = [];
+    const rd = w.runDeps({ inUse: () => busy });
+    rd.set('main', w.lib, 'feature/rescale');
+    const copy = (await rd.prepare('main')).used[0].copy;
+    const setup = path.join(rd.setupsDir, 'node', 'abc');
+    fs.mkdirSync(setup, { recursive: true });
+    fs.writeFileSync(path.join(setup, 'f.txt'), 'x'.repeat(500));
+    busy = [copy, setup];
+    assert.deepEqual(await rd.idleParts(), [], 'nothing idle while in use');
+    assert.deepEqual(await rd.removeIdle(), { removed: 0, bytes: 0 });
+    assert.ok(fs.existsSync(copy) && fs.existsSync(setup));
+    busy = [];
+    const parts = await rd.idleParts();
+    assert.deepEqual(parts.map((p) => p.kind).sort(), ['copy', 'setup']);
+    const r = await rd.removeIdle();
+    assert.equal(r.removed, 2);
+    assert.ok(r.bytes >= 500);
+    assert.ok(!fs.existsSync(copy) && !fs.existsSync(setup));
+    assert.doesNotMatch((await git(['worktree', 'list'], { cwd: w.lib })).stdout, new RegExp(copy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'git forgets the copy');
+  } finally {
+    w.cleanup();
+  }
+});
+
 test('files git doesn\'t keep (a data folder, .env, a compiled part) are brought into a chosen branch\'s copy, and taken out before it is removed', async () => {
   const w = await world();
   try {

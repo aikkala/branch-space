@@ -93,6 +93,15 @@ symbols:
   RunDeps.prune:
     description: Removes copies of another project nothing used for a few days, never one a command still runs with.
     fingerprint: f2be84f2
+  RunDeps.idleParts:
+    description: Every copy and setup of other projects that nothing runs with right now, whatever its age, with its size, for Settings → Disk use.
+    fingerprint: f841136e
+  RunDeps.removeIdle:
+    description: Removes those idle copies and setups (looked up again just before), so one that started to be used meanwhile stays.
+    fingerprint: a2cebf66
+  RunDeps.repoOfCopy:
+    description: The other project's own folder a copy was made from, read from the copy's link to it.
+    fingerprint: 7c1fce5c
   RunDeps.scanFolder:
     description: The folder whose files say which other projects a command uses - where it runs once that exists, else the project's own.
     fingerprint: 01efb1e4

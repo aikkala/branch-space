@@ -65,7 +65,7 @@ export function DiskUseSection({ Section }) {
           <p className="muted">
             {sentence
               ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
-              : "Nothing to clean up: all logs, evidence and untracked files from Claude's copies belong to work still in progress or to the main line, no Console tab was closed long ago, and no test copy folders are left over."}
+              : "Nothing to clean up: all logs, evidence and untracked files from Claude's copies belong to work still in progress or to the main line, no Console tab was closed long ago, no test copy folders are left over, and no copies or setups of other projects are idle."}
           </p>
           <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
                   title="Removes Claude's work logs, the evidence of finished or removed branches, the untracked files from Claude's copies of removed branches and the output of long-closed Console tabs, after asking">Clean up…</button>
@@ -85,6 +85,7 @@ export function DiskUseSection({ Section }) {
             {plan.jobOutputs?.tabs > 0 && <>It also removes those Console tabs from the list of closed tabs, with everything the
             jobs in them printed (tabs closed more than two weeks ago; open tabs and running jobs are kept). </>}
             {plan.testCopies?.count > 0 && <>It also removes the folders old test copies left in Branch Space's own folder (~/.branch-space/test-copies), shared by all your projects. </>}
+            {(plan.deps?.copies > 0 || plan.deps?.setups > 0) && <>It also removes the copies and setups of other projects' branches that no command or Claude runs with right now; they are made again when a command needs them. </>}
             This can't be undone.
           </p>
           <button className="link small" aria-expanded={showWhich} onClick={() => setShowWhich((v) => !v)}>

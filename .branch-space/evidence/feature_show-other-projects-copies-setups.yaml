@@ -1,0 +1,21 @@
+done:
+  - Disk use shows its own row for other projects' copies (dep-copies) and setups (dep-setups), no longer inside "Other"
+  - Clean up also removes those copies and setups, but skips any a command or Claude still runs with
+  - The Clean up sentence and confirmation say so
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The data folder measurement has a separate row for copies and setups of other projects
+    done: [1]
+    files: [server/diskUse.js, server/diskUse.test.js]
+    evidence:
+      - { kind: test, what: Groups measured incl. the new row, test: server/diskUse.test.js }
+  - claim: Clean up removes idle copies and setups of other projects and leaves the ones in use
+    done: [2]
+    files: [server/runDeps.js, server/project.js, server/runDeps.test.js]
+    evidence:
+      - { kind: test, what: Idle parts removed, busy kept, git forgets the copy, test: server/runDeps.test.js }
+  - claim: The page lists them in the Clean up sentence and confirmation
+    done: [3]
+    files: [web/src/diskUse.js, web/src/DiskUse.jsx, .branch-space/code]
+    evidence:
+      - { kind: test, what: Plan and sentence, test: server/diskUse.test.js }
