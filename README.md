@@ -324,6 +324,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   stops Branch Space tracking and switching lib: Python still imports it from the environment as installed (from lib's
   own folder) until you uninstall it there (e.g. `pip uninstall <its package>`). The branch panel then shows
   **Ignored: lib** with **Stop ignoring**, which tracks it again without linking the projects.
+  Editable installs (of lib, and of this project itself, see below) are looked for in the environments the project's
+  commands use, from its **How the code runs** setting or the guess: the conda environment or venv, uv's `.venv`,
+  pixi's default environment (all of them when there is none) and Poetry's (its `.venv`, the one picked with
+  `poetry env use`, else all it made), and for a branch's copy also the `.venv` or `.pixi` uv, Poetry or pixi made
+  there; with no setting or guess, none (never the one Branch Space was started in). Only Python installs count:
+  something else copied into an environment (a C++ library from `cmake --install`, say) isn't tracked.
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
   folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
   (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project
@@ -331,6 +337,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   itself names the project folder or another branch's copy that way, its card in the chat and in the Console warns,
   naming the variable and the path and suggesting a relative one, and Claude is told too. Paths outside the project
   (data files elsewhere), into the environment's own folders and runs in the project folder itself never warn.
+  With uv, Poetry or pixi, a relative path dependency (`[tool.uv.sources] lib = { path = "../lib" }`) leads somewhere
+  else from a branch's copy, which lives in Branch Space's data folder rather than beside the project, so the tool
+  can't build the copy's environment (`uv run` says `Distribution not found`): the card warns, and Claude is told to
+  point it at the absolute folder for the moment and put it back before committing.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { git } from './git.js';
-import { editableRecords, personEnvs, ownImports } from './ownImports.js';
+import { editableRecords, ownImports } from './ownImports.js';
+import { envPrefixes } from './projectEnv.js';
 import { prefixSitePackages } from './depLinks.js';
 import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 
@@ -48,14 +49,15 @@ const real = (p) => {
 const inside = (p, root) => p === root || p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 
 /**
- * The folders among `candidates` (other projects' folders) that the environment a command uses (`env` from
- * effectiveEnv(), see personEnvs in ownImports.js) has installed straight from their folder (an editable install).
- * `sites`: the site-packages folders to look in (by default the environment's). Never throws.
+ * The folders among `candidates` (other projects' folders) that the environments the commands of the project in
+ * `projectPath` use (`env` from effectiveEnv(); see envPrefixes() in projectEnv.js, with the copy's own for a run in
+ * `folder`) have installed straight from their folder (an editable install). Nothing when the project has no setting
+ * or guess. `sites`: the site-packages folders to look in (by default the environments'). Never throws.
  */
-export function installedFrom({ env = null, candidates = [], base = process.env, sites = null } = {}) {
+export function installedFrom({ env = null, projectPath = null, folder = null, candidates = [], sites = null } = {}) {
   try {
     if (!candidates.length) return [];
-    const searched = sites ?? personEnvs(env, base).flatMap((p) => prefixSitePackages(p));
+    const searched = sites ?? envPrefixes(env, projectPath, { folder }).flatMap((p) => prefixSitePackages(p));
     if (!searched.length) return [];
     const targets = editableRecords(searched).map((r) => real(r.target));
     return candidates.filter((c) => {
@@ -140,17 +142,17 @@ export function sameDeps(a = [], b = []) {
 export class RunDeps {
   /**
    * `candidates()`: the other projects that may be dependencies, [{ path, name, linked }] (the projects this one uses,
-   * see links.js, and the other open projects); `projectEnv()`: how this project's code runs (effectiveEnv); `base()`:
-   * the environment Branch Space runs commands from; `inUse()`: copy folders commands still run in (never removed);
+   * see links.js, and the other open projects); `projectEnv()`: how this project's code runs (effectiveEnv);
+   * `projectPath`: this project's folder (where uv's, poetry's and pixi's environments are); `inUse()`: copy folders commands still run in (never removed);
    * `sites`: site-packages folders to look in instead of the environment's (for tests).
    */
-  constructor(dataDir, { candidates = () => [], projectEnv = () => null, base = () => process.env, inUse = () => [], sites = null, now = () => Date.now(), bringAlongFor = null } = {}) {
+  constructor(dataDir, { candidates = () => [], projectEnv = () => null, projectPath = null, inUse = () => [], sites = null, now = () => Date.now(), bringAlongFor = null } = {}) {
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'run-deps.json');
     this.copiesDir = path.join(dataDir, 'dep-copies');
     this.candidatesOpt = candidates;
     this.projectEnvOpt = projectEnv;
-    this.baseOpt = base;
+    this.projectPath = projectPath;
     this.inUse = inUse;
     this.bringAlongFor = bringAlongFor;
     this.sites = sites;
@@ -257,7 +259,7 @@ export class RunDeps {
   ignoredList() {
     const ignored = this.candidates().filter((c) => this.isIgnored(c.path));
     if (!ignored.length) return [];
-    const found = new Set(installedFrom({ env: this.env(), candidates: ignored.map((c) => path.resolve(c.path)), base: this.baseOpt(), sites: this.sites }));
+    const found = new Set(installedFrom({ env: this.env(), projectPath: this.projectPath, candidates: ignored.map((c) => path.resolve(c.path)), sites: this.sites }));
     return ignored.filter((c) => found.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
   }
 
@@ -329,7 +331,7 @@ export class RunDeps {
    */
   list(branch, override = null) {
     const all = this.candidates().filter((c) => !this.isIgnored(c.path));
-    const found = new Set(installedFrom({ env: this.env(), candidates: all.map((c) => path.resolve(c.path)), base: this.baseOpt(), sites: this.sites }));
+    const found = new Set(installedFrom({ env: this.env(), projectPath: this.projectPath, candidates: all.map((c) => path.resolve(c.path)), sites: this.sites }));
     const chosen = new Set([...Object.keys(this.settingFor(branch)), ...Object.keys(override ?? {}).filter((k) => override[k])].map((p) => path.resolve(p)));
     return all.filter((c) => found.has(path.resolve(c.path)) || chosen.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
   }
@@ -420,6 +422,8 @@ export class RunDeps {
     const used = [];
     const warnings = [];
     const env = this.env();
+    // (This project's environments, where the other project is installed: not the other project's own.)
+    const prefixes = envPrefixes(env, this.projectPath);
     for (const d of this.plan(branch, override, opts)) {
       if (!d.use) {
         const own = await this.checkout(d.path);
@@ -429,7 +433,7 @@ export class RunDeps {
       const sha = await this.tip(d.path, d.use);
       if (!sha) throw new Error(`${d.name} has no branch called ${d.use} any more, so this can't run against it. Pick another branch of ${d.name} first.`);
       const copy = await this.copyOf(d.path, sha);
-      const info = ownImports({ env, projectPath: d.path, folder: copy, base: this.baseOpt(), sites: this.sites ?? undefined });
+      const info = ownImports({ env, projectPath: d.path, folder: copy, prefixes, sites: this.sites ?? undefined, checkSources: false });
       if (info.roots.length) roots.push(...info.roots);
       else if (!info.warning) {
         const src = path.join(copy, 'src');

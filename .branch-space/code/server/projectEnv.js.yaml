@@ -40,8 +40,11 @@ symbols:
     description: The start of the name Poetry gives a project's environments (its name and a hash of its folder).
     fingerprint: 593d6759
   envFolders:
-    description: The project's own environments wherever they are (its conda environment, a venv elsewhere, pixi's and Poetry's), so editable installs of other projects can be found in them (see server/depLinks.js).
-    fingerprint: f82ee878
+    description: The project's own environments wherever they are (its conda environment, a venv elsewhere, uv's .venv, all of pixi's and Poetry's), marking the one the tool runs commands with when that can be told, so editable installs of other projects can be found in them (see server/depLinks.js).
+    fingerprint: 056a2a27
+  envPrefixes:
+    description: The one place that says which Python environments a project's commands use, built on envFolders - the default ones where they can be told, and for a run in a branch's copy also the environment uv, Poetry or pixi made there. Nothing without a setting or guess; never the environment Branch Space itself was started in.
+    fingerprint: 420b8777
   overlayCommand:
     description: The command that makes a task's overlay environment on top of the person's conda environment (seeing its packages) or venv (linked to its package folders, since a venv's own packages aren't the "system" ones), so new packages go only into the overlay.
     fingerprint: a99d038d

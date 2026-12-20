@@ -14,7 +14,6 @@ import { fromThisComputer, openFolder, showInFolder } from './openFile.js';
 import { CopyProblem, copyMade, copyPlan, copySource, lastCopyFolder, listSubfolders, rememberCopyFolder } from './copyTo.js';
 import { ChatJobs } from './chatJobs.js';
 import { RunDeps } from './runDeps.js';
-import { withoutInternalEnv } from './internalEnv.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
@@ -157,7 +156,7 @@ export async function openProject(repoArg, opts = {}) {
       ...otherProjects().map((p) => projectById(p.id)).filter((p) => p?.path).map((p) => ({ path: p.path, name: p.name })),
     ].filter((c) => path.resolve(c.path) !== path.resolve(repo.path)),
     projectEnv: () => jobs.envOf(repo.path),
-    base: () => withoutInternalEnv(),
+    projectPath: repo.path,
     // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
     bringAlongFor: (p) => jobs.linkedItems(p),
     // (Copies a command or Claude still runs with are never removed.)
