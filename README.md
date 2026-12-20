@@ -314,22 +314,57 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Environment** line of their own right under the command on the card, before you approve it (you can change them
   there) and after, and on the job in the Console; one that replaces the project's own value of that name says so. A
   command Claude set variables for is asked about every time, even if you chose **Always allow** for it.
-- **Run dependencies**: when another open project is installed into this project's environment straight from its
-  own folder (`pip install -e ../lib`), each command card, Console job and task says which version of it runs, and
-  **Change** picks one: **lib's own folder, as installed (no switch)** (the default), a branch of it (run from a copy
-  Branch Space keeps, so lib's folder is never switched), for that command only or for every command on the branch
-  (the branch panel's **Other projects its commands use**). **Ignore lib** there instead makes this project leave lib
-  out for every branch: no line on cards, nothing recorded, no "its folder is on another branch" warning, nothing told
-  to Claude, and choices saved for it are cleared. **Not now** on the suggestion to link lib does the same. It only
-  stops Branch Space tracking and switching lib: Python still imports it from the environment as installed (from lib's
-  own folder) until you uninstall it there (e.g. `pip uninstall <its package>`). The branch panel then shows
-  **Ignored: lib** with **Stop ignoring**, which tracks it again without linking the projects.
-  Editable installs (of lib, and of this project itself, see below) are looked for in the environments the project's
+- **Run dependencies**: when this project uses another open project straight from that project's own folder, each
+  command card, Console job and task says which version of it runs, which ecosystem it comes through (**Python**,
+  **Node**, **Go** or **Cargo**; how it was found in the hover text), and **Change** picks one: **lib's own folder, as
+  installed (no switch)** (the default), a branch of it (run from a copy Branch Space keeps, so lib's folder is never
+  switched), for that command only or for every command on the branch (the branch panel's **Other projects its
+  commands use**). The copies (one per commit, removed after three days unused, never while a command runs with one)
+  are shared by every ecosystem. A chosen branch is applied to that one command only, through its environment and
+  files in Branch Space's own data folder (`dep-setups/`): nothing in the project, its branch's folder or lib changes,
+  and two commands in the same folder with different choices never meet. What each ecosystem looks at and does:
+  - **Python**: lib installed editable into the project's environment (`pip install -e ../lib`); the copy goes on
+    `PYTHONPATH`, after this project's own code.
+  - **Node**: `node_modules/lib` linked to lib's folder (`npm link`, or how npm installs `"lib": "file:../lib"`), or
+    such a `file:`/`link:` dependency in `package.json`. A small preload in `NODE_OPTIONS` sends `require()` and
+    `import` of `lib` (and `lib/…`) to the copy; lib's own dependencies still come from lib's folder's `node_modules`,
+    as with `npm link`. Tools that resolve packages themselves don't see it: Vite, Vitest, webpack, esbuild, Rollup,
+    Parcel, Next.js, Jest, tsc, Bun and the like still load lib from `node_modules`, and the card warns when the
+    command runs one (also through the `package.json` script it runs, such as `npm test`). A package whose
+    `package.json` loads files git doesn't keep (`dist/`) needs a build step: the card and Claude say so, and whether
+    the copy has the build brought along from lib's own folder (**Bring along**, made from what that folder has open)
+    or none. With Yarn Plug'n'Play (`.pnp.cjs`) only lib's own folder is offered. `import` is redirected on Node 20.6
+    and later; on older Node only `require()` is, and the command says so.
+  - **Go**: a `replace example.com/lib => ../lib` in `go.mod`, or a `use ../lib` in `go.work`. The command gets a
+    private copy of `go.mod` with that replace pointed at the copy (`GOFLAGS=-modfile=…`, with `go.sum` next to it), or,
+    when a `go.work` is used, a private copy of it (`GOWORK=…`). Commands that change the module file (`go get`, `go
+    mod tidy`) then write the private copy. A module that vendors its dependencies (`vendor/`), or a `GOFLAGS` of your
+    own with `-modfile`, gets only lib's own folder.
+  - **Cargo**: a path dependency (`lib = { path = "../lib" }`) in `Cargo.toml`. The command gets a private cargo home
+    (`CARGO_HOME`: links to everything in yours, plus your config and a `[patch]` pointing lib at the copy), a private
+    lock file (`CARGO_RESOLVER_LOCKFILE_PATH`) and its own build folder for that choice (`CARGO_TARGET_DIR`), so
+    `Cargo.toml`, `Cargo.lock` and `./target` are never touched and switching back and forth rebuilds nothing already
+    built (the first build with a choice builds everything once, in that folder). A command that uses `./target/…`
+    directly is warned. Needs a Cargo that can keep its lock file elsewhere (`resolver.lockfile-path`; Branch Space
+    asks Cargo once), else only lib's own folder is offered, and why in the hover text.
+
+  Where a branch can't be used for a project (the cases above), the picker offers only its own folder, says why, and a
+  branch chosen before is refused with the reason rather than silently ignored. **Ignore lib** there instead makes
+  this project leave lib out for every branch, whatever the ecosystem: no line on cards, nothing recorded, no "its
+  folder is on another branch" warning, nothing told to Claude, and choices saved for it are cleared. **Not now** on
+  the suggestion to link lib does the same. It only stops Branch Space tracking and switching lib: the project still
+  loads it from lib's own folder as set up (Python imports it from the environment until you uninstall it there, e.g.
+  `pip uninstall <its package>`; Node, Go and Cargo until you remove the link, `file:` dependency, replace, `use` line
+  or path dependency). The branch panel then shows **Ignored: lib** with **Stop ignoring**, which tracks it again
+  without linking the projects.
+  Python's editable installs (of lib, and of this project itself, see below) are looked for in the environments the project's
   commands use, from its **How the code runs** setting or the guess: the conda environment or venv, uv's `.venv`,
   pixi's default environment (all of them when there is none) and Poetry's (its `.venv`, the one picked with
   `poetry env use`, else all it made), and for a branch's copy also the `.venv` or `.pixi` uv, Poetry or pixi made
-  there; with no setting or guess, none (never the one Branch Space was started in). Only Python installs count:
-  something else copied into an environment (a C++ library from `cmake --install`, say) isn't tracked.
+  there; with no setting or guess, none (never the one Branch Space was started in). Node's, Go's and Cargo's links
+  are read from the folder the command runs in (a branch's copy, relative paths also from the project folder). Other
+  ecosystems aren't tracked yet, nor is something else copied into an environment (a C++ library from `cmake
+  --install`, say).
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
   folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
   (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project

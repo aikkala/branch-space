@@ -1,13 +1,13 @@
-description: >
-  Lets a project's commands (and Claude's work on its branches) use a chosen branch of another open project that is installed into its environment straight from that project's folder (an editable install), instead of whatever branch that folder has open. Each branch remembers its choice, a command or task can have its own, and a chosen branch runs from a copy kept for running only, so the other project's own folder is never switched. The files and folders git doesn't keep (compiled parts, .env, data) that were chosen for that project are brought into the copy, as for a task's copy.
-notes: >
-  The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since, and the projects this one ignores. Ignoring a project only stops Branch Space tracking and switching it: Python still imports it from the environment as installed until it is uninstalled there. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one).
+description: >-
+  Lets a project's commands (and Claude's work on its branches) use a chosen branch of another open project that it uses straight from that project's folder (an editable Python install, a linked or file: Node package, a Go replace or workspace, a Cargo path dependency), instead of whatever branch that folder has open. Each branch remembers its choice, a command or task can have its own, and a chosen branch runs from a copy kept for running only (shared by every ecosystem), so the other project's own folder is never switched. The files and folders git doesn't keep (compiled parts, .env, data) that were chosen for that project are brought into the copy, as for a task's copy.
+notes: >-
+  The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since, and the projects this one ignores. Ignoring a project only stops Branch Space tracking and switching it: the project still loads it from its own folder as set up until that is undone there. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one); how each ecosystem points a command at one is in runDepAdapters.js.
 symbols:
   installedFrom:
     description: Which of the other projects' folders the environments a project's commands use (see envPrefixes in server/projectEnv.js) have installed straight from those folders.
     fingerprint: 948c135b
   usedWords:
-    description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was.
+    description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was - naming the ecosystem when it isn't Python's environment.
     fingerprint: 6c07a7c8
   usedNote:
     description: One line for Claude about all the other projects a command ran with.
@@ -16,13 +16,13 @@ symbols:
     description: A choice for one command or task without one other project, used when that project is ignored.
     fingerprint: edad5a8e
   runDepsPrompt:
-    description: The lines in Claude's instructions for a task about which branch of each other project its commands load, from a copy it must not change, and any warning.
+    description: The lines in Claude's instructions for a task about which branch of each other project its commands load and how each ecosystem is pointed at the copy (PYTHONPATH, a Node preload, a private go.mod or go.work, a private Cargo home), from a copy it must not change, and any warning.
     fingerprint: bef84e79
   sameDeps:
     description: Whether two lists of what a command would run with say the same to the person, so a card shown earlier can be checked before running.
     fingerprint: 15186d28
   RunDeps:
-    description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with, and gets the copies ready."
+    description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with in its folder, gets the copies ready and has each ecosystem's adapter point the command at them."
     fingerprint: 24facac0
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
@@ -37,7 +37,7 @@ symbols:
     description: Once, for answers from before ignoring existed, ignores the projects the person said "Not now" to linking, unless a branch chose a version of one.
     fingerprint: 5d8f8ea7
   RunDeps.ignoredList:
-    description: The ignored projects still installed in the environment, for the entries that undo ignoring.
+    description: The ignored projects a command would still use straight from their folder (in any ecosystem), for the entries that undo ignoring.
     fingerprint: b97e613f
   RunDeps.clean:
     description: "A choice for one command or task as the page sent it, kept only for known other projects that aren't ignored."
@@ -58,7 +58,7 @@ symbols:
     description: "Puts back the choices a removed branch had when its removal is undone, unless the name already has new ones, leaving out projects ignored since."
     fingerprint: edfe1d5e
   RunDeps.list:
-    description: "The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for - leaving out ignored ones."
+    description: "The other projects a branch's commands in a folder depend on - those found by detect(), and any one a choice was made for - leaving out ignored ones."
     fingerprint: f7523fe7
   RunDeps.plan:
     description: Without asking git, which branch of each would be used and where that choice comes from (this command only, the branch, or the default).
@@ -76,10 +76,10 @@ symbols:
     description: The branches of another project for the picker, with what its own folder has open.
     fingerprint: 1970c302
   RunDeps.view:
-    description: What a command would run with now, for its card - with each one's commit, and a warning when its own folder is on another branch than at this branch's last command, or a chosen branch is gone.
+    description: What a command would run with now, for its card - with each one's commit and ecosystem, whether only its own folder can be used there, and a warning when its own folder is on another branch than at this branch's last command, a chosen branch is gone or can't be used, or something may still not use it.
     fingerprint: 4abbea8e
   RunDeps.prepare:
-    description: Gets a command's other projects ready - a copy of each chosen branch's latest version and the folders to put on PYTHONPATH after the project's own code - and returns what it runs with for its record.
+    description: Gets a command's other projects ready - a copy of each chosen branch's latest version, and from each ecosystem's adapter what points the command at it (PYTHONPATH folders and other environment variables) - and returns what it runs with for its record. Refuses a branch that is gone or can't be used there.
     fingerprint: 290a433e
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
@@ -93,3 +93,23 @@ symbols:
   RunDeps.prune:
     description: Removes copies of another project nothing used for a few days, never one a command still runs with.
     fingerprint: f2be84f2
+  RunDeps.scanFolder:
+    description: The folder whose files say which other projects a command uses - where it runs once that exists, else the project's own.
+  RunDeps.detect:
+    description: Which other projects a command run in a folder uses straight from their own folders, and through which ecosystems - Python's environment, or links in node_modules, package.json, go.mod, go.work or Cargo.toml.
+  RunDeps.howOf:
+    description: How a dependency was found, in plain words for the picker's hover text.
+  RunDeps.runEnv:
+    description: The environment commands start from as far as Branch Space can tell, which the ecosystems' checks look at (GOFLAGS, GOWORK, CARGO_HOME, PATH).
+  RunDeps.context:
+    description: What the ecosystems' adapters are given for a command - its folder and text, the environment, and where setups go.
+  RunDeps.linksFor:
+    description: The links of one dependency that a given ecosystem's adapter handles.
+  RunDeps.supportOf:
+    description: Why a dependency's branches can't be used for a command in a folder (vendored Go modules, Yarn Plug'n'Play, a Cargo that can't keep its lock file elsewhere), or nothing when they can.
+  RunDeps.checksOf:
+    description: What may still keep a command from a chosen branch - a bundler with its own resolver, a build step, ./target - from the adapters.
+  RunDeps.fixedWords:
+    description: The plain words for a chosen branch that can't be used for a command here, asking for its own folder instead.
+  RunDeps.pruneSetups:
+    description: Now and then, removes the ecosystems' setups nothing used for days, never one a command still runs with.

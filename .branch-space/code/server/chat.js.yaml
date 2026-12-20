@@ -8,23 +8,23 @@ symbols:
     description: How the project's code runs as tasks go by (uv, pixi, Poetry, a conda environment or a venv), or nothing when unknown.
     fingerprint: 5cd11dd1
   Chats.envFor:
-    description: "The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment; in a branch's copy, a project installed editable from the project folder gets the copy's code first on PYTHONPATH (see server/ownImports.js), followed by the copies of other projects' chosen branches (see server/runDeps.js). Then the person's own environment variables for the project (see server/projectVars.js), which win; Claude's own process doesn't get what Claude itself reads (its account settings)."
+    description: "The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment; in a branch's copy, a project installed editable from the project folder gets the copy's code first on PYTHONPATH (see server/ownImports.js), followed by the copies of other projects' chosen branches (see server/runDeps.js). Then the person's own environment variables for the project (see server/projectVars.js), which win, except over what points the command at other projects' chosen branches in other ecosystems (NODE_OPTIONS, GOFLAGS, CARGO_HOME…, see server/runDepAdapters.js), which goes on top; Claude's own process doesn't get what Claude itself reads (its account settings)."
     fingerprint: "012e8343"
   Chats.depsView:
-    description: What a command on a branch would run with from the other projects installed in this project's environment (which branch of each, or its own folder as it is, with any warning), for its card before it runs; see server/runDeps.js.
+    description: What a command on a branch would run with from the other projects it uses straight from their folders (which branch of each, or its own folder as it is, through which ecosystem, with any warning), found in the folder it will run in, for its card before it runs; see server/runDeps.js.
     fingerprint: d61e8a2d
   Chats.depsFor:
-    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the branch's own overlay environment ready as the job starts (see branchEnvPrep)."
+    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the branch's own overlay environment ready as the job starts (see branchEnvPrep)."
     fingerprint: 86fee228
   Chats.chooseRunDep:
-    description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores."
+    description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores, and for a branch that can't be used for commands there (only its own folder is, see server/runDeps.js)."
     fingerprint: ad819e3d
   Chats.refreshDeps:
     description: After the choice for a branch changed, every card still waiting to run on that branch shows what it would run with again.
-    fingerprint: 01ef8e4e
+    fingerprint: 4456bd7f
   Chats.refreshAllDeps:
     description: After another project was ignored (or not any more), every card still waiting to run shows what it would run with again, and choices made for the ignored one for one command only are dropped from cards and queued jobs.
-    fingerprint: bdd3810c
+    fingerprint: 5bf2ebfb
   Chats.importsFor:
     description: Whether Python commands run in a branch's copy would load the project's package from the person's own project folder, with the copy's folders that fix it or a warning when they can't (see server/ownImports.js).
     fingerprint: 29f26a2a
@@ -294,10 +294,10 @@ symbols:
     fingerprint: 1eec2204
   Chats.nextRun:
     description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or a branch's own copy) and when that folder is on another branch than it should be; those always ask, even when always allowed. A command Claude asked to run on another branch runs in that branch's folder and is asked about every time; one naming a branch that doesn't exist fails with a plain reason. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyByItself). One Claude set environment variables for is never always allowed nor run without asking."
-    fingerprint: 2ae101aa
+    fingerprint: 30f4026d
   Chats.approveRun:
     description: "The person ran a command now, or chose \"Always allow this one\", which remembers that exact command for the project. A command runs straight away on its card; a job goes to a Console job of its own, put in the project's queue in the slot the person picked on the card, which wins over Claude's suggestion, or in a new temporary slot (\"+ New slot\") (\"Add to queue\", see Chats.queueRun; a slot that has gone meanwhile is refused before anything happens), or started at once (\"Start now\"). A plain command is never sent to the Console or the queue from here. Only commands that simply run an existing script of the chat's own branch can be always allowed. When the folder has moved to another branch since the card was shown, or what it would run with from the other projects changed (see server/runDeps.js), the card is marked and the person asked again; a chosen branch of another project that is gone is refused. Refused while Claude is building the branch the command runs on, since it would run in the folder Claude works in. Variables the person set on the card for this command only (see server/projectVars.js) go with it, kept by its job."
-    fingerprint: 20cf620d
+    fingerprint: 5e0350b7
   Chats.switchFolderAndRun:
     description: "\"Switch the folder to <branch> and run\" on a command card whose project folder has another branch open: the project folder is moved to the branch the command runs on (the chat's, or the one Claude named for it), where it stays afterwards, and the command then runs there as with \"Run now\". When that isn't safe nothing is switched or run, the card keeps \"Run anyway\" and \"Cancel\", and it says why. Told (from the \"unsaved changes\" window) to keep or throw away the folder's unsaved edits, it does that first and notes on the card where kept edits went."
     fingerprint: "4be217d9"
@@ -306,7 +306,7 @@ symbols:
     fingerprint: 3b5363dd
   Chats.editRun:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from. It can also move the command to another branch (or back to the chat's own), refusing a branch that doesn't exist.
-    fingerprint: d23c1052
+    fingerprint: 006b11fa
   Chats.skipRun:
     description: The person chose not to run a command; Claude hears about it with the next message.
     fingerprint: bdf03a04
@@ -321,7 +321,7 @@ symbols:
     fingerprint: a4055d8c
   Chats.startRun:
     description: "Starts an approved command as a job with the project's environment and the other projects' branches its card showed (see server/runDeps.js), recording the version it runs on and what it ran with, in the folder of the branch it runs on (the chat's own, or the one Claude named with ```run branch=\"…\"```); either way it stays a job of the chat it was asked in, so its output comes back there. A job (from a job block) started at once gets a Console job of its own, marked as started by Claude, and its card becomes the one line naming it."
-    fingerprint: db4bcbc7
+    fingerprint: c592d153
   Chats.dropPendingRuns:
     description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the person writes a new message instead. Closing the chat doesn't skip them: they wait there until it is reopened."
     fingerprint: "d7029529"
@@ -393,7 +393,7 @@ symbols:
     fingerprint: 1c10c054
   Chats.startLater:
     description: "Runs a queued command whose time has come as a job of its own, in the chat's folder and the project's environment (see Chats.envFor), recording the version it runs on; when it ends, its card says how and other commands waiting on work are looked at again."
-    fingerprint: fbadaee5
+    fingerprint: c607459a
   Chats.laterRunningCount:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
@@ -467,7 +467,7 @@ symbols:
     fingerprint: 8e55aa2c
   Chats.consoleRun:
     description: "Runs a command in the Console, in the branch's folder (the project's folder for the main line) on the version that folder has, as a new tab or as the next run of a tab; or, with \"Add to queue\", puts it in the project's queue in that tab, in the slot picked (else the default one), to start by itself when its turn comes. The person typed or confirmed it, so it runs without the chat's approval step. It runs against the other projects' branches picked in its form for it, or else those chosen for the branch, and records them. Variables the person set in the form for this job only are kept with it."
-    fingerprint: ace3df26
+    fingerprint: 2a4cec03
   Chats.openTerminal:
     description: "\"+ Terminal\" (after picking the branch): the person's own shell as a Console tab of its own, in the branch's folder with exactly the environment a job there gets (the project's environment and variables, secret values hidden in its output). It never goes in the queue or a slot: it starts at once, beside whatever runs. Refused where the computer has no pseudo-terminals, or while Claude builds in that folder."
     fingerprint: 393ed60a
@@ -499,7 +499,7 @@ symbols:
     fingerprint: 8d017cdd
   Chats.startQueued:
     description: "Starts a queued command when its turn comes (or on \"Start now\"): in its branch's folder, on the version that has then, as an approved command or a Console run starts. One that can't start (Claude is building on that branch, or its folder couldn't be opened) fails with a plain reason, and the queue goes on."
-    fingerprint: "31a7c955"
+    fingerprint: "dfe31493"
   Chats.queuedRunStarted:
     description: "A queued command has started: its card in the chat it was approved in shows it running."
     fingerprint: 14a6f025
