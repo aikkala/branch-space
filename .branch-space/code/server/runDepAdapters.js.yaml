@@ -2,30 +2,44 @@ description: "How a command runs against a chosen branch of another project, one
 symbols:
   setupDir:
     description: A folder of Branch Space's own for one ecosystem's setup of one choice, marked as used now.
+    fingerprint: b1e49611
   pruneSetups:
     description: Removes the ecosystems' setup folders nothing used for a few days, never one a command still runs with.
+    fingerprint: 59ddc2b6
   subOf:
     description: Where a link points inside the other project (its package, crate or module folder), so the same place in a copy is found.
+    fingerprint: 32a5ca5f
   ownResolverIn:
     description: The tool a command runs that resolves Node packages itself (Vite, webpack, Jest, tsc…), also through the package.json script it runs, so the card can warn that a chosen branch may not reach it.
+    fingerprint: 5f3796e3
   entryFiles:
     description: The files a package.json says the package loads from, for telling whether a branch needs a build step.
+    fingerprint: 56557b7f
   rewriteGoDirectives:
     description: A go.mod or go.work with its replace or use lines rewritten one by one.
+    fingerprint: e6c5e823
   parseReplace:
     description: The parts of one Go replace line.
+    fingerprint: 1b9c058a
   goSetup:
     description: How Go runs in a folder - the go.work it uses, if any, and the module's go.mod.
+    fingerprint: a26a7002
   lockWithout:
     description: A Cargo.lock without the entries of the path crates being pointed at a copy, so Cargo resolves them afresh in the private lock file.
+    fingerprint: 2209118c
   cargoProbe:
     description: Asks the Cargo a command would run, once, whether it can keep its lock file outside the project; says why not when it can't.
+    fingerprint: 3ef85fda
   forgetCargoProbes:
     description: Forgets what cargoProbe found, for tests.
+    fingerprint: 1517026f
   ecosystemLabel:
     description: An ecosystem's name for people.
+    fingerprint: e039be2d
   mergeDepEnv:
     description: Two sets of environment changes from the adapters as one.
+    fingerprint: 0d11f3f0
   withDepEnv:
     description: A command's environment with the adapters' changes on top - set variables replaced, flags added after what NODE_OPTIONS or GOFLAGS already has.
+    fingerprint: a6ae83f9
 notes: Every mechanism was checked against the real tools (Node 24, Go 1.27, Cargo 1.100); the end-to-end tests run them when installed. Setups live under dep-setups/<ecosystem>/ in the project's data folder, one per choice, so two commands with other choices never meet.

@@ -9,16 +9,16 @@ symbols:
     fingerprint: 5cd11dd1
   Chats.envFor:
     description: "The environment for something the chat runs in a folder (Claude, or a command the person approved), the same as a task's, so chat-run scripts behave like task runs. In the project's own folder Poetry keeps using the person's environment; in a branch's copy, a project installed editable from the project folder gets the copy's code first on PYTHONPATH (see server/ownImports.js), followed by the copies of other projects' chosen branches (see server/runDeps.js). Then the person's own environment variables for the project (see server/projectVars.js), which win, except over what points the command at other projects' chosen branches in other ecosystems (NODE_OPTIONS, GOFLAGS, CARGO_HOME…, see server/runDepAdapters.js), which goes on top; Claude's own process doesn't get what Claude itself reads (its account settings)."
-    fingerprint: "012e8343"
+    fingerprint: "e042aa63"
   Chats.depsView:
     description: What a command on a branch would run with from the other projects it uses straight from their folders (which branch of each, or its own folder as it is, through which ecosystem, with any warning), found in the folder it will run in, for its card before it runs; see server/runDeps.js.
-    fingerprint: d61e8a2d
+    fingerprint: 01feefef
   Chats.depsFor:
     description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the branch's own overlay environment ready as the job starts (see branchEnvPrep)."
-    fingerprint: 86fee228
+    fingerprint: 846bda6b
   Chats.chooseRunDep:
     description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores, and for a branch that can't be used for commands there (only its own folder is, see server/runDeps.js)."
-    fingerprint: ad819e3d
+    fingerprint: f26acf20
   Chats.refreshDeps:
     description: After the choice for a branch changed, every card still waiting to run on that branch shows what it would run with again.
     fingerprint: 4456bd7f

@@ -8,7 +8,7 @@ symbols:
     fingerprint: 948c135b
   usedWords:
     description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was - naming the ecosystem when it isn't Python's environment.
-    fingerprint: 6c07a7c8
+    fingerprint: e54629de
   usedNote:
     description: One line for Claude about all the other projects a command ran with.
     fingerprint: 793d9e91
@@ -17,13 +17,13 @@ symbols:
     fingerprint: edad5a8e
   runDepsPrompt:
     description: The lines in Claude's instructions for a task about which branch of each other project its commands load and how each ecosystem is pointed at the copy (PYTHONPATH, a Node preload, a private go.mod or go.work, a private Cargo home), from a copy it must not change, and any warning.
-    fingerprint: bef84e79
+    fingerprint: ee628ffb
   sameDeps:
     description: Whether two lists of what a command would run with say the same to the person, so a card shown earlier can be checked before running.
     fingerprint: 15186d28
   RunDeps:
     description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with in its folder, gets the copies ready and has each ecosystem's adapter point the command at them."
-    fingerprint: 24facac0
+    fingerprint: c05b46b8
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
     fingerprint: 9c13d8d9
@@ -38,7 +38,7 @@ symbols:
     fingerprint: 5d8f8ea7
   RunDeps.ignoredList:
     description: The ignored projects a command would still use straight from their folder (in any ecosystem), for the entries that undo ignoring.
-    fingerprint: b97e613f
+    fingerprint: 2340ce8e
   RunDeps.clean:
     description: "A choice for one command or task as the page sent it, kept only for known other projects that aren't ignored."
     fingerprint: 6848ad75
@@ -59,7 +59,7 @@ symbols:
     fingerprint: edfe1d5e
   RunDeps.list:
     description: "The other projects a branch's commands in a folder depend on - those found by detect(), and any one a choice was made for - leaving out ignored ones."
-    fingerprint: f7523fe7
+    fingerprint: 790451d6
   RunDeps.plan:
     description: Without asking git, which branch of each would be used and where that choice comes from (this command only, the branch, or the default).
     fingerprint: 0f23cce2
@@ -77,10 +77,10 @@ symbols:
     fingerprint: 1970c302
   RunDeps.view:
     description: What a command would run with now, for its card - with each one's commit and ecosystem, whether only its own folder can be used there, and a warning when its own folder is on another branch than at this branch's last command, a chosen branch is gone or can't be used, or something may still not use it.
-    fingerprint: 4abbea8e
+    fingerprint: a9381f44
   RunDeps.prepare:
     description: Gets a command's other projects ready - a copy of each chosen branch's latest version, and from each ecosystem's adapter what points the command at it (PYTHONPATH folders and other environment variables) - and returns what it runs with for its record. Refuses a branch that is gone or can't be used there.
-    fingerprint: 290a433e
+    fingerprint: 5d336473
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5
@@ -95,21 +95,31 @@ symbols:
     fingerprint: f2be84f2
   RunDeps.scanFolder:
     description: The folder whose files say which other projects a command uses - where it runs once that exists, else the project's own.
+    fingerprint: 01efb1e4
   RunDeps.detect:
     description: Which other projects a command run in a folder uses straight from their own folders, and through which ecosystems - Python's environment, or links in node_modules, package.json, go.mod, go.work or Cargo.toml.
+    fingerprint: 1d78aa58
   RunDeps.howOf:
     description: How a dependency was found, in plain words for the picker's hover text.
+    fingerprint: 79a2375e
   RunDeps.runEnv:
     description: The environment commands start from as far as Branch Space can tell, which the ecosystems' checks look at (GOFLAGS, GOWORK, CARGO_HOME, PATH).
+    fingerprint: 50d42008
   RunDeps.context:
     description: What the ecosystems' adapters are given for a command - its folder and text, the environment, and where setups go.
+    fingerprint: 43996d31
   RunDeps.linksFor:
     description: The links of one dependency that a given ecosystem's adapter handles.
+    fingerprint: 5632db94
   RunDeps.supportOf:
     description: Why a dependency's branches can't be used for a command in a folder (vendored Go modules, Yarn Plug'n'Play, a Cargo that can't keep its lock file elsewhere), or nothing when they can.
+    fingerprint: fe7826e0
   RunDeps.checksOf:
     description: What may still keep a command from a chosen branch - a bundler with its own resolver, a build step, ./target - from the adapters.
+    fingerprint: 0ed00b90
   RunDeps.fixedWords:
     description: The plain words for a chosen branch that can't be used for a command here, asking for its own folder instead.
+    fingerprint: 1b16eaa5
   RunDeps.pruneSetups:
     description: Now and then, removes the ecosystems' setups nothing used for days, never one a command still runs with.
+    fingerprint: 1b674167

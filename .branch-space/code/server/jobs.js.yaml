@@ -138,7 +138,7 @@ symbols:
     fingerprint: 360b11e5
   Jobs.jobEnv:
     description: "The extra environment for Claude's process - the project's conda environment or venv first on PATH (with the branch's own overlay environment before it once that is there, see server/branchEnvs.js; or no stray active environment for uv, pixi and Poetry), the task folder's own code (when the project is installed editable from the person's folder), the copies of other projects the task uses, then the chosen branches of other projects installed in the environment (see server/runDeps.js) on PYTHONPATH, and the branch-space command on PATH. Then the person's own environment variables for the project, which win (their PATH and PYTHONPATH folders after those put first here; what Claude itself reads left out), and on top what points Claude's commands at other projects' chosen branches in Node, Go and Cargo (see server/runDepAdapters.js). When some are secret, Claude's commands go through the filter that hides their values in what they print (see server/hideOutput.js)."
-    fingerprint: 6c2c55db
+    fingerprint: 959da9f3
   Jobs.startClaude:
     description: "Starts Claude for new work: with a conda environment or venv, the branch's own overlay environment is got ready first (see readyBranchEnv), then the rest (see startClaudeNow)."
     fingerprint: badc84fb
@@ -194,7 +194,7 @@ symbols:
     fingerprint: 751475be
   Jobs.startClaudeNow:
     description: "Starts Claude with the other projects its commands use straight from their folders (found in the task's own folder and environment) on the branches chosen for its branch or task (see server/runDeps.js), getting copies of chosen branches and what points the commands at them ready first, and notes what its commands use for the branch's panel. A chosen branch that can't be got ready doesn't stop the work; the panel and Claude are told plainly."
-    fingerprint: 011bfabe
+    fingerprint: 0831b787
   Jobs.dropRunDepChoice:
     description: Drops the choice made for one task only for another project once that project is ignored.
     fingerprint: 95c53ee7

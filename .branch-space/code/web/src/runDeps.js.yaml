@@ -12,10 +12,10 @@ symbols:
     fingerprint: d1d84769
   depOptions:
     description: "The picker's choices - the project's own folder as installed, never switched, first, then ignoring it, then each branch, marking the one open in its folder; no branches where none can be used for commands there."
-    fingerprint: b32c531d
+    fingerprint: b5247cdb
   ignoreWords:
     description: The honest hover text for ignoring a project - Branch Space stops tracking and switching it, but the project still loads it from its own folder as set up (Python's environment, node_modules, go.mod or go.work, Cargo.toml) until that is undone there.
-    fingerprint: 22b278bc
+    fingerprint: 39bf8d88
   withChoice:
     description: A choice for one command or task with one more project's version picked.
     fingerprint: 4da56a21
@@ -30,7 +30,10 @@ symbols:
     fingerprint: 28c63cc8
   depEco:
     description: Which ecosystem a dependency was found through, for its row - Python, Node, Go or Cargo.
+    fingerprint: f83a5a63
   depHow:
     description: The hover text for a dependency's row - how it was found, its folder, and why only its own folder can be used for commands there, when so.
+    fingerprint: 3bf3552e
   ignoringNote:
     description: The picker's note while ignoring is picked - what still loads the project from its own folder, for every branch.
+    fingerprint: 52cebf8b
