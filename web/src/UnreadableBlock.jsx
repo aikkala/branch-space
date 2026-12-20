@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RepairedNote } from './RepairedNote.jsx';
 
 /**
  * A card for a block Claude wrote (a task, issue, command…) that Branch Space couldn't read, so nothing was done with it.
@@ -18,6 +19,7 @@ export function UnreadableBlock({ m }) {
   return (
     <div className="msg task failed unreadable-block">
       <span className="msg-run-label">Couldn't read a <code>{m.name}</code> block, so nothing was done with it</span>
+      <RepairedNote m={m} />
       <details>
         <summary>Raw text</summary>
         <pre className="unreadable-raw">{m.raw}</pre>

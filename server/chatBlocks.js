@@ -64,10 +64,51 @@ function repairedEnd(lines, end, fence, actions) {
   return bare.length && bare.length % 2 === 0 ? bare.at(-1) : end;
 }
 
+/** How many lines after a block's end its stray closing fence may be, to count as the same mix-up. */
+const CUT_SHORT_REACH = 80;
+
+/**
+ * Whether an action block that closed at line `end` with a fence LONGER than its own (`fence` backticks) probably ended
+ * early: Claude wrote a longer fence inside it (````), which looks like the block's end. The signs, in the lines after
+ * it (up to the next action block, and no further than CUT_SHORT_REACH lines): more fence lines follow, and the last
+ * of them is a bare fence of the block's own length that closes nothing (it can't close what is open, or opens
+ * something that never ends), as the block's real closing line would. Returns the index of that line, or -1.
+ * Ordinary replies don't look like this: their later code blocks pair up, the last fence closing one.
+ */
+export function strayFenceAfter(lines, end, fence, actions = new Set(ACTION_BLOCKS)) {
+  const first = CLOSE.exec(String(lines[end] ?? '').replace(/\r$/, ''));
+  if (!first || first[1].length <= fence) return -1;
+  const open = []; // fences of the code blocks open in the lines after
+  let last = null; // the last fence line: { at, length, bare, closed }
+  for (let j = end + 1; j < lines.length && j <= end + CUT_SHORT_REACH; j++) {
+    const line = lines[j].replace(/\r$/, '');
+    const close = CLOSE.exec(line);
+    if (close) {
+      const length = close[1].length;
+      if (open.length && length >= open.at(-1)) {
+        open.pop();
+        last = { at: j, length, closed: true };
+      } else {
+        // (Inside a longer block it is only text; with nothing open it opens a block, which may never end.)
+        if (!open.length) open.push(length);
+        last = { at: j, length, closed: false };
+      }
+      continue;
+    }
+    const opener = OPEN.exec(line);
+    if (!opener || !NAMED.test(line) || open.length) continue;
+    if (actions.has(nameOf(opener[3]).name)) break;
+    open.push(opener[2].length);
+    last = { at: j, length: opener[2].length, closed: false, named: true };
+  }
+  return last && !last.closed && !last.named && last.length === fence ? last.at : -1;
+}
+
 /**
  * The reply cut into its pieces, in order: plain lines (strings) and blocks ({ name: the first word after the fence,
  * lowercased, '' for none; info: the rest of that line; body: the text inside; raw: the block as written; repaired:
- * true when its end was moved, see above }). `actions`: more names of action blocks, besides ACTION_BLOCKS.
+ * true when its end was moved, see above; cutShort: the text after it up to the stray fence, when it probably ended
+ * early at a longer fence inside it, see strayFenceAfter }). `actions`: more names of action blocks, besides ACTION_BLOCKS.
  */
 export function splitReply(reply, actions = []) {
   const acts = new Set([...ACTION_BLOCKS, ...[...actions].map((a) => String(a).toLowerCase())]);
@@ -98,9 +139,13 @@ export function splitReply(reply, actions = []) {
       if (quoted && NAMED.test(line)) inner.push(quoted[2].length);
     }
     const closed = end < lines.length;
-    const real = closed && name && acts.has(name) ? repairedEnd(lines, end, fence.length, acts) : end;
+    const action = closed && name && acts.has(name);
+    // (A longer fence inside the block that ended it early: the block stays cut where it ended, with the rest shown.)
+    const stray = action ? strayFenceAfter(lines, end, fence.length, acts) : -1;
+    const real = action && stray < 0 ? repairedEnd(lines, end, fence.length, acts) : end;
     const body = lines.slice(i + 1, Math.min(real, lines.length)).map((l) => unindent(l.replace(/\r$/, ''), indent.length));
-    pieces.push({ name, info, body: body.join('\n'), raw: lines.slice(i, real + 1).join('\n'), ...(real !== end ? { repaired: true } : {}) });
+    pieces.push({ name, info, body: body.join('\n'), raw: lines.slice(i, real + 1).join('\n'), ...(real !== end ? { repaired: true } : {}),
+      ...(stray >= 0 ? { cutShort: lines.slice(end + 1, stray + 1).join('\n').replace(/\r/g, '') } : {}) });
     i = real;
   }
   return pieces;
@@ -126,10 +171,10 @@ export function takeBlocks(reply, takers) {
     const take = piece.name && Object.hasOwn(takers, piece.name) ? takers[piece.name] : null;
     const value = take ? take(piece) : null;
     if (value == null) {
-      if (take) unreadable.push({ name: piece.name, raw: piece.raw });
+      if (take) unreadable.push({ name: piece.name, raw: piece.raw, ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
       return piece.raw;
     }
-    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}) });
+    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}), ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
     return '';
   });
   return { text: tidy(kept.join('\n')), found, unreadable };
@@ -146,5 +191,7 @@ export const QUOTE_BLOCK_NOTE = [
   'backticks (````task … ````, ````issue … ````), and always give each code block inside it a language (```text,',
   '```python, ```bash) rather than a bare ``` fence; a bare ``` line inside a block opened with three backticks ends',
   'that block early. Give the code blocks in the rest of your reply a language too. A block inside another is never',
-  'acted on by itself.',
+  'acted on by itself. The outer fence must be longer than every fence inside it: if the text inside holds a line of',
+  'four backticks, open and close the block with five; a block closed by a longer fence than it opened with ends',
+  'there, and the rest is cut off.',
 ].join(' ');
