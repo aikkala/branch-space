@@ -30,6 +30,7 @@ import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { sameDeps, withoutDep } from './runDeps.js';
+import { withDepEnv } from './runDepAdapters.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
@@ -2305,16 +2306,19 @@ export class Chats extends EventEmitter {
    * The extra environment for something the chat runs in `folder` (Claude, or a command the person approved), the
    * same as a task's (see envProcess in projectEnv.js): a conda environment's or venv's programs first on PATH, or no
    * environment left active from where Branch Space was started for uv, pixi and poetry. `depRoots`: the copies of
-   * other projects' chosen branches (see runDeps.js), put on PYTHONPATH after this project's own code.
+   * other projects' chosen branches (see runDeps.js), put on PYTHONPATH after this project's own code; `depEnv`: what
+   * else points the command at them (NODE_OPTIONS, GOFLAGS, CARGO_HOME…, see withDepEnv in runDepAdapters.js).
    */
-  envFor(folder, depRoots = [], { vars = null, claude = false } = {}) {
+  envFor(folder, depRoots = [], { vars = null, claude = false, depEnv = null } = {}) {
     const own = !!folder && !!this.repo?.path && path.resolve(folder) === path.resolve(this.repo.path);
     const base = withoutInternalEnv();
     const env = envProcess(this.projectEnv(), base, { ownFolder: own });
     // In a branch's copy, a project installed editable from the project folder loads the copy's code (see ownImports.js).
     const roots = [...(own ? [] : this.importsFor(folder).roots), ...(depRoots ?? [])];
-    // Then the person's own variables (see projectVars.js; `vars`: as found for this job, else the project's), which win.
-    return withVars(roots.length ? { ...env, ...importEnv(roots, base) } : env, vars ?? this.varsOf(), { base, claude });
+    // Then the person's own variables (see projectVars.js; `vars`: as found for this job, else the project's), which win,
+    // except over what points the command at the other projects' chosen branches (flags in NODE_OPTIONS or GOFLAGS go
+    // after the person's own there).
+    return withDepEnv(withVars(roots.length ? { ...env, ...importEnv(roots, base) } : env, vars ?? this.varsOf(), { base, claude }), depEnv, base);
   }
 
   /**
@@ -2340,12 +2344,15 @@ export class Chats extends EventEmitter {
 
   /**
    * What a command on branch `on` would run with from the other projects it depends on (see RunDeps.view), for its
-   * card before it runs; `override`: the choices made for this command only. [] when there are none.
+   * card before it runs; `override`: the choices made for this command only; `command`: its text (a bundler in it,
+   * say, may not use a chosen branch). [] when there are none.
    */
-  async depsView(on, override = null) {
+  async depsView(on, override = null, { command = null } = {}) {
     if (!this.runDeps || !on) return [];
     try {
-      return await this.runDeps.view(on, override);
+      // (Where it will run: whose files say which other projects it uses.)
+      const folder = await this.plannedRunFolder(on).catch(() => null);
+      return await this.runDeps.view(on, override, { folder, command });
     } catch {
       return [];
     }
@@ -2355,13 +2362,13 @@ export class Chats extends EventEmitter {
    * Get the other projects a command on branch `on` depends on ready (see RunDeps.prepare): { env: its whole extra
    * environment for `folder`, used: what it runs with, warning }. Throws in plain words (a chosen branch is gone).
    */
-  async depsFor(on, folder, override = null, jobVars = null) {
+  async depsFor(on, folder, override = null, jobVars = null, { command = null } = {}) {
     // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
     const vars = this.varsOf(jobVars ?? []);
     const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.branchEnvPrep(on, folder) };
     if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, ...ran };
-    const prepared = await this.runDeps.prepare(on, override);
-    return { env: this.envFor(folder, prepared.roots, { vars }), used: prepared.used, warning: prepared.warning, ...ran };
+    const prepared = await this.runDeps.prepare(on, override, { folder, command });
+    return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, ...ran };
   }
 
   /**
@@ -2403,6 +2410,9 @@ export class Chats extends EventEmitter {
     if (this.runDeps.isIgnored?.(p)) throw new Error(`This project ignores ${known.name || path.basename(p)}: stop ignoring it first (in the branch panel)`);
     const want = use ? String(use) : null;
     if (want && !(await this.runDeps.tip(p, want))) throw new Error(`${known.name || path.basename(p)} has no branch called '${want}'`);
+    // (A project whose branches can't be used for commands where this one runs takes only its own folder: see RunDeps.view.)
+    const fixed = want ? (await this.depsView(on, { ...(m.depChoice ?? {}), [p]: want }, { command: m.command })).find((d) => d.path === p)?.fixed : null;
+    if (fixed) throw new Error(fixed);
     if (remember) {
       this.runDeps.set(on, p, want);
       const rest = { ...(m.depChoice ?? {}) };
@@ -2411,7 +2421,7 @@ export class Chats extends EventEmitter {
       await this.refreshDeps(on);
     } else {
       const choice = { ...(m.depChoice ?? {}), [p]: want };
-      this.patchRun(branch, id, { depChoice: choice, deps: await this.depsView(on, choice) });
+      this.patchRun(branch, id, { depChoice: choice, deps: await this.depsView(on, choice, { command: m.command }) });
     }
     this.save();
     return this.viewOf(branch);
@@ -2430,7 +2440,7 @@ export class Chats extends EventEmitter {
         const choice = ignored ? withoutDep(m.depChoice, ignored) : m.depChoice;
         const asking = m.status === 'asking';
         if (choice === m.depChoice && !asking) continue;
-        this.patchRun(b, m.id, { depChoice: choice, ...(asking ? { deps: await this.depsView(this.runBranchOf(b, m), choice) } : {}) }, { quiet: true });
+        this.patchRun(b, m.id, { depChoice: choice, ...(asking ? { deps: await this.depsView(this.runBranchOf(b, m), choice, { command: m.command }) } : {}) }, { quiet: true });
         changed = true;
       }
       if (changed) this.emit('chat', b, this.viewOf(b));
@@ -2445,7 +2455,7 @@ export class Chats extends EventEmitter {
       let changed = false;
       for (const m of chat.messages) {
         if (m.role !== 'run' || m.status !== 'asking' || this.runBranchOf(b, m) !== on) continue;
-        this.patchRun(b, m.id, { deps: await this.depsView(on, m.depChoice) }, { quiet: true });
+        this.patchRun(b, m.id, { deps: await this.depsView(on, m.depChoice, { command: m.command }) }, { quiet: true });
         changed = true;
       }
       if (changed) this.emit('chat', b, this.viewOf(b));
@@ -2649,7 +2659,7 @@ export class Chats extends EventEmitter {
         const other = this.runBranchOf(branch, m) !== branch;
         const check = checkCommand(m.command, folder);
         // (Which branch of each other project it runs against, see runDeps.js: one with a warning there asks first too.)
-        const deps = await this.depsView(this.runBranchOf(branch, m), m.depChoice);
+        const deps = await this.depsView(this.runBranchOf(branch, m), m.depChoice, { command: m.command });
         // (So is one Claude set environment variables for: "always allow" is for the command alone, see ENV_WHY.)
         const own = !!m.envAsked;
         const auto = check.simple && !other && !own && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
@@ -2713,13 +2723,14 @@ export class Chats extends EventEmitter {
       if (mismatch) throw new Error('The project folder has just been moved to another branch. Read the warning on the card and choose again.');
     }
     // Which branch of each other project it runs against: as the card shows it, or the person is asked again.
-    const deps = await this.depsView(on, m.depChoice);
+    const deps = await this.depsView(on, m.depChoice, { command: m.command });
     if (!sameDeps(deps, m.deps ?? [])) {
       this.patchRun(branch, id, { deps });
       this.save();
       throw new Error('What this command would run with from the other projects has just changed. Check it on the card and choose again.');
     }
-    const gone = deps.find((d) => d.missing);
+    // (A chosen branch that is gone, or that can't be used for a command here: see RunDeps.view.)
+    const gone = deps.find((d) => d.missing || d.blocked);
     if (gone) throw new Error(gone.warning);
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
@@ -2971,7 +2982,7 @@ export class Chats extends EventEmitter {
       const version = await this.versionOf(folder);
       let deps;
       try {
-        deps = await this.depsFor(branch, folder, j.depChoice ?? null, this.jobs.ownVars(id));
+        deps = await this.depsFor(branch, folder, j.depChoice ?? null, this.jobs.ownVars(id), { command: j.command });
       } catch (err) {
         return fail(err.message);
       }
@@ -3117,7 +3128,7 @@ export class Chats extends EventEmitter {
       why: check.why,
       mismatch,
       consoleType: guessedType(command),
-      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, deps: await this.depsView(runOn, m.depChoice) } : {}),
+      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, deps: await this.depsView(runOn, m.depChoice, { command: m.command }) } : {}),
       // (The new command may name the project folder by an absolute path, or no longer do so.)
       ...(folder ? { codeWarning: this.codeWarningFor(folder, { command, jobVars: m.jobVars }) ?? undefined } : moved ? { codeWarning: undefined } : {}),
       ...(folder ? { where: this.runWhereOf(folder) } : {}),
@@ -3203,7 +3214,7 @@ export class Chats extends EventEmitter {
     // The other projects it depends on, on the branches its card shows (see runDeps.js).
     let deps;
     try {
-      deps = await this.depsFor(on, folder, m.depChoice ?? null, m.jobVars ?? null);
+      deps = await this.depsFor(on, folder, m.depChoice ?? null, m.jobVars ?? null, { command: m.command });
     } catch (err) {
       this.patchRun(branch, m.id, { status: 'failed', starting: false, error: err.message, endedAt: Date.now() });
       this.save();
@@ -3318,7 +3329,7 @@ export class Chats extends EventEmitter {
     const version = await this.versionOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
     // The other projects it depends on, on the branches the person picked (see runDeps.js).
-    const deps = await this.depsFor(branch, folder, depChoice, jobVars);
+    const deps = await this.depsFor(branch, folder, depChoice, jobVars, { command: text });
     this.runDeps?.noteRan(branch, deps.used);
     const tabId = tab ?? this.console.newId();
     const j = this.jobs.start({
@@ -3969,7 +3980,7 @@ export class Chats extends EventEmitter {
     const laterWarning = this.codeWarningFor(folder, { command: m.command });
     let deps;
     try {
-      deps = await this.depsFor(branch, folder);
+      deps = await this.depsFor(branch, folder, null, null, { command: m.command });
     } catch (err) {
       this.patchLater(branch, id, { status: 'failed', exitCode: null, error: err.message, endedAt: Date.now() });
       this.save();

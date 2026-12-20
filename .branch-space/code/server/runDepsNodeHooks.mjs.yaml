@@ -1,0 +1,8 @@
+description: The import half of the Node preload for Node versions without in-thread hooks (20.6 to 22.14), registered with module.register.
+symbols:
+  initialize:
+    description: Takes the packages and their copies when the hooks are registered.
+    fingerprint: 9f4967b4
+  resolve:
+    description: Sends import of those packages to their copies, on Node's loader thread.
+    fingerprint: 08a2621f

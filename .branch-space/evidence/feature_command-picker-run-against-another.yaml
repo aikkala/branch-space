@@ -1,0 +1,79 @@
+done:
+  - Run dependencies are per-ecosystem adapters (Python, Node, Go, Cargo); Python behaves as before
+  - Each adapter detects which other open projects a command in the run's folder uses (reusing depLinks.js detectors)
+  - A chosen branch is applied to one command only, changing no tracked file or shared folder of the project, the branch's folder or the other project, and two commands with different choices in the same folder don't interfere
+  - What was used is recorded (branch + commit, or own folder as it is with its branch and unsaved state), as for Python
+  - The card (one ecosystem-agnostic picker, ecosystem and how it was found in hover text) and Claude are told; where a branch can't be used, only "its own folder as it is" is offered with the reason
+  - Copies (worktree per commit, cleanup after COPY_DAYS, in-use protection) are shared across ecosystems; "Ignore this project" works for every ecosystem
+  - Tests per adapter with fake projects, end-to-end runs of node/go/cargo where installed; README and Code Space updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Run dependencies are split into per-ecosystem adapters, with Python's behaviour (PYTHONPATH, words, prompt) unchanged
+    done: [1]
+    files: [server/runDepAdapters.js, server/runDeps.js, server/runDeps.test.js, server/linkSuggest.test.js]
+    evidence:
+      - { kind: test, what: The existing Python run-dependency tests, test: server/runDeps.test.js, result: "all pass; only the ignored list's shape gained `eco: ['python']`" }
+      - { kind: test, what: Python-only prompt keeps its old header and words, test: server/runDepAdapters.test.js }
+  - claim: "Node, Go and Cargo links to another open project are found in the folder a command runs in (node_modules link, file:/link: in package.json, go.mod replace, new go.work use detector, Cargo path dependency)"
+    done: [2]
+    files: [server/depLinks.js, server/runDeps.js]
+    evidence:
+      - { kind: test, what: Detection per ecosystem with fake projects, test: server/runDepAdapters.test.js }
+      - { kind: command, what: The server lists a linked Node project with its ecosystem and how it was found, command: "node --test --test-name-pattern='Node: a package linked' server/runDepAdapters.test.js", expect: "pass 1" }
+  - claim: "Node: a chosen branch loads from its copy through a preload in NODE_OPTIONS (require and import, child processes too), the copy's own dependencies from the other project's folder; bundlers, build steps and Yarn PnP are warned about or refused, never pretended"
+    done: [3, 5]
+    files: [server/runDepsNode.cjs, server/runDepsNodeHooks.mjs, server/runDepAdapters.js]
+    evidence:
+      - { kind: test, what: Real node runs with the env produced; project and library folders snapshot-identical before and after, test: server/runDepAdapters.test.js }
+      - { kind: test, what: Two choices in one folder run at the same time, test: server/runDepAdapters.test.js }
+      - { kind: picture, what: A Console job in a sealed-off test server ran against ui-kit's branch feature/new-buttons while shop's node_modules still links to ui-kit on main, file: console-node-run.png, result: "output 'ui-kit is new-buttons'; git status of both folders unchanged" }
+  - claim: "Go: a chosen branch builds from its copy through a private go.mod (GOFLAGS=-modfile, go.sum copied, existing replace lines handled) or a private go.work (GOWORK) in workspace mode; vendored modules or a -modfile of the person's own leave only its own folder"
+    done: [3, 5]
+    files: [server/runDepAdapters.js]
+    evidence:
+      - { kind: test, what: Private go.mod / go.work contents, vendor and GOFLAGS refusals, test: server/runDepAdapters.test.js }
+      - { kind: test, what: "End to end with real go (skipped where go isn't installed): go run prints each chosen branch, two at once, git status clean", test: server/runDepAdapters.test.js, result: "passed here with Go 1.27.5 from a throwaway folder in /tmp" }
+  - claim: "Cargo: a chosen branch builds from its copy through a private CARGO_HOME (links to the person's, their config plus a [patch] on the path source), a private lock file (CARGO_RESOLVER_LOCKFILE_PATH, the crate's entry dropped so a new version resolves) and a CARGO_TARGET_DIR per folder and choice; a Cargo that can't keep its lock elsewhere (probed once) gets only its own folder"
+    done: [3, 5]
+    files: [server/runDepAdapters.js]
+    evidence:
+      - { kind: test, what: Private home config, lock and build folder; Cargo.toml, Cargo.lock and the person's cargo home unchanged, test: server/runDepAdapters.test.js }
+      - { kind: test, what: "End to end with real cargo (skipped where cargo isn't installed): cargo run prints each chosen branch (one with a bumped version), two at once, Cargo.lock unchanged, no ./target", test: server/runDepAdapters.test.js, result: "passed here with Cargo 1.100.1 from a throwaway folder in /tmp" }
+      - kind: text
+        what: Why these mechanisms (checked by hand against the real tools before building)
+        text: >
+          Cargo: both `--config patch."file:///…/lib".lib.path` and `paths = [...]` override a path dependency, but only
+          [patch] handles a branch with other dependencies without warnings; a patch with a new version is unused until
+          the lock entry is gone, and Cargo.lock in the worktree would change, so the lock goes to a private file through
+          CARGO_RESOLVER_LOCKFILE_PATH (an env var, so it can't clash with a [resolver] table in the person's config). The
+          patch has to reach every cargo call (also nested ones from clippy or build tools), so it lives in a private
+          CARGO_HOME rather than command-line flags. A separate CARGO_TARGET_DIR per choice keeps two concurrent commands
+          from racing on ./target's uplifted binaries and avoids rebuilding when switching back. Go: -modfile rewrites the
+          existing replace in place (relative replaces stay relative to the module root, as Go reads them); in workspace
+          mode Go refuses -modfile, so a private go.work is used, with a go.work replace (which wins over go.mod's) when
+          the module isn't a `use` entry.
+  - claim: Commands in chats, the Console, the queue, run-later and Claude's tasks get the run's folder and command for detection and warnings, apply the adapters' environment on top of the person's variables, and record eco and setup folders (protected while running)
+    done: [3, 4, 6]
+    files: [server/chat.js, server/jobs.js, server/chatJobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: A Node command's card names the ecosystem, the person picks a branch, the run uses and records it, test: server/runDepAdapters.test.js }
+      - { kind: test, what: Claude's task in a Node project gets the preload and is told how it works, test: server/runDepAdapters.test.js }
+      - { kind: test, what: Setups unused for days are removed, never one in use, test: server/runDepAdapters.test.js }
+  - claim: The one picker shows each row's ecosystem (how it was found and its folder in hover text), offers only its own folder where a branch can't be used, and ignoring words say what still loads it for each ecosystem
+    done: [5, 6]
+    files: [web/src/RunDeps.jsx, web/src/runDeps.js, server/runDepsWords.test.js]
+    evidence:
+      - { kind: test, what: Picker words per ecosystem, test: server/runDepsWords.test.js }
+      - { kind: picture, what: Branch panel listing ui-kit (Node) on branch feature/new-buttons, file: branch-panel-node-dep.png }
+      - { kind: picture, what: The picker open for the Node dependency, file: branch-panel-node-picker.png }
+  - claim: README lists the supported ecosystems and their limits; Code Space descriptions and system.yaml cover the new files
+    done: [7]
+    files: [README.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_command-picker-run-against-another.yaml]
+    evidence:
+      - { kind: command, what: Descriptions parse and the map runs, command: "node bin/branch-space.js map status", result: "only the entries edited here show as unstamped (stamped after the job)" }
+  - claim: Whole project still passes its checks
+    done: [1]
+    files: []
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2235 tests, all pass after updating two expectations for the new `eco` field (2 end-to-end tests skip without go/cargo)" }
+      - { kind: command, what: Lint, command: "npm run lint" }

@@ -1,5 +1,5 @@
-description: >
-  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is), the picker's choices, keeping a choice for one command or task, and the tags naming which other project and branch a run used.
+description: >-
+  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is) and which ecosystem it comes through, the picker's choices, keeping a choice for one command or task, and the tags naming which other project and branch a run used.
 symbols:
   depWhat:
     description: Which version of the other project is used, in plain words.
@@ -11,11 +11,11 @@ symbols:
     description: How the line starts - "Runs with", "Ran with" or "Claude's commands use".
     fingerprint: d1d84769
   depOptions:
-    description: "The picker's choices - the project's own folder as installed, never switched, first, then ignoring it, then each branch, marking the one open in its folder."
-    fingerprint: b32c531d
+    description: "The picker's choices - the project's own folder as installed, never switched, first, then ignoring it, then each branch, marking the one open in its folder; no branches where none can be used for commands there."
+    fingerprint: b5247cdb
   ignoreWords:
-    description: The honest hover text for ignoring a project - Branch Space stops tracking and switching it, but Python still imports it as installed until it is uninstalled from the environment.
-    fingerprint: 22b278bc
+    description: The honest hover text for ignoring a project - Branch Space stops tracking and switching it, but the project still loads it from its own folder as set up (Python's environment, node_modules, go.mod or go.work, Cargo.toml) until that is undone there.
+    fingerprint: 39bf8d88
   withChoice:
     description: A choice for one command or task with one more project's version picked.
     fingerprint: 4da56a21
@@ -28,3 +28,12 @@ symbols:
   usedTags:
     description: The tags for a run that used other projects - "used bike-fit · feature/x" (or the branch its own folder had open), the full words on hover, and each project's colour.
     fingerprint: 28c63cc8
+  depEco:
+    description: Which ecosystem a dependency was found through, for its row - Python, Node, Go or Cargo.
+    fingerprint: f83a5a63
+  depHow:
+    description: The hover text for a dependency's row - how it was found, its folder, and why only its own folder can be used for commands there, when so.
+    fingerprint: 3bf3552e
+  ignoringNote:
+    description: The picker's note while ignoring is picked - what still loads the project from its own folder, for every branch.
+    fingerprint: 52cebf8b

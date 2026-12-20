@@ -10,6 +10,7 @@ import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt, withoutDep } from './runDeps.js';
+import { withDepEnv } from './runDepAdapters.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -1076,6 +1077,8 @@ export class Jobs extends EventEmitter {
       runDepChoice: runDepChoice && Object.keys(runDepChoice).length ? runDepChoice : undefined,
       runDeps: undefined,
       runDepRoots: undefined,
+      // (What else points Claude's commands at them: NODE_OPTIONS, GOFLAGS, CARGO_HOME…, see runDepAdapters.js.)
+      runDepEnv: undefined,
       runDepWarning: undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
@@ -1165,9 +1168,11 @@ export class Jobs extends EventEmitter {
     if (!rd) return this.spawnClaude(job);
     // (Projects the task has a copy of its own of come first already, see deps.js.)
     const skip = (job.deps ?? []).map((d) => d.path);
+    // (Detected in the job's own folder: its node_modules, package.json, go.mod, go.work, Cargo.toml.)
+    const opts = { skip, folder: job.worktree ?? null };
     let planned = [];
     try {
-      planned = rd.plan(job.branch, job.runDepChoice ?? null, { skip });
+      planned = rd.plan(job.branch, job.runDepChoice ?? null, opts);
     } catch {
       /* none */
     }
@@ -1175,13 +1180,14 @@ export class Jobs extends EventEmitter {
     const ready = (p) => {
       job.runDeps = p.used.length ? p.used : undefined;
       job.runDepRoots = p.roots?.length ? p.roots : undefined;
+      job.runDepEnv = p.env ?? undefined;
       job.runDepWarning = p.warning ?? undefined;
       rd.noteRan(job.branch, p.used);
     };
     if (!planned.some((d) => d.use)) {
       job.runDeps = planned;
       this.spawnClaude(job);
-      rd.prepare(job.branch, job.runDepChoice ?? null, { skip })
+      rd.prepare(job.branch, job.runDepChoice ?? null, opts)
         .then((p) => {
           ready(p);
           this.save();
@@ -1191,7 +1197,7 @@ export class Jobs extends EventEmitter {
       return undefined;
     }
     this.update(job, { activity: 'Getting the other projects ready…' });
-    rd.prepare(job.branch, job.runDepChoice ?? null, { skip })
+    rd.prepare(job.branch, job.runDepChoice ?? null, opts)
       .then(ready, (err) => {
         job.runDeps = planned;
         job.runDepWarning = `${err.message} Claude's commands use the other projects' own folders as they are instead.`;
@@ -1536,7 +1542,8 @@ export class Jobs extends EventEmitter {
     }
     // (Secret values are hidden in what Claude's commands print back to it, see hideOutput.js.)
     const vars = this.varsOf();
-    return hideSecretsEnv(withVars(env, vars, { claude: true }), vars, { dataDir: this.dataDir });
+    // (What points Claude's commands at other projects' chosen branches goes on top: see runDepAdapters.js.)
+    return hideSecretsEnv(withDepEnv(withVars(env, vars, { claude: true }), job.runDepEnv ?? null), vars, { dataDir: this.dataDir });
   }
 
   /**

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api.js';
-import { IGNORE, depChosenWords, depOptions, depWhat, depsLead, ignoreWords, usedTags, withChoice, withoutChoice } from './runDeps.js';
+import { IGNORE, depChosenWords, depEco, depHow, depOptions, depWhat, depsLead, ignoreWords, ignoringNote, usedTags, withChoice, withoutChoice } from './runDeps.js';
 
 /** Sent on the window when a project is ignored or not any more, so every list of them on the page asks again. */
 const IGNORED_EVENT = 'branch-space-run-deps-ignored';
@@ -37,10 +37,11 @@ export function UsedTags({ deps, dots = false }) {
 }
 
 /**
- * The other projects a command (or a task's work) runs with: one line for each project installed in this project's
- * environment straight from its own folder (see server/runDeps.js), saying which branch of it is used ("branch
- * feature/x") or "its own folder as it is", with any warning (its folder is on another branch than when the last
- * command here ran; a chosen branch is gone). Before it runs (`onChoose` given), "Change" on each opens a picker:
+ * The other projects a command (or a task's work) runs with: one line for each project it uses straight from its own
+ * folder (see server/runDeps.js), naming the ecosystem it was found through (Python, Node, Go, Cargo; how, in hover
+ * text), saying which branch of it is used ("branch feature/x") or "its own folder as it is", with any warning (its
+ * folder is on another branch than when the last command here ran; a chosen branch is gone or can't be used here; a
+ * bundler or a build step may keep it from the chosen branch). Before it runs (`onChoose` given), "Change" on each opens a picker:
  * which branch of it, "For this command only" or "For every command on <branch>" (remembered for that branch).
  * `deps`: the server's list; `ran`: it ran already (what it ran with, with the commits); `what`: 'command' or 'task';
  * `branch`: the branch it runs on; `onChoose(path, use, remember)`: returns a promise, errors are shown. The picker can
@@ -75,7 +76,7 @@ function IgnoredDep({ d, disabled, onIgnored }) {
   };
   return (
     <div className="run-dep run-dep-ignored">
-      <span className="run-dep-what muted" title={ignoreWords(d.name)}>Ignored: <b>{d.name}</b></span>
+      <span className="run-dep-what muted" title={ignoreWords(d.name, d.eco)}>Ignored: <b>{d.name}</b></span>
       <button type="button" className="link small run-dep-change" disabled={disabled || busy} onClick={stop}
               title={`Track ${d.name} again: commands here show and record which version of it they use. This doesn't add it to the projects this one uses.`}>
         {busy ? 'Saving…' : 'Stop ignoring'}
@@ -88,15 +89,16 @@ function IgnoredDep({ d, disabled, onIgnored }) {
 function RunDepItem({ d, ran, what, branch, onChoose, disabled, onIgnored }) {
   const [open, setOpen] = useState(false);
   const chosen = ran ? '' : depChosenWords(d, { what, branch });
+  const eco = depEco(d);
   return (
     <div className="run-dep">
-      <span className="run-dep-what" title={`${d.name} is installed in this project's environment from its own folder (${d.path}).`}>
-        {depsLead({ ran, what })} <b>{d.name}</b>: {depWhat(d)}
+      <span className="run-dep-what" title={depHow(d)}>
+        {depsLead({ ran, what })} <b>{d.name}</b>{eco && <span className="muted"> ({eco})</span>}: {depWhat(d)}
         {chosen && <span className="muted"> · {chosen}</span>}
       </span>
       {onChoose && !open && (
         <button type="button" className="link small run-dep-change" disabled={disabled} onClick={() => setOpen(true)}
-                title={`Pick which version of ${d.name} this uses`}>Change</button>
+                title={d.fixed ? `Only ${d.name}'s own folder can be used for commands here: ${d.fixed} You can still ignore it.` : `Pick which version of ${d.name} this uses`}>Change</button>
       )}
       {d.warning && <span className="msg-run-warning small" role={ran ? undefined : 'alert'}>{d.warning}</span>}
       {open && <DepChooser d={d} what={what} branch={branch} onChoose={onChoose} onIgnored={onIgnored} onClose={() => setOpen(false)} />}
@@ -110,7 +112,8 @@ function RunDepItem({ d, ran, what, branch, onChoose, disabled, onIgnored }) {
  */
 function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
   const [info, setInfo] = useState(null);
-  const [pick, setPick] = useState(d.use ?? '');
+  // (Where no branch of it can be used for commands here, only its own folder is offered: see depOptions.)
+  const [pick, setPick] = useState(d.fixed ? '' : d.use ?? '');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -151,17 +154,19 @@ function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
       <label>
         <span>Which version of <b>{d.name}</b>?</span>
         <select className="plain-select" value={pick} disabled={!info || !!busy} onChange={(e) => setPick(e.target.value)}>
-          {depOptions(info, d.name).map((o) => <option key={o.value || '-own'} value={o.value}>{o.label}</option>)}
+          {depOptions(info, d.name, { fixed: d.fixed }).map((o) => <option key={o.value || '-own'} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       <span className="muted small">
         {ignoring
-          ? `For every branch: Python still imports ${d.name} as installed, from its own folder, until you uninstall it from the environment.`
-          : `A branch is used from a copy Branch Space keeps for running, so ${d.name}'s own folder stays as it is.`}
+          ? ignoringNote(d.name, d.eco)
+          : d.fixed
+            ? `Only its own folder here: ${d.fixed}`
+            : `A branch is used from a copy Branch Space keeps for running, so ${d.name}'s own folder stays as it is.`}
       </span>
       <span className="run-dep-buttons">
         {ignoring && (
-          <button type="button" className="small" disabled={!info || !!busy} onClick={ignore} title={ignoreWords(d.name)}>
+          <button type="button" className="small" disabled={!info || !!busy} onClick={ignore} title={ignoreWords(d.name, d.eco)}>
             {busy === 'ignore' ? 'Saving…' : `Ignore ${d.name}`}
           </button>
         )}
@@ -245,7 +250,7 @@ export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoic
 }
 
 /**
- * In the branch panel: what every command on `branch` runs with from the other projects installed in the environment,
+ * In the branch panel: what every command on `branch` runs with from the other projects it uses from their own folders,
  * changed for the whole branch from here (and for one command on its card, or in the Console). Nothing when none.
  */
 export function BranchRunDeps({ branch }) {

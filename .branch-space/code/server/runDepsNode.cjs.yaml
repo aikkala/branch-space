@@ -1,0 +1,8 @@
+description: "The preload a command's Node gets through NODE_OPTIONS when another project's branch is chosen: it sends require() and import of that package to the branch's copy, without changing node_modules or package.json (copied into Branch Space's data folder for each project)."
+symbols:
+  install:
+    description: Starts sending require() and import of the chosen packages to their copies in this Node process and those it starts.
+    fingerprint: 6e7d8348
+  makeResolve:
+    description: "The resolve step shared by the in-thread and loader-thread hooks: the package names go to the copy, and what the copy needs but lacks is looked for from the other project's own folder."
+    fingerprint: ed255387

@@ -2,23 +2,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { git } from './git.js';
-import { editableRecords, ownImports } from './ownImports.js';
-import { envPrefixes } from './projectEnv.js';
-import { prefixSitePackages } from './depLinks.js';
+import { editableRecords } from './ownImports.js';
+import { envPrefixes, envProcess } from './projectEnv.js';
+import { findLinks, prefixSitePackages } from './depLinks.js';
 import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
+import { withoutInternalEnv } from './internalEnv.js';
+import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups } from './runDepAdapters.js';
 
 /**
  * Which branch of another project a command runs against ("dependencies" of a command).
  *
- * A Python project often has another project open in Branch Space installed into its environment "editable" (a
- * library in a sibling folder, `pip install -e ../library`): every command then imports whatever branch the library's
- * own folder has open. Here the person picks, for each branch of this project, which branch of each such project its
- * commands use instead (`use`), or leaves it at "its own folder as it is" (the default, `use: null`).
+ * A project often uses another project open in Branch Space straight from that project's own folder: a Python library
+ * installed "editable" into its environment (`pip install -e ../library`), a Node package linked into node_modules or
+ * taken from `file:../library` in package.json, a Cargo path dependency, a go.mod `replace` or a go.work `use` line.
+ * Every command then loads whatever branch the library's own folder has open. Here the person picks, for each branch of
+ * this project, which branch of each such project its commands use instead (`use`), or leaves it at "its own folder as
+ * it is" (the default, `use: null`).
  *
  * A chosen branch is never switched to in the other project's own folder: Branch Space keeps a copy of that branch's
  * latest version for running only (a detached git worktree under this project's data folder, one per commit, so a
- * long run never sees its code change underfoot), and puts its source folder on PYTHONPATH for that command only,
- * after this project's own branch copy (see ownImports.js) and before anything else.
+ * long run never sees its code change underfoot, shared by every ecosystem), and points that one command at it: how
+ * depends on the ecosystem (see runDepAdapters.js): PYTHONPATH for Python (after this project's own branch copy, see
+ * ownImports.js), a resolver preload in NODE_OPTIONS for Node, a private go.mod or go.work for Go, a private cargo
+ * home, lock file and build folder for Cargo. Nothing of the project, its branch's folder or the other project
+ * changes. Where an ecosystem can't be pointed at a copy for the folder a command runs in, only "its own folder as it
+ * is" is offered, and why is said (`fixed`).
  *
  * What a command ran with is recorded on it (`used`, see prepare()): which branch and commit of each, or which branch
  * the other project's own folder had open and whether it had unsaved changes, so runs can be compared and repeated.
@@ -27,8 +35,8 @@ import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
  *
  * The person can also ignore another project here ("Ignore this project", or "Not now" on the suggestion to link it,
  * see linkSuggest.js): it is then left out for every branch (no line on a card, nothing recorded, no warning, nothing
- * told to Claude), and choices saved for it are dropped. Ignoring never hides the package from Python: it stays
- * importable from the environment as installed (from that project's own folder) until it is uninstalled there.
+ * told to Claude), and choices saved for it are dropped. Ignoring never hides it from the project's own setup: it
+ * still loads as installed (from that project's own folder) until that is undone there.
  *
  * Saved in `<dataDir>/run-deps.json`: { branches: { [branch]: { [depPath]: depBranch } }, last: { [branch]: { [depPath]:
  * { on, sha } } }, ignored: [depPath] }. A choice "for this command only" lives on the command (`override`: { [depPath]:
@@ -82,10 +90,16 @@ function slug(depPath) {
 export function usedWords(d) {
   if (!d) return '';
   const at = d.sha ? ` at commit ${String(d.sha).slice(0, 7)}` : '';
-  if (d.use) return `${d.name} on its branch \`${d.use}\`${at}`;
+  // (Which ecosystem, when it isn't Python's environment: "lib (Node) on its branch …".)
+  const others = (d.eco ?? []).filter((e) => e !== 'python');
+  const name = others.length ? `${d.name} (${others.map(ecosystemLabel).join(', ')})` : d.name;
+  if (d.use) return `${name} on its branch \`${d.use}\`${at}`;
   const on = d.on ? `on branch \`${d.on}\`` : 'on no branch';
-  return `${d.name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus unsaved changes' : ''})`;
+  return `${name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus unsaved changes' : ''})`;
 }
+
+/** The ecosystems a recorded dependency `d` was pointed at a copy through (Python's for one found no other way). */
+const ecosOf = (d) => (d?.eco?.length ? d.eco : ['python']).filter((id) => ADAPTERS[id]);
 
 /**
  * `choice` ({ [depPath]: depBranch | null }, a choice for one command or task) without the project in `depPath`, or
@@ -111,14 +125,17 @@ export function usedNote(used) {
  */
 export function runDepsPrompt(used, warning = null) {
   if (!used?.length && !warning) return [];
-  const lines = ['', 'Other projects are installed in this project\'s Python environment straight from their own folders. For your commands here:'];
+  const pythonOnly = (used ?? []).every((d) => ecosOf(d).every((id) => id === 'python'));
+  const lines = [
+    '',
+    pythonOnly
+      ? 'Other projects are installed in this project\'s Python environment straight from their own folders. For your commands here:'
+      : 'This project\'s commands use other projects straight from their own folders (through its Python environment, node_modules or package.json, go.mod or go.work, or Cargo.toml). For your commands here:',
+  ];
   for (const d of used ?? []) {
     if (d.use) {
-      lines.push(
-        `- ${d.name}: the person chose its branch \`${d.use}\`${d.sha ? ` (commit ${String(d.sha).slice(0, 7)})` : ''} for this work. A copy of it${d.copy ? ` at \`${d.copy}\`` : ''} is on ` +
-          'PYTHONPATH after this project\'s own code, so Python loads that branch. That copy is for running only: don\'t change files there, ' +
-          `and never switch branches in ${d.name}'s own folder. Don't unset or replace PYTHONPATH.`,
-      );
+      const how = ecosOf(d).map((id) => ADAPTERS[id].prompt({ ...d, via: d.via?.[id] })).join(' ');
+      lines.push(`- ${d.name}: the person chose its branch \`${d.use}\`${d.sha ? ` (commit ${String(d.sha).slice(0, 7)})` : ''} for this work. ${how}`);
     } else {
       lines.push(`- ${d.name}: loaded from its own folder as it is${d.on ? ` (on its branch \`${d.on}\`)` : ''}. Never switch branches or change files there.`);
     }
@@ -143,13 +160,21 @@ export class RunDeps {
   /**
    * `candidates()`: the other projects that may be dependencies, [{ path, name, linked }] (the projects this one uses,
    * see links.js, and the other open projects); `projectEnv()`: how this project's code runs (effectiveEnv);
-   * `projectPath`: this project's folder (where uv's, poetry's and pixi's environments are); `inUse()`: copy folders commands still run in (never removed);
-   * `sites`: site-packages folders to look in instead of the environment's (for tests).
+   * `projectPath`: this project's folder (where uv's, poetry's and pixi's environments are, and where a command's files
+   * are read when its own folder isn't there yet); `inUse()`: copy and setup folders commands still run with (never
+   * removed); `sites`: site-packages folders to look in instead of the environment's (for tests); `cargoSupport(env)`:
+   * whether Cargo can be pointed at a copy (null) or why not, instead of asking Cargo itself (for tests); `baseEnv`:
+   * the environment commands start from (Branch Space's own by default).
    */
-  constructor(dataDir, { candidates = () => [], projectEnv = () => null, projectPath = null, inUse = () => [], sites = null, now = () => Date.now(), bringAlongFor = null } = {}) {
+  constructor(dataDir, { candidates = () => [], projectEnv = () => null, projectPath = null, inUse = () => [], sites = null, now = () => Date.now(), bringAlongFor = null, cargoSupport = null, baseEnv = null } = {}) {
     this.dataDir = dataDir;
     this.file = path.join(dataDir, 'run-deps.json');
     this.copiesDir = path.join(dataDir, 'dep-copies');
+    // (What each ecosystem needs to use a copy for one command: a preload, a private go.mod, a cargo home… see runDepAdapters.js.)
+    this.setupsDir = path.join(dataDir, 'dep-setups');
+    this.cargoSupport = cargoSupport;
+    this.baseEnv = baseEnv;
+    this.prunedAt = 0;
     this.candidatesOpt = candidates;
     this.projectEnvOpt = projectEnv;
     this.projectPath = projectPath;
@@ -253,14 +278,13 @@ export class RunDeps {
   }
 
   /**
-   * The ignored projects worth showing (so ignoring can be undone): those among the candidates still installed straight
-   * from their folder into the environment. [{ path, name }].
+   * The ignored projects worth showing (so ignoring can be undone): those among the candidates a command in `folder`
+   * would still use straight from their folder (see detect()). [{ path, name, eco }].
    */
-  ignoredList() {
+  ignoredList({ folder = null } = {}) {
     const ignored = this.candidates().filter((c) => this.isIgnored(c.path));
     if (!ignored.length) return [];
-    const found = new Set(installedFrom({ env: this.env(), projectPath: this.projectPath, candidates: ignored.map((c) => path.resolve(c.path)), sites: this.sites }));
-    return ignored.filter((c) => found.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
+    return this.detect({ folder, candidates: ignored }).map((d) => ({ path: d.path, name: d.name, eco: d.eco }));
   }
 
   /**
@@ -324,27 +348,74 @@ export class RunDeps {
     this.save();
   }
 
+  /** The folder whose files say which other projects a command uses: `folder` (where it runs) once it is there, else this project's own. */
+  scanFolder(folder) {
+    return folder && fs.existsSync(folder) ? path.resolve(folder) : this.projectPath ? path.resolve(this.projectPath) : null;
+  }
+
   /**
-   * The dependencies of `branch`'s commands: the other projects installed straight from their folder into this
-   * project's environment, and any other project a choice was saved or made for, leaving out ignored ones (even with a
-   * choice). [{ path, name }].
+   * The other projects among `candidates` (by default every one not ignored) that a command run in `folder` uses
+   * straight from their own folder, with how: [{ path, name, eco: ['python' | 'node' | 'go' | 'cargo'], links }].
+   * Python: installed editable into this project's environment (installedFrom). Node, Go and Cargo: a link in the
+   * folder's own files, found by depLinks.js (node_modules, package.json, go.mod, go.work, Cargo.toml).
    */
-  list(branch, override = null) {
+  detect({ folder = null, candidates = null } = {}) {
+    const all = (candidates ?? this.candidates().filter((c) => !this.isIgnored(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
+    if (!all.length) return [];
+    const py = new Set(installedFrom({ env: this.env(), projectPath: this.projectPath, candidates: all.map((c) => c.path), sites: this.sites }));
+    const scan = this.scanFolder(folder);
+    let links = [];
+    try {
+      links = scan ? findLinks({ folders: [scan], deps: all.map((c) => ({ path: c.path })), base: [this.projectPath].filter(Boolean) }).filter((l) => KIND_ECOSYSTEM[l.kind]) : [];
+    } catch {
+      links = [];
+    }
+    return all
+      .map((c) => {
+        const own = links.filter((l) => path.resolve(l.dep) === c.path);
+        return { ...c, eco: [...(py.has(c.path) ? ['python'] : []), ...new Set(own.map((l) => KIND_ECOSYSTEM[l.kind]))], links: own };
+      })
+      .filter((d) => d.eco.length);
+  }
+
+  /** How dependency `d` (from detect()) was found, in plain words for hover text: "Node: node_modules/lib is a link to …". */
+  howOf(d) {
+    if (!d?.eco?.length) return 'Not found in this project\'s setup now: it is here because a branch of it was chosen.';
+    return d.eco
+      .map((id) => {
+        const a = ADAPTERS[id];
+        return `${a.label}: ${a.how(d.links.filter((l) => a.kinds.includes(l.kind)))}`;
+      })
+      .join('. ');
+  }
+
+  /**
+   * The dependencies of `branch`'s commands run in `folder`: the other projects they use straight from their folder
+   * (see detect()), and any other project a choice was saved or made for, leaving out ignored ones (even with a
+   * choice). [{ path, name, eco, how }] (with `links` when `links` is set, for getting them ready).
+   */
+  list(branch, override = null, { folder = null, links = false } = {}) {
     const all = this.candidates().filter((c) => !this.isIgnored(c.path));
-    const found = new Set(installedFrom({ env: this.env(), projectPath: this.projectPath, candidates: all.map((c) => path.resolve(c.path)), sites: this.sites }));
+    const found = new Map(this.detect({ folder, candidates: all }).map((d) => [d.path, d]));
     const chosen = new Set([...Object.keys(this.settingFor(branch)), ...Object.keys(override ?? {}).filter((k) => override[k])].map((p) => path.resolve(p)));
-    return all.filter((c) => found.has(path.resolve(c.path)) || chosen.has(path.resolve(c.path))).map((c) => ({ path: path.resolve(c.path), name: c.name || path.basename(c.path) }));
+    return all
+      .filter((c) => found.has(path.resolve(c.path)) || chosen.has(path.resolve(c.path)))
+      .map((c) => {
+        const p = path.resolve(c.path);
+        const d = found.get(p) ?? { eco: [], links: [] };
+        return { path: p, name: c.name || path.basename(c.path), eco: d.eco, how: this.howOf(d), ...(links ? { links: d.links } : {}) };
+      });
   }
 
   /**
    * Without looking at git: for each dependency of `branch`, the branch it would use (null: its own folder) and where
    * that choice comes from ('command' for this command only, 'branch' as saved, null for the default). `skip`: folders
-   * left out (a task's own copy of them is used instead).
+   * left out (a task's own copy of them is used instead); `folder`: where the command runs (see list()).
    */
-  plan(branch, override = null, { skip = [] } = {}) {
+  plan(branch, override = null, { skip = [], folder = null, links = false } = {}) {
     const saved = this.settingFor(branch);
     const left = new Set(skip.map((p) => path.resolve(p)));
-    return this.list(branch, override)
+    return this.list(branch, override, { folder, links })
       .filter((d) => !left.has(d.path))
       .map((d) => {
         const own = override && Object.prototype.hasOwnProperty.call(override, d.path);
@@ -384,21 +455,103 @@ export class RunDeps {
   }
 
   /**
+   * The environment commands run with, as far as Branch Space can tell before running one (the person's, with this
+   * project's environment first on PATH): what the ecosystems' checks look at (GOFLAGS, GOWORK, CARGO_HOME, PATH).
+   */
+  runEnv() {
+    const base = this.baseEnv ?? process.env;
+    const out = { ...withoutInternalEnv(base), ...envProcess(this.env(), base) };
+    for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+    return out;
+  }
+
+  /** What the adapters are given (see runDepAdapters.js) for a command run in `folder` (`command`: its text, when known). */
+  context({ folder = null, command = null } = {}) {
+    const env = this.env();
+    return {
+      folder: this.scanFolder(folder),
+      projectPath: this.projectPath,
+      command,
+      env,
+      // (This project's environments, where the other project is installed: not the other project's own.)
+      prefixes: envPrefixes(env, this.projectPath),
+      sites: this.sites,
+      runEnv: this.runEnv(),
+      setups: this.setupsDir,
+      bringAlongFor: this.bringAlongFor,
+      cargoSupport: this.cargoSupport,
+      now: this.now,
+    };
+  }
+
+  /** The links of dependency `d` (from plan() with `links`) that the adapter for ecosystem `id` handles. */
+  linksFor(d, id) {
+    const kinds = ADAPTERS[id]?.kinds ?? [];
+    return (d.links ?? []).filter((l) => kinds.includes(l.kind));
+  }
+
+  /** Why dependency `d` can't be pointed at a copy of a branch for a command with `ctx` (see context()), or null when it can. */
+  async supportOf(d, ctx) {
+    for (const id of d.eco ?? []) {
+      let why = null;
+      try {
+        why = await ADAPTERS[id].support({ ...ctx, dep: d, links: this.linksFor(d, id) });
+      } catch {
+        why = `Branch Space couldn't check how ${ADAPTERS[id].label} would load it here.`;
+      }
+      if (why) return why;
+    }
+    return null;
+  }
+
+  /** What may still not use dependency `d`'s chosen branch at `sha` (copy `copy` once made): the adapters' warnings. */
+  async checksOf(d, sha, copy, ctx) {
+    const out = [];
+    for (const id of d.eco ?? []) {
+      try {
+        out.push(...(await ADAPTERS[id].check({ dep: d, sha, copy, links: this.linksFor(d, id) }, ctx)));
+      } catch {
+        /* nothing to say */
+      }
+    }
+    return out;
+  }
+
+  /** The words for a chosen branch that can't be used here (`why` from supportOf()). */
+  fixedWords(d, why) {
+    const labels = (d.eco ?? []).map(ecosystemLabel).join(' and ') || 'it';
+    return `Branch Space can't point ${labels} at ${d.name}'s branch ${d.use} here: ${why} Pick its own folder as it is for it.`;
+  }
+
+  /**
    * What `branch`'s commands would run with now, for a card before it runs: plan() with, for each, its commit
    * (`sha`), what its own folder has open (`on`, `unsaved`, for "as it is"), `missing` when the chosen branch is gone,
-   * and `warning` when "as it is" and its own folder has another branch open than when this branch's last command ran.
+   * `fixed` (why) when no branch of it can be used for a command in that folder (`blocked` when one is chosen
+   * anyway), and `warning` when "as it is" and its own folder has another branch open than when this branch's last
+   * command ran, or what may still not use a chosen branch (a bundler, a build step, see runDepAdapters.js). `folder`:
+   * where the command runs; `command`: its text, when known.
    */
   async view(branch, override = null, opts = {}) {
     const out = [];
-    for (const d of this.plan(branch, override, opts)) {
+    const ctx = this.context(opts);
+    for (const d of this.plan(branch, override, { ...opts, links: true })) {
       const own = await this.checkout(d.path);
-      const item = { ...d, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0, missing: false, warning: null };
+      const { links, ...shown } = d;
+      const item = { ...shown, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0, missing: false, warning: null };
+      const fixed = await this.supportOf(d, ctx);
+      if (fixed) item.fixed = fixed;
       if (d.use) {
         item.sha = await this.tip(d.path, d.use);
         item.unsaved = 0;
         if (!item.sha) {
           item.missing = true;
           item.warning = `${d.name} has no branch called ${d.use} any more. Pick another one before running.`;
+        } else if (fixed) {
+          item.blocked = true;
+          item.warning = this.fixedWords(d, fixed);
+        } else {
+          const said = await this.checksOf(d, item.sha, null, ctx);
+          if (said.length) item.warning = said.join(' ');
         }
       } else {
         const last = this.data.last[branch]?.[d.path];
@@ -412,37 +565,62 @@ export class RunDeps {
   }
 
   /**
-   * Get `branch`'s dependencies ready for a command: a copy of each chosen branch's latest version, and what to put on
-   * PYTHONPATH after this project's own code. Returns { roots, used, warning }: `used` is what the command runs with
-   * (see the top of this file), `warning` a plain-language note when a copy can't be loaded instead of the other
-   * project's own folder. Throws (in plain words) when a chosen branch is gone.
+   * Get `branch`'s dependencies ready for a command run in `folder` (`command`: its text, when known): a copy of each
+   * chosen branch's latest version, and what points the command at it, from each ecosystem's adapter. Returns
+   * { roots, env, used, warning }: `roots` the folders to put on PYTHONPATH after this project's own code, `env` the
+   * other environment changes (see withDepEnv() in runDepAdapters.js), `used` what the command runs with (see the top
+   * of this file), `warning` a plain-language note about what may still not use a copy. Throws (in plain words) when a
+   * chosen branch is gone, or can't be used for a command there.
    */
   async prepare(branch, override = null, opts = {}) {
     const roots = [];
     const used = [];
     const warnings = [];
-    const env = this.env();
-    // (This project's environments, where the other project is installed: not the other project's own.)
-    const prefixes = envPrefixes(env, this.projectPath);
-    for (const d of this.plan(branch, override, opts)) {
+    let env = null;
+    const ctx = this.context(opts);
+    const groups = new Map();
+    for (const d of this.plan(branch, override, { ...opts, links: true })) {
+      const eco = d.eco?.length ? { eco: d.eco } : {};
       if (!d.use) {
         const own = await this.checkout(d.path);
-        used.push({ path: d.path, name: d.name, use: null, chosen: d.chosen, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0 });
+        used.push({ path: d.path, name: d.name, use: null, chosen: d.chosen, on: own?.on ?? null, sha: own?.sha ?? null, unsaved: own?.unsaved ?? 0, ...eco });
         continue;
       }
       const sha = await this.tip(d.path, d.use);
       if (!sha) throw new Error(`${d.name} has no branch called ${d.use} any more, so this can't run against it. Pick another branch of ${d.name} first.`);
+      const fixed = await this.supportOf(d, ctx);
+      if (fixed) throw new Error(this.fixedWords(d, fixed));
       const copy = await this.copyOf(d.path, sha);
-      const info = ownImports({ env, projectPath: d.path, folder: copy, prefixes, sites: this.sites ?? undefined, checkSources: false });
-      if (info.roots.length) roots.push(...info.roots);
-      else if (!info.warning) {
-        const src = path.join(copy, 'src');
-        roots.push(fs.existsSync(src) && fs.statSync(src).isDirectory() ? src : copy);
+      const rec = { path: d.path, name: d.name, use: d.use, chosen: d.chosen, sha, copy, ...eco };
+      used.push(rec);
+      // (One found no other way, only because a branch was chosen for it, goes on PYTHONPATH, as it always did.)
+      for (const id of d.eco?.length ? d.eco : ['python']) {
+        groups.set(id, [...(groups.get(id) ?? []), { dep: d, sha, copy, links: this.linksFor(d, id), rec }]);
       }
-      if (info.warning) warnings.push(`Python may still load ${d.name} from its own folder rather than from its branch ${d.use}: Branch Space couldn't point Python at the copy of that branch.`);
-      used.push({ path: d.path, name: d.name, use: d.use, chosen: d.chosen, sha, copy });
     }
-    return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null };
+    for (const [id, items] of groups) {
+      const r = await ADAPTERS[id].apply(items, ctx);
+      roots.push(...(r.roots ?? []));
+      env = mergeDepEnv(env, r.env);
+      warnings.push(...(r.warnings ?? []));
+      for (const it of items) {
+        if (r.setups?.length) it.rec.setups = [...new Set([...(it.rec.setups ?? []), ...r.setups])];
+        if (r.via) it.rec.via = { ...(it.rec.via ?? {}), [id]: r.via };
+      }
+    }
+    this.pruneSetups();
+    return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null, env };
+  }
+
+  /** Now and then: remove the ecosystems' setups nothing used for days (never one a command still runs with). */
+  pruneSetups() {
+    if (this.now() - this.prunedAt < 3600 * 1000) return;
+    this.prunedAt = this.now();
+    try {
+      pruneSetups(this.setupsDir, { busy: this.inUse() ?? [], now: this.now() });
+    } catch {
+      /* next time */
+    }
   }
 
   /** A command of `branch` ran with `used` (from prepare()): remember what the other projects' own folders had open. */

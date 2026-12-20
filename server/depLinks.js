@@ -7,7 +7,7 @@ import path from 'node:path';
  *
  * A task gets its own copy of B, but if B is installed as a package for this project (npm link, a "file:"
  * dependency, `pip install -e` (also in the project's own environment wherever it is, see projectEnv.js), a path
- * dependency in pyproject.toml, a Cargo path dependency, a go.mod replace line), what Claude runs may still load B's
+ * dependency in pyproject.toml, a Cargo path dependency, a go.mod replace line or a go.work `use` line), what Claude runs may still load B's
  * real folder. Before the job starts, findLinks() looks in the job's folder and the project's own folder for such
  * links; linkLines() turns each one into a line for Claude's instructions: what points at B's real folder, and how to
  * use the copy for its own commands without changing the shared installation. Nothing here ever changes a file.
@@ -247,6 +247,40 @@ function goLinks(folder, { owner, base }) {
   return out;
 }
 
+/** The paths of a go.work's `use` lines (`use ./a`, or a `use ( … )` block). */
+function goWorkUses(text) {
+  const out = [];
+  let block = false;
+  for (const line of String(text).split('\n')) {
+    const t = line.replace(/\s*\/\/.*$/, '').trim();
+    if (block) {
+      if (t === ')') block = false;
+      else if (t) out.push(t);
+      continue;
+    }
+    const m = /^use\s*(\(\s*$|\s+(.+)$)/.exec(t);
+    if (m && !m[2]) block = true;
+    else if (m) out.push(m[2].trim());
+  }
+  return out.map((p) => (/^["`]/.test(p) ? p.slice(1, -1) : p));
+}
+
+/** go.work `use` lines that point at B's folder (a workspace that builds B's module from B's own folder). */
+function goWorkLinks(folder, { owner, base }) {
+  const text = readText(path.join(folder, 'go.work'));
+  if (!text) return [];
+  const out = [];
+  for (const spec of goWorkUses(text)) {
+    const bases = [folder, ...base];
+    const dep = resolveIn(spec, bases, owner);
+    if (!dep) continue;
+    const at = path.isAbsolute(spec) ? spec : bases.map((b) => path.resolve(b, spec)).find((p) => owner(real(p)) === dep);
+    const mod = /^\s*module\s+"?([^\s"]+)"?/m.exec(readText(path.join(at ?? spec, 'go.mod')) ?? '');
+    out.push({ dep, kind: 'go-work', name: mod ? mod[1] : path.basename(at ?? spec), spec, where: path.join(folder, 'go.work'), folder });
+  }
+  return out;
+}
+
 /** The B whose folder `p` (relative to one of `bases`, or absolute) is in, or null. */
 function resolveIn(p, bases, owner) {
   if (path.isAbsolute(p)) return owner(real(p));
@@ -257,7 +291,7 @@ function resolveIn(p, bases, owner) {
   return null;
 }
 
-export const DETECTORS = [nodeLinks, packageJsonLinks, pythonLinks, pyprojectLinks, cargoLinks, goLinks];
+export const DETECTORS = [nodeLinks, packageJsonLinks, pythonLinks, pyprojectLinks, cargoLinks, goLinks, goWorkLinks];
 
 /**
  * The links in `folders` (the job's folder first, then the project's own) to the real folders of `deps` (the job's
@@ -362,6 +396,12 @@ export function lineFor(link, dep, { work } = {}) {
         `(\`go test -modfile=${sh(mod)} ./...\`).`
       );
     }
+    case 'go-work':
+      return (
+        `- In ${at}, go.work uses \`${link.spec}\`, which is ${own}, so Go builds \`${link.name}\` from there. For your own commands, write a private go.work ` +
+        `(for example \`.branch-space-run/go.work\`) with the same \`use\` lines as absolute paths and your copy (\`${copy}\`) in place of \`${link.spec}\`, ` +
+        `and run go commands with \`GOWORK=<that file>\`. Never edit go.work itself.`
+      );
     default:
       return `- In ${at}, \`${link.where}\` points at ${own}: for your own commands, make them use your copy (\`${copy}\`) without changing that file.`;
   }

@@ -1,5 +1,7 @@
-// Words for the other projects a command (or a task's work) runs with: which branch of each project installed in this
-// project's environment straight from its own folder (see server/runDeps.js). Pure functions, so they can be tested.
+// Words for the other projects a command (or a task's work) runs with: which branch of each project it uses straight
+// from that project's own folder (installed in its Python environment, linked in node_modules or package.json, a
+// go.mod replace or go.work use line, a Cargo path dependency; see server/runDeps.js). Pure functions, so they can be
+// tested.
 
 import { depColour } from './linked.js';
 
@@ -14,6 +16,24 @@ export function depWhat(d) {
   if (d.use) return `branch ${d.use}${d.sha ? ` (${short(d.sha)})` : ''}`;
   const bits = [d.on ? `on ${d.on}` : d.sha ? 'on no branch' : null, short(d.sha) || null, d.unsaved ? 'with unsaved changes' : null].filter(Boolean);
   return `its own folder as it is${bits.length ? ` (${bits.join(', ')})` : ''}`;
+}
+
+/** The ecosystems' names, by the ids the server uses (see server/runDepAdapters.js). */
+export const ECOSYSTEMS = { python: 'Python', node: 'Node', go: 'Go', cargo: 'Cargo' };
+
+/** Which ecosystem a dependency `d` was found through, for its row: "Node", "Python, Node"; '' when none (only chosen). */
+export function depEco(d) {
+  return (d?.eco ?? []).map((id) => ECOSYSTEMS[id] ?? id).join(', ');
+}
+
+/**
+ * The hover text for a dependency's row: how it was found (`d.how` from the server: "Node: node_modules/lib is a link
+ * to its folder …") and its folder, and why only its own folder can be used for commands here, when so (`d.fixed`).
+ */
+export function depHow(d) {
+  if (!d) return '';
+  const how = d.how ?? `${d.name} is installed in this project's environment from its own folder.`;
+  return `${how}${/[.)]$/.test(how) ? '' : '.'} Its folder: ${d.path}.${d.fixed ? ` Only its own folder can be used for commands here: ${d.fixed}` : ''}`;
 }
 
 /** Where the choice came from, as a quiet note: for this command (or task) only, or chosen for the branch. */
@@ -37,27 +57,47 @@ export const IGNORE = ':ignore';
 /**
  * The picker's choices for one dependency: its own folder as installed, never switched (value ''), ignoring it
  * (IGNORE), then its branches, the one its own folder has open marked. `info`: { name, branches, checkout: { on } }
- * from /api/run-deps/branches; `name`: the project's name when `info` isn't there yet.
+ * from /api/run-deps/branches; `name`: the project's name when `info` isn't there yet; `fixed`: why no branch of it can
+ * be used for commands here (the server's `d.fixed`): then no branches are offered.
  */
-export function depOptions(info, name = null) {
+export function depOptions(info, name = null, { fixed = null } = {}) {
   const open = info?.checkout?.on ?? null;
   const who = info?.name || name;
   return [
     { value: '', label: `${who ? `${who}'s own folder` : 'Its own folder'}, as installed (no switch${open ? `, now on ${open}` : ''})` },
     { value: IGNORE, label: `Ignore ${who || 'this project'}` },
-    ...(info?.branches ?? []).map((b) => ({ value: b, label: `Branch ${b}${b === open ? ' (open in its folder)' : ''}` })),
+    ...(fixed ? [] : (info?.branches ?? []).map((b) => ({ value: b, label: `Branch ${b}${b === open ? ' (open in its folder)' : ''}` }))),
   ];
 }
 
+/** How each ecosystem keeps loading an ignored project from its own folder, and until when. */
+const STILL = {
+  python: (n) => `${n} stays importable from the environment as installed (from its own folder) until you uninstall it there, e.g. pip uninstall <its package> in that environment.`,
+  node: (n) => `Node still loads ${n} from its own folder through node_modules until you remove that link or the file: dependency.`,
+  go: (n) => `Go still builds ${n} from its own folder through the replace in go.mod or the use line in go.work until you remove it.`,
+  cargo: (n) => `Cargo still builds ${n} from its own folder through the path dependency in Cargo.toml until you change it.`,
+};
+const stillOf = (eco) => {
+  const ids = (eco ?? []).filter((id) => STILL[id]);
+  return ids.length ? ids : ['python'];
+};
+
 /**
  * What ignoring another project does, honestly, for its hover text: Branch Space stops tracking and switching it, but
- * Python still imports it as installed until it is uninstalled from the environment.
+ * the project's setup still loads it from its own folder (`eco`: how it was found; Python's environment by default)
+ * until that is undone there.
  */
-export function ignoreWords(name) {
+export function ignoreWords(name, eco = null) {
   const n = name || 'this project';
   return `Branch Space stops tracking and switching ${n} for every branch of this project: no line on command cards, no warnings, ` +
-    `nothing told to Claude, and choices saved for it are cleared. ${n} stays importable from the environment as installed ` +
-    `(from its own folder) until you uninstall it there, e.g. pip uninstall <its package> in that environment.`;
+    `nothing told to Claude, and choices saved for it are cleared. ${stillOf(eco).map((id) => STILL[id](n)).join(' ')}`;
+}
+
+/** The picker's note while "Ignore" is picked: what still loads the project from its own folder, for every branch. */
+export function ignoringNote(name, eco = null) {
+  const ids = stillOf(eco);
+  if (ids.length === 1 && ids[0] === 'python') return `For every branch: Python still imports ${name} as installed, from its own folder, until you uninstall it from the environment.`;
+  return `For every branch: ${ids.map((id) => STILL[id](name)).join(' ')}`;
 }
 
 /** A choice for one command (or task) only, with `use` (a branch, or '' / null for its own folder) for `path`. */
