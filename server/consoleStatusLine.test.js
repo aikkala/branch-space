@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { busyCpu, lowGpu, statusParts } from '../web/src/resources.js';
-import { runsInBrief } from '../web/src/environment.js';
+import { changeEnvTitle, runsInBrief } from '../web/src/environment.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const console_ = read('Console.jsx');
@@ -53,6 +53,18 @@ test('what jobs run in, in a few words', () => {
   assert.deepEqual(runsInBrief({ effective: { kind: 'conda', name: 'fit', found: true } }, { short: true }), { text: 'conda “fit”', warn: false });
   assert.deepEqual(runsInBrief({ effective: { kind: 'venv', folder: '.venv', found: false } }), { text: 'virtual environment “.venv”, not found', warn: true });
   assert.deepEqual(runsInBrief({ effective: { kind: 'uv', guessed: true } }), { text: 'uv (a guess)', warn: false });
+});
+
+test('a project that is not Python says so on the status line, instead of "none picked" as if one were missing', () => {
+  const node = { effective: null, python: false, saved: null, guess: { kind: 'none' } };
+  assert.deepEqual(runsInBrief(node), { text: 'none (not a Python project)', warn: false });
+  assert.deepEqual(runsInBrief(node, { short: true }), { text: 'none', warn: false });
+  // Python files but nothing picked: still "none picked".
+  assert.deepEqual(runsInBrief({ ...node, python: true }), { text: 'none picked', warn: false });
+  // "Change" opens a window with only the variables there, and its hover text says so.
+  assert.match(changeEnvTitle(node), /^Set the variables .*no Python environment to pick/);
+  assert.match(changeEnvTitle({ ...node, python: true }), /^Pick which Python environment/);
+  assert.match(changeEnvTitle(null), /^Pick which Python environment/, 'still loading: the usual words');
 });
 
 test('the status line sits right under the row of tabs, whatever tab is on show, and nowhere else', () => {

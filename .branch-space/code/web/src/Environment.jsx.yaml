@@ -6,4 +6,4 @@ symbols:
     fingerprint: 78236bd2
   EnvironmentDialog:
     description: "Starts with one line on what to pick (the recommended tool is the one found in the project's files, shown with the file) and, for a project that isn't Python, says so instead of asking. Shows the choices by tool name, a name or folder field for a conda environment or venv, how the projects this one uses run, and saves the choice. Below them, the person's own environment variables for the project's commands (NAME = value rows, secret ones as dots with Show), the \".env file\" choice when there is one, and a warning that a script printing its settings can still show a secret."
-    fingerprint: 94a6d211
+    fingerprint: 31a43168

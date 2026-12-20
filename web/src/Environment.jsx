@@ -79,8 +79,9 @@ export function EnvironmentDialog({ project, onClose }) {
       {noChoice ? (
         <p className="muted">
           {project} doesn’t look like a Python project (no Python files, <code>pyproject.toml</code> or requirements file), so there is
-          no Python environment to pick. Claude runs its commands the usual way. If {project} does use Python, add its files
-          and open this window again.
+          no Python environment to pick. Other languages (Node, Rust, Go, C/C++, …) have no setting here yet: Claude works out
+          from the project’s files how to install and run things with its own tools (npm, Cargo, Go, …) in each task’s
+          folder. If {project} does use Python, add its files and open this window again.
         </p>
       ) : (
         <>
@@ -145,7 +146,9 @@ export function EnvironmentDialog({ project, onClose }) {
         Branch Space runs for {project} gets them: Claude’s tasks, the chat’s commands, jobs in the Console and the files Claude
         makes. They are kept in Branch Space’s own folder, never in the project’s files. Your values win over the
         environment’s own; for <code>PATH</code> and <code>PYTHONPATH</code>, the folders you give are added in front of the
-        usual ones but after the environment’s own, so the Python environment keeps working.
+        usual ones but after the environment’s own, so the project’s environment (a conda environment or venv, say) keeps working.
+        Every other variable, folder lists such as <code>NODE_PATH</code> or <code>LD_LIBRARY_PATH</code> too, is set to exactly
+        what you type (<code>$NAME</code> isn’t filled in).
       </p>
       {!rows && !error && <p className="muted small">Loading…</p>}
       {rows && <VarRows rows={rows} onChange={setRows} disabled={busy} reveal={reveal} />}

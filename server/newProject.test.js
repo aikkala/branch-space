@@ -273,6 +273,20 @@ test('a folder made a project leaves node_modules and .env out, but keeps .env.e
   assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.env.example', '.gitignore', 'index.js']);
 });
 
+test('a folder made a project leaves build output and tool environments of other languages out too (Cargo target/, .pixi/)', async (t) => {
+  const { tmp, call } = await serve(t);
+  const folder = path.join(tmp, 'crate');
+  fs.mkdirSync(path.join(folder, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(folder, 'target', 'debug'), { recursive: true });
+  fs.mkdirSync(path.join(folder, '.pixi', 'envs'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'Cargo.toml'), '[package]\nname = "crate"\n');
+  fs.writeFileSync(path.join(folder, 'src', 'main.rs'), 'fn main() {}\n');
+  fs.writeFileSync(path.join(folder, 'target', 'debug', 'crate'), 'binary');
+  fs.writeFileSync(path.join(folder, '.pixi', 'envs', 'x'), '1');
+  assert.equal((await call('/make-project', { path: folder })).status, 200);
+  assert.deepEqual((await out(folder, ['ls-files'])).split('\n').sort(), ['.gitignore', 'Cargo.toml', 'src/main.rs']);
+});
+
 test('a folder that already has its own .gitignore keeps it as it is', async (t) => {
   const { tmp, call } = await serve(t);
   const folder = path.join(tmp, 'mine');
