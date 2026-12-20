@@ -26,6 +26,12 @@ symbols:
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
     fingerprint: "63ec1606"
+  Tasks.removeKeeping:
+    description: Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
+  Tasks.putBack:
+    description: Brings back a task removed by removeKeeping, as it was: same number, place, description and linked issues, with the tasks that built on it building on it again.
+  removeRefusal:
+    description: Says in a plain phrase why a task can't be removed from a chat card (started, building, finished, a suggestion not yet accepted…), or nothing when it can.
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.

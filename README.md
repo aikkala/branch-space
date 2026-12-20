@@ -385,7 +385,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
   stays small (just a button) until you click it. Every task shows its number as a small faint "#166" next to its title
   (also in the task's details and above the task in its branch's panel), the same number you can use when talking about
-  it in a chat ("change task 166"); numbers are never reused, so gaps are normal. **＋ New task** asks what should be done and which branch to start
+  it in a chat ("change task 166"); numbers are never reused, so gaps are normal. In a chat Claude can also change a waiting task, or suggest removing one ("drop task 12"): removing shows a card with the task's number, title, the start of its description and Claude's reason, and the task goes only when you press **Remove task**; **Undo** on the card then puts it back exactly as it was (same number, description, linked issues, order and what built on it). A task Claude has started, is building or has finished is never removed this way, and a GitHub issue linked to a removed task stays as it is. **＋ New task** asks what should be done and which branch to start
   from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main

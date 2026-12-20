@@ -1,4 +1,4 @@
-// The blocks in Claude's chat reply that the app acts on (```task, ```task-edit, ```issue, ```project-issue, ```run,
+// The blocks in Claude's chat reply that the app acts on (```task, ```task-edit, ```task-remove, ```issue, ```project-issue, ```run,
 // ```when-done, …) are found here, in one pass over the reply, the same way for every kind.
 //
 // A block opens only with a fence at the start of a line (up to 3 spaces in front): three or more backticks, then its
@@ -29,7 +29,7 @@ const NAMED = /^ {0,3}`+[\w.+#-]/;
  * The names of the blocks the app acts on (each has a reader somewhere: chat.js, chatRuns.js, chatLater.js,
  * makeFiles.js); only these are repaired, and the next one of them bounds the repair (see repairedEnd).
  */
-export const ACTION_BLOCKS = ['task', 'task-edit', 'issue', 'project-issue', 'make-files', 'run', 'command', 'job', 'when-done', 'later', 'after'];
+export const ACTION_BLOCKS = ['task', 'task-edit', 'task-remove', 'issue', 'project-issue', 'make-files', 'run', 'command', 'job', 'when-done', 'later', 'after'];
 
 /** Up to `indent` spaces taken off the front of a line inside a block, as Markdown does. */
 const unindent = (line, indent) => (indent ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line);
