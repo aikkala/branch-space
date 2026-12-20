@@ -14,7 +14,7 @@ symbols:
     fingerprint: 7a9dbc83
   findPathDeps:
     description: The relative path dependencies in a branch copy's project files that lead elsewhere from there than from the project folder, with where each leads from both; none for the project folder itself.
-    fingerprint: e004c04f
+    fingerprint: ddfd933c
   pointAt:
     description: Each of those with the folder it leads to for one command - from the project folder, or the same place in the copy of another project's picked branch.
     fingerprint: bc4aa717
