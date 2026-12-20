@@ -1,0 +1,36 @@
+done:
+  - A `task-remove` block (Task number, optional Why) is read like the other action blocks; a block with no number or an unknown number gives the "couldn't read this block" card, and one inside a longer outer fence is not acted on.
+  - Each block gives its own card with the task's number, title, start of the description and the reason; nothing is removed until the person presses "Remove task".
+  - Only waiting tasks (and drafts) can be removed; started, building, finished and similar tasks get a card saying so, and nothing happens.
+  - After removal, Undo puts the task back as it was (number, description, linked issues, place, dependsOn of others, autopilot's picked list); linked GitHub issues are untouched.
+  - Claude's chat instructions describe the block with the same rules as task-edit plus the outer-fence reminder, in line with the parser.
+  - README, Code Space descriptions and the phone tour cover the new card.
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Claude can write a task-remove block, which the parser reads (and ignores when quoted inside a longer fence), with one card per block and an unreadable-block card for bad ones.
+    done: [1, 2]
+    files: [server/chatBlocks.js, server/chat.js, server/chatTaskRemove.test.js]
+    evidence:
+      - { kind: test, what: Parsing, nested-fence, several blocks and unreadable-block tests, test: server/chatTaskRemove.test.js }
+  - claim: Removal happens only when the person presses the button, only for waiting tasks and drafts, and is checked again at that moment.
+    done: [2, 3]
+    files: [server/chat.js, server/tasks.js, server/project.js, web/src/TaskRemove.jsx, web/src/taskRemove.js, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: Approval, decline and refusal tests, test: server/chatTaskRemove.test.js }
+      - { kind: picture, what: The card on a phone with Remove task and No thanks, file: tour/chat-task-remove-390x844.png }
+  - claim: Undo restores the task exactly (same number, place, description, linked issues, dependants and autopilot list).
+    done: [4]
+    files: [server/tasks.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: removeKeeping/putBack and card Undo tests, test: server/chatTaskRemove.test.js }
+  - claim: Claude is told about the block, in line with the parser, and about which tasks may be removed.
+    done: [5]
+    files: [server/chat.js, server/chatTaskEdit.test.js]
+    evidence:
+      - { kind: test, what: Instruction text and its example are readable by the parser, test: server/chatTaskRemove.test.js }
+  - claim: Docs, descriptions and the tour screen are updated.
+    done: [6]
+    files: [README.md, .branch-space, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Short phone tour run for the new screen, command: "npm run phone-tour -- --list", expect: chat-task-remove }
+      - { kind: picture, what: The card on desktop, file: tour/chat-task-remove-1280x800.png }

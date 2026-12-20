@@ -1,0 +1,23 @@
+done:
+  - A pure function detects an action block that probably ended early at a longer inner fence
+  - The block's card shows a warning with the cut-off text (task cards keep their button)
+  - Claude is told on its next message to resend the block with a longer outer fence
+  - The chat instructions state that the outer fence must be longer than every inner fence
+  - Tests cover the real case and no false positives; descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Blocks closed early by a longer fence are detected and marked, without flagging normal replies
+    done: [1, 5]
+    files: [server/chatBlocks.js, server/cutShort.test.js]
+    evidence:
+      - { kind: test, what: Detection and false-positive tests, test: server/cutShort.test.js }
+  - claim: Cards show the warning with the cut-off text, and Claude is told to resend
+    done: [2, 3, 4]
+    files: [server/chat.js, web/src/RepairedNote.jsx, web/src/UnreadableBlock.jsx, server/repairedNote.test.js]
+    evidence:
+      - { kind: test, what: Card and note tests, test: [server/repairedNote.test.js, server/cutShort.test.js] }
+  - claim: Code Space descriptions updated
+    done: [5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions status, command: "node bin/branch-space.js map status", expect: "" }

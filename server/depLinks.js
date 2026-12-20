@@ -349,12 +349,15 @@ const sh = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, 
  * The line for Claude's instructions about one `link` to the real folder of `dep` ({ name, path, copy }). `work`:
  * the job's own folder (where Claude runs its commands).
  */
-export function lineFor(link, dep, { work } = {}) {
+export function lineFor(link, dep, { work, pointed = [] } = {}) {
   const { name } = dep;
   const copy = dep.copy;
   const own = `${name}'s own folder (\`${dep.path}\`)`;
   const inWork = work && path.resolve(link.folder) === path.resolve(work);
   const at = link.env ? `the project's ${link.env} (\`${link.folder}\`)` : inWork ? 'this folder' : `the project's own folder (\`${link.folder}\`)`;
+  // (A relative path dependency of this folder Branch Space already points at the copy for every command, see pathDeps.js.)
+  const done = inWork && (pointed ?? []).some((f) => f.via && (link.kind === 'go-work' ? f.kind === 'go-work-use' && f.spec === link.spec : f.name === link.name && PATH_KINDS[link.kind] === f.eco));
+  if (done) return `- In this folder, \`${link.spec}\` (${link.name}) leads to ${own}: Branch Space already points it at your copy (\`${copy}\`) for your commands, see below. Don't change that line.`;
   switch (link.kind) {
     case 'node-link':
     case 'node-file': {
@@ -429,12 +432,18 @@ function nodeFix(link, copy, work) {
   );
 }
 
-/** The lines for Claude's instructions about every link found for `dep` (see findLinks()). */
-export function linkLines(dep, { work } = {}) {
+/** The ecosystem of the path dependencies pathDeps.js points for every command, by link kind. */
+const PATH_KINDS = { 'python-path': 'python', 'cargo-path': 'cargo', 'go-replace': 'go' };
+
+/**
+ * The lines for Claude's instructions about every link found for `dep` (see findLinks()). `pointed`: the relative
+ * path dependencies Branch Space points for the job's commands (see pathDeps.js), which need no instruction.
+ */
+export function linkLines(dep, { work, pointed = [] } = {}) {
   const links = dep.links ?? [];
   // A "file:" dependency that is installed as a link already has its line (the link's).
   const told = (l) => l.kind === 'node-file' && links.some((o) => o.kind === 'node-link' && o.name === l.name && o.folder === l.folder);
-  return links.filter((l) => !told(l)).map((l) => lineFor(l, dep, { work }));
+  return links.filter((l) => !told(l)).map((l) => lineFor(l, dep, { work, pointed }));
 }
 
 /**

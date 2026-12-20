@@ -23,7 +23,7 @@ symbols:
     fingerprint: 15186d28
   RunDeps:
     description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with in its folder, gets the copies ready and has each ecosystem's adapter point the command at them."
-    fingerprint: c05b46b8
+    fingerprint: 40cadd40
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
     fingerprint: 9c13d8d9
@@ -62,7 +62,7 @@ symbols:
     fingerprint: 790451d6
   RunDeps.plan:
     description: Without asking git, which branch of each would be used and where that choice comes from (this command only, the branch, or the default).
-    fingerprint: 0f23cce2
+    fingerprint: f42dc092
   RunDeps.needsCopies:
     description: Whether any of them would run from a copy of a chosen branch.
     fingerprint: c1e11dd1
@@ -79,8 +79,11 @@ symbols:
     description: What a command would run with now, for its card - with each one's commit and ecosystem, whether only its own folder can be used there, and a warning when its own folder is on another branch than at this branch's last command, a chosen branch is gone or can't be used, or something may still not use it.
     fingerprint: a9381f44
   RunDeps.prepare:
-    description: Gets a command's other projects ready - a copy of each chosen branch's latest version, and from each ecosystem's adapter what points the command at it (PYTHONPATH folders and other environment variables) - and returns what it runs with for its record. Refuses a branch that is gone or can't be used there.
-    fingerprint: 5d336473
+    description: Gets a command's other projects ready - a copy of each chosen branch's latest version, and from each ecosystem's adapter what points the command at it (PYTHONPATH folders and other environment variables) - and returns what it runs with for its record. In a branch's copy it also points relative path dependencies at the folders they lead to from the project folder, or at a chosen branch's or task's copy (see server/pathDeps.js), saying which and warning about any it can't. Refuses a branch that is gone or can't be used there.
+    fingerprint: 257867fe
+  RunDeps.pathFixes:
+    description: The relative path dependencies of a branch's copy that lead elsewhere from there than from the project folder, each with the folder it leads to for a command; none for the project folder itself.
+    fingerprint: e4897adc
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5
@@ -93,6 +96,15 @@ symbols:
   RunDeps.prune:
     description: Removes copies of another project nothing used for a few days, never one a command still runs with.
     fingerprint: f2be84f2
+  RunDeps.idleParts:
+    description: Every copy and setup of other projects that nothing runs with right now, whatever its age, with its size, for Settings → Disk use.
+    fingerprint: f841136e
+  RunDeps.removeIdle:
+    description: Removes those idle copies and setups (looked up again just before), so one that started to be used meanwhile stays.
+    fingerprint: a2cebf66
+  RunDeps.repoOfCopy:
+    description: The other project's own folder a copy was made from, read from the copy's link to it.
+    fingerprint: 7c1fce5c
   RunDeps.scanFolder:
     description: The folder whose files say which other projects a command uses - where it runs once that exists, else the project's own.
     fingerprint: 01efb1e4

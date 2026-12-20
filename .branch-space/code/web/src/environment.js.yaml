@@ -23,8 +23,11 @@ symbols:
     description: How each project this one uses runs, for the window.
     fingerprint: e3f5467c
   runsInWords:
-    description: "What the jobs run in, in full, for the tooltip of the Console's status line: \"none picked (the computer's usual Python)\" rather than a bare \"Not set\"."
-    fingerprint: 6a6812ab
+    description: "What the jobs run in, in full, for the tooltip of the Console's status line: \"none picked (the computer's usual Python)\" rather than a bare \"Not set\", or, for a project that isn't Python, that there is no Python environment to pick and Claude uses the project's own tools."
+    fingerprint: 15e114c0
+  changeEnvTitle:
+    description: "The hover text of the Console status line's Change: picking a Python environment and the variables, or, for a project that isn't Python, only setting the variables."
+    fingerprint: d832c8fe
   runsInBrief:
-    description: "What the jobs run in, in as few words as can say it, for the Console's status line (\"conda environment “fit”\", shorter on a phone), saying when the one set isn't found or is only a guess."
-    fingerprint: 9560529e
+    description: "What the jobs run in, in as few words as can say it, for the Console's status line (\"conda environment “fit”\", shorter on a phone), saying when the one set isn't found or is only a guess, and \"none (not a Python project)\" rather than \"none picked\" for a project that isn't Python."
+    fingerprint: 10f5ab6e

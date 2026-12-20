@@ -6,7 +6,7 @@ import { unsavedError } from './repo.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
 import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
-import { extractObject, modelRules, taskIssues } from './tasks.js';
+import { extractObject, modelRules, removeRefusal, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, ENV_WHY, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, JOB_BLOCKS, commandNumbers, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
@@ -28,6 +28,7 @@ import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js
 import { envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { pathsLines, pathsNote, pythonUnfixable } from './pathDeps.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { sameDeps, withoutDep } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
@@ -133,6 +134,7 @@ export function taskHowTo(branch, others = [], models = null) {
     ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
     taskEditHowTo(),
+    taskRemoveHowTo(),
   ].join(' ');
 }
 
@@ -208,10 +210,38 @@ export function taskEditHowTo() {
   ].join(' ');
 }
 
+/**
+ * How Claude removes a task from this project's task list from the chat: a ```task-remove block naming the task by its
+ * number, which the app turns into a card; the task goes only when the person presses its button, and they can undo it.
+ * Same rules as for changing one: only when the person asks (or agrees), only tasks still waiting, one block per task.
+ */
+export function taskRemoveHowTo() {
+  return [
+    'You can also remove a task from this project\'s task list, but only when the person asks you to or clearly agrees to',
+    'your offer (for example "drop task 12", "remove the dark mode task", or when two tasks are folded into one). Only',
+    'tasks still waiting (or saved drafts) can be removed, not ones Claude has started, is building or has finished. To',
+    'remove one, put this block in your reply, one block per task:',
+    '\n```task-remove\nTask: <its number>\nWhy: <one sentence on why it can go, for example "folded into task 544">\n```\n',
+    'The "Why:" line is optional. The app does not remove anything by itself: it shows the person a card with the task and',
+    'your reason, and the task is removed only when they press "Remove task" (they can undo it afterwards). So say in a',
+    'sentence which task you suggest removing, not that it is gone. A GitHub issue linked to the task stays as it is.',
+    'If a block holds any other block inside it, its outer fence must be longer than any fence inside it.',
+  ].join(' ');
+}
+
 // ' [Issue: 20, 23]' after a task linked to GitHub issues, in the task list Claude in the chat is told about.
 const fixesNote = (task) => {
   const numbers = taskIssues(task).map((i) => i.number);
   return numbers.length ? ` [Issue: ${numbers.join(', ')}]` : '';
+};
+
+// What Claude is told happened to a task-remove card, after its text (see Chats.taskRemoveMessage).
+const TASK_REMOVE_SAID = {
+  asking: '; waiting for the person to press "Remove task"',
+  declined: '; the person chose not to remove it',
+  removed: '; the person approved it and the task was removed',
+  restored: '; the task was removed, then the person put it back',
+  refused: '; nothing was removed',
 };
 
 const TASK_STATUS_WORDS = {
@@ -233,17 +263,22 @@ export function taskListNote(tasks = []) {
   const list = (tasks ?? []).filter((t) => t?.id);
   if (!list.length) return '';
   const editable = list.filter((t) => t.status === 'waiting' && !t.resumeFrom);
-  const fixed = list.filter((t) => !editable.includes(t));
+  const drafts = list.filter((t) => t.status === 'draft');
+  const fixed = list.filter((t) => !editable.includes(t) && !drafts.includes(t));
   const lines = ['(This project\'s task list right now.'];
   if (editable.length) {
-    lines.push('Still waiting, so you may change these with a task-edit block when the person asks:');
+    lines.push('Still waiting, so you may change these with a task-edit block, or remove them with a task-remove block, when the person asks:');
     for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
     if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
   } else {
     lines.push('No task is waiting, so none can be changed.');
   }
+  if (drafts.length) {
+    lines.push('Saved drafts the person has not put on the list yet, which you may remove with a task-remove block when the person asks, but not change:');
+    for (const t of drafts.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}`);
+  }
   if (fixed.length) {
-    lines.push('Already started or finished, so these can NOT be changed:');
+    lines.push('Already started or finished, so these can NOT be changed or removed:');
     for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
   }
   return `${lines.join('\n')})\n`;
@@ -677,6 +712,30 @@ export function takeTaskEdits(reply) {
 }
 
 /**
+ * A ```task-remove block Claude wrote (a "Task: <number>" line and an optional "Why: <one sentence>" line), read into
+ * { id, why } (`why` '' when left out), or null when it names no task, or (`known`: the numbers on the task list)
+ * names one that isn't there, so the person sees that it couldn't be read.
+ */
+export function taskRemoveBlock({ body }, { known = null } = {}) {
+  const lines = body.split('\n');
+  const idAt = lines.findIndex((l) => /^\s*\**(task|id)\**\s*:\s*\**\s*#?\s*\d+\s*\**\s*$/i.test(l));
+  if (idAt < 0) return null;
+  const id = lines[idAt].match(/(\d+)/)[1];
+  if (known && !known.has(id)) return null;
+  const why = lines.find((l) => /^\s*\**(why|reason)\**\s*:/i.test(l))?.replace(/^\s*\**(why|reason)\**\s*:\s*/i, '').replace(/\*\*/g, '').trim() ?? '';
+  return { id, why: clip(why, 300) };
+}
+
+/**
+ * Take the task removals Claude asked for (```task-remove blocks, see taskRemoveBlock) out of a reply. Returns
+ * { text: the reply without them, removals: [{ id, why }] }. Nothing is removed by this: each becomes a card.
+ */
+export function takeTaskRemovals(reply, { known = null } = {}) {
+  const { text, found } = takeBlocks(reply, { 'task-remove': (block) => taskRemoveBlock(block, { known }) });
+  return { text, removals: found.map((f) => f.value) };
+}
+
+/**
  * A titled block (```issue or ```project-issue: a "Title: …" line, then the text), read into { title, body }, or null
  * when it has neither. With `withProject`, a "Project: …" line next to the title also gives `project`.
  */
@@ -735,6 +794,21 @@ export function runPlace(branch, defaultBranch, folder = null, { here = null, sh
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /**
+ * What Claude is told about its blocks that probably ended early at a longer fence inside them (see strayFenceAfter in
+ * chatBlocks.js): they were acted on cut short (or not at all), so it should send them again. '' for none.
+ */
+export function cutShortNote(messages) {
+  if (!messages.length) return '';
+  const names = [...new Set(messages.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
+  return (
+    `(About the blocks in your last reply: your ${names} block was probably cut short. A longer fence inside it (a line of ` +
+    'more backticks than the block opened with) ended it early, so it was acted on without the rest, and the app showed a ' +
+    'warning. Send it again with the outer fence longer than any fence inside it, for example five backticks around a ' +
+    'block that holds a line of four.)\n'
+  );
+}
+
+/**
  * The text sent to Claude for one turn.
  * - `fromBuild`: this is the first message, continuing the Claude session that built the branch.
  * - `build`: what Claude was asked to do on the branch and what it reported, for when that session can't be continued.
@@ -788,6 +862,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       }
       if (m.role === 'later') return laterSaid(m);
       if (m.role === 'job-action') return jobActionSaid(m);
+      if (m.role === 'task-remove') return `(${m.text}${TASK_REMOVE_SAID[m.status] ?? ''})`;
       if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
       if (m.role === 'handoff') return handoffNote(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
@@ -903,6 +978,8 @@ const emptyChat = (branch) => ({
  *   (see taskListNote).
  * - `editTask(id, { title, prompt, issues? })`: change a waiting task Claude was asked to change (see Tasks.edit);
  *   returns the task (or a promise of it). `issues` only when the task-edit block had an "Issue:" line.
+ * - `removeTask(id)`: take a task off the list as the person approved on a ```task-remove card (see Tasks.removeKeeping);
+ *   returns { task, undo }. `restoreTask(undo)`: bring it back exactly as it was (Tasks.putBack); returns the task.
  * - `otherProjects()`: the other projects open in the app, [{ id, name }]; Claude may put a task on one's list when
  *   the person says it is for that project (see otherProjectHowTo).
  * - `sendTask({ to, title, prompt, attachments })`: put a task on the list of the open project `to` ({ id, name });
@@ -948,7 +1025,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1019,6 +1096,8 @@ export class Chats extends EventEmitter {
     this.taskModelsOpt = taskModels;
     this.listTasks = listTasks;
     this.editTask = editTask;
+    this.removeTask = removeTask;
+    this.restoreTask = restoreTask;
     this.otherProjects = otherProjects;
     this.sendTask = sendTask;
     this.name = name;
@@ -1187,7 +1266,7 @@ export class Chats extends EventEmitter {
         topic: c.topic || null,
         asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'unreadable').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'task-remove' && m.role !== 'unreadable').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1262,7 +1341,7 @@ export class Chats extends EventEmitter {
     const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
-    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m));
+    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m.role === 'task-remove' && m.undo ? { ...m, undo: undefined, canUndo: true } : m));
     return { ...rest, messages };
   }
 
@@ -1772,7 +1851,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -1787,12 +1866,13 @@ export class Chats extends EventEmitter {
     // (…and the files it had made, by the numbers it can ask for a change with.)
     const files = this.filesFor(branch);
     // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
+    const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     // (…and the project's other branches, which a command can run on, see runBranchOf.)
     const branchNames = ((await this.repo.branches?.().catch(() => null)) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
     // (…and the Claude job that builds or built the branch: how it stands and the end of its log, see jobLogNote.js.)
     const buildJob = await this.buildJobContext(branch, defaultBranch);
-    const running = (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0;
@@ -1828,7 +1908,8 @@ export class Chats extends EventEmitter {
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
     // (And whether the person's variables name the project folder by an absolute path, see mainPaths.js.)
     const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
-    const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
+    // (And relative path dependencies the copy can't reach, pointed where they lead from the project folder: pathDeps.js.)
+    const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' }), pathsNote(this.pathDepsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -1869,7 +1950,7 @@ export class Chats extends EventEmitter {
       error: null,
       messages: [
         // (Claude hears about these now, with the person's message.)
-        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m)),
+        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
         ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}) }]),
       ],
@@ -1996,12 +2077,19 @@ export class Chats extends EventEmitter {
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
       ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
+      ...(this.removeTask ? { 'task-remove': (block) => taskRemoveBlock(block, { known: new Set(this.taskList().map((t) => String(t.id))) }) } : {}),
       ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
     });
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
     // (A block whose uneven code fences were repaired, see splitReply, gets a card that says to check where it ends.)
     const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
-    const mark = (value, message) => (message && repaired.has(value) ? { ...message, repaired: true } : message);
+    // (…and one that probably ended early at a longer fence inside it gets a warning, with the cut-off text, and Claude is told.)
+    const cut = new Map(found.filter((f) => f.cutShort != null).map((f) => [f.value, f.cutShort]));
+    const mark = (value, message) => {
+      if (!message) return message;
+      const marked = repaired.has(value) ? { ...message, repaired: true } : message;
+      return cut.has(value) ? { ...marked, cutShort: true, cutOff: cut.get(value) } : marked;
+    };
     const laters = of(...Object.keys(LATER_BLOCKS));
     // (A ```job block is either a job to run or a request to stop, close, remove or unqueue one, see anyJobBlock.)
     const jobBlocks = of(...Object.keys(JOB_BLOCKS));
@@ -2010,9 +2098,11 @@ export class Chats extends EventEmitter {
     const projectIssues = of('project-issue');
     const issues = of('issue');
     const edits = of('task-edit');
+    const removals = of('task-remove');
     const asked = of('task');
     const taskMessages = [
       ...(await Promise.all(edits.map(async (e) => mark(e, await this.taskEditMessage(branch, e))))),
+      ...removals.map((r) => mark(r, this.taskRemoveMessage(branch, r))),
       ...(await Promise.all(asked.map(async (t) => mark(t, await this.taskMessage(branch, t))))),
     ];
     // (The commands of one reply run one after another; those of different replies may run side by side.)
@@ -2032,7 +2122,7 @@ export class Chats extends EventEmitter {
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
-      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, branch, at: Date.now() })),
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : {}), branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
@@ -2366,9 +2456,16 @@ export class Chats extends EventEmitter {
     // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
     const vars = this.varsOf(jobVars ?? []);
     const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.branchEnvPrep(on, folder) };
-    if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, ...ran };
+    if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, paths: null, ...ran };
     const prepared = await this.runDeps.prepare(on, override, { folder, command });
-    return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, ...ran };
+    // (Relative path dependencies pointed elsewhere for it, see pathDeps.js: said first in its output.)
+    const said = pathsLines(prepared.paths);
+    const envPrep = ran.prepare;
+    const prepare = said.length ? async (write, env, used) => {
+      for (const line of said) write(`${line}\n`);
+      return envPrep ? envPrep(write, env, used) : null;
+    } : envPrep;
+    return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, paths: prepared.paths ?? null, ...ran, prepare };
   }
 
   /**
@@ -2469,6 +2566,17 @@ export class Chats extends EventEmitter {
   importsFor(folder) {
     if (!folder || !this.repo?.path) return { roots: [], warning: null, names: [] };
     return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder });
+  }
+
+  /**
+   * The relative path dependencies of commands run in `folder` (a branch's copy) that Branch Space points where they
+   * lead from the project folder (see pathDeps.js), as planned before one runs: { fixes } or null.
+   */
+  pathDepsFor(folder) {
+    // (Not those that can't be pointed: its card's warning says so, see ownImports.js.)
+    const unfixable = pythonUnfixable(this.projectEnv());
+    const fixes = (folder && this.runDeps?.pathFixes ? this.runDeps.pathFixes(folder) : []).filter((f) => f.eco !== 'python' || !unfixable);
+    return fixes.length ? { fixes } : null;
   }
 
   /**
@@ -2989,7 +3097,7 @@ export class Chats extends EventEmitter {
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder, { command: j.command, jobVars: this.jobs.ownVars(id) }), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder, { command: j.command, jobVars: this.jobs.ownVars(id) }), ...version, deps: deps.used, depWarning: deps.warning, paths: deps.paths, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
       this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
@@ -3233,6 +3341,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       jobVars: now.jobVars ?? null,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
@@ -3338,6 +3447,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       jobVars,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
@@ -3386,6 +3496,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
       prepare: deps.prepare,
@@ -3994,6 +4105,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       branch,
       chat: { id: this.get(branch).id, branch },
       laterId: id,
@@ -4081,7 +4193,7 @@ export class Chats extends EventEmitter {
 
   /** This project's task list as Claude in the chat is told about it (none when it can't be read or edited). */
   taskList() {
-    if (!this.editTask) return [];
+    if (!this.editTask && !this.removeTask) return [];
     try {
       return this.listTasks() ?? [];
     } catch {
@@ -4105,6 +4217,69 @@ export class Chats extends EventEmitter {
     } catch (err) {
       return { role: 'task', edited: true, error: err.message, taskId: before?.id, title: name, prompt, text: `Could not change the task "${name}": ${err.message}`, branch, at: Date.now() };
     }
+  }
+
+  /**
+   * The chat card for a task Claude asked to remove (`id`: its number, `why`: its reason, see taskRemoveBlock): the task's
+   * number, title and the start of its description, and the reason. It waits for the person (see approveTaskRemove):
+   * nothing is removed here. A task that is not waiting (or a draft) gets a card that says why it can't go.
+   */
+  taskRemoveMessage(branch, { id, why = '' }) {
+    const task = this.taskList().find((t) => String(t.id) === String(id));
+    const title = task?.title || `Task ${id}`;
+    const base = { role: 'task-remove', id: newId(), taskId: String(id), title, prompt: clip(String(task?.prompt ?? '').trim(), 400), ...(why ? { why } : {}), branch, at: Date.now() };
+    const refusal = removeRefusal(task);
+    if (refusal) return { ...base, status: 'refused', reason: `${refusal[0].toUpperCase()}${refusal.slice(1)}.`, text: `Asked to remove task ${id} "${title}", which can't be removed: ${refusal}` };
+    return { ...base, status: 'asking', text: `Asked to remove task ${id} "${title}"` };
+  }
+
+  /** The ```task-remove card `id` of `branch`'s chat, found by its id (or throws in plain words). */
+  taskRemoveCard(branch, id) {
+    const m = (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'task-remove' && x.id === id);
+    if (!m) throw new Error('That card isn\'t in the chat any more');
+    return m;
+  }
+
+  patchTaskRemove(branch, id, patch) {
+    this.update(branch, { messages: this.get(branch).messages.map((m) => (m.role === 'task-remove' && m.id === id ? { ...m, ...patch } : m)) });
+    this.save();
+  }
+
+  /**
+   * The person pressed "Remove task" on card `id`: the one approval. The task is looked at again first: one that has been
+   * started (or is gone) meanwhile is not removed, and the card says why. Returns the chat.
+   */
+  async approveTaskRemove(branch, id) {
+    const m = this.taskRemoveCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    if (!this.removeTask) throw new Error('Tasks can\'t be removed from here');
+    try {
+      const refusal = removeRefusal(this.taskList().find((t) => String(t.id) === m.taskId));
+      if (refusal) throw new Error(`${refusal[0].toUpperCase()}${refusal.slice(1)}.`);
+      const { undo } = await this.removeTask(m.taskId);
+      this.patchTaskRemove(branch, id, { status: 'removed', undo, removedAt: Date.now() });
+    } catch (err) {
+      this.patchTaskRemove(branch, id, { status: 'refused', reason: err.message, text: `Asked to remove task ${m.taskId} "${m.title}", which could not be removed: ${err.message}` });
+    }
+    return this.viewOf(branch);
+  }
+
+  /** The person doesn't want card `id` to remove its task: nothing is removed. */
+  declineTaskRemove(branch, id) {
+    const m = this.taskRemoveCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    this.patchTaskRemove(branch, id, { status: 'declined' });
+    return this.viewOf(branch);
+  }
+
+  /** The person pressed Undo on card `id`: the removed task is put back as it was (same number, description, links). */
+  async undoTaskRemove(branch, id) {
+    const m = this.taskRemoveCard(branch, id);
+    if (m.status !== 'removed' || !m.undo) throw new Error('There is nothing to undo here');
+    if (!this.restoreTask) throw new Error('Tasks can\'t be put back from here');
+    await this.restoreTask(m.undo);
+    this.patchTaskRemove(branch, id, { status: 'restored', undo: undefined });
+    return this.viewOf(branch);
   }
 
   /**

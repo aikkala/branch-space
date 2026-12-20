@@ -231,8 +231,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   for tasks that change that project too (it gets the same name as the task's branch when Claude starts), or say the
   task **doesn't use it** (Claude then gets no copy of it). Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
-  branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
-  finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there
+  branch and tasks running side by side don't get in each other's way. Claude is told where the copy is. Python
+  finds it first (`PYTHONPATH`), so an installed package loads the copy; for a Node link (`npm link`, `file:`), a Go
+  `replace` or `use` line or a Cargo path dependency, Claude is told how to point its own commands at the copy without
+  changing the shared installation. When Claude is done, anything it left there
   is saved on that branch and the copy is removed. The branch's side panel then lists under **Uses** which branch of
   each project the work used and at which version, e.g. `mujoco-cyclist: main`, and says when that branch has
   **new changes since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
@@ -296,12 +298,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
   conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
   `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
+  **Other languages** (Node, Rust/Cargo, Go, C/C++, …) have no setting here yet: the window says there is nothing to
+  pick, Claude gets no instructions about environments and works out from the project's files how to install and run
+  things with its own tools (npm, Cargo, Go, …) in the task's folder, and on a branch other than the main line the
+  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages (such as
+  `node_modules`) or build folders unless you bring them along. A shared `node_modules` is your own: installing into
+  it from a copy changes it.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
   the project gets them: tasks, the chat's commands, Console and queued jobs, files Claude makes and evidence checks.
   They come after the environment's own settings, so your values win; `PATH` and `PYTHONPATH` folders go in front of
-  the usual ones but after the chosen environment's own, so it keeps working; and what Claude itself reads
+  the usual ones but after the chosen environment's own, so it keeps working (every other variable, other folder lists
+  such as `NODE_PATH`, `LD_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` too, is set to exactly what you type, and `$NAME` in a
+  value isn't filled in); and what Claude itself reads
   (`ANTHROPIC_…`, `CLAUDE_…`) reaches your commands but never Claude, so it can't change which account Claude uses.
   With a `.env` file in the project folder, **Also use the .env file** (off unless ticked) adds its variables too
   (yours win). A variable marked **Secret** (names with KEY, TOKEN, SECRET or PASSWORD start out secret) shows as dots
@@ -362,20 +372,31 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   pixi's default environment (all of them when there is none) and Poetry's (its `.venv`, the one picked with
   `poetry env use`, else all it made), and for a branch's copy also the `.venv` or `.pixi` uv, Poetry or pixi made
   there; with no setting or guess, none (never the one Branch Space was started in). Node's, Go's and Cargo's links
-  are read from the folder the command runs in (a branch's copy, relative paths also from the project folder). Other
+  are read from the folder the command runs in (a branch's copy, relative paths also from the project folder; in a
+  branch's copy relative path dependencies are pointed at the right folder even when lib isn't an open project, see
+  **Paths in a branch's runs**). Other
   ecosystems aren't tracked yet, nor is something else copied into an environment (a C++ library from `cmake
   --install`, say).
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
-  folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
+  folder made with `pip install -e` are redirected to the branch's copy automatically (only Python's: a program of the
+  project installed from its folder another way, such as `npm link`, `cargo install --path .`, `go install` or `cmake
+  --install`, still runs the project folder's build on every branch, without a warning, so run it through the branch's
+  own files instead: `npx`, `cargo run`, `go run`, the build folder), and relative paths
   (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project
   folder are not redirected and will use main's code: when a variable (the project's or the job's) or the command
   itself names the project folder or another branch's copy that way, its card in the chat and in the Console warns,
   naming the variable and the path and suggesting a relative one, and Claude is told too. Paths outside the project
   (data files elsewhere), into the environment's own folders and runs in the project folder itself never warn.
-  With uv, Poetry or pixi, a relative path dependency (`[tool.uv.sources] lib = { path = "../lib" }`) leads somewhere
-  else from a branch's copy, which lives in Branch Space's data folder rather than beside the project, so the tool
-  can't build the copy's environment (`uv run` says `Distribution not found`): the card warns, and Claude is told to
-  point it at the absolute folder for the moment and put it back before committing.
+  Relative path dependencies (`[tool.uv.sources] lib = { path = "../lib" }`, Poetry's and pixi's, `path = "../lib"`
+  in `Cargo.toml`, `replace … => ../lib` in `go.mod`, `use ../lib` in `go.work`) would lead somewhere else from a
+  branch's copy, which lives in Branch Space's data folder rather than beside the project, so each command there gets
+  them pointed where they lead from the project folder (or at the copy of lib's branch picked under **Run
+  dependencies**), through the tool's own settings and files in `dep-setups/`, never by changing the copy's files or
+  lock files: uv a private project folder that mirrors the copy (`UV_PROJECT`; Poetry and pixi the same through a
+  small wrapper first on `PATH` that adds `--project` or `--manifest-path`), Cargo a `[patch]` in a private cargo home
+  with a private lock file, Go a private `go.mod` or `go.work`. The command's output starts with a line saying so, and
+  Claude is told. Where that can't be done (Poetry or pixi on Windows, a Cargo too old to keep its lock file elsewhere,
+  a `GOFLAGS` of your own with `-modfile`) the card warns and says why.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,
@@ -385,7 +406,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Tasks** (bottom-left corner): a list of things you'd like built, each of which becomes its own new branch. It
   stays small (just a button) until you click it. Every task shows its number as a small faint "#166" next to its title
   (also in the task's details and above the task in its branch's panel), the same number you can use when talking about
-  it in a chat ("change task 166"); numbers are never reused, so gaps are normal. **＋ New task** asks what should be done and which branch to start
+  it in a chat ("change task 166"); numbers are never reused, so gaps are normal. In a chat Claude can also change a waiting task, or suggest removing one ("drop task 12"): removing shows a card with the task's number, title, the start of its description and Claude's reason, and the task goes only when you press **Remove task**; **Undo** on the card then puts it back exactly as it was (same number, description, linked issues, order and what built on it). A task Claude has started, is building or has finished is never removed this way, and a GitHub issue linked to a removed task stays as it is. **＋ New task** asks what should be done and which branch to start
   from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main

@@ -79,6 +79,8 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pixi/
+target/
 .DS_Store
 Thumbs.db
 *.log
@@ -122,7 +124,7 @@ export function makeProjectQuestion(dir) {
   const warn = secrets.length
     ? ` Note: it has ${secrets.join(', ')}, which often hold${secrets.length === 1 ? 's' : ''} passwords or keys; ${secrets.length === 1 ? 'it is' : 'they are'} ${hasIgnore ? 'saved too unless the folder\'s own ignore list (.gitignore) leaves them out' : 'left out of the first version'}.`
     : '';
-  const ignore = files > 0 && !hasIgnore ? ' Installed packages (node_modules), passwords and other clutter are left out: Branch Space adds a .gitignore for them.' : '';
+  const ignore = files > 0 && !hasIgnore ? ' Installed packages and build output (node_modules, .venv, target, dist, …), passwords and other clutter are left out: Branch Space adds a .gitignore for them.' : '';
   return {
     path: dir,
     name: path.basename(dir),

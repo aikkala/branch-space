@@ -1,0 +1,42 @@
+done:
+  - In a branch's copy, relative path dependencies in pyproject.toml / pixi.toml (uv, Poetry, pixi), Cargo.toml and go.mod / go.work lead where they lead from the project folder, so uv run / uv sync, poetry install, pixi run, cargo and go work there
+  - When a branch of that other project is picked in the command picker, they lead to that branch's run copy instead
+  - Applied per command only, through the tools' own env vars / flags and files in Branch Space's data folder; no tracked file (lock files included) changes in the copy, the project folder or the other project, and concurrent commands with different choices don't clash
+  - The card warning stays only for cases that can't be fixed, saying why; Claude is told in job setup and run notes when paths were redirected
+  - Runs in the project folder itself are unchanged
+  - Tests per ecosystem with fake projects, plus real-tool end-to-end tests that skip when the tool isn't installed; README and .branch-space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: One shared helper finds a branch copy's relative path dependencies for uv, Poetry, pixi, Cargo (members, table form, [patch]) and Go (go.mod replace, go.work use/replace) and resolves each from the project folder, or into the picked branch's copy
+    done: [1, 2, 5]
+    files: [server/pathDeps.js, server/runDeps.js]
+    evidence:
+      - { kind: test, what: Detection and resolution in fake projects, test: server/pathDeps.test.js, command: "node --test --test-name-pattern='found in a branch|path entries of a TOML' server/pathDeps.test.js", expect: "fail 0" }
+  - claim: uv, Poetry and pixi get a private project folder that mirrors the copy with ../lib linked to the right folder and a private copy of the lock file, through UV_PROJECT or a wrapper first on PATH that adds --project / --manifest-path
+    done: [1, 2, 3]
+    files: [server/pathDeps.js, server/runDeps.js, server/runDepAdapters.js]
+    evidence:
+      - { kind: test, what: Env and files produced, copy unchanged, test: server/pathDeps.test.js, command: "node --test --test-name-pattern='uv: a private|Poetry and pixi: a wrapper' server/pathDeps.test.js", expect: "fail 0" }
+      - { kind: test, what: Real uv run in a copy (project folder's lib with --locked, and a picked branch, at once), test: server/pathDeps.test.js, command: "node --test --test-name-pattern='uv end to end' server/pathDeps.test.js", expect: "pass 1" }
+      - { kind: file, what: Real uv, Poetry 2.5.3, pixi 0.87, Cargo 1.100 and Go 1.23 end-to-end runs (32 pass, 0 skipped), file: real-tools-e2e.log, result: "Every end-to-end test passed with all five tools installed in a throwaway folder; lock files byte-identical and git status clean in the copy" }
+  - claim: Cargo and Go point every relative path the copy can't reach (not only chosen branches) through a [patch] in a private cargo home with a private lock file, or a private go.mod / go.work with absolute paths (with a versioned go.work replace for workspace modules)
+    done: [1, 2, 3]
+    files: [server/runDepAdapters.js]
+    evidence:
+      - { kind: test, what: Cargo and Go setups in fake projects, test: server/pathDeps.test.js, command: "node --test --test-name-pattern='^(Cargo|Go): a' server/pathDeps.test.js", expect: "fail 0" }
+      - { kind: test, what: Existing chosen-branch adapter tests still pass, test: server/runDepAdapters.test.js, command: "node --test server/runDepAdapters.test.js", expect: "fail 0" }
+  - claim: Chat commands, Console jobs, terminals and Claude's task jobs get the redirect (tasks before Claude starts, also into a task's own copies of other projects); the setups are kept while in use
+    done: [1, 3, 4]
+    files: [server/chat.js, server/chatJobs.js, server/jobs.js, server/project.js, server/deps.js, server/depLinks.js]
+    evidence:
+      - { kind: test, what: Chat command env, its output line, Claude's chat note, job notes and task setup, test: server/pathDeps.test.js, command: "node --test --test-name-pattern='a chat command in the copy|a task.s own copy' server/pathDeps.test.js", expect: "fail 0" }
+  - claim: The card's path-source warning now appears only where it can't be fixed (Poetry/pixi on Windows, a Cargo that can't keep its lock elsewhere, GOFLAGS with its own -modfile, the tool missing from PATH), saying why
+    done: [4]
+    files: [server/ownImports.js, server/envPrefixes.test.js]
+    evidence:
+      - { kind: test, what: Warning kept only for unfixable cases, test: [server/envPrefixes.test.js, server/pathDeps.test.js], command: "node --test server/envPrefixes.test.js", expect: "fail 0" }
+  - claim: Tests per ecosystem and real-tool end-to-end tests that skip when uv, poetry, pixi, cargo or go is missing; README and Code Space descriptions describe the behaviour
+    done: [6]
+    files: [server/pathDeps.test.js, README.md, .branch-space/code/server/*, .branch-space/system.yaml, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", expect: "fail 0", result: "2273 tests, 0 failed, 6 skipped (the Poetry, pixi, Cargo and Go end-to-end tests skip: not installed system-wide)" }

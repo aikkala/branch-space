@@ -159,11 +159,11 @@ export async function openProject(repoArg, opts = {}) {
     projectPath: repo.path,
     // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
     bringAlongFor: (p) => jobs.linkedItems(p),
-    // (Copies, and the setups pointing at them (a preload, a private go.mod, a cargo home…), that a command or Claude
-    // still runs with are never removed.)
+    // (Copies, and the setups pointing at them (a preload, a private go.mod, a cargo home…, or relative path
+    // dependencies at the folders they lead to, see pathDeps.js), that a command or Claude still runs with are never removed.)
     inUse: () => [
-      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
-      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => (j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
+      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => [...(j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.paths?.setups ?? [])]),
+      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => [...(j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.runDepPaths?.setups ?? [])]),
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;
@@ -229,6 +229,13 @@ export async function openProject(repoArg, opts = {}) {
     editTask: async (taskId, changes) => {
       const issues = changes.issues?.length ? await githubOverview.issueBasics(changes.issues) : changes.issues;
       const task = tasks.edit(taskId, { ...changes, ...(issues !== undefined ? { issues } : {}) });
+      autopilotTick();
+      return task;
+    },
+    // The person approved removing a task on a card in the chat (see Chats.approveTaskRemove); Undo puts it back as it was.
+    removeTask: (taskId) => tasks.removeKeeping(taskId),
+    restoreTask: (undo) => {
+      const task = tasks.putBack(undo);
       autopilotTick();
       return task;
     },
@@ -1701,6 +1708,22 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     res.json({ branch, chat: await chats.startFiles(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
   }));
+  // A task Claude asked to remove (a ```task-remove block): the person presses "Remove task" on its card (the one approval),
+  // says no, or undoes a removal.
+  router.post('/chat/task-remove/approve', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.approveTaskRemove(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/task-remove/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.declineTaskRemove(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/task-remove/undo', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.undoTaskRemove(branch, String(req.body.id ?? '')) });
+  }));
   router.post('/chat/files/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.declineFiles(branch, String(req.body.id ?? '')) });
@@ -2561,8 +2584,8 @@ export async function openProject(repoArg, opts = {}) {
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE)])
-      .then(([use, plan, outputs, copies]) => ({ ...use, cleanup: planView(plan, outputs, copies) }))
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
+      .then(([use, plan, outputs, copies, deps]) => ({ ...use, cleanup: planView(plan, outputs, copies, deps) }))
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -2595,7 +2618,11 @@ export async function openProject(repoArg, opts = {}) {
     const copies = await removeTestCopies(HOME_STATE);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
-    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    // Other projects' copies and setups nothing runs with (made again when a command needs them).
+    const deps = await runDeps.removeIdle();
+    outputBytes += deps.bytes;
+    outputTabs += deps.removed;
+    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 

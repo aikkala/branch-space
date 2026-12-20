@@ -66,7 +66,7 @@ test('each message tells Claude what is on the task list, and which tasks may be
   ];
   const note = taskListNote(list);
   assert.match(note, /may change these[^\n]*\n- Task 2: "Dark mode"\n {2}Add a dark mode\.\n {2}With a moon icon\./);
-  assert.match(note, /can NOT be changed:\n- Task 1: "Old work" \(finished\)\n- Task 3: "Help page" \(Claude is building it\)\n- Task 4: "Limited" \(carrying on after a usage limit\)/);
+  assert.match(note, /can NOT be changed or removed:\n- Task 1: "Old work" \(finished\)\n- Task 3: "Help page" \(Claude is building it\)\n- Task 4: "Limited" \(carrying on after a usage limit\)/);
   assert.doesNotMatch(note, /Done long ago/, 'only waiting tasks need their descriptions');
   assert.match(taskListNote([list[0]]), /No task is waiting/);
 

@@ -59,3 +59,15 @@ test('a card from a repaired block says to check its end, with why in the hover 
   for (const card of [repairedRun, repairedAction, repairedFiles]) assert.ok(card.includes(NOTE), card.slice(0, 200));
   assert.ok(!plainRun.includes(NOTE));
 });
+
+test('a cut-short block\'s card carries the warning and the cut-off text', async (t) => {
+  const html = await render([
+    ['/web/src/RepairedNote.jsx', 'RepairedNote', { m: { role: 'task', cutShort: true, cutOff: 'the rest' } }],
+    ['/web/src/UnreadableBlock.jsx', 'UnreadableBlock', { m: { role: 'unreadable', name: 'task', raw: 'x', cutShort: true, cutOff: 'the rest' } }],
+  ]);
+  if (!html) return t.skip('the dev packages are not installed');
+  for (const h of html) {
+    assert.ok(h.includes('This block may have been cut short: a longer fence inside it ended it early. Check the text before using it.'));
+    assert.ok(h.includes('the rest'));
+  }
+});

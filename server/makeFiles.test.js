@@ -47,6 +47,8 @@ test('the Claude that makes the files is told where to work, not to install, and
   assert.match(said, /branch `main` at abcdef1/);
   assert.match(said, /never commit, push or branch there/);
   assert.match(said, /may not install software on this computer/);
+  // Global installs of every common ecosystem, not only npm and pip.
+  assert.match(said, /`npm install -g`, `pip install`, `cargo install`, `go install`/);
   assert.match(said, /LibreOffice .*: yes \(`\/usr\/bin\/soffice`\)/);
   assert.match(said, /pdftoppm .*: NOT on this computer/);
   assert.match(said, /at most 3 such rounds/);

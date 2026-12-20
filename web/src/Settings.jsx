@@ -239,7 +239,7 @@ function HowCodeRunsSection({ onChange }) {
             {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
           </p>
           <p className="muted small">
-            {summary?.notPython ? 'This doesn’t look like a Python project, so there is nothing to pick.' : 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.'}
+            {summary?.notPython ? 'This doesn’t look like a Python project, so there is nothing to pick. Other languages (Node, Rust, Go, …) have no setting here: Claude uses the project’s own tools. Change… also holds the variables for the project’s commands.' : 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.'}
           </p>
         </div>
         <button onClick={onChange}>Change…</button>

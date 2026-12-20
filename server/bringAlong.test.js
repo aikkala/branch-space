@@ -336,6 +336,16 @@ test('the settings page helpers: typed places, adding, switching and notes', () 
   assert.match(itemNote({ exists: true, saved: true }).text, /saved with the project already/);
 });
 
+test('a shared node_modules says that installing in a copy changes your own packages; other shared folders do not', () => {
+  const nm = itemNote({ path: 'node_modules', exists: true, saved: false, mode: 'share' });
+  assert.equal(nm.warn, true);
+  assert.match(nm.text, /changes the real one in your project folder\. Installing packages in a copy \(npm, pnpm, yarn\) changes your own installed packages/);
+  assert.match(itemNote({ path: 'web/node_modules', exists: true, saved: false, mode: 'share' }).text, /Installing packages in a copy/);
+  assert.doesNotMatch(itemNote({ path: 'data', exists: true, saved: false, mode: 'share' }).text, /Installing packages/);
+  // Copied, each copy has its own: nothing to add.
+  assert.doesNotMatch(itemNote({ path: 'node_modules', exists: true, saved: false, mode: 'copy' }).text, /Installing packages/);
+});
+
 test("a linked project's list: its own Branch Space one when it has one, else the one set for it in this project", async () => {
   const { tmp, dir, wt } = await project();
   try {
