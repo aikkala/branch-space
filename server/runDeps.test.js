@@ -158,7 +158,7 @@ test('an ignored project drops out of list, plan, view and prepare for every bra
     assert.equal(rd.clean({ [w.lib]: 'x' }), null, 'a choice for it from the page is dropped');
     rd.set('main', w.lib, 'feature/rescale');
     assert.deepEqual(rd.settingFor('main'), {}, 'and no new branch choice is saved for it');
-    assert.deepEqual(rd.ignoredList(), [{ path: w.lib, name: 'lib' }], 'shown as ignored (still installed), so it can be undone');
+    assert.deepEqual(rd.ignoredList(), [{ path: w.lib, name: 'lib', eco: ['python'] }], 'shown as ignored (still installed), so it can be undone');
 
     // Kept across restarts.
     const again = w.runDeps();

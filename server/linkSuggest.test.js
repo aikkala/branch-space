@@ -253,7 +253,7 @@ test('"Not now" also ignores the project for this project\'s commands; stopping 
     assert.equal(r.status, 200, r.data.error);
     v = await view();
     assert.deepEqual(v.deps, [], '"Not now" ignores it for the commands too');
-    assert.deepEqual(v.ignored, [{ path: lib, name: 'lib' }], 'shown as ignored, so it can be undone');
+    assert.deepEqual(v.ignored, [{ path: lib, name: 'lib', eco: ['python'] }], 'shown as ignored, so it can be undone');
     const set = await call('/run-deps/set', { branch: 'main', path: lib, use: 'main' });
     assert.equal(set.status, 400, 'no branch can be chosen for it while it is ignored');
 

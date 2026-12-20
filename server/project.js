@@ -159,10 +159,11 @@ export async function openProject(repoArg, opts = {}) {
     projectPath: repo.path,
     // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
     bringAlongFor: (p) => jobs.linkedItems(p),
-    // (Copies a command or Claude still runs with are never removed.)
+    // (Copies, and the setups pointing at them (a preload, a private go.mod, a cargo home…), that a command or Claude
+    // still runs with are never removed.)
     inUse: () => [
-      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).map((d) => d.copy)),
-      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => (j.runDeps ?? []).map((d) => d.copy)),
+      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
+      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => (j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;
@@ -1811,9 +1812,12 @@ export async function openProject(repoArg, opts = {}) {
   // ---- which branch of each other project commands run against (see runDeps.js) ---------------------------------
   // What a command on `branch` would run with now (`deps`: a choice for that command only), for the Console's form and
   // the new-task form.
+  // (Each found in the folder its commands run in: its node_modules, package.json, go.mod, go.work, Cargo.toml.)
+  const runDepFolder = async (branch) => (branch ? chats.plannedRunFolder(branch).catch(() => null) : null);
   router.post('/run-deps/view', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [], ignored: runDeps.ignoredList() });
+    const folder = await runDepFolder(branch);
+    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps), { folder }) : [], ignored: runDeps.ignoredList({ folder }) });
   }));
   // "Ignore this project" (`ignore`: true) for every branch, or stop ignoring it (which links nothing).
   router.post('/run-deps/ignore', wrap(async (req, res) => {
@@ -1838,9 +1842,13 @@ export async function openProject(repoArg, opts = {}) {
     if (!branch || !(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
     if (!runDeps.clean({ [p]: use })) throw new Error('That project isn\'t one this project\'s commands can use');
     if (use && !(await runDeps.tip(p, use))) throw new Error(`That project has no branch called '${use}'`);
+    const folder = await runDepFolder(branch);
+    // (A project whose branches can't be used for commands there takes only its own folder: see RunDeps.view.)
+    const fixed = use ? (await runDeps.view(branch, { [p]: use }, { folder })).find((d) => d.path === p)?.fixed : null;
+    if (fixed) throw new Error(fixed);
     runDeps.set(branch, p, use);
     await chats.refreshDeps(branch);
-    res.json({ branch, deps: await runDeps.view(branch) });
+    res.json({ branch, deps: await runDeps.view(branch, null, { folder }) });
   }));
   // A finished tab is closed (kept among the closed ones), or a closed one opened again, or renamed.
   router.post('/console/tabs/:id/close', wrap(async (req, res) => res.json({ tab: consoleTabs.close(req.params.id) })));

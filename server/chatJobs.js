@@ -76,10 +76,14 @@ export const FRESH_CHARS = 12_000;
 export const SEEN_LINES = 15;
 export const SEEN_CHARS = 1500;
 
-/** What a job keeps about the other projects it ran with (see runDeps.js): only when there are any. */
+/**
+ * What a job keeps about the other projects it ran with (see runDeps.js): only when there are any. (`eco`: how each
+ * was found, Python, Node, Go or Cargo; `setups`: the folders pointing the job at a chosen branch's copy, kept while it
+ * runs, see runDepAdapters.js.)
+ */
 function depFields(deps, depWarning) {
   return {
-    ...(deps?.length ? { deps: deps.map(({ path: p, name, use, chosen, sha, on, unsaved, copy }) => ({ path: p, name, use: use ?? null, chosen: chosen ?? null, sha: sha ?? null, ...(use ? { copy: copy ?? null } : { on: on ?? null, unsaved: unsaved ?? 0 }) })) } : {}),
+    ...(deps?.length ? { deps: deps.map(({ path: p, name, use, chosen, sha, on, unsaved, copy, eco, setups }) => ({ path: p, name, use: use ?? null, chosen: chosen ?? null, sha: sha ?? null, ...(eco?.length ? { eco } : {}), ...(use ? { copy: copy ?? null, ...(setups?.length ? { setups } : {}) } : { on: on ?? null, unsaved: unsaved ?? 0 }) })) } : {}),
     ...(depWarning ? { depWarning } : {}),
   };
 }

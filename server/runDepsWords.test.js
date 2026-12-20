@@ -2,7 +2,7 @@
 // The page's words for which branch of another project a command or task uses (web/src/runDeps.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IGNORE, depChosenWords, depOptions, depWhat, depsLead, ignoreWords, taskDepWords, usedTags, withChoice, withoutChoice } from '../web/src/runDeps.js';
+import { IGNORE, depChosenWords, depEco, depHow, depOptions, depWhat, depsLead, ignoreWords, ignoringNote, taskDepWords, usedTags, withChoice, withoutChoice } from '../web/src/runDeps.js';
 
 test('the card says which version of the other project is used, in plain words', () => {
   assert.equal(depWhat({ name: 'lib', use: 'feature/rescale', sha: 'abcdef1234' }), 'branch feature/rescale (abcdef1)');
@@ -33,6 +33,29 @@ test('ignoring says honestly that Python still imports the project as installed 
   assert.match(words, /stops tracking and switching mujoco-cyclist/);
   assert.match(words, /stays importable from the environment as installed \(from its own folder\) until you uninstall it there/);
   assert.match(words, /pip uninstall/);
+});
+
+test('each row names the ecosystem it was found through, and says how and why only its own folder can be used in hover text', () => {
+  assert.equal(depEco({ eco: ['node'] }), 'Node');
+  assert.equal(depEco({ eco: ['python', 'cargo'] }), 'Python, Cargo');
+  assert.equal(depEco({ eco: [] }), '', 'only chosen, found no way: no name');
+  const d = { name: 'lib', path: '/p/lib', how: 'Go: go.mod replaces example.com/lib with ../lib', fixed: 'This module keeps its dependencies in vendor/, so Go builds them from there.' };
+  assert.equal(depHow(d), 'Go: go.mod replaces example.com/lib with ../lib. Its folder: /p/lib. Only its own folder can be used for commands here: This module keeps its dependencies in vendor/, so Go builds them from there.');
+  assert.equal(depHow({ name: 'lib', path: '/p/lib' }), "lib is installed in this project's environment from its own folder. Its folder: /p/lib.");
+  // Where no branch of it can be used for commands, the picker offers its own folder and ignoring only.
+  const info = { name: 'lib', branches: ['main', 'feature/x'], checkout: { on: 'main' } };
+  assert.deepEqual(depOptions(info, 'lib', { fixed: d.fixed }).map((o) => o.value), ['', IGNORE]);
+  assert.deepEqual(depOptions(info, 'lib', { fixed: null }).map((o) => o.value), ['', IGNORE, 'main', 'feature/x']);
+});
+
+test('ignoring says what still loads the project from its own folder, for each ecosystem', () => {
+  assert.equal(ignoreWords('lib'), ignoreWords('lib', ['python']), 'Python\'s words by default, as always');
+  assert.match(ignoreWords('lib', ['node']), /Node still loads lib from its own folder through node_modules until you remove that link or the file: dependency/);
+  assert.doesNotMatch(ignoreWords('lib', ['node']), /pip uninstall/);
+  assert.match(ignoreWords('lib', ['go']), /replace in go\.mod or the use line in go\.work/);
+  assert.match(ignoreWords('lib', ['cargo']), /path dependency in Cargo\.toml/);
+  assert.equal(ignoringNote('lib'), 'For every branch: Python still imports lib as installed, from its own folder, until you uninstall it from the environment.');
+  assert.match(ignoringNote('lib', ['cargo']), /^For every branch: Cargo still builds lib/);
 });
 
 test('a choice for one command or task is kept per project, and a task row names it', () => {
