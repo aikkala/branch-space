@@ -6,7 +6,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { ChooseRunDeps } from './RunDeps.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
-import { taskStartBranch, taskStartNote } from './taskStart.js';
+import { fellBackWords, taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canPlanAndBuild, canSendTask, resetText, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
@@ -689,6 +689,34 @@ const TALK_TITLE = 'Not sure yet? Discuss it with Claude in the chat first. Noth
 const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
 
 /**
+ * Where Claude builds a task, as one sentence: "Claude builds it [on a new branch from ▾ / right on ▾] [branch ▾]".
+ * `onBase`: right on the branch (committing there, no new branch). `blockFor(branch)`: why "right on" can't be picked
+ * for a branch (the main line, merged, Claude working there; see onBaseBlock), or null; it is then greyed out with that
+ * as its hover text, and picking such a branch switches back to "on a new branch from". `onChange({ base, onBase })`.
+ */
+export function TaskFrom({ base, onBase = false, choices, defaultBranch, blockFor = null, onChange, disabled = false, lead = 'Claude builds it' }) {
+  const blocked = blockFor?.(base) ?? null;
+  const pickBranch = (b) => onChange({ base: b, onBase: onBase && !blockFor?.(b) });
+  return (
+    <p className="task-from">
+      <span>{lead}</span>
+      <select className="plain-select" value={onBase ? 'on' : 'new'} disabled={disabled} aria-label="How Claude builds it"
+              onChange={(e) => onChange({ base, onBase: e.target.value === 'on' })}
+              title={onBase
+                ? `Claude commits on ${base} itself, on top of its work so far, instead of making a new branch.`
+                : blocked ? `“right on” isn't available: ${blocked}.` : 'Claude makes a new branch for it from this one and works there. Or pick “right on” to continue this branch itself.'}>
+        <option value="new">on a new branch from</option>
+        <option value="on" disabled={!!blocked && !onBase} title={blocked ?? 'Continue this branch: Claude commits on it directly'}>right on</option>
+      </select>
+      <select className="plain-select" value={base} disabled={disabled} onChange={(e) => pickBranch(e.target.value)} aria-label="Start from"
+              title={onBase ? 'The branch Claude continues' : 'When it is built, Claude makes a new branch for it from this one and works there.'}>
+        {choices.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
+      </select>
+    </p>
+  );
+}
+
+/**
  * Put a new task on the task list. `branches`: names it can start from.
  * `issue`: { number, url, title } when the task is made from a GitHub issue (its text is in `initialPrompt`).
  */
@@ -699,13 +727,17 @@ const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this 
  * would start from (`onTalk({ prompt, base, focus, attachments })`), unsent; the form stays open with an error if
  * that fails.
  */
-export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onCancel, onSubmit, onTalk = null }) {
+export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPrompt = '', issue = null, usesOthers = false, focus: initialFocus = null, onBaseBlock = null, onCancel, onSubmit, onTalk = null }) {
   const [deps, setDeps] = useState(null);
   // Which branch of each other project installed in the environment Claude's commands use, for this task only.
   const [runDeps, setRunDeps] = useState(null);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [base, setBase] = useState(taskStartBranch({ picked: initialBase, branches, defaultBranch }));
-  const startNote = taskStartNote(base, defaultBranch);
+  // Built right on `base` instead of on a new branch from it; never picked by default.
+  const [onBase, setOnBase] = useState(false);
+  // (Checked again as the branch's state changes: "right on" goes off once the branch can't be continued.)
+  const onBaseOk = onBase && !onBaseBlock?.(base);
+  const startNote = taskStartNote(base, defaultBranch, onBaseOk);
   const [focus, setFocus] = useState(initialFocus);
   // The model and reasoning level for this task only (null: Settings, until planning suggests one).
   const [model, setModel] = useState(null);
@@ -735,7 +767,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ prompt, base, buildNow, plan, draft, deps, runDeps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
+      await onSubmit({ prompt, base, onBase: onBaseOk, buildNow, plan, draft, deps, runDeps, focus, useMap: hasMap ? useMap : true, attachments: attach.ready, model });
     } catch (err) {
       setError(err.message);
       setBusy(false);
@@ -774,13 +806,8 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
               : <>#{issue.number} {issue.title}</>}
           </p>
         )}
-        <p className="task-from">
-          <span>Claude builds it on a new branch from</span>
-          <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)} aria-label="Start from"
-                  title="When it is built, Claude makes a new branch for it from this one and works there.">
-            {branches.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
-          </select>
-        </p>
+        <TaskFrom base={base} onBase={onBaseOk} choices={branches} defaultBranch={defaultBranch} blockFor={onBaseBlock} disabled={!!busy}
+                  onChange={(next) => { setBase(next.base); setOnBase(next.onBase); }} />
         {startNote && <p className="muted small task-start-note">{startNote}</p>}
         <MarkdownField
           label="What should be done?"
@@ -925,7 +952,7 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onBaseBlock = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
@@ -954,6 +981,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // started on a task it can't be changed any more.
   const [prompt, setPrompt] = useState(task.prompt);
   const [base, setBase] = useState(task.base);
+  // Built right on its branch (continues it) rather than on a new branch from it.
+  const [onBase, setOnBase] = useState(!!task.onBase);
   const [issueText, setIssueText] = useState(issuesText(task));
   const [editing, setEditing] = useState(startEditing && canEdit);
   const editRef = useRef(null);
@@ -967,19 +996,28 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     setEditing(false);
     setPrompt(task.prompt);
     setBase(task.base);
+    setOnBase(!!task.onBase);
     setIssueText(issuesText(task));
     setError(null);
   };
   const issueNumbers = parseIssueNumbers(issueText);
   const issuesChanged = issueNumbers.join(',') !== taskIssues(task).map((i) => i.number).join(',');
-  const unchanged = prompt.trim() === task.prompt && base === task.base && !issuesChanged;
+  const modeChanged = onBase !== !!task.onBase;
+  const unchanged = prompt.trim() === task.prompt && base === task.base && !modeChanged && !issuesChanged;
   const save = run('save', async () => {
-    await onEdit({ prompt, base: base !== task.base ? base : undefined, issues: issuesChanged ? issueNumbers : undefined });
+    await onEdit({ prompt, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined });
     setBusy(null);
     setEditing(false);
   });
-  // Branches the task can start from: the list, plus its own if that has gone since.
-  const baseChoices = branches.includes(task.base) ? branches : [task.base, ...branches];
+  // "Claude builds it [on a new branch from / right on] [branch]", for the edit view and Claude's suggestions.
+  const where = (
+    <TaskFrom base={base} onBase={onBase} choices={branches.includes(task.base) ? branches : [task.base, ...branches]} defaultBranch={defaultBranch}
+              blockFor={onBaseBlock} disabled={!!busy} onChange={(next) => { setBase(next.base); setOnBase(next.onBase); }} />
+  );
+  // Where it would be built, in words (a draft, or a task waiting to be built).
+  const whereWords = task.onBase
+    ? <>Claude builds it right on <b>{task.base}</b>, committing there (it continues that branch; no new branch).</>
+    : <>Claude makes a new branch from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''} and builds it there.</>;
   const depReady = dependsOn?.status === 'done' && dependsOn.branch;
   // Added to the wrong project by mistake: it can go to another open one (Claude may have said which).
   const sendable = !!onSend && canSendTask(task) && sendTargets.length > 0;
@@ -1029,7 +1067,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </p>
         <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
         <AttachedFiles attachments={task.attachments} />
-        <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
+        <p className="muted small">{whereWords}</p>
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take the draft off the list">
@@ -1056,7 +1094,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           It is not built, not even by autopilot, until you add it to the list.
         </p>
         <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
-        <p className="muted small">It would start from <b>{task.base}</b>{task.base === defaultBranch ? ' (the main line)' : ''}.</p>
+        {where}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take Claude's suggestion off the list">
@@ -1065,7 +1103,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <span className="spacer" />
           <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
           {onAccept && (
-            <button className="primary" onClick={run('accept', onAccept)} disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be built (also by autopilot)">
+            <button className="primary" disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be built (also by autopilot), where picked above"
+                    onClick={run('accept', async () => {
+                      // The branch or way of building picked above goes with it.
+                      if (base !== task.base || modeChanged) await onEdit({ base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined });
+                      await onAccept();
+                    })}>
               {busy === 'accept' ? 'Adding…' : 'Add to the list'}
             </button>
           )}
@@ -1090,12 +1133,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             footer={<SendKeyHint does="saves" />}
           />
           <AttachedFiles attachments={task.attachments} />
-          <label>
-            Start from
-            <select className="plain-select" value={base} onChange={(e) => setBase(e.target.value)}>
-              {baseChoices.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
-            </select>
-          </label>
+          {where}
+          {onBase && taskStartNote(base, defaultBranch, true) && <p className="muted small task-start-note">{taskStartNote(base, defaultBranch, true)}</p>}
           <label>
             GitHub issue it fixes (optional)
             <input
@@ -1148,9 +1187,11 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       {!skipped && <p className="muted">
         {failed
           ? <>
-              {task.note || 'Claude stopped before finishing.'}{hasBranch && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}
+              {task.note || 'Claude stopped before finishing.'}{hasBranch && !task.onBase && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}
               {onContinue && <>“Continue this task” lets Claude carry on there from where it stopped. </>}
-              Putting it back in the list starts it over, fresh, on a new branch.
+              {task.onBase
+                ? <>Putting it back in the list runs it again right on <b>{task.base}</b>, on top of what is there now.</>
+                : 'Putting it back in the list starts it over, fresh, on a new branch.'}
             </>
           : resuming
             ? held
@@ -1159,11 +1200,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                   {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : ' as soon as it has room for it.'}
                 </>
               : <>{task.note || 'Claude stopped before finishing.'} Continuing now picks up the work on <b>{task.resumeFrom}</b> right away.</>
-          : depReady
+          : depReady && !task.onBase
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
-            : <>Claude makes a new branch from <b>{task.base}</b> and builds it there.</>}
+            : whereWords}
       </p>}
-      {!failed && !skipped && !resuming && dependsOn && !depReady && (
+      {task.fellBack && <p className="muted small">{fellBackWords(task)}.</p>}
+      {!failed && !skipped && !resuming && dependsOn && !depReady && !task.onBase && (
         <p className="warning small">
           It was planned to build on “{dependsOn.title}”, which isn't finished yet. Building it now starts from <b>{task.base}</b> instead.
         </p>
@@ -1203,7 +1245,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
         {failed || skipped ? (
           <>
-            <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? 'Start the task over, fresh, on a new branch' : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+            <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? (task.onBase ? `Run it again right on ${task.base}, on top of what is there now` : 'Start the task over, fresh, on a new branch') : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
             {failed && onContinue && (
               <button className="primary" onClick={run('continue', () => onContinue())} disabled={!!busy} autoFocus title="Claude carries on with the work on its branch, from where it stopped">
                 {busy === 'continue' ? 'Starting…' : '↻ Continue this task'}

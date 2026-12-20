@@ -62,6 +62,13 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
  * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
+ * onBase: true when the task is built right on its `base` branch, committing there, instead of on a new branch made
+ * from it ("continues X"). Such a task never removes or resets that branch (skipping, failing or removing the task
+ * leaves it as it is), is never gathered on autopilot's branch nor moved to start from it, and only one task (or other
+ * work) runs on that branch at a time: it waits while the branch is busy (`waitsTurn` once the person asked to build
+ * it then; see start and turnsDue). When the branch was merged into the main line before it started, it is built on a
+ * new branch from the main line instead (`fellBack`: { from, to }, onBase then false); a branch with uncommitted changes
+ * in its folder refuses to start (note says so).
  */
 
 const READ_TOOLS = 'Read,Glob,Grep';
@@ -73,6 +80,7 @@ const CHOSEN_DONE = 'The tasks you picked for autopilot are done.';
 export const isDoneNote = (note) => !!note && (note.startsWith(ALL_DONE) || note.startsWith(CHOSEN_DONE));
 const PAUSED = 'Paused:';
 const ASKING = 'Waiting for you:';
+const BRANCH_WAIT = 'Waiting:';
 
 /** Still in progress: waiting, being built, or waiting for the person's answer to Claude's question. */
 const inProgress = (t) => t.status === 'waiting' || t.status === 'building' || t.status === 'question';
@@ -157,6 +165,20 @@ export function resumePrompt(prompt, branch) {
 }
 
 /**
+ * What Claude is asked for a task built right on an existing branch (onBase): the task, and that it continues the
+ * unmerged work already on `branch`, committing there.
+ */
+export function continuesPrompt(prompt, branch) {
+  return [
+    String(prompt).trim(),
+    '',
+    '---',
+    `This task continues the existing, unmerged work on branch \`${branch}\`: you are on that branch itself, not a new ` +
+      'one. Build on what is already there (look at git log and the code first) and commit your work on this branch.',
+  ].join('\n');
+}
+
+/**
  * The rules Claude follows when it suggests a model and reasoning level for a task, the same for planning and for
  * one task's "Plan and build": what suits which kind of change, what "" means (`buildDefault`: Settings'
  * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. Lines of text.
@@ -191,11 +213,14 @@ export function planPrompt({ tasks, held = [], defaultBranch, branches = [], run
   const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
   const chosen = (t) => pm.suggest && t.model?.by === 'person';
+  // Some tasks are built right on an existing branch (onBase): Claude is told how those differ.
+  const onBase = tasks.some((t) => t.onBase);
   return [
     `The current folder holds the project as it is on branch \`${defaultBranch}\` (the main line).`,
     'Below is a list of tasks someone wants built. Each task becomes its own new branch, built by a separate Claude',
-    'session that only sees its own task. Decide in which order they should be done. Look at the code (do not change',
-    'any files) to understand which tasks touch the same parts of the project.',
+    `session that only sees its own task${onBase ? ' (except tasks marked "continues branch", which are built right on that existing branch, committing there)' : ''}.`,
+    'Decide in which order they should be done. Look at the code (do not change any files) to understand which tasks',
+    'touch the same parts of the project.',
     '',
     'Things to weigh:',
     '- Do tasks logically need another one first (for example a feature that uses something another task adds)?',
@@ -205,6 +230,12 @@ export function planPrompt({ tasks, held = [], defaultBranch, branches = [], run
     '  folder for a wide change. Autopilot never runs two tasks side by side when their lists share a file or one',
     '  lists a folder holding a file the other lists, so list shared files (styles, the main page, the server entry)',
     '  whenever a task will change them, and keep the lists as narrow as the work allows.',
+    ...(onBase ? [
+      '- A task marked "continues branch: X" is built right on the existing branch X, not on a new branch, so it never',
+      '  builds on another task\'s branch: give it "after" only to wait for that task. Two tasks that continue the same',
+      '  branch must run one after the other: set the later one\'s "after" to the earlier one. Their work stays on that',
+      '  branch (it is not gathered with the other tasks\' work).',
+    ] : []),
     '- Claude has usage limits: put the most valuable and the quick, low-risk tasks first, so the most gets done',
     '  before a limit is reached. Large or risky tasks go later.',
     `- Up to ${maxParallel} task${maxParallel === 1 ? '' : 's'} may run at the same time; independent tasks can run side by side.`,
@@ -218,9 +249,9 @@ export function planPrompt({ tasks, held = [], defaultBranch, branches = [], run
       ...modelRules(pm, buildDefault),
     ] : []),
     '',
-    'Tasks (id: title, then the full description; "starts from" is the branch it is made from):',
+    `Tasks (id: title, then the full description; "starts from" is the branch it is made from${onBase ? ', "continues branch" the existing branch it is built right on' : ''}):`,
     tasks
-      .map((t) => `\n[${t.id}] ${t.title}\nstarts from: ${t.base}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
+      .map((t) => `\n[${t.id}] ${t.title}\n${t.onBase ? `continues branch: ${t.base} (built right on it, no new branch)` : `starts from: ${t.base}`}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
       .join('\n'),
     '',
     'Branches that already exist:',
@@ -443,20 +474,40 @@ export const carriesOn = (t) => t?.status === 'waiting' && !!t.resumeFrom;
 const running = (t) => t.status === 'building' || t.gathered === 'catching-up';
 
 /**
+ * The task on the list that keeps branch `branch` busy right now, or null: one Claude is building there (or fitting in
+ * with gathered work), or one waiting there for the person's answer to Claude's question. A task continuing that branch
+ * (onBase) waits for it. `except`: a task to leave out (the one asking).
+ */
+export function taskBusyOn(tasks, branch, except = null) {
+  if (!branch) return null;
+  return tasks.find((t) => t !== except && t.branch === branch && (running(t) || t.status === 'question')) ?? null;
+}
+
+/**
+ * What the task list says while a task continuing a branch (onBase) waits for that branch to be free: `why` says what
+ * keeps it busy ("Claude is working on 'x'").
+ */
+export const waitsTurnNote = (branch, why) => `Waits for ${branch}: ${why}. It starts by itself once that is done.`;
+
+/**
  * Which waiting tasks autopilot can start now, at most `slots` of them, in queue order, except that tasks stopped
  * by the usage limit (carriesOn) come before every other waiting task. A task that builds on
  * another one waits until that one is done. `only`: the ids autopilot was given (see autopilotScope); others wait.
  * Tasks that change the same parts of the project (touchesOverlap) never run side by side: a task that overlaps one
  * Claude is busy with, or one picked earlier in this round, waits its turn (it still starts from its own branch,
  * not the other task's), while later tasks that don't overlap may start. With room for one task at a time nothing
- * runs side by side, so this changes nothing there.
+ * runs side by side, so this changes nothing there. A task continuing a branch (onBase) waits while that branch is
+ * busy: a task working there, another one continuing it in the same round, or `busyBranch(branch)` (Claude, a chat
+ * reply or a command running there outside the task list; optional) says so.
  */
-export function startable(tasks, slots, only = null) {
+export function startable(tasks, slots, only = null, { busyBranch = null } = {}) {
   if (slots <= 0) return [];
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const scope = autopilotScope(tasks, only);
   const out = [];
   const busy = tasks.filter(running);
+  // The branches tasks continue right on (onBase) that are taken in this round already.
+  const claimed = new Set();
   for (const t of [...tasks.filter(carriesOn), ...tasks.filter((x) => !carriesOn(x))]) {
     if (t.status !== 'waiting') continue;
     if (scope && !scope.has(t.id)) continue;
@@ -469,6 +520,10 @@ export function startable(tasks, slots, only = null) {
     if (t.mergeProposal) continue;
     // Changes the same files as a task Claude is busy with (or one starting now): wait for it, so they don't clash.
     if (busy.some((b) => touchesOverlap(b.touches, t.touches))) continue;
+    // Continues an existing branch: never while something else works there (a task, Claude, a chat or a command),
+    // nor next to another task continuing the same branch; it waits its turn.
+    if (t.onBase && (claimed.has(t.base) || taskBusyOn(tasks, t.base) || busyBranch?.(t.base))) continue;
+    if (t.onBase) claimed.add(t.base);
     out.push(t);
     busy.push(t);
     if (out.length >= slots) break;
@@ -491,6 +546,15 @@ export function overlapWait(tasks, autopilot, id) {
   const dep = t.dependsOn && tasks.find((x) => x.id === t.dependsOn);
   if (dep && ((dep.status !== 'done' && dep.status !== 'skipped') || dep.gathered === 'catching-up')) return null;
   return tasks.find((b) => b.id !== id && running(b) && touchesOverlap(b.touches, t.touches)) ?? null;
+}
+
+/**
+ * Whether Claude skipping task `task` (its job `job`) removes the task's branch: only a branch the task made itself
+ * (empty, since nothing was committed). A task built right on an existing branch (onBase), or any work added on top of
+ * an existing branch (`job.followUp`), never removes that branch.
+ */
+export function removesBranchOnSkip(task, job) {
+  return !!task && !task.onBase && !job?.followUp;
 }
 
 /**
@@ -603,7 +667,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false }) {
+  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false, onBase = false }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -613,6 +677,8 @@ export class Tasks extends EventEmitter {
       title: String(title ?? '').trim().slice(0, 120) || titleFor(prompt),
       prompt,
       base: String(base),
+      // true: built right on `base` itself ("continues X"), committing there, not on a new branch made from it.
+      onBase: onBase === true ? true : undefined,
       // Made for one or more GitHub issues of the project ({ number, url, title }, see issueFields): the issue list
       // shows it is being worked on, the job is told, and merging the work says "Fixes #N" so GitHub closes it.
       issue: issues.issue,
@@ -812,7 +878,8 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Put a failed or skipped task back in the queue (it gets a fresh branch when it starts again). `prompt`: a new
+   * Put a failed or skipped task back in the queue (it gets a fresh branch when it starts again, or, continuing a
+   * branch (onBase), runs on that branch again, on top of what is there now). `prompt`: a new
    * description, e.g. made clearer after Claude skipped it as too vague.
    */
   retry(id, { prompt } = {}) {
@@ -821,6 +888,7 @@ export class Tasks extends EventEmitter {
     prompt = String(prompt ?? '').trim();
     if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
     Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    delete task.waitsTurn; // (a task continuing a branch keeps doing so: onBase stays)
     this.changed();
     return task;
   }
@@ -830,8 +898,9 @@ export class Tasks extends EventEmitter {
    * starts from (`base`). A new description without a title gets a title made from it. A task whose description or
    * branch changed is planned in again (autopilot replans before starting it, like a new task).
    * `issues`: the GitHub issues it is linked to from now on (a list, see issueFields; [] for none); left out, they stay.
+   * `onBase`: true to build it right on `base` itself, false for a new branch from it; left out, it stays.
    */
-  edit(id, { prompt, base, title, issues } = {}) {
+  edit(id, { prompt, base, title, issues, onBase } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting' && task.status !== 'suggested' && task.status !== 'draft') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
@@ -848,6 +917,16 @@ export class Tasks extends EventEmitter {
     if (base != null && String(base) && String(base) !== task.base) {
       task.base = String(base);
       changed = true;
+    }
+    if (typeof onBase === 'boolean' && onBase !== !!task.onBase) {
+      if (onBase) task.onBase = true;
+      else delete task.onBase;
+      changed = true;
+    }
+    if (changed) {
+      // It was waiting for its old branch to be free, or was refused there: that no longer holds.
+      delete task.waitsTurn;
+      if (task.note && task.status === 'waiting') task.note = null;
     }
     let relabelled = false;
     const named = String(title ?? '').trim().slice(0, 120);
@@ -1053,7 +1132,7 @@ export class Tasks extends EventEmitter {
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
     if (on !== undefined) a.pausedUntil = null; // switched on or off by hand: no longer waiting for the limit
     if (on) a.note = null;
-    else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING))) a.note = null;
+    else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING) || a.note?.startsWith(BRANCH_WAIT))) a.note = null;
     this.changed();
   }
 
@@ -1302,8 +1381,13 @@ export class Tasks extends EventEmitter {
    * on that branch (`isRunning(branch)`, e.g. the person carried it on there by hand), the task is simply taken as
    * being built there: never a second copy on a new branch. A model Claude suggested
    * whose own usage limit is used up now is swapped for the next best one first (see replaceUsedUp in models.js).
+   * A task continuing a branch (onBase) is built right on it with `workOnJob({ branch, prompt, mainBranch, … })` (see
+   * Jobs.workOn), after checking again (it may have waited in the queue; see startOnBase): it waits while the branch
+   * is busy (`busyBranch(branch)` gives why, or null; the task is returned still waiting), falls back to a new branch
+   * from the main line when the branch was merged meanwhile, and refuses (throws, with a note on the task) while
+   * `branchDirty(branch)` says its folder has uncommitted changes.
    */
-  async start(id, { startJob, continueJob = null, isRunning = null, taken, defaultBranch = null }) {
+  async start(id, { startJob, continueJob = null, workOnJob = null, isRunning = null, taken, defaultBranch = null, busyBranch = null, branchDirty = null }) {
     const task = this.get(id);
     if (task.status !== 'waiting') throw new Error('This task has already been started');
     this.dropMergeProposal(task); // built on its own after all
@@ -1336,6 +1420,11 @@ export class Tasks extends EventEmitter {
         return task;
       }
     }
+    if (task.onBase) {
+      const started = await this.startOnBase(task, { workOnJob, defaultBranch, busyBranch, branchDirty });
+      if (started) return started;
+      // (null: its branch was merged meanwhile, so it is built on a new branch from the main line below.)
+    }
     let base;
     let gatherInto;
     let movedFrom;
@@ -1357,7 +1446,7 @@ export class Tasks extends EventEmitter {
     }
     const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
     try {
-      await startJob({ branch, base, prompt, ...(task.deps ? { deps: task.deps } : {}), ...(task.runDepChoice ? { runDepChoice: task.runDepChoice } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}), ...(taskIssues(task).length ? { issues: taskIssues(task) } : {}) });
+      await startJob({ branch, base, prompt, ...this.jobExtras(task) });
     } catch (err) {
       task.status = 'waiting';
       this.changed();
@@ -1366,6 +1455,87 @@ export class Tasks extends EventEmitter {
     Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: base, movedFrom: movedFrom ?? null, gatherInto, gathered: null, gatherTried: false, resumeFrom: null });
     this.changed();
     return task;
+  }
+
+  /**
+   * Start task `task` (claimed already: status 'building') right on its own branch `task.base` (onBase), checking again
+   * first, as it may have waited in the queue. Returns the task (building, or back to waiting with `waitsTurn` while
+   * the branch is busy), or null when the branch was merged into the main line (or is the main line): the task then
+   * becomes an ordinary one from the main line (`fellBack` says so) for start() to build on a new branch. Throws, with
+   * the task back to waiting and a note, when the branch is gone or its folder has uncommitted changes.
+   */
+  async startOnBase(task, { workOnJob, defaultBranch, busyBranch, branchDirty }) {
+    const branch = task.base;
+    const refuse = (note) => {
+      task.status = 'waiting';
+      delete task.waitsTurn;
+      if (note) task.note = note;
+      this.changed();
+      const err = new Error(note ?? 'Could not start this task');
+      err.refused = true;
+      return err;
+    };
+    let main;
+    try {
+      main = typeof defaultBranch === 'function' ? await defaultBranch() : defaultBranch;
+    } catch (err) {
+      refuse(null);
+      throw err;
+    }
+    if (this.repo && !(await this.repo.branchExists(branch))) {
+      throw refuse(`${branch} isn't there any more, so this task can't continue it. Edit the task to pick another branch.`);
+    }
+    if (main && (branch === main || (await this.containedIn(branch, main)))) {
+      // Nothing left to continue there: an ordinary task from the main line, which has that work and newer.
+      task.fellBack = { from: branch, to: main, why: branch === main ? 'main' : 'merged' };
+      delete task.onBase;
+      delete task.waitsTurn;
+      task.base = main;
+      return null;
+    }
+    // Something else works on the branch: wait for it, never stack a second Claude on the same branch.
+    const other = taskBusyOn(this.tasks, branch, task);
+    const why = other
+      ? `task #${other.id} ${other.status === 'question' ? 'is waiting for your answer there' : 'is being built there'}`
+      : busyBranch?.(branch) ?? null;
+    if (why) {
+      task.status = 'waiting';
+      task.waitsTurn = true;
+      task.note = waitsTurnNote(branch, why);
+      this.changed();
+      return task;
+    }
+    const dirty = await branchDirty?.(branch);
+    if (dirty) throw refuse(dirty);
+    if (!workOnJob) throw refuse('Claude can\'t continue a branch from here.');
+    const prompt = continuesPrompt(task.resumeFrom ? resumePrompt(task.prompt, branch) : task.prompt, branch);
+    try {
+      await workOnJob({ branch, prompt, mainBranch: main ?? undefined, ...this.jobExtras(task) });
+    } catch (err) {
+      // (E.g. the branch is checked out in another folder, where Claude doesn't work: the note says so.)
+      task.status = 'waiting';
+      delete task.waitsTurn;
+      task.note = `Couldn't start on ${branch}: ${err.message}`;
+      this.changed();
+      throw err;
+    }
+    delete task.waitsTurn;
+    Object.assign(task, { branch, startedAt: Date.now(), endedAt: null, note: null, startedFrom: branch, movedFrom: null, gatherInto: null, gathered: null, gatherTried: false, resumeFrom: null, attempt: null });
+    this.changed();
+    return task;
+  }
+
+  /** What a task's job is started with besides its branch and prompt (its other projects, files, model, issues…). */
+  jobExtras(task) {
+    return { ...(task.deps ? { deps: task.deps } : {}), ...(task.runDepChoice ? { runDepChoice: task.runDepChoice } : {}), ...(task.focus ? { focus: task.focus } : {}), ...(task.noMap ? { useMap: false } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...(task.model ? { model: task.model } : {}), ...(taskIssues(task).length ? { issues: taskIssues(task) } : {}) };
+  }
+
+  /**
+   * Tasks continuing a branch that the person asked to build while it was busy (waitsTurn) and whose branch is free
+   * now (`busyBranch` as in start): they start without waiting for autopilot.
+   */
+  turnsDue(busyBranch = null) {
+    return this.tasks.filter((t) => t.status === 'waiting' && t.onBase && t.waitsTurn && !t.mergeProposal && !taskBusyOn(this.tasks, t.base) && !busyBranch?.(t.base));
   }
 
   /**
@@ -1382,15 +1552,26 @@ export class Tasks extends EventEmitter {
         seen.add(current);
         // A gathering branch holds the work of every task added to it.
         for (const t of this.tasks) if (t.gatherInto === current && t.gathered === 'merged' && t.branch !== current) follow(t.branch);
-        const task = this.tasks.find((t) => t.branch === current && t.status !== 'waiting');
-        if (!task) break;
-        if (task.issue?.number) numbers.add(task.issue.number);
-        for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
-        current = task.startedFrom;
+        // (Tasks that continued the branch (onBase) put their work on it too.)
+        const here = this.tasks.filter((t) => t.branch === current && t.status !== 'waiting');
+        if (!here.length) break;
+        for (const task of here) {
+          if (task.issue?.number) numbers.add(task.issue.number);
+          for (const i of task.alsoIssues ?? []) if (i?.number) numbers.add(i.number);
+        }
+        current = here.find((t) => t.startedFrom && t.startedFrom !== current)?.startedFrom ?? null;
       }
     };
     follow(branch);
     return [...numbers].sort((a, b) => a - b);
+  }
+
+  /**
+   * The task last built on `branch` (started there, not waiting), or null. Several can share a branch when tasks
+   * continued it (onBase): the newest one is the work there now.
+   */
+  taskOn(branch) {
+    return this.tasks.findLast((t) => t.branch === branch && t.status !== 'waiting') ?? null;
   }
 
   /**
@@ -1405,7 +1586,7 @@ export class Tasks extends EventEmitter {
    * so no second task is made and autopilot doesn't start it again. Returns the task.
    */
   continued({ from, branch = from, prompt, base, attempt, model }) {
-    let task = this.waitingOn(from) ?? this.tasks.find((t) => t.branch === from && t.status !== 'waiting');
+    let task = this.waitingOn(from) ?? this.taskOn(from);
     if (task?.resumeFrom) task.resumeFrom = null;
     if (!task) {
       prompt = String(prompt ?? '').trim() || 'Task';
@@ -1448,7 +1629,7 @@ export class Tasks extends EventEmitter {
    * if there is one.
    */
   restarted({ branch, base }) {
-    const task = this.waitingOn(branch) ?? this.tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    const task = this.waitingOn(branch) ?? this.taskOn(branch);
     if (!task) return null;
     Object.assign(task, {
       branch,
@@ -1496,6 +1677,7 @@ export class Tasks extends EventEmitter {
       return task;
     }
     if (job.status === 'skipped') {
+      // (A task continuing a branch leaves that branch as it was: see project.js, which removes only a branch the task made.)
       Object.assign(task, { continuing: false, status: 'skipped', endedAt: Date.now(), skipReason: job.skipReason ?? null, note: job.skipReason ?? null, gathered: null, belongsIn: job.belongsIn ?? null });
       this.changed();
       return task;
@@ -1536,6 +1718,8 @@ export class Tasks extends EventEmitter {
       endedAt: Date.now(),
       note: ok ? null : limited ? 'Claude hit its usage limit before finishing' : job.status === 'stopped' ? 'You stopped this task' : job.status === 'interrupted' ? 'Interrupted when the app restarted' : job.unfinishedReason ? `Claude says this isn't finished: ${job.unfinishedReason}` : 'Claude didn\'t finish this task',
     });
+    // Continued an existing branch: nothing is thrown away there, whatever happened.
+    if (!ok && task.onBase) task.note = `${task.note.replace(/[.\s]+$/, '')}. The commits made so far stay on ${task.branch}.`;
     this.changed();
     return task;
   }
@@ -1578,8 +1762,10 @@ export class Tasks extends EventEmitter {
    * the waiting tasks, and plans again when new tasks have arrived since; it waits while a plan is being made. If
    * planning fails, it carries on in the list's current order. Tasks stopped by the usage limit that can carry on
    * now do so before any planning, so their work goes on at once when the limit resets or the account changes.
+   * `workOnJob`, `busyBranch` and `branchDirty` (optional) as in start(), for tasks continuing a branch (onBase); one
+   * waiting only because its branch is busy outside the task list keeps autopilot on, waiting for it.
    */
-  async tick({ startJob, continueJob = null, isRunning = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, log = console }) {
+  async tick({ startJob, continueJob = null, workOnJob = null, isRunning = null, taken, canStart = () => {}, defaultBranch = null, planContext = null, busyBranch = null, branchDirty = null, log = console }) {
     if (this.ticking) {
       this.tickAgain = true;
       return this.ticking;
@@ -1604,7 +1790,7 @@ export class Tasks extends EventEmitter {
         // Fitting a finished task in with the gathered work also keeps Claude busy, so it takes a place too.
         const busyNow = () => this.tasks.filter((t) => t.status === 'building' || t.gathered === 'catching-up').length;
         const gatherReady = async () => {
-          if (!(this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1, only).length)) return true;
+          if (!(this.autopilot.gather && this.repo && defaultBranch && startable(this.tasks, 1, only, { busyBranch }).length)) return true;
           try {
             await this.ensureGatherBranch({ defaultBranch: await defaultBranch() });
             return true;
@@ -1626,7 +1812,7 @@ export class Tasks extends EventEmitter {
             }
             if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
             try {
-              await this.start(task.id, { startJob, continueJob, isRunning, taken: await taken(), defaultBranch });
+              await this.start(task.id, { startJob, continueJob, workOnJob, isRunning, taken: await taken(), defaultBranch, busyBranch, branchDirty });
             } catch (err) {
               log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
               Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });
@@ -1638,7 +1824,7 @@ export class Tasks extends EventEmitter {
         };
         if (planContext && this.needsPlan()) {
           // Tasks the usage limit stopped carry on first, before Claude plans the rest (they aren't planned again).
-          const held = startable(this.tasks, this.autopilot.maxParallel - busyNow(), only).filter(carriesOn);
+          const held = startable(this.tasks, this.autopilot.maxParallel - busyNow(), only, { busyBranch }).filter(carriesOn);
           if (held.length) {
             if (!(await gatherReady())) return;
             if (!(await startAll(held))) continue;
@@ -1654,8 +1840,10 @@ export class Tasks extends EventEmitter {
         }
         if (!(await gatherReady())) return;
         const building = busyNow();
-        const next = startable(this.tasks, this.autopilot.maxParallel - building, only);
+        const next = startable(this.tasks, this.autopilot.maxParallel - building, only, { busyBranch });
         await startAll(next);
+        // Tasks continuing a branch that something outside the task list keeps busy (Claude, a chat, a command): wait.
+        const branchWaits = this.tasks.filter((t) => t.status === 'waiting' && mine(t) && t.onBase && !taskBusyOn(this.tasks, t.base) && busyBranch?.(t.base));
         // Only the tasks autopilot was given count: a question or suggestion about another task doesn't hold it up.
         const asking = this.tasks.filter((t) => t.status === 'question' && mine(t));
         const merges = (this.plan.merges ?? []).filter((m) => m.ids.some((id) => !scope || scope.has(id))).length;
@@ -1668,11 +1856,18 @@ export class Tasks extends EventEmitter {
             this.autopilot.note = note;
             this.changed();
           }
-        } else if (this.autopilot.note?.startsWith(ASKING) && (next.length || building)) {
+        } else if (!next.length && building === 0 && branchWaits.length) {
+          const [first] = branchWaits;
+          const note = `${BRANCH_WAIT} task #${first.id} continues ${first.base}, which is busy (${busyBranch(first.base)}). Autopilot starts it once that is done.`;
+          if (this.autopilot.note !== note) {
+            this.autopilot.note = note;
+            this.changed();
+          }
+        } else if ((this.autopilot.note?.startsWith(ASKING) || this.autopilot.note?.startsWith(BRANCH_WAIT)) && (next.length || building)) {
           this.autopilot.note = null;
           this.changed();
         }
-        if (!next.length && building === 0 && !asking.length && !merges) {
+        if (!next.length && building === 0 && !asking.length && !merges && !branchWaits.length) {
           const waiting = this.tasks.filter((t) => t.status === 'waiting' && mine(t));
           const skipped = this.tasks.filter((t) => t.status === 'skipped' && mine(t)).length;
           const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
@@ -1828,7 +2023,8 @@ export class Tasks extends EventEmitter {
     for (const m of merges) {
       const members = this.tasks.filter((t) => m.ids.includes(t.id) && still.has(t.id) && t.status === 'waiting');
       // Only tasks that start from the same place can become one task.
-      if (members.length < 2 || members.some((t) => t.base !== members[0].base)) continue;
+      // (…and are built the same way: on a new branch from it, or right on it.)
+      if (members.length < 2 || members.some((t) => t.base !== members[0].base || !!t.onBase !== !!members[0].onBase)) continue;
       const key = `m${Date.now().toString(36)}-${this.plan.merges.length + 1}`;
       for (const t of members) t.mergeProposal = key;
       this.plan.merges.push({ key, ids: members.map((t) => t.id), title: m.title, prompt: m.prompt, why: m.why || null });

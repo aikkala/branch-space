@@ -13,9 +13,53 @@ export function taskStartBranch({ picked = null, branches = [], defaultBranch })
 
 /**
  * The plain-language note under "Start from" when a task builds on a branch other than the main line, or null when
- * it starts from the main line.
+ * it starts from the main line. `onBase`: built right on that branch, so its commits go there.
  */
-export function taskStartNote(base, defaultBranch) {
+export function taskStartNote(base, defaultBranch, onBase = false) {
   if (!base || base === defaultBranch) return null;
+  if (onBase) return `Claude commits on ${base} itself, on top of its work so far. No new branch is made, and nothing is removed from ${base} if the task is skipped or fails.`;
   return `This task builds on ${base}, so merging it later also brings in that branch's work that isn't in the main line yet.`;
+}
+
+/**
+ * Why a task can't be built right on `branch` ("right on" in the New task and Edit task windows, greyed out with this
+ * as its hover text), or null when it can: the main line, a branch already merged into it (`merged`: its status
+ * against the main line is 'merged'), or one Claude is working on now (`working`: a job running there, or a task on
+ * the list being built there). The server checks the first two again (see onBaseRefusal in server/project.js); a
+ * task already on the list whose branch becomes busy later simply waits its turn.
+ */
+export function onBaseBlock({ branch, defaultBranch, merged = false, working = false }) {
+  if (!branch) return 'Pick a branch first';
+  if (branch === defaultBranch) return `${branch} is the main line: Claude doesn't work on it directly, so a task always gets a new branch from it`;
+  if (merged) return `${branch} is already merged into ${defaultBranch}, so there is nothing to continue there: build it on a new branch instead`;
+  if (working) return `Claude is working on ${branch} now. Pick it again once that is done, or build this on a new branch from it`;
+  return null;
+}
+
+/**
+ * onBaseBlock for `branch` from the page's state (`state`: the graph's state, with vsDefault, mergedInto, jobs and the
+ * task list).
+ */
+export function onBaseBlockIn(state, branch) {
+  const merged = state?.vsDefault?.[branch]?.status === 'merged' || (state?.mergedInto?.[branch]?.length ?? 0) > 0;
+  const working = state?.jobs?.[branch]?.status === 'running'
+    || (state?.tasks?.tasks ?? []).some((t) => t.branch === branch && t.status === 'building');
+  return onBaseBlock({ branch, defaultBranch: state?.defaultBranch, merged, working });
+}
+
+/**
+ * Where a task is built, in a few words for the task list, its details and the chat's card: "continues X" for a task
+ * built right on X (onBase), else "new branch from X".
+ */
+export function taskWhereWords(task) {
+  return task?.onBase ? `continues ${task.base}` : `new branch from ${task?.base}`;
+}
+
+/** What the task list says when a task meant to continue a branch was built on a new branch instead, or null. */
+export function fellBackWords(task) {
+  const f = task?.fellBack;
+  if (!f) return null;
+  return f.why === 'main'
+    ? `${f.from} is the main line, so this was built on a new branch from it`
+    : `${f.from} was merged into ${f.to} before this started, so it was built on a new branch from ${f.to}`;
 }

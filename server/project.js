@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Repo, UNSAVED_CODE } from './repo.js';
+import { git } from './git.js';
 import { fixBranches, fixPromptNote, isShared, listReleases, markFixBranch, markRelease, releaseDraft, removeRelease } from './releases.js';
 import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
@@ -18,7 +19,7 @@ import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { readChatSettings } from './chatSettings.js';
-import { Tasks, titleFor, looksRateLimited, limitResetsAt, taskIssues } from './tasks.js';
+import { removesBranchOnSkip, Tasks, titleFor, looksRateLimited, limitResetsAt, taskIssues } from './tasks.js';
 import { answerWhat, autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
 import { canContinue, canRestart, limitedModel, originalTask, restartChoices } from './continue.js';
@@ -215,15 +216,18 @@ export async function openProject(repoArg, opts = {}) {
     // Claude's suggested model from the task block (by: 'chat') goes with it, like a planning suggestion.
     // An "Issue:" line in the task block links it to those issues of the project's GitHub repository (their titles and
     // addresses looked up here, so the task list can show them).
-    addTask: async ({ title, prompt, base, attachments, model, issues }) => {
+    // "Branch: this" (onBase): built right on the chat's branch, which the chat checked with onBaseRefusal first.
+    addTask: async ({ title, prompt, base, attachments, model, issues, onBase = false }) => {
       const linked = issues?.length ? await githubOverview.issueBasics(issues) : null;
-      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, ...(linked?.length ? { issue: linked } : {}) });
+      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, onBase: onBase === true, ...(linked?.length ? { issue: linked } : {}) });
       autopilotTick();
       return task;
     },
     // With "Let Claude choose a model for each task" on in Settings, Claude in the chat may suggest one for a task it
     // adds, from the same models as planning (not those whose usage limit is used up).
     taskModels: () => ({ planModels: tasks.planModels(), buildDefault: readModelChoices().build }),
+    // (Defined with the task list below; called only once a chat reply comes in.)
+    onBaseRefusal: (branch) => onBaseRefusal(branch),
     // Claude in the chat is told what is on the task list, and may change a waiting task when the person asks.
     listTasks: () => tasks.tasks,
     editTask: async (taskId, changes) => {
@@ -1125,6 +1129,10 @@ export async function openProject(repoArg, opts = {}) {
     const previous = jobs.list()[branch];
     if (jobs.isRunning(branch)) throw new Error(`Claude is still working on '${branch}': stop it first`);
     if (tasks.heldByAutopilot(branch)) throw new Error('Autopilot carries on this task here by itself. To start it over instead, stop autopilot first.');
+    // A task built right on an existing branch (onBase): starting over would throw away that branch's earlier work too.
+    if ((tasks.waitingOn(branch) ?? tasks.taskOn(branch))?.onBase) {
+      throw new Error(`This task continued the existing branch '${branch}', so starting it over here would throw away that branch's earlier work too. Continue it instead, or put it back in the list.`);
+    }
     if (!canRestart(previous)) throw new Error(`Claude's task on '${branch}' isn't unfinished, so there is nothing to start over`);
     if (!from) throw new Error('Pick the branch to start the task from');
     if (from === branch) throw new Error(`The task can't start from '${branch}' itself: pick another branch`);
@@ -1991,7 +1999,7 @@ export async function openProject(repoArg, opts = {}) {
   // details): { model } for Jobs.continueOn/answer, or {} when no task is built there (the job keeps its own).
   const taskModelFor = (branch) => {
     // (Also the task waiting to carry on there after a usage limit: continuing the branch takes it over.)
-    const task = tasks.waitingOn(branch) ?? tasks.view().tasks.find((t) => t.branch === branch && t.status !== 'waiting');
+    const task = tasks.waitingOn(branch) ?? tasks.taskOn(branch);
     return task ? { model: task.model ?? null } : {};
   };
   const startTaskJob = async ({ branch, base, prompt, deps, runDepChoice = null, focus, useMap = true, attachments, model, issues }) => {
@@ -2014,6 +2022,69 @@ export async function openProject(repoArg, opts = {}) {
     return job;
   };
   const currentDefault = async () => repo.defaultBranch(await repo.branches());
+  // A task built right on an existing branch (onBase, see Tasks.startOnBase): Claude works on that branch itself, on top
+  // of what is there (see Jobs.workOn), with the task's other projects, files, model and issues.
+  const workOnTaskJob = async ({ branch, prompt, mainBranch, deps, runDepChoice = null, focus, useMap = true, attachments, model, issues }) => {
+    refuseWhileUpdating();
+    const choices = deps ? await choicesFor(cleanChoices(deps, links.list()), links.list()) : undefined;
+    const others = [...new Set(otherProjects().map((p) => p.name).filter((n) => n && n !== name))];
+    const job = await jobs.workOn({ branch, prompt, mainBranch, deps: choices, ...(runDepChoice ? { runDepChoice: runDeps.clean(runDepChoice) } : {}), attachments, issues, otherProjects: others, model, ...(await mapFor(branch, { focus, useMap })) });
+    broadcast({ type: 'graph' });
+    return job;
+  };
+  /**
+   * Why `branch` is busy for a task that continues it (a plain phrase), or null: Claude works there (or waits for an
+   * answer there), Claude replies in its chat in a checkout of it, or a command (chat or Console) runs in its folder.
+   * Tasks on the list working there are counted by the task list itself (see taskBusyOn).
+   */
+  const branchBusy = (branch) => {
+    if (jobs.isRunning(branch)) return `Claude is working on ${branch}`;
+    if (jobs.isAsking(branch)) return `Claude is waiting for your answer on ${branch}`;
+    if (chats.usesFolder(branch)) return `Claude is replying in the chat about ${branch}`;
+    if (chats.folderInUse(chats.ownRunFolder(branch))) return `a command is running on ${branch}`;
+    return null;
+  };
+  /**
+   * Why a task can't continue `branch` now because a folder it is checked out in has uncommitted changes (a note asking
+   * to commit or discard them), or null. Never touches those changes.
+   */
+  const branchDirty = async (branch) => {
+    const open = (await repo.worktrees().catch(() => [])).filter((w) => w.branch === branch && fs.existsSync(w.path));
+    for (const w of open) {
+      const { code, stdout } = await git(['status', '--porcelain', '--untracked-files=normal'], { cwd: w.path, allowFail: true });
+      if (code === 0 && stdout.trim()) {
+        return `${branch} has uncommitted changes in ${w.path}. Commit or discard them first, then build this task again.`;
+      }
+    }
+    return null;
+  };
+  /**
+   * Why a task can't be built right on `branch` (a plain phrase), or null: it is the main line, or already merged into
+   * it. (Claude working there now doesn't stop it: the task waits its turn.)
+   */
+  const onBaseRefusal = async (branch, main = null) => {
+    main ??= await currentDefault();
+    if (branch === main) return `${branch} is the main line, and Claude doesn't work on it directly`;
+    if (await tasks.containedIn(branch, main)) return `${branch} is already merged into ${main}`;
+    return null;
+  };
+  // Starting tasks, by the person or by autopilot: everything start() needs.
+  const startOpts = () => ({ startJob: startTaskJob, continueJob: continueTaskJob, workOnJob: workOnTaskJob, isRunning: (b) => jobs.isRunning(b), taken: takenNames, defaultBranch: currentDefault, busyBranch: branchBusy, branchDirty });
+  /**
+   * Tasks continuing a branch that the person asked to build while it was busy: started once it is free (after work
+   * there ends, and every half minute in case a chat reply or command ended).
+   */
+  const startTurns = async () => {
+    if (closed) return;
+    for (const task of tasks.turnsDue(branchBusy)) {
+      try {
+        refuseWhileUpdating();
+        await tasks.start(task.id, startOpts());
+      } catch (err) {
+        log.error(`branch-space: couldn't start "${task.title}" on ${task.base}: ${err.message}`);
+      }
+    }
+  };
   // Code Space (stage 4): what a task starting from `base` gets from the map: { focus, digest } for jobs.start.
   // Never stops a task from starting.
   const mapFor = async (base, { focus = null, useMap = true } = {}) => {
@@ -2039,7 +2110,7 @@ export async function openProject(repoArg, opts = {}) {
     };
   };
   const autopilotTick = () =>
-    closed ? null : tasks.tick({ startJob: startTaskJob, continueJob: continueTaskJob, isRunning: (b) => jobs.isRunning(b), taken: takenNames, canStart: refuseWhileUpdating, defaultBranch: currentDefault, planContext, log })
+    closed ? null : tasks.tick({ ...startOpts(), canStart: refuseWhileUpdating, planContext, log })
       .catch((err) => log.error(`branch-space: autopilot: ${err.message}`));
 
   // Gathering: a finished autopilot task's work is merged into the gathering branch (see server/tasks.js). If it
@@ -2118,7 +2189,12 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/tasks', wrap(async (req, res) => {
     const base = String(req.body.base ?? '');
     if (!(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
+    // `onBase`: built right on `base` (continuing its work), not on a new branch from it.
+    const onBase = req.body.onBase === true;
+    const refusal = onBase ? await onBaseRefusal(base) : null;
+    if (refusal) throw new Error(`The task can't be built right on ${base}: ${refusal}. Build it on a new branch from it instead.`);
     const task = tasks.add({
+      onBase,
       prompt: req.body.prompt, base, title: req.body.title, issue: req.body.issue, deps: cleanChoices(req.body.deps, links.list()), runDepChoice: runDeps.clean(req.body.runDeps),
       focus: cleanFocus(req.body.focus), useMap: req.body.useMap !== false, attachments: cleanAttachments(dataDir, req.body.attachments),
       model: req.body.model, draft: req.body.draft === true,
@@ -2164,7 +2240,14 @@ export async function openProject(repoArg, opts = {}) {
       const had = taskIssues(tasks.get(String(req.body.id)));
       issues = await githubOverview.issueBasics(req.body.issues.map((n) => had.find((i) => i.number === Number(n)) ?? { number: n }));
     }
-    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, ...(issues ? { issues } : {}) });
+    // `onBase`: true to build it right on its branch, false for a new branch from it (left out: as it was).
+    const onBase = typeof req.body.onBase === 'boolean' ? req.body.onBase : undefined;
+    if (onBase || (onBase === undefined && base && tasks.get(String(req.body.id)).onBase)) {
+      const on = base ?? tasks.get(String(req.body.id)).base;
+      const refusal = await onBaseRefusal(on);
+      if (refusal) throw new Error(`The task can't be built right on ${on}: ${refusal}. Build it on a new branch from it instead.`);
+    }
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, onBase, ...(issues ? { issues } : {}) });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -2218,10 +2301,9 @@ export async function openProject(repoArg, opts = {}) {
       res.json({ autopilot: true, task: tasks.get(id), tasks: tasks.view() });
       return;
     }
-    const startOpts = { startJob: startTaskJob, continueJob: continueTaskJob, isRunning: (b) => jobs.isRunning(b), taken: takenNames, defaultBranch: currentDefault };
     const task = req.body.plan
-      ? await tasks.planAndStart(id, { buildDefault: readModelChoices().build, ...startOpts })
-      : await tasks.start(id, startOpts);
+      ? await tasks.planAndStart(id, { buildDefault: readModelChoices().build, ...startOpts() })
+      : await tasks.start(id, startOpts());
     res.json({ task, tasks: tasks.view() });
   }));
 
@@ -3560,8 +3642,9 @@ export async function openProject(repoArg, opts = {}) {
       }
       const task = tasks.jobEnded(job);
       // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
-      // Work started with "New branch" keeps its branch, so its side panel can say why.
-      if (job.status === 'skipped' && task) {
+      // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
+      // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
+      if (job.status === 'skipped' && removesBranchOnSkip(task, job)) {
         removeLocal(job.branch)
           .then(() => broadcast({ type: 'graph' }))
           .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
@@ -3569,6 +3652,8 @@ export async function openProject(repoArg, opts = {}) {
       // Gather finished work first, so autopilot's next tasks start with it.
       gatherPending().finally(() => {
         autopilotTick();
+        // A task waiting to continue this branch (asked for while Claude was working there) starts now.
+        startTurns().catch(() => {});
         onBusyChange();
       });
     }
@@ -3590,7 +3675,7 @@ export async function openProject(repoArg, opts = {}) {
     else if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary), limitedModel(job.summary));
     const outcome = jobOutcome(before, job);
     if (!outcome) return;
-    const task = tasks.tasks.find((t) => t.branch === job.branch);
+    const task = tasks.tasks.findLast((t) => t.branch === job.branch); // (the newest, when tasks continued the branch)
     notify({
       kind: outcome.kind,
       key: `job:${id}:${job.id}:${job.status}:${job.askedAt ?? ''}`,
@@ -3640,7 +3725,10 @@ export async function openProject(repoArg, opts = {}) {
   tasks.on('planned', () => autopilotTick());
   // Autopilot carries on after a restart (also picks up again once an app update has finished).
   timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
-  timers.push(setInterval(() => gatherPending().finally(autopilotTick), 30000));
+  timers.push(setInterval(() => gatherPending().finally(() => {
+    autopilotTick();
+    startTurns().catch(() => {});
+  }), 30000));
   // Commands set up in the chat to run once some work has finished: also when it finished in another project.
   timers.push(setInterval(() => chats.checkLater().catch(() => {}), 5000));
 

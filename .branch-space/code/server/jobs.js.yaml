@@ -123,10 +123,10 @@ symbols:
     fingerprint: 8ea49d90
   Jobs.workOn:
     description: >
-      "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there. Also used to fix the findings of Claude's review of a PR, marked as such so the review window can follow it.
+      "Keep working on this branch": starts Claude on a new request on an existing branch instead of a new branch, building on the work already there. Also used to fix the findings of Claude's review of a PR, marked as such so the review window can follow it, and for a task from the list built right on an existing branch, with that task's files, GitHub issues and the other open projects as a new task gets them.
     notes: >
       Refuses the main line, a branch Claude is busy with or waiting on, and one open in another folder. The last job's record moves to the new job's earlier tasks, and "changes since" keeps counting from where the branch's work began.
-    fingerprint: 00e06efb
+    fingerprint: a2c2c4f0
   followUpLines:
     description: What Claude is told when it works on a new request on a branch that already has work, including the earlier tasks there.
     fingerprint: 8c50bda9
