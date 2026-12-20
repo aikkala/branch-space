@@ -344,7 +344,7 @@ export function withLinks(deps, { work = null, own = null, envs = [] } = {}) {
  * instead; when none was found, it gets a general hint. A dep with `env` (how that project runs, see projectEnv.js)
  * also gets how to run its own tests in its copy with it.
  */
-export function copiesPrompt(deps, { work = null, project = null, branch = null } = {}) {
+export function copiesPrompt(deps, { work = null, project = null, branch = null, pointed = [] } = {}) {
   if (!deps?.length) return [];
   const lines = ['', 'This project uses other projects. Each has its own copy for this task, which you may read, run and import:'];
   // Every commit in a copy says what it was made for, so the link travels with the branch (see TAGS_TRAILER).
@@ -372,7 +372,7 @@ export function copiesPrompt(deps, { work = null, project = null, branch = null 
     lines.push(...depEnvLine(d, { work }));
     // Files and folders git doesn't keep, brought in from that project's own folder.
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
-    linked.push(...linkLines(d, { work }));
+    linked.push(...linkLines(d, { work, pointed }));
   }
   if (tagLine) lines.push(tagLine);
   lines.push('Use these copies, not any other folder of those projects: never switch branches or change files in their other folders.');

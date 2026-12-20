@@ -362,7 +362,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   pixi's default environment (all of them when there is none) and Poetry's (its `.venv`, the one picked with
   `poetry env use`, else all it made), and for a branch's copy also the `.venv` or `.pixi` uv, Poetry or pixi made
   there; with no setting or guess, none (never the one Branch Space was started in). Node's, Go's and Cargo's links
-  are read from the folder the command runs in (a branch's copy, relative paths also from the project folder). Other
+  are read from the folder the command runs in (a branch's copy, relative paths also from the project folder; in a
+  branch's copy relative path dependencies are pointed at the right folder even when lib isn't an open project, see
+  **Paths in a branch's runs**). Other
   ecosystems aren't tracked yet, nor is something else copied into an environment (a C++ library from `cmake
   --install`, say).
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
@@ -372,10 +374,16 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   itself names the project folder or another branch's copy that way, its card in the chat and in the Console warns,
   naming the variable and the path and suggesting a relative one, and Claude is told too. Paths outside the project
   (data files elsewhere), into the environment's own folders and runs in the project folder itself never warn.
-  With uv, Poetry or pixi, a relative path dependency (`[tool.uv.sources] lib = { path = "../lib" }`) leads somewhere
-  else from a branch's copy, which lives in Branch Space's data folder rather than beside the project, so the tool
-  can't build the copy's environment (`uv run` says `Distribution not found`): the card warns, and Claude is told to
-  point it at the absolute folder for the moment and put it back before committing.
+  Relative path dependencies (`[tool.uv.sources] lib = { path = "../lib" }`, Poetry's and pixi's, `path = "../lib"`
+  in `Cargo.toml`, `replace … => ../lib` in `go.mod`, `use ../lib` in `go.work`) would lead somewhere else from a
+  branch's copy, which lives in Branch Space's data folder rather than beside the project, so each command there gets
+  them pointed where they lead from the project folder (or at the copy of lib's branch picked under **Run
+  dependencies**), through the tool's own settings and files in `dep-setups/`, never by changing the copy's files or
+  lock files: uv a private project folder that mirrors the copy (`UV_PROJECT`; Poetry and pixi the same through a
+  small wrapper first on `PATH` that adds `--project` or `--manifest-path`), Cargo a `[patch]` in a private cargo home
+  with a private lock file, Go a private `go.mod` or `go.work`. The command's output starts with a line saying so, and
+  Claude is told. Where that can't be done (Poetry or pixi on Windows, a Cargo too old to keep its lock file elsewhere,
+  a `GOFLAGS` of your own with `-modfile`) the card warns and says why.
 - The side panel shows Claude's task, its live activity, its final summary and cost, and the commits and diffstat.
 - **Ideas for next branches**: in the side panel, press **Suggest next branches** and Claude looks through the
   project on that branch (reading only, it changes nothing) and suggests a few features, fixes, tests or clean-ups,

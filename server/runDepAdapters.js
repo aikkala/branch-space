@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { git } from './git.js';
 import { ownImports } from './ownImports.js';
+import { goDirectives } from './pathDeps.js';
 
 /**
  * How a command runs against a chosen branch of another project, one adapter per ecosystem (see runDeps.js, which
@@ -22,8 +23,12 @@ import { ownImports } from './ownImports.js';
  * - warns about what may still not use the copy (`check()`: a bundler with its own resolver, a build step, …);
  * - describes it for Claude (`prompt()`).
  *
- * Environment changes are { set: { NAME: value }, add: { NAME: 'flags' } }: `add` goes after what the variable
- * already has (NODE_OPTIONS, GOFLAGS), see withDepEnv().
+ * Environment changes are { set: { NAME: value }, add: { NAME: 'flags' }, pre: { PATH: folder } }: `add` goes after
+ * what the variable already has (NODE_OPTIONS, GOFLAGS), `pre` before it (PATH), see withDepEnv().
+ *
+ * The go and cargo adapters also point relative path dependencies the copy can't reach (`ctx.fixes`, see pathDeps.js)
+ * at the folders they lead to from the project folder (or at a chosen branch's copy), in the same private go.mod,
+ * go.work or cargo home; prepare() in runDeps.js calls them for that even when no branch was chosen.
  */
 
 /** How long a setup nothing used is kept (the same as the copies, see COPY_DAYS in runDeps.js). */
@@ -457,6 +462,19 @@ function upwards(folder, name) {
   }
 }
 
+/** The version of `module` a go.mod `text` replaces or requires ("v0.0.0"), or null. */
+export function requiredVersion(text, module) {
+  for (const body of goDirectives(text, 'replace')) {
+    const r = parseReplace(body);
+    if (r?.module === module && r.version) return r.version;
+  }
+  for (const body of goDirectives(text, 'require')) {
+    const m = /^(\S+|"[^"]*")\s+(v\S+)/.exec(body);
+    if (m && unquote(m[1]) === module) return m[2];
+  }
+  return null;
+}
+
 /** How Go runs in `folder`: { work: the go.work file it uses, or null; mod: the go.mod of the module there, or null }. */
 export function goSetup(folder, env = process.env) {
   const gowork = env?.GOWORK;
@@ -488,10 +506,20 @@ const go = {
   /**
    * A private copy of go.mod (GOFLAGS=-modfile=…, with go.sum next to it) whose replace lines for these modules point
    * at the copies; in workspace mode (a go.work is used), a private copy of go.work (GOWORK=…) instead, its `use` lines
-   * into the other project pointed at the copies and a replace added for the modules go.mod replaces.
+   * into the other project pointed at the copies and a replace added for the modules go.mod replaces. Relative paths
+   * the copy can't reach (`ctx.fixes`, see pathDeps.js) are made absolute there too, to where they lead from the
+   * project folder (or a chosen branch's copy). With only those and nothing chosen, a vendored module needs nothing
+   * (Go builds from vendor/), and when GOFLAGS already sets -modfile they are returned as `unfixed`.
    */
   async apply(items, ctx) {
+    const fixes = ctx.fixes ?? [];
     const { work, mod } = goSetup(ctx.folder, ctx.runEnv);
+    if (!items.length) {
+      if (!fixes.length || (!work && !mod)) return { warnings: [] };
+      const why = await go.support(ctx);
+      if (why && /vendor\//.test(why)) return { warnings: [] };
+      if (why) return { warnings: [], unfixed: fixes.map((f) => ({ ...f, why })) };
+    }
     const targets = [];
     for (const it of items) {
       for (const l of it.links) targets.push({ link: l, own: real(it.dep.path), copy: it.copy, to: path.join(it.copy, subOf(l, it.dep.path, basesOf(ctx))) });
@@ -502,39 +530,53 @@ const go = {
       const t = targets.find((x) => inside(abs, x.own));
       return t ? path.join(t.copy, path.relative(t.own, abs)) : null;
     };
-    const dir = setupDir(ctx.setups, 'go', { folder: real(ctx.folder), work, mod, items: items.map((it) => [it.dep.path, it.sha]) }, ctx.now?.());
+    // (A relative path the copy can't reach: where it leads for this command.)
+    const fixOf = (file, kind, spec) => fixes.find((f) => f.kind === kind && real(f.file) === real(file) && f.spec === spec)?.target ?? null;
+    const dir = setupDir(ctx.setups, 'go', { folder: real(ctx.folder), work, mod, items: items.map((it) => [it.dep.path, it.sha]), fixes: fixes.map((f) => [f.rel, f.spec, f.target]) }, ctx.now?.());
     if (work) {
       const from = path.dirname(work);
-      const used = new Set();
+      const usedCopies = new Set();
       let text = readText(work) ?? '';
       text = rewriteGoDirectives(text, 'use', (body) => {
         const p = unquote(body);
         if (!isLocal(p)) return null;
-        const copy = intoCopy(p, from);
-        if (copy) used.add(copy);
+        const fixed = fixOf(work, 'go-work-use', p);
+        const copy = fixed ?? intoCopy(p, from);
+        if (copy) usedCopies.add(copy);
         return goQuote(copy ?? path.resolve(from, p));
       });
       text = rewriteGoDirectives(text, 'replace', (body) => {
         const r = parseReplace(body);
         if (!r || !isLocal(r.target)) return null;
-        const copy = intoCopy(r.target, from);
+        const copy = fixOf(work, 'go-work-replace', r.target) ?? intoCopy(r.target, from);
         return `${goQuote(r.module)}${r.version ? ` ${r.version}` : ''} => ${goQuote(copy ?? path.resolve(from, r.target))}`;
       });
-      // (go.work's replace lines win over the modules' go.mod: one for each module go.mod replaces with the other project.)
-      const added = targets.filter((t) => t.link.kind === 'go-replace' && !used.has(t.to)).map((t) => `replace ${goQuote(t.link.name)} => ${goQuote(t.to)}`);
-      if (added.length) text = `${text.replace(/\s*$/, '')}\n\n// Branch Space: the chosen branches' copies.\n${[...new Set(added)].join('\n')}\n`;
+      // (go.work's replace lines win over the modules' go.mod: one for each module go.mod replaces with the other
+      // project, or with a relative path the copy can't reach. For a module the workspace uses itself, Go still reads
+      // go.mod's replace unless go.work replaces that version: then with the version go.mod requires.)
+      const added = [
+        ...targets.filter((t) => t.link.kind === 'go-replace').map((t) => [t.link.name, t.to]),
+        ...fixes.filter((f) => f.kind === 'go-replace').map((f) => [f.name, f.target]),
+      ];
+      const modText = mod ? readText(mod) ?? '' : '';
+      const lines = [...new Map(added).entries()].flatMap(([m, to]) => {
+        if (!usedCopies.has(to)) return [`replace ${goQuote(m)} => ${goQuote(to)}`];
+        const version = requiredVersion(modText, m);
+        return version ? [`replace ${goQuote(m)} ${version} => ${goQuote(to)}`] : [];
+      });
+      if (lines.length) text = `${text.replace(/\s*$/, '')}\n\n// Branch Space: the folders these lead to for this command.\n${lines.join('\n')}\n`;
       const file = path.join(dir, 'go.work');
       writeFile(file, text);
       const sum = readText(`${work}.sum`);
       if (sum != null) writeFile(`${file}.sum`, sum);
-      return { env: { set: { GOWORK: file } }, warnings: [], setups: [dir], via: { gowork: file } };
+      return { env: { set: { GOWORK: file } }, warnings: [], setups: [dir], via: { gowork: file }, fixed: fixes };
     }
     const from = path.dirname(mod);
     const text = rewriteGoDirectives(readText(mod) ?? '', 'replace', (body) => {
       const r = parseReplace(body);
       if (!r || !isLocal(r.target)) return null;
       const t = targets.find((x) => x.link.kind === 'go-replace' && x.link.name === r.module);
-      const copy = t ? t.to : intoCopy(r.target, from);
+      const copy = (t ? t.to : null) ?? fixOf(mod, 'go-replace', r.target) ?? intoCopy(r.target, from);
       return copy ? `${goQuote(r.module)}${r.version ? ` ${r.version}` : ''} => ${goQuote(copy)}` : null;
     });
     const file = path.join(dir, 'go.mod');
@@ -542,7 +584,7 @@ const go = {
     const sum = readText(path.join(from, 'go.sum'));
     if (sum != null) writeFile(path.join(dir, 'go.sum'), sum);
     const flag = `-modfile=${file}`;
-    return { env: { add: { GOFLAGS: /\s/.test(flag) ? `"${flag}"` : flag } }, warnings: [], setups: [dir], via: { modfile: file } };
+    return { env: { add: { GOFLAGS: /\s/.test(flag) ? `"${flag}"` : flag } }, warnings: [], setups: [dir], via: { modfile: file }, fixed: fixes };
   },
   prompt(d) {
     const how = d.via?.gowork
@@ -653,18 +695,30 @@ const cargo = {
    * path dependency pointing at its copy), a private lock file (CARGO_RESOLVER_LOCKFILE_PATH: the project's Cargo.lock
    * without those packages, so Cargo resolves them afresh), and a build folder of its own (CARGO_TARGET_DIR), one set
    * for each folder and choice of branches: Cargo.toml, Cargo.lock and ./target are never touched, and switching back
-   * and forth rebuilds nothing that was built before.
+   * and forth rebuilds nothing that was built before. Relative paths the copy can't reach (`ctx.fixes`, see
+   * pathDeps.js) are patched the same way, to where they lead from the project folder (or a chosen branch's copy);
+   * with only those, builds stay in ./target and the lock file keeps their entries (the same crates). When this Cargo
+   * can't keep its lock file elsewhere, those are returned as `unfixed`.
    */
   async apply(items, ctx) {
-    const dir = setupDir(ctx.setups, 'cargo', { folder: real(ctx.folder), items: items.map((it) => [it.dep.path, it.dep.use]) }, ctx.now?.());
+    const fixes = ctx.fixes ?? [];
+    if (!items.length) {
+      if (!fixes.length) return { warnings: [] };
+      const why = await cargo.support(ctx);
+      if (why) return { warnings: [], unfixed: fixes.map((f) => ({ ...f, why })) };
+    }
+    const dir = setupDir(ctx.setups, 'cargo', { folder: real(ctx.folder), items: items.map((it) => [it.dep.path, it.dep.use]), fixes: fixes.map((f) => [f.rel, f.spec, f.target]) }, ctx.now?.());
     const patches = [];
     for (const it of items) {
       for (const l of it.links) {
         const source = path.isAbsolute(l.spec) ? path.resolve(l.spec) : path.resolve(path.dirname(l.where), l.spec);
         const to = path.join(it.copy, subOf(l, it.dep.path, basesOf(ctx)));
-        patches.push({ url: pathToFileURL(source).href, name: crateName(to) ?? l.name, to });
+        patches.push({ table: JSON.stringify(pathToFileURL(source).href), name: crateName(to) ?? l.name, to, fresh: true });
       }
     }
+    // (A path dependency's source is its folder as Cargo reads it from the manifest; one in a [patch] table of the
+    // project's own patches that same table.)
+    for (const f of fixes) patches.push({ table: f.section ?? JSON.stringify(pathToFileURL(f.here).href), name: crateName(f.target) ?? f.name, to: f.target, fresh: !!f.via });
     const realHome = cargoHomeOf(ctx.runEnv);
     const home = path.join(dir, 'home');
     fs.mkdirSync(home, { recursive: true });
@@ -673,18 +727,21 @@ const cargo = {
       if (name !== 'config.toml' && name !== 'config') linkTo(path.join(home, name), path.join(realHome, name));
     }
     const own = readText(path.join(realHome, 'config.toml')) ?? readText(path.join(realHome, 'config')) ?? '';
-    const byUrl = new Map();
-    for (const p of patches) byUrl.set(p.url, [...(byUrl.get(p.url) ?? []).filter((x) => x.name !== p.name), p]);
-    const tables = [...byUrl].map(([url, list]) => `[patch.${JSON.stringify(url)}]\n${list.map((p) => `${JSON.stringify(p.name)} = { path = ${JSON.stringify(p.to)} }`).join('\n')}`);
-    writeFile(path.join(home, 'config.toml'), `${own.replace(/\s*$/, '')}${own.trim() ? '\n\n' : ''}# Branch Space: the chosen branches' copies, for this command only.\n${tables.join('\n\n')}\n`);
+    const byTable = new Map();
+    for (const p of patches) byTable.set(p.table, [...(byTable.get(p.table) ?? []).filter((x) => x.name !== p.name), p]);
+    const tables = [...byTable].map(([table, list]) => `[patch.${table}]\n${list.map((p) => `${JSON.stringify(p.name)} = { path = ${JSON.stringify(p.to)} }`).join('\n')}`);
+    writeFile(path.join(home, 'config.toml'), `${own.replace(/\s*$/, '')}${own.trim() ? '\n\n' : ''}# Branch Space: the chosen branches' copies and the folders path dependencies lead to, for this command only.\n${tables.join('\n\n')}\n`);
     const lock = path.join(dir, 'lock', 'Cargo.lock');
     const theirs = readText(path.join(lockRoot(ctx.folder), 'Cargo.lock'));
-    if (theirs != null) writeFile(lock, lockWithout(theirs, patches.map((p) => p.name)));
+    if (theirs != null) writeFile(lock, lockWithout(theirs, [...new Set(patches.filter((p) => p.fresh).map((p) => p.name))]));
     else fs.mkdirSync(path.dirname(lock), { recursive: true });
-    const target = path.join(dir, 'target');
     const warnings = [];
     for (const it of items) warnings.push(...(await cargo.check(it, ctx)));
-    return { env: { set: { CARGO_HOME: home, CARGO_RESOLVER_LOCKFILE_PATH: lock, CARGO_TARGET_DIR: target } }, warnings, setups: [dir], via: { home, lock, target, crates: patches.map((p) => p.name) } };
+    const set = { CARGO_HOME: home, CARGO_RESOLVER_LOCKFILE_PATH: lock };
+    // (A build folder of its own only with a chosen branch: with just the folders they lead to, ./target is right.)
+    const target = items.length ? path.join(dir, 'target') : null;
+    if (target) set.CARGO_TARGET_DIR = target;
+    return { env: { set }, warnings, setups: [dir], via: { home, lock, ...(target ? { target } : {}), crates: [...new Set(patches.map((p) => p.name))] }, fixed: fixes };
   },
   prompt(d) {
     const crates = d.via?.crates?.length ? d.via.crates.map((n) => `\`${n}\``).join(', ') : 'it';
@@ -706,26 +763,35 @@ export const KIND_ECOSYSTEM = Object.fromEntries(Object.values(ADAPTERS).flatMap
 /** "Node", "Cargo", … for an ecosystem's id. */
 export const ecosystemLabel = (id) => ADAPTERS[id]?.label ?? id;
 
-/** One `change` ({ set, add }) with another's on top. */
+/** One `change` ({ set, add, pre }) with another's on top. */
 export function mergeDepEnv(a, b) {
   if (!b) return a ?? null;
   if (!a) return b;
   const add = { ...(a.add ?? {}) };
   for (const [k, v] of Object.entries(b.add ?? {})) add[k] = add[k] ? `${add[k]} ${v}` : v;
-  return { set: { ...(a.set ?? {}), ...(b.set ?? {}) }, add };
+  const pre = { ...(a.pre ?? {}) };
+  for (const [k, v] of Object.entries(b.pre ?? {})) pre[k] = pre[k] ? `${v}${path.delimiter}${pre[k]}` : v;
+  return { set: { ...(a.set ?? {}), ...(b.set ?? {}) }, add, ...(Object.keys(pre).length ? { pre } : {}) };
 }
 
 /**
  * `env` (a command's whole extra environment) with a run's environment changes (`change` from RunDeps.prepare, see
- * the top of this file): `set` replaces, `add` goes after what the variable already has there (else in `base`).
+ * the top of this file): `set` replaces, `add` goes after what the variable already has there (else in `base`), `pre`
+ * goes first in a list of folders (PATH), before what it already has.
  */
 export function withDepEnv(env, change, base = process.env) {
   if (!change) return env;
   const out = { ...env };
+  const had = (k) => String((Object.prototype.hasOwnProperty.call(out, k) ? out[k] : base?.[k]) ?? '').trim();
   for (const [k, v] of Object.entries(change.set ?? {})) out[k] = v;
   for (const [k, v] of Object.entries(change.add ?? {})) {
-    const had = String((Object.prototype.hasOwnProperty.call(out, k) ? out[k] : base?.[k]) ?? '').trim();
-    out[k] = had.includes(v) ? had : [had, v].filter(Boolean).join(' ');
+    const now = had(k);
+    out[k] = now.includes(v) ? now : [now, v].filter(Boolean).join(' ');
+  }
+  for (const [k, v] of Object.entries(change.pre ?? {})) {
+    const now = had(k).split(path.delimiter).filter(Boolean);
+    const first = String(v).split(path.delimiter).filter(Boolean);
+    out[k] = [...first, ...now.filter((p) => !first.includes(p))].join(path.delimiter);
   }
   return out;
 }

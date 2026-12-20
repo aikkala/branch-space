@@ -26,6 +26,7 @@ import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { pathsNote } from './pathDeps.js';
 import { mainPaths, mainPathsNote } from './mainPaths.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
@@ -310,9 +311,12 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   // The person's variables naming the project folder (or another branch's copy) by an absolute path (mainPaths.js).
   const pathsLine = mainPathsNote(paths, { who: 'your commands here' });
   if (pathsLine) lines.push(`- ${pathsLine}`);
-  lines.push(...copiesPrompt(job.deps, { work: job.worktree, project, branch: job.branch }));
+  lines.push(...copiesPrompt(job.deps, { work: job.worktree, project, branch: job.branch, pointed: job.runDepPaths?.fixes ?? [] }));
   // Other projects installed in this project's environment, on the branches chosen for this branch (see runDeps.js).
   lines.push(...runDepsPrompt(job.runDeps, job.runDepWarning));
+  // Relative path dependencies this folder can't reach, pointed where they lead from the project folder (pathDeps.js).
+  const pathDepsLine = pathsNote(job.runDepPaths, { who: 'your commands here' });
+  if (pathDepsLine) lines.push('', pathDepsLine);
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
   // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
@@ -1080,6 +1084,9 @@ export class Jobs extends EventEmitter {
       // (What else points Claude's commands at them: NODE_OPTIONS, GOFLAGS, CARGO_HOME…, see runDepAdapters.js.)
       runDepEnv: undefined,
       runDepWarning: undefined,
+      // (Relative path dependencies the job's folder can't reach, pointed where they lead from the project folder, see
+      // pathDeps.js: { fixes, setups, via, warning }.)
+      runDepPaths: undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
       log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
     };
@@ -1169,22 +1176,28 @@ export class Jobs extends EventEmitter {
     // (Projects the task has a copy of its own of come first already, see deps.js.)
     const skip = (job.deps ?? []).map((d) => d.path);
     // (Detected in the job's own folder: its node_modules, package.json, go.mod, go.work, Cargo.toml.)
-    const opts = { skip, folder: job.worktree ?? null };
+    // (The task's own copies of other projects: relative path dependencies into them lead to those copies, see pathDeps.js.)
+    const copies = (job.deps ?? []).filter((d) => d.copy).map((d) => ({ path: d.path, copy: d.copy, name: d.name, use: d.branch ?? null }));
+    const opts = { skip, folder: job.worktree ?? null, copies };
     let planned = [];
     try {
       planned = rd.plan(job.branch, job.runDepChoice ?? null, opts);
     } catch {
       /* none */
     }
-    if (!planned.length) return this.spawnClaude(job);
+    // (Relative path dependencies the job's folder can't reach are pointed where they lead from the project folder,
+    // before Claude starts: its commands need that from the first one.)
+    const paths = job.worktree ? rd.pathFixes(job.worktree, copies).length > 0 : false;
+    if (!planned.length && !paths) return this.spawnClaude(job);
     const ready = (p) => {
       job.runDeps = p.used.length ? p.used : undefined;
       job.runDepRoots = p.roots?.length ? p.roots : undefined;
       job.runDepEnv = p.env ?? undefined;
       job.runDepWarning = p.warning ?? undefined;
+      job.runDepPaths = p.paths ?? undefined;
       rd.noteRan(job.branch, p.used);
     };
-    if (!planned.some((d) => d.use)) {
+    if (!planned.some((d) => d.use) && !paths) {
       job.runDeps = planned;
       this.spawnClaude(job);
       rd.prepare(job.branch, job.runDepChoice ?? null, opts)
@@ -1199,7 +1212,7 @@ export class Jobs extends EventEmitter {
     this.update(job, { activity: 'Getting the other projects ready…' });
     rd.prepare(job.branch, job.runDepChoice ?? null, opts)
       .then(ready, (err) => {
-        job.runDeps = planned;
+        job.runDeps = planned.length ? planned : undefined;
         job.runDepWarning = `${err.message} Claude's commands use the other projects' own folders as they are instead.`;
       })
       .then(() => {

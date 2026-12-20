@@ -10,11 +10,11 @@ symbols:
     description: Where the environment in a given folder (a conda environment or a venv) keeps its installed Python packages.
     fingerprint: 7a1cefbe
   lineFor:
-    description: The instruction for one link - what points at the real folder, and the command or setting that makes Claude's own commands use the copy (for a shared node_modules, a private one built of links; for a Python path dependency, pointing it at the copy only while building the task's environment; for a go.mod replace or go.work use line, a private copy of that file).
-    fingerprint: 28beee53
+    description: The instruction for one link - what points at the real folder, and the command or setting that makes Claude's own commands use the copy (for a shared node_modules, a private one built of links; for a Python path dependency, pointing it at the copy only while building the task's environment; for a go.mod replace or go.work use line, a private copy of that file); for a relative path dependency Branch Space already points at the copy for every command (see server/pathDeps.js), only that it does.
+    fingerprint: ba431adb
   linkLines:
     description: The instructions for every link found for one other project, without repeating a "file:" dependency that is already covered by its link.
-    fingerprint: dfd697b0
+    fingerprint: 7cdf1373
   namesOwnFolder:
     description: Whether a command Claude ran names another project's own folder (or something inside it) rather than its copy.
     fingerprint: bfecfc5c

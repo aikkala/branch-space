@@ -81,8 +81,10 @@ export const SEEN_CHARS = 1500;
  * was found, Python, Node, Go or Cargo; `setups`: the folders pointing the job at a chosen branch's copy, kept while it
  * runs, see runDepAdapters.js.)
  */
-function depFields(deps, depWarning) {
+function depFields(deps, depWarning, paths = null) {
   return {
+    // (`paths`: relative path dependencies pointed elsewhere for it, see pathDeps.js; `setups` kept while it runs.)
+    paths: paths?.fixes?.length ? { fixes: paths.fixes.map(({ rel, kind, name, spec, target, via }) => ({ rel, kind, name, spec, target, via: via ?? null })), setups: paths.setups ?? [] } : undefined,
     ...(deps?.length ? { deps: deps.map(({ path: p, name, use, chosen, sha, on, unsaved, copy, eco, setups }) => ({ path: p, name, use: use ?? null, chosen: chosen ?? null, sha: sha ?? null, ...(eco?.length ? { eco } : {}), ...(use ? { copy: copy ?? null, ...(setups?.length ? { setups } : {}) } : { on: on ?? null, unsaved: unsaved ?? 0 }) })) } : {}),
     ...(depWarning ? { depWarning } : {}),
   };
@@ -105,7 +107,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // again; `ranWith`: what it ran with, its project environment and the names of its variables, without secret values.)
 // (`terminal`: it is a terminal, the person's own shell ('bash', 'zsh' or 'sh') typed to directly, see terminal.js; its
 // command is that shell's name.)
-const SAVED = ['id', 'terminal', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
+const SAVED = ['id', 'terminal', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'paths', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
   'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
@@ -283,6 +285,7 @@ function jobAside(j) {
   if (j.codeWarning) parts.push(`careful, it may have used other code than this branch's (the project folder's, say): ${j.codeWarning}`);
   if (j.deps?.length) parts.push(`it ran ${usedNote(j.deps)}`);
   if (j.depWarning) parts.push(`careful: ${j.depWarning}`);
+  if (j.paths?.fixes?.length) parts.push(`its relative path dependencies were pointed where they lead from the project folder (${j.paths.fixes.map((f) => `${f.spec} in ${f.rel} → ${f.via ? `${f.via.name}'s branch ${f.via.use}` : f.target}`).join('; ')})`);
   // (Its own environment variables, set for it only: names, and values only of those that aren't secret.)
   const own = ownVarsWords(j.ranWith);
   if (own) parts.push(`with environment variables set for it only: ${own}`);
@@ -537,11 +540,11 @@ export class ChatJobs extends EventEmitter {
    * it runs with (see runDeps.js); `prepare(write, env)`: what is got ready first, inside the job (its output, through
    * `write`, is the job's), resolving with changes to its environment, or null (see Chats.branchEnvPrep). Returns its view.
    */
-  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, jobVars = null, ranWith = null, secrets = [], terminal = null, prepare = null }) {
+  start({ command, folder, env = process.env, branch = null, chat = null, runId = null, laterId = null, name = null, type = null, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, tab = null, source = 'chat', deps = null, depWarning = null, paths = null, jobVars = null, ranWith = null, secrets = [], terminal = null, prepare = null }) {
     const j = this.make({ command: terminal ? terminal.name : command, branch, chat, runId, laterId, name, type, tab, source, jobVars });
     // (A terminal: the person's shell, `terminal` { path, name } (see terminalShell), started interactive, see spawn.)
     if (terminal) Object.assign(j, { terminal: terminal.name, shellPath: terminal.path, type: 'terminal' });
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning, paths), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
     return this.launch(j, env, secrets, prepare);
   }
@@ -590,10 +593,10 @@ export class ChatJobs extends EventEmitter {
    * Start queued job `id` now (its turn came, or the person pressed "Start now"), in `folder` with `env`; `where`,
    * `mismatch`, `codeWarning`, `sha`, `dirty` as for start. Returns its view.
    */
-  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null, ranWith = null, secrets = [], prepare = null }) {
+  begin(id, { folder, env = process.env, where = null, mismatch = null, codeWarning = null, sha = null, dirty = false, deps = null, depWarning = null, paths = null, ranWith = null, secrets = [], prepare = null }) {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
-    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
+    Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning, paths), ranWith ? { ranWith } : {});
     return this.launch(j, env, secrets, prepare);
   }
 

@@ -1,0 +1,41 @@
+description: >-
+  Makes relative path dependencies work in a branch's copy, which lives in Branch Space's data folder rather than next to the project: `../lib` in pyproject.toml or pixi.toml (uv, Poetry, pixi), Cargo.toml, go.mod or go.work would lead elsewhere from there. It finds them, picks the folder each leads to from the project folder (or the copy of another project's branch picked for the command), and sets up uv, Poetry and pixi to use them for one command only.
+notes: >-
+  Nothing tracked changes in the copy, the project folder or the other project. uv, Poetry and pixi get a private project folder under dep-setups/python/ that mirrors the copy with links, placed so `../lib` from it is a link to the right folder, with a private copy of the lock file; uv finds it through UV_PROJECT, Poetry and pixi through a small wrapper first on PATH that adds --project or --manifest-path (a shell script, so not on Windows yet, where the card warns). Cargo and Go are pointed by their adapters in runDepAdapters.js. Checked against the real uv, Poetry, pixi, Cargo and Go; the end-to-end tests run them when installed.
+symbols:
+  isRelativeSpec:
+    description: Whether a path written in a project file is relative (not absolute, not ~, not a URL).
+    fingerprint: faa09b5f
+  tomlPaths:
+    description: The `path = "…"` entries of a pyproject.toml, pixi.toml or Cargo.toml, inline or in their own table, with the table each is in.
+    fingerprint: 757d66bb
+  goDirectives:
+    description: The lines of a go.mod or go.work directive (replace, use, require), blocks opened up.
+    fingerprint: 7a9dbc83
+  findPathDeps:
+    description: The relative path dependencies in a branch copy's project files that lead elsewhere from there than from the project folder, with where each leads from both; none for the project folder itself.
+    fingerprint: e004c04f
+  pointAt:
+    description: Each of those with the folder it leads to for one command - from the project folder, or the same place in the copy of another project's picked branch.
+    fingerprint: bc4aa717
+  pythonUnfixable:
+    description: Why the Python tool's path dependencies can't be pointed at the right folders here (Poetry or pixi on Windows), or nothing.
+    fingerprint: 6d37b450
+  which:
+    description: Finds a program on a PATH, leaving out Branch Space's own wrapper folders.
+    fingerprint: "46679049"
+  wrapperScript:
+    description: The small shell wrapper that runs the real Poetry or pixi with the private project folder, unless the person gave their own project flag.
+    fingerprint: 88606b4a
+  pythonToolsSetup:
+    description: Builds the private project folder for uv, Poetry or pixi (links to the copy's files, the lock file copied, each relative path leading to its folder) and what points the tool at it, saying which it couldn't point and why.
+    fingerprint: e0f081bf
+  pathsWarning:
+    description: The plain warning for the card and Claude about path dependencies that still lead elsewhere from the copy, naming the file, both folders and why.
+    fingerprint: dc515847
+  pathsLines:
+    description: The line at the top of a command's output saying which relative path dependencies were pointed where, and how.
+    fingerprint: ad7d6ce6
+  pathsNote:
+    description: What Claude is told about them - the paths, where they lead, how each tool is pointed there, and what to do when changing dependencies (copy the private lock file back, never change the paths).
+    fingerprint: 34ee85b8

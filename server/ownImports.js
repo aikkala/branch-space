@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { prefixSitePackages } from './depLinks.js';
 import { envPrefixes } from './projectEnv.js';
+import { PY_TOOLS, findPathDeps, pythonUnfixable } from './pathDeps.js';
 
 /**
  * Making Python load a branch's own code when a command runs in the branch's copy of the project.
@@ -175,46 +176,27 @@ export function importWarning(problems) {
 
 /**
  * The path dependencies in the project files of `folder` (a copy of the project in `projectPath`: pyproject.toml's
- * `[tool.uv.sources] x = { path = "../x" }`, poetry's `{ path = … }`, pixi.toml's) written relative to the file, that
+ * `[tool.uv.sources] x = { path = "../x" }`, Poetry's `{ path = … }`, pixi.toml's) written relative to the file, that
  * lead somewhere else from the copy than from the project folder: [{ name, spec, file, from, here }] (`from`: where
- * it leads from the project folder, `here`: from the copy). A branch's copy lives in Branch Space's data folder, not
- * next to the project, so `../x` there is another folder (usually none) and the tool can't build the copy's own
- * environment. Only for uv, poetry and pixi (`env`), which build it from those files; a conda environment or venv is
- * the person's own and isn't built from them.
+ * it leads from the project folder, `here`: from the copy; see findPathDeps() in pathDeps.js). Only for uv, Poetry and
+ * pixi (`env`), which build the copy's own environment from them; a conda environment or venv is the person's own.
+ * Branch Space points them at the right folders for each command (see RunDeps.prepare), except where
+ * pythonUnfixable() says it can't.
  */
 export function brokenSources({ env = null, projectPath, folder }) {
-  try {
-    if (!env || !['uv', 'poetry', 'pixi'].includes(env.kind) || !projectPath || !folder) return [];
-    const project = real(projectPath);
-    const copy = real(folder);
-    if (copy === project) return [];
-    const out = [];
-    for (const file of ['pyproject.toml', 'pixi.toml']) {
-      const text = readText(path.join(copy, file));
-      if (!text) continue;
-      for (const m of text.matchAll(/^\s*["']?([\w.-]+)["']?\s*=\s*\{[^}\n]*\bpath\s*=\s*["']([^"']+)["']/gm)) {
-        const spec = m[2];
-        if (path.isAbsolute(spec) || spec.startsWith('~')) continue;
-        const from = real(path.resolve(project, spec));
-        const here = real(path.resolve(copy, spec));
-        // (Inside the project itself, `./libs/x` is in the copy too.)
-        if (from === here || inside(from, project) || !fs.existsSync(from)) continue;
-        if (!out.some((o) => o.name === m[1])) out.push({ name: m[1], spec, file, from, here });
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  return findPathDeps({ projectPath, folder, env })
+    .filter((f) => f.eco === 'python')
+    .map((f) => ({ name: f.name, spec: f.spec, file: f.rel, from: f.from, here: f.here }));
 }
 
-const TOOL = { uv: '`uv run` and `uv sync`', poetry: '`poetry install`', pixi: '`pixi run` and `pixi install`' };
-
-/** The warning for the card about `broken` (from brokenSources()) with the tool of `env`, or null. */
-export function sourcesWarning(broken, env) {
+/**
+ * The warning for the card about `broken` (from brokenSources()) with the tool of `env` that Branch Space can't point
+ * at the right folders (`why`, from pythonUnfixable()), or null.
+ */
+export function sourcesWarning(broken, env, why = null) {
   if (!broken?.length) return null;
   const parts = broken.map((b) => `${b.file} takes ${b.name} from ${b.spec}, which is ${b.from} from your project folder but ${b.here}${fs.existsSync(b.here) ? '' : ' (not there)'} from this branch's copy`);
-  return `${parts.join('; ')}. So ${TOOL[env?.kind] ?? 'the tool'} can't build this branch's own environment as your project folder's does.`;
+  return `${parts.join('; ')}. ${why ? `Branch Space can't point it at the right folder here: ${why}. ` : ''}So ${PY_TOOLS[env?.kind]?.commands ?? 'the tool'} can't build this branch's own environment as your project folder's does.`;
 }
 
 /**
@@ -222,19 +204,22 @@ export function sourcesWarning(broken, env) {
  * sources? }. `roots`: the copy's folders to put first on PYTHONPATH (none when `folder` is the project folder
  * `projectPath` itself, or the project isn't installed editable from there); `warning`: why it couldn't be fixed, or
  * null; `names`: the packages found installed from the project folder; `sources`: a warning that relative path
- * dependencies don't lead to the same folders from the copy (see brokenSources()), only when there are some and
- * `checkSources` is on. Never throws; never changes anything.
+ * dependencies don't lead to the same folders from the copy (see brokenSources()), only when there are some, Branch
+ * Space can't point them at the right folders on this `platform` (see pythonUnfixable()) and `checkSources` is on.
+ * Never throws; never changes anything.
  * `prefixes`: the environments to look in (by default envPrefixes() of the project's, with the copy's own); `sites`:
  * their site-packages folders (by default found in `prefixes`).
  */
-export function ownImports({ env = null, projectPath, folder, prefixes = null, sites = null, checkSources = true }) {
+export function ownImports({ env = null, projectPath, folder, prefixes = null, sites = null, checkSources = true, platform = process.platform }) {
   const none = { roots: [], warning: null, names: [] };
   try {
     if (!projectPath || !folder) return none;
     const project = real(projectPath);
     const copy = real(folder);
     if (copy === project || !isDir(copy)) return none;
-    const sources = checkSources ? sourcesWarning(brokenSources({ env, projectPath, folder }), env) : null;
+    // (Only those Branch Space can't point at the right folders for a command, see pathDeps.js.)
+    const unfixable = checkSources ? pythonUnfixable(env, platform) : null;
+    const sources = unfixable ? sourcesWarning(brokenSources({ env, projectPath, folder }), env, unfixable) : null;
     const extra = sources ? { sources } : {};
     const envs = prefixes ?? envPrefixes(env, projectPath, { folder });
     const searched = sites ?? envs.flatMap((p) => prefixSitePackages(p));

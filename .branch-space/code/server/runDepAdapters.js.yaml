@@ -1,4 +1,4 @@
-description: "How a command runs against a chosen branch of another project, one adapter per ecosystem: Python (PYTHONPATH), Node (a resolver preload in NODE_OPTIONS), Go (a private go.mod or go.work) and Cargo (a private cargo home, lock file and build folder). Each changes only that command's environment and files in Branch Space's own data folder, never the project, its branch's folder or the other project, and says honestly when it can't be done or may not reach everything."
+description: "How a command runs against a chosen branch of another project, one adapter per ecosystem: Python (PYTHONPATH), Node (a resolver preload in NODE_OPTIONS), Go (a private go.mod or go.work) and Cargo (a private cargo home, lock file and build folder). Each changes only that command's environment and files in Branch Space's own data folder, never the project, its branch's folder or the other project, and says honestly when it can't be done or may not reach everything. The Go and Cargo adapters also point relative path dependencies a branch's copy can't reach at the folders they lead to from the project folder (see server/pathDeps.js), in the same private go.mod, go.work or cargo home."
 symbols:
   setupDir:
     description: A folder of Branch Space's own for one ecosystem's setup of one choice, marked as used now.
@@ -27,6 +27,9 @@ symbols:
   lockWithout:
     description: A Cargo.lock without the entries of the path crates being pointed at a copy, so Cargo resolves them afresh in the private lock file.
     fingerprint: 2209118c
+  requiredVersion:
+    description: The version of a module a go.mod replaces or requires, for go.work's replace of a module the workspace uses itself (Go reads go.mod's replace otherwise).
+    fingerprint: "72145542"
   cargoProbe:
     description: Asks the Cargo a command would run, once, whether it can keep its lock file outside the project; says why not when it can't.
     fingerprint: 3ef85fda
@@ -37,9 +40,9 @@ symbols:
     description: An ecosystem's name for people.
     fingerprint: e039be2d
   mergeDepEnv:
-    description: Two sets of environment changes from the adapters as one.
-    fingerprint: 0d11f3f0
+    description: Two sets of environment changes from the adapters as one (set variables, flags added after, folders put first on PATH).
+    fingerprint: 5ef36490
   withDepEnv:
-    description: A command's environment with the adapters' changes on top - set variables replaced, flags added after what NODE_OPTIONS or GOFLAGS already has.
-    fingerprint: a6ae83f9
+    description: A command's environment with the adapters' changes on top - set variables replaced, flags added after what NODE_OPTIONS or GOFLAGS already has, folders put first on PATH (the Poetry and pixi wrappers).
+    fingerprint: 21d0acef
 notes: Every mechanism was checked against the real tools (Node 24, Go 1.27, Cargo 1.100); the end-to-end tests run them when installed. Setups live under dep-setups/<ecosystem>/ in the project's data folder, one per choice, so two commands with other choices never meet.
