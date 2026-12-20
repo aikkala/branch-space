@@ -1,0 +1,2 @@
+description: >
+  Checks that Claude in the chat can suggest removing a waiting task: task-remove blocks are read and left alone inside a longer fence, only waiting tasks and drafts can go, nothing is removed before the person presses the button, and Undo puts the task back as it was.

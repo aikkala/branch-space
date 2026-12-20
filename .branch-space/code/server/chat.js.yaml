@@ -48,7 +48,7 @@ symbols:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo).
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: "4236a6b3"
+    fingerprint: "5b49a232"
   otherProjectHowTo:
     description: >
       Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
@@ -59,13 +59,29 @@ symbols:
       Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished. The task's linked GitHub issues stay unless the block has an "Issue:" line ("none" unlinks them).
     notes: Part of taskHowTo, so it is repeated like it.
     fingerprint: 94d9e987
+  taskRemoveHowTo:
+    description: >
+      Tells Claude how to suggest removing a task from the task list, with a task-remove block holding the task's number and an optional "Why:" line. Same rules as changing one: only when the person asks or agrees, only tasks still waiting (or drafts), one block per task, and an outer fence longer than any fence inside it. It says the task goes only when the person presses "Remove task".
+    notes: Part of taskHowTo, so it is repeated like it.
+  taskRemoveBlock:
+    description: Reads one task-remove block into the task's number and Claude's reason; a block with no number, or one naming a task that isn't on the list, stays in the reply and gets the "couldn't read this block" card.
+  takeTaskRemovals:
+    description: Takes the task-remove blocks Claude wrote out of its reply, one entry per task, without removing anything.
+  Chats.taskRemoveMessage:
+    description: Makes the chat card for a task Claude asked to remove, showing its number, title, start of its description and the reason; for a task that has been started, is building or finished, the card says why it can't go and has no buttons.
+  Chats.approveTaskRemove:
+    description: Removes the task when the person presses "Remove task" on the card, after checking again that it is still waiting; keeps what Undo needs on the card.
+  Chats.declineTaskRemove:
+    description: Marks a task-remove card as declined; the task stays on the list.
+  Chats.undoTaskRemove:
+    description: Puts back the task removed from a card, exactly as it was, and marks the card as put back.
   folderNews:
     description: "The one line Claude is told about its folder in a turn: that the branch moved from one commit to another since its last reply (with how many commits, or that its history was rewritten), so files read before may have changed; or that its folder couldn't be updated, why, and where the up-to-date code can be read. Empty when there is nothing to say."
     fingerprint: d70c2f68
   taskListNote:
     description: >
-      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to.
-    fingerprint: 06e67c98
+      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to.
+    fingerprint: 8b986cc6
   discussedHowTo:
     description: >
       Tells Claude it may add a "Discussed:" line to a task block, one or two plain sentences on what was talked about that led to the task. It is never part of the task; it is kept for the handoff note that starts the chat on the task's branch.
@@ -95,7 +111,7 @@ symbols:
     fingerprint: 00bfba1c
   Chats.taskList:
     description: This project's task list as Claude in the chat is told about it; empty when the chat can't change tasks.
-    fingerprint: 8fd1341b
+    fingerprint: 27e96ba4
   taskBlock:
     description: Reads one task block Claude wrote into its title and description, the other open project it is for when Claude named one, the model and reasoning level Claude suggested for building it (with its short reason), Claude's short summary of what was talked about, and the numbers of the project's GitHub issues it comes from (an "Issue:" line); a block without a description is not a usable task and stays in the reply.
     notes: The Model, Reasoning, Why, Discussed and Issue lines never end up in the task text. A task for another project doesn't keep issue numbers, which are this project's. A suggestion is kept only while Settings allows it, and only with models Claude may use right now; anything else is dropped quietly, and a task for another project never keeps one, since that project's settings may differ.
@@ -109,7 +125,7 @@ symbols:
   Chats.turn:
     description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (the Claude job on a branch other than the main line and the end of its log, with the log's folder readable, see buildJobContext; jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session. Before Claude starts, the folder it reads in is got ready (see Chats.prepareFolder), and Claude is told once when the branch moved since its last reply, or that its folder is behind the branch (see folderNews)."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch. The commit the folder was at is kept with the chat (seenSha) for the next reply to compare with; after the reply only the chat's own copy is removed again."
-    fingerprint: c94a21f5
+    fingerprint: 701def55
   Chats.prepareFolder:
     description: "The one place that gets the folder Claude reads in ready before each reply in a branch's chat, normal or by itself. When its HEAD isn't the branch's tip it is checked out afresh there (same path, so the Claude session can still be resumed), but only when it is the chat's own scratch copy: the project folder itself, a folder a Claude job is working in or a command or terminal runs in, and one with changes of its own are left as they are."
     fingerprint: 1ae57517
@@ -123,7 +139,7 @@ symbols:
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
-    fingerprint: "960f59a2"
+    fingerprint: "3bbdc0e5"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -196,7 +212,7 @@ symbols:
     fingerprint: 716a6ee3
   Chats.archiveView:
     description: The closed conversations as the page lists them, with their branch, when they were closed, when their last message was sent, their short topic title (or none yet) and the first thing the person asked (shown until there is one), the last thing said (as a preview) and how many messages they have. Old chats without a title are never named here.
-    fingerprint: 3bb98251
+    fingerprint: "93237173"
   Chats.removeClosed:
     description: "Deletes one closed chat for good with its jobs, after asking while one of them still runs (then it is stopped). Jobs moved to the Console stay there."
     fingerprint: f7a81e83

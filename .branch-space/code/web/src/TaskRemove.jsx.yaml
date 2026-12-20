@@ -1,0 +1,4 @@
+description: The chat card for a task Claude asked to remove from the task list, with Remove task and No thanks while it waits, and Undo after the task was removed.
+symbols:
+  TaskRemoveMessage:
+    description: Shows the task's number, title, start of its description and Claude's reason, and sends the person's choice to the server; a task that can't be removed gets a card that says why, with no buttons.
