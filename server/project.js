@@ -2584,8 +2584,8 @@ export async function openProject(repoArg, opts = {}) {
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE)])
-      .then(([use, plan, outputs, copies]) => ({ ...use, cleanup: planView(plan, outputs, copies) }))
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
+      .then(([use, plan, outputs, copies, deps]) => ({ ...use, cleanup: planView(plan, outputs, copies, deps) }))
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -2618,7 +2618,11 @@ export async function openProject(repoArg, opts = {}) {
     const copies = await removeTestCopies(HOME_STATE);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
-    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    // Other projects' copies and setups nothing runs with (made again when a command needs them).
+    const deps = await runDeps.removeIdle();
+    outputBytes += deps.bytes;
+    outputTabs += deps.removed;
+    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 

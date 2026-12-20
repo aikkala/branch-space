@@ -6,7 +6,7 @@ symbols:
     fingerprint: 875c705d
   measureDataDir:
     description: The data folder's total and its size in each group, everything not in a named folder counting as "Other".
-    fingerprint: d2d0f96e
+    fingerprint: 5005ec2f
   cleanableItems:
     description: >
       Every job log, every branch's evidence folder and every branch's results folder, with the branch its name belongs to and its size: what Clean up could remove.
@@ -31,7 +31,7 @@ symbols:
     fingerprint: daab28c1
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
-    fingerprint: 5f0a247d
+    fingerprint: 22906eb1
   cleanedEvidence:
     description: The branches whose evidence was cleaned up, as remembered in the data folder.
     fingerprint: "677e9765"

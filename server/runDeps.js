@@ -7,6 +7,7 @@ import { envPrefixes, envProcess } from './projectEnv.js';
 import { findLinks, prefixSitePackages } from './depLinks.js';
 import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { withoutInternalEnv } from './internalEnv.js';
+import { sizeOf } from './diskUse.js';
 import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups } from './runDepAdapters.js';
 
 /**
@@ -709,6 +710,16 @@ export class RunDeps {
 
   async removeCopy(depPath, dir) {
     if (!fs.existsSync(dir)) return;
+    if (!depPath) {
+      // (Its project is unknown: no git calls; the stale worktree entry is pruned the next time a copy is made.)
+      try {
+        releaseBroughtAlong(dir);
+      } catch {
+        /* the removal below never follows links either */
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    }
     // (What was brought along comes out first: a shared item only loses its link, the real one is never touched.)
     try {
       releaseBroughtAlong(dir);
@@ -718,6 +729,58 @@ export class RunDeps {
     await git(['worktree', 'remove', '--force', dir], { cwd: depPath, allowFail: true }).catch(() => null);
     fs.rmSync(dir, { recursive: true, force: true });
     await git(['worktree', 'prune'], { cwd: depPath, allowFail: true }).catch(() => null);
+  }
+
+  /**
+   * Everything under the copies and setups folders nothing runs with right now (whatever its age), with its size, for
+   * Settings → Disk use: [{ kind: 'copy' | 'setup', path, bytes }]. A copy being made, and any copy or setup a command or
+   * Claude still runs with, is left out.
+   */
+  async idleParts() {
+    const busy = (this.inUse() ?? []).filter(Boolean).map((p) => path.resolve(p));
+    const free = (dir) => !this.making.has(dir) && !busy.some((b) => inside(b, dir) || inside(dir, b));
+    const parts = [];
+    const dirsIn = (folder) => {
+      try {
+        return fs.readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(folder, e.name));
+      } catch {
+        return [];
+      }
+    };
+    for (const project of dirsIn(this.copiesDir)) {
+      for (const dir of dirsIn(project)) if (free(dir)) parts.push({ kind: 'copy', path: dir, bytes: await sizeOf(dir) });
+    }
+    for (const eco of dirsIn(this.setupsDir)) {
+      for (const dir of dirsIn(eco)) if (free(dir)) parts.push({ kind: 'setup', path: dir, bytes: await sizeOf(dir) });
+    }
+    return parts;
+  }
+
+  /** Removes what idleParts() finds (looked up again, so one that started to be used meanwhile stays). Returns `{ removed, bytes }`. */
+  async removeIdle() {
+    let removed = 0;
+    let bytes = 0;
+    for (const part of await this.idleParts()) {
+      try {
+        if (part.kind === 'copy') await this.removeCopy(this.repoOfCopy(part.path), part.path);
+        else fs.rmSync(part.path, { recursive: true, force: true });
+      } catch {
+        continue;
+      }
+      removed += 1;
+      bytes += part.bytes;
+    }
+    return { removed, bytes };
+  }
+
+  /** The other project's own folder a copy was made from (read from the copy's link to it), or null. */
+  repoOfCopy(dir) {
+    try {
+      const gitDir = fs.readFileSync(path.join(dir, '.git'), 'utf8').replace(/^gitdir:\s*/, '').trim();
+      return path.dirname(path.dirname(path.dirname(gitDir)));
+    } catch {
+      return null;
+    }
   }
 
   /** Remove the copies of the project in `depPath` that nothing used for COPY_DAYS (never `keep`, nor one in use). */

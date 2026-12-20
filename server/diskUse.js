@@ -11,6 +11,8 @@ import { branchSlug, storeDir } from './evidence.js';
 // untracked files from Claude's copy of a removed branch (`outputs/<branch>/`, see server/outputs.js: what its commands
 // and Claude left in its folders that git doesn't track); a finished branch's stay, as they may still be moved into the
 // project.
+// Other projects' copies and setups (`dep-copies/`, `dep-setups/`, see runDeps.js) have their own row; Clean up removes
+// the ones nothing runs with right now (they are made again when needed).
 // Files Claude made for the person (`made/`, see deliverables.js) are measured but never cleaned up here: they go only when
 // the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
@@ -22,6 +24,7 @@ export const DISK_GROUPS = [
   { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs' },
   { id: 'made', label: 'Files Claude made for you', dir: 'made' },
   { id: 'worktrees', label: 'Working copies', dir: 'worktrees' },
+  { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'] },
   { id: 'other', label: 'Other', dir: null },
 ];
 
@@ -73,7 +76,7 @@ export async function sizeOf(p) {
  * being every other file and folder in it.
  */
 export async function measureDataDir(dataDir) {
-  const named = new Set(DISK_GROUPS.map((g) => g.dir).filter(Boolean));
+  const named = new Set(DISK_GROUPS.flatMap((g) => g.dirs ?? [g.dir]).filter(Boolean));
   let others = [];
   try {
     others = (await fsp.readdir(dataDir)).filter((n) => !named.has(n));
@@ -83,7 +86,8 @@ export async function measureDataDir(dataDir) {
   const groups = [];
   for (const g of DISK_GROUPS) {
     let bytes = 0;
-    if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir));
+    if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d));
+    else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir));
     else for (const n of others) bytes += await sizeOf(path.join(dataDir, n));
     groups.push({ id: g.id, label: g.label, bytes });
   }
@@ -245,11 +249,13 @@ export async function removeTestCopies(home) {
   return { removed, bytes };
 }
 
-/** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs; `testCopies`: from leftoverTestCopies. */
-export function planView(plan, outputs = [], testCopies = []) {
+/** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs; `testCopies`: from leftoverTestCopies; `depParts`: from RunDeps.idleParts (other projects' copies and setups nothing runs with). */
+export function planView(plan, outputs = [], testCopies = [], depParts = []) {
+  const depBytes = depParts.reduce((sum, d) => sum + d.bytes, 0);
   const copiesBytes = testCopies.reduce((sum, c) => sum + c.bytes, 0);
   return {
-    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes,
+    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes + depBytes,
+    deps: { copies: depParts.filter((d) => d.kind === 'copy').length, setups: depParts.filter((d) => d.kind === 'setup').length, bytes: depBytes },
     testCopies: { count: testCopies.length, bytes: copiesBytes },
     jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,

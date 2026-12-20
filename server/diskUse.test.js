@@ -84,15 +84,17 @@ test('the data folder is measured in plain groups, without following links', asy
     put(path.join(dir, 'evidence', 'a', 'shot.png'), 300);
     put(path.join(dir, 'outputs', 'a', 'result.csv'), 200);
     put(path.join(dir, 'worktrees', 'a', 'src', 'x.js'), 100);
+    put(path.join(dir, 'dep-copies', 'lib', 'abc', 'x.rs'), 400);
+    put(path.join(dir, 'dep-setups', 'cargo', 'k', 'y'), 300);
     put(path.join(dir, 'jobs.json'), 40);
     put(path.join(dir, 'chat-jobs', 'j.log'), 10);
     const big = path.join(tmp(), 'data');
     put(path.join(big, 'huge.bin'), 50000);
     fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
     const use = await measureDataDir(dir);
-    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['other', 50]]);
-    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Working copies', 'Other']);
-    assert.equal(use.total, 2150);
+    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['deps', 700], ['other', 50]]);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Working copies', "Other projects' copies and setups", 'Other']);
+    assert.equal(use.total, 2850);
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
     fs.rmSync(path.dirname(big), { recursive: true, force: true });
   } finally {
@@ -248,4 +250,11 @@ test('Clean up offers the results kept from a removed branch\'s runs, never a fi
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('idle copies and setups of other projects count in the plan and in the sentence', () => {
+  const plan = planView({ remove: [], bytes: 0, branches: [] }, [], [], [{ kind: 'copy', bytes: 300 }, { kind: 'setup', bytes: 200 }]);
+  assert.deepEqual(plan.deps, { copies: 1, setups: 1, bytes: 500 });
+  assert.equal(plan.bytes, 500);
+  assert.match(cleanupSentence(plan), /1 copy and 1 setup of other projects nothing runs with now/);
 });
