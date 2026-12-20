@@ -5,7 +5,7 @@ import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedL
 import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
-import { taskStartBranch } from './taskStart.js';
+import { onBaseBlockIn, taskStartBranch } from './taskStart.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -975,8 +975,8 @@ export default function App() {
   };
 
   // `buildNow`: also build it at once; `plan` with it: "Plan and build", Claude picks the model first.
-  const addTask = async ({ prompt, base, buildNow, plan, draft, deps, runDeps, focus, useMap, attachments, model }) => {
-    const res = await taskApi('/api/tasks', { prompt, base, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, runDeps, focus, useMap, attachments, model, draft: draft || undefined }, { rethrow: true });
+  const addTask = async ({ prompt, base, onBase, buildNow, plan, draft, deps, runDeps, focus, useMap, attachments, model }) => {
+    const res = await taskApi('/api/tasks', { prompt, base, onBase: onBase || undefined, idea: newTask?.idea, title: newTask?.title, issue: newTask?.issue, deps, runDeps, focus, useMap, attachments, model, draft: draft || undefined }, { rethrow: true });
     setNewTask(null);
     showTasks(true);
     if (draft) toast('Saved as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.', 'ok');
@@ -999,6 +999,12 @@ export default function App() {
       // Autopilot holds this task after the usage limit and carried it on (as with "Carry on now").
       toast(res.task?.branch ? `Autopilot carries on the task on ${res.task.branch}` : 'Autopilot carries on the task as soon as it has room', 'ok');
       if (res.task?.branch) setSelected(res.task.branch);
+      refresh();
+      return;
+    }
+    if (res.task?.status === 'waiting') {
+      // A task continuing a branch Claude (or a chat, or a command) is busy with: it waits its turn and starts by itself.
+      toast(res.task.note || `The task waits for ${res.task.base} to be free`, 'info');
       refresh();
       return;
     }
@@ -2654,6 +2660,7 @@ export default function App() {
           issue={newTask.issue}
           focus={newTask.focus ?? null}
           usesOthers={(state.links?.length ?? 0) > 0}
+          onBaseBlock={(b) => onBaseBlockIn(state, b)}
           onCancel={() => setNewTask(null)}
           onSubmit={addTask}
           onTalk={talkItOver}
@@ -2673,6 +2680,7 @@ export default function App() {
             editing={editTask}
             knownIssues={githubIssueList}
             sendTargets={sendTargets(state.projects ?? [], state.repo.id)}
+            onBaseBlock={(b) => onBaseBlockIn(state, b)}
             onSend={async (to) => {
               const res = await taskApi('/api/tasks/send', { id: task.id, to }, { rethrow: true });
               setOpenTask(null);
@@ -2680,7 +2688,7 @@ export default function App() {
               if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
             }}
             onCancel={() => setOpenTask(null)}
-            onEdit={({ prompt, base, issues }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, issues }, { rethrow: true })}
+            onEdit={({ prompt, base, onBase, issues }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, onBase, issues }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}

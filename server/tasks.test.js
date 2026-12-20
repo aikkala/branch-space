@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Tasks, parsePlan, parseMerges, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS } from './tasks.js';
+import { Tasks, parsePlan, parseMerges, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS, removesBranchOnSkip } from './tasks.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-tasks-'));
 const quiet = { error() {}, log() {} };
@@ -1417,4 +1417,256 @@ test('the planning request mentions limit-stopped tasks only as already in progr
   assert.match(text, /- A \(on branch feature\/a\)/);
   assert.doesNotMatch(text, /^\[1\]/m);
   assert.doesNotMatch(planPrompt({ tasks: [], defaultBranch: 'main' }), /usage limit interrupted/);
+});
+
+// ---- tasks built right on an existing branch ("continues X", onBase) ------------------------------------------------
+
+/** A repo with an unmerged branch (feature/x, with work of its own) and one merged into main since (feature/old). */
+async function makeBranchesRepo(dir) {
+  const repoDir = await makeRepo(dir);
+  const commit = (msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', msg], { cwd: repoDir });
+  await git(['checkout', '-q', '-b', 'feature/old'], { cwd: repoDir });
+  await commit('old work');
+  await git(['checkout', '-q', 'main'], { cwd: repoDir });
+  await git(['merge', '-q', '--no-ff', '-m', 'merge old', 'feature/old'], { cwd: repoDir });
+  await git(['checkout', '-q', '-b', 'feature/x'], { cwd: repoDir });
+  await commit('x work');
+  await git(['checkout', '-q', 'main'], { cwd: repoDir });
+  return repoDir;
+}
+
+test('a task built right on its branch keeps that mode through edit, removal and undo, retry and a restart, but not when sent elsewhere', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'Fix the button from earlier', base: 'feature/x', onBase: true });
+    assert.equal(t.onBase, true);
+    assert.equal(list.add({ prompt: 'Plain', base: 'main' }).onBase, undefined, 'the default stays "new branch from"');
+
+    list.edit(t.id, { prompt: 'Fix the button from earlier, and its label' });
+    assert.equal(t.onBase, true, 'editing the description keeps the mode');
+    list.edit(t.id, { onBase: false });
+    assert.equal(t.onBase, undefined, 'switched to a new branch from it');
+    assert.equal(list.plan.plannedIds.includes(t.id), false, 'a changed mode is planned in again');
+    list.edit(t.id, { onBase: true });
+    assert.equal(t.onBase, true);
+
+    const { undo } = list.removeKeeping(t.id);
+    const back = list.putBack(JSON.parse(JSON.stringify(undo)));
+    assert.equal(back.onBase, true, 'put back as it was');
+
+    back.status = 'failed';
+    list.retry(back.id);
+    assert.equal(back.onBase, true, 'tried again on the same branch');
+
+    const again = new Tasks(null, dir);
+    assert.equal(again.get(back.id).onBase, true, 'kept across a restart');
+    assert.deepEqual(Object.keys(again.parcel(back.id)).sort(), ['attachments', 'prompt', 'title'], 'sending it to another project drops the mode');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task continuing a branch is built right on it, told so, and is not gathered on autopilot\'s branch', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeBranchesRepo(dir);
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    const worked = [];
+    const started = [];
+    const opts = {
+      startJob: async (job) => started.push(job),
+      workOnJob: async (job) => worked.push(job),
+      taken: async () => ['main', 'feature/old', 'feature/x', ...started.map((j) => j.branch)],
+      defaultBranch: async () => 'main',
+      log: quiet,
+    };
+    const t = list.add({ prompt: 'Finish the x work', base: 'feature/x', onBase: true, issue: 38 });
+    list.setAutopilot({ on: true, gather: true });
+    await list.tick(opts);
+
+    assert.equal(started.length, 0, 'no new branch is made');
+    assert.equal(worked.length, 1);
+    assert.equal(worked[0].branch, 'feature/x');
+    assert.equal(worked[0].mainBranch, 'main');
+    assert.match(worked[0].prompt, /^Finish the x work/);
+    assert.match(worked[0].prompt, /continues the existing, unmerged work on branch `feature\/x`/);
+    assert.deepEqual(worked[0].issues.map((i) => i.number), [38]);
+    assert.equal(t.status, 'building');
+    assert.equal(t.branch, 'feature/x');
+    assert.equal(t.startedFrom, 'feature/x');
+    assert.equal(t.gatherInto, null, 'its work stays on its branch: not gathered, not moved to start from the gathering branch');
+    assert.ok(list.autopilot.gatherBranch, 'autopilot still has its gathering branch for the other tasks');
+
+    list.jobEnded({ branch: 'feature/x', status: 'done' });
+    assert.equal(t.status, 'done');
+    assert.deepEqual(list.toGather(), [], 'nothing to gather');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('when it starts, a task continuing a busy branch waits its turn, and starts once the branch is free', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeBranchesRepo(dir);
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    const worked = [];
+    let busy = 'Claude is replying in the chat about feature/x';
+    const opts = {
+      startJob: async () => assert.fail('no new branch'),
+      workOnJob: async (job) => worked.push(job),
+      taken: ['main', 'feature/x'],
+      defaultBranch: 'main',
+      busyBranch: (b) => (b === 'feature/x' ? busy : null),
+    };
+    const t = list.add({ prompt: 'More x', base: 'feature/x', onBase: true });
+    const back = await list.start(t.id, opts);
+    assert.equal(back.status, 'waiting', 'not stacked on the busy branch');
+    assert.equal(t.waitsTurn, true);
+    assert.match(t.note, /Waits for feature\/x: Claude is replying in the chat about feature\/x/);
+    assert.equal(worked.length, 0);
+    assert.deepEqual(list.turnsDue(opts.busyBranch), [], 'still busy');
+
+    busy = null;
+    assert.deepEqual(list.turnsDue(opts.busyBranch).map((x) => x.id), [t.id], 'free now: due to start');
+    await list.start(t.id, opts);
+    assert.equal(t.status, 'building');
+    assert.equal(t.waitsTurn, undefined);
+    assert.equal(t.note, null);
+
+    // A second task on the same branch waits for the first one (a task the list knows is building there).
+    const u = list.add({ prompt: 'Even more x', base: 'feature/x', onBase: true });
+    await list.start(u.id, opts);
+    assert.equal(u.status, 'waiting');
+    assert.match(u.note, new RegExp(`task #${t.id} is being built there`));
+    assert.equal(worked.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task continuing a branch merged meanwhile is built on a new branch from main, with a note', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeBranchesRepo(dir);
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    list.setAutopilot({ gather: false });
+    const started = [];
+    const t = list.add({ prompt: 'Continue old', base: 'feature/old', onBase: true });
+    await list.start(t.id, { startJob: async (job) => started.push(job), workOnJob: async () => assert.fail('not on the merged branch'), taken: ['main', 'feature/old', 'feature/x'], defaultBranch: 'main' });
+    assert.equal(started.length, 1);
+    assert.equal(started[0].base, 'main');
+    assert.notEqual(started[0].branch, 'feature/old');
+    assert.deepEqual(t.fellBack, { from: 'feature/old', to: 'main', why: 'merged' });
+    assert.equal(t.onBase, undefined);
+    assert.equal(t.base, 'main');
+    list.jobEnded({ branch: started[0].branch, status: 'done' });
+    assert.deepEqual(t.fellBack, { from: 'feature/old', to: 'main', why: 'merged' }, 'the note stays once it is done');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task continuing a branch with uncommitted changes in its folder is refused with a note, and autopilot marks it', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = await makeBranchesRepo(dir);
+    const list = new Tasks(new Repo(repoDir), path.join(dir, 'data'));
+    const dirty = async (b) => (b === 'feature/x' ? 'feature/x has uncommitted changes in /work/x. Commit or discard them first, then build this task again.' : null);
+    const opts = { startJob: async () => assert.fail('no new branch'), workOnJob: async () => assert.fail('not started'), taken: ['main', 'feature/x'], defaultBranch: 'main', branchDirty: dirty };
+    const t = list.add({ prompt: 'More x', base: 'feature/x', onBase: true });
+    await assert.rejects(list.start(t.id, opts), /uncommitted changes in \/work\/x/);
+    assert.equal(t.status, 'waiting', 'it didn\'t start');
+    assert.match(t.note, /Commit or discard them first/);
+    assert.equal(t.branch, null);
+
+    list.setAutopilot({ on: true, gather: false });
+    await list.tick({ ...opts, taken: async () => ['main', 'feature/x'], log: quiet });
+    assert.equal(t.status, 'failed');
+    assert.match(t.note, /Couldn't start: feature\/x has uncommitted changes/);
+    assert.equal(t.branch, null, 'no branch of its own, so nothing to remove');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task continuing a branch never removes it: skipping or failing leaves the branch and its commits', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'More x', base: 'feature/x', onBase: true });
+    Object.assign(t, { status: 'building', branch: 'feature/x' });
+    const skipped = list.jobEnded({ branch: 'feature/x', status: 'skipped', skipReason: 'Already there', followUp: true });
+    assert.equal(skipped.status, 'skipped');
+    assert.equal(removesBranchOnSkip(skipped, { followUp: true }), false);
+    assert.equal(removesBranchOnSkip(skipped, {}), false, 'continued a branch: never removed');
+    const plain = list.add({ prompt: 'Plain', base: 'main' });
+    assert.equal(removesBranchOnSkip(plain, { branch: 'feature/plain' }), true, 'a branch the task made itself still goes');
+    assert.equal(removesBranchOnSkip(plain, { followUp: true }), false, 'work added on an existing branch never removes it');
+
+    list.retry(t.id);
+    Object.assign(t, { status: 'building', branch: 'feature/x' });
+    list.jobEnded({ branch: 'feature/x', status: 'failed', unfinishedReason: 'Tests fail.' });
+    assert.equal(t.status, 'failed');
+    assert.equal(t.branch, 'feature/x');
+    assert.equal(t.note, 'Claude says this isn\'t finished: Tests fail. The commits made so far stay on feature/x.');
+    list.remove(t.id);
+    assert.ok(!list.tasks.includes(t), 'removing the task only takes it off the list');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('autopilot never runs two tasks on one branch, and waits while the branch is busy elsewhere', async () => {
+  const a = { id: '1', status: 'waiting', base: 'feature/x', onBase: true, touches: ['a.js'] };
+  const b = { id: '2', status: 'waiting', base: 'feature/x', onBase: true, touches: ['b.js'] };
+  const c = { id: '3', status: 'waiting', base: 'main', touches: ['c.js'] };
+  assert.deepEqual(startable([a, b, c], 3).map((t) => t.id), ['1', '3'], 'the second one on feature/x waits');
+  assert.deepEqual(startable([{ ...a, status: 'building', branch: 'feature/x' }, b, c], 3).map((t) => t.id), ['3']);
+  assert.deepEqual(startable([{ ...a, status: 'question', branch: 'feature/x' }, b], 3).map((t) => t.id), [], 'a question there keeps it busy too');
+  assert.deepEqual(startable([a, c], 3, null, { busyBranch: (br) => (br === 'feature/x' ? 'Claude is working on feature/x' : null) }).map((t) => t.id), ['3']);
+
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'More x', base: 'feature/x', onBase: true });
+    let busy = 'Claude is working on feature/x';
+    const worked = [];
+    const opts = { startJob: async () => assert.fail('no new branch'), workOnJob: async (job) => worked.push(job), taken: async () => [], busyBranch: () => busy, log: quiet };
+    list.setAutopilot({ on: true, gather: false });
+    await list.tick(opts);
+    assert.equal(list.autopilot.on, true, 'stays on, waiting for the branch');
+    assert.match(list.autopilot.note, new RegExp(`Waiting: task #${t.id} continues feature/x, which is busy \\(Claude is working on feature/x\\)`));
+    busy = null;
+    await list.tick(opts);
+    assert.equal(worked.length, 1);
+    assert.equal(list.autopilot.note, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('planning is told which tasks continue which branch, and to run two on one branch one after the other', () => {
+  const text = planPrompt({ defaultBranch: 'main', tasks: [{ id: '1', title: 'A', base: 'feature/x', onBase: true, prompt: 'Do A' }, { id: '2', title: 'B', base: 'feature/x', onBase: true, prompt: 'Do B' }, { id: '3', title: 'C', base: 'main', prompt: 'Do C' }], branches: ['main', 'feature/x'] });
+  assert.match(text, /\[1\] A\ncontinues branch: feature\/x \(built right on it, no new branch\)\nDo A/);
+  assert.match(text, /\[3\] C\nstarts from: main\nDo C/);
+  assert.match(text, /Two tasks that continue the same\s+branch must run one after the other: set the later one's "after" to the earlier one/);
+  assert.doesNotMatch(planPrompt({ defaultBranch: 'main', tasks: [{ id: '3', title: 'C', base: 'main', prompt: 'Do C' }] }), /continues branch/);
+});
+
+test('the task last built on a branch is the one that continued it', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const first = list.add({ prompt: 'Make x', base: 'main', issue: 1 });
+    Object.assign(first, { status: 'done', branch: 'feature/x', startedFrom: 'main' });
+    const more = list.add({ prompt: 'More x', base: 'feature/x', onBase: true, issue: 2 });
+    Object.assign(more, { status: 'failed', branch: 'feature/x', startedFrom: 'feature/x' });
+    assert.equal(list.taskOn('feature/x'), more);
+    assert.deepEqual(list.issuesFor('feature/x'), [1, 2], 'both tasks\' issues are resolved by the branch');
+    assert.equal(list.continued({ from: 'feature/x' }), more, '"Continue this task" follows the newest one');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

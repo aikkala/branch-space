@@ -15,6 +15,7 @@ symbols:
       - Keep drafts the person saved to finish later out of planning and autopilot; adding one to the list, or picking it when starting autopilot, makes it a waiting task
       - Keep the tasks Claude suggested while working on other tasks as suggestions, never built or planned until the person accepts them
       - Start waiting tasks, a few at a time, on the right starting branch, never two side by side that change the same files (from Claude's plan)
+      - Build a task right on an existing branch when the person (or Claude in the chat, with a Branch line) chose that - it commits there, waits while the branch is busy, falls back to a new branch from the main line if the branch was merged meanwhile, refuses while the branch's folder has uncommitted changes, never removes or resets that branch, and its work is never gathered on autopilot's branch
       - Let the person switch a waiting task on or off for autopilot while it runs, without stopping it
       - Switch autopilot on by itself to use leftover Claude allowance, remembering why so the page can say so
       - Pause at usage limits and carry on from where work stopped, or stop there when the person chose that in Settings; a task stopped by the limit waits to carry on instead of counting as failed, also with autopilot off
@@ -25,13 +26,18 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "63ec1606"
+    fingerprint: "4a45e5d2"
   Tasks.removeKeeping:
-    description: Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
+    description: >
+      Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
+    fingerprint: deddfc05
   Tasks.putBack:
-    description: Brings back a task removed by removeKeeping, as it was: same number, place, description and linked issues, with the tasks that built on it building on it again.
+    description: >
+      Brings back a task removed by removeKeeping, as it was: same number, place, description and linked issues, with the tasks that built on it building on it again.
+    fingerprint: 7762116d
   removeRefusal:
     description: Says in a plain phrase why a task can't be removed from a chat card (started, building, finished, a suggestion not yet accepted…), or nothing when it can.
+    fingerprint: 7419bd36
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
@@ -42,8 +48,8 @@ symbols:
     fingerprint: 7f245e7f
   Tasks.edit:
     description: >
-      Changes a waiting (or Claude-suggested) task's description, title or the branch it starts from (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
-    fingerprint: "9000fed3"
+      Changes a waiting (or Claude-suggested) task's description, title, the branch it starts from or whether it is built right on that branch (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
+    fingerprint: "41339428"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
@@ -66,12 +72,12 @@ symbols:
     fingerprint: 50721d5c
   planPrompt:
     description: >
-      The request Claude gets when it plans the tasks; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order.
-    fingerprint: d8c30978
+      The request Claude gets when it plans the tasks, saying which tasks continue an existing branch (built right on it) and that two on the same branch must run one after the other; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order.
+    fingerprint: e78ae63f
   Tasks.applyPlan:
     description: >
-      Puts the plan into the list - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
-    fingerprint: 2821b3e2
+      Puts the plan into the list (suggestions to combine tasks only for tasks from the same branch, built the same way) - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay).
+    fingerprint: dccce800
   Tasks.needsPlan:
     description: >
       Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings. Tasks stopped by the usage limit don't count.
@@ -87,15 +93,15 @@ symbols:
   Tasks.setAutopilot:
     description: >
       Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked.
-    fingerprint: e65539c5
+    fingerprint: caf75c26
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
     fingerprint: 452c0080
   Tasks.add:
     description: >
-      Puts a new task at the end of the list, waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). It can keep a choice of other projects' branches for its commands for this task only (see server/runDeps.js). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: 9bf6b206
+      Puts a new task at the end of the list (built on a new branch from its branch, or right on it when asked), waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). It can keep a choice of other projects' branches for its commands for this task only (see server/runDeps.js). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: 695d4c6b
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
@@ -130,8 +136,8 @@ symbols:
     fingerprint: 66bb5a1b
   startable:
     description: >
-      Which waiting tasks autopilot can start now, in list order except that tasks stopped by the usage limit come before all others: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given. Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
-    fingerprint: 0c443fbd
+      Which waiting tasks autopilot can start now (never a task continuing a branch while that branch is busy, nor two on one branch), in list order except that tasks stopped by the usage limit come before all others: not ones still waiting for an earlier task, a suggestion to combine them, or (when the person picked tasks) ones autopilot was not given. Nor one that changes the same files as a task Claude is busy with or one starting in the same round; it waits its turn without building on that task, while later tasks that don't overlap may start. A task without a list of files runs alone.
+    fingerprint: b3d0605a
   cleanTouches:
     description: >
       Tidies the list of files and folders Claude's plan expects a task to change into paths from the project folder; no list when it is missing or names the whole project.
@@ -160,14 +166,39 @@ symbols:
     description: >
       "Carry on now" for the task autopilot holds on a branch, used when the person continues that branch: ends the pause for the usage limit so autopilot carries the task on there, keeping a model picked with "Continue with another model…" as the task's own.
     fingerprint: 7a80d866
+  Tasks.startOnBase:
+    description: >
+      Starts a task built right on its own branch, checking again first since it may have waited in the queue: it waits its turn (and starts by itself later) while a task, Claude, a chat reply or a command is busy there, becomes an ordinary task from the main line with a note when the branch was merged meanwhile (or is the main line), and refuses with a note while the branch is gone or its folder has uncommitted changes. Claude is told it continues the unmerged work on that branch.
+    fingerprint: 4386b6b9
+  Tasks.jobExtras:
+    description: What a task's job is started with besides its branch and prompt (other projects, files, model, GitHub issues), the same for a new branch or an existing one.
+    fingerprint: 87bb817c
+  Tasks.turnsDue:
+    description: The tasks continuing a branch that the person asked to build while it was busy and whose branch is free now, so they start without waiting for autopilot.
+    fingerprint: 90493d30
+  Tasks.taskOn:
+    description: The task last built on a branch; several can share one when tasks continued it, and the newest is the work there now.
+    fingerprint: 1f3f353a
+  taskBusyOn:
+    description: The task on the list keeping a branch busy (being built there, fitted in with gathered work, or waiting for an answer there), which a task continuing that branch waits for.
+    fingerprint: 501adaf5
+  waitsTurnNote:
+    description: What a task continuing a branch says while it waits for that branch to be free.
+    fingerprint: dcff0d82
+  continuesPrompt:
+    description: What Claude is asked for a task built right on an existing branch - the task, and that it continues the unmerged work already there, committing on that branch.
+    fingerprint: bbf3a79a
+  removesBranchOnSkip:
+    description: Whether Claude skipping a task removes its branch - only a branch the task made itself, never one it continued or work added on top of an existing branch.
+    fingerprint: b74dc64a
   Tasks.continued:
     description: >
       "Continue this task": the task built on the branch follows the work as it carries on there, listed as in progress until the job ends. A task waiting to carry on from that branch after a usage limit is taken over (same task, title, model and gathering branch), so no second task is made; work not started from the list gets a task of its own.
-    fingerprint: c5e8fe5c
+    fingerprint: c9f5fd99
   Tasks.start:
     description: >
-      Starts Claude on a waiting task. A task stopped by the usage limit carries on on its own branch; if Claude already works there it is simply taken as being built there, never copied to a new branch; only when that work can't be continued at all does it start a new branch from it. The job is given the GitHub issues the task is linked to.
-    fingerprint: 473145ac
+      Starts Claude on a waiting task; one continuing an existing branch goes through startOnBase. A task stopped by the usage limit carries on on its own branch; if Claude already works there it is simply taken as being built there, never copied to a new branch; only when that work can't be continued at all does it start a new branch from it. The job is given the GitHub issues the task is linked to.
+    fingerprint: fc8ba1db
   canSendTask:
     description: >
       Whether a task can be sent to another open project (added here by mistake): only before Claude has started on it, or after Claude skipped it, since then nothing was changed here.

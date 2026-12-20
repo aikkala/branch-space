@@ -181,6 +181,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const job = branch ? state.jobs[branch] : null;
   // Autopilot carries on the task Claude's usage limit stopped here: it is the only one to do so (see HeldByAutopilot).
   const held = autopilotHolds(state.tasks, branch);
+  // The task last built here continued this existing branch (onBase) rather than making it.
+  const continuedHere = !!state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting')?.onBase;
   // While Claude works on the branch the panel has its working layout (see branchPanelOrder.js).
   const working = isWorking(job);
   const nowRef = useRef(null);
@@ -376,15 +378,16 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
         {stoppedByLimit(job) && !held && (
           <StoppedByLimit key={`out-of-usage-${job.id}`} job={job} account={state.account} canPick={canContinue(job)}
-                          current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null}
+                          current={state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null}
                           onContinue={(model) => onContinue(branch, model ? { model } : undefined)}
                           onContinueLater={(at) => onContinueLater(branch, at)} onOpenSettings={onOpenSettings} />
         )}
         {canContinue(job) && !held && !stoppedByLimit(job) && (
           <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
-                        current={state.tasks?.tasks?.find((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
+                        current={state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
         )}
-        {canRestart(job) && !held && (
+        {/* (Not for a task that continued an existing branch: starting over would throw away that branch's earlier work.) */}
+        {canRestart(job) && !held && !continuedHere && (
           <RestartTask key={`start-over-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
         )}
         <EarlierQuestions questions={job.questions} branch={branch} />

@@ -410,7 +410,21 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   from (it starts from the main line, whatever is selected in the picture, but you can pick another branch there).
   When a task starts from any branch other than
   the main line, the form says so: merging the task later also brings in that branch's work that isn't in the main
-  line yet. Click a waiting task to **Build it now**, **✦ Plan and build** or **Remove task** (the New task form has
+  line yet. **Continue an existing branch instead**: the form's sentence reads *Claude builds it [on a new branch
+  from ▾] [branch ▾]*; switch the first part to **right on** and Claude builds the task on that branch itself,
+  committing there, with no new branch (the task list, its details and the chat's card then say *continues X*). The
+  default is always a new branch; **right on** is greyed out (its hover text says why) for the main line, a branch
+  already merged into it, and a branch Claude is working on right now. **Edit** on a waiting task and accepting a
+  task Claude suggested offer the same choice. When such a task starts it checks again: while Claude (another task,
+  a chat reply or a command) is busy on the branch it waits its turn and starts by itself afterwards; if the branch
+  was merged into the main line meanwhile it is built on a new branch from the main line, with a note saying so; and
+  if the branch's folder has uncommitted changes it doesn't start, and asks you to commit or discard them first. The
+  branch is never removed or reset because of such a task: skipping it, a failure (the commits so far stay, and the
+  note says so) or removing the task leaves the branch as it is, and *Start over from another branch* isn't offered
+  there. Autopilot builds these tasks too, one at a time per branch, but keeps their work on their own branch (it
+  isn't gathered on the autopilot branch). In a chat, Claude can do the same for the chat's own branch with a
+  `Branch: this` line in the task it adds, for a direct follow-up to unmerged work there; on the main line or a merged
+  branch the line is ignored and the card says so. Click a waiting task to **Build it now**, **✦ Plan and build** or **Remove task** (the New task form has
   the same choices: **Add and build now** and **Add, plan and build**). **Plan and build** is for building one task by
   hand, without **✦ Plan tasks** or autopilot: Claude first picks the model and reasoning level the task needs (a
   quick question to a small, fast model, Haiku, that only reads the task's description, so it uses hardly any

@@ -29,6 +29,7 @@ import ThinkingWords from './ThinkingWords.jsx';
 import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
 import { TASKS_HINT, chatIntroLine } from './chatIntro.js';
+import { taskWhereWords } from './taskStart.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -747,6 +748,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     <>
                       <span className="msg-task-label">{chatTaskLabel(m)}</span>
                       <b>{m.title}</b>
+                      {/* Where it is built: right on the chat's branch ("Branch: this"), or on a new branch from it. */}
+                      {!m.project && !m.edited && (m.base || m.branch) && (
+                        <span className="msg-task-where" title={m.onBase ? 'Built right on this branch, committing there: no new branch' : 'Claude makes a new branch for it from this one'}>
+                          {taskWhereWords({ base: m.base ?? m.branch, onBase: !!m.onBase })}
+                        </span>
+                      )}
+                      {m.onBaseIgnored && <span className="msg-task-where ignored">Claude asked to build it right on this branch, but {m.onBaseIgnored}, so it gets a new branch.</span>}
                       {/* Linked to the project's GitHub issues by an "Issue:" line in Claude's task block. */}
                       <FixesIssues issues={m.issues ?? []} />
                       <RepairedNote m={m} />

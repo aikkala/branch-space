@@ -1,0 +1,59 @@
+done:
+  - A task can be built right on an existing branch (committing there, no new branch); the default stays "on a new branch from", and the mode is kept through edit, undo of a removal, retry and restarts, and dropped when sent to another project
+  - The New task, Edit task and suggested-task views have one sentence "Claude builds it [on a new branch from / right on] [branch]", with "right on" greyed out (hover text says why) for the main line, a merged branch and a branch Claude is working on
+  - Task rows, task details and the chat's task card say "continues X" for this mode
+  - 'In a chat, Claude can add "Branch: this" to build a task right on the chat''s own branch; it is ignored (and the card says so) on the main line, a merged branch or another branch, and the chat''s instructions say when to use it'
+  - When such a task starts it checks again - a busy branch makes it wait its turn, a merged branch falls back to a new branch from main with a note, uncommitted changes in the branch's folder refuse it with a note - and Claude runs on the existing branch, told it continues the work there
+  - Such a task never removes or resets its branch (skip, failure, removal, start over); a failure note says the commits stay
+  - Autopilot builds these tasks without gathering them or moving them to the gathering branch, never two at once on one branch, and planning is told which tasks continue which branch
+  - Tests, README and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Tasks have an onBase mode that is kept through edit, removal and undo, retry and a restart, can be switched in an edit, and is dropped when the task is sent to another project
+    done: [1]
+    files: [server/tasks.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Mode kept through edit, undo, retry, restart; dropped when sent, test: server/tasks.test.js }
+  - claim: When a continuing task starts it waits while its branch is busy (and starts by itself once free), falls back to a new branch from main with a note when the branch was merged, and refuses with a note when the branch's folder has uncommitted changes; otherwise Claude works on the existing branch via Jobs.workOn with the task's files, issues and model, told it continues the work there
+    done: [5]
+    files: [server/tasks.js, server/jobs.js, server/project.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Busy waits, merged falls back, dirty is refused, built right on the branch, test: server/tasks.test.js }
+      - kind: text
+        what: The real server (sealed-off test copy, demo repo) refusing a build while the branch had uncommitted changes in another folder, and refusing "right on" for main and a merged branch
+        text: |
+          POST /tasks/start {"id":"1"} -> {"error":"feature/dark-mode has uncommitted changes in /tmp/bs-demo-3Hvn/dark. Commit or discard them first, then build this task again (…)"}
+          POST /tasks {"base":"main","onBase":true} -> "The task can't be built right on main: main is the main line, and Claude doesn't work on it directly. …"
+          POST /tasks {"base":"feature/old","onBase":true} -> "… feature/old is already merged into main. …"
+        result: All three refused; the waiting task kept the note (see task-list-continues.png). The note's last words were shortened afterwards.
+  - claim: A continuing task never removes or resets its branch - a skip leaves it (only branches a task made itself are removed), a failure keeps the branch and its note says the commits stay, removing the task only takes it off the list, and "Start over from another branch" is refused on the server and hidden in the branch panel
+    done: [6]
+    files: [server/tasks.js, server/project.js, web/src/SidePanel.jsx, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Skip and failure keep the branch; only self-made branches are removed on skip, test: server/tasks.test.js }
+  - claim: Autopilot builds continuing tasks without gathering them or redirecting them to the gathering branch, runs at most one task per branch, waits (staying on, with a note) while the branch is busy elsewhere, and planning is told which tasks continue which branch and to chain two on the same branch with "after"
+    done: [7]
+    files: [server/tasks.js, server/project.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Not gathered; one per branch; waits for a busy branch; planning prompt, test: server/tasks.test.js }
+  - claim: 'Claude in a chat can add "Branch: this" to build a task right on the chat''s own branch; the line is read out of the block, ignored with a reason on the card for the main line, a merged branch or another branch, and the chat''s instructions say when to use it with the reason in "Discussed:"'
+    done: [4]
+    files: [server/chat.js, server/project.js, server/chatTaskBranch.test.js]
+    evidence:
+      - { kind: test, what: Branch line parsed, applied on a branch, ignored on main and for other branches, test: server/chatTaskBranch.test.js }
+  - claim: The New task window, the Edit task window and a suggested task show "Claude builds it [on a new branch from / right on] [branch]", with "right on" never preselected and greyed out (reason in hover text) for the main line, merged branches and a branch Claude is working on; rows, details and the chat card say "continues X"
+    done: [2, 3]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/taskStart.js, web/src/styles.css, server/taskStart.test.js]
+    evidence:
+      - { kind: test, what: When "right on" is greyed out and the words shown, test: server/taskStart.test.js }
+      - { kind: picture, what: New task window, default (a new branch from main), file: new-task-default.png }
+      - { kind: picture, what: New task window with "right on feature/dark-mode", file: new-task-right-on.png }
+      - { kind: picture, what: Edit task window with the same sentence, file: edit-task-right-on.png }
+      - { kind: picture, what: Task list row saying "continues feature/dark-mode" with the uncommitted-changes note, file: task-list-continues.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+  - claim: The README's task section, the Code Space descriptions of the changed functions (and the tasks.js description file, which was not valid YAML on main) are updated
+    done: [8]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/feature_let-task-continue-existing-unmerged.yaml]
+    evidence:
+      - { kind: command, what: Code Space descriptions of the touched files read and are current, command: "node bin/branch-space.js map status | grep -E 'server/tasks.js|chat.js#task|taskStart|TaskFrom' ; test $? -eq 1" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2289 tests, 2283 pass, 0 fail, 6 skipped" }

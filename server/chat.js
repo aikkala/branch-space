@@ -130,6 +130,7 @@ export function taskHowTo(branch, others = [], models = null) {
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
     discussedHowTo(),
     issueLineHowTo(),
+    branchLineHowTo(branch),
     'This works in every chat, about any branch, even though you cannot change files here.',
     ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
@@ -149,6 +150,23 @@ export function discussedHowTo() {
     'this task, such as why they want it>" straight after the Title line. It is not part of the task: it is shown to the',
     'person and to Claude in the chat on the task\'s branch, if the person continues there. Leave it out when the',
     'description already says it all.',
+  ].join(' ');
+}
+
+/**
+ * How Claude has a task built right on the chat's own branch `branch` instead of a new branch from it: an optional
+ * "Branch: this" line in the task block (read by taskBlock, applied by Chats.taskMessage), only for a direct follow-up
+ * to the unmerged work on that branch, when the person wants it there. Only the chat's own branch, never the main line
+ * or a merged branch (the line is then ignored and the card says so).
+ */
+export function branchLineHowTo(branch) {
+  return [
+    `A task is normally built on a new branch made from \`${branch}\`. When it is a direct follow-up to the unmerged work on`,
+    `\`${branch}\` itself (for example fixing or extending what was just built there) and the person wants it done on that`,
+    'branch, add a line "Branch: this" straight after the Title line: the task is then built right on this branch,',
+    'committing there, with no new branch. Give the reason in the "Discussed:" line. It only works for this chat\'s own',
+    'branch, not the main line or a branch already merged into it (the app then ignores the line and builds it on a new',
+    'branch as usual); leave it out otherwise.',
   ].join(' ');
 }
 
@@ -268,7 +286,7 @@ export function taskListNote(tasks = []) {
   const lines = ['(This project\'s task list right now.'];
   if (editable.length) {
     lines.push('Still waiting, so you may change these with a task-edit block, or remove them with a task-remove block, when the person asks:');
-    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
+    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}${t.onBase ? ` (continues ${t.base})` : ''}\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
     if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
   } else {
     lines.push('No task is waiting, so none can be changed.');
@@ -606,6 +624,8 @@ function chatTaskModel({ model, effort, why }, planModels) {
  * level that isn't allowed is dropped quietly. A task for another project never keeps one (its settings may differ).
  * A "Discussed: …" line (next to the title or last; "discussed" in JSON) is Claude's short summary of the talk that led
  * to the task, kept as `discussed` for the handoff note (see discussedHowTo) and never part of the description.
+ * A "Branch: …" line ("branch" in JSON) asks for the task to be built right on the chat's own branch ("Branch: this",
+ * see branchLineHowTo): kept as `branch`, what Claude wrote, for Chats.taskMessage to check; never part of the description.
  */
 export function taskBlock({ body }, { planModels = null } = {}) {
   let title = '';
@@ -614,12 +634,14 @@ export function taskBlock({ body }, { planModels = null } = {}) {
   let wanted = {};
   let discussed = '';
   let issues = null;
+  let branch = '';
   const json = body.trim().startsWith('{') ? extractObject(body) : null;
   if (json) {
     title = String(json.title ?? '').trim();
     prompt = String(json.description ?? json.prompt ?? json.task ?? '').trim();
     project = String(json.project ?? '').trim();
     discussed = String(json.discussed ?? '').trim();
+    branch = String(json.branch ?? '').trim();
     issues = issueNumbers(json.issue ?? json.issues);
     wanted = { model: json.model, effort: json.effort ?? json.reasoning, why: json.why ?? json.modelWhy };
   } else {
@@ -629,9 +651,10 @@ export function taskBlock({ body }, { planModels = null } = {}) {
       title = lines[at].replace(/^\s*\**title\**\s*:\s*/i, '').replace(/\*\*/g, '').trim();
       lines.splice(at, 1);
     }
-    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why', 'discussed', 'issues', 'issue', 'fixes']);
+    const head = takeHeaderLines(lines, at, ['project', 'model', 'reasoning', 'effort', 'why', 'discussed', 'issues', 'issue', 'fixes', 'branch']);
     issues = issueNumbers(head.issue ?? head.issues ?? head.fixes);
     project = head.project ?? '';
+    branch = head.branch ?? '';
     wanted = { model: head.model, effort: head.reasoning ?? head.effort, why: head.why };
     discussed = head.discussed ?? '';
     // (Claude may also have put the "Discussed:" line last instead.)
@@ -644,7 +667,17 @@ export function taskBlock({ body }, { planModels = null } = {}) {
   if (project) return { title, prompt, project };
   const model = chatTaskModel(wanted, planModels);
   discussed = clip(String(discussed ?? '').replace(/\s+/g, ' ').trim(), MAX_DISCUSSED);
-  return { title, prompt, ...(model ? { model } : {}), ...(discussed ? { discussed } : {}), ...(issues?.length ? { issues } : {}) };
+  return { title, prompt, ...(model ? { model } : {}), ...(discussed ? { discussed } : {}), ...(issues?.length ? { issues } : {}), ...(branch ? { branch: clip(branch, 200) } : {}) };
+}
+
+/**
+ * Whether what Claude wrote on a task block's "Branch:" line (`said`) asks to build the task right on the chat's own
+ * branch `branch`: "this" ("this branch", "here") or that branch's own name. Anything else names another branch, which
+ * isn't allowed.
+ */
+export function meansThisBranch(said, branch) {
+  const w = String(said ?? '').trim().replace(/^[`"']|[`"'.]$/g, '').trim();
+  return /^(this|this branch|here|this one)$/i.test(w) || (!!branch && w === branch);
 }
 
 /** The GitHub issues `task` is linked to, for its message in the chat: { issues: [{ number, url, title }] } or {}. */
@@ -968,9 +1001,10 @@ const emptyChat = (branch) => ({
  *   (`{ folder, task, activity, steps, commits, changed }`, see Jobs.liveWork), else null. Messages then go to a
  *   separate read-only Claude (see sendDuringBuild), never to the builder; once it has finished, the next message
  *   continues the builder's conversation and is given what was said meanwhile.
- * - `addTask({ title, prompt, base, model?, issues? })`: put a task Claude was asked to add on the task list; returns
+ * - `addTask({ title, prompt, base, model?, issues?, onBase? })`: put a task Claude was asked to add on the task list; returns
  *   the task (or a promise of it). `model` is Claude's suggestion from the task block ({ model, effort, by: 'chat',
- *   why? }, see taskBlock); `issues` the GitHub issue numbers of its "Issue:" line.
+ *   why? }, see taskBlock); `issues` the GitHub issue numbers of its "Issue:" line; `onBase` true for "Branch: this".
+ * - `onBaseRefusal(branch)`: why a task can't be built right on `branch` (the main line, or merged), or null.
  * - `taskModels()`: { planModels, buildDefault } (Settings' "Let Claude choose a model for each task", the models it
  *   may use and those used up right now, and "Building branches"), so Claude may suggest a task's model in the task
  *   block (see taskModelHowTo); null (the default) when it may not.
@@ -1025,7 +1059,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1093,6 +1127,8 @@ export class Chats extends EventEmitter {
     this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
     this.building = building;
     this.addTask = addTask;
+    // Why a task from the chat can't be built right on the chat's branch ("Branch: this"), or null (see taskMessage).
+    this.onBaseRefusal = onBaseRefusal;
     this.taskModelsOpt = taskModels;
     this.listTasks = listTasks;
     this.editTask = editTask;
@@ -4319,7 +4355,7 @@ export class Chats extends EventEmitter {
    * Put a task Claude was asked to add on the task list, or on another open project's list when Claude named one
    * (`project`, as the person asked); the chat message that says how it went, and where it went.
    */
-  async taskMessage(branch, { title, prompt, project = '', model = null, discussed = '', issues = [] }) {
+  async taskMessage(branch, { title, prompt, project = '', model = null, discussed = '', issues = [], branch: said = '' }) {
     const wanted = String(project ?? '').trim();
     const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
     let to = null;
@@ -4335,9 +4371,19 @@ export class Chats extends EventEmitter {
       }
       // (Claude's suggested model goes only with a task for this project: another project's settings may differ.)
       // (An "Issue:" line links it to those issues of this project on GitHub.)
-      const task = await this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}), ...(issues?.length ? { issues } : {}) });
+      // ("Branch: this": built right on this chat's branch, unless that is the main line or merged: then the line is
+      // ignored, and the card says why. Another branch's name is never used.)
+      let onBase = false;
+      let onBaseIgnored = null;
+      if (said) {
+        if (!meansThisBranch(said, branch)) onBaseIgnored = `only this chat's own branch (${branch}) can be continued, not "${said}"`;
+        else onBaseIgnored = (await this.onBaseRefusal?.(branch)) ?? null;
+        onBase = !onBaseIgnored;
+      }
+      const task = await this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}), ...(issues?.length ? { issues } : {}), ...(onBase ? { onBase: true } : {}) });
+      const how = task.onBase ? { onBase: true } : onBaseIgnored ? { onBaseIgnored } : {};
       // (What was talked about is kept for the note that starts the chat on the task's branch, see handoff.)
-      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), ...linkedIssues(task), text: `Added the task "${task.title}" to the task list`, branch, at: Date.now() };
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, base: task.base ?? branch, ...how, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), ...linkedIssues(task), text: `Added the task "${task.title}" to the task list${task.onBase ? `, to be built right on ${branch}` : ''}`, branch, at: Date.now() };
     } catch (err) {
       const where = to ? ` to ${to.name}'s task list` : '';
       return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };

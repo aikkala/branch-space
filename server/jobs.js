@@ -884,9 +884,11 @@ export class Jobs extends EventEmitter {
    * the branch's first task started (or, for a branch Claude never worked on, from where it left `mainBranch`).
    * `deps`: choices for the other projects this one uses; without them, the last job's copies are used again.
    * `purpose`: what the work is for, when it is something particular ('review-fix': fixing findings from Claude's
-   * review of the branch's PR, see /prs/:number/fix-review), so the page can say so.
+   * review of the branch's PR, see /prs/:number/fix-review), so the page can say so. A task from the list built right
+   * on the branch (onBase, see Tasks.startOnBase) also passes its `attachments`, `issues` and `otherProjects`, as
+   * start() gets them.
    */
-  async workOn({ branch, prompt, mainBranch, deps: choices, runDepChoice, focus, digest, model, purpose } = {}) {
+  async workOn({ branch, prompt, mainBranch, deps: choices, runDepChoice, focus, digest, model, purpose, attachments, issues, otherProjects } = {}) {
     const repo = this.repo;
     if (!prompt?.trim()) throw new Error('Describe what Claude should do on this branch');
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -922,7 +924,7 @@ export class Jobs extends EventEmitter {
     await this.bringAlongInto(worktree);
     return this.launch({
       branch, base, baseSha: baseSha ?? startSha, startSha, kind: 'task', purpose, prompt: prompt.trim(), worktree, deps, focus, digest,
-      followUp: true, earlier, model, runDepChoice,
+      followUp: true, earlier, model, runDepChoice, attachments, issues, otherProjects,
     });
   }
 

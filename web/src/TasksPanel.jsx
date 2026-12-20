@@ -9,7 +9,10 @@ import { noteBranch } from './autopilotNote.js';
 import { taskIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { taskDepWords } from './runDeps.js';
+import { fellBackWords } from './taskStart.js';
 
+// Hover text on "continues X": a task built right on that branch, not on a new one.
+const CONTINUES_TITLE = 'Built right on this branch, committing there: no new branch, and the branch is never removed with the task';
 const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
 
 /**
@@ -166,16 +169,20 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
                 {t.continuing ? continuingText(t, jobs[t.branch]) : STATUS_TEXT[t.status]}
               </span>
               {t.status === 'draft'
-                ? <> · from {t.base}</>
+                ? <> · {t.onBase ? <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span> : <>from {t.base}</>}</>
                 : t.status === 'suggested'
                 ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
                 : t.status === 'waiting'
                 ? dep
                   ? <> · builds on <i>{dep.title}</i></>
-                  : t.resumeFrom
-                    ? <> · carries on from {t.resumeFrom}</>
-                    : <> · from {t.base}</>
-                : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
+                  : t.onBase
+                    ? <> · <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span></>
+                    : t.resumeFrom
+                      ? <> · carries on from {t.resumeFrom}</>
+                      : <> · from {t.base}</>
+                : t.onBase && t.status !== 'skipped'
+                  ? <> · <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span></>
+                  : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
               {modelTag(t)}
               {taskDepWords(t.runDepChoice) && <> · <span className="task-run-deps" title="Which version of another project Claude's commands use for this task only">{taskDepWords(t.runDepChoice)}</span></>}
               {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
@@ -194,6 +201,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               </span>
             )}
             {t.status === 'waiting' && t.why && <span className="task-why">{t.why}</span>}
+            {t.fellBack && <span className="task-why">{fellBackWords(t)}</span>}
             {t.status === 'waiting' && t.mergeProposal && <span className="task-why">Claude suggests combining this with other tasks (see above)</span>}
             {t.mergedFrom?.length > 1 && <span className="task-why">Combined from: {t.mergedFrom.join(' · ')}</span>}
             {t.sentFrom && t.status === 'waiting' && <span className="task-why">Sent here from {t.sentFrom}</span>}

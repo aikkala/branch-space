@@ -7,5 +7,18 @@ symbols:
     fingerprint: 96e6532c
   taskStartNote:
     description: >
-      The short note shown under "Start from" when a task builds on a branch other than the main line, warning that merging it later also brings in that branch's unmerged work; nothing for the main line.
-    fingerprint: e6740f18
+      The short note shown under "Start from" when a task builds on a branch other than the main line, warning that merging it later also brings in that branch's unmerged work, or, for a task built right on that branch, that Claude commits on it and never removes anything from it; nothing for the main line.
+    fingerprint: 95704cd3
+  onBaseBlock:
+    description: >
+      Why a task can't be built right on a branch, used as the hover text of the greyed-out "right on" choice: the main line, a branch already merged into it, or one Claude is working on now; nothing when it can.
+    fingerprint: 2304ea43
+  onBaseBlockIn:
+    description: The same check from the page's state (comparison with the main line, branches merged elsewhere, running jobs and tasks being built).
+    fingerprint: ddd81be5
+  taskWhereWords:
+    description: Where a task is built in a few words, "continues X" or "new branch from X", for the task list, its details and the chat's card.
+    fingerprint: 5b1a2a87
+  fellBackWords:
+    description: What a task says when it was meant to continue a branch that was merged (or was the main line) by the time it started, so it got a new branch from the main line instead.
+    fingerprint: 121f910a
