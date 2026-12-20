@@ -113,6 +113,11 @@ own scratch copy, which the app clears before Claude replies there.
   background (`--c-card-bg`) and a small heading, buttons grouped in rows, explanations in hover text (`title`) rather
   than notes under buttons, and text in a card only when it says something about the current state.
 - Colours go in the CSS variables in `web/src/styles.css`, not inline.
+- Projects can use any language and toolchain: Python (conda, venv, uv, Poetry, pixi), Node (npm/pnpm/yarn), Rust/Cargo,
+  Go, C/C++ (CMake, make), and more. Don't assume Python or conda. Anything touching environments, dependencies, builds
+  or running commands should handle the common ecosystems, built so another is one more case. Where one isn't
+  supported, say so plainly in the UI (hover text) and the README instead of silently doing nothing.
+- Tests that need a real toolchain (`node`, `go`, `cargo`, `uv`, `conda`) skip themselves when it isn't installed.
 - The audience is developers. Use normal developer terms freely (branch, commit, merge, PR, push, class, function, diff,
   venv/uv, environment variable names, …); don't invent plain-language replacements for them and don't explain them.
   Still be clear and concise: a label must say what its button really does, and confusing layout or wording is still a
