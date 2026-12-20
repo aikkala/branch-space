@@ -63,18 +63,25 @@ symbols:
     description: >
       Tells Claude how to suggest removing a task from the task list, with a task-remove block holding the task's number and an optional "Why:" line. Same rules as changing one: only when the person asks or agrees, only tasks still waiting (or drafts), one block per task, and an outer fence longer than any fence inside it. It says the task goes only when the person presses "Remove task".
     notes: Part of taskHowTo, so it is repeated like it.
+    fingerprint: 654b4f38
   taskRemoveBlock:
     description: Reads one task-remove block into the task's number and Claude's reason; a block with no number, or one naming a task that isn't on the list, stays in the reply and gets the "couldn't read this block" card.
+    fingerprint: 96c521ef
   takeTaskRemovals:
     description: Takes the task-remove blocks Claude wrote out of its reply, one entry per task, without removing anything.
+    fingerprint: 25290df5
   Chats.taskRemoveMessage:
     description: Makes the chat card for a task Claude asked to remove, showing its number, title, start of its description and the reason; for a task that has been started, is building or finished, the card says why it can't go and has no buttons.
+    fingerprint: f2e9f76a
   Chats.approveTaskRemove:
     description: Removes the task when the person presses "Remove task" on the card, after checking again that it is still waiting; keeps what Undo needs on the card.
+    fingerprint: f876f390
   Chats.declineTaskRemove:
     description: Marks a task-remove card as declined; the task stays on the list.
+    fingerprint: c1f4858c
   Chats.undoTaskRemove:
     description: Puts back the task removed from a card, exactly as it was, and marks the card as put back.
+    fingerprint: c47b9f89
   folderNews:
     description: "The one line Claude is told about its folder in a turn: that the branch moved from one commit to another since its last reply (with how many commits, or that its history was rewritten), so files read before may have changed; or that its folder couldn't be updated, why, and where the up-to-date code can be read. Empty when there is nothing to say."
     fingerprint: d70c2f68
