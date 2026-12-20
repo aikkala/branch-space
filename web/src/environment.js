@@ -87,18 +87,31 @@ export function envSummary(state) {
  * "none picked (the computer's usual Python)" rather than a bare "Not set", else the summary's own words.
  */
 export function runsInWords(summary) {
+  if (summary?.notPython) return 'none: this doesn’t look like a Python project, so there is no Python environment to pick (other languages have no setting here; Claude uses the project’s own tools)';
   return summary?.text === 'Not set' ? 'none picked (the computer’s usual Python)' : summary?.text ?? '';
+}
+
+/**
+ * The hover text of the Console status line's "Change" (it opens the "How the code runs" window): for a project that
+ * isn't Python the window only has the variables, so it says that rather than offering Python environments.
+ */
+export function changeEnvTitle(state) {
+  if (notPythonProject(state)) {
+    return 'Set the variables this project\'s jobs, terminals and Claude\'s commands get (there is no Python environment to pick: this doesn\'t look like a Python project)';
+  }
+  return 'Pick which Python environment (conda, a virtual environment, uv, Poetry…) this project\'s jobs, terminals and Claude\'s commands run in, and the variables they get';
 }
 
 /**
  * What the jobs run in, in as few words as can say it, for the Console's status line (`state` from GET /api/environment):
  * { text, warn }: "conda environment “fit”" ("conda “fit”" when `short`, on a phone), "none picked", "uv", with ", not
  * found" when the one set isn't on this computer (`warn`) and " (a guess)" when the project's files only suggest it.
- * The full words (with the environment's folder) are runsInWords.
+ * A project that doesn't look like Python (see notPythonProject) says so instead of "none picked", which would suggest
+ * something is missing. The full words (with the environment's folder) are runsInWords.
  */
 export function runsInBrief(state, { short = false } = {}) {
   const eff = state?.effective;
-  if (!eff) return { text: 'none picked', warn: false };
+  if (!eff) return { text: notPythonProject(state) ? (short ? 'none' : 'none (not a Python project)') : 'none picked', warn: false };
   let what;
   if (eff.kind === 'conda') what = short ? `conda “${eff.name}”` : `conda environment “${eff.name}”`;
   else if (eff.kind === 'venv') what = short ? `venv “${eff.folder}”` : `virtual environment “${eff.folder}”`;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { envSummary, runsInBrief, runsInWords } from './environment.js';
+import { changeEnvTitle, envSummary, runsInBrief, runsInWords } from './environment.js';
 import { resourceTitle, statusParts } from './resources.js';
 
 // The Console's status line (see Console.jsx): one thin line under its row of tabs, there as soon as the Console opens
@@ -54,7 +54,7 @@ export function ConsoleStatus({ resources = null, short = false, onChangeEnv = n
             <>
               {' · '}
               <button type="button" className="link" onClick={onChangeEnv}
-                      title="Pick which Python environment (conda, a virtual environment, uv, Poetry…) this project's jobs, terminals and Claude's commands run in, and the variables they get">Change</button>
+                      title={changeEnvTitle(env)}>Change</button>
             </>
           )}
         </span>

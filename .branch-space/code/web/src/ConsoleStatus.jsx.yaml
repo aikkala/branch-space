@@ -3,7 +3,7 @@ description: >
 symbols:
   ConsoleStatus:
     description: "The status line: the computer's memory, CPU and graphics card right now (each part in the warning colour, with why in its tooltip, when it runs low) and the Python environment the project's jobs, terminals and Claude's commands run in, with Change. On a phone it is one shorter line, so the job under it stays in view."
-    fingerprint: e9aab464
+    fingerprint: 415c246e
   useEnvState:
     description: What the project's Python environment setting is now, asked again whenever it was changed.
     fingerprint: edd55cce

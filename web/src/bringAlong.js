@@ -38,7 +38,11 @@ export function itemNote(item, where = 'your project folder') {
   if (!item.exists) return { warn: true, text: `It isn’t in ${where} right now, so nothing is brought along.` };
   if (item.saved) return { warn: true, text: 'It is saved with the project already, so every copy has it: nothing is brought along.' };
   if (item.mode === 'share') {
-    return { warn: true, text: `Shared: anything written into it in a copy changes the real one in ${where}.` };
+    // Installed Node packages: a copy's `npm install` (a task adding a package, say) would change the person's own.
+    const packages = String(item.path ?? '').split('/').pop() === 'node_modules'
+      ? ' Installing packages in a copy (npm, pnpm, yarn) changes your own installed packages, and a branch whose package.json differs still runs with yours.'
+      : '';
+    return { warn: true, text: `Shared: anything written into it in a copy changes the real one in ${where}.${packages}` };
   }
   return { warn: false, text: `Copied: each copy gets its own, so changes there don’t reach ${where}.` };
 }

@@ -1,0 +1,39 @@
+done:
+  - Every place in server/, web/src/, scripts/, README and docs/ that assumes a Python project or a conda/venv environment is found and reported (where, what, effect on other ecosystems, importance, fix idea), leaving out what main already covers
+  - Trivial, safe wording and hover-text fixes are made directly, with tests where behaviour changes
+  - Each larger finding has a follow-up task suggestion
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The audit report (in the task's final summary) lists the findings grouped by area and sorted by importance, with follow-up tasks for the larger ones
+    done: [1, 3]
+    files: []
+    evidence:
+      - { kind: text, what: Audit report, text: "In the final message of this task: findings by area (branch copies and installs, Claude's instructions, evidence checks, command cards, variables and paths, smaller ones), each with file:function, effect, importance and a fix idea." }
+  - claim: For a project that isn't Python, Settings, the environment window and the Console status line say there is no Python environment to pick and that other languages use the project's own tools, instead of "none picked (the computer's usual Python)" or offering Python environments
+    done: [2]
+    files: [web/src/environment.js, web/src/ConsoleStatus.jsx, web/src/Settings.jsx, web/src/Environment.jsx, server/consoleStatusLine.test.js, server/consolePhoneFirst.test.js, .branch-space/code/web/src/environment.js.yaml, .branch-space/code/web/src/ConsoleStatus.jsx.yaml, .branch-space/code/web/src/Environment.jsx.yaml]
+    evidence:
+      - { kind: test, what: Console status line words and Change hover text for a non-Python project, test: [server/consoleStatusLine.test.js, server/consolePhoneFirst.test.js] }
+      - { kind: picture, what: The environment window for a non-Python project on a phone, file: tour/project-code-runs-390x844.png, result: "Names other languages and the variables note; tour found no layout problems" }
+      - { kind: picture, what: The Console status line on a phone, file: tour/console-390x844.png, result: "Python: none · Change" }
+      - { kind: command, what: Phone tour of the touched screens, command: "npm run phone-tour -- --out /tmp/bs-tour-audit --only project-code-runs,settings-project,console --phone-only", expect: "Phone tour passed", result: passed }
+  - claim: A shared node_modules in Settings → Bring along now warns that installing packages in a copy changes the person's own, and that a branch with a different package.json still runs with theirs
+    done: [2]
+    files: [web/src/bringAlong.js, server/bringAlong.test.js, .branch-space/code/web/src/bringAlong.js.yaml]
+    evidence:
+      - { kind: test, what: itemNote for node_modules shared, copied and other folders, test: server/bringAlong.test.js }
+  - claim: A plain folder made a project no longer commits Rust's target/ or pixi's .pixi/ in its first version (they are in the .gitignore Branch Space adds), and the question says build output is left out
+    done: [2]
+    files: [server/newProject.js, server/newProject.test.js, .branch-space/code/server/newProject.js.yaml]
+    evidence:
+      - { kind: test, what: A Cargo folder made a project keeps only Cargo.toml and src/, test: server/newProject.test.js }
+  - claim: The Claude that makes files for the person is told global installs of every common ecosystem are off limits (npm -g, pip, cargo install, go install, gem), not only npm and pip
+    done: [2]
+    files: [server/makeFiles.js, server/makeFiles.test.js, .branch-space/code/server/makeFiles.js.yaml]
+    evidence:
+      - { kind: test, what: The make-files system prompt names them, test: server/makeFiles.test.js }
+  - claim: The README says what happens for non-Python projects (no environment setting, no installed packages in a branch's copy, a shared node_modules is yours), that Node/Go/Cargo links to other projects get instructions too, that only PATH and PYTHONPATH are merged as folder lists, and that only Python's editable installs are redirected
+    done: [2]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: The README has the new passages, command: "grep -c 'Other languages\\*\\* (Node, Rust/Cargo, Go\\|NODE_PATH\\|only Python.s: a program of the\\|a Cargo path dependency, Claude is told how' README.md", expect: "4" }

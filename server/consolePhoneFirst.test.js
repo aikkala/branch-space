@@ -87,6 +87,10 @@ test('what jobs run in says what it is about: the Python environment of jobs and
   assert.doesNotMatch(console_, />\s*Runs in: </);
   assert.equal(runsInWords(envSummary(null)), 'none picked (the computer’s usual Python)');
   assert.equal(runsInWords(envSummary({ effective: { kind: 'uv' } })), 'uv');
+  // A project that isn't Python: not "the computer's usual Python", which says nothing about a Node or Rust project.
+  const words = runsInWords(envSummary({ effective: null, python: false, saved: null, guess: { kind: 'none' } }));
+  assert.match(words, /doesn’t look like a Python project/);
+  assert.doesNotMatch(words, /usual Python/);
 });
 
 test('"+ Terminal" asks which branch in a view of its own, not inside another job\'s tab', () => {

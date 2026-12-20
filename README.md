@@ -231,8 +231,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   for tasks that change that project too (it gets the same name as the task's branch when Claude starts), or say the
   task **doesn't use it** (Claude then gets no copy of it). Each task gets **its own copy**
   of the other project on that branch (a separate folder), so your own folder of it is never switched to another
-  branch and tasks running side by side don't get in each other's way. Claude is told where the copy is, and Python
-  finds it first (`PYTHONPATH`), so an installed package loads the copy; when Claude is done, anything it left there
+  branch and tasks running side by side don't get in each other's way. Claude is told where the copy is. Python
+  finds it first (`PYTHONPATH`), so an installed package loads the copy; for a Node link (`npm link`, `file:`), a Go
+  `replace` or `use` line or a Cargo path dependency, Claude is told how to point its own commands at the copy without
+  changing the shared installation. When Claude is done, anything it left there
   is saved on that branch and the copy is removed. The branch's side panel then lists under **Uses** which branch of
   each project the work used and at which version, e.g. `mujoco-cyclist: main`, and says when that branch has
   **new changes since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
@@ -296,12 +298,20 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
   conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
   `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
+  **Other languages** (Node, Rust/Cargo, Go, C/C++, …) have no setting here yet: the window says there is nothing to
+  pick, Claude gets no instructions about environments and works out from the project's files how to install and run
+  things with its own tools (npm, Cargo, Go, …) in the task's folder, and on a branch other than the main line the
+  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages (such as
+  `node_modules`) or build folders unless you bring them along. A shared `node_modules` is your own: installing into
+  it from a copy changes it.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
   the project gets them: tasks, the chat's commands, Console and queued jobs, files Claude makes and evidence checks.
   They come after the environment's own settings, so your values win; `PATH` and `PYTHONPATH` folders go in front of
-  the usual ones but after the chosen environment's own, so it keeps working; and what Claude itself reads
+  the usual ones but after the chosen environment's own, so it keeps working (every other variable, other folder lists
+  such as `NODE_PATH`, `LD_LIBRARY_PATH` or `CMAKE_PREFIX_PATH` too, is set to exactly what you type, and `$NAME` in a
+  value isn't filled in); and what Claude itself reads
   (`ANTHROPIC_…`, `CLAUDE_…`) reaches your commands but never Claude, so it can't change which account Claude uses.
   With a `.env` file in the project folder, **Also use the .env file** (off unless ticked) adds its variables too
   (yours win). A variable marked **Secret** (names with KEY, TOKEN, SECRET or PASSWORD start out secret) shows as dots
@@ -368,7 +378,10 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   ecosystems aren't tracked yet, nor is something else copied into an environment (a C++ library from `cmake
   --install`, say).
 - **Paths in a branch's runs**: a command or job on a branch runs in that branch's copy. Installs from the project
-  folder made with `pip install -e` are redirected to the branch's copy automatically, and relative paths
+  folder made with `pip install -e` are redirected to the branch's copy automatically (only Python's: a program of the
+  project installed from its folder another way, such as `npm link`, `cargo install --path .`, `go install` or `cmake
+  --install`, still runs the project folder's build on every branch, without a warning, so run it through the branch's
+  own files instead: `npx`, `cargo run`, `go run`, the build folder), and relative paths
   (`PYTHONPATH=src`, `python scripts/train.py`) resolve inside the branch's copy. Absolute paths into the project
   folder are not redirected and will use main's code: when a variable (the project's or the job's) or the command
   itself names the project folder or another branch's copy that way, its card in the chat and in the Console warns,
