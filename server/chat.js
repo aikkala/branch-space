@@ -28,6 +28,7 @@ import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js
 import { envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { pathsLines, pathsNote, pythonUnfixable } from './pathDeps.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { sameDeps, withoutDep } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
@@ -1907,7 +1908,8 @@ export class Chats extends EventEmitter {
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
     // (And whether the person's variables name the project folder by an absolute path, see mainPaths.js.)
     const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
-    const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
+    // (And relative path dependencies the copy can't reach, pointed where they lead from the project folder: pathDeps.js.)
+    const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' }), pathsNote(this.pathDepsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -2454,9 +2456,16 @@ export class Chats extends EventEmitter {
     // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
     const vars = this.varsOf(jobVars ?? []);
     const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.branchEnvPrep(on, folder) };
-    if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, ...ran };
+    if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, paths: null, ...ran };
     const prepared = await this.runDeps.prepare(on, override, { folder, command });
-    return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, ...ran };
+    // (Relative path dependencies pointed elsewhere for it, see pathDeps.js: said first in its output.)
+    const said = pathsLines(prepared.paths);
+    const envPrep = ran.prepare;
+    const prepare = said.length ? async (write, env, used) => {
+      for (const line of said) write(`${line}\n`);
+      return envPrep ? envPrep(write, env, used) : null;
+    } : envPrep;
+    return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, paths: prepared.paths ?? null, ...ran, prepare };
   }
 
   /**
@@ -2557,6 +2566,17 @@ export class Chats extends EventEmitter {
   importsFor(folder) {
     if (!folder || !this.repo?.path) return { roots: [], warning: null, names: [] };
     return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder });
+  }
+
+  /**
+   * The relative path dependencies of commands run in `folder` (a branch's copy) that Branch Space points where they
+   * lead from the project folder (see pathDeps.js), as planned before one runs: { fixes } or null.
+   */
+  pathDepsFor(folder) {
+    // (Not those that can't be pointed: its card's warning says so, see ownImports.js.)
+    const unfixable = pythonUnfixable(this.projectEnv());
+    const fixes = (folder && this.runDeps?.pathFixes ? this.runDeps.pathFixes(folder) : []).filter((f) => f.eco !== 'python' || !unfixable);
+    return fixes.length ? { fixes } : null;
   }
 
   /**
@@ -3077,7 +3097,7 @@ export class Chats extends EventEmitter {
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder, { command: j.command, jobVars: this.jobs.ownVars(id) }), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder, { command: j.command, jobVars: this.jobs.ownVars(id) }), ...version, deps: deps.used, depWarning: deps.warning, paths: deps.paths, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
       this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
@@ -3321,6 +3341,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       jobVars: now.jobVars ?? null,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
@@ -3426,6 +3447,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       jobVars,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
@@ -3474,6 +3496,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       ranWith: deps.ranWith,
       secrets: deps.secrets,
       prepare: deps.prepare,
@@ -4082,6 +4105,7 @@ export class Chats extends EventEmitter {
       env: { ...withoutInternalEnv(), ...deps.env },
       deps: deps.used,
       depWarning: deps.warning,
+      paths: deps.paths,
       branch,
       chat: { id: this.get(branch).id, branch },
       laterId: id,

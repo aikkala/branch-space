@@ -159,11 +159,11 @@ export async function openProject(repoArg, opts = {}) {
     projectPath: repo.path,
     // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
     bringAlongFor: (p) => jobs.linkedItems(p),
-    // (Copies, and the setups pointing at them (a preload, a private go.mod, a cargo home…), that a command or Claude
-    // still runs with are never removed.)
+    // (Copies, and the setups pointing at them (a preload, a private go.mod, a cargo home…, or relative path
+    // dependencies at the folders they lead to, see pathDeps.js), that a command or Claude still runs with are never removed.)
     inUse: () => [
-      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => (j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
-      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => (j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])])),
+      ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => [...(j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.paths?.setups ?? [])]),
+      ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => [...(j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.runDepPaths?.setups ?? [])]),
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;

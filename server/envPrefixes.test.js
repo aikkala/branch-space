@@ -182,7 +182,7 @@ test('poetry: its in-project .venv, else the one picked with `poetry env use`, e
 
 const UV_SOURCES = '[project]\nname = "app"\ndependencies = ["x"]\n\n[tool.uv.sources]\nx = { path = "../x", editable = true }\nlocal = { path = "./libs/local" }\n';
 
-test('a relative uv path source leads elsewhere from a branch\'s copy kept in the data folder: a warning, and how to get round it', () => {
+test('a relative uv path source leads elsewhere from a branch\'s copy kept in the data folder: found, fixed for each command (no warning), warned only where it can\'t be', () => {
   const w = world('uv');
   try {
     write(path.join(w.dir, 'x', 'pyproject.toml'));
@@ -190,10 +190,16 @@ test('a relative uv path source leads elsewhere from a branch\'s copy kept in th
     fs.mkdirSync(path.join(w.project, 'libs', 'local'), { recursive: true });
     const broken = brokenSources({ env: w.env, projectPath: w.project, folder: w.copy });
     assert.deepEqual(broken.map((b) => [b.name, b.spec, b.here]), [['x', '../x', path.join(w.dir, 'data', 'worktrees', 'x')]], 'not the one inside the project');
-    const info = ownImports({ env: w.env, projectPath: w.project, folder: w.copy });
+    // Branch Space points it at the right folder for each command (see pathDeps.js), so the card says nothing.
+    assert.equal(ownImports({ env: w.env, projectPath: w.project, folder: w.copy }).sources, undefined);
+    // Where it can't (Poetry or pixi on Windows), the card says why.
+    const poetry = { kind: 'poetry', found: true };
+    const info = ownImports({ env: poetry, projectPath: w.project, folder: w.copy, platform: 'win32' });
     assert.match(info.sources, /pyproject\.toml takes x from \.\.\/x, which is .*\/x from your project folder but .*worktrees\/x \(not there\) from this branch's copy/);
-    assert.match(info.sources, /`uv run` and `uv sync` can't build this branch's own environment/);
+    assert.match(info.sources, /Branch Space can't point it at the right folder here: on Windows Branch Space can't yet hand Poetry its private project files/);
+    assert.match(info.sources, /`poetry install` can't build this branch's own environment/);
     assert.match(importNote(info), /point that line at the absolute folder .* put it back as it was before you commit/);
+    assert.equal(ownImports({ env: w.env, projectPath: w.project, folder: w.copy, platform: 'win32' }).sources, undefined, 'uv works on Windows too');
 
     // Not in the project folder itself, nor for a conda environment (the person's own, not built from pyproject.toml).
     assert.deepEqual(brokenSources({ env: w.env, projectPath: w.project, folder: w.project }), []);
@@ -207,14 +213,14 @@ test('a relative uv path source leads elsewhere from a branch\'s copy kept in th
   }
 });
 
-test('the chat\'s command card shows the path source warning too', async () => {
+test('the chat\'s command card has no path source warning once it is fixed for each command', async () => {
   const w = world('uv');
   try {
     write(path.join(w.dir, 'x', 'pyproject.toml'));
     for (const root of [w.project, w.copy]) write(path.join(root, 'pyproject.toml'), UV_SOURCES);
     await git(['init', '-q', '-b', 'main'], { cwd: w.project });
     const chats = new Chats(new Repo(w.project), path.join(w.dir, 'chat-data'), { bin: '/bin/false', runFolder: () => w.copy, projectEnv: () => w.env });
-    assert.match(chats.codeWarningFor(w.copy), /can't build this branch's own environment/);
+    assert.equal(chats.codeWarningFor(w.copy), null);
     assert.equal(chats.codeWarningFor(w.project), null);
   } finally {
     w.cleanup();

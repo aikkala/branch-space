@@ -8,7 +8,8 @@ import { findLinks, prefixSitePackages } from './depLinks.js';
 import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { sizeOf } from './diskUse.js';
-import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups } from './runDepAdapters.js';
+import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups, setupDir } from './runDepAdapters.js';
+import { findPathDeps, pathsWarning, pointAt, pythonToolsSetup } from './pathDeps.js';
 
 /**
  * Which branch of another project a command runs against ("dependencies" of a command).
@@ -566,12 +567,31 @@ export class RunDeps {
   }
 
   /**
+   * The relative path dependencies in the project files of a branch's copy `folder` that lead elsewhere from there
+   * than from the project folder (see pathDeps.js), each with the folder it leads to for a command: from the project
+   * folder, or into `chosen` ([{ path, copy, name, use }], copies of other projects' picked branches). [] for the
+   * project folder itself, or a folder that isn't there.
+   */
+  pathFixes(folder, chosen = []) {
+    try {
+      if (!folder || !this.projectPath || !fs.existsSync(folder) || real(folder) === real(this.projectPath)) return [];
+      return pointAt(findPathDeps({ projectPath: this.projectPath, folder, env: this.env() }), chosen);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Get `branch`'s dependencies ready for a command run in `folder` (`command`: its text, when known): a copy of each
-   * chosen branch's latest version, and what points the command at it, from each ecosystem's adapter. Returns
-   * { roots, env, used, warning }: `roots` the folders to put on PYTHONPATH after this project's own code, `env` the
-   * other environment changes (see withDepEnv() in runDepAdapters.js), `used` what the command runs with (see the top
-   * of this file), `warning` a plain-language note about what may still not use a copy. Throws (in plain words) when a
-   * chosen branch is gone, or can't be used for a command there.
+   * chosen branch's latest version, and what points the command at it, from each ecosystem's adapter; and, in a
+   * branch's copy, what points relative path dependencies at the folders they lead to from the project folder (see
+   * pathDeps.js). Returns { roots, env, used, warning, paths }: `roots` the folders to put on PYTHONPATH after this
+   * project's own code, `env` the other environment changes (see withDepEnv() in runDepAdapters.js), `used` what the
+   * command runs with (see the top of this file), `warning` a plain-language note about what may still not use a copy
+   * or a path that couldn't be pointed, `paths` ({ fixes, setups, via, warning }, or null) the path dependencies
+   * pointed elsewhere for it. `copies`: a task's own copies of other projects ([{ path, copy, name, use }]), where
+   * relative path dependencies into those projects lead instead. Throws (in plain words) when a chosen branch is gone,
+   * or can't be used for a command there.
    */
   async prepare(branch, override = null, opts = {}) {
     const roots = [];
@@ -599,8 +619,14 @@ export class RunDeps {
         groups.set(id, [...(groups.get(id) ?? []), { dep: d, sha, copy, links: this.linksFor(d, id), rec }]);
       }
     }
+    // Relative path dependencies the branch's copy can't reach: to the chosen branches' copies, else where they lead
+    // from the project folder. Go's and Cargo's go in the same private go.mod, go.work or cargo home as a chosen branch.
+    const fixes = this.pathFixes(opts.folder ?? null, [...used.filter((u) => u.use && u.copy), ...(opts.copies ?? [])]);
+    const fixesOf = (id) => fixes.filter((f) => f.eco === id);
+    for (const id of ['go', 'cargo']) if (fixesOf(id).length && !groups.has(id)) groups.set(id, []);
+    const paths = { fixes: [], setups: [], via: {}, unfixed: [] };
     for (const [id, items] of groups) {
-      const r = await ADAPTERS[id].apply(items, ctx);
+      const r = await ADAPTERS[id].apply(items, { ...ctx, fixes: fixesOf(id) });
       roots.push(...(r.roots ?? []));
       env = mergeDepEnv(env, r.env);
       warnings.push(...(r.warnings ?? []));
@@ -608,9 +634,36 @@ export class RunDeps {
         if (r.setups?.length) it.rec.setups = [...new Set([...(it.rec.setups ?? []), ...r.setups])];
         if (r.via) it.rec.via = { ...(it.rec.via ?? {}), [id]: r.via };
       }
+      if (r.fixed?.length) {
+        paths.fixes.push(...r.fixed);
+        paths.setups.push(...(r.setups ?? []));
+        if (r.via) paths.via[id] = r.via;
+      }
+      paths.unfixed.push(...(r.unfixed ?? []));
     }
+    const py = fixesOf('python');
+    if (py.length) {
+      try {
+        const dir = setupDir(this.setupsDir, 'python', { folder: real(ctx.folder), tool: py[0].tool, fixes: py.map((f) => [f.rel, f.spec, f.target]) }, this.now());
+        const r = pythonToolsSetup(py, { folder: ctx.folder, projectPath: this.projectPath, tool: py[0].tool, dir, runPath: ctx.runEnv?.PATH, skip: [this.setupsDir] });
+        env = mergeDepEnv(env, r.env);
+        if (r.fixed.length) {
+          paths.fixes.push(...r.fixed);
+          paths.setups.push(dir);
+          paths.via.python = r.via;
+        }
+        paths.unfixed.push(...r.unfixed);
+      } catch (err) {
+        paths.unfixed.push(...py.map((f) => ({ ...f, why: `setting up its private project files failed (${err.message})` })));
+      }
+    }
+    const pathWarning = pathsWarning(paths.unfixed);
+    if (pathWarning) warnings.push(pathWarning);
     this.pruneSetups();
-    return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null, env };
+    const pathsOut = paths.fixes.length || pathWarning
+      ? { fixes: paths.fixes.map(({ eco, tool, kind, rel, name, spec, section, target, via }) => ({ eco, tool, kind, rel, name, spec, section, target, via })), setups: [...new Set(paths.setups)], via: paths.via, warning: pathWarning }
+      : null;
+    return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null, env, paths: pathsOut };
   }
 
   /** Now and then: remove the ecosystems' setups nothing used for days (never one a command still runs with). */
