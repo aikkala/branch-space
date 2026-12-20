@@ -14,7 +14,6 @@ import { fromThisComputer, openFolder, showInFolder } from './openFile.js';
 import { CopyProblem, copyMade, copyPlan, copySource, lastCopyFolder, listSubfolders, rememberCopyFolder } from './copyTo.js';
 import { ChatJobs } from './chatJobs.js';
 import { RunDeps } from './runDeps.js';
-import { withoutInternalEnv } from './internalEnv.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
@@ -157,7 +156,7 @@ export async function openProject(repoArg, opts = {}) {
       ...otherProjects().map((p) => projectById(p.id)).filter((p) => p?.path).map((p) => ({ path: p.path, name: p.name })),
     ].filter((c) => path.resolve(c.path) !== path.resolve(repo.path)),
     projectEnv: () => jobs.envOf(repo.path),
-    base: () => withoutInternalEnv(),
+    projectPath: repo.path,
     // What git doesn't keep (compiled parts, .env, data) is brought into those copies as chosen for each project, as for a task's copies.
     bringAlongFor: (p) => jobs.linkedItems(p),
     // (Copies a command or Claude still runs with are never removed.)
@@ -296,6 +295,16 @@ export async function openProject(repoArg, opts = {}) {
   // Other projects on the start screen's list that seem installed here from their folder but aren't linked yet: the
   // page offers to link them, and remembers "Not now" (see linkSuggest.js).
   const linkSuggestions = new LinkSuggestions(dataDir);
+  // ("Not now" also means this project's commands ignore that project, see runDeps.js; once, for earlier answers too.)
+  runDeps.takeDismissed(linkSuggestions.dismissed());
+  // "Ignore this project" (or "Not now" to linking it): left out of every branch's commands, and every choice saved
+  // for it goes (for a branch, a command, a queued job, a task or a branch's work); the waiting cards show it at once.
+  const ignoreRunDep = async (p) => {
+    runDeps.ignore(p);
+    jobs.dropRunDepChoice(p);
+    tasks.dropRunDepChoice(p);
+    await chats.refreshAllDeps({ ignored: p });
+  };
   // Where a linked project keeps its own Branch Space settings (its bring-along list, see bringAlong.js).
   const ownDataDirFor = (p) => openProjectAt(p)?.dataDir ?? path.join(HOME_STATE, projectId(path.resolve(p)));
   jobs.ownDataDirFor = ownDataDirFor;
@@ -1804,7 +1813,20 @@ export async function openProject(repoArg, opts = {}) {
   // the new-task form.
   router.post('/run-deps/view', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [] });
+    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps)) : [], ignored: runDeps.ignoredList() });
+  }));
+  // "Ignore this project" (`ignore`: true) for every branch, or stop ignoring it (which links nothing).
+  router.post('/run-deps/ignore', wrap(async (req, res) => {
+    const p = path.resolve(String(req.body.path ?? ''));
+    if (!req.body.path) throw new Error('Which project?');
+    if (req.body.ignore === false) {
+      runDeps.unignore(p);
+      await chats.refreshAllDeps();
+    } else {
+      if (!runDeps.candidates().some((c) => path.resolve(c.path) === p)) throw new Error('That project isn\'t one this project\'s commands can use');
+      await ignoreRunDep(p);
+    }
+    res.json({ ignored: runDeps.ignoredList() });
   }));
   // The branches of one of those projects, for the picker.
   router.get('/run-deps/branches', wrap(async (req, res) => res.json(await runDeps.branchesOf(String(req.query.path ?? '')))));
@@ -3436,6 +3458,7 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/links/suggestions/dismiss', wrap(async (req, res) => {
     if (!req.body?.path) throw new Error('Which project?');
     linkSuggestions.dismiss(String(req.body.path));
+    await ignoreRunDep(path.resolve(String(req.body.path)));
     res.json(await linkSuggestReply());
   }));
 
@@ -3670,13 +3693,15 @@ export async function openProject(repoArg, opts = {}) {
   await dropGoneChats().catch((err) => log.error(`branch-space: couldn't tidy the chats of removed branches: ${err.message}`));
 
   // Pick up branch changes made outside the app (commits by Claude, terminal, git pull…), and, for a local project,
-  // switching branches or commits in its own folder. Whether that folder has unsaved changes is checked less often
-  // (git has to look at every file for it).
+  // switching branches or commits in its own folder. Whether that folder has unsaved edits to tracked files, or new
+  // files git doesn't track (both shown on the "Your project folder" pin), is checked less often (git has to look at
+  // every file for it).
   const watchHead = !remote;
   const unsavedEvery = 4; // ticks
   let tick = 0;
+  const folderCounts = async () => (await Promise.all([repo.unsavedCount(), repo.untrackedCount()])).join('/');
   let fingerprint = await repo.refsFingerprint({ head: watchHead });
-  let unsaved = watchHead ? await repo.unsavedCount() : 0;
+  let unsaved = watchHead ? await folderCounts() : '';
   timers.push(
     setInterval(async () => {
       try {
@@ -3684,7 +3709,7 @@ export async function openProject(repoArg, opts = {}) {
         let changed = next !== fingerprint;
         fingerprint = next;
         if (watchHead && ++tick % unsavedEvery === 0) {
-          const now = await repo.unsavedCount();
+          const now = await folderCounts();
           if (now !== unsaved) changed = true;
           unsaved = now;
         }

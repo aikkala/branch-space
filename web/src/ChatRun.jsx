@@ -8,6 +8,7 @@ import { movedWords, rerunChoices } from './consoleTabs.js';
 import { addWords, newSlotNumber, newSlotShort, newSlotWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
+import { RepairedNote } from './RepairedNote.jsx';
 import { RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { CardVars, EnvLine, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
@@ -15,7 +16,7 @@ import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
-import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, openSmall, otherFilePath, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
 import { CopyToWindow } from './CopyTo.jsx';
 
@@ -167,6 +168,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   return (
     <div className={`msg run ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{numbered(card.label, n)}</span>
+      <RepairedNote m={m} />
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
@@ -435,6 +437,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
   return (
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
+      <RepairedNote m={m} />
       {!!m.jobId && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
       {!!m.jobId && <EnvLine ran={job?.ranWith ?? m.ranWith} />}
@@ -816,12 +819,14 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * name's line and its buttons right under it, so they read as that file's, not the next one's.
  * Without a job (`jobId` null, as for the branch panel's untracked files from Claude's copy, see KeptOutputs.jsx) it is
  * the same tree of folders, with each file's name and size only. `label`: the words above it (none when null).
+ * `folders`: files only counted by their folder ([{ path, count, size }], see folderTree) and `startSmall`: open every
+ * folder at first when the list is short (and collapse it when it is long), both for the "unsaved changes" window.
  */
-export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisComputer(), label = 'Also made:' }) {
+export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = false, here: onComputer = onThisComputer(), label = 'Also made:' }) {
   // Opening, downloading and showing in a folder go through the job's own routes: only for a job's files.
   const here = !!jobId && onComputer;
-  const tree = useMemo(() => folderTree(files), [files]);
-  const [open, setOpen] = useState(() => openAtFirst(tree));
+  const tree = useMemo(() => folderTree(files, folders), [files, folders]);
+  const [open, setOpen] = useState(() => (startSmall ? openSmall(tree) : openAtFirst(tree)));
   const [all, setAll] = useState(() => new Set());
   const [previewing, setPreviewing] = useState(null); // the path of the file being previewed
   const [problem, setProblem] = useState(null);
@@ -874,6 +879,15 @@ export function OtherFiles({ jobId, files, more = 0, here: onComputer = onThisCo
                 <tr key={`a:${r.folder}`} className="also-made-all" style={{ '--depth': r.depth }}>
                   <td className="also-made-name" colSpan={3}>
                     <span><button type="button" className="link small" onClick={() => flip(setAll, r.folder)}>Show all {r.count}</button></span>
+                  </td>
+                </tr>
+              );
+            }
+            if (r.kind === 'rest') {
+              return (
+                <tr key={`r:${r.depth}:${r.count}`} className="also-made-all also-made-rest" style={{ '--depth': r.depth }}>
+                  <td className="also-made-name" colSpan={3}>
+                    <span className="muted">…{filesWord(r.count)} not listed one by one</span>
                   </td>
                 </tr>
               );

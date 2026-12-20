@@ -12,7 +12,8 @@ import { Repo } from './repo.js';
 import { Chats } from './chat.js';
 import { jobsNote } from './chatJobs.js';
 import { Jobs, systemPrompt } from './jobs.js';
-import { editableRecords, importEnv, importNote, ownImports, personEnvs } from './ownImports.js';
+import { editableRecords, importEnv, importNote, ownImports } from './ownImports.js';
+import { envPrefixes } from './projectEnv.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-ownimports-'));
 const write = (file, text = '') => {
@@ -180,12 +181,11 @@ test('when it can\'t be fixed (compiled parts, a build-step loader, an unknown l
   }
 });
 
-test('which environment is looked in: the project\'s own, else one active where Branch Space started', () => {
-  assert.deepEqual(personEnvs({ kind: 'conda', prefix: '/c/envs/x', found: true }), ['/c/envs/x']);
-  assert.deepEqual(personEnvs({ kind: 'venv', prefix: '/p/.venv', found: false }), []);
-  assert.deepEqual(personEnvs({ kind: 'pixi' }), []);
-  assert.deepEqual(personEnvs(null, { VIRTUAL_ENV: '/v', CONDA_PREFIX: '/c' }), ['/v', '/c']);
-  assert.deepEqual(personEnvs(null, {}), []);
+test('which environment is looked in: the project\'s own, never one active where Branch Space started', () => {
+  assert.deepEqual(envPrefixes({ kind: 'conda', prefix: '/c/envs/x', found: true }, '/p'), ['/c/envs/x']);
+  assert.deepEqual(envPrefixes({ kind: 'venv', prefix: '/p/.venv', found: false }, '/p'), []);
+  assert.deepEqual(envPrefixes({ kind: 'pixi' }, '/nowhere'), []);
+  assert.deepEqual(envPrefixes(null, '/p'), []);
   assert.deepEqual(editableRecords([]), []);
 });
 
@@ -278,7 +278,7 @@ test('a Console run on a branch carries the warning, and Claude is told it with 
     const { tab, job } = await chats.consoleRun({ command: 'echo hi', branch: 'feature/x' });
     assert.ok(tab);
     assert.match(job.codeWarning, /may use the code from your project folder/, 'the Console run carries the warning');
-    assert.match(jobsNote([{ ...chats.jobs.get(job.id), text: 'hi\n' }]), /careful, Python may have loaded the project folder's code/);
+    assert.match(jobsNote([{ ...chats.jobs.get(job.id), text: 'hi\n' }]), /careful, it may have used other code than this branch's/);
     await new Promise((resolve) => {
       const check = () => (chats.jobs.get(job.id)?.status === 'running' ? setTimeout(check, 20) : resolve());
       check();

@@ -1,0 +1,24 @@
+done:
+  - The unsaved-changes window (view mode) shows the new untracked files as the Console's collapsible folder tree (folder file counts and sizes, single-child folders merged, large lists collapsed), nothing in it clickable
+  - The server sends every untracked path with its size up to 20 000, beyond that per-folder counts and sizes, and the heading's total is always the true count
+  - The tracked-edits list is unchanged
+  - Tests cover the payload (cap and totals) and the tree; the phone tour screen shows untracked files; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The server sends untracked files with sizes up to a 20 000 cap, and per-folder counts and sizes beyond it, with the true total always
+    done: [2]
+    files: [server/repo.js, server/repo.test.js, server/unsavedChanges.test.js]
+    evidence:
+      - { kind: test, what: untrackedTree cap, rollup and sizes; unsavedInfo payload, test: server/repo.test.js }
+      - { kind: test, what: GET /unsaved payload shape, test: server/unsavedChanges.test.js }
+  - claim: The window shows the new files as the shared folder tree (reusing OtherFiles/folderTree), open when short and collapsed when large, with counted-only folders for huge lists
+    done: [1, 3]
+    files: [web/src/UnsavedChanges.jsx, web/src/ChatRun.jsx, web/src/otherFiles.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: folderTree summaries, openSmall, rest rows, test: server/otherFiles.test.js }
+      - { kind: picture, what: The window at phone size with the tree, file: tour/unsaved-changes-view-390x844.png }
+  - claim: The phone tour's demo folder has new untracked files in folders so the screen shows the tree; Code Space descriptions match
+    done: [4]
+    files: [scripts/phone-tour.mjs, .branch-space/code]
+    evidence:
+      - { kind: command, what: Phone tour for that screen, command: "npm run phone-tour -- --out /tmp/tour-unsaved --only unsaved-changes-view --phone-only", result: passed }

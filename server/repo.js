@@ -44,6 +44,61 @@ export function parseBranchStart(line) {
 export const UNSAVED_CODE = 'unsaved-changes';
 /** At most this many changed files are sent to the page (the rest are only counted). */
 export const UNSAVED_SHOWN = 500;
+/**
+ * At most this many new (untracked) files, or, beyond it, this many folders with their counts and sizes, are sent to the
+ * page for the "unsaved changes" window's tree of new files (see Repo.untrackedTree).
+ */
+export const UNTRACKED_SHOWN = 20000;
+/** How many files are measured at once when listing the new files with their sizes. */
+const STAT_AT_ONCE = 64;
+
+/**
+ * `paths` (relative to `dir`, sorted) as what the "unsaved changes" window shows of the new files: { files: [{ path,
+ * size }], folders: [] } while there are at most `cap` of them; beyond that { files: [], folders: [{ path, count, size }] },
+ * each folder with all files directly in it (path '' for the project folder itself), and folders beyond `cap` rolled up
+ * into the folder they are in, so the counts and sizes always add up to everything. A file that can't be measured
+ * (gone meanwhile) counts as size 0.
+ */
+export async function untrackedTree(dir, paths, cap = UNTRACKED_SHOWN) {
+  const sizes = new Array(paths.length).fill(0);
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const i = next++;
+      try {
+        sizes[i] = (await fs.promises.lstat(path.join(dir, paths[i]))).size;
+      } catch {
+        sizes[i] = 0;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(STAT_AT_ONCE, paths.length) }, worker));
+  if (paths.length <= cap) return { files: paths.map((p, i) => ({ path: p, size: sizes[i] })), folders: [] };
+  const folders = new Map();
+  paths.forEach((p, i) => {
+    const d = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+    const f = folders.get(d) ?? { path: d, count: 0, size: 0 };
+    f.count += 1;
+    f.size += sizes[i];
+    folders.set(d, f);
+  });
+  const depth = (d) => (d ? d.split('/').length : 0);
+  while (folders.size > cap) {
+    // Fold the deepest folders into the ones they are in (until few enough remain).
+    const deepest = Math.max(...[...folders.keys()].map(depth));
+    if (deepest === 0) break;
+    for (const [d, f] of [...folders]) {
+      if (depth(d) !== deepest) continue;
+      folders.delete(d);
+      const up = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
+      const g = folders.get(up) ?? { path: up, count: 0, size: 0 };
+      g.count += f.count;
+      g.size += f.size;
+      folders.set(up, g);
+    }
+  }
+  return { files: [], folders: [...folders.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+}
 
 /**
  * The tracked files listed by `git status --porcelain=v1 -z --untracked-files=no` (`out`), each { path, kind } with
@@ -232,23 +287,36 @@ export class Repo {
     return here ? `${stdout}HEAD ${here.stdout}` : stdout;
   }
 
-  /** How many files in the project's own folder have changes nobody has committed yet (including new files). */
+  /**
+   * How many tracked files in the project's own folder have edits nobody has committed yet: the same files as
+   * unsavedFiles(), which are what blocks moving the folder and what keeping or throwing away touches. New files git
+   * doesn't track don't count (see untrackedCount()). 0 when git can't tell.
+   */
   async unsavedCount() {
-    const { code, stdout } = await this.run(['status', '--porcelain', '--untracked-files=normal'], { allowFail: true });
-    return code === 0 ? stdout.split('\n').filter(Boolean).length : 0;
+    const { code, stdout } = await this.run(['status', '--porcelain=v1', '-z', '--untracked-files=no'], { allowFail: true });
+    return code === 0 ? parseUnsaved(stdout).length : 0;
+  }
+
+  /** How many new files git doesn't track are in the project's own folder (each file, not folders; ignored ones left out). */
+  async untrackedCount() {
+    const { code, stdout } = await this.run(['ls-files', '--others', '--exclude-standard', '-z', '--', ':/'], { allowFail: true });
+    return code === 0 ? stdout.split('\0').filter(Boolean).length : 0;
   }
 
   /**
    * What the project's own folder (not the app's job folders) has open, for the "Your project folder" pin, or null when there
    * is no folder with files (a bare repository) or nothing to show yet (no commits). Returns:
    * - `sha`: the commit the folder is at; `branch`: the branch it is on, or null when it is on a bare commit;
-   * - `unsaved`: how many files have changes not yet committed (including new files);
+   * - `unsaved`: how many tracked files have edits not yet committed (see unsavedCount());
+   * - `untracked`: how many new files git doesn't track are there (see untrackedCount()), counted apart because
+   *   moving the folder and keeping or throwing away edits leave them alone;
    * - `behind`: { count, of, shared } when there are newer commits the folder doesn't have:
    *   on a branch, the newer commits on its shared copy (`of` is e.g. 'origin/main', `shared` true); on a bare
    *   commit, how far the nearest branch containing it has moved on since (`of` is that branch). Null otherwise.
    *   Also `at`: when on a bare commit that some branch points at exactly, that branch's name.
+   * `counts: false` skips counting unsaved and untracked files (both then 0), for callers that don't show them.
    */
-  async checkout(defaultBranch) {
+  async checkout(defaultBranch, { counts = true } = {}) {
     const { stdout: inside } = await this.run(['rev-parse', '--is-inside-work-tree'], { allowFail: true });
     if (inside.trim() !== 'true') return null;
     const { code, stdout: head } = await this.run(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { allowFail: true });
@@ -256,7 +324,7 @@ export class Repo {
     const sha = head.trim();
     const { stdout: sym } = await this.run(['symbolic-ref', '-q', '--short', 'HEAD'], { allowFail: true });
     const branch = sym.trim() || null;
-    const unsaved = await this.unsavedCount();
+    const [unsaved, untracked] = counts ? await Promise.all([this.unsavedCount(), this.untrackedCount()]) : [0, 0];
     let behind = null;
     let at = null;
     if (branch) {
@@ -289,7 +357,7 @@ export class Repo {
         behind = { count: counted[0].count, of: counted[0].name, shared: false };
       }
     }
-    return { sha, branch, unsaved, behind, at };
+    return { sha, branch, unsaved, untracked, behind, at };
   }
 
   /**
@@ -309,15 +377,17 @@ export class Repo {
 
   /**
    * What the "unsaved changes" window shows when opened from the pin's note, with nothing to move: the edited tracked
-   * files as unsavedDetails ({ sha, branch, files, total, stamp }) plus `untracked` (at most UNSAVED_SHOWN new files
-   * git doesn't track, which keeping or throwing away never touch) and `untrackedTotal`. Null when the project has no
-   * folder of its own.
+   * files as unsavedDetails ({ sha, branch, files, total, stamp }) plus the new files git doesn't track, which keeping
+   * or throwing away never touch: `untracked` ([{ path, size }], every one up to UNTRACKED_SHOWN of them), and beyond
+   * that `untrackedFolders` ([{ path, count, size }], see untrackedTree) in its place; `untrackedTotal` is always the
+   * true count. Null when the project has no folder of its own.
    */
   async unsavedInfo(defaultBranch) {
     const here = await this.checkout(defaultBranch);
     if (!here) return null;
     const [files, untracked] = await Promise.all([this.unsavedFiles(), this.untrackedFiles()]);
-    return { ...unsavedDetails(files, here), untracked: untracked.slice(0, UNSAVED_SHOWN), untrackedTotal: untracked.length };
+    const tree = await untrackedTree(this.path, untracked);
+    return { ...unsavedDetails(files, here), untracked: tree.files, untrackedFolders: tree.folders, untrackedTotal: untracked.length };
   }
 
   /**

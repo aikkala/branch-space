@@ -149,7 +149,7 @@ export function LinkSuggestion({ project, linkedKey, onLinked }) {
           {busy === 'accept' ? 'Adding…' : 'Add it'}
         </button>
         <button type="button" className="small" disabled={!!busy} onClick={() => answer('dismiss')}
-                title={`Don't suggest ${s.name} for ${project} again. You can still add it under "Projects this one uses" in the project menu.`}>
+                title={`Don't suggest ${s.name} for ${project} again, and ignore it for ${project}'s commands (undo with "Stop ignoring" in a branch's panel). You can still add it under "Projects this one uses" in the project menu.`}>
           Not now
         </button>
       </span>

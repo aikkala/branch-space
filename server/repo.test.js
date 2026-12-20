@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { Repo, parseUnsaved, savedBranchBase, unsavedStamp } from './repo.js';
+import { Repo, UNTRACKED_SHOWN, parseUnsaved, savedBranchBase, unsavedStamp, untrackedTree } from './repo.js';
 import { fileDiff } from './codemap.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -488,6 +488,83 @@ test('refuses to merge a branch that still has unresolved conflict markers in it
   }
 });
 
+test('the unsaved count is the tracked files with edits (what blocks a move); untracked folders count apart, per file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    await commit(dir, 'b.txt', '1');
+    const repo = new Repo(dir);
+
+    // Only untracked output folders (git status --untracked-files=normal shows them as 2 lines): nothing unsaved.
+    for (const f of ['out/run1/x.json', 'out/run1/y.json', 'out/run2/z.json', 'data/big.csv']) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), 'x');
+    }
+    let here = await repo.checkout('main');
+    assert.equal(here.unsaved, 0, 'untracked folders are no unsaved warning');
+    assert.equal(here.untracked, 4, 'every new file is counted, not each folder');
+    assert.equal(await repo.unsavedCount(), 0);
+    assert.equal((await repo.unsavedFiles()).length, 0);
+
+    // Tracked edits beside them: the count is the tracked edits alone, the same files unsavedFiles() lists.
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
+    fs.rmSync(path.join(dir, 'b.txt'));
+    here = await repo.checkout('main');
+    assert.equal(here.unsaved, 2);
+    assert.equal(here.untracked, 4);
+    assert.equal(await repo.unsavedCount(), (await repo.unsavedFiles()).length);
+    const info = await repo.unsavedInfo('main');
+    assert.equal(info.total, here.unsaved);
+    assert.equal(info.untrackedTotal, here.untracked);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the new files in the unsaved-changes info come with sizes, and beyond the cap as folders whose counts and sizes still add up', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const repo = new Repo(dir);
+    const put = (f, n) => {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), 'x'.repeat(n));
+    };
+    put('top.txt', 3);
+    put('out/run1/x.json', 10);
+    put('out/run1/y.json', 20);
+    put('out/run2/deep/z.json', 100);
+    const info = await repo.unsavedInfo('main');
+    assert.equal(info.untrackedTotal, 4);
+    assert.deepEqual(info.untracked, [
+      { path: 'out/run1/x.json', size: 10 }, { path: 'out/run1/y.json', size: 20 }, { path: 'out/run2/deep/z.json', size: 100 }, { path: 'top.txt', size: 3 },
+    ]);
+    assert.deepEqual(info.untrackedFolders, []);
+
+    // The same files with a cap of 3: folders with counts and sizes instead, every file still counted.
+    const paths = info.untracked.map((u) => u.path);
+    const within = await untrackedTree(dir, paths, 4);
+    assert.deepEqual(within.files.length, 4, 'at the cap the files are all listed');
+    const over = await untrackedTree(dir, paths, 3);
+    assert.deepEqual(over.files, []);
+    assert.deepEqual(over.folders, [
+      { path: '', count: 1, size: 3 }, { path: 'out/run1', count: 2, size: 30 }, { path: 'out/run2/deep', count: 1, size: 100 },
+    ]);
+    // Fewer folders still: the deepest fold into the ones they are in, and nothing is lost.
+    const rolled = await untrackedTree(dir, paths, 2);
+    assert.deepEqual(rolled.folders, [{ path: '', count: 1, size: 3 }, { path: 'out', count: 3, size: 130 }]);
+    const one = await untrackedTree(dir, paths, 1);
+    assert.deepEqual(one.folders, [{ path: '', count: 4, size: 133 }]);
+    // A file gone meanwhile counts as size 0.
+    assert.deepEqual((await untrackedTree(dir, ['gone.txt'])).files, [{ path: 'gone.txt', size: 0 }]);
+    assert.equal(UNTRACKED_SHOWN, 20000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('reads what the project folder has open: a branch, with unsaved changes and a shared copy that moved on', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
   try {
@@ -496,13 +573,14 @@ test('reads what the project folder has open: a branch, with unsaved changes and
     const repo = new Repo(dir);
     const first = (await git(['rev-parse', 'HEAD'], { cwd: dir })).stdout.trim();
 
-    assert.deepEqual(await repo.checkout('main'), { sha: first, branch: 'main', unsaved: 0, behind: null, at: null });
+    assert.deepEqual(await repo.checkout('main'), { sha: first, branch: 'main', unsaved: 0, untracked: 0, behind: null, at: null });
 
-    // An edited file and a new file count as unsaved changes.
+    // An edited tracked file counts as unsaved; a new file git doesn't track is counted apart.
     fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
     fs.writeFileSync(path.join(dir, 'new.txt'), 'new');
-    assert.equal((await repo.checkout('main')).unsaved, 2);
-    assert.equal(await repo.unsavedCount(), 2);
+    assert.equal((await repo.checkout('main')).unsaved, 1);
+    assert.equal((await repo.checkout('main')).untracked, 1);
+    assert.equal(await repo.unsavedCount(), 1);
     await git(['checkout', '-q', '--', 'a.txt'], { cwd: dir });
     fs.rmSync(path.join(dir, 'new.txt'));
 

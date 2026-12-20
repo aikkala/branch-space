@@ -63,6 +63,7 @@ test('opened from the pin\'s note, the window only shows the edits: no moving or
   assert.match(loose.intro, /^This file was edited since the last commit\./);
   assert.match(loose.keepHint, /the folder stays where it is\./);
   assert.match(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).intro, /Only new files that were never committed/);
+  assert.equal(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).title, 'New files in your project folder on main');
 
   // The move keeps its own words and buttons.
   assert.equal(unsavedWords({ branch: 'main', files: [], total: 1 }).cancel, 'Cancel');
@@ -122,12 +123,13 @@ test('GET /unsaved lists the edited files (and the new untracked ones) in the sh
     t.edit();
     const { status, body } = await t.call('/unsaved');
     assert.equal(status, 200);
-    assert.deepEqual(Object.keys(body).sort(), ['branch', 'files', 'sha', 'stamp', 'total', 'untracked', 'untrackedTotal']);
+    assert.deepEqual(Object.keys(body).sort(), ['branch', 'files', 'sha', 'stamp', 'total', 'untracked', 'untrackedFolders', 'untrackedTotal']);
     assert.deepEqual(body.files, [{ path: 'a.txt', kind: 'changed' }, { path: 'b.txt', kind: 'deleted' }]);
     assert.equal(body.total, 2);
     assert.equal(body.branch, 'main');
     assert.equal(body.sha, t.head().sha);
-    assert.deepEqual(body.untracked, ['notes.txt']);
+    assert.deepEqual(body.untracked, [{ path: 'notes.txt', size: 5 }]);
+    assert.deepEqual(body.untrackedFolders, []);
     assert.equal(body.untrackedTotal, 1);
     // The same stamp a refused move would carry for this list.
     const refused = await t.call('/move-here', { sha: body.sha, detach: true });
@@ -158,7 +160,7 @@ test('POST /unsaved keep: the edits go onto saved/<date> and the folder stays on
     assert.equal(t.g('ls-tree', '--name-only', body.saved).trim(), 'a.txt');
     assert.equal(t.g('log', '-1', '--format=%s', body.saved).trim(), 'Changes saved from the project folder');
     const after = await t.call('/unsaved');
-    assert.deepEqual([after.body.files, after.body.untracked], [[], ['notes.txt']]);
+    assert.deepEqual([after.body.files, after.body.untracked.map((u) => u.path)], [[], ['notes.txt']]);
   } finally {
     t.done();
   }

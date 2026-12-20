@@ -302,9 +302,37 @@ export function poetryEnvName(name, real) {
 }
 
 /**
+ * The Python version of the environment poetry uses for the project in `projectPath` when it was picked with
+ * `poetry env use` (written in envs.toml in poetry's folder of environments, under the name poetry gives the project),
+ * e.g. "3.11", or null.
+ */
+function poetryChosenMinor(projectPath, opts = {}) {
+  const home = opts.home ?? os.homedir();
+  const env = opts.env ?? process.env;
+  const text = readText(path.join(poetryVenvsDir({ home, env }), 'envs.toml'));
+  if (!text) return null;
+  const project = readText(path.join(projectPath, 'pyproject.toml'));
+  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(tomlSection(project, 'tool.poetry') ?? tomlSection(project, 'project') ?? '')?.[1];
+  if (!name) return null;
+  let real;
+  try {
+    real = fs.realpathSync(projectPath);
+  } catch {
+    return null;
+  }
+  const section = tomlSection(text, poetryEnvName(name, real));
+  return /^\s*minor\s*=\s*["']([^"']+)["']/m.exec(section ?? '')?.[1] ?? null;
+}
+
+const isVenv = (p) => fs.existsSync(path.join(p, 'pyvenv.cfg'));
+
+/**
  * The environments the person uses for the project in `projectPath`, per its setting `env` (see effectiveEnv()):
- * [{ path: its folder, name: how to call it }]. Ones inside the project with a pyvenv.cfg (.venv) are found by
- * depLinks.js already; this adds the conda environment, a venv kept elsewhere, pixi's and poetry's own.
+ * [{ path: its folder, name: how to call it, default? }]. The conda environment or venv from the setting; for uv the
+ * project's `.venv`; for poetry its in-project `.venv` (poetry uses one that is there) and the ones it made in its own
+ * cache; for pixi every environment in `.pixi/envs`. `default: true` marks the one the tool runs commands with, when
+ * that can be told (pixi's `default`, poetry's `.venv` or the one picked with `poetry env use`).
+ * Nothing for none / don't know: never the environment Branch Space itself was started in.
  */
 export function envFolders(env, projectPath, opts = {}) {
   if (!env) return [];
@@ -312,14 +340,64 @@ export function envFolders(env, projectPath, opts = {}) {
   if ((env.kind === 'conda' || env.kind === 'venv') && env.prefix && env.found) {
     out.push({ path: env.prefix, name: env.kind === 'conda' ? `conda environment \`${env.name}\`` : `virtual environment \`${env.folder}\`` });
   }
-  if (env.kind === 'pixi' && projectPath) {
-    const dir = path.join(projectPath, '.pixi', 'envs');
-    for (const e of list(dir)) if (e.isDirectory()) out.push({ path: path.join(dir, e.name), name: `pixi environment \`${e.name}\`` });
+  if (!projectPath) return out;
+  if (env.kind === 'uv') {
+    const p = path.join(projectPath, '.venv');
+    if (isVenv(p)) out.push({ path: p, name: 'uv environment `.venv`', default: true });
   }
-  if (env.kind === 'poetry' && projectPath) {
-    for (const p of poetryEnvs(projectPath, opts)) out.push({ path: p, name: `poetry environment \`${path.basename(p)}\`` });
+  if (env.kind === 'pixi') {
+    const dir = path.join(projectPath, '.pixi', 'envs');
+    for (const e of list(dir)) if (e.isDirectory()) out.push({ path: path.join(dir, e.name), name: `pixi environment \`${e.name}\``, ...(e.name === 'default' ? { default: true } : {}) });
+  }
+  if (env.kind === 'poetry') {
+    const inProject = path.join(projectPath, '.venv');
+    if (isVenv(inProject)) out.push({ path: inProject, name: 'poetry environment `.venv`', default: true });
+    const minor = isVenv(inProject) ? null : poetryChosenMinor(projectPath, opts);
+    for (const p of poetryEnvs(projectPath, opts)) {
+      out.push({ path: p, name: `poetry environment \`${path.basename(p)}\``, ...(minor && path.basename(p).endsWith(`-py${minor}`) ? { default: true } : {}) });
+    }
   }
   return out;
+}
+
+/** The environments a tool that builds a folder's own environment (uv, poetry, pixi) has made in `folder`. */
+function folderEnvs(kind, folder) {
+  if (kind === 'uv' || kind === 'poetry') {
+    const p = path.join(folder, '.venv');
+    return isVenv(p) ? [p] : [];
+  }
+  if (kind === 'pixi') {
+    const dir = path.join(folder, '.pixi', 'envs');
+    const all = list(dir).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name));
+    const def = all.filter((p) => path.basename(p) === 'default');
+    return def.length ? def : all;
+  }
+  return [];
+}
+
+/**
+ * The one place that says which Python environments a project's commands use (their folders, to look for editable
+ * installs in, see ownImports.js and runDeps.js): from envFolders(), the default ones where the tool's default can be
+ * told (else all of them), and for a run in another folder `folder` (a branch's copy) with uv, poetry or pixi also
+ * the environment that tool made in that folder, if it is there. [] with no setting or guess (`env` null): Branch
+ * Space's own VIRTUAL_ENV or CONDA_PREFIX is never used, since every project would share it.
+ */
+export function envPrefixes(env, projectPath, { folder = null, ...opts } = {}) {
+  if (!env) return [];
+  const all = envFolders(env, projectPath, opts);
+  const defaults = all.filter((e) => e.default);
+  const out = (defaults.length ? defaults : all).map((e) => e.path);
+  if (folder && PER_FOLDER.has(env.kind)) out.push(...folderEnvs(env.kind, folder));
+  const seen = new Set();
+  return out.filter((p) => {
+    let key;
+    try {
+      key = fs.realpathSync(p);
+    } catch {
+      key = path.resolve(p);
+    }
+    return !seen.has(key) && seen.add(key);
+  });
 }
 
 // --- Jobs --------------------------------------------------------------------------------------------------------

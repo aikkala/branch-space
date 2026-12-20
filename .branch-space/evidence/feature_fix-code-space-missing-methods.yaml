@@ -1,0 +1,10 @@
+done:
+  - A method or arrow function whose default argument contains a call, such as pathsOf(job, vars = this.varsOf()), is found by the extractor
+  - Existing definition finding is unchanged
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The JS definition patterns accept one level of parentheses inside the parameter list.
+    done: [1, 2]
+    files: [server/codemap.js, server/codemap.test.js]
+    evidence:
+      - { kind: test, what: New test for default arguments that call a function, test: server/codemap.test.js, result: passes; all 8 codemap tests pass }

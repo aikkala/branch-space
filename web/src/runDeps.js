@@ -31,16 +31,33 @@ export function depsLead({ ran = false, what = 'command' } = {}) {
   return ran ? 'Ran with' : 'Runs with';
 }
 
+/** The picker's value for "Ignore this project" (a colon can't be in a git branch name). */
+export const IGNORE = ':ignore';
+
 /**
- * The picker's choices for one dependency: its own folder as it is (value ''), then its branches, the one its own
- * folder has open marked. `info`: { branches, checkout: { on } } from /api/run-deps/branches.
+ * The picker's choices for one dependency: its own folder as installed, never switched (value ''), ignoring it
+ * (IGNORE), then its branches, the one its own folder has open marked. `info`: { name, branches, checkout: { on } }
+ * from /api/run-deps/branches; `name`: the project's name when `info` isn't there yet.
  */
-export function depOptions(info) {
+export function depOptions(info, name = null) {
   const open = info?.checkout?.on ?? null;
+  const who = info?.name || name;
   return [
-    { value: '', label: `Its own folder as it is${open ? ` (now on ${open})` : ''}` },
+    { value: '', label: `${who ? `${who}'s own folder` : 'Its own folder'}, as installed (no switch${open ? `, now on ${open}` : ''})` },
+    { value: IGNORE, label: `Ignore ${who || 'this project'}` },
     ...(info?.branches ?? []).map((b) => ({ value: b, label: `Branch ${b}${b === open ? ' (open in its folder)' : ''}` })),
   ];
+}
+
+/**
+ * What ignoring another project does, honestly, for its hover text: Branch Space stops tracking and switching it, but
+ * Python still imports it as installed until it is uninstalled from the environment.
+ */
+export function ignoreWords(name) {
+  const n = name || 'this project';
+  return `Branch Space stops tracking and switching ${n} for every branch of this project: no line on command cards, no warnings, ` +
+    `nothing told to Claude, and choices saved for it are cleared. ${n} stays importable from the environment as installed ` +
+    `(from its own folder) until you uninstall it there, e.g. pip uninstall <its package> in that environment.`;
 }
 
 /** A choice for one command (or task) only, with `use` (a branch, or '' / null for its own folder) for `path`. */

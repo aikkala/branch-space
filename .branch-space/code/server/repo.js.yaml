@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "a765ffba"
+    fingerprint: "2238f7ee"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -95,16 +95,31 @@ symbols:
     notes: >
       Refuses when tracked files have edits nobody has committed yet, with an error that carries the changed files so the page can open the "unsaved changes" window. Told what to do with them, it first throws them away or keeps them on a new saved/<date> branch, but only once the move is known to be possible, and never throws anything away when keeping them failed.
     fingerprint: 85aeeb7a
+  Repo.checkout:
+    description: >
+      What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track (both counts can be skipped by callers that do not show them).
+    fingerprint: 2ca5d9e4
+  Repo.unsavedCount:
+    description: >
+      How many tracked files in the project's own folder have uncommitted edits: the same files unsavedFiles() lists, which block a move and are what keeping or throwing away touches. New untracked files don't count.
+    fingerprint: 3dfc19fe
+  Repo.untrackedCount:
+    description: How many new files git doesn't track are in the project's own folder, each file counted (not folders), ignored ones left out.
+    fingerprint: 3e1cf653
   Repo.unsavedFiles:
     description: Lists the tracked files in the project's own folder with unsaved edits, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
     fingerprint: 352e28bb
   Repo.untrackedFiles:
     description: Lists the new files in the project's own folder that git doesn't track (ignored ones left out).
     fingerprint: 77a9ad3c
+  untrackedTree:
+    description: >
+      The new untracked files as the unsaved-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
+    fingerprint: ea643d66
   Repo.unsavedInfo:
     description: >
-      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files, which nothing there touches.
-    fingerprint: df8d24ac
+      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
+    fingerprint: 47525e1a
   Repo.resolveUnsaved:
     description: >
       Keeps the folder's unsaved edits on a new saved/<date> branch or throws them away, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).

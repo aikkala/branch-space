@@ -12,7 +12,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats } from './chat.js';
 import { Jobs } from './jobs.js';
-import { RunDeps, installedFrom, sameDeps, usedNote, runDepsPrompt, COPY_DAYS } from './runDeps.js';
+import { RunDeps, installedFrom, sameDeps, usedNote, runDepsPrompt, withoutDep, COPY_DAYS } from './runDeps.js';
 import { jobsNote } from './chatJobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -64,7 +64,7 @@ async function world() {
   const env = { kind: 'venv', folder: prefix, prefix, python: path.join(prefix, 'bin', 'python'), found: true };
   const candidates = () => [{ path: lib, name: 'lib', linked: true }, { path: other, name: 'other' }];
   const data = path.join(dir, 'data');
-  const runDeps = (opts = {}) => new RunDeps(data, { candidates, projectEnv: () => env, base: () => ({}), ...opts });
+  const runDeps = (opts = {}) => new RunDeps(data, { candidates, projectEnv: () => env, projectPath: app, ...opts });
   return { dir, lib, app, other, env, site, data, candidates, runDeps, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -75,7 +75,7 @@ test('other open projects installed straight from their folder into the environm
   const w = await world();
   try {
     assert.deepEqual(installedFrom({ env: w.env, candidates: [w.lib, w.other] }), [w.lib]);
-    assert.deepEqual(installedFrom({ env: null, candidates: [w.lib], base: {} }), [], 'no environment, nothing to look in');
+    assert.deepEqual(installedFrom({ env: null, candidates: [w.lib] }), [], 'no environment, nothing to look in');
     const rd = w.runDeps();
     assert.deepEqual(rd.list('main').map((d) => d.name), ['lib'], 'the project not installed there is no dependency');
     // A project chosen for a branch counts too, even if it isn't installed there.
@@ -123,6 +123,79 @@ test('a removed branch\'s choice is forgotten (a new branch of that name starts 
     rd.set('feature/a', w.lib, 'other');
     rd.restore('feature/a', saved);
     assert.equal(rd.settingFor('feature/a')[w.lib], 'other', 'a newer choice is not overwritten');
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('an ignored project drops out of list, plan, view and prepare for every branch, its saved choices go, and un-ignoring brings it back', async () => {
+  const w = await world();
+  try {
+    const rd = w.runDeps();
+    rd.set('main', w.lib, 'feature/rescale');
+    rd.set('feature/a', w.lib, 'feature/rescale');
+    rd.set('feature/a', w.other, 'main');
+    rd.noteRan('feature/b', (await rd.prepare('feature/b')).used);
+    assert.ok(rd.data.last['feature/b'][w.lib], 'what its folder had open is remembered');
+
+    assert.deepEqual(rd.ignore(w.lib).sort(), ['feature/a', 'main'], 'the branches whose saved choice went');
+    assert.equal(rd.isIgnored(w.lib), true);
+    for (const b of ['main', 'feature/a', 'feature/b', 'feature/new']) {
+      assert.ok(!rd.list(b).some((d) => d.path === w.lib), `left out of ${b}`);
+      // Ignoring wins over a choice for one command only.
+      assert.ok(!rd.plan(b, { [w.lib]: 'feature/rescale' }).some((d) => d.path === w.lib), `and a command's own choice on ${b}`);
+      assert.deepEqual((await rd.view(b)).filter((d) => d.path === w.lib), [], 'no line on the card, so no warning either');
+      // (`other`, chosen on feature/a, has no commits to run from: only lib's part is looked at there.)
+      const ready = await rd.prepare(b, { [w.lib]: 'feature/rescale', ...(b === 'feature/a' ? { [w.other]: null } : {}) });
+      assert.deepEqual(ready.used.filter((d) => d.path === w.lib), [], 'nothing recorded in `used`');
+      assert.deepEqual(ready.roots, [], 'nothing put on PYTHONPATH');
+      assert.doesNotMatch(runDepsPrompt(ready.used.filter((d) => d.path !== w.other), ready.warning).join('\n'), /\blib\b/, 'nothing told to Claude');
+      assert.equal(usedNote(ready.used.filter((d) => d.name === 'lib')), '');
+    }
+    assert.deepEqual(rd.settingFor('main'), {}, 'the branch\'s choice for it is cleared');
+    assert.deepEqual(rd.settingFor('feature/a'), { [w.other]: 'main' }, 'choices for other projects stay');
+    assert.equal(rd.data.last['feature/b'], undefined, 'and so is what its folder had open at the last command');
+    assert.equal(rd.clean({ [w.lib]: 'x' }), null, 'a choice for it from the page is dropped');
+    rd.set('main', w.lib, 'feature/rescale');
+    assert.deepEqual(rd.settingFor('main'), {}, 'and no new branch choice is saved for it');
+    assert.deepEqual(rd.ignoredList(), [{ path: w.lib, name: 'lib' }], 'shown as ignored (still installed), so it can be undone');
+
+    // Kept across restarts.
+    const again = w.runDeps();
+    assert.equal(again.isIgnored(w.lib), true);
+    assert.deepEqual(again.list('main'), []);
+    // A removed branch's choices put back on undo leave the ignored project out.
+    const saved = again.forget('feature/a');
+    again.restore('feature/a', { ...saved, choice: { ...saved.choice, [w.lib]: 'feature/rescale' } });
+    assert.deepEqual(again.settingFor('feature/a'), { [w.other]: 'main' });
+
+    // Stop ignoring: it counts again as installed, on its own folder (nothing chosen comes back).
+    again.unignore(w.lib);
+    assert.equal(again.isIgnored(w.lib), false);
+    assert.deepEqual(again.plan('main').map((d) => [d.name, d.use, d.chosen]), [['lib', null, null]]);
+    assert.deepEqual(again.ignoredList(), []);
+    assert.equal(w.runDeps().isIgnored(w.lib), false, 'also after a restart');
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('earlier "Not now" answers to linking a project make it ignored once, unless a branch chose a version of it', async () => {
+  const w = await world();
+  try {
+    const rd = w.runDeps();
+    rd.set('main', w.other, 'main');
+    rd.takeDismissed([w.lib, w.other]);
+    assert.equal(rd.isIgnored(w.lib), true);
+    assert.equal(rd.isIgnored(w.other), false, 'a project with a branch\'s choice is in use');
+    rd.unignore(w.lib);
+    const again = w.runDeps();
+    again.takeDismissed([w.lib]);
+    assert.equal(again.isIgnored(w.lib), false, 'only once: stopping ignoring sticks');
+    assert.deepEqual(withoutDep({ [w.lib]: 'x', [w.other]: null }, w.lib), { [w.other]: null });
+    assert.equal(withoutDep({ [w.lib]: 'x' }, w.lib), undefined);
+    const same = { [w.other]: 'y' };
+    assert.equal(withoutDep(same, w.lib), same);
   } finally {
     w.cleanup();
   }
@@ -391,6 +464,39 @@ test('"for every command on this branch" changes the waiting cards, and a change
     view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
     assert.doesNotMatch(lastRun(view).output, /dep-copies/);
     assert.deepEqual(lastRun(view).deps.map((d) => [d.use, d.on]), [[null, 'feature/rescale']]);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('ignoring a project takes it off the waiting cards, with the choice made for that command only', async () => {
+  const w = await world();
+  try {
+    const work = path.join(w.dir, 'work');
+    fs.mkdirSync(work);
+    const rd = w.runDeps();
+    const chats = new Chats(new Repo(w.app), path.join(w.dir, 'chatdata'), { bin: fakeClaude(w.dir, '```run\necho "PP=$PYTHONPATH"\n```'), runFolder: () => work, projectEnv: () => w.env, runDeps: rd });
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    const card = lastRun(view);
+    view = await chats.chooseRunDep('main', card.id, { depPath: w.lib, use: 'feature/rescale' });
+    assert.deepEqual(lastRun(view).depChoice, { [w.lib]: 'feature/rescale' });
+
+    rd.ignore(w.lib);
+    await chats.refreshAllDeps({ ignored: w.lib });
+    view = chats.viewOf('main');
+    assert.deepEqual(lastRun(view).deps, [], 'no line for it on the card');
+    assert.equal(lastRun(view).depChoice, undefined, 'the choice for this command only is cleared');
+    await assert.rejects(chats.chooseRunDep('main', card.id, { depPath: w.lib, use: 'feature/rescale' }), /ignores lib/);
+    await chats.approveRun('main', card.id);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.doesNotMatch(lastRun(view).output, /dep-copies/, 'it ran with the environment as installed');
+    assert.deepEqual(lastRun(view).deps ?? [], [], 'nothing recorded about it');
+
+    // Stopping ignoring shows it on the next card again.
+    rd.unignore(w.lib);
+    await chats.refreshAllDeps();
+    assert.deepEqual((await chats.depsView('main')).map((d) => [d.name, d.use]), [['lib', null]]);
   } finally {
     w.cleanup();
   }

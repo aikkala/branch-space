@@ -1,0 +1,43 @@
+done:
+  - A project can ignore another open project for its commands; this is saved per project (in run-deps.json)
+  - An ignored project drops out of RunDeps.list/plan/view/prepare for every branch, with no picker row, nothing in `used`, no "its folder is on another branch" warning and nothing in Claude's run-deps prompt
+  - Saved choices for an ignored project (for a branch, for one command, queued job, task or branch's work) are cleared; ignoring wins
+  - "Not now" on the link suggestion sets the same ignored flag; stopping ignoring doesn't link the projects
+  - The picker offers "Ignore <name>" next to the renamed default "<name>'s own folder, as installed (no switch)" and the branches, with honest hover text (Python still imports it as installed until uninstalled)
+  - The branch panel (and the Console/new-task forms) show "Ignored - <name>" with "Stop ignoring", which brings it back
+  - Tests, a README note and updated .branch-space descriptions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: RunDeps keeps a per-project ignored list in run-deps.json and leaves ignored projects out of list, plan, view, prepare, clean and the prompt for Claude, clearing saved branch choices and last-run records for them
+    done: [1, 2, 3]
+    files: [server/runDeps.js, server/runDeps.test.js]
+    evidence:
+      - { kind: test, what: Ignored project drops out for every branch; choices cleared; un-ignoring brings it back, test: server/runDeps.test.js }
+      - { kind: command, what: The ignore tests pass, command: "node --test --test-name-pattern=ignor server/runDeps.test.js", expect: "fail 0" }
+  - claim: Choices made for one command, queued Console job, task or branch's work are dropped when the project is ignored, and waiting cards refresh without it; a card can't pick a branch of an ignored project
+    done: [3]
+    files: [server/chat.js, server/chatJobs.js, server/jobs.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Waiting card loses the dep and its per-command choice, runs without a copy, test: server/runDeps.test.js }
+  - claim: New routes ignore / stop ignoring a project, the view returns the ignored list, and "Not now" on a link suggestion ignores the project too (earlier "Not now" answers are taken over once)
+    done: [1, 4]
+    files: [server/project.js, server/linkSuggest.test.js]
+    evidence:
+      - { kind: test, what: '"Not now" ignores lib for commands; Stop ignoring brings it back without linking', test: server/linkSuggest.test.js }
+      - { kind: test, what: Earlier "Not now" answers become ignored once, test: server/runDeps.test.js }
+  - claim: The picker offers "Ignore <name>" and the renamed default choice, with honest hover text; the branch panel and forms show "Ignored - <name>" with Stop ignoring
+    done: [5, 6]
+    files: [web/src/RunDeps.jsx, web/src/runDeps.js, web/src/Linked.jsx, web/src/styles.css, server/runDepsWords.test.js]
+    evidence:
+      - { kind: test, what: Picker choices and hover words, test: server/runDepsWords.test.js }
+      - { kind: picture, what: The picker's choices (list added to the picture for showing), file: picker-default.png }
+      - { kind: picture, what: '"Ignore lib" chosen, with what it does', file: picker-ignore-chosen.png }
+      - { kind: picture, what: 'Branch panel after ignoring: "Ignored: lib" with Stop ignoring', file: ignored-entry.png }
+      - { kind: picture, what: After Stop ignoring, lib is back, file: after-stop-ignoring.png }
+      - { kind: picture, what: The picker on a phone, file: picker-default-phone.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+  - claim: README describes run dependencies and ignoring; Code Space descriptions are updated
+    done: [7]
+    files: [README.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "2203 tests, all pass" }

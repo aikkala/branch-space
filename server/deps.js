@@ -88,7 +88,9 @@ export async function choicesFor(choices, linked) {
 
 /**
  * What B's own folder has open: { open, unsaved }. `open`: the branch it is on (null when on a bare commit or not a
- * project); `unsaved`: how many files there have changes that aren't saved yet (changed or new, not ones git ignores).
+ * project); `unsaved`: how many tracked files there have edits that aren't committed yet (see Repo.unsavedCount()). New
+ * files git doesn't track don't count: they are mostly output or data folders, and warning about them every time would
+ * drown out the edits Claude really won't see.
  */
 export async function ownFolder(folder) {
   const repo = new Repo(path.resolve(folder));

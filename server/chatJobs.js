@@ -9,7 +9,7 @@ import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './con
 import { JobFiles, overlaps } from './jobFiles.js';
 import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
-import { usedNote } from './runDeps.js';
+import { usedNote, withoutDep } from './runDeps.js';
 import { ownVarsWords, publicVars } from './projectVars.js';
 import { prepareTerminal, readHistory } from './terminal.js';
 
@@ -93,7 +93,8 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // there has status 'queued' and hasn't started: no folder, version or start time yet.)
 // (`recorded`: it ran since the files a run makes are noted, see jobFiles.js; older jobs don't have it.)
 // (`codeWarning`: run in a branch's copy, Python may still load the project's package from the project folder, see
-// ownImports.js; its card and Claude are told.)
+// ownImports.js, or the command or its variables name the project folder or another branch's copy by an absolute path,
+// see mainPaths.js; its card and Claude are told, both when both apply.)
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
 // may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
 // (`jobVars`: the environment variables the person set for this job only, see projectVars.js, used again when it runs
@@ -267,14 +268,15 @@ export function versionNote(j, head = undefined) {
 /**
  * What Claude is told about how a job came to run, after its command: the person changed it from what Claude suggested
  * (`suggested`), it ran without asking (`auto`: always allowed), or in a folder on another branch (`mismatch`), or Python
- * may have loaded the project folder's code instead of the branch's (`codeWarning`, see ownImports.js).
+ * may have loaded the project folder's code instead of the branch's, or the command or its variables named the project
+ * folder or another branch's copy by an absolute path (`codeWarning`, see ownImports.js and mainPaths.js).
  */
 function jobAside(j) {
   const parts = [];
   if (j.suggested && j.suggested !== j.command) parts.push(`the person changed it from your \`${blankSecrets(j.suggested)}\``);
   if (j.auto) parts.push('always allowed, so it ran without asking');
   if (j.mismatch) parts.push(`it ran in a folder on ${j.mismatch.folderBranch ? `branch \`${j.mismatch.folderBranch}\`` : `commit ${String(j.mismatch.sha ?? '').slice(0, 7)} (on no branch)`}, not on this chat's branch`);
-  if (j.codeWarning) parts.push(`careful, Python may have loaded the project folder's code, not this branch's: ${j.codeWarning}`);
+  if (j.codeWarning) parts.push(`careful, it may have used other code than this branch's (the project folder's, say): ${j.codeWarning}`);
   if (j.deps?.length) parts.push(`it ran ${usedNote(j.deps)}`);
   if (j.depWarning) parts.push(`careful: ${j.depWarning}`);
   // (Its own environment variables, set for it only: names, and values only of those that aren't secret.)
@@ -538,6 +540,19 @@ export class ChatJobs extends EventEmitter {
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning), ranWith ? { ranWith } : {});
     this.items.set(j.id, j);
     return this.launch(j, env, secrets, prepare);
+  }
+
+  /** The project in `depPath` is ignored now (see RunDeps.ignore): jobs drop the choice made for it for them only. */
+  dropDepChoice(depPath) {
+    let changed = false;
+    for (const j of [...this.items.values(), ...this.aside.values()]) {
+      const choice = withoutDep(j.depChoice, depPath);
+      if (choice === j.depChoice) continue;
+      if (choice) j.depChoice = choice;
+      else delete j.depChoice;
+      changed = true;
+    }
+    if (changed) this.save();
   }
 
   /** A new job's record, not started yet (see start and enqueue). */

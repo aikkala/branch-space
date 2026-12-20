@@ -1,0 +1,29 @@
+done:
+  - The pin's "unsaved changes in N files" count is the number of tracked files with uncommitted edits (the set unsavedFiles() returns, which blocks a move)
+  - A folder with only untracked files shows no warning; instead a quiet "N new files never committed" note (a real file count) that still opens the window
+  - Every other user of unsavedCount() / checkout().unsaved (deps.js, links.js, the folder watcher, chat switching) means tracked edits, with doc comments saying so
+  - Tests cover only-untracked-folders (no warning) and tracked edits plus untracked files (count equals tracked edits)
+  - Code Space descriptions updated for the changed functions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Repo.unsavedCount() counts only tracked files with uncommitted edits, the same set as unsavedFiles(), and Repo.checkout() reports new untracked files apart as `untracked`, counted per file
+    done: [1, 4]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Only untracked folders give unsaved 0 and untracked 4; tracked edits plus untracked give unsaved = unsavedFiles().length, test: server/repo.test.js }
+      - { kind: command, what: Repo tests pass, command: "node --test server/repo.test.js", result: all pass }
+  - claim: The pin shows the red warning only for tracked edits; with only new files it shows a quiet, clickable "N new files never committed" note, and the window it opens is then titled "New files in your project folder"
+    done: [2, 4]
+    files: [web/src/youAreHere.js, web/src/App.jsx, web/src/unsavedChanges.js, server/layout.test.js, server/unsavedChanges.test.js]
+    evidence:
+      - { kind: test, what: Pin notes for untracked-only and tracked-plus-untracked folders, test: [server/layout.test.js, server/unsavedChanges.test.js] }
+  - claim: Linked projects' checkouts and the "other project has unsaved edits Claude won't see" warning now count tracked edits only; the folder watcher redraws when either count changes; the chat's switch refusal already used unsavedFiles() and is unchanged
+    done: [3]
+    files: [server/deps.js, server/links.js, server/project.js, server/deps.test.js, server/links.test.js, server/links-routes.test.js]
+    evidence:
+      - { kind: test, what: ownFolder and linkedCheckout ignore a new untracked file, test: [server/deps.test.js, server/links.test.js, server/links-routes.test.js] }
+  - claim: Code Space descriptions describe the new meaning
+    done: [5]
+    files: [.branch-space/code/server/repo.js.yaml, .branch-space/code/server/deps.js.yaml, .branch-space/code/web/src/youAreHere.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/code/web/src/unsavedChanges.js.yaml, .branch-space/evidence/feature_folder-pin-count-only-tracked.yaml]
+    evidence:
+      - { kind: command, what: No stale descriptions for the touched files, command: "node bin/branch-space.js map status", result: none listed for repo.js, deps.js, youAreHere.js, project.js }

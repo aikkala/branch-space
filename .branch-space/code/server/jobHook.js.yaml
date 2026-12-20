@@ -9,13 +9,13 @@ symbols:
     fingerprint: e294fa28
   blockedCommand:
     description: The message Claude gets for a command that is turned down, or nothing when it may run.
-    fingerprint: 67444f50
+    fingerprint: ba959c5a
   hookDecision:
     description: The hook's answer for one call from Claude Code - only Bash commands are looked at, and anything it can't read goes through.
-    fingerprint: 7bafd230
+    fingerprint: 3a3feffe
   jobSettings:
-    description: The settings added to every job's Claude and to make-files runs with --settings (merged with the person's own) - the PreToolUse hook on Bash that runs bin/job-hook.js with this Node. Make-files runs pass handOver: false, so the messages don't mention RUN-AFTER.
-    fingerprint: d26abeff
+    description: "The settings added to every job's Claude and to make-files runs with --settings (merged with the person's own) - the PreToolUse hook on Bash that runs bin/job-hook.js with this Node. Make-files runs pass handOver: false, so the messages don't mention RUN-AFTER."
+    fingerprint: f88eba89
   runHook:
     description: Runs the hook on one call read from stdin - exit code 2 with the reason on stderr turns the command down, anything else lets it through.
-    fingerprint: 623dd755
+    fingerprint: "67911304"

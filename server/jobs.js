@@ -9,7 +9,7 @@ import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, acco
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
-import { runDepsPrompt } from './runDeps.js';
+import { runDepsPrompt, withoutDep } from './runDeps.js';
 import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
@@ -20,11 +20,12 @@ import { bringAlong, broughtPrompt, linkedBringAlong, readBringAlong, releaseBro
 import { StepLog, LiveTail, LIVE_EVENT, STEP_EVENT, stepsFromLog, prepareRunFolder, runFolderPrompt } from './console.js';
 import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
-import { effectiveEnv, envFolders, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
+import { effectiveEnv, envFolders, envPrefixes, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
 import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { mainPaths, mainPathsNote } from './mainPaths.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
 import { appendLog } from './appLog.js';
@@ -253,7 +254,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [] } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [] } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this is a developer who may not read the code and trusts you to write it well, so:',
@@ -305,6 +306,9 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   // The project installed editable from the person's own folder: this folder's code goes first on PYTHONPATH (ownImports.js).
   const code = importNote(imports, { who: 'your commands here' });
   if (code) lines.push(`- ${code}`);
+  // The person's variables naming the project folder (or another branch's copy) by an absolute path (mainPaths.js).
+  const pathsLine = mainPathsNote(paths, { who: 'your commands here' });
+  if (pathsLine) lines.push(`- ${pathsLine}`);
   lines.push(...copiesPrompt(job.deps, { work: job.worktree, project, branch: job.branch }));
   // Other projects installed in this project's environment, on the branches chosen for this branch (see runDeps.js).
   lines.push(...runDepsPrompt(job.runDeps, job.runDepWarning));
@@ -673,6 +677,18 @@ export class Jobs extends EventEmitter {
     job.deps = keep.length ? keep : undefined;
     this.save();
     return true;
+  }
+
+  /** The project in `depPath` is ignored now (see RunDeps.ignore): branches' work drops the choice made for it for its task only. */
+  dropRunDepChoice(depPath) {
+    let changed = false;
+    for (const job of this.jobs.values()) {
+      const choice = withoutDep(job.runDepChoice, depPath);
+      if (choice === job.runDepChoice) continue;
+      job.runDepChoice = choice;
+      changed = true;
+    }
+    if (changed) this.save();
   }
 
   update(job, patch) {
@@ -1244,7 +1260,10 @@ export class Jobs extends EventEmitter {
     const imports = this.importsOf(job);
     // (The project's name for the Branch Space tag in commits made in other projects' copies, unless turned off.)
     const tagAs = this.tagsOn ? this.projectName() : null;
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars: this.varsOf() });
+    const vars = this.varsOf();
+    // (The person's variables may name the project folder by an absolute path: Claude is told, see mainPaths.js.)
+    const paths = this.pathsOf(job, vars);
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1526,6 +1545,14 @@ export class Jobs extends EventEmitter {
    */
   importsOf(job) {
     return ownImports({ env: job.env ?? null, projectPath: this.repo?.path ?? null, folder: job.worktree });
+  }
+
+  /**
+   * The absolute paths in the person's variables (`vars`) that point into the project folder or another branch's copy
+   * instead of job's own folder (see mainPaths.js).
+   */
+  pathsOf(job, vars = null) {
+    return mainPaths({ vars: vars ?? this.varsOf(), folder: job.worktree, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: envPrefixes(job.env ?? null, this.repo?.path ?? null, { folder: job.worktree }) });
   }
 
   /**

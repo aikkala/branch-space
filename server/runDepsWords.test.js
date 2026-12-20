@@ -2,7 +2,7 @@
 // The page's words for which branch of another project a command or task uses (web/src/runDeps.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { depChosenWords, depOptions, depWhat, depsLead, taskDepWords, usedTags, withChoice, withoutChoice } from '../web/src/runDeps.js';
+import { IGNORE, depChosenWords, depOptions, depWhat, depsLead, ignoreWords, taskDepWords, usedTags, withChoice, withoutChoice } from '../web/src/runDeps.js';
 
 test('the card says which version of the other project is used, in plain words', () => {
   assert.equal(depWhat({ name: 'lib', use: 'feature/rescale', sha: 'abcdef1234' }), 'branch feature/rescale (abcdef1)');
@@ -17,12 +17,22 @@ test('the card says which version of the other project is used, in plain words',
   assert.equal(depChosenWords({ chosen: null }), '');
 });
 
-test('the picker offers the folder as it is first, then each branch, marking the one open there', () => {
-  const opts = depOptions({ branches: ['main', 'feature/rescale'], checkout: { on: 'main' } });
-  assert.deepEqual(opts.map((o) => o.value), ['', 'main', 'feature/rescale']);
-  assert.match(opts[0].label, /Its own folder as it is \(now on main\)/);
-  assert.match(opts[1].label, /open in its folder/);
-  assert.deepEqual(depOptions(null).map((o) => o.value), ['']);
+test('the picker offers its own folder as installed (no switch) first, then ignoring it, then each branch, marking the one open there', () => {
+  const opts = depOptions({ name: 'mujoco-cyclist', branches: ['main', 'feature/rescale'], checkout: { on: 'main' } });
+  assert.deepEqual(opts.map((o) => o.value), ['', IGNORE, 'main', 'feature/rescale']);
+  assert.equal(opts[0].label, "mujoco-cyclist's own folder, as installed (no switch, now on main)");
+  assert.equal(opts[1].label, 'Ignore mujoco-cyclist');
+  assert.match(opts[2].label, /open in its folder/);
+  assert.deepEqual(depOptions(null).map((o) => o.value), ['', IGNORE]);
+  assert.equal(depOptions(null, 'lib')[0].label, "lib's own folder, as installed (no switch)");
+  assert.match(IGNORE, /:/, 'a value no git branch can have (git refuses a colon in a branch name)');
+});
+
+test('ignoring says honestly that Python still imports the project as installed until it is uninstalled', () => {
+  const words = ignoreWords('mujoco-cyclist');
+  assert.match(words, /stops tracking and switching mujoco-cyclist/);
+  assert.match(words, /stays importable from the environment as installed \(from its own folder\) until you uninstall it there/);
+  assert.match(words, /pip uninstall/);
 });
 
 test('a choice for one command or task is kept per project, and a task row names it', () => {

@@ -1104,6 +1104,11 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');
+    // …and new files git doesn't track, in a few folders, for the new-files tree in that window (folders with counts and sizes).
+    for (const [rel, bytes] of [['scratch.txt', 120], ['data/raw/a.csv', 40000], ['data/raw/b.csv', 52000], ['data/raw/c.csv', 3100], ['data/clean/a.csv', 18000], ['experiments/run-1/notes.md', 900], ['experiments/run-1/loss.png', 64000]]) {
+      fs.mkdirSync(path.dirname(path.join(demoPath, rel)), { recursive: true });
+      fs.writeFileSync(path.join(demoPath, rel), Buffer.alloc(bytes, 97));
+    }
     // (Unit tests once more on main, now with those edits not saved yet: its run there is marked so.)
     if (tests?.tab) await again('main');
     // A second Claude account, "Team", added but never signed in (the claude stand-in can't sign anything in), so the

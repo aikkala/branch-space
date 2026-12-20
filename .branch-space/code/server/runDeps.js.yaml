@@ -1,17 +1,20 @@
 description: >
   Lets a project's commands (and Claude's work on its branches) use a chosen branch of another open project that is installed into its environment straight from that project's folder (an editable install), instead of whatever branch that folder has open. Each branch remembers its choice, a command or task can have its own, and a chosen branch runs from a copy kept for running only, so the other project's own folder is never switched. The files and folders git doesn't keep (compiled parts, .env, data) that were chosen for that project are brought into the copy, as for a task's copy.
 notes: >
-  The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one).
+  The choices are kept in run-deps.json in the project's data folder, with what each branch's last command ran with, for the warning when the other project's folder has moved to another branch since, and the projects this one ignores. Ignoring a project only stops Branch Space tracking and switching it: Python still imports it from the environment as installed until it is uninstalled there. Copies are git worktrees, one per commit, kept under dep-copies/ and removed after a few days unused (never while a command runs with one).
 symbols:
   installedFrom:
-    description: Which of the other projects' folders the environment a command uses has installed straight from those folders.
-    fingerprint: 0e5e2dee
+    description: Which of the other projects' folders the environments a project's commands use (see envPrefixes in server/projectEnv.js) have installed straight from those folders.
+    fingerprint: 948c135b
   usedWords:
     description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was.
     fingerprint: 6c07a7c8
   usedNote:
     description: One line for Claude about all the other projects a command ran with.
     fingerprint: 793d9e91
+  withoutDep:
+    description: A choice for one command or task without one other project, used when that project is ignored.
+    fingerprint: edad5a8e
   runDepsPrompt:
     description: The lines in Claude's instructions for a task about which branch of each other project its commands load, from a copy it must not change, and any warning.
     fingerprint: bef84e79
@@ -19,17 +22,32 @@ symbols:
     description: Whether two lists of what a command would run with say the same to the person, so a card shown earlier can be checked before running.
     fingerprint: 15186d28
   RunDeps:
-    description: Keeps each branch's choice of other projects' branches, works out what a command or task would run with, and gets the copies ready.
-    fingerprint: fc54d7aa
+    description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with, and gets the copies ready."
+    fingerprint: 24facac0
+  RunDeps.isIgnored:
+    description: Whether this project ignores another project for its commands.
+    fingerprint: 9c13d8d9
+  RunDeps.ignore:
+    description: "\"Ignore this project\": leaves another project out of every branch's commands from now on (no line on cards, nothing recorded, no warning, nothing told to Claude) and drops every choice saved for it. Also what \"Not now\" to linking it does."
+    fingerprint: d91b8f31
+  RunDeps.unignore:
+    description: Stops ignoring another project, so it counts again while it is installed in the environment; it links nothing.
+    fingerprint: df8177ea
+  RunDeps.takeDismissed:
+    description: Once, for answers from before ignoring existed, ignores the projects the person said "Not now" to linking, unless a branch chose a version of one.
+    fingerprint: 5d8f8ea7
+  RunDeps.ignoredList:
+    description: The ignored projects still installed in the environment, for the entries that undo ignoring.
+    fingerprint: b97e613f
   RunDeps.clean:
-    description: A choice for one command or task as the page sent it, kept only for known other projects.
-    fingerprint: 9c0a1304
+    description: "A choice for one command or task as the page sent it, kept only for known other projects that aren't ignored."
+    fingerprint: 6848ad75
   RunDeps.settingFor:
     description: The choices saved for a branch's commands.
     fingerprint: c142c8d0
   RunDeps.set:
-    description: Saves the branch of another project a branch's commands use, or goes back to its own folder as it is.
-    fingerprint: e35d5f9b
+    description: "Saves the branch of another project a branch's commands use, or goes back to its own folder as it is; never a branch for an ignored project."
+    fingerprint: 7a1cfa96
   RunDeps.inherit:
     description: A new branch starts with the choices of the branch it is made from.
     fingerprint: b3b01e52
@@ -37,11 +55,11 @@ symbols:
     description: Drops the choices of a branch that is gone, handing them back so a removal can be undone. Called when a branch is removed.
     fingerprint: 23755b6b
   RunDeps.restore:
-    description: Puts back the choices a removed branch had when its removal is undone, unless the name already has new ones.
-    fingerprint: 78ae22b2
+    description: "Puts back the choices a removed branch had when its removal is undone, unless the name already has new ones, leaving out projects ignored since."
+    fingerprint: edfe1d5e
   RunDeps.list:
-    description: The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for.
-    fingerprint: 4744645b
+    description: "The other projects a branch's commands depend on - those installed straight from their folder into the environment, and any one a choice was made for - leaving out ignored ones."
+    fingerprint: f7523fe7
   RunDeps.plan:
     description: Without asking git, which branch of each would be used and where that choice comes from (this command only, the branch, or the default).
     fingerprint: 0f23cce2
@@ -62,7 +80,7 @@ symbols:
     fingerprint: 4abbea8e
   RunDeps.prepare:
     description: Gets a command's other projects ready - a copy of each chosen branch's latest version and the folders to put on PYTHONPATH after the project's own code - and returns what it runs with for its record.
-    fingerprint: 46e025e5
+    fingerprint: 290a433e
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5

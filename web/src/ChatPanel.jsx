@@ -19,6 +19,8 @@ import { NewIssueDialog } from './NewIssue.jsx';
 import { LaterMessage, RunMessage } from './ChatRun.jsx';
 import { JobActionMessage } from './JobAction.jsx';
 import { FilesMessage } from './MadeCard.jsx';
+import { RepairedNote } from './RepairedNote.jsx';
+import { UnreadableBlock } from './UnreadableBlock.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
 import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './chatRun.js';
@@ -689,6 +691,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                 <div key={i} className="msg task issue">
                   <span className="msg-task-label">An issue for Branch Space, ready to check</span>
                   <b>{m.title || 'Issue'}</b>
+                  <RepairedNote m={m} />
                   <details>
                     <summary>What it says</summary>
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
@@ -706,6 +709,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                 <div key={i} className="msg task issue">
                   <span className="msg-task-label">An issue for {m.project?.name ?? m.wanted ?? 'this project'}, ready to check</span>
                   <b>{m.title || 'Issue'}</b>
+                  <RepairedNote m={m} />
                   <details>
                     <summary>What it says</summary>
                     <div className="msg-task-prompt"><Markdown text={m.body} /></div>
@@ -723,6 +727,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                     )}
                   </div>
                 </div>
+              ) : m.role === 'unreadable' ? (
+                <UnreadableBlock key={i} m={m} />
               ) : m.role === 'handoff' ? (
                 <HandoffMessage key={m.id ?? i} m={m} />
               ) : m.role === 'task' ? (
@@ -740,6 +746,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                       <b>{m.title}</b>
                       {/* Linked to the project's GitHub issues by an "Issue:" line in Claude's task block. */}
                       <FixesIssues issues={m.issues ?? []} />
+                      <RepairedNote m={m} />
                       <details>
                         <summary>What Claude will be asked to do</summary>
                         <div className="msg-task-prompt"><Markdown text={m.prompt} /></div>

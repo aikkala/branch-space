@@ -61,14 +61,14 @@ test("a linked project's current checkout: branch, exact save point, unsaved cha
     assert.equal(info.defaultBranch, 'main');
     assert.equal(info.checkout.branch, 'main');
     assert.equal(info.checkout.subject, 'Second version');
-    assert.equal(info.checkout.unsaved, 0);
+    assert.equal('unsaved' in info.checkout, false);
     assert.deepEqual(info.working, []);
 
-    // Unsaved changes are counted.
+    // Edits to tracked files are counted; a new untracked file isn't.
     fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
     fs.writeFileSync(path.join(dir, 'new.txt'), 'new');
     info = await linkedCheckout(dir);
-    assert.equal(info.checkout.unsaved, 2);
+    assert.equal('unsaved' in info.checkout, false);
     await git(['checkout', '-q', '--', 'a.txt'], { cwd: dir });
     fs.rmSync(path.join(dir, 'new.txt'));
 

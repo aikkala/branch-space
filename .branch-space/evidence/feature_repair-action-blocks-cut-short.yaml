@@ -1,0 +1,44 @@
+done:
+  - An action block (task, task-edit, issue, project-issue, make-files, run, job, when-done, …) whose text holds a code block opened with a bare ``` fence (the #37 shape) is taken whole, with nothing leaking into the reply
+  - Well-formed replies parse as before (named inner blocks, four-backtick outer blocks, a named code block after an action block, blocks left open at the end); ordinary code blocks are never repaired
+  - Repaired blocks are marked, and their cards (task, issue, project-issue, make-files, run/job, when-done, job action) say "This block's code fences were uneven; check that its end is right." with why in the hover text
+  - Claude is told to use four backticks around any block holding a code block and to give every inner code block a language, and the other prompts that describe blocks agree
+  - Tests cover the listed cases; Code Space descriptions are up to date
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: splitReply repairs an action block cut short by a bare inner fence, taking it up to the last bare fence before the next action block when those fences come to an even number, and marks it repaired; takeBlocks passes the mark on.
+    done: [1, 2]
+    files: [server/chatBlocks.js, server/chatBlocks.test.js]
+    evidence:
+      - { kind: test, what: "#37 cases, well-formed cases and the action-block list", test: server/chatBlocks.test.js }
+      - kind: command
+        what: The #37 example from the issue is taken whole and marked repaired
+        command: "node -e \"import('./server/chatBlocks.js').then(({takeBlocks})=>{const F='\\x60\\x60\\x60';const r=[F+'issue','Title: X','Some text',F,'Traceback ...',F,'More text',F,'after'].join('\\n');const o=takeBlocks(r,{issue:b=>b.body});console.log(JSON.stringify(o))})\""
+        expect: '"repaired":true'
+        result: 'found one issue whose body runs to "More text", repaired: true, and the reply text is just "after"'
+      - kind: text
+        what: Why the rule counts an even number, not an odd one
+        text: "In the #37 example the false end is followed by exactly two bare fences (the inner block's end and the real end), the same count a well-formed reply gives, so an odd-count rule would never fire. The repair therefore fires on an even, non-zero count. Fences alone can't tell #37 apart from an action block followed by prose and a bare (unnamed) ordinary code block. That shape is now read as one repaired block whose card says to check its end. A test records this trade-off."
+  - claim: Chat messages made from a repaired block carry repaired, and every card made from a block shows the uneven-fences note, with the explanation in its title.
+    done: [3]
+    files: [server/chat.js, web/src/RepairedNote.jsx, web/src/ChatPanel.jsx, web/src/ChatRun.jsx, web/src/JobAction.jsx, web/src/MadeCard.jsx, server/repairedNote.test.js]
+    evidence:
+      - { kind: test, what: "Repaired task and issue messages come out of replyParts marked", test: server/chatBlocks.test.js }
+      - { kind: test, what: "The note rendered on its own and on run, job-action and files cards, absent otherwise", test: server/repairedNote.test.js }
+      - { kind: command, what: Lint (rules of hooks), command: npm run lint, result: no problems }
+      - { kind: command, what: The page builds, command: npx vite build, expect: built in, result: built }
+      - { kind: text, what: Not shown in a screenshot, text: "The task, issue and project-issue cards are written inline in ChatPanel.jsx, so the render test does not cover them; the build and lint do. No screenshot was taken, because the sample data has no repaired message." }
+  - claim: QUOTE_BLOCK_NOTE now tells Claude to put four backticks around any block holding a code block and to give inner code blocks a language. The "Report an issue" prompt includes it, and that dialog's parser now reads the issue block with splitReply, so a traceback inside it is kept.
+    done: [4]
+    files: [server/chatBlocks.js, server/report.js, server/report.test.js]
+    evidence:
+      - { kind: test, what: "The note's wording, and parseReply with four-backtick, named and bare inner fences", test: [server/chatBlocks.test.js, server/report.test.js] }
+  - claim: The Code Space descriptions describe the repair, the marked messages, the new note component and the report parser.
+    done: [5]
+    files: [.branch-space/code/server/chatBlocks.js.yaml, .branch-space/code/server/chat.js.yaml, .branch-space/code/server/report.js.yaml, .branch-space/code/web/src/*.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_repair-action-blocks-cut-short.yaml]
+    evidence:
+      - { kind: command, what: The descriptions I touched are confirmed, command: "node bin/branch-space.js map status", result: "none of the touched entries are listed as out of date" }
+      - kind: test
+        what: New tests fail on the old code
+        test: [server/chatBlocks.test.js, server/report.test.js]
+        result: "Run against HEAD before the change: chatBlocks.test.js fails (ACTION_BLOCKS is missing, and the #37 cases fail), and so does the new parseReply test"

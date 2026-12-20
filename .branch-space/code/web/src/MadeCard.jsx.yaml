@@ -5,7 +5,7 @@ symbols:
     fingerprint: cfa430bd
   FilesCard:
     description: "What such a message shows as things stand: the offer, how it was answered, the files' card, or one line (which offers to open the files' Console tab again once it was closed)."
-    fingerprint: 7692c4bb
+    fingerprint: 9f7207b8
   MadeFilesView:
     description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
     fingerprint: 1f717520

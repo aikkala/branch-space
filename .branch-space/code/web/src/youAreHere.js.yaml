@@ -1,1 +1,6 @@
 description: Helpers for the "Your project folder" pin that shows what the project's own folder has open.
+symbols:
+  youAreHereText:
+    description: >
+      The pin's label, notes and hover text: the branch or save point, how far behind it is, a warning about tracked files with uncommitted edits, or, when there are none, a quiet note about new files never committed. Both notes open the "unsaved changes" window.
+    fingerprint: 387ee5e0

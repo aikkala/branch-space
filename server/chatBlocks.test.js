@@ -3,10 +3,11 @@
 // inside another one is never taken for a block of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitReply, takeBlocks } from './chatBlocks.js';
+import { ACTION_BLOCKS, QUOTE_BLOCK_NOTE, splitReply, takeBlocks } from './chatBlocks.js';
 import { Chats, takeIssues, takeProjectIssues, takeTaskEdits, takeTasks } from './chat.js';
-import { takeRuns } from './chatRuns.js';
-import { takeLaters } from './chatLater.js';
+import { JOB_BLOCKS, RUN_BLOCKS, takeRuns } from './chatRuns.js';
+import { LATER_BLOCKS, takeLaters } from './chatLater.js';
+import { MAKE_BLOCKS } from './makeFiles.js';
 
 const F = '```';
 
@@ -263,4 +264,153 @@ test('a job block with a command is a job to run; one whose first line says stop
   const { runs, text } = takeRuns(reply);
   assert.deepEqual(runs.map((r) => [r.command, !!r.job]), [['python train.py --epochs 50', true], ['npm test', false]]);
   assert.match(text, /```job stop\nJob 3\n```/);
+});
+
+// Issue #37: a code block with a bare opening fence inside a three-backtick action block. Its opener used to end the
+// block, so the rest of the block leaked into the reply.
+const TRACEBACK = ['Traceback (most recent call last):', '  File "app.py", line 3, in <module>', 'ZeroDivisionError: division by zero'];
+
+/** An action block of `kind` holding a bare inner code block (the #37 shape), with `after` lines after it. */
+const bareInner = (kind, title, after = []) => [
+  `${F}${kind}`,
+  `Title: ${title}`,
+  'Running the app crashes:',
+  F, // the inner block's bare opener, which looked like the end
+  ...TRACEBACK,
+  F, // the inner block's end
+  'It should print a message instead.',
+  F, // the real end
+  ...after,
+];
+
+test('#37: a task or issue with a bare inner code block is taken whole, its end repaired and marked', async () => {
+  for (const kind of ['task', 'issue']) {
+    const reply = ['Here it is:', '', ...bareInner(kind, 'Crash on start'), '', 'Check it, please.'].join('\n');
+    const pieces = splitReply(reply, [kind]);
+    const block = pieces.find((p) => typeof p !== 'string');
+    assert.equal(block.repaired, true);
+    assert.equal(block.body, ['Title: Crash on start', 'Running the app crashes:', F, ...TRACEBACK, F, 'It should print a message instead.'].join('\n'));
+    const all = await parts(reply);
+    assert.deepEqual(all.added.map((m) => [m.role, m.repaired]), [[kind, true]]);
+    const text = kind === 'task' ? all.added[0].prompt : all.added[0].body;
+    assert.match(text, /^Running the app crashes:\n```\nTraceback/);
+    assert.match(text, /ZeroDivisionError: division by zero\n```\nIt should print a message instead\.$/);
+    // Nothing of the block leaks into the reply.
+    assert.equal(all.replyText, 'Here it is:\n\nCheck it, please.');
+  }
+  const { found, text } = takeBlocks(bareInner('issue', 'X').join('\n'), { issue: (b) => b.body });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].repaired, true);
+  assert.equal(text, '');
+  assert.deepEqual(takeIssues(bareInner('issue', 'X').join('\n')).issues.map((i) => i.title), ['X']);
+});
+
+test('#37: a named inner code block still works as before, and is not marked repaired', async () => {
+  const reply = [
+    `${F}task`,
+    'Title: Crash on start',
+    'Running the app crashes:',
+    `${F}text`,
+    ...TRACEBACK,
+    F,
+    'It should print a message instead.',
+    F,
+    'Added it.',
+  ].join('\n');
+  const all = await parts(reply);
+  assert.deepEqual(all.added.map((m) => m.role), ['task']);
+  assert.equal(all.added[0].repaired, undefined);
+  assert.equal(all.added[0].prompt, ['Running the app crashes:', `${F}text`, ...TRACEBACK, F, 'It should print a message instead.'].join('\n'));
+  assert.equal(all.replyText, 'Added it.');
+  assert.equal(splitReply(reply, ['task'])[0].repaired, undefined);
+});
+
+test('#37: a well-formed block followed by prose and a bash code block keeps the bash block in the reply', async () => {
+  const reply = [
+    `${F}task`,
+    'Title: Faster tests',
+    'Run the tests in parallel.',
+    F,
+    'Meanwhile you can try this yourself:',
+    `${F}bash`,
+    'npm test -- --parallel',
+    F,
+    `${F}issue`,
+    'Title: Slow tests',
+    'They take long.',
+    F,
+    'That is all.',
+  ].join('\n');
+  const all = await parts(reply);
+  assert.deepEqual(all.added.map((m) => [m.role, m.repaired]), [['task', undefined], ['issue', undefined]]);
+  assert.equal(all.added[0].prompt, 'Run the tests in parallel.');
+  assert.equal(all.added[1].body, 'They take long.');
+  assert.equal(all.replyText, `Meanwhile you can try this yourself:\n${F}bash\nnpm test -- --parallel\n${F}\n\nThat is all.`);
+});
+
+test('#37: two action blocks in a row, the first with a bare inner block, are both read right', async () => {
+  const reply = ['Two things:', ...bareInner('issue', 'Crash on start'), ...bareInner('task', 'Fix the crash'), 'Done.'].join('\n');
+  const all = await parts(reply);
+  assert.deepEqual(all.added.map((m) => [m.role, m.title, m.repaired]), [['task', 'Fix the crash', true], ['issue', 'Crash on start', true]]);
+  for (const text of [all.added[0].prompt, all.added[1].body]) assert.match(text, /\nIt should print a message instead\.$/);
+  assert.equal(all.replyText, 'Two things:\n\nDone.');
+  // Only the first broken, the second well-formed: the second is read as written.
+  const mixed = ['A:', ...bareInner('task', 'One'), `${F}task`, 'Title: Two', 'Plain.', F].join('\n');
+  const { tasks, text } = takeTasks(mixed);
+  assert.deepEqual(tasks.map((t) => [t.title, t.prompt.split('\n').at(-1)]), [['One', 'It should print a message instead.'], ['Two', 'Plain.']]);
+  assert.equal(text, 'A:');
+});
+
+test('#37: a four-backtick block with bare inner fences is read as before, not repaired', async () => {
+  const reply = ['````issue', 'Title: Crash', 'It crashes:', F, ...TRACEBACK, F, 'Please fix.', '````', 'Ready to send.'].join('\n');
+  const all = await parts(reply);
+  assert.deepEqual(all.added.map((m) => [m.role, m.repaired]), [['issue', undefined]]);
+  assert.equal(all.added[0].body, ['It crashes:', F, ...TRACEBACK, F, 'Please fix.'].join('\n'));
+  assert.equal(all.replyText, 'Ready to send.');
+});
+
+test('#37: a block left open still ends at the end of the reply; odd leftover fences change nothing', () => {
+  const open = `${F}task\nTitle: T\nDo it:\n${F}text\nnpm test`;
+  assert.deepEqual(takeTasks(open).tasks, [{ title: 'T', prompt: `Do it:\n${F}text\nnpm test` }]);
+  assert.equal(splitReply(open, ['task'])[0].repaired, undefined);
+  // A bare inner block whose outer end is missing: one bare fence follows, which pairs with nothing, so as before.
+  const cut = [`${F}task`, 'Title: T', 'Crash:', F, ...TRACEBACK, F, 'more'].join('\n');
+  assert.equal(splitReply(cut, ['task'])[0].repaired, undefined);
+  assert.equal(takeTasks(cut).tasks[0].prompt, 'Crash:');
+});
+
+test('#37: ordinary code blocks are never repaired, only the blocks the app acts on', () => {
+  const reply = [`${F}`, 'a', F, 'b', F, 'c', F].join('\n');
+  assert.ok(splitReply(reply).every((p) => typeof p === 'string' || !p.repaired));
+  // (Fences alone can't tell an action block followed by a bare ordinary code block from the #37 shape: such a block
+  // is taken up to the last bare fence too, and its card says to check its end. Claude is told to name every code block.)
+  const after = [`${F}task`, 'Title: T', 'Do it.', F, 'For example:', F, 'npm test', F].join('\n');
+  assert.equal(splitReply(after, ['task'])[0].repaired, true);
+});
+
+test('every block the chat acts on counts as an action block', () => {
+  const names = ['task', 'task-edit', 'issue', 'project-issue', ...Object.keys({ ...RUN_BLOCKS, ...JOB_BLOCKS, ...LATER_BLOCKS, ...MAKE_BLOCKS })];
+  for (const name of names) assert.ok(ACTION_BLOCKS.includes(name), name);
+});
+
+test('Claude is told to use four backticks around a block holding code, and to name inner code blocks', () => {
+  assert.match(QUOTE_BLOCK_NOTE, /contains any code block/);
+  assert.match(QUOTE_BLOCK_NOTE, /four\s+backticks/);
+  assert.match(QUOTE_BLOCK_NOTE, /always give each code block inside it a language/);
+});
+
+test('a block whose reader cannot use it is reported as unreadable and stays in the reply', async () => {
+  const bad = `${F}task\nno title here\n${F}`;
+  const { text, found, unreadable } = takeBlocks(`hi\n${bad}\nbye`, { task: () => null });
+  assert.equal(found.length, 0);
+  assert.deepEqual(unreadable, [{ name: 'task', raw: bad }]);
+  assert.match(text, /no title here/);
+  // Blocks of other names are not reported.
+  assert.deepEqual(takeBlocks(`${F}js\nx\n${F}`, { task: () => null }).unreadable, []);
+  // In a whole reply: a card message for it, next to the text left in the reply.
+  const whole = await parts(`Here:\n${F}task\n${F}\nok`);
+  const card = whole.added.find((m) => m.role === 'unreadable');
+  assert.equal(card?.name, 'task');
+  assert.match(card.raw, /^```task/);
+  assert.match(whole.replyText, /```task/);
 });

@@ -15,10 +15,11 @@ import { ALLOWED_TOOLS } from './jobs.js';
 import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from './makeFiles.js';
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
-import { envHow, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { envHow, envPrefixes, envProcess, withoutEnvFolder } from './projectEnv.js';
 import { varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
+import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { binFor, moveToBin } from './recycleBin.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
 
@@ -579,7 +580,10 @@ export class Deliverables extends EventEmitter {
     // A project installed editable from the person's own folder loads the copy's code instead (see ownImports.js),
     // so the files come from the version they say they used.
     const imports = this.importsOf(folders.project, env);
-    const runs = [envHow(env), varsNote(this.vars(), { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' })].filter(Boolean).join(' ');
+    // (And the person's variables may name the project folder by an absolute path, see mainPaths.js.)
+    const vars = this.vars();
+    const paths = mainPaths({ vars, folder: folders.project, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: envPrefixes(env, this.repo?.path ?? null, { folder: folders.project }) });
+    const runs = [envHow(env), varsNote(vars, { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' }), mainPathsNote(paths, { who: 'what you run here' })].filter(Boolean).join(' ');
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];
@@ -615,7 +619,7 @@ export class Deliverables extends EventEmitter {
     ];
     Object.assign(r, { activity: 'Starting Claude…', resumed: goesOn ? !!resume : undefined, gotWork: false, looked: 0 });
     // The same warning a command's card shows, so it isn't only Claude who is told (see importNote).
-    r.codeWarning = imports?.warning || undefined;
+    r.codeWarning = [imports?.warning, imports?.sources, mainPathsWarning(paths)].filter(Boolean).join(' ') || undefined;
     let child;
     try {
       child = spawnClaude(args, { cwd: scratch, input, env: this.claudeEnv(env, imports, scratch), bin: this.bin, use: 'build', project: this.repo?.path ?? null });

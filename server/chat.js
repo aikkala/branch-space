@@ -25,10 +25,11 @@ import { MAKE_BLOCKS, filesEndedText, madeNote, makeHowTo } from './makeFiles.js
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
-import { envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
+import { envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
-import { sameDeps } from './runDeps.js';
+import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
+import { sameDeps, withoutDep } from './runDeps.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
@@ -1185,7 +1186,7 @@ export class Chats extends EventEmitter {
         topic: c.topic || null,
         asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'unreadable').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -1824,7 +1825,9 @@ export class Chats extends EventEmitter {
     // The person's own environment variables: their names, and only the values that aren't secret (see projectVars.js).
     const vars = varsNote(this.varsOf(), { where: 'for the commands you ask to run' });
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
-    const code = mainFolder ? '' : importNote(this.importsFor(await this.plannedRunFolder(branch).catch(() => null)), { who: 'the commands run from this chat' });
+    // (And whether the person's variables name the project folder by an absolute path, see mainPaths.js.)
+    const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
+    const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
@@ -1984,7 +1987,7 @@ export class Chats extends EventEmitter {
    */
   async replyParts(branch, reply, { github = null, issueOthers = [], runs = true, fromAutoReply = false } = {}) {
     // (All in one pass, so a block written inside another one, such as a run block quoted in a task, stays its text.)
-    const { text: replyText, found } = takeBlocks(reply, {
+    const { text: replyText, found, unreadable } = takeBlocks(reply, {
       ...LATER_BLOCKS,
       ...(runs ? RUN_BLOCKS : {}),
       ...(runs ? JOB_BLOCKS : {}),
@@ -1995,6 +1998,9 @@ export class Chats extends EventEmitter {
       ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
     });
     const of = (...names) => found.filter((f) => names.includes(f.name)).map((f) => f.value);
+    // (A block whose uneven code fences were repaired, see splitReply, gets a card that says to check where it ends.)
+    const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
+    const mark = (value, message) => (message && repaired.has(value) ? { ...message, repaired: true } : message);
     const laters = of(...Object.keys(LATER_BLOCKS));
     // (A ```job block is either a job to run or a request to stop, close, remove or unqueue one, see anyJobBlock.)
     const jobBlocks = of(...Object.keys(JOB_BLOCKS));
@@ -2005,25 +2011,27 @@ export class Chats extends EventEmitter {
     const edits = of('task-edit');
     const asked = of('task');
     const taskMessages = [
-      ...(await Promise.all(edits.map((e) => this.taskEditMessage(branch, e)))),
-      ...(await Promise.all(asked.map((t) => this.taskMessage(branch, t)))),
+      ...(await Promise.all(edits.map(async (e) => mark(e, await this.taskEditMessage(branch, e))))),
+      ...(await Promise.all(asked.map(async (t) => mark(t, await this.taskMessage(branch, t))))),
     ];
     // (The commands of one reply run one after another; those of different replies may run side by side.)
     const turn = newId();
     // (Those asked for in a reply Claude gave by itself are marked: one of them that runs without the person approving
     // it never gets another reply by itself, see quickJob.)
-    const runMessages = runBlocks.map((r) => ({ ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
+    const runMessages = runBlocks.map((r) => mark(r, { ...this.runMessage(branch, r.command, turn, r), ...(fromAutoReply ? { fromAutoReply: true } : {}) }));
     const laterMessages = [];
-    for (const later of laters) laterMessages.push(await this.laterMessage(branch, later, { newRuns: runMessages }));
-    const actionMessages = jobBlocks.filter((b) => b.kind === 'action').map((a) => this.jobActionMessage(branch, a));
+    for (const later of laters) laterMessages.push(mark(later, await this.laterMessage(branch, later, { newRuns: runMessages })));
+    const actionMessages = jobBlocks.filter((b) => b.kind === 'action').map((a) => mark(a, this.jobActionMessage(branch, a)));
     const added = [
       ...taskMessages,
       ...runMessages,
       ...laterMessages,
       ...actionMessages,
-      ...of(...Object.keys(MAKE_BLOCKS)).map((b) => this.filesMessage(branch, b)),
-      ...issues.map((it) => ({ role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
-      ...projectIssues.map((it) => this.projectIssueMessage(branch, it, { github })).filter(Boolean),
+      ...of(...Object.keys(MAKE_BLOCKS)).map((b) => mark(b, this.filesMessage(branch, b))),
+      ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
+      ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
+      // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
@@ -2392,6 +2400,7 @@ export class Chats extends EventEmitter {
     const p = path.resolve(String(depPath ?? ''));
     const known = this.runDeps.candidates().find((c) => path.resolve(c.path) === p);
     if (!known) throw new Error('That project isn\'t one this project\'s commands can use');
+    if (this.runDeps.isIgnored?.(p)) throw new Error(`This project ignores ${known.name || path.basename(p)}: stop ignoring it first (in the branch panel)`);
     const want = use ? String(use) : null;
     if (want && !(await this.runDeps.tip(p, want))) throw new Error(`${known.name || path.basename(p)} has no branch called '${want}'`);
     if (remember) {
@@ -2406,6 +2415,28 @@ export class Chats extends EventEmitter {
     }
     this.save();
     return this.viewOf(branch);
+  }
+
+  /**
+   * Which other projects count changed for every branch (one is ignored now, or not any more, see RunDeps.ignore): the
+   * cards still waiting to run show what they run with again. `ignored`: the folder of a project now ignored, whose
+   * choices made for one command only are dropped from every card and queued job.
+   */
+  async refreshAllDeps({ ignored = null } = {}) {
+    for (const [b, chat] of this.chats) {
+      let changed = false;
+      for (const m of chat.messages) {
+        if (m.role !== 'run') continue;
+        const choice = ignored ? withoutDep(m.depChoice, ignored) : m.depChoice;
+        const asking = m.status === 'asking';
+        if (choice === m.depChoice && !asking) continue;
+        this.patchRun(b, m.id, { depChoice: choice, ...(asking ? { deps: await this.depsView(this.runBranchOf(b, m), choice) } : {}) }, { quiet: true });
+        changed = true;
+      }
+      if (changed) this.emit('chat', b, this.viewOf(b));
+    }
+    if (ignored) this.jobs?.dropDepChoice?.(ignored);
+    this.save();
   }
 
   /** The choices for branch `on`'s commands changed: every card still waiting to run there shows them again. */
@@ -2427,12 +2458,27 @@ export class Chats extends EventEmitter {
    */
   importsFor(folder) {
     if (!folder || !this.repo?.path) return { roots: [], warning: null, names: [] };
-    return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder, base: withoutInternalEnv() });
+    return ownImports({ env: this.projectEnv(), projectPath: this.repo.path, folder });
   }
 
-  /** The warning for a command's card when it can't be made to load the branch's own code (see importsFor), or null. */
-  codeWarningFor(folder) {
-    return this.importsFor(folder).warning ?? null;
+  /**
+   * The absolute paths in the variables a command in `folder` gets (the project's, with `jobVars` on top) and in its
+   * text (`command`) that point into the project folder or another branch's copy instead of `folder` (see mainPaths.js).
+   */
+  pathsFor(folder, { command = null, jobVars = null } = {}) {
+    if (!folder || !this.repo?.path) return [];
+    return mainPaths({ command, vars: this.varsOf(jobVars ?? []), folder, projectPath: this.repo.path, dataDir: this.dataDir, envPrefixes: envPrefixes(this.projectEnv(), this.repo.path, { folder }) });
+  }
+
+  /**
+   * The warning for a command's card when it may use other code than the branch's, or null: the project can't be made
+   * to load the branch's own code (see importsFor), and/or the command or its variables name the project folder or
+   * another branch's copy by an absolute path (see pathsFor). Both are shown when both apply.
+   */
+  codeWarningFor(folder, { command = null, jobVars = null } = {}) {
+    const imports = this.importsFor(folder);
+    const warnings = [imports.warning, imports.sources, mainPathsWarning(this.pathsFor(folder, { command, jobVars }))].filter(Boolean);
+    return warnings.length ? warnings.join(' ') : null;
   }
 
   async runFolder(branch) {
@@ -2586,7 +2632,7 @@ export class Chats extends EventEmitter {
           const folder = await this.folderOfRun(branch, m);
           // (When the folder is on another branch than it should be, even an always allowed command asks first.)
           // (A project installed editable from the project folder that the copy can't be made to load: the card warns.)
-          places.set(on, { folder, mismatch: await this.folderMismatchFor(on, folder), codeWarning: this.codeWarningFor(folder) });
+          places.set(on, { folder, mismatch: await this.folderMismatchFor(on, folder) });
         } catch (err) {
           places.set(on, { error: `Couldn't open the branch to run it: ${err.message}` });
         }
@@ -2596,7 +2642,9 @@ export class Chats extends EventEmitter {
         if (place?.error) this.patchRun(branch, m.id, { status: 'failed', checking: false, error: place.error, endedAt: Date.now() }, { quiet: true });
       }
       for (const m of pending.filter((p) => p.checking && !placeOf(p)?.error)) {
-        const { folder, mismatch, codeWarning } = placeOf(m);
+        const { folder, mismatch } = placeOf(m);
+        // (Or the command or its variables name the project folder by an absolute path: the card warns too.)
+        const codeWarning = this.codeWarningFor(folder, { command: m.command, jobVars: m.jobVars });
         // (One on another branch than the chat's is asked about every time, so the person always sees where it runs.)
         const other = this.runBranchOf(branch, m) !== branch;
         const check = checkCommand(m.command, folder);
@@ -2930,7 +2978,7 @@ export class Chats extends EventEmitter {
       // (Taken out of the queue meanwhile.)
       if (this.jobs.get(id)?.status !== 'queued') return null;
       const where = this.runWhereOf(folder);
-      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
+      const started = this.jobs.begin(id, { folder, env: { ...withoutInternalEnv(), ...deps.env }, where, mismatch, codeWarning: this.codeWarningFor(folder, { command: j.command, jobVars: this.jobs.ownVars(id) }), ...version, deps: deps.used, depWarning: deps.warning, ranWith: deps.ranWith, secrets: deps.secrets, prepare: deps.prepare });
       this.runDeps?.noteRan(branch, deps.used);
       if (started.runId) this.queuedRunStarted(started);
       return started;
@@ -3069,7 +3117,9 @@ export class Chats extends EventEmitter {
       why: check.why,
       mismatch,
       consoleType: guessedType(command),
-      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, codeWarning: folder ? this.codeWarningFor(folder) : undefined, deps: await this.depsView(runOn, m.depChoice) } : {}),
+      ...(moved ? { runOn: newOn !== branch ? newOn : undefined, deps: await this.depsView(runOn, m.depChoice) } : {}),
+      // (The new command may name the project folder by an absolute path, or no longer do so.)
+      ...(folder ? { codeWarning: this.codeWarningFor(folder, { command, jobVars: m.jobVars }) ?? undefined } : moved ? { codeWarning: undefined } : {}),
       ...(folder ? { where: this.runWhereOf(folder) } : {}),
     });
     this.save();
@@ -3162,7 +3212,7 @@ export class Chats extends EventEmitter {
     const now = this.runs(branch).find((r) => r.id === m.id);
     if (!now || now.status !== 'approved') return;
     const where = this.runWhereOf(folder);
-    const codeWarning = this.codeWarningFor(folder);
+    const codeWarning = this.codeWarningFor(folder, { command: now.command, jobVars: now.jobVars });
     const chat = this.get(branch);
     const tab = now.toConsole ? this.console.newId() : null;
     // (Marked as running with its job at once: a job that can't start ends straight after, see jobEnded.)
@@ -3284,7 +3334,7 @@ export class Chats extends EventEmitter {
       branch,
       where: this.runWhereOf(folder),
       mismatch,
-      codeWarning: this.codeWarningFor(folder),
+      codeWarning: this.codeWarningFor(folder, { command: text, jobVars }),
       ...version,
       tab: tabId,
       source: 'person',
@@ -3749,7 +3799,7 @@ export class Chats extends EventEmitter {
     if (planned && fs.existsSync(planned)) {
       const mismatch = await this.folderMismatchFor(branch, planned);
       if (mismatch) base.mismatch = mismatch;
-      const codeWarning = this.codeWarningFor(planned);
+      const codeWarning = this.codeWarningFor(planned, { command });
       if (codeWarning) base.codeWarning = codeWarning;
     }
     const cannot = (error) => ({ ...base, status: 'failed', exitCode: null, error });
@@ -3916,7 +3966,7 @@ export class Chats extends EventEmitter {
     const where = this.runWhereOf(folder);
     const mismatch = await this.folderMismatchFor(branch, folder);
     const version = await this.versionOf(folder);
-    const laterWarning = this.codeWarningFor(folder);
+    const laterWarning = this.codeWarningFor(folder, { command: m.command });
     let deps;
     try {
       deps = await this.depsFor(branch, folder);

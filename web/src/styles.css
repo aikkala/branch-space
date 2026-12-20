@@ -1710,8 +1710,10 @@ button.link:hover { background: none; }
 .run-dep { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .run-dep-what { overflow-wrap: anywhere; }
 .run-dep .msg-run-warning { flex-basis: 100%; }
-.run-dep-choose { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
-.run-dep-choose select { max-width: 100%; }
+.run-dep-choose { flex-basis: 100%; min-width: 0; max-width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
+.run-dep-choose label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; min-width: 0; }
+.run-dep-choose select { flex: 1 1 12em; min-width: 0; max-width: 100%; }
+.run-dep-ignored .run-dep-what { cursor: help; }
 .run-dep-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .side-run-deps { margin: 14px 0; }
 .side-run-deps h3 { margin-bottom: 6px; }
@@ -2523,8 +2525,9 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .unsaved-confirm { padding: 8px 12px; border-left: 3px solid var(--c-danger); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .unsaved-actions { flex-wrap: wrap; }
 .unsaved-subhead { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
-.unsaved-untracked > li { padding: 4px 10px; }
-.unsaved-untracked .unsaved-path { color: var(--muted); }
+/* The new files as the folder tree the Console's made files use (OtherFiles in ChatRun.jsx), in a scrolling box like the list above. */
+.unsaved-untracked { margin: 6px 0 4px; max-height: 30vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.unsaved-untracked .msg-made-others { margin: 0; padding: 2px 4px; }
 
 /* ---- reviewing a PR ------------------------------------------------------- */
 .rv-panel h2 { padding-right: 30px; }
@@ -5109,3 +5112,4 @@ button.stop-btn { color: var(--c-stop); background: var(--c-stop-bg); border-col
 button.stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-stop) 22%, transparent); border-color: var(--c-stop); }
 button.force-stop-btn { color: var(--c-force-stop); background: var(--c-force-stop-bg); border-color: var(--c-force-stop-border); }
 button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-force-stop) 22%, transparent); border-color: var(--c-force-stop); }
+.unreadable-raw { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; font-size: 12px; }
