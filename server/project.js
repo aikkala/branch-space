@@ -232,6 +232,13 @@ export async function openProject(repoArg, opts = {}) {
       autopilotTick();
       return task;
     },
+    // The person approved removing a task on a card in the chat (see Chats.approveTaskRemove); Undo puts it back as it was.
+    removeTask: (taskId) => tasks.removeKeeping(taskId),
+    restoreTask: (undo) => {
+      const task = tasks.putBack(undo);
+      autopilotTick();
+      return task;
+    },
     // When the person says a task is for another open project, Claude may put it straight on that project's list.
     name,
     otherProjects: () => otherProjects(),
@@ -1700,6 +1707,22 @@ export async function openProject(repoArg, opts = {}) {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
     res.json({ branch, chat: await chats.startFiles(branch, String(req.body.id ?? ''), { inConsole: req.body.inConsole == null ? null : !!req.body.inConsole }) });
+  }));
+  // A task Claude asked to remove (a ```task-remove block): the person presses "Remove task" on its card (the one approval),
+  // says no, or undoes a removal.
+  router.post('/chat/task-remove/approve', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.approveTaskRemove(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/task-remove/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.declineTaskRemove(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/task-remove/undo', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    refuseWhileUpdating();
+    res.json({ branch, chat: await chats.undoTaskRemove(branch, String(req.body.id ?? '')) });
   }));
   router.post('/chat/files/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');

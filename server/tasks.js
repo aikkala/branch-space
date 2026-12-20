@@ -120,6 +120,25 @@ export function taskIssues(task) {
   return [task?.issue, ...(task?.alsoIssues ?? [])].filter((i) => i?.number);
 }
 
+/**
+ * Why a task can't be removed by Claude's request from the chat (a plain phrase for "It can't be removed: …"), or null
+ * when it may: only a task still waiting, or a saved draft, can be (not one Claude has started, is building or finished,
+ * nor a suggestion the person hasn't accepted yet).
+ */
+export function removeRefusal(task) {
+  if (!task) return 'it is not on the task list';
+  if (task.status === 'draft') return null;
+  if (task.status === 'waiting') return task.resumeFrom ? 'Claude has already started on it and carries on after a usage limit' : null;
+  return {
+    building: 'Claude is building it',
+    question: 'Claude is waiting for an answer about it',
+    done: 'it is finished',
+    failed: 'Claude has already worked on it, and it didn\'t finish',
+    skipped: 'Claude has already looked at it and skipped it',
+    suggested: 'it is a suggestion Claude made that is still waiting for the person to accept it',
+  }[task.status] ?? `it is ${task.status}, not waiting`;
+}
+
 // The limit wording helpers live in usageLimit.js (shared with claude.js and jobs.js); kept here for older imports.
 export { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit.js';
 /**
@@ -626,6 +645,57 @@ export class Tasks extends EventEmitter {
       endedAt: null,
     };
     this.tasks.push(task);
+    if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
+    this.changed();
+    return task;
+  }
+
+  /**
+   * Take task `id` off the list as a chat card's approval asks for, keeping what putBack() needs to bring it back exactly
+   * as it was: only a task still waiting or a saved draft (see removeRefusal). Returns { task, undo }; `undo` is plain
+   * data (it is kept in the chat, also across restarts).
+   */
+  removeKeeping(id) {
+    const task = this.get(id);
+    const why = removeRefusal(task);
+    if (why) throw new Error(`Task ${task.id} can't be removed: ${why}.`);
+    const key = task.mergeProposal;
+    const undo = {
+      task: structuredClone(task),
+      index: this.tasks.indexOf(task),
+      dependents: this.tasks.filter((t) => t.dependsOn === task.id).map((t) => t.id),
+      only: Array.isArray(this.autopilot.only) ? this.autopilot.only.indexOf(task.id) : -1,
+      // Claude's suggestion to combine it with others, which a removal drops (see dropMergeProposal).
+      merge: key ? { merge: structuredClone((this.plan.merges ?? []).find((m) => m.key === key) ?? null), members: this.tasks.filter((t) => t.mergeProposal === key).map((t) => t.id) } : null,
+    };
+    this.remove(task.id);
+    return { task, undo };
+  }
+
+  /**
+   * Bring back a task taken off by removeKeeping (`undo`, what it returned): same number, same place in the list, same
+   * description and linked issues, and the tasks that built on it build on it again (those that don't build on
+   * something else meanwhile), and autopilot's picked list takes it back. Throws when it is on the list already.
+   */
+  putBack(undo) {
+    if (!undo?.task?.id) throw new Error('There is nothing to put back');
+    if (this.tasks.some((t) => t.id === undo.task.id)) throw new Error(`Task ${undo.task.id} is back on the list already`);
+    const task = structuredClone(undo.task);
+    delete task.mergeProposal;
+    this.tasks.splice(Math.min(Math.max(Number(undo.index) || 0, 0), this.tasks.length), 0, task);
+    for (const id of undo.dependents ?? []) {
+      const t = this.tasks.find((x) => x.id === id);
+      if (t && !t.dependsOn) t.dependsOn = task.id;
+    }
+    if (Array.isArray(this.autopilot.only) && undo.only >= 0 && !this.autopilot.only.includes(task.id)) {
+      this.autopilot.only.splice(Math.min(undo.only, this.autopilot.only.length), 0, task.id);
+    }
+    const m = undo.merge;
+    const members = (m?.members ?? []).map((id) => this.tasks.find((t) => t.id === id));
+    if (m?.merge && members.every((t) => t && !t.mergeProposal) && !(this.plan.merges ?? []).some((x) => x.key === m.merge.key)) {
+      for (const t of members) t.mergeProposal = m.merge.key;
+      this.plan.merges = [...(this.plan.merges ?? []), structuredClone(m.merge)];
+    }
     if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
     this.changed();
     return task;
