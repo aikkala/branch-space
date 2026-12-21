@@ -31,6 +31,7 @@ symbols:
       - Have Claude fix the findings ticked in its review of a PR, on the PR's branch here (first taking the PR's newest work when the branch here is only behind it) or on one made here from the PR, with nothing sent to GitHub until "Send the newest changes"
       - Lay out a branch's or PR's review view, step by step; a branch already merged into the main line (with no task of its own, like an autopilot branch) is compared with the main line just before it went in, and its review button is greyed out with a reason when no merge shows what it brought
       - Send a task added here by mistake to another open project, and take in tasks sent here (they start from the main line, with copies of their files)
+      - Take a file off a waiting task, or put it back, as the person ticks it on the chat's card of the task, here or on the open project the task went to
       - When Claude finishes work on a branch, check its evidence by itself in the background (never for PRs from other people)
       - Tell the person, once each, when Claude asks a question on a task, a task finishes or doesn't (also when the app stopped while it ran), autopilot stops by itself, or Claude stops at its usage limit (see notify.js)
       - Carry on work Claude's usage limit stopped - now, by itself at the reset time when the person asked for that, or all of it at once after switching to another Claude account - and, when the project's account changes, say what still runs on the old one and let autopilot carry on
@@ -39,4 +40,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "556aa6fb"
+    fingerprint: "698eaa9a"

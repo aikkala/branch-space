@@ -129,6 +129,7 @@ export function taskHowTo(branch, others = [], models = null) {
     'to build or change, including the decisions made in this chat that matter, written so someone who has not seen',
     'the chat can do it; leave out the chit-chat and ideas that were dropped>\n```\n',
     'The app takes the block out of your reply and puts the task on the list, so also say in a sentence what you added.',
+    TASK_FILES_HOWTO,
     discussedHowTo(),
     issueLineHowTo(),
     branchLineHowTo(branch),
@@ -138,6 +139,19 @@ export function taskHowTo(branch, others = [], models = null) {
     taskEditHowTo(),
     taskRemoveHowTo(),
   ].join(' ');
+}
+
+/** Files attached in a chat go along with every task added from it (see Chats.taskMessage), also one sent elsewhere. */
+const TASK_FILES_HOWTO =
+  'Files attached anywhere in this chat go along with every task added from it (also one sent to another project), so its Claude can see them; when this chat has any, you are told their names with each message, so say which go along when you add a task.';
+
+/**
+ * What Claude is told with each message of a chat that has attached files (`names`): they go along with any task added
+ * from it, and the person can untick one on the task's card. '' for none.
+ */
+export function chatFilesNote(names = []) {
+  if (!names.length) return '';
+  return `(Files attached in this chat, which go along with any task you add from it, also one sent to another project: ${names.join(', ')}. The person can untick one on the task's card to leave it out.)\n`;
 }
 
 /**
@@ -485,7 +499,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '', running = '' }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '', running = '', chatFiles = [] }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
   if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
@@ -505,6 +519,8 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
   if (listed) parts.push(listed.trim());
   if (issues) parts.push(issues.trim());
   if (running) parts.push(running.trim());
+  const goAlong = chatFilesNote(chatFiles);
+  if (goAlong) parts.push(goAlong.trim());
   parts.push('---');
   if (attached) parts.push(`(${attached})`);
   parts.push(text || '(See the attached files.)');
@@ -682,6 +698,23 @@ export function meansThisBranch(said, branch) {
 }
 
 /** The GitHub issues `task` is linked to, for its message in the chat: { issues: [{ number, url, title }] } or {}. */
+/**
+ * Which of another project's copies (`copies`, as its receiveTask made them, in order, skipping files that were gone)
+ * is which of this chat's `files`: { [this chat's file id]: that project's record }.
+ */
+export function matchCopies(files = [], copies = []) {
+  const out = {};
+  let j = 0;
+  for (const a of files) {
+    const c = copies[j];
+    if (c && c.name === a.name && (a.size == null || c.size == null || c.size === a.size)) {
+      out[a.id] = c;
+      j += 1;
+    }
+  }
+  return out;
+}
+
 const linkedIssues = (task) => (taskIssues(task).length ? { issues: taskIssues(task) } : {});
 
 /**
@@ -860,7 +893,7 @@ export function cutShortNote(messages) {
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [] }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -921,6 +954,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
   if (running) parts.push(running);
   // (Whether the folder it reads in moved on since its last reply, or is behind the branch: see folderNews.)
   if (aboutFolder) parts.push(aboutFolder);
+  const goAlong = chatFilesNote(chatFiles);
+  if (goAlong) parts.push(goAlong);
   if (attached) parts.push(`(${attached})\n`);
   parts.push(text || '(See the attached files.)');
   return parts.join('\n');
@@ -1019,6 +1054,9 @@ const emptyChat = (branch) => ({
  *   the person says it is for that project (see otherProjectHowTo).
  * - `sendTask({ to, title, prompt, attachments })`: put a task on the list of the open project `to` ({ id, name });
  *   resolves with the task.
+ * - `setTaskAttachment({ project, taskId, file, keep })`: add the attachment record `file` to a waiting task (`keep`) or
+ *   take it off, on this project's list or, with `project` ({ id, name }), on that open project's; resolves with
+ *   { task }, or { locked: why } when the task has been started or is gone (see Chats.setTaskFile).
  * - `name`: this project's own name (a task Claude says is for it just goes on this list).
  * - `runFolder(branch, defaultBranch)`: where the chat's commands run (see Chats.runFolder); for tests.
  * - `github()`: the project's "owner/name" on GitHub, or null when it isn't there; Claude may draft issues for the
@@ -1060,7 +1098,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1137,6 +1175,7 @@ export class Chats extends EventEmitter {
     this.restoreTask = restoreTask;
     this.otherProjects = otherProjects;
     this.sendTask = sendTask;
+    this.setTaskAttachment = setTaskAttachment;
     this.name = name;
     this.asking = asking;
     this.github = github;
@@ -1951,6 +1990,8 @@ export class Chats extends EventEmitter {
     // turn of a chat that has any, so it can look at earlier ones again.
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
+    // (Every file attached in the chat, this message's too, goes along with a task added from it: Claude is told which.)
+    const chatFiles = this.chatAttachments(branch, attachments).map((a) => a.name);
 
     // Which Claude session to continue, if any: this chat's own, else the one that built the branch.
     let build = null;
@@ -2040,7 +2081,7 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
@@ -2212,6 +2253,7 @@ export class Chats extends EventEmitter {
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
+    const chatFiles = this.chatAttachments(branch, attachments).map((a) => a.name);
     const folder = chat.sideFolder ?? this.sideFolderFor(branch);
     fs.mkdirSync(folder, { recursive: true });
 
@@ -2238,7 +2280,7 @@ export class Chats extends EventEmitter {
         '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }),
       ];
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -4443,14 +4485,18 @@ export class Chats extends EventEmitter {
     const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
     let to = null;
     try {
-      // The files attached in the conversation go with the task, so the Claude that builds it can see them too.
-      const files = allAttachments(...(this.chats.get(branch)?.messages ?? []).map((m) => m.attachments ?? []));
+      // The files attached in the conversation go with the task, so the Claude that builds it can see them too (the
+      // person can untick one on the task's card while it waits, see setTaskFile).
+      const files = this.chatAttachments(branch);
       if (wanted && !(this.name && same(wanted, this.name))) {
         to = this.openOthers().find((p) => same(p.name, wanted)) ?? null;
         if (!to || !this.sendTask) throw new Error(`${wanted} isn't open in Branch Space. Open it first, then ask again.`);
         const task = await this.sendTask({ to, title, prompt, attachments: files });
         const project = { id: to.id, name: to.name };
-        return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, project, text: `Added the task "${task.title}" to ${to.name}'s task list`, branch, at: Date.now() };
+        // (That project keeps its own copies: which copy is which of this chat's files, to take one off there.)
+        const copies = matchCopies(files, task.attachments ?? []);
+        const sent = files.filter((a) => copies[a.id]);
+        return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, project, ...(sent.length ? { attachments: sent, copies } : {}), text: `Added the task "${task.title}" to ${to.name}'s task list`, branch, at: Date.now() };
       }
       // (Claude's suggested model goes only with a task for this project: another project's settings may differ.)
       // (An "Issue:" line links it to those issues of this project on GitHub.)
@@ -4466,11 +4512,51 @@ export class Chats extends EventEmitter {
       const task = await this.addTask({ title, prompt, base: branch, ...(files.length ? { attachments: files } : {}), ...(model ? { model } : {}), ...(issues?.length ? { issues } : {}), ...(onBase ? { onBase: true } : {}) });
       const how = task.onBase ? { onBase: true } : onBaseIgnored ? { onBaseIgnored } : {};
       // (What was talked about is kept for the note that starts the chat on the task's branch, see handoff.)
-      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, base: task.base ?? branch, ...how, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), ...linkedIssues(task), text: `Added the task "${task.title}" to the task list${task.onBase ? `, to be built right on ${branch}` : ''}`, branch, at: Date.now() };
+      return { role: 'task', taskId: task.id, title: task.title, prompt: task.prompt, base: task.base ?? branch, ...how, ...(task.model?.by === 'chat' ? { model: task.model } : {}), ...(discussed ? { discussed } : {}), ...(task.attachments?.length ? { attachments: task.attachments } : {}), ...linkedIssues(task), text: `Added the task "${task.title}" to the task list${task.onBase ? `, to be built right on ${branch}` : ''}`, branch, at: Date.now() };
     } catch (err) {
       const where = to ? ` to ${to.name}'s task list` : '';
       return { role: 'task', error: err.message, title, prompt, ...(to ? { project: { id: to.id, name: to.name } } : {}), text: `Could not add the task "${title || 'Task'}"${where}: ${err.message}`, branch, at: Date.now() };
     }
+  }
+
+  /** Every file attached in the chat about `branch` (and `extra`, the message being sent), each once, in order. */
+  chatAttachments(branch, extra = []) {
+    return allAttachments(...(this.chats.get(branch)?.messages ?? []).map((m) => m.attachments ?? []), extra);
+  }
+
+  /**
+   * The person ticked (`keep`) or unticked file `fileId` on the card of task `taskId` added in the chat about `branch`
+   * (on another open project's list when `project` is its id): the file goes along with that task again, or is taken
+   * off it. Only while the task is still waiting (Tasks.edit refuses otherwise, and the card then stops offering it).
+   * A task on another project's list changes its own copy of the file. Returns the chat.
+   */
+  async setTaskFile(branch, { taskId, project = null, fileId, keep }) {
+    const id = String(taskId ?? '');
+    const where = project ? String(project) : null;
+    const m = (this.chats.get(branch)?.messages ?? []).findLast((x) => x.role === 'task' && !x.error && !x.edited && String(x.taskId) === id && (x.project?.id ?? null) === where);
+    if (!m) throw new Error('That task isn\'t in the chat any more');
+    const file = (m.attachments ?? []).find((a) => a.id === String(fileId ?? ''));
+    if (!file) throw new Error('That file doesn\'t go with this task');
+    if (!this.setTaskAttachment) throw new Error('Tasks can\'t be changed from here');
+    const off = new Set(m.filesOff ?? []);
+    if (keep ? !off.has(file.id) : off.has(file.id)) return this.viewOf(branch);
+    const record = where ? m.copies?.[file.id] : file;
+    if (!record) throw new Error(`${m.project?.name ?? 'That project'} has no copy of ${file.name}`);
+    const same = (x) => x.role === 'task' && !x.error && !x.edited && String(x.taskId) === id && (x.project?.id ?? null) === where;
+    const patch = (changes) => {
+      this.update(branch, { messages: this.get(branch).messages.map((x) => (same(x) ? { ...x, ...changes } : x)) });
+      this.save();
+    };
+    const done = await this.setTaskAttachment({ project: m.project ?? null, taskId: id, file: record, keep: !!keep });
+    // (Started meanwhile, or gone: the card stops offering the ticks, and says why in their hover text.)
+    if (done?.locked) {
+      patch({ filesLocked: done.locked });
+      throw new Error(done.locked);
+    }
+    if (keep) off.delete(file.id);
+    else off.add(file.id);
+    patch({ filesOff: off.size ? [...off] : undefined, filesLocked: undefined });
+    return this.viewOf(branch);
   }
 
   fail(branch, error) {

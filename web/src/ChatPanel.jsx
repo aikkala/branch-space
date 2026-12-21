@@ -22,6 +22,7 @@ import { FilesMessage } from './MadeCard.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
 import { UnreadableBlock } from './UnreadableBlock.jsx';
 import { TaskRemoveMessage } from './TaskRemove.jsx';
+import { TaskFiles } from './TaskFiles.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
 import { autoReplyWhy, autoReplyWords, chatRunsWhere, commandNumbers } from './chatRun.js';
@@ -762,6 +763,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                         <summary>What Claude will be asked to do</summary>
                         <div className="msg-task-prompt"><Markdown text={m.prompt} /></div>
                       </details>
+                      {/* The chat's files that went along with it, each with a tick to leave it out while the task waits. */}
+                      <TaskFiles m={m} branch={current} waiting={m.project ? true : chatTaskState(m.taskId, tasks).canStart} />
                       {m.project ? (
                         <div className="msg-task-buttons">
                           <button onClick={() => window.location.assign(projectPage(m.project.id))}
