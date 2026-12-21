@@ -35,7 +35,7 @@ symbols:
     fingerprint: 7fbf6e6b
   Deliverables.work:
     description: "Starts Claude on a run, as a job that builds a branch runs (same tools, account, model and limits), going on with a copy of the earlier run's conversation, or in a fresh one told what went before when that can't be picked up. It runs with the project's own Python environment, loading the copy's own code, and Claude is told how (or warned when that can't be arranged, or when the person's variables name the project folder by an absolute path), and is told which other projects' branches and redirected path dependencies its commands use; the run keeps the warnings so its card can show them."
-    fingerprint: "7fb256e2"
+    fingerprint: "7f08ee52"
   Deliverables.importsOf:
     description: "Whether Python in the run's copy of the project would load the package installed from the person's own project folder, and the copy's folders that make it load the copy's code instead (see ownImports.js)."
     fingerprint: 4ef133eb

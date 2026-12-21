@@ -1,0 +1,26 @@
+description: >
+  Finds a project's non-Python toolchains from its files (Node with npm, pnpm, Yarn or Bun; Rust/Cargo; Go; C/C++ with CMake), in its top folder and one folder down, and says for each what Claude is told: the commands to build, test and run with, how a new package goes into the branch's dependency list, and which global installs never to do.
+notes: >
+  Each toolchain is one entry in TOOLCHAINS, so another is one more case. Python environments are server/projectEnv.js's, which folds these lines into envPrompt, envHow and chatEnvNote together with its own, so tasks, the chat and files made for the person hear both, and tasks end with one "New packages this branch needs" line (picked up by web/src/newPackages.js for the branch panel and the merge warning).
+symbols:
+  projectTools:
+    description: The toolchains found in a project folder (its top and one folder down, a kind found at the top not looked for again below it), with the file each was found by.
+    fingerprint: a3dc1432
+  toolLabel:
+    description: Short words for a found toolchain and its folder, such as "Node (npm) in web/", for the window and Claude.
+    fingerprint: 9a44223e
+  toolsPrompt:
+    description: A task's lines about each found toolchain - its commands and how to add a new package to the branch.
+    fingerprint: 461ea5aa
+  toolsHow:
+    description: The found toolchains in a sentence for the chat and files made for the person.
+    fingerprint: a7761715
+  toolsNever:
+    description: The rule against installing anything globally or system-wide, naming the commands for the toolchains found.
+    fingerprint: d163b062
+  globalForms:
+    description: The global install commands Claude must never run for the toolchains found, each once.
+    fingerprint: 9bcdf389
+  toolUpdateHints:
+    description: How the person brings their own copy up to date after merging, for each toolchain found (npm install, cargo build, …).
+    fingerprint: c35fd66d

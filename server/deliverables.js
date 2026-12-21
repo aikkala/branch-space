@@ -25,6 +25,7 @@ import { binFor, moveToBin } from './recycleBin.js';
 import { runDepsPrompt } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
 import { pathsNote } from './pathDeps.js';
+import { projectTools } from './toolchains.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
 
 // Files Claude makes for the person by itself (a PowerPoint deck, a report, a chart), with no branch and nothing to merge.
@@ -613,7 +614,7 @@ export class Deliverables extends EventEmitter {
     const paths = mainPaths({ vars, folder: folders.project, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: envPrefixes(env, this.repo?.path ?? null, { folder: folders.project }) });
     // (The other projects it uses and its relative path dependencies, see depsFor: said as for a task.)
     const depsLines = [...runDepsPrompt(deps?.used ?? [], deps?.paths?.warning && deps.warning === deps.paths.warning ? null : deps?.warning ?? null), pathsNote(deps?.paths, { who: 'what you run here' })].map((l) => l.trim()).filter(Boolean);
-    const runs = [envHow(env), varsNote(vars, { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' }), mainPathsNote(paths, { who: 'what you run here' }), ...depsLines].filter(Boolean).join(' ');
+    const runs = [envHow(env, projectTools(folders.project)), varsNote(vars, { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' }), mainPathsNote(paths, { who: 'what you run here' }), ...depsLines].filter(Boolean).join(' ');
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];

@@ -305,11 +305,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   these environments. Editable installs of another project (`pip install -e`) are also looked for in the project's
   conda environment, venv, pixi or Poetry environment wherever it is, and path dependencies in `pyproject.toml` or
   `pixi.toml` (`lib = { path = "../lib" }`) get instructions for building the task's environment with the copy.
-  **Other languages** (Node, Rust/Cargo, Go, C/C++, …) have no setting here yet: the window says there is nothing to
-  pick, Claude gets no instructions about environments and works out from the project's files how to install and run
-  things with its own tools (npm, Cargo, Go, …) in the task's folder, and on a branch other than the main line the
-  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages or build
-  folders unless you bring them along. **Node** is the exception: in a branch's copy with a `package.json` and a lock
+  **Other languages** have no setting to pick, but Branch Space finds their toolchains from the project's files (in its
+  top folder and one folder down, such as a `web/` frontend beside Python code): **Node** (`package.json`, with npm,
+  pnpm, Yarn or Bun from the lock file or `packageManager`), **Rust** (`Cargo.toml`), **Go** (`go.mod`) and **C/C++**
+  (`CMakeLists.txt`, with vcpkg or Conan when their files are there). The window lists what it found, and Claude's
+  tasks, the branch chat and files made for you are told the commands to use (`npm run test`, `cargo test`,
+  `go test ./...`, `cmake -S . -B build && cmake --build build` and `ctest`), how a new package goes into the branch's
+  own dependency list (`npm install <package>` / `pnpm add` / `yarn add` / `bun add`, `cargo add`, `go get` and
+  `go mod tidy`, `FetchContent` or vcpkg.json / the conanfile), never to install anything globally (`npm install -g`,
+  `cargo install`, `go install`, `sudo apt install`, `make install`, …), and to name the new packages in the summary,
+  so the branch panel's package list and the merge warning work for them as for Python. Other toolchains (a plain
+  Makefile, Maven, Gradle, …) aren't recognised yet: Claude works out from the project's files how to run them. Tasks run
+  in a copy of the branch, as do the chat's commands, Console jobs and terminals on a branch other than the main line;
+  a copy has no installed packages or build folders unless you bring them along. **Node** is the exception: in a branch's copy with a `package.json` and a lock
   file, the packages are installed from that branch's lock file before a command, Console job or terminal starts, as a
   visible step in its output (`npm ci` for `package-lock.json` or `npm-shrinkwrap.json`, `pnpm install
   --frozen-lockfile`, `yarn install --frozen-lockfile` or `--immutable` for Yarn 2+, `bun install --frozen-lockfile`;

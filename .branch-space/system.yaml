@@ -100,8 +100,8 @@ subsystems:
       folder (npm link, "file:" dependencies, editable Python installs, Cargo path or go.mod replace lines) so it uses
       the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
       project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in Settings or guessed from its
-      files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
-      person's own environments; with a conda environment or venv, a branch whose dependency files add packages gets
+      files, and the npm/pnpm/yarn, Cargo, Go and CMake toolchains found from their files), so Claude runs things that
+      way, for this project and the ones a task uses, and never installs into the person's own environments or globally; with a conda environment or venv, a branch whose dependency files add packages gets
       one overlay environment of its own on top of it (kept in the project's data folder, built or brought up to date
       before a run that needs it, removed once the branch is merged or removed), which everything running the branch's
       code uses, shown in the branch panel as "Own packages" with "Rebuild". Also the person's own environment variables for the project (NAME = value, set in the
@@ -130,7 +130,7 @@ subsystems:
       are installed from the branch's lock file (npm ci, pnpm, yarn, bun) before a command, Console job or terminal
       starts, as a visible step in its output, and the person's own node_modules is never shared into copies (like .venv).
     files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/mainPaths.js, server/runDeps.js, server/runDepAdapters.js, server/pathDeps.js, server/runDepsNode.cjs, server/runDepsNodeHooks.mjs, web/src/runDeps.js, web/src/RunDeps.jsx, server/projectVars.js, server/hideOutput.js, web/src/runVars.js, web/src/RunVars.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
-      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js]
+      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js, server/toolchains.js]
   - id: codespace
     name: Code Space
     description: >
