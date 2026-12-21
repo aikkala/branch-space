@@ -206,9 +206,11 @@ export function modelRules(pm, buildDefault = null) {
 /**
  * The request sent to Claude when planning. `planModels` (see cleanPlanModels in models.js): whether Claude suggests
  * a model for each task at all, and which models it may pick from. `held`: tasks stopped by the usage limit, only
- * mentioned as already in progress and going first (they are never planned again, see carriesOn).
+ * mentioned as already in progress and going first (they are never planned again, see carriesOn). `others`: waiting
+ * tasks outside this plan (autopilot on picked tasks only, see startPlan), listed by title and a line of their
+ * description so Claude can mention overlap, but never ordered, combined or given a model.
  */
-export function planPrompt({ tasks, held = [], defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
+export function planPrompt({ tasks, held = [], others = [], defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
   const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
@@ -264,6 +266,16 @@ export function planPrompt({ tasks, held = [], defaultBranch, branches = [], run
       'Tasks already in progress that Claude\'s usage limit interrupted; they carry on first, before every task above,',
       'so leave them out of "order" (do not plan them again):',
       list(held.map((t) => `${t.title} (on branch ${t.resumeFrom})`), '(none)'),
+    ] : []),
+    ...(others.length ? [
+      '',
+      'Other waiting tasks, not part of this run: don\'t order, merge or pick models for these, and leave them out of',
+      '"order" and "merge". They are only here so you can mention in "summary" when a task above overlaps one of them:',
+      list(others.map((t) => {
+        // The title and the first line of the description that isn't just the title.
+        const line = String(t.prompt ?? '').split('\n').map((l) => l.trim()).find((l) => l && l !== t.title) ?? '';
+        return line ? `${t.title}: ${line.slice(0, 160)}` : t.title;
+      }), '(none)'),
     ] : []),
     '',
     'Write "why" and "summary" concisely; technical terms are fine.',
@@ -1742,8 +1754,10 @@ export class Tasks extends EventEmitter {
   /**
    * Whether the waiting tasks should be planned before autopilot starts more of them: there are at least two, and
    * some have not been part of a plan yet (new since the last plan, or no plan made at all). When the person picked
-   * tasks for autopilot, only the picked ones count (the plan still puts the whole list in order). Tasks stopped by
-   * the usage limit (carriesOn) don't count: they carry on first and are never planned again.
+   * tasks for autopilot, only the picked ones (and those they build on) count, and only they are planned (see
+   * startPlan). With exactly one such task, it still needs Claude to pick its model first, when Settings lets Claude
+   * choose models and the task has none of its own yet (once asked, it isn't asked again). Tasks stopped by the usage
+   * limit (carriesOn) don't count: they carry on first and are never planned again.
    */
   needsPlan() {
     const scope = this.scope();
@@ -1751,7 +1765,15 @@ export class Tasks extends EventEmitter {
     const planned = new Set(this.plan.plannedIds ?? []);
     // A task still on a model Claude suggested earlier but may no longer use gets a new suggestion.
     const pm = this.planModels();
-    return waiting.length >= 2 && waiting.some((t) => !planned.has(t.id) || ruledOutSuggestion(t.model, pm));
+    if (waiting.length >= 2) return waiting.some((t) => !planned.has(t.id) || ruledOutSuggestion(t.model, pm));
+    if (!scope || waiting.length !== 1) return false;
+    const [one] = waiting;
+    return pm.suggest && one.modelAsk?.status !== 'thinking' && ((!planned.has(one.id) && !hasOwnModel(one)) || ruledOutSuggestion(one.model, pm));
+  }
+
+  /** The waiting tasks a plan made now would cover: all of them, or with autopilot on picked tasks, those in its scope. */
+  planScope(scope) {
+    return this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t) && (!scope || scope.has(t.id)));
   }
 
   /**
@@ -1829,14 +1851,22 @@ export class Tasks extends EventEmitter {
             if (!(await gatherReady())) return;
             if (!(await startAll(held))) continue;
           }
+          // With picked tasks, only those (and what they build on) are planned; the rest of the list is left alone.
           try {
-            await this.startPlan(await planContext());
+            await this.startPlan(await planContext(), { scope });
           } catch (err) {
             log.error(`branch-space: autopilot could not plan the order: ${err.message}`);
-            Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now(), plannedIds: this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t)).map((t) => t.id) });
+            Object.assign(this.plan, { status: 'failed', error: err.message, activity: null, endedAt: Date.now(), plannedIds: this.planScope(scope).map((t) => t.id) });
             this.changed();
           }
           if (this.plan.status === 'thinking') return;
+          // One picked task: Claude picks its model (a quick run, see startPlan); it starts once that answer is in.
+          const picking = !scope ? [] : this.planScope(scope).filter((t) => t.modelAsk?.status === 'thinking' && this.asks?.has(t.id));
+          if (picking.length) {
+            await Promise.all(picking.map((t) => this.asks.get(t.id)));
+            this.tickAgain = true;
+            continue;
+          }
         }
         if (!(await gatherReady())) return;
         const building = busyNow();
@@ -1897,11 +1927,25 @@ export class Tasks extends EventEmitter {
    * in order, so it only has Claude pick that task's model (see suggestModel: the quick, cheap run, no building after);
    * `context.buildDefault` is Settings' "Building branches". Keep in step with canPlanOneTask in web/src/taskActions.js.
    * Tasks stopped by the usage limit (carriesOn) are left out: Claude is only told they are in progress and go first.
+   * `scope` (autopilot on picked tasks, see autopilotScope; null for the whole list, as "✦ Plan tasks" does): only
+   * the waiting tasks in it are planned, put in order, offered for combining and given models, and only they go
+   * into `plannedIds`; the others are only named to Claude as not part of this run. With one task in scope, Claude
+   * only picks its model when Settings lets it and the task has none of its own; otherwise nothing happens (no error),
+   * and autopilot simply starts the task.
    */
-  async startPlan(context) {
+  async startPlan(context, { scope = null } = {}) {
     if (this.plan.status === 'thinking') return this.plan;
-    const waiting = this.tasks.filter((t) => t.status === 'waiting' && !carriesOn(t));
-    const held = this.tasks.filter(carriesOn);
+    const waiting = this.planScope(scope);
+    const held = this.tasks.filter((t) => carriesOn(t) && (!scope || scope.has(t.id)));
+    const others = scope ? this.tasks.filter((t) => t.status === 'waiting' && !scope.has(t.id)) : [];
+    if (scope && waiting.length === 1) {
+      const [one] = waiting;
+      const pm = this.planModels();
+      this.plan.plannedIds = [one.id];
+      if (pm.suggest && (!hasOwnModel(one) || ruledOutSuggestion(one.model, pm))) this.suggestModel(one.id, { buildDefault: context.buildDefault ?? null });
+      else this.changed();
+      return this.plan;
+    }
     if (waiting.length === 1) {
       const [only] = waiting;
       if (!this.planModels().suggest) throw new Error("With one task, planning only picks its model. Turn on 'Let Claude choose a model for each task' in Settings to use it.");
@@ -1910,8 +1954,10 @@ export class Tasks extends EventEmitter {
       return this.plan;
     }
     if (waiting.length < 2) throw new Error('Add a waiting task for Claude to plan');
-    // A new plan looks at the list afresh: earlier suggestions to combine tasks no longer stand.
-    this.clearMerges();
+    const ids = waiting.map((t) => t.id);
+    // A new plan looks at its tasks afresh: earlier suggestions to combine any of them no longer stand (with picked
+    // tasks, suggestions among the other tasks do).
+    this.clearMerges(scope ? ids : null);
     // Settings' model choices for planning, read once for this plan. A model Claude suggested earlier that it may no
     // longer use goes back to Settings now, so it is never kept even if this plan fails.
     const planModels = this.planModels();
@@ -1920,10 +1966,11 @@ export class Tasks extends EventEmitter {
     const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
     await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
-    Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: waiting.map((t) => t.id) });
+    // `picked`: how many tasks this plan covers when autopilot works on picked tasks only (null: the whole list).
+    Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
 
-    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, maxParallel: this.autopilot.maxParallel });
+    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, others, maxParallel: this.autopilot.maxParallel });
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
@@ -1979,7 +2026,7 @@ export class Tasks extends EventEmitter {
         if (result == null || isError || code !== 0) {
           throw new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`);
         }
-        this.applyPlan(parsePlan(result, waiting.map((t) => t.id), planModels), { planModels });
+        this.applyPlan(parsePlan(result, ids, planModels), { planModels, ids: scope ? ids : null });
         Object.assign(this.plan, { status: 'done', error: null });
       } catch (err) {
         Object.assign(this.plan, { status: 'failed', error: err.message });
@@ -1994,10 +2041,14 @@ export class Tasks extends EventEmitter {
   /**
    * Re-arrange the queue as planned. Tasks added or started while Claude was thinking are left as they are. With
    * suggesting models switched off in Settings (`planModels`, see cleanPlanModels), no task's model is changed.
+   * `ids` (a plan of autopilot's picked tasks, see startPlan): the tasks the plan covered; any other task the plan
+   * names is ignored (its place, reasons, model and suggestions to combine it), and other suggestions to combine
+   * tasks stay as they were.
    */
   applyPlan({ summary, order, merges = [] }, options = {}) {
     const pm = cleanPlanModels(options.planModels ?? this.planModels());
-    const still = new Set(this.tasks.filter((t) => t.status === 'waiting').map((t) => t.id));
+    const covered = Array.isArray(options.ids) ? new Set(options.ids.map(String)) : null;
+    const still = new Set(this.tasks.filter((t) => t.status === 'waiting' && (!covered || covered.has(t.id))).map((t) => t.id));
     for (const step of order) {
       const task = this.tasks.find((t) => t.id === step.id);
       if (!task || !still.has(task.id)) continue;
@@ -2019,8 +2070,10 @@ export class Tasks extends EventEmitter {
     }
     this.plan.summary = summary || null;
     this.reorder(order.map((s) => s.id).filter((id) => still.has(id)));
-    this.clearMerges();
+    this.clearMerges(covered ? [...covered] : null);
     for (const m of merges) {
+      // A suggestion naming a task outside the plan is about more than the plan covered: left out as a whole.
+      if (covered && m.ids.some((id) => !covered.has(String(id)))) continue;
       const members = this.tasks.filter((t) => m.ids.includes(t.id) && still.has(t.id) && t.status === 'waiting');
       // Only tasks that start from the same place can become one task.
       // (…and are built the same way: on a new branch from it, or right on it.)
@@ -2032,10 +2085,15 @@ export class Tasks extends EventEmitter {
     this.save();
   }
 
-  /** Forget every suggestion to combine tasks (the tasks stay as they are). */
-  clearMerges() {
-    for (const t of this.tasks) if (t.mergeProposal) delete t.mergeProposal;
-    this.plan.merges = [];
+  /**
+   * Forget every suggestion to combine tasks (the tasks stay as they are), or with `ids`, only the ones that name
+   * any of those tasks.
+   */
+  clearMerges(ids = null) {
+    const hit = ids ? new Set(ids.map(String)) : null;
+    const gone = (this.plan.merges ?? []).filter((m) => !hit || m.ids.some((id) => hit.has(id))).map((m) => m.key);
+    for (const t of this.tasks) if (t.mergeProposal && (!hit || gone.includes(t.mergeProposal))) delete t.mergeProposal;
+    this.plan.merges = (this.plan.merges ?? []).filter((m) => !gone.includes(m.key));
   }
 
   /** A task was removed, changed or started: Claude's suggestion to combine it with others no longer stands. */

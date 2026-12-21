@@ -976,16 +976,16 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
         {cmp?.local && !cmp.ahead && !cmp.behind && <p>Exactly the same as <b>{cmp.local}</b> here.</p>}
         {cmp?.local && cmp.ahead > 0 && !cmp.behind && (
           <p>
-            Has {plural(cmp.ahead, 'change', 'changes')} that <b>{cmp.local}</b> here doesn't have yet.
+            Has {plural(cmp.ahead, 'commit', 'commits')} that <b>{cmp.local}</b> here doesn't have yet.
             {behindHere && onGetNewest ? <> <b>{cmp.local}</b> here can simply take them (see above).</> : <> Drag its end-dot onto <b>{cmp.local}</b> to bring them in.</>}
           </p>
         )}
         {cmp?.local && !cmp.ahead && cmp.behind > 0 && (
-          <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'change', 'changes')} that are not on GitHub yet.</p>
+          <p><b>{cmp.local}</b> here has {plural(cmp.behind, 'commit', 'commits')} that are not on GitHub yet.</p>
         )}
         {cmp?.local && cmp.ahead > 0 && cmp.behind > 0 && (
           <>
-            <p>Both have changed: {plural(cmp.ahead, 'change', 'changes')} only on GitHub, {plural(cmp.behind, 'change', 'changes')} only in <b>{cmp.local}</b> here.</p>
+            <p>Both have changed: {plural(cmp.ahead, 'commit', 'commits')} only on GitHub, {plural(cmp.behind, 'commit', 'commits')} only in <b>{cmp.local}</b> here.</p>
             {onBringIn && remote.remote === 'origin' && cmp.local === remote.branch && (
               <BringInRemote branch={cmp.local} remoteName={remote.name} github={!!state.repo.github} compact
                              busy={state.jobs?.[cmp.local]?.status === 'running'} onBringIn={onBringIn} />
@@ -1149,7 +1149,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
               {info.branches.map((b) => (
                 <li key={b.name}>
                   <button className="link" onClick={() => onSelectBranch(b.name)}>{b.name}</button>
-                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer change', 'newer changes')} after this` : 'this is its newest change'}</span>
+                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer commit', 'newer commits')} after this` : 'this is its newest commit'}</span>
                 </li>
               ))}
             </ul>
@@ -1166,7 +1166,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
             <h3>Build on it</h3>
             {tipOf.length === 0 && nearest && (
               <p className="muted small">
-                This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer change', 'newer changes')}. A new
+                This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer commit', 'newer commits')}. A new
                 branch from here starts from the code as it was back then. Usually you want to start from{' '}
                 <button className="link" onClick={() => onSelectBranch(nearest.name)}>{nearest.name}</button> instead.
               </p>
@@ -1262,13 +1262,13 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
       {!cmp.missing && !cmp.ahead && !cmp.behind && <p className="muted">Same as on {where}. Nothing to send.</p>}
       {cmp.ahead > 0 && (
         <p>
-          Has {plural(cmp.ahead, 'change', 'changes')} that {where} doesn't have yet. Send them so {where}'s copy matches
+          Has {plural(cmp.ahead, 'commit', 'commits')} that {where} doesn't have yet. Send them so {where}'s copy matches
           this one. Nothing there is overwritten.
         </p>
       )}
       {cmp.behind > 0 && (
         <p>
-          {where} has {plural(cmp.behind, 'change', 'changes')} that aren't here. Bring them in first with{' '}
+          {where} has {plural(cmp.behind, 'commit', 'commits')} that aren't here. Bring them in first with{' '}
           <b>{cmp.ahead > 0 ? bringInWords(where === 'GitHub') : `Get the newest version from ${where}`}</b> at the top of
           this panel (or drag the end-dot of <b>{remoteName}</b> onto <b>{branch}</b>).
         </p>
@@ -1337,7 +1337,7 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
   };
   const what = fresh.missing
     ? `${where} doesn't have this branch yet. Sending it keeps a copy there, to carry on from another computer or to show someone`
-    : `Send the ${plural(fresh.ahead, 'change', 'changes')} ${where}'s copy of this branch doesn't have yet; nothing there is overwritten`;
+    : `Send the ${plural(fresh.ahead, 'commit', 'commits')} ${where}'s copy of this branch doesn't have yet; nothing there is overwritten`;
   return (
     <div className="branch-copy">
       {asked?.visibility === 'public' && <WhoSeesBranch visibility="public" where={where} />}
@@ -1347,7 +1347,7 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
           ? `Sending to ${where}…`
           : !asked
             ? `Checking ${where}…`
-            : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new change', 'new changes')} to ${where}`}
+            : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new commit', 'new commits')} to ${where}`}
       </button>
     </div>
   );
@@ -1402,7 +1402,7 @@ function NewerOnRemote({ branch, remoteName, ahead, github, busy, fromRemote = f
       <h3>Newer version on {where}</h3>
       <p>
         {fromRemote ? <>This is newer than <b>{branch}</b> here: it</> : <>{github ? 'GitHub' : 'The shared copy'}'s <b>{remoteName}</b></>}{' '}
-        has {plural(ahead, 'change', 'changes')} that <b>{branch}</b> here doesn't have yet (made in another copy of the
+        has {plural(ahead, 'commit', 'commits')} that <b>{branch}</b> here doesn't have yet (made in another copy of the
         project), and <b>{branch}</b> here has nothing of its own that is missing there.
       </p>
       <p className="muted small">
@@ -1475,8 +1475,8 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
     <section className="bring-in-remote">
       <h3>Changed here and on {where}</h3>
       <p>
-        <b>{branch}</b> here and {where}'s copy (<b>{remoteName}</b>) have both changed: {plural(theirs, 'change', 'changes')}{' '}
-        only on {where}, {plural(ours, 'change', 'changes')} only here.
+        <b>{branch}</b> here and {where}'s copy (<b>{remoteName}</b>) have both changed: {plural(theirs, 'commit', 'commits')}{' '}
+        only on {where}, {plural(ours, 'commit', 'commits')} only here.
       </p>
       {how}
       {button}

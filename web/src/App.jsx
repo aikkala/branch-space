@@ -816,7 +816,7 @@ export default function App() {
       toast(
         res.sent === 0
           ? `${res.branch} is already the same on ${res.label}`
-          : `Sent ${res.sent ? plural(res.sent, 'change', 'changes') + ' on ' : ''}${res.branch} to ${res.label}`,
+          : `Sent ${res.sent ? plural(res.sent, 'commit', 'commits') + ' on ' : ''}${res.branch} to ${res.label}`,
         'ok',
       );
       refresh();
@@ -836,7 +836,7 @@ export default function App() {
       toast(
         res.sent === 0
           ? `${branch} is already the same on ${res.label}`
-          : `Sent ${res.sent ? plural(res.sent, 'change', 'changes') + ' on ' : ''}${branch} to ${res.label}`,
+          : `Sent ${res.sent ? plural(res.sent, 'commit', 'commits') + ' on ' : ''}${branch} to ${res.label}`,
         'ok',
       );
       refresh();
@@ -1881,14 +1881,14 @@ export default function App() {
                   onClick={startUpdate}
                   disabled={updating}
                   title={update.customised
-                    ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} that your version doesn't have yet). ` +
+                    ? `A newer official version of Branch Space is on GitHub (${plural(update.behind, 'commit', 'commits')} that your version doesn't have yet). ` +
                       `Brings them in and keeps your customisation, then restarts the app with the same projects open; ${WAITS_FOR}. ` +
                       'If they clash with your changes, or the result can\'t be installed, the app keeps the version it has and tells you.'
                     : update.from === 'github'
-                    ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                    ? `A newer version of Branch Space is on GitHub (${plural(update.behind, 'commit', 'commits')} since the running version). ` +
                       `Downloads and installs it, then restarts the app with the same projects open; ${WAITS_FOR}. ` +
                       'If the new version can\'t be installed, the app keeps the version it has.'
-                    : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'change', 'changes')} since the running version). ` +
+                    : `A newer version of this app is on ${update.branch} (${plural(update.behind, 'commit', 'commits')} since the running version). ` +
                       `Restarts the app; ${WAITS_FOR}.`}
                 >
                   {updating && <span className="spinner" />}{updating ? 'Updating…' : 'Update app'}
@@ -3045,8 +3045,8 @@ function mergeWarnings(source, target, state) {
 
 function commitCountTitle(count, name, defaultBranch) {
   if (count == null) return name;
-  if (name === defaultBranch) return `${name} has ${plural(count, 'change', 'changes')} in total`;
-  return `${name} has ${plural(count, 'change', 'changes')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
+  if (name === defaultBranch) return `${name} has ${plural(count, 'commit', 'commits')} in total`;
+  return `${name} has ${plural(count, 'commit', 'commits')} that ${count === 1 ? 'is' : 'are'} not in ${defaultBranch} yet`;
 }
 
 /**
@@ -3074,9 +3074,9 @@ function GithubCheckButton({ check, remote, prsError, onCheck, checking }) {
 
 function sendMainTitle(branch, cmp) {
   const where = cmp.label;
-  let text = `${branch} here has ${plural(cmp.ahead, 'change', 'changes')} that ${where} doesn't have yet (for example from merges made here). ` +
+  let text = `${branch} here has ${plural(cmp.ahead, 'commit', 'commits')} that ${where} doesn't have yet (for example from merges made here). ` +
     `Click to send them to ${where}. Nothing there is overwritten.`;
-  if (cmp.behind > 0) text += ` Note: ${where} also has ${plural(cmp.behind, 'change', 'changes')} that aren't here; bring those in first by dragging ${cmp.remote}/${branch} onto ${branch}.`;
+  if (cmp.behind > 0) text += ` Note: ${where} also has ${plural(cmp.behind, 'commit', 'commits')} that aren't here; bring those in first by dragging ${cmp.remote}/${branch} onto ${branch}.`;
   return text;
 }
 

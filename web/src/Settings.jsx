@@ -327,7 +327,7 @@ export function TagsSection({ project, onChanged }) {
 /**
  * "Folders not looked in for files a run made": the folder names skipped when Branch Space lists the files a finished
  * run made (see server/skipFolders.js). Starts with the defaults (tools' folders, installed packages, caches); names can
- * be taken off and added, and the list reset. Laid out like the "Bring along" list; each change is saved at once.
+ * be taken off and added, and the list reset. Shown as a wrapping row of small chips; each change is saved at once.
  */
 export function SkipFoldersSection() {
   const [data, setData] = useState(null);
@@ -355,13 +355,13 @@ export function SkipFoldersSection() {
   const add = async () => {
     if (await change({ add: typed })) setTyped('');
   };
-  const about = (r) => (r.fixed
-    ? { text: 'Always', title: 'Git’s own folder is never looked in, so it stays on the list.' }
+  const chipTitle = (r) => (r.fixed
+    ? 'Always: git’s own folder is never looked in, so it stays on the list.'
     : r.cargo
-      ? { text: 'Only beside a Cargo.toml', title: 'Skipped only when a Cargo.toml sits in the same folder (Cargo’s build output). Any other target/ is looked in like a normal folder. To skip every target/, remove it and add target yourself.' }
+      ? 'Cargo only: skipped only when a Cargo.toml sits in the same folder (Cargo’s build output). Any other target/ is looked in like a normal folder. To skip every target/, remove it and add target yourself.'
       : r.own
-        ? { text: 'Added', title: 'Added for this project: every folder with this name is skipped.' }
-        : { text: 'Default', title: 'On the list by default: every folder with this name is skipped.' });
+        ? 'Added for this project: every folder with this name is skipped.'
+        : undefined);
   return (
     <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project">
       <p className="muted setting-note">
@@ -370,26 +370,19 @@ export function SkipFoldersSection() {
       </p>
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
-        <ul className="bring-along-list">
-          {data.rows.map((r) => {
-            const note = about(r);
-            return (
-              <li key={r.name} className="bring-along-item">
-                <div className="setting-row">
-                  <span className="setting-text">
-                    <strong className="bring-along-path">{r.name}/</strong>
-                    <span className="muted" title={note.title}>{note.text}</span>
-                  </span>
-                  {!r.fixed && (
-                    <button disabled={saving} onClick={() => change({ remove: r.name })} aria-label={`Look in ${r.name} folders again`}
-                            title={`Look in folders named ${r.name} again`}>
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+        <ul className="skip-chips">
+          {data.rows.map((r) => (
+            <li key={r.name} className={`skip-chip${r.own ? ' own' : ''}`} title={chipTitle(r)}>
+              <code>{r.name}/</code>
+              {r.cargo && <span className="skip-chip-note">· Cargo only</span>}
+              {!r.fixed && (
+                <button className="skip-chip-x" disabled={saving} onClick={() => change({ remove: r.name })}
+                        aria-label={`Look in ${r.name} folders again`} title={`Look in folders named ${r.name} again`}>
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
         </ul>
       )}
       {data && (

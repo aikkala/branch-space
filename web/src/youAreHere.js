@@ -1,7 +1,7 @@
 // Words for the "Your project folder" pin: what the project's own folder has open (see Repo.checkout() on the server).
 
 const files = (n) => (n === 1 ? '1 file' : `${n} files`);
-const changes = (n) => (n === 1 ? '1 change' : `${n} changes`);
+const changes = (n) => (n === 1 ? '1 commit' : `${n} commits`);
 
 /**
  * `checkout`: { sha, branch, unsaved, untracked, behind: { count, of, shared } | null, at } from the server (`unsaved`:

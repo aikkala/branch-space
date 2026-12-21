@@ -32,14 +32,14 @@ symbols:
     description: The note under a branch's name saying its PR clashes, such as "PR #12 clashes with main — click for details".
     fingerprint: c15bc5d0
   commitCountText:
-    description: The short note next to a branch's name saying how many commits it has (or adds, for branches other than the main line).
-    fingerprint: "7f2460df"
+    description: The short note next to a branch's name saying how many commits it has (the main line) or how many new commits it has beyond the main line (other branches).
+    fingerprint: "93126081"
   remoteSyncText:
     description: The note next to a branch's name saying how it compares with the same branch on GitHub, with a longer explanation for its tooltip; nothing when it isn't there.
-    fingerprint: 037cc520
+    fingerprint: 39a4c703
   remoteSubText:
     description: The text under a remote branch's name saying how it relates to the branch of the same name here.
-    fingerprint: e1e0bff6
+    fingerprint: e44ca745
   prOffersClashFix:
     description: Whether a branch's panel already offers to fix a clash through its open PR on GitHub, so the separate "Resolve with Claude" should not be offered too.
     fingerprint: fc189f11

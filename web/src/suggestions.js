@@ -77,8 +77,8 @@ export function discardQuestion(facts = {}) {
   const unsent = Number(facts.unsent) || 0;
   if (unsent > 0) {
     parts.push(unsent === 1
-      ? 'It has 1 change that was never suggested to the official Branch Space.'
-      : `It has ${unsent} changes that were never suggested to the official Branch Space.`);
+      ? 'It has 1 commit that was never suggested to the official Branch Space.'
+      : `It has ${unsent} commits that were never suggested to the official Branch Space.`);
   }
   if (facts.waiting) parts.push('Your suggestion is still waiting for review.');
   if (facts.suggested) parts.push('Your suggestion stays on GitHub.');
