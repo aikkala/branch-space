@@ -10,8 +10,9 @@ import { Jobs } from './jobs.js';
 import { Suggestions } from './suggest.js';
 import { Chats } from './chat.js';
 import { askTopic } from './chatTopic.js';
-import { consoleFile, isOtherFile, madeFile, madeFolder, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
-import { fromThisComputer, openFolder, showInFolder } from './openFile.js';
+import { consoleFile, isExecutable, isOtherFile, madeFile, madeFolder, outsideFile, previewFile, previewKind, MAX_PREVIEW_BYTES } from './consoles.js';
+import { fromThisComputer, openFile, openFolder, showInFolder } from './openFile.js';
+import { browserKind, neverOpened } from './fileKinds.js';
 import { CopyProblem, copyMade, copyPlan, copySource, lastCopyFolder, listSubfolders, rememberCopyFolder } from './copyTo.js';
 import { ChatJobs } from './chatJobs.js';
 import { RunDeps } from './runDeps.js';
@@ -120,7 +121,7 @@ export async function openProject(repoArg, opts = {}) {
     limits = () => null,
     resources = async () => null,
     // How "Open folder" and "Open in folder" reach the computer's file manager (tests give stand-ins).
-    folders = { open: openFolder, show: showInFolder },
+    folders = { open: openFolder, show: showInFolder, openFile },
   } = opts;
 
   // A remote URL: work on our own clone of it, kept up to date from the remote.
@@ -1644,6 +1645,13 @@ export async function openProject(repoArg, opts = {}) {
     if (isOtherFile(j, rel) && (req.query.as || !hasPage)) {
       const kind = previewKind(full);
       const big = fs.statSync(full).size > MAX_PREVIEW_BYTES;
+      // `as=view` (another device, a name the browser can show itself): shown inline in a sandbox, never run as a page.
+      const view = req.query.as === 'view' ? browserKind(full) : null;
+      if (view && view !== 'pdf') {
+        const type = view === 'text' ? { 'Content-Type': 'text/plain; charset=utf-8' } : {};
+        return res.sendFile(full, { headers: { ...headers, ...type, 'Content-Security-Policy': 'sandbox' } });
+      }
+      if (view === 'pdf') return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'application/pdf' } });
       if (req.query.as !== 'open' || !kind || big) return res.download(full, path.basename(full), { headers: { ...headers, 'Content-Security-Policy': 'sandbox' } });
       if (kind === 'pdf') return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'application/pdf' } });
       return res.sendFile(full, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8', 'Content-Security-Policy': 'sandbox' } });
@@ -1680,6 +1688,23 @@ export async function openProject(repoArg, opts = {}) {
       if (!full) return res.status(404).json({ error: 'That folder isn\'t there any more.' });
       await folders.open(full);
     }
+    res.json({ ok: true });
+  }));
+  // Clicking a file's name on a job's "Other files" list, on the computer Branch Space runs on: opens one of its listed
+  // files (`file`) with the computer's own program for it. Only for a page open on that computer, only a file inside the
+  // job's folder (see madeFile), and never one that would run as a program, by its name or its execute bit (see
+  // neverOpened): that is refused (400) and the page shows it in its folder instead.
+  router.post('/chat-jobs/:id/open-file', wrap(async (req, res) => {
+    if (!fromThisComputer(req)) return res.status(403).json({ error: 'Files can only be opened from the computer Branch Space runs on. Download the file instead.' });
+    const j = chatJobs.items.get(req.params.id);
+    const { file } = req.body ?? {};
+    const full = j ? madeFile(j, file) : null;
+    if (!full || !isOtherFile(j, file)) return res.status(404).json({ error: 'That file isn\'t there any more.' });
+    // (The name it has and the one it really has, when it is a link; and the bit as it is now, not as listed.)
+    if (neverOpened(file, isExecutable(fs.statSync(full))) || neverOpened(full)) {
+      return res.status(400).json({ error: 'This kind of file runs as a program when opened, so Branch Space doesn\'t open it. Use "Show in its folder" instead.' });
+    }
+    await folders.openFile(full);
     res.json({ ok: true });
   }));
   // "Copy to…" on a job's "Other files" list (see copyTo.js): copies one of its made files (`file`) or folders (`folder`),

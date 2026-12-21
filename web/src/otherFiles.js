@@ -3,6 +3,7 @@
 // previewFile in server/consoles.js) and opens their folders on its own computer (the /open-folder route); this is
 // what the page says about them and how it lays them out.
 import { formatSize } from './attachments.js';
+import { browserKind, neverOpened } from '../../server/fileKinds.js';
 
 /**
  * Whether a job or run message `m` has anything to show under its output: pictures, pages or other files, or the note
@@ -88,7 +89,7 @@ export function fileName(p) {
 }
 
 /** The address of file `file` of job `id`, to open (`as` 'open') or download (`as` 'download'). */
-export function otherFilePath(id, file, as = 'download') {
+export function otherFilePath(id, file, as = 'download') { // `as`: 'open', 'view' (a browser's own kind, in a tab) or 'download'
   const enc = String(file.path).split('/').map(encodeURIComponent).join('/');
   return `/api/chat-jobs/${encodeURIComponent(id)}/files/${enc}?v=${file.mtime ?? 0}&as=${as}`;
 }
@@ -99,22 +100,34 @@ export function previewPath(id, file) {
   return `/api/chat-jobs/${encodeURIComponent(id)}/preview/${enc}?v=${file.mtime ?? 0}`;
 }
 
-/**
- * What clicking file `f`'s name does: 'open' (a PDF, in the browser), 'preview' (the start of a table or text file,
- * shown under the list) or 'download' (everything else, and files too big to preview).
- */
-export function fileAction(f) {
-  if (!f?.preview || f.tooBig) return 'download';
-  return f.preview === 'pdf' ? 'open' : 'preview';
+/** The address that opens file `file` of job `id` with the computer's own program (see the /chat-jobs/:id/open-file route). */
+export function openFilePath(id) {
+  return `/api/chat-jobs/${encodeURIComponent(id)}/open-file`;
 }
 
-/** The hint on file `f`'s name, in plain words. */
-export function fileHint(f) {
-  const action = fileAction(f);
-  if (action === 'open') return 'Open it in the browser';
-  if (action === 'preview') return 'Show the start of it here';
-  if (f?.tooBig) return 'It is too big to preview here, so it downloads instead';
-  return 'Download it';
+/**
+ * What clicking file `f`'s name does. `here`: on the computer Branch Space runs on. One of:
+ * - 'open': a PDF opens in the browser; 'preview': the start of a table or text file shows under the list (both, when it
+ *   is small enough to preview);
+ * - here: 'app' (opened with the computer's own program) or, for a program (see neverOpened), 'reveal' (shown in its folder);
+ * - elsewhere: 'tab' (opened in a new browser tab, when a browser shows that kind itself) or 'none' (only the name).
+ */
+export function fileAction(f, here = false) {
+  if (f?.preview && !f.tooBig) return f.preview === 'pdf' ? 'open' : 'preview';
+  if (here) return neverOpened(f?.path, f?.exec) ? 'reveal' : 'app';
+  return browserKind(f?.path) ? 'tab' : 'none';
+}
+
+/** The hint on file `f`'s name, in plain words: what a click does. */
+export function fileHint(f, here = false) {
+  switch (fileAction(f, here)) {
+    case 'open': return 'Open it in the browser';
+    case 'preview': return 'Show the start of it here';
+    case 'app': return f?.tooBig ? 'Too big to preview here: open it with this computer\'s own program for it' : 'Open it with this computer\'s own program for it';
+    case 'reveal': return 'It would run as a program if opened, so this shows it in its folder instead';
+    case 'tab': return 'Open it in a new browser tab';
+    default: return f?.tooBig ? 'It is too big to preview here, and this browser can\'t show it. Use Download' : 'This browser can\'t show it. Use Download';
+  }
 }
 
 // ---- grouped by folder ---------------------------------------------------------------------------------------------

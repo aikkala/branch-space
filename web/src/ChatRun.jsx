@@ -16,7 +16,7 @@ import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
-import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFilePath, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
 import { CopyToWindow } from './CopyTo.jsx';
 
@@ -742,7 +742,14 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
   const pages = (pictures ?? []).filter((p) => p.kind === 'page');
   const url = (p) => apiUrl(jobFilePath(jobId, p));
   const labels = madeLabels({ pictures: images, pages, others, outside });
-  const where = madeWhere(madeIn, onThisComputer());
+  const here = onThisComputer();
+  const where = madeWhere(madeIn, here);
+  const [problem, setProblem] = useState(null);
+  const [copying, setCopying] = useState(null); // "Copy to…" on a picture: { path, name, folder: false }
+  const reveal = (file) => {
+    setProblem(null);
+    api(openFolderPath(jobId), { file }).catch((err) => setProblem(err.message));
+  };
   const found = images.length > 0 || pages.length > 0 || others?.length > 0 || outside?.length > 0;
   const early = stoppedNote(stopped, found);
   if (!jobId || (!found && !early)) return null;
@@ -760,7 +767,18 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
               <a href={url(p)} target="_blank" rel="noreferrer" title="Open it on its own">
                 <img src={url(p)} alt={p.path} loading="lazy" />
               </a>
-              <figcaption className="small muted">{p.path}</figcaption>
+              <figcaption className="small muted">
+                <span title={p.path}>{p.path}</span>
+                {here && (
+                  <>
+                    {' '}
+                    <button type="button" className="link small" onClick={() => reveal(p.path)} title={`Open the folder ${p.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
+                    {' '}
+                    <button type="button" className="link small also-made-copy" onClick={() => setCopying({ path: p.path, name: fileName(p.path), folder: false })}
+                            title={`Copy ${p.path} to another folder on this computer`}>Copy to…</button>
+                  </>
+                )}
+              </figcaption>
             </figure>
           ))}
         </div>
@@ -777,7 +795,9 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
       )}
       {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} label={labels.others} />}
       {outside?.length > 0 && <OutsidePictures jobId={jobId} pictures={outside} more={outsideMore} />}
+      {problem && <span className="small muted">{problem}</span>}
       {early && <span className="small muted msg-made-stopped" title={early.title}>{early.text}</span>}
+      {copying && <CopyToWindow jobId={jobId} item={copying} onClose={() => setCopying(null)} />}
     </section>
   );
 }
@@ -822,8 +842,9 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
  * "Other files": the other files job `jobId` made (`files`, newest first; `more`: how many more there were), grouped by
  * folder (see folderTree): a row for each folder with how many files and their size, opening with a click to show its
  * files and folders; a long list shows its first few, then "Show all N". Each file is a row with its name, size and
- * actions: a PDF's name opens it in the browser, a table's or text file's shows the start of it under the list, and any
- * other file's downloads it. On the computer Branch Space runs on (`here`), folders get "Open this folder" and files
+ * actions: a PDF's name opens it in the browser and a table's or text file's shows the start of it under the list; any
+ * other file's opens with the computer's own program (a program is shown in its folder instead), or, on another device,
+ * in a new browser tab when a browser can show it (else the name is only text). Every file also has a Download link at the right. On the computer Branch Space runs on (`here`), folders get "Open this folder" and files
  * "Show in its folder" (the server opens them in its file manager: the folder itself, or the folder the file is in, with
  * the file picked out), and "Copy to…" (a window to copy the file, or the folder with everything in it, to another folder
  * there, see CopyTo.jsx), beside "Download"; on another device, each file a Download. On a phone a row's size goes on its
@@ -852,6 +873,10 @@ export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = 
   const reveal = (body) => {
     setProblem(null);
     api(openFolderPath(jobId), body).catch((err) => setProblem(err.message));
+  };
+  const openWithApp = (file) => {
+    setProblem(null);
+    api(openFilePath(jobId), { file }).catch((err) => setProblem(err.message));
   };
   const rows = listRows(tree, { open, all });
   return (
@@ -904,21 +929,25 @@ export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = 
               );
             }
             const f = r.file;
-            const action = fileAction(f);
+            const action = fileAction(f, here);
+            const hint = fileHint(f, here);
             const name = fileName(f.path);
             const download = apiUrl(otherFilePath(jobId, f, 'download'));
             return (
               <tr key={`f:${f.path}`} className={`also-made-file${previewing === f.path ? ' open' : ''}`} style={{ '--depth': r.depth }}>
                 <td className="also-made-name">
                   <span>
-                    {!jobId ? (
-                      <span className="also-made-text" title={f.path}>{name}</span>
+                    {!jobId || action === 'none' ? (
+                      <span className="also-made-text" title={jobId ? `${f.path}: ${hint}` : f.path}>{name}</span>
                     ) : action === 'preview' ? (
-                      <button type="button" className="link small also-made-text" title={`${f.path}: ${fileHint(f)}`} aria-expanded={previewing === f.path}
+                      <button type="button" className="link small also-made-text" title={`${f.path}: ${hint}`} aria-expanded={previewing === f.path}
                               onClick={() => setPreviewing((o) => (o === f.path ? null : f.path))}>{name}</button>
+                    ) : action === 'app' || action === 'reveal' ? (
+                      <button type="button" className="link small also-made-text" title={`${f.path}: ${hint}`}
+                              onClick={() => (action === 'app' ? openWithApp(f.path) : reveal({ file: f.path }))}>{name}</button>
                     ) : (
-                      <a className="also-made-text" href={apiUrl(otherFilePath(jobId, f, action === 'open' ? 'open' : 'download'))} title={`${f.path}: ${fileHint(f)}`}
-                         {...(action === 'open' ? { target: '_blank', rel: 'noreferrer' } : { download: name })}>{name}</a>
+                      <a className="also-made-text" href={apiUrl(otherFilePath(jobId, f, action === 'open' ? 'open' : 'view'))} title={`${f.path}: ${hint}`}
+                         target="_blank" rel="noreferrer">{name}</a>
                     )}
                   </span>
                 </td>

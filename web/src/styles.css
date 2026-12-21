@@ -1255,7 +1255,6 @@ button.link:hover { background: none; }
 .also-made-size { white-space: nowrap; text-align: right; color: var(--muted); }
 .also-made-actions { white-space: nowrap; text-align: right; }
 .also-made-actions > * + * { margin-left: 10px; }
-.also-made-download { text-decoration: none; }
 .also-made-more td, .also-made-problem { color: var(--muted); }
 .also-made-problem { flex: 1 1 100%; margin: 2px 0 0; }
 /* "Copy to…" (CopyTo.jsx): a small window like the branch panel's cards: the folder field on a card of its own with a

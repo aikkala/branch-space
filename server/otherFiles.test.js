@@ -100,7 +100,8 @@ test('which files can be previewed, and a big one is marked too big to preview',
     fs.utimesSync(big, (start + 1000) / 1000, (start + 1000) / 1000);
     const [f] = findMadeFiles(dir, start).others;
     assert.equal(f.tooBig, true);
-    assert.equal(fileAction(f), 'download');
+    assert.equal(fileAction(f), 'tab');
+    assert.equal(fileAction(f, true), 'app');
     const p = previewFile(big);
     assert.equal(p.tooBig, true);
     assert.equal(p.limit, MAX_PREVIEW_BYTES);
@@ -345,9 +346,10 @@ test('the page\'s words and links for the other files', () => {
   assert.equal(fileAction({ preview: 'pdf' }), 'open');
   assert.equal(fileAction({ preview: 'table' }), 'preview');
   assert.equal(fileAction({ preview: 'text' }), 'preview');
-  assert.equal(fileAction({ preview: null }), 'download');
-  assert.equal(fileAction({ preview: 'pdf', tooBig: true }), 'download');
-  assert.match(fileHint({ preview: 'text', tooBig: true }), /too big to preview/);
+  assert.equal(fileAction({ path: 'a.zip', preview: null }), 'none');
+  assert.equal(fileAction({ path: 'a.zip', preview: null }, true), 'app');
+  assert.equal(fileAction({ path: 'a.pdf', preview: 'pdf', tooBig: true }), 'tab');
+  assert.match(fileHint({ path: 'a.zip', preview: 'text', tooBig: true }), /too big to preview/);
   assert.equal(moreText(37), 'and 37 more');
   assert.equal(moreText(0), null);
   assert.equal(otherFilePath('j 1', { path: 'out/my file.csv', mtime: 5 }, 'open'), '/api/chat-jobs/j%201/files/out/my%20file.csv?v=5&as=open');
