@@ -16,7 +16,7 @@ import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
-import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
 import { CopyToWindow } from './CopyTo.jsx';
 
@@ -335,7 +335,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           </JobView>
           {running && <JobInput job={job} quiet={view === 'terminal'} />}
-          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} madeIn={m.madeIn} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} stopped={m.madeFilesStopped} outside={m.outsidePictures} outsideMore={m.outsideMore} madeIn={m.madeIn} onPage={onPage} />}
         </div>
       )}
       {hasOutput && (
@@ -491,7 +491,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
             <JobOutput jobId={m.jobId} running={running} fallback={m.output} />
           </JobView>
           {running && <JobInput job={job} quiet={view === 'terminal'} />}
-          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} outside={m.outsidePictures} outsideMore={m.outsideMore} madeIn={m.madeIn} onPage={onPage} />}
+          {!running && hasMadeFiles(m) && <MadeFiles jobId={m.jobId} pictures={m.pictures} others={m.otherFiles} more={m.otherFilesMore} stopped={m.madeFilesStopped} outside={m.outsidePictures} outsideMore={m.outsideMore} madeIn={m.madeIn} onPage={onPage} />}
         </div>
       )}
       {running && !m.jobId && <span className="muted small"><span className="spinner" />Getting its folder ready…</span>}
@@ -733,16 +733,19 @@ function FoldedCommand({ command }) {
  * The pictures and web pages job `jobId` made (`pictures`): pictures (plots, say) shown in the chat or the Console,
  * each opening on its own when clicked; pages as buttons that open them beside the Console (`onPage`). Then the other
  * files it made (`others`, with `more` left off the list) as "Other files", and the pictures it saved outside the branch's
- * copy (`outside`, with `outsideMore` left off). It is a section of its own under the log, on the page's own background
+ * copy (`outside`, with `outsideMore` left off). `stopped`: the server stopped looking through the folder early (see
+ * stoppedNote), said in a muted note at the end. It is a section of its own under the log, on the page's own background
  * under the heading "Files made or changed by this run" (with where they were looked for, `madeIn`), with a label for each kind when there is more than one, so the log's dark box clearly ends above it.
  */
-export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside = [], outsideMore = 0, madeIn = null, onPage }) {
+export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped = null, outside = [], outsideMore = 0, madeIn = null, onPage }) {
   const images = (pictures ?? []).filter((p) => p.kind === 'image');
   const pages = (pictures ?? []).filter((p) => p.kind === 'page');
   const url = (p) => apiUrl(jobFilePath(jobId, p));
   const labels = madeLabels({ pictures: images, pages, others, outside });
   const where = madeWhere(madeIn, onThisComputer());
-  if (!jobId || (!images.length && !pages.length && !others?.length && !outside?.length)) return null;
+  const found = images.length > 0 || pages.length > 0 || others?.length > 0 || outside?.length > 0;
+  const early = stoppedNote(stopped, found);
+  if (!jobId || (!found && !early)) return null;
   return (
     <section className="msg-made" aria-label={MADE_HEADING}>
       <h4 className="msg-made-head">
@@ -774,6 +777,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, outside
       )}
       {others?.length > 0 && <OtherFiles jobId={jobId} files={others} more={more} label={labels.others} />}
       {outside?.length > 0 && <OutsidePictures jobId={jobId} pictures={outside} more={outsideMore} />}
+      {early && <span className="small muted msg-made-stopped" title={early.title}>{early.text}</span>}
     </section>
   );
 }

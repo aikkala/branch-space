@@ -1,9 +1,12 @@
 description: >-
   What the page says about the other files a command made ("Other files" under its output on its chat card and Console tab) and how it lays them out: grouped by folder, with the first few of a long list and "Show all N". Also what clicking each one does, its hint, "and N more", the addresses to open, download or preview it or open its folder, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
 symbols:
+  stoppedNote:
+    description: "The muted note on a run's files when the server stopped looking through its folder early (\"Stopped looking early, so this list may be incomplete\"), with the limits and which one was reached in its hover text."
+    fingerprint: 16acc40b
   hasMadeFiles:
-    description: "Whether a job made anything to show under its output: pictures, pages, other files, or pictures saved outside the branch's copy."
-    fingerprint: 52bc0e5f
+    description: "Whether a job has anything to show under its output: pictures, pages, other files, pictures saved outside the branch's copy, or the note that its folder was too big to look through whole."
+    fingerprint: 0ba0e859
   MADE_HEADING:
     description: "The heading of a run's files section, \"Files made or changed by this run\" (it also lists files the run only changed)."
   madeWhere:

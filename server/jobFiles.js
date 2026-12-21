@@ -42,7 +42,12 @@ const REST = 25;
 const MAX_PROCS = 500;
 /** The computer stamps files with a clock that may be a few milliseconds behind. */
 const CLOCK_SLACK_MS = 10;
-/** More tools' folders never looked in, beside those of SKIP_DIRS. */
+/**
+ * More tools' folders never looked in, beside those of SKIP_DIRS. (SKIP_DIRS as it is, every `target` too: the project's
+ * own list for the files shown on a run's card, Settings → Project, see skipFolders.js, is not followed here on purpose.
+ * These files may be offered for deleting, so taking a default off that list must never put installed packages or
+ * caches in front of the person to delete; a name added there is about what the card shows, not what may be deleted.)
+ */
 const SKIP_MORE = new Set([
   '.hg', '.svn', '.jj', '.direnv', '.nox', '.eggs', '.terraform', '.yarn', '.pnpm-store', '.turbo', '.parcel-cache', '.nuxt', '.svelte-kit',
   '.ipynb_checkpoints', '.conda', '.bundle', 'bower_components', 'site-packages', '.hypothesis', '.nyc_output',
