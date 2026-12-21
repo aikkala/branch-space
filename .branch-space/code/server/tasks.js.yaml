@@ -4,7 +4,7 @@ symbols:
   Tasks:
     description: Keeps the task list for one project and drives autopilot.
     responsibilities:
-      - Add, edit, remove, reorder and retry tasks, keeping the files attached to them
+      - Add, edit, remove, reorder and retry tasks, keeping the files attached to them; editing can also change those files, which has the task planned again
       - Hand over a task that was added to the wrong project, so it can be sent to another open one
       - Follow a task that is stopped, continued or started over from another branch, keeping the model picked with "Continue with another model…" as the task's own
       - Have Claude plan the order and which tasks build on others, and suggest a model and reasoning level for each task the person chose none for, with a short reason, never changing the person's own choice
@@ -27,7 +27,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "e403b624"
+    fingerprint: "7ae8f7c8"
   Tasks.removeKeeping:
     description: >
       Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.

@@ -8,7 +8,7 @@ symbols:
     fingerprint: bae9f7f1
   AnswerQuestion:
     description: The answer box under a question in the chat, with "Answer and carry on" and "Let Claude decide"; it waits while Claude is replying in the chat.
-    fingerprint: e1c7c7cb
+    fingerprint: ea950fcc
   EarlierQuestions:
     description: The questions Claude asked earlier on a task, with their pictures and the answers it got.
     fingerprint: a28c4632

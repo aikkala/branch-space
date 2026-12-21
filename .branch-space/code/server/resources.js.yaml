@@ -23,7 +23,7 @@ symbols:
     fingerprint: 2c84a41f
   Resources:
     description: The shared reader. It reads only while someone is looking, keeps the latest numbers and tells its listeners each new reading.
-    fingerprint: 717f2da3
+    fingerprint: 69dba0b7
   Resources.read:
     description: Reads memory, CPU and graphics card now, keeps them as the latest and tells the listeners.
     fingerprint: 97deccf5

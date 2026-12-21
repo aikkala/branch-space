@@ -6,7 +6,7 @@ symbols:
     fingerprint: "6abae7d9"
   NewBranchDialog:
     description: The New branch window (also "Continue work on this branch" and "Fix this release"), where the person writes what Claude should build and names the branch. On a phone its buttons stay pinned to the bottom of the window, above the on-screen keyboard.
-    fingerprint: 0872884e
+    fingerprint: ef42908e
   NewTaskDialog:
     description: >
       The New task form, laid out like the branch panel's cards: one line "Claude builds it [on a new branch from / right on] [branch]" (see TaskFrom; the main line and a new branch unless picked otherwise; a note under it when it builds on another branch's unmerged work, or commits on that branch itself), the description in a Markdown frame whose footer strip holds the attach button and the send-key hint, and one options card (Code Space summary, model, dependency pickers) with a row for each. Explanations are hover text. Can also tie the task to a piece of code from Code Space, linked projects' branches, which branch of each other project installed in the environment Claude's commands use (for this task only or for the branch it starts from), and the Code Space summary. Pictures and files can be attached for Claude to look at. A small "Model" line lets the person pick the model and reasoning level for this task only. Besides adding it to the list, it can be saved as a draft (left out of planning and autopilot until added to the list), or it can be built at once with "Add and build" (see AddAndBuild), which offers "Build now" or, while no model is picked there, "Plan and build" with Claude picking the model and reasoning level first. The not-ready-yet choices are quiet links on the left of the button row. When the person isn't sure yet, "Talk it over first" moves what was written (with its files and a short note about the part of the code it came from) into the chat about the branch it would start from, unsent, to discuss with Claude; the window stays open with an error if that fails. On a phone its buttons stay pinned to the bottom of the window, so the on-screen keyboard can't push them out of sight.
@@ -30,7 +30,7 @@ symbols:
   MergeHereDialog:
     description: >
       Asked before merging into the main line here when the project takes changes in on GitHub - suggests a PR, or the open or accepted PR, instead. When Claude didn't finish the branch, that comes first with what is done and what isn't, and only then the PR question.
-    fingerprint: d1901d6c
+    fingerprint: dde2bab8
   MergeConfirmDialog:
     description: "\"Merge these branches?\", asked before every merge made by dragging, with what it brings in and easy-to-miss warnings. When a job (from a chat or the Console) still runs on the branch merged into, it asks \"Merge anyway, or wait until it finishes?\" instead of blocking, since a server may run for a long time. Into the main line, its button says whether the branch keeps all its steps or is combined into one, with a quiet link to switch just for this merge."
-    fingerprint: 97957eab
+    fingerprint: 3d23afe0
