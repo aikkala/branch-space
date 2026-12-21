@@ -18,7 +18,7 @@ const MAX_PICTURE_BYTES = 50 * 1024 * 1024;
 const SCAN_ENTRIES = 20_000;
 const SCAN_DEPTH = 8;
 
-// Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Also made", newest
+// Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Other files", newest
 // first and at most this many (then "and N more"), each to open or download. The page groups them by folder and shows
 // the first few of a long list (see web/src/otherFiles.js), so the list itself can be fairly long. Some kinds get a
 // quick look on the page: PDFs in the browser, and the start of tables and plain text.
@@ -269,7 +269,7 @@ function ownPath(c, rel) {
 }
 
 /**
- * Whether `rel` is one of the other files on job `c`'s "Also made" list (not one of its pictures or pages). Only says
+ * Whether `rel` is one of the other files on job `c`'s "Other files" list (not one of its pictures or pages). Only says
  * which list it is on: consoleFile still decides whether it may be served.
  */
 export function isOtherFile(c, rel) {
@@ -278,7 +278,7 @@ export function isOtherFile(c, rel) {
 }
 
 /**
- * The folders job `c`'s "Also made" files are in (inside its folder, with /), each with the folders above it up to the
+ * The folders job `c`'s "Other files" files are in (inside its folder, with /), each with the folders above it up to the
  * job's folder (not that folder itself): what "Open folder" may open.
  */
 export function madeFolders(c) {
@@ -292,7 +292,7 @@ export function madeFolders(c) {
 }
 
 /**
- * Folder `rel` of job `c`, to open on the computer ("Open folder" on the "Also made" list), as a full path, or null
+ * Folder `rel` of job `c`, to open on the computer ("Open folder" on the "Other files" list), as a full path, or null
  * when it may not be opened: it must be one of the folders its listed files are in (see madeFolders), still a folder,
  * and inside the job's folder (also not through a link). The path returned is the server's own, never `rel` as given.
  */
@@ -315,7 +315,7 @@ export function madeFolder(c, rel) {
 }
 
 /**
- * File `rel` of job `c` ("Open in folder" on its "Also made" list), as a full path, or null: one of the other files on
+ * File `rel` of job `c` ("Open in folder" on its "Other files" list), as a full path, or null: one of the other files on
  * its list (a path inside its folder, as listed), still a file there (see consoleFile).
  */
 export function madeFile(c, rel) {

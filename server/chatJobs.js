@@ -108,7 +108,7 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // (`terminal`: it is a terminal, the person's own shell ('bash', 'zsh' or 'sh') typed to directly, see terminal.js; its
 // command is that shell's name.)
 const SAVED = ['id', 'terminal', 'chat', 'branch', 'runId', 'laterId', 'name', 'command', 'folder', 'where', 'mismatch', 'codeWarning', 'screenWarning', 'deps', 'depWarning', 'paths', 'depChoice', 'type', 'sha', 'dirty', 'tab', 'source', 'queue', 'queuedAt', 'slot', 'jobVars', 'ranWith',
-  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
+  'status', 'startedAt', 'endedAt', 'exitCode', 'error', 'note', 'size', 'truncated', 'pictures', 'otherFiles', 'otherFilesMore', 'madeIn', 'outsidePictures', 'outsideMore', 'pty', 'told', 'passwordAsks', 'waitAsks', 'dropping', 'aside', 'recorded'];
 
 /**
  * Take what the person typed (`secrets`, still looked for) out of a job's output as it comes: `held` is what was held
@@ -332,11 +332,21 @@ export function jobsNote(jobs = [], now = Date.now()) {
 
 /**
  * What a job made in `folder` since `since` (see findMadeFiles), as kept on the job: its pictures and pages, and the
- * other files ("Also made" on its card and Console tab) with how many more there were than listed.
+ * other files ("Other files" on its card and Console tab) with how many more there were than listed.
  */
 function madeFields(folder, since) {
   const { pictures, others, othersMore } = findMadeFiles(folder, since);
   return { pictures, otherFiles: others, otherFilesMore: othersMore };
+}
+
+/**
+ * Where the files a job made were looked for, as the page says it: { project: true, folder } when the job ran in the
+ * project's own folder (`projectFolder`), otherwise { branch, folder } for the branch's copy. Null without a folder.
+ */
+export function madeInOf(j, projectFolder) {
+  if (!j.folder) return null;
+  const here = projectFolder && path.resolve(j.folder) === path.resolve(projectFolder);
+  return here || !j.branch ? { project: true, folder: j.folder } : { branch: j.branch, folder: j.folder };
 }
 
 // How much of a job's output is read for the paths it names (pictures it saved outside its folder).
@@ -912,6 +922,7 @@ export class ChatJobs extends EventEmitter {
       note: signal && !j.stopping && !j.note ? `it was ended from outside (${signal})` : j.note,
       endedAt: this.now(),
       ...madeFields(j.folder, j.startedAt ?? 0),
+      madeIn: madeInOf(j, this.projectFolder),
       ...outsideFields(j, plainText(this.savedTail(id, OUTSIDE_TEXT)), this.projectFolder, (j.startedAt ?? 0) - 1000),
     });
     // (Kept for the page until it is shown again: what it printed last.)

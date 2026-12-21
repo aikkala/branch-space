@@ -1,5 +1,5 @@
 description: >-
-  The "Copy to…" window for a file or folder on a job's "Also made" list, on the computer Branch Space runs on.
+  The "Copy to…" window for a file or folder on a job's "Other files" list, on the computer Branch Space runs on.
 symbols:
   CopyToWindow:
     description: "A small window to copy one of a job's made files or folders: the destination folder (starting with the last one used in the project, its subfolders suggested as it is typed), the full path it gets, and Copy and Cancel. When something is there already it says so and offers Replace instead; once copied a toast says where it went, and problems show in the window."

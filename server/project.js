@@ -1609,7 +1609,7 @@ export async function openProject(repoArg, opts = {}) {
     if (typeof req.body?.paused !== 'boolean') throw new Error('Say whether to pause the queue (true) or resume it (false)');
     res.json({ paused: chats.setQueuePaused(req.body.paused) });
   }));
-  // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Also made"
+  // A picture or web page a job made (or a file such a page loads next to itself), or another file on its "Other files"
   // list. (A page runs in a sandbox of its own: it can't reach Branch Space or the person's other pages.) The list's
   // links say how they want such a file (`?as=open` or `?as=download`): kinds with no preview, and PDFs too big to
   // preview, are always downloaded; a PDF opens in the browser's own viewer (which a sandbox would block); tables and
@@ -1644,7 +1644,7 @@ export async function openProject(repoArg, opts = {}) {
     await showInFolder(full);
     res.json({ ok: true });
   }));
-  // "Open folder" (`folder`) and "Open in folder" (`file`) on a job's "Also made" list: opens that folder, or the folder a
+  // "Open folder" (`folder`) and "Open in folder" (`file`) on a job's "Other files" list: opens that folder, or the folder a
   // file is in with the file picked out, in the file manager of the computer Branch Space runs on. Only for a page open
   // on that computer, and only a folder the job's listed files are in or one of those files (see madeFolder and
   // consoleFile): the path that is opened is the server's own, never the one in the request.
@@ -1663,7 +1663,7 @@ export async function openProject(repoArg, opts = {}) {
     }
     res.json({ ok: true });
   }));
-  // "Copy to…" on a job's "Also made" list (see copyTo.js): copies one of its made files (`file`) or folders (`folder`),
+  // "Copy to…" on a job's "Other files" list (see copyTo.js): copies one of its made files (`file`) or folders (`folder`),
   // as listed, into folder `to` (a full path, `~` for the home folder) on the computer Branch Space runs on. Only from a
   // page on that computer. Something already there is refused (409, `exists`) unless `replace`; `check` only says where
   // it would go and whether something is there, copying nothing. The folder used is remembered for the project.
@@ -1695,7 +1695,7 @@ export async function openProject(repoArg, opts = {}) {
       res.status(err.status ?? 400).json({ error: err.message });
     }
   });
-  // A quick look at one of the other files on a job's "Also made" list: the start of a table or text file, or why
+  // A quick look at one of the other files on a job's "Other files" list: the start of a table or text file, or why
   // there is none (see previewFile).
   router.get('/chat-jobs/:id/preview/*', (req, res) => {
     const j = chatJobs.items.get(req.params.id);

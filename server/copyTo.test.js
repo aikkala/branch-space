@@ -1,5 +1,5 @@
 // Run with: npm test
-// "Copy to…" on a command's "Also made" list (POST /chat-jobs/:id/copy-to and GET /folders in server/project.js, see
+// "Copy to…" on a command's "Other files" list (POST /chat-jobs/:id/copy-to and GET /folders in server/project.js, see
 // server/copyTo.js): copies one of the job's own made files or folders to a folder on the computer Branch Space runs
 // on. Only what the job made, nothing outside its folder, never a folder into itself, and nothing already there is
 // overwritten unless the request says replace. Temporary folders only.

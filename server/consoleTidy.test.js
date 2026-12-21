@@ -40,7 +40,7 @@ test('"Run again", "Run again on…" and "Edit and run again" pick the slot with
 });
 
 test('the files a job made sit in their own section under a heading, off the log\'s dark background', () => {
-  assert.match(chatRun, /<section className="msg-made" aria-label="Files it made">\s*<h4 className="msg-made-head">Files it made<\/h4>/);
+  assert.match(chatRun, /<section className="msg-made" aria-label=\{MADE_HEADING\}>\s*<h4 className="msg-made-head">\s*\{MADE_HEADING\}/);
   const rule = css.match(/^\.msg-made \{[^}]*\}/m)[0];
   assert.match(rule, /border-top: 2px solid var\(--c-made-rule\)/);
   assert.match(rule, /background: var\(--c-made-bg\)/);

@@ -315,7 +315,7 @@ function tourTime(scale = 1) {
   };
 }
 
-// ("Copy to…" screens: a row of the Console's "Also made" list by its name, once it shows.)
+// ("Copy to…" screens: a row of the Console's "Other files" list by its name, once it shows.)
 const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab .also-made tr')]; const wait = async (t, sel) => { let r; for (let i = 0; i < 50; i++) { r = rows().find((x) => x.querySelector(sel)?.innerText.includes(t)); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error('No row ' + t); };";
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
@@ -401,8 +401,8 @@ export const SCREENS = [
   { name: 'console-branch-removed-run-again', page: 'project', situation: "The person wants to run a job again whose branch was removed, so it must go on another branch.", steps: [tap('Console'), tap('python plot_greetings'), press('.rerun-more'), tap('Run again on another branch')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Its branch was removed', 'css:.console-draft select.console-rerun-on'] },
   // …and in one half of a split Console.
   { name: 'console-split-run-again', page: 'project', situation: 'With the Console split in two, the person sets up the next run of the job in one half while watching the other.', steps: [tap('Console'), press('.term-split'), tap('Side by side'), tap('Long output'), press('.console-half.active .rerun-more'), tap('Edit and run again')], wait: 400, shows: ['css:.console-half .console-run-pick.draft.active', 'css:.console-half .console-draft textarea.msg-run-command-edit'], only: 'desktop' },
-  // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
-  { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
+  // A finished job's files section (heading, where, a lone "Other files" list with no sub-label), grouped by folder: closed, then with a folder and its long list of files open.
+  { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Files made or changed by this run', 'in the project folder', 'results/', 'summary.csv'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
   // "Copy to…" on a folder of the list: the window starts in the last folder used (~/results/), suggesting its subfolders.
@@ -535,7 +535,7 @@ export const SCREENS = [
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
 // In the app a row can also be marked with a data-tour-stack attribute.
 export const STACK_OK = [
-  // A row of a command's "Also made" list in a narrow window with the Open buttons: its size and buttons go on a line
+  // A row of a command's "Other files" list in a narrow window with the Open buttons: its size and buttons go on a line
   // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
   '.also-made.here tr',
   // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
@@ -1075,7 +1075,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
     // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
-    // …and a finished job that made files in several folders, for its "Also made" list (grouped by folder). Git is told to
+    // …and a finished job that made files in several folders, for its "Other files" list (grouped by folder). Git is told to
     // look past them (in .git/info/exclude, which the list never shows), so the demo has no new unsaved changes from them.
     await api(p, '/console/jobs', {
       branch: 'main', name: 'Made files', command: [

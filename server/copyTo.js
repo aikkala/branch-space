@@ -1,4 +1,4 @@
-// "Copy to…" on a job's "Also made" list (web/src/CopyTo.jsx): copies one of the files or folders a job made from its
+// "Copy to…" on a job's "Other files" list (web/src/CopyTo.jsx): copies one of the files or folders a job made from its
 // folder to a folder the person picks on the computer Branch Space runs on. The page names the file or folder as listed
 // and the destination folder; which path is copied is the server's own (madeFile and madeFolder in consoles.js), and
 // nothing is overwritten unless the request says replace. Also the subfolders of a folder, for the destination field's
@@ -63,7 +63,7 @@ export async function listSubfolders(dir, { home = os.homedir(), limit = MAX_SUB
 }
 
 /**
- * What of job `c` is to be copied, from the request's `{ file }` or `{ folder }` (as listed on its "Also made" list):
+ * What of job `c` is to be copied, from the request's `{ file }` or `{ folder }` (as listed on its "Other files" list):
  * { full, folder (whether it is one), name }, or a CopyProblem. Only one of the job's own made files or folders, inside
  * its folder (see madeFile and madeFolder: also not through a link).
  */

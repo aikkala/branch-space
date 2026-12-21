@@ -158,9 +158,9 @@ test('the card\'s words and links for pictures saved outside the copy', () => {
   assert.equal(hasMadeFiles({ pictures: [], otherFiles: [], outsidePictures: [{ path: '/d/a.png' }] }), true);
   assert.equal(folderOf('/data/runs/fig.png'), '/data/runs');
   assert.equal(folderOf('/fig.png'), '/');
-  assert.equal(outsideHeading([{ path: '/data/runs/a.png' }]), "1 picture saved outside this branch's copy, in /data/runs:");
-  assert.equal(outsideHeading([{ path: '/data/runs/a.png' }, { path: '/data/runs/b.png' }], 3), "5 pictures saved outside this branch's copy, in /data/runs:");
-  assert.equal(outsideHeading([{ path: '/a/x.png' }, { path: '/b/y.png' }]), "2 pictures saved outside this branch's copy (in 2 folders):");
+  assert.equal(outsideHeading([{ path: '/data/runs/a.png' }]), "Pictures saved elsewhere: 1, in /data/runs");
+  assert.equal(outsideHeading([{ path: '/data/runs/a.png' }, { path: '/data/runs/b.png' }], 3), "Pictures saved elsewhere: 5, in /data/runs");
+  assert.equal(outsideHeading([{ path: '/a/x.png' }, { path: '/b/y.png' }]), "Pictures saved elsewhere: 2, in 2 folders");
   assert.equal(outsideHeading([]), '');
   assert.equal(outsidePicturePath('j 1', 2, { mtime: 9 }), '/api/chat-jobs/j%201/outside/2?v=9');
 });
