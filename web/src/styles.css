@@ -808,6 +808,9 @@ p.dep-unsaved { margin: 4px 0 0; }
 .out-of-usage-box { padding: 8px 12px; border-left: 3px solid var(--c-out-of-usage); background: var(--c-out-of-usage-bg); border-radius: 6px; }
 .out-of-usage-text { color: var(--c-out-of-usage); margin: 0 0 6px; }
 .account-switch-note { display: block; margin-top: 6px; font-size: 13px; }
+.account-switch-line { display: block; margin-bottom: 6px; }
+.account-switch-note .branch-chip { margin: 0 0 0 6px; font-size: 12px; overflow-wrap: anywhere; }
+.account-switch-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .unfinished-warning { padding: 8px 12px; border-left: 3px solid var(--c-unfinished); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
 /* Merging work Claude didn't finish (UnfinishedSummary in Dialogs.jsx): why, what's done and what isn't, before the
    question of a PR or merging here. */

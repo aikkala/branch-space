@@ -340,7 +340,19 @@ test('routes: "Continue at the reset time" carries the work on by itself then; s
     assert.deepEqual(switched.data.switched.stopped.map((s) => s.branch), [branch]);
     assert.equal(switched.data.switched.from.id, 'default');
     const note = switchNote(switched.data.switched, 'Personal');
-    assert.match(note.text, /stopped when Claude ran out of usage/);
+    assert.deepEqual(note.stopped, [branch]);
+    assert.equal(note.intro, 'Stopped by the usage limit:');
+    assert.equal(note.label, 'Continue on Personal');
+    assert.equal(note.text, '', 'nothing running: no sentence about it');
+    assert.match(note.notNow, /stays stopped/);
+    assert.match(note.carry, /earlier conversation on Personal/);
+    assert.equal(switchNote({ from: { name: 'Work' }, running: 2, stopped: [{ branch: 'a' }, { branch: 'b' }] }, 'Personal').label, 'Continue all 2 on Personal');
+    assert.match(switchNote({ from: { name: 'Work' }, running: 1, stopped: [] }, 'Personal').text, /keeps using Work/);
+
+    // A list of branches limits what is continued: one that isn't stopped is ignored.
+    const other = await call('/p/branches/continue-stopped', { branches: ['feature/not-stopped'] });
+    assert.deepEqual(other.data, { continued: [], problems: [] });
+    assert.equal(project.jobs.list()[branch].status, 'limit', 'a branch not in the list stays stopped');
 
     // Same account, limit not reset: the page offers to carry on at the reset time instead.
     const job = project.jobs.list()[branch];

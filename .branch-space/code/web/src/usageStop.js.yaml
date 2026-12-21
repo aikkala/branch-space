@@ -23,5 +23,5 @@ symbols:
     description: The one short line said wherever stopped work can carry on on another account - Claude picks up its earlier conversation there, or, if it can't, starts fresh but keeps all the work on the branch.
     fingerprint: 2d479ba8
   switchNote:
-    description: After another account was chosen, what to tell the person - Claude work already going keeps the old account until it ends, and which branches the usage limit stopped, to continue them on the new one (with the line saying what happens to Claude's conversation).
-    fingerprint: e288e562
+    description: "After another account was chosen, what to tell the person - one short sentence that work already going keeps the old account, the line and branches the usage limit stopped, and the texts for the Continue button, its hover explanation and Not now."
+    fingerprint: a457ed39

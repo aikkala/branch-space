@@ -59,36 +59,49 @@ export function AccountPicker({ path, value, accounts, onChanged, className = ''
 
 /**
  * Said under the account picker after another account was chosen while Claude works in the project, or while work
- * there is stopped by the usage limit: work already going keeps the old account; the stopped work can carry on on
- * the new one ("Continue them on …"), with a line saying Claude picks up its earlier conversation there.
+ * there is stopped by the usage limit: work already going keeps the old account (one short sentence); the stopped
+ * branches are listed as chips, with a "Continue on <account>" button (hover text: what happens to Claude's
+ * conversation) and "Not now", which only closes the note. Continuing is all-or-nothing: exactly the branches shown
+ * are sent to the server. Every branch that couldn't carry on gets a line of its own in the result.
  */
 function AccountSwitchNote({ note, onDone }) {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(null); // lines to show instead of the buttons
   const carryOn = async () => {
     setBusy(true);
     try {
-      const res = await api(`/api/p/${encodeURIComponent(note.project)}/branches/continue-stopped`, {});
+      const res = await api(`/api/p/${encodeURIComponent(note.project)}/branches/continue-stopped`, { branches: note.stopped });
       const went = res.continued?.length ?? 0;
-      const problem = res.problems?.[0];
-      setResult(problem ? `${went ? `Claude carries on with ${went}. ` : ''}${problem.branch}: ${problem.error}` : went ? 'Claude carries on from where it stopped.' : 'Nothing was waiting to carry on any more.');
+      const problems = res.problems ?? [];
+      const lines = [];
+      if (went) lines.push(problems.length ? `Claude carries on with ${went}.` : 'Claude carries on from where it stopped.');
+      for (const p of problems) lines.push(`${p.branch}: ${p.error}`);
+      setResult(lines.length ? lines : ['Nothing was waiting to carry on any more.']);
     } catch (e) {
-      setResult(/^unknown request$/i.test(e.message) ? "Couldn't carry on just now. Try again from the branch's own page." : e.message);
+      setResult([/^unknown request$/i.test(e.message) ? "Couldn't carry on just now. Try again from the branch's own page." : e.message]);
     } finally {
       setBusy(false);
     }
   };
+  const waiting = note.stopped.length > 0 && !result;
   return (
     <span className="account-switch-note" role="status">
-      {note.text}{' '}
-      {note.stopped.length > 0 && !result && (
-        <button className="link" disabled={busy} onClick={carryOn}>
-          {busy ? 'Starting…' : `Continue ${note.stopped.length === 1 ? 'it' : 'them'} on ${note.to ?? 'this account'}`}
-        </button>
+      {note.text && <span className="account-switch-line muted">{note.text}</span>}
+      {note.stopped.length > 0 && (
+        <span className="account-switch-line">
+          {note.intro}
+          {note.stopped.map((b) => <span key={b} className="chip default branch-chip">{b}</span>)}
+        </span>
       )}
-      {note.stopped.length > 0 && !result && note.carry && <span className="muted"> {note.carry}</span>}
-      {result && <span className="muted">{result} </span>}
-      {' · '}<button className="link muted" onClick={onDone}>OK</button>
+      {result && result.map((line) => <span key={line} className="account-switch-line muted">{line}</span>)}
+      <span className="account-switch-buttons">
+        {waiting && (
+          <button className="primary" disabled={busy} onClick={carryOn} title={note.carry}>
+            {busy ? 'Starting…' : note.label}
+          </button>
+        )}
+        <button disabled={busy} onClick={onDone} title={waiting ? note.notNow : undefined}>{waiting ? 'Not now' : 'OK'}</button>
+      </span>
     </span>
   );
 }

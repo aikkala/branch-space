@@ -67,9 +67,11 @@ export function carryOverText(to) {
 
 /**
  * After the person chose another Claude account (`switched`, from POST /api/accounts/project: { from, running,
- * stopped }): what to tell them, or null when nothing is going on. { text, stopped, carry }: Claude work already going
- * keeps the account it started with; `stopped` lists the branches the usage limit stopped, to offer to continue them
- * on the new account (`to`: its name), and `carry` says what then happens to Claude's conversation (null when none).
+ * stopped }): what to tell them, or null when nothing is going on. { text, intro, stopped, carry, label, notNow }:
+ * `text` says Claude work already going keeps the account it started with (empty when none is); `stopped` lists the
+ * branches the usage limit stopped, with `intro` the short line before them (a sentence naming the branch when
+ * there is one); `label` is the Continue button's text (`to`: the new account's name), `carry` its hover text (what
+ * then happens to Claude's conversation) and `notNow` the hover text of the button that only closes the note.
  */
 export function switchNote(switched, to) {
   if (!switched) return null;
@@ -77,12 +79,16 @@ export function switchNote(switched, to) {
   const stopped = (switched.stopped ?? []).map((s) => s.branch);
   if (!running && !stopped.length) return null;
   const from = switched.from?.name ?? 'the old account';
-  const parts = [];
-  if (running) {
-    parts.push(`${running === 1 ? 'Claude work already going keeps' : `The ${running} pieces of Claude work already going keep`} using ${from} until ${running === 1 ? 'it ends' : 'they end'}; only new work uses ${to ?? 'the new account'}.`);
-  }
-  if (stopped.length) {
-    parts.push(`${stopped.length === 1 ? `The work on ${stopped[0]} was` : `The work on ${stopped.length} branches was`} stopped when Claude ran out of usage.`);
-  }
-  return { text: parts.join(' '), stopped, carry: stopped.length ? carryOverText(to) : null };
+  const text = running
+    ? `${running === 1 ? 'Work already going keeps' : `The ${running} pieces of work already going keep`} using ${from}; only new work uses ${to ?? 'the new account'}.`
+    : '';
+  const on = to ?? 'this account';
+  return {
+    text,
+    intro: stopped.length ? 'Stopped by the usage limit:' : null,
+    stopped,
+    label: stopped.length === 1 ? `Continue on ${on}` : `Continue all ${stopped.length} on ${on}`,
+    carry: stopped.length ? carryOverText(to) : null,
+    notNow: stopped.length ? 'The work stays stopped; you can continue it from each branch\'s panel.' : null,
+  };
 }

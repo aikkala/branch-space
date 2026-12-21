@@ -1,0 +1,18 @@
+done:
+  - The note is a short line with the stopped branches as chips, plus Continue and Not now buttons with hover explanations
+  - The client sends the shown branches and the server continues exactly those (still only if stopped); no list keeps old behaviour
+  - Every failure is shown, one line per branch
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The switch note text is split into a short running sentence, intro, button label and hover texts
+    done: [1]
+    files: [web/src/usageStop.js, web/src/Accounts.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: switchNote texts, test: server/usageLimit.test.js }
+      - { kind: command, what: build and lint, command: "npm run lint && npx vite build" }
+  - claim: continue-stopped accepts a branch list and continues only those still stopped
+    done: [2, 3]
+    files: [server/project.js]
+    evidence:
+      - { kind: test, what: list limits what is continued, test: server/usageLimit.test.js }
+      - { kind: text, what: Not shown in a browser, no phone-tour screen shows this note, result: "not run" }
