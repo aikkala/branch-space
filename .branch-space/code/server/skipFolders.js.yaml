@@ -1,0 +1,27 @@
+description: >-
+  Settings → Project → "Folders not looked in for files a run made": the folder names skipped when Branch Space lists what a finished run made and the pictures it saved elsewhere. Starts with the defaults (tools' folders, installed packages, caches); the person can take defaults off, add names and reset. Kept per project as what differs from the defaults, so defaults added later still apply.
+notes:
+  - ".git is always skipped and can't be taken off. The default target is Cargo's build folder only when a Cargo.toml sits beside it; a target the person adds is skipped always."
+  - "jobFiles.js (files offered for deleting with a Console tab) does not follow this list on purpose; it always skips all the defaults."
+symbols:
+  cleanFolderName:
+    description: "A typed name as one plain folder name (trimmed, without a trailing slash), or nothing when it is a path, empty, . or .."
+    fingerprint: 85ae7074
+  cleanSkipFolders:
+    description: "A saved setting tidied: the defaults taken off and the names added, each once, never .git, and at most a hundred added names."
+    fingerprint: af9c6c67
+  readSkipFolders:
+    description: "The project's setting from its storage, or the defaults when it has none."
+    fingerprint: 67f832ae
+  saveSkipFolders:
+    description: "Saves the project's setting; back at the defaults, its file is removed."
+    fingerprint: f20c43ce
+  skipFolderRows:
+    description: "The list as Settings shows it: the defaults still on it, then the project's own names, each saying whether it was added, is skipped only beside a Cargo.toml, or can't be taken off."
+    fingerprint: 47385c2f
+  changeSkipFolders:
+    description: "The setting changed by one step (add a name, remove one, or reset), with plain words for the page when the name isn't a folder name, is already there or can't be taken off. A default taken off and added again is the default once more."
+    fingerprint: 9c96fed3
+  skipRule:
+    description: "The setting as the question the scans ask of each folder: is a folder with this name, in this parent folder, skipped (target only beside a Cargo.toml, unless added by the person)."
+    fingerprint: a6cbfd8e

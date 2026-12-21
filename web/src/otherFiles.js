@@ -4,9 +4,27 @@
 // what the page says about them and how it lays them out.
 import { formatSize } from './attachments.js';
 
-/** Whether a job or run message `m` made anything to show under its output: pictures, pages or other files. */
+/**
+ * Whether a job or run message `m` has anything to show under its output: pictures, pages or other files, or the note
+ * that its folder was too big to look through whole (`madeFilesStopped`).
+ */
 export function hasMadeFiles(m) {
-  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0 || (m?.outsidePictures?.length ?? 0) > 0;
+  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0 || (m?.outsidePictures?.length ?? 0) > 0 || !!m?.madeFilesStopped;
+}
+
+/**
+ * The muted note on a run's files when the server stopped looking through its folder early (`stopped`, see findMadeFiles
+ * in server/consoles.js: { entries, depth, maxEntries, maxDepth }), so the list may miss some: { text, title (the limits,
+ * for the hover text) }, or null when it looked through all of it. `found`: whether anything was found at all.
+ */
+export function stoppedNote(stopped, found = true) {
+  if (!stopped) return null;
+  const limits = `Branch Space looks through at most ${Number(stopped.maxEntries).toLocaleString('en-US')} files and folders, ${stopped.maxDepth} folders deep, in the folder a run ran in (leaving out the folders in Settings → Project → Folders not looked in for files a run made).`;
+  const why = [stopped.entries && 'this one had more files and folders than that', stopped.depth && 'it went deeper than that'].filter(Boolean).join(', and ');
+  return {
+    text: found ? 'Stopped looking early, so this list may be incomplete' : 'Stopped looking early, so files this run made may have been missed',
+    title: why ? `${limits} Here ${why}.` : limits,
+  };
 }
 
 /**

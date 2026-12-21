@@ -41,6 +41,7 @@ import { removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
+import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows } from './skipFolders.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -771,6 +772,24 @@ export async function openProject(repoArg, opts = {}) {
     saveLinkedBringAlong(dataDir, p, req.body.items);
     res.json(await linkedBringAlongReply(p));
   }));
+
+  // Settings → "Folders not looked in for files a run made" (see server/skipFolders.js): the folder names skipped when a
+  // finished job's files are listed. Each change is one step: { add }, { remove } or { reset: true }.
+  const skipFoldersReply = (setting = readSkipFolders(dataDir)) => ({
+    rows: skipFolderRows(setting),
+    changed: setting.removed.length > 0 || setting.added.length > 0,
+  });
+  router.get('/skip-folders', (_req, res) => res.json(skipFoldersReply()));
+  router.post('/skip-folders', (req, res) => {
+    const { add, remove, reset } = req.body ?? {};
+    let next;
+    try {
+      next = changeSkipFolders(readSkipFolders(dataDir), { add, remove, reset: reset === true });
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    res.json(skipFoldersReply(saveSkipFolders(dataDir, next)));
+  });
 
   // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.
   const commitParam = (value) => {

@@ -2,8 +2,8 @@ description: >-
   What jobs still need from the old consoles: finding the pictures, web pages and other files a job made or changed in its folder (and the pictures it saved outside it), serving such a file safely (with a quick look at simple kinds), and where a command runs when that isn't an ordinary terminal (it uses the computer's screen, or a container), from what Claude said or guessed from the command.
 symbols:
   findMadeFiles:
-    description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 100 with how many more there were. Leaves out tools' folders such as .git, node_modules, virtual environments and caches."
-    fingerprint: d1cfbf7d
+    description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 100 with how many more there were. Leaves out the folders on the project's list (see skipFolders.js: by default tools' folders such as .git, node_modules, virtual environments and caches, and Cargo's target/ only beside a Cargo.toml), and says when it stopped early at its limit of files or depth, so the list may be incomplete."
+    fingerprint: c24b42a5
   findPictures:
     description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first (the pictures part of findMadeFiles)."
     fingerprint: 6376a168
@@ -11,8 +11,8 @@ symbols:
     description: "The paths a command or its output names (absolute ones, ~/… and ../…, quoted or not), without the full stop, bracket or line number that follows them in a sentence."
     fingerprint: d8c82657
   findOutsidePictures:
-    description: "The pictures a command made or changed outside the folder it ran in (issue #22): those it or its output names, those in folders they name or next to files they name, and those anywhere in the project's main folder. Never looks through tools' folders or very general ones such as the home folder or /tmp."
-    fingerprint: fc970920
+    description: "The pictures a command made or changed outside the folder it ran in (issue #22): those it or its output names, those in folders they name or next to files they name, and those anywhere in the project's main folder. Never looks through the folders on the project's list (see skipFolders.js) or very general ones such as the home folder or /tmp."
+    fingerprint: c304f0be
   outsideFile:
     description: "One of the pictures a job saved outside its folder, by its number on the job's record, as a file to serve or show in its folder; nothing when it is not on that list or is no longer a picture there."
     fingerprint: a9b72fa2
