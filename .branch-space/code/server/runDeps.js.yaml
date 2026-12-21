@@ -26,7 +26,7 @@ symbols:
     fingerprint: 15186d28
   RunDeps:
     description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with in its folder, gets the copies ready and has each ecosystem's adapter point the command at them."
-    fingerprint: 40cadd40
+    fingerprint: 3ede851e
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
     fingerprint: 9c13d8d9
@@ -84,6 +84,9 @@ symbols:
   RunDeps.prepare:
     description: Gets a command's other projects ready - a copy of each chosen branch's latest version, and from each ecosystem's adapter what points the command at it (PYTHONPATH folders and other environment variables) - and returns what it runs with for its record. In a branch's copy it also points relative path dependencies at the folders they lead to from the project folder, or at a chosen branch's or task's copy (see server/pathDeps.js), saying which and warning about any it can't. Refuses a branch that is gone or can't be used there.
     fingerprint: 257867fe
+  RunDeps.prepareOrOwn:
+    description: "prepare() for something that must run anyway (an evidence check's fresh copy, the scratch copy for one-off files): when a chosen branch can't be used, every other project comes from its own folder as it is, path dependencies are still pointed, and the warning says why. Never throws."
+    fingerprint: 12426aa8
   RunDeps.pathFixes:
     description: The relative path dependencies of a branch's copy that lead elsewhere from there than from the project folder, each with the folder it leads to for a command; none for the project folder itself.
     fingerprint: e4897adc

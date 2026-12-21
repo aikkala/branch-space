@@ -87,6 +87,14 @@ the project (git worktrees under `DATA_DIR/evidence-checks/`, removed afterwards
 others wait their turn. When the work used other projects (a job's linked projects, see `deps.js`), each gets a
 fresh copy at the version the job used, put first on `PYTHONPATH` as it was for Claude.
 
+Each fresh copy is got ready as a command in the branch's own copy is (`RunDeps.prepare`, see `runDeps.js`): the other
+projects it uses straight from their folders run on the branches chosen for the branch (their own folders as they are
+for a PR or with no choice; a chosen branch that is gone is noted and the own folder used instead), and relative path
+dependencies (`../lib` in `Cargo.toml`, `go.mod`, `go.work`, or `pyproject.toml` for uv, Poetry and pixi), which lead
+nowhere from `DATA_DIR/evidence-checks/`, are pointed where they lead from the project folder (or into the fresh copy of
+a linked project), through each tool's own environment variables (see `pathDeps.js`). The review's "Last checked" line
+names the chosen branches and redirected paths.
+
 Everything runs as the person runs the project: in its own Python environment from Settings or guessed from its files
 (a conda environment or venv first on `PATH`, uv, pixi or poetry left to build the copy's own; see `projectEnv.js`,
 `envProcess`), and pip may not install into a conda environment there. For a local branch whose dependency files add
@@ -100,8 +108,14 @@ the project folder's code. The review's "Last checked" line says where they ran 
    one by one on the new code, then on the old code (the merge base) with the branch's versions of those test files
    put in. Each gets a verdict: **failed before, passes now** (the strongest proof: listed first), passed before and
    now, fails now, or passed before and fails now. How to run them comes from `tests:` in the evidence file, else a
-   guess (`node --test`, vitest or jest from `package.json`, or pytest for Python). `tests.setup` runs first in each
-   copy. Results are per file, so it works for any test tool that exits non-zero on failure.
+   guess (`node --test`, vitest or jest from `package.json`, pytest for Python, `go test` on the files' packages with
+   `go.mod` or `go.work` at the top, `cargo test` on their test targets with `Cargo.toml` at the top: `--test x` for
+   `tests/x.rs`, the whole workspace for unit tests). `tests.setup` runs first in each copy; without one, a Node project
+   installs its packages from its lock file with the package manager it is for (`npm ci`, `pnpm install
+   --frozen-lockfile`, `yarn install --frozen-lockfile` / `--immutable`, `bun install`; `npm install` with no lock file,
+   see `nodeLock` in `nodeInstall.js`), also when only commands are rerun. One that isn't on `PATH` is said in the note.
+   Results are per file, so it works for any test tool that exits non-zero on failure. In a `run` template, `{files}`
+   is the test files, `{packages}` their Go packages and `{targets}` their Cargo test targets.
 2. **Evidence commands rerun.** Every `command:` runs again in the new code's copy; it holds when it exits with 0
    and its output has every `expect:` text.
 

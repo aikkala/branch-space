@@ -36,11 +36,11 @@ symbols:
     description: Runs one command in a fresh copy with a time limit (and any extra settings, such as where linked projects are), keeping the end of its output, without access to this Branch Space.
     fingerprint: e0e30206
   guessTestCommand:
-    description: A guess at how to run single test files when the evidence file doesn't say (node's test runner, vitest, jest or pytest).
-    fingerprint: 7d6ff2f0
+    description: "A guess at how to run single test files when the evidence file doesn't say: node's test runner, vitest, jest, pytest, `go test` on their packages or `cargo test` on their test targets. Node packages aren't part of the guess: each fresh copy installs them from its lock file."
+    fingerprint: fbf3a410
   testCommandFor:
-    description: The command that runs some test files, from the evidence file's template.
-    fingerprint: b3ede555
+    description: "The command that runs some test files, from the evidence file's template: `{files}` the files, `{packages}` their Go packages, `{targets}` their Cargo test targets."
+    fingerprint: 1c1181e9
   testVerdict:
     description: What a test's runs on the old and the new code say, from "failed before, passes now" (the strongest proof) to "passed before, fails now".
     fingerprint: 4567f4ad
@@ -60,9 +60,10 @@ symbols:
       - Run the tests the work added or changed on the new code and on the old code with the new tests put in
       - Rerun the evidence commands Claude wrote down and see whether they still hold
       - Do it in fresh copies of the project (and of the other projects the work used) that are cleaned away afterwards
+      - Get each copy ready like a command in the branch's own copy - the other projects on the branches chosen for it, relative path dependencies pointed where they lead from the project folder, Node packages installed with the lock file's package manager (also when only commands are rerun)
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: f105632e
+    fingerprint: 5504d564
   EvidenceChecks.start:
     description: "Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on. Given the local branch it is about, the new code runs with that branch's own extra packages."
     fingerprint: 0608663d
@@ -74,10 +75,22 @@ symbols:
     fingerprint: 2e8dff4b
   EvidenceChecks.linkedCopies:
     description: Fresh copies of the other projects the work used, at the versions Claude worked with, so tests and commands can load them as Claude's did.
-    fingerprint: 108a4cbd
+    fingerprint: 3cee70d3
   EvidenceChecks.envIn:
-    description: "The settings for what runs in one fresh copy - the project's own Python environment (with the branch's own overlay environment first, for the new code), that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, so the checks run as the person's commands do."
-    fingerprint: ab97e361
+    description: "The settings for what runs in one fresh copy - the project's own Python environment (with the branch's own overlay environment first, for the new code), that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, and what points the commands at the other projects and path dependencies (see depsIn), so the checks run as the person's commands do."
+    fingerprint: 8cd310b5
+  EvidenceChecks.depsIn:
+    description: "Gets what a fresh copy uses from other projects ready, as for a command in the branch's own copy (RunDeps.prepare): the branches chosen for the branch, and relative path dependencies pointed where they lead from the project folder or into the linked projects' fresh copies. A chosen branch that can't be used goes in the check's note instead of stopping it."
+    fingerprint: aca3c93d
+  EvidenceChecks.inUse:
+    description: The copies of other projects and the setups the running check uses, so they are never tidied away meanwhile.
+    fingerprint: df95cf5f
+  EvidenceChecks.setupFor:
+    description: "How a fresh copy gets its Node packages when the evidence file names no setup: the install its lock file asks for (npm, pnpm, yarn or bun), `npm install` without a lock file, or a note when that package manager isn't on PATH."
+    fingerprint: 30eb9ce6
+  EvidenceChecks.setUp:
+    description: Runs the evidence file's setup command in a copy, or else the Node install its lock file asks for; a failure goes in the check's note and its tests and commands don't run.
+    fingerprint: 77fee7ae
   ranWithWords:
     description: Where a check's tests and commands ran (the project's conda environment, its Python environment, or uv, pixi or poetry), in a few plain words for the review.
     fingerprint: 0a3dd085

@@ -154,6 +154,13 @@ export async function openProject(repoArg, opts = {}) {
   // Which branch of each other project this one's commands (and Claude's work) run against (see runDeps.js): the
   // projects this one uses and the other open ones, when installed straight from their folder into this project's
   // environment. (`links` is made further down; it is only asked for once things run.)
+  const heldBy = (get) => {
+    try {
+      return get() ?? [];
+    } catch {
+      return [];
+    }
+  };
   const runDeps = new RunDeps(dataDir, {
     candidates: () => [
       ...links.list().map((p) => ({ path: p, name: openProjectAt(p)?.name ?? path.basename(p), linked: true })),
@@ -168,9 +175,15 @@ export async function openProject(repoArg, opts = {}) {
     inUse: () => [
       ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => [...(j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.paths?.setups ?? [])]),
       ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => [...(j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.runDepPaths?.setups ?? [])]),
+      // (Also what an evidence check's fresh copies and a one-off files run's scratch copy run with; the checks are made
+      // further down, so not asked before they are there.)
+      ...heldBy(() => evidenceChecks.inUse()),
+      ...heldBy(() => made.inUse()),
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;
+  // (The scratch copy one-off files are made in gets its other projects and relative path dependencies the same way.)
+  made.runDeps = runDeps;
   // Each branch's own overlay environment for its extra packages, with a conda environment or venv (see branchEnvs.js):
   // used by everything that runs the branch's code, never taken away while something runs on the branch.
   const branchEnvs = new BranchEnvs(dataDir, {
@@ -285,7 +298,8 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs });
+  // (Its fresh copies get the other projects and relative path dependencies as a branch's commands do, see runDeps.js.)
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs, runDeps });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });

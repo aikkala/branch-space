@@ -13,6 +13,8 @@ import { envProcess } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { withVars } from './projectVars.js';
 import { ownImports, importEnv } from './ownImports.js';
+import { withDepEnv } from './runDepAdapters.js';
+import { nodeLock, onPath } from './nodeInstall.js';
 
 /**
  * Evidence: what shows that a branch's work does what was asked (see docs/evidence.md).
@@ -471,12 +473,18 @@ export function runShell(command, { cwd, timeout = COMMAND_TIMEOUT_MS, env: extr
   });
 }
 
-/** A guess at how to run single test files when the evidence file doesn't say: { run, setup } or null. */
+/**
+ * A guess at how to run single test files when the evidence file doesn't say: { run, setup } or null. Node's test
+ * runner, vitest or jest (from package.json's test script), pytest, `go test` on the files' packages (with go.mod or
+ * go.work at the top) and `cargo test` on their test targets (with Cargo.toml at the top). Node packages are not
+ * installed here: each fresh copy installs them from its own lock file (see EvidenceChecks.setupFor).
+ */
 export async function guessTestCommand(repo, sha, tests) {
   const show = async (p) => {
     const r = await repo.run(['show', `${sha}:${p}`], { allowFail: true });
     return r.code === 0 ? r.stdout : null;
   };
+  const has = async (p) => (await repo.run(['cat-file', '-e', `${sha}:${p}`], { allowFail: true })).code === 0;
   if (tests.every((t) => /\.(c|m)?[jt]sx?$/.test(t))) {
     const pkg = await show('package.json');
     if (pkg) {
@@ -487,23 +495,48 @@ export async function guessTestCommand(repo, sha, tests) {
         /* not JSON */
       }
       const script = String(data.scripts?.test ?? '');
-      const hasDeps = Object.keys({ ...data.dependencies, ...data.devDependencies }).length > 0;
-      const setup = hasDeps ? 'npm install --no-audit --no-fund' : null;
-      if (/\bnode\s+--test\b/.test(script)) return { run: 'node --test {files}', setup };
-      if (/\bvitest\b/.test(script)) return { run: 'npx vitest run {files}', setup };
-      if (/\bjest\b/.test(script)) return { run: 'npx jest {files}', setup };
+      if (/\bnode\s+--test\b/.test(script)) return { run: 'node --test {files}', setup: null };
+      if (/\bvitest\b/.test(script)) return { run: 'npx vitest run {files}', setup: null };
+      if (/\bjest\b/.test(script)) return { run: 'npx jest {files}', setup: null };
     }
   }
   if (tests.every((t) => t.endsWith('.py'))) return { run: 'python -m pytest -q {files}', setup: null };
+  // (Go tests run by package, never as single files: a test file needs the rest of its package.)
+  if (tests.every((t) => t.endsWith('_test.go')) && ((await has('go.mod')) || (await has('go.work')))) return { run: 'go test {packages}', setup: null };
+  if (tests.every((t) => t.endsWith('.rs')) && (await has('Cargo.toml'))) return { run: 'cargo test {targets}', setup: null };
   return null;
 }
 
 const quote = (p) => (/^[\w./@+-]+$/.test(p) ? p : `'${p.replace(/'/g, "'\\''")}'`);
+const uniq = (list) => [...new Set(list)];
 
-/** The command that runs `files` from a `run` template: `{files}` (or `{file}`) is replaced, else they go at the end. */
+/** The Go packages of test files, as `go test` takes them: `./server/api`, or `.` for the top folder. */
+const goPackages = (files) => uniq(files.map((f) => {
+  const dir = path.posix.dirname(f.replace(/\\/g, '/'));
+  return dir === '.' ? '.' : `./${dir}`;
+})).map(quote).join(' ');
+
+/**
+ * The Cargo test targets of test files: an integration test `tests/x.rs` is `--test x` (with `--manifest-path` for a
+ * crate in a subfolder); anything else (unit tests inside src/) runs with the whole workspace's tests.
+ */
+const cargoTargets = (files) => {
+  const found = files.map((f) => /^(?:(.+)\/)?tests\/([^/]+)\.rs$/.exec(f.replace(/\\/g, '/')));
+  // (Cargo takes one --manifest-path: test files of several crates, or unit tests, run as the whole workspace.)
+  const crates = uniq(found.map((m) => (m ? m[1] ?? '' : null)));
+  if (crates.length !== 1 || crates[0] === null) return '--workspace';
+  const tests = uniq(found.map((m) => `--test ${quote(m[2])}`)).join(' ');
+  return crates[0] ? `--manifest-path ${quote(`${crates[0]}/Cargo.toml`)} ${tests}` : tests;
+};
+
+/**
+ * The command that runs `files` from a `run` template: `{files}` (or `{file}`) is replaced by the files, `{packages}`
+ * by their Go packages and `{targets}` by their Cargo test targets; with none of these, the files go at the end.
+ */
 export function testCommandFor(run, files) {
   const joined = files.map(quote).join(' ');
-  return /\{files?\}/.test(run) ? run.replace(/\{files?\}/g, joined) : `${run} ${joined}`;
+  if (!/\{(files?|packages|targets)\}/.test(run)) return `${run} ${joined}`;
+  return run.replace(/\{files?\}/g, joined).replace(/\{packages\}/g, goPackages(files)).replace(/\{targets\}/g, cargoTargets(files));
 }
 
 /** What a test file's two runs say: proves (failed before, passes now), passes, fails, broke (passed before, fails now). */
@@ -586,11 +619,17 @@ export function ranWithWords(env) {
  * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
-  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports, branchEnvs = null } = {}) {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports, branchEnvs = null, runDeps = null, which = onPath } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.run = run;
+    // The other projects a command uses and the relative path dependencies of a copy, got ready as for a branch's
+    // commands (see RunDeps.prepare); `inUse()` lists the copies and setups a check runs with, so none is tidied away.
+    this.runDeps = runDeps;
+    this.busy = new Set();
+    // Where a program is on PATH (for the package manager a lock file names).
+    this.which = which;
     // How the project's code runs (see effectiveEnv in projectEnv.js), and how a copy's own code is found (ownImports.js).
     this.projectEnv = projectEnv;
     // The person's own environment variables for the project (see projectVars.js): the checks run with them too.
@@ -725,12 +764,17 @@ export class EvidenceChecks extends EventEmitter {
       if (!at) continue;
       this.step(check, `Making a fresh copy of ${name}, which this work uses…`);
       try {
-        out.push({ path: d.path, name, copy: await this.copyAt(at, `linked-${safeFileName(name) || 'project'}`, d.path) });
+        out.push({ path: d.path, name, branch: d.branch ?? null, copy: await this.copyAt(at, `linked-${safeFileName(name) || 'project'}`, d.path) });
       } catch (err) {
         this.addNote(check, `${err.message} Things that need ${name} may fail.`);
       }
     }
     return out;
+  }
+
+  /** The copies of other projects and the setups the running check uses (never removed while it runs). */
+  inUse() {
+    return [...this.busy];
   }
 
   async work(check, { tests, manifests, deps, branch = null }) {
@@ -750,6 +794,7 @@ export class EvidenceChecks extends EventEmitter {
       return;
     }
     if (!runTests && !commands.length) return;
+    // (Without a setup command in the evidence file, each copy installs its Node packages from its lock file, see setUp.)
     const setup = testCmd?.setup ?? null;
     let after = null;
     let before = null;
@@ -766,9 +811,17 @@ export class EvidenceChecks extends EventEmitter {
       after = await this.copyAt(check.to, 'new');
       // (The branch's own extra packages, in its overlay environment: for the new code only.)
       const overlay = await this.overlayFor(check, branch, seen);
-      let env = this.envIn(check, after, projectEnv, shared, seen, overlay);
-      check.ranWith = [ranWithWords(projectEnv), seen.overlay ? `with the branch's own packages (${seen.overlay})` : null, seen.ownCode ? "loading the work's own Python code" : null].filter(Boolean).join(', ') || null;
-      const afterReady = await this.setUp(check, after, setup, 'new', env);
+      // (The other projects it uses, and its relative path dependencies, as for a command in the branch's copy.)
+      let env = this.envIn(check, after, projectEnv, shared, seen, overlay, await this.depsIn(check, after, { branch, linked, seen }));
+      const afterReady = await this.setUp(check, after, setup, 'new', env, seen);
+      check.ranWith = [
+        ranWithWords(projectEnv),
+        seen.overlay ? `with the branch's own packages (${seen.overlay})` : null,
+        seen.ownCode ? "loading the work's own Python code" : null,
+        seen.branches?.length ? `with ${seen.branches.join(' and ')}` : null,
+        seen.pointed?.length ? `with ${seen.pointed.join(', ')} pointed where ${seen.pointed.length === 1 ? 'it leads' : 'they lead'} from the project folder` : null,
+        seen.installed ? `with packages installed by ${seen.installed}` : null,
+      ].filter(Boolean).join(', ') || null;
       const results = new Map(tests.map((t) => [t, { path: t, before: null, after: null, beforeOutput: null, afterOutput: null }]));
       if (runTests) {
         for (const t of tests) {
@@ -803,8 +856,8 @@ export class EvidenceChecks extends EventEmitter {
           fs.mkdirSync(path.dirname(target), { recursive: true });
           fs.writeFileSync(target, r.stdout);
         }
-        env = this.envIn(check, before, projectEnv, shared, seen);
-        const beforeReady = await this.setUp(check, before, setup, 'old', env);
+        env = this.envIn(check, before, projectEnv, shared, seen, null, await this.depsIn(check, before, { branch, linked, seen: { ...seen, branches: null, pointed: null } }));
+        const beforeReady = await this.setUp(check, before, setup, 'old', env, {});
         for (const t of tests) {
           this.step(check, `Running ${t} on the old code…`);
           const r = beforeReady ? await this.run(testCommandFor(testCmd.run, [t]), { cwd: before, timeout: COMMAND_TIMEOUT_MS, env }) : null;
@@ -825,7 +878,31 @@ export class EvidenceChecks extends EventEmitter {
       await this.removeCopy(after);
       await this.removeCopy(before);
       for (const l of linked) await this.removeCopy(l.copy, l.path);
+      this.busy.clear();
     }
+  }
+
+  /**
+   * Get what a command in the fresh copy `dir` uses from other projects ready, as for a command in a branch's copy (see
+   * RunDeps.prepare): the branches chosen for `branch` (the other projects' own folders as they are for a PR or when
+   * none was chosen) and the copy's relative path dependencies pointed where they lead from the project folder, or into
+   * the fresh copies of the projects the work used (`linked`, which come first). A chosen branch that can't be used
+   * doesn't stop the check: its note says so. Null without RunDeps.
+   */
+  async depsIn(check, dir, { branch = null, linked = [], seen = {} } = {}) {
+    if (!this.runDeps) return null;
+    this.step(check, 'Getting the other projects it uses ready…');
+    const copies = linked.map((l) => ({ path: l.path, copy: l.copy, name: l.name, use: l.branch ?? null }));
+    const got = await this.runDeps.prepareOrOwn(branch, { folder: dir, skip: linked.map((l) => l.path), copies });
+    for (const f of [...(got.used ?? []).flatMap((u) => [u.copy, ...(u.setups ?? [])]), ...(got.paths?.setups ?? [])]) if (f) this.busy.add(f);
+    seen.depNotes ??= new Set();
+    if (got.warning && !seen.depNotes.has(got.warning)) {
+      seen.depNotes.add(got.warning);
+      this.addNote(check, got.warning);
+    }
+    if (seen.branches !== null) seen.branches = (got.used ?? []).filter((u) => u.use).map((u) => `${u.name}'s branch ${u.use}`);
+    if (seen.pointed !== null) seen.pointed = [...new Set((got.paths?.fixes ?? []).map((f) => f.spec))];
+    return got;
   }
 
   /** How the project's code runs (the `projectEnv` option), or null when unknown or it can't be read. */
@@ -857,7 +934,7 @@ export class EvidenceChecks extends EventEmitter {
    * when the project is installed editable from the person's folder (see ownImports.js), then the other projects'
    * copies (`shared`, from copiesEnv). A warning that the copy's code couldn't be put first goes in the check's note.
    */
-  envIn(check, dir, env, shared, seen = {}, overlay = null) {
+  envIn(check, dir, env, shared, seen = {}, overlay = null, deps = null) {
     let vars = [];
     try {
       vars = this.projectVars() ?? [];
@@ -873,19 +950,50 @@ export class EvidenceChecks extends EventEmitter {
     } catch {
       info = null;
     }
-    if (info?.roots?.length) {
-      Object.assign(out, importEnv(info.roots, { PYTHONPATH: out.PYTHONPATH ?? process.env.PYTHONPATH }));
-      seen.ownCode = true;
-    }
+    // (The copy's own code first, then the copies of the other projects' chosen branches, see depsIn.)
+    const roots = [...(info?.roots ?? []), ...(deps?.roots ?? [])];
+    if (roots.length) Object.assign(out, importEnv(roots, { PYTHONPATH: out.PYTHONPATH ?? process.env.PYTHONPATH }));
+    if (info?.roots?.length) seen.ownCode = true;
     if (info?.warning && !seen.warned) {
       seen.warned = true;
       this.addNote(check, `${info.warning} So Branch Space's checks may have tested the project folder's code instead of this work's.`);
     }
-    return out;
+    // (What else points commands at the other projects and path dependencies: NODE_OPTIONS, GOFLAGS, CARGO_HOME, UV_PROJECT…)
+    return deps?.env ? withDepEnv(out, deps.env, process.env) : out;
   }
 
-  /** Run the setup command in a copy; false (with a note) when it fails. */
-  async setUp(check, dir, setup, which, env = {}) {
+  /**
+   * How a fresh copy `dir` gets its Node packages when the evidence file names no setup command: installed exactly as
+   * its lock file says, with the package manager the lock file is for (npm, pnpm, yarn, bun; see nodeLock), or `npm
+   * install` for a package.json with dependencies and no lock file. { command }, { missing: lock } when that package
+   * manager isn't on PATH, or null (not a Node project, or nothing to install).
+   */
+  setupFor(dir, env = {}) {
+    const lock = nodeLock(dir);
+    if (lock) return this.which(lock.tool, { ...process.env, ...env }) ? { command: lock.command } : { missing: lock };
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      return Object.keys({ ...pkg?.dependencies, ...pkg?.devDependencies }).length ? { command: 'npm install --no-audit --no-fund' } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Run the setup command in a copy (the evidence file's, else the Node install its lock file asks for, see setupFor);
+   * false (with a note) when it fails. `seen.installed`: the install command, when one ran by itself.
+   */
+  async setUp(check, dir, given, which, env = {}, seen = {}) {
+    let setup = given;
+    if (!setup) {
+      const auto = this.setupFor(dir, env);
+      if (auto?.missing) {
+        if (!check.note?.includes(auto.missing.lock)) this.addNote(check, `${auto.missing.lock} says this project installs its packages with ${auto.missing.tool}, which isn't on PATH, so they weren't installed in the fresh copies.`);
+        return true;
+      }
+      setup = auto?.command ?? null;
+      if (setup) seen.installed = setup;
+    }
     if (!setup) return true;
     this.step(check, `Setting up the ${which} code (${setup.slice(0, 60)})…`);
     const r = await this.run(setup, { cwd: dir, timeout: SETUP_TIMEOUT_MS, env });
