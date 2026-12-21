@@ -90,7 +90,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, claud
       </p>
       {unmergedCount > 0 ? (
         <p className="warning">
-          It has {unmergedCount === 1 ? '1 change' : `${unmergedCount} changes`} that {unmergedCount === 1 ? 'is' : 'are'} not
+          It has {unmergedCount === 1 ? '1 commit' : `${unmergedCount} commits`} that {unmergedCount === 1 ? 'is' : 'are'} not
           in <b>{defaultBranch}</b> yet. {unmergedCount === 1 ? 'It' : 'They'} will be thrown away.
         </p>
       ) : !claudeWorking && (

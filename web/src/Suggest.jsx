@@ -160,7 +160,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
         <OneFeatureRule />
         <details className="suggest-changes">
           <summary>
-            What will be sent: {plural(ready.changes.count, 'change', 'changes')}
+            What will be sent: {plural(ready.changes.count, 'commit', 'commits')}
             {ready.changes.files > 0 && `, in ${plural(ready.changes.files, 'file', 'files')}`}
           </summary>
           <ul>

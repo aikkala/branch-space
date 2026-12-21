@@ -8,4 +8,4 @@ symbols:
   catchUpNote:
     description: >
       What the note on the picture says about one accepted PR: "Bringing PR #25 into your main line…" while it goes in, that the main line here has changes not sent yet (offering to bring GitHub's changes in, never by itself), that it will catch up once Claude has finished or unsaved edits are dealt with, or that GitHub couldn't be reached (with "Try again").
-    fingerprint: ac1eacaf
+    fingerprint: 20a01c47

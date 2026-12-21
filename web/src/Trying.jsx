@@ -109,7 +109,7 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
           <p className="run-from-here">Your Branch Space is running this branch now.</p>
           {mv.trying.newer > 0 && (
             <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
-              Switch to its latest ({plural(mv.trying.newer, 'new change', 'new changes')})
+              Switch to its latest ({plural(mv.trying.newer, 'new commit', 'new commits')})
             </button>
           )}
         </>

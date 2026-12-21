@@ -158,8 +158,8 @@ test('changes count as unsent unless they are in the official version, the start
 test('the question says what would be lost, in plain words', () => {
   const base = 'Throw away your customised copy of Branch Space? Its changes will be deleted from this computer.';
   assert.equal(discardQuestion({ unsent: 0 }), base);
-  assert.equal(discardQuestion({ unsent: 1 }), `${base} It has 1 change that was never suggested to the official Branch Space.`);
+  assert.equal(discardQuestion({ unsent: 1 }), `${base} It has 1 commit that was never suggested to the official Branch Space.`);
   assert.equal(discardQuestion({ unsent: 3, waiting: true, suggested: true }),
-    `${base} It has 3 changes that were never suggested to the official Branch Space. Your suggestion is still waiting for review. Your suggestion stays on GitHub.`);
+    `${base} It has 3 commits that were never suggested to the official Branch Space. Your suggestion is still waiting for review. Your suggestion stays on GitHub.`);
   assert.equal(discardQuestion({ suggested: true }), `${base} Your suggestion stays on GitHub.`);
 });

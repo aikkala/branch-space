@@ -58,7 +58,7 @@ function UseMyVersionDialog({ myVersion, busyAll, onCancel, onDone }) {
       <h2>{again ? 'Use the latest of your version?' : 'Use your version of Branch Space?'}</h2>
       <p>
         {again
-          ? `Your customised copy has ${plural(myVersion.newer, 'new change', 'new changes')} since the app started using it. `
+          ? `Your customised copy has ${plural(myVersion.newer, 'new commit', 'new commits')} since the app started using it. `
           : 'From now on, Branch Space will run the version you made in this customised copy, instead of the official one. '}
         It uses what is on the main line of this copy, so only changes you have merged there are included.
       </p>
@@ -308,7 +308,7 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
           onClick={() => setDialog('use')}
           title="Run Branch Space from the version in this customised copy (what is merged on its main line), with the same projects open."
         >
-          {myVersion.running ? `Use my latest version (${plural(myVersion.newer, 'new change', 'new changes')})` : 'Use my version'}
+          {myVersion.running ? `Use my latest version (${plural(myVersion.newer, 'new commit', 'new commits')})` : 'Use my version'}
         </button>
       )}
       {!waiting && myVersion.running && (

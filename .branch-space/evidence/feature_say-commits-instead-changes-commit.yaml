@@ -1,0 +1,22 @@
+done:
+  - Counts that are numbers of commits say "commits" (branch labels, Send N new commits, linked-project notes, Use my latest version, Switch to its latest, bring-in message, and so on), not "changes"
+  - Texts without a count and code comments are unchanged
+  - Tests, README and descriptions quoting the old wording are updated; branch labels still fit at phone sizes
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Commit counts in the page and server messages now say commits (main "N commits", other branches "N new commits" / "no new commits")
+    done: [1, 2]
+    files: [web/src, server/project.js]
+    evidence:
+      - { kind: test, what: Tests quoting the wording, test: [server/links.test.js, server/tryButton.test.js, server/layout.test.js, server/prCatchUp.test.js, server/customise-discard.test.js, server/bringInRemote.test.js] }
+      - { kind: command, what: Whole suite, command: npm test, result: "2295 pass, 0 fail" }
+  - claim: README and descriptions use the new wording
+    done: [3]
+    files: [README.md, .branch-space/code]
+    evidence:
+      - { kind: command, what: no old wording in README, command: "! grep -n 'new changes since\\|Send N new changes' README.md" }
+  - claim: Branch labels still fit at phone sizes
+    done: [3]
+    files: [web/src/branchLabel.js]
+    evidence:
+      - { kind: command, what: Phone tour on main, branch-main, branch-plain, command: "npm run phone-tour -- --out /tmp/tour --only main,branch-main,branch-plain --phone-only", result: passed, no layout problems }

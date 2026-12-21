@@ -1292,7 +1292,7 @@ export async function openProject(repoArg, opts = {}) {
     const where = (await prs.githubRepo().catch(() => null)) ? 'GitHub' : 'the shared copy';
     const done = await bringInRemote(repo, branch);
     broadcast({ type: 'graph' }); // what was downloaded may have changed the picture anyway
-    const n = (count) => `${count} ${count === 1 ? 'change' : 'changes'}`;
+    const n = (count) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
     if (done.result === 'merged') {
       log.log(`branch-space: brought ${where}'s changes into ${branch}`);
       const isDefault = branch === (await currentDefault());

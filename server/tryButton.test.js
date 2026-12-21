@@ -69,7 +69,7 @@ test('a customised copy\'s branch panel offers only "Switch to this branch", wit
   // Switching works as before: it waits for Claude, says when it will switch, and offers the branch's latest.
   assert.match(working, /disabled=""[^>]*title="Wait for Claude to finish this branch first"/);
   assert.match(waiting, /Branch Space will switch to this branch when Claude has finished\./);
-  assert.match(trying, /Your Branch Space is running this branch now\..*Switch to its latest \(2 new changes\)/);
+  assert.match(trying, /Your Branch Space is running this branch now\..*Switch to its latest \(2 new commits\)/);
   // The main line has nothing to switch to (it is "Use my version").
   assert.equal(onMain, '');
 });
