@@ -1,0 +1,36 @@
+done:
+  - When autopilot runs on picked tasks, Claude plans only the waiting tasks in its scope (picked plus what they build on); only those are ordered, combined, given models and put in plannedIds
+  - Other waiting tasks are only named in the prompt as not part of this run, and anything Claude says about them (order, merges, models) is ignored
+  - A single picked task gets a model suggestion before autopilot starts it when "Let Claude choose a model for each task" is on; with it off (or a model of its own) it just starts, no error
+  - Without a scope (autopilot on all tasks, or ✦ Plan tasks pressed by hand) planning works as before
+  - Comments, Code Space descriptions and the plan summary in the Tasks panel match the new behaviour
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Autopilot on picked tasks sends Claude only the tasks in its scope to plan, lists the others by title as not part of this run, and puts only the scoped ones in plannedIds
+    done: [1, 2]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Scoped plan prompt, order, models and plannedIds, test: server/autopilotPick.test.js, result: "passes now; fails on the old tasks.js" }
+  - claim: Ids outside the scope in Claude's answer are ignored for order, reasons, models and suggestions to combine tasks, and earlier suggestions among unpicked tasks stay
+    done: [2]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Out-of-scope ids in Claude's reply and in applyPlan, test: server/autopilotPick.test.js, result: "unpicked task keeps its sonnet model, gets no reason, mixed merge dropped, old merge kept" }
+  - claim: One picked task gets its model picked by the quick suggestModel run before autopilot starts it, and starts at once without error when the setting is off or it has its own model
+    done: [3]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: Single picked task with the setting on, off, and with its own model, test: server/autopilotPick.test.js, result: "waits for the answer, starts on haiku; off/own start at once, no error logged" }
+  - claim: Planning without a scope is unchanged
+    done: [4]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: ✦ Plan tasks by hand while autopilot has picked tasks, test: server/autopilotPick.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2295 pass, 0 fail, 6 skipped" }
+  - claim: The plan summary in the Tasks panel says how many tasks a scoped plan covered; comments, README and Code Space descriptions describe scoped planning
+    done: [5]
+    files: [web/src/TasksPanel.jsx, README.md, .branch-space/code/server/tasks.js.yaml, .branch-space/code/web/src/TasksPanel.jsx.yaml, .branch-space/evidence/feature_autopilot-picked-tasks-plan-only.yaml]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+      - { kind: text, what: No screenshot, text: "The summary label (\"Plan for the N tasks autopilot builds:\") was not screenshotted; it is checked only by lint and the build." }

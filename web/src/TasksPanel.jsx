@@ -371,7 +371,12 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </p>
       )}
       {plan.status === 'done' && plan.summary && (waiting.length > 0 || building.length > 0) && (
-        <p className="plan-summary small plan-note">{dismiss}{plan.summary}</p>
+        <p className="plan-summary small plan-note">
+          {dismiss}
+          {/* Autopilot on picked tasks plans only those (and what they build on); the other tasks keep their place. */}
+          {plan.picked > 0 && <b title="Autopilot plans only the tasks it was given (and the ones they build on); the other waiting tasks were left as they were">Plan for the {plan.picked} tasks autopilot builds: </b>}
+          {plan.summary}
+        </p>
       )}
 
       {merges.map((m) => (
