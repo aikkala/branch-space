@@ -752,7 +752,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
         {MADE_HEADING}
         {where && <span className="msg-made-where" title={where.title}>{where.text}</span>}
       </h4>
-      {labels.pictures && <span className="small muted msg-made-label">{labels.pictures}</span>}
+      {labels.pictures && <span className="small msg-made-label">{labels.pictures}</span>}
       {images.length > 0 && (
         <div className="msg-made-images">
           {images.map((p) => (
@@ -765,7 +765,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
           ))}
         </div>
       )}
-      {labels.pages && <span className="small muted msg-made-label">{labels.pages}</span>}
+      {labels.pages && <span className="small msg-made-label">{labels.pages}</span>}
       {pages.length > 0 && (
         <span className="small msg-made-pages">
           {pages.map((p) => (
@@ -795,7 +795,7 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
   };
   return (
     <div className="msg-made-outside">
-      <span className="small muted">{outsideHeading(pictures, more)}</span>
+      <span className="small msg-made-label">{outsideHeading(pictures, more)}</span>
       <div className="msg-made-images">
         {pictures.map((p, n) => {
           const url = apiUrl(outsidePicturePath(jobId, n, p));
