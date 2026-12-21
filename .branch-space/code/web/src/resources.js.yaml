@@ -1,7 +1,7 @@
 description: "Plain words for the computer's resources (memory, CPU, graphics card memory): the Console's status line and the strip beside the slot picker, their tooltip, when memory, CPU or graphics card memory count as running low, and the warnings that say so."
 symbols:
   statusParts:
-    description: 'The parts of the Console''s status line, such as "Memory 11.6/15.2 GB free", "CPU 2%" and "GPU 7.4/8 GB free, 8%" (without the totals on a phone), each marked when it runs low, with the reason.'
+    description: 'The parts of the Console''s status line, such as "RAM 3.6/15.2 GB", "CPU 2%" and "VRAM 0.7/8.0 GB": used out of the total, one decimal for GB, no graphics card utilization. On a phone the totals go only when the line would be too long; each part is marked when it runs low, with the reason, and carries the width its used number needs.'
     fingerprint: f16a89c2
   busyCpu:
     description: Whether the CPU is nearly fully busy (90% or more).
@@ -10,16 +10,16 @@ symbols:
     description: Whether a graphics card has under 10% of its memory free.
     fingerprint: cb91a844
   resourceParts:
-    description: The strip's parts, such as "Memory 12.7 of 16 GB used", "CPU 64%" and "GPU 3.1 of 8 GB"; a graphics card shows only when the computer has one.
+    description: The strip's parts beside the slot picker, the same words as the status line ("RAM 12.7/16.0 GB", "CPU 64%", "VRAM 3.1/8.0 GB"); a graphics card shows only when the computer has one.
     fingerprint: 7d756d22
   resourceTitle:
-    description: The longer explanation shown when pointing at the strip, saying that Claude in the chat sees these numbers too.
+    description: "The longer explanation shown when pointing at the strip, with RAM and each graphics card used out of the total (and the card's utilization), saying that Claude in the chat sees these numbers too."
     fingerprint: eb831f08
   lowMemory:
     description: Whether free memory is low (below about 10% or 1 GB), the same rule as the server's.
     fingerprint: 581493cc
   gbText:
-    description: A number of bytes as GB.
+    description: A number of bytes as GB, with one decimal place always when asked.
     fingerprint: 13d2f730
   resourceShort:
     description: "The one short line about the computer for a job's card: how much of its memory is free and how busy the CPU is."

@@ -7,7 +7,7 @@ import { resourceTitle, statusParts } from './resources.js';
 // whatever tab is on show (also when it is empty), about things that are the same for every job: the computer's memory,
 // CPU and graphics card right now (from the numbers the server sends every few seconds, see resources.js), each part in
 // the warning colour when it runs low, and the Python environment the project's jobs, terminals and Claude's commands
-// run in, with Change. On a phone (`short`) the same line without the totals, so the job stays in view under it.
+// run in, with Change. On a phone (`short`) the same line, without the totals when they would not fit, so the job stays in view under it.
 
 /** What GET /api/environment says now (null until it answers, or when it can't), asked again whenever `again` changes. */
 function useEnvState(again = 0) {
@@ -40,7 +40,7 @@ export function ConsoleStatus({ resources = null, short = false, onChangeEnv = n
           {parts.map((p, i) => (
             <span key={p.key} className="console-status-part">
               {i > 0 && <span className="console-status-sep" aria-hidden="true"> · </span>}
-              <span className={p.low ? 'low' : undefined} title={p.title || undefined}>{p.text}</span>
+              <span className={p.low ? 'low' : undefined} title={p.title || undefined}>{p.label} <span className="console-status-num" style={{ minWidth: `${p.width}ch` }}>{p.used}</span>{p.rest}</span>
             </span>
           ))}
         </span>

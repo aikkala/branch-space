@@ -5080,6 +5080,7 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   padding: 0 2px 4px; border-bottom: 1px solid var(--c-console-status-border); color: var(--c-console-status); line-height: 1.4; min-width: 0; }
 .console-status-load { font-variant-numeric: tabular-nums; min-width: 0; }
 .console-status-part { white-space: nowrap; }
+.console-status-num { display: inline-block; text-align: right; } /* the used number: its min-width (from the total's length) keeps the line from jumping */
 .console-status .low, .console-status-warn { color: var(--c-console-status-low); font-weight: 600; }
 .console-status-env { min-width: 0; overflow-wrap: anywhere; }
 .console-status-env.warn .console-status-env-what { color: var(--c-console-status-low); }

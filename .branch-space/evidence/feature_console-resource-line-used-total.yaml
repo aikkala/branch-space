@@ -1,0 +1,15 @@
+done:
+  - Status line and slot-picker strip show used/total (RAM, CPU, VRAM, numbered for several GPUs), one decimal for GB, no GPU utilization on the line
+  - Phones keep the totals when the line is short enough, else used only
+  - Warnings still judged from free space
+  - Used number has a fixed-width right-aligned box (ch from the total), tabular-nums, CSS in styles.css
+  - Tooltip uses "used" wording and keeps GPU utilization
+  - Tests and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The status line and strip are formatted as used/total with stable width, and the tooltip says "used"
+    done: [1, 2, 3, 4, 5, 6]
+    files: [web/src/resources.js, web/src/ConsoleStatus.jsx, web/src/styles.css, .branch-space/code/web/src/resources.js.yaml]
+    evidence:
+      - { kind: test, what: Formatting, widths, several GPUs, short mode, rendered markup, test: server/consoleStatusLine.test.js }
+      - { kind: test, what: Strip and tooltip, test: server/resources.test.js }
