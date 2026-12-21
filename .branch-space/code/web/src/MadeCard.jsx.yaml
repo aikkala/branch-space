@@ -8,7 +8,7 @@ symbols:
     fingerprint: 9f7207b8
   MadeFilesView:
     description: "The files with their runs: how the run on show stands, Stop, Try again, Ask for a change, the runs to switch between, and the result."
-    fingerprint: 1f717520
+    fingerprint: 81c8eb25
   RunResult:
     description: "One run: the files and pictures of them, Claude's summary, what isn't right or wasn't checked (including a warning when the files couldn't be made from the branch's own code), and, folded, what was asked (with the files attached to it) and what Claude did."
     fingerprint: 655082d8
@@ -23,7 +23,7 @@ symbols:
     fingerprint: 619e96a1
   ChangeForm:
     description: "\"Ask for a change\": what should be different, with any pictures or files to go with it, and which run's files to start from."
-    fingerprint: 055f1fe1
+    fingerprint: 13dd9df6
   MadeTab:
     description: "A Console tab with files Claude made, with Close tab."
     fingerprint: 1db27c6c

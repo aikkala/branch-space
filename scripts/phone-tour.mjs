@@ -449,7 +449,7 @@ export const SCREENS = [
   { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?'] },
   { name: 'task-edit', page: 'project', situation: 'The person wants to change what a task asks for before it is built.', steps: [tap('Tasks'), tap('Add a farewell function'), tap('Edit')], shows: ['Edit this task'],
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
-  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['Claude builds it on a new branch from'], typing: DIALOG_BOX },
+  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['Claude builds it'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
   // A job that ignores Ctrl+C (on "stuck"): Stop was pressed, it is still running, so "Force stop" is offered.
   { name: 'console-stuck', page: 'stuck', situation: "A job was asked to stop but ignores it; the person wants to see that it is still stopping and end it with Force stop.", steps: [tap('Console'), tap('Stuck job')], shows: ['Stuck job', 'Force stop'] },
@@ -514,6 +514,7 @@ export const SCREENS = [
   { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
   { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
   // A task Claude suggests removing from the task list: the card with the task, the reason and the button that removes it.
+  { name: 'chat-task-files', page: 'project', situation: 'Claude added a task from a chat with attached files; the person checks which files go along with it and unticks the ones it should not get.', steps: [tap('Chat'), js(`document.querySelector('.task-files')?.scrollIntoView({ block: 'center' })`)], shows: ['Greeting card page from the sketch', 'sketch.png', 'notes.txt'] },
   { name: 'chat-task-remove', page: 'project', situation: 'Claude suggests removing a task from the task list; the person decides whether to remove it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-task-remove-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['suggests removing task 2', 'Task 2: Add a goodbye message', 'folded into task 1', 'Remove task', 'No thanks'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
   // "Send to GitHub" pressed while not signed in (the tour's gh is signed out): the sign-in, and GitHub's website instead.
@@ -563,6 +564,10 @@ export const STACK_OK = [
   // The Console's tab bar on a narrow Console: its tabs scroll sideways on a row of their own, "+ New job", "+ Terminal"
   // (and "Split") under them, so the tabs keep the whole width (styles.css: .term-bar at a container under 460px).
   '.term-bar',
+  // "Claude builds it [on a new branch from] [branch]" in the task windows: a sentence with two pickers that wraps
+  // onto a second line on a phone on purpose (styles.css, .task-from). The option text sits inside a picker, so the
+  // tour waits for the sentence's own words.
+  '.task-from',
 ];
 
 // Buttons whose label may take two lines or more (CSS selectors of the button or something around it). In the app a
@@ -799,9 +804,26 @@ function seedWorkingJob(dataDir, at) {
   };
 }
 
+/** Files attached in the sample chat (kept as server/attachments.js keeps them): a picture and a text file. */
+const TOUR_FILES = {
+  sketch: { id: '5a3c1e0000000001', name: 'sketch.png', size: 0, type: 'image/png' },
+  notes: { id: '5a3c1e0000000002', name: 'notes.txt', size: 0, type: 'text/plain' },
+};
+
+function seedAttachments(dataDir) {
+  const put = (a, data) => {
+    fs.mkdirSync(path.join(dataDir, 'attachments', a.id), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'attachments', a.id, a.name), data);
+    a.size = data.length;
+  };
+  put(TOUR_FILES.sketch, fs.readFileSync(path.join(ownAppDir, 'web', 'public', 'icons', 'icon-192.png')));
+  put(TOUR_FILES.notes, 'Big title, a picture on the left, the greeting on the right.\n');
+}
+
 /** The sample history the test copy starts with: a chat, a finished, a failed and a still running piece of Claude's work. */
 function seedProject(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
+  seedAttachments(dataDir);
   const now = Date.now();
   const at = (minutesAgo) => now - minutesAgo * 60000;
   const messages = [
@@ -828,6 +850,11 @@ function seedProject(dataDir) {
       body: '**What happens**\n\nThe greeting always says "Hello, name".\n\n**What I would like**\n\nA warmer greeting for people who come back.',
       text: 'Wrote an issue for Branch Space: "The greeting is too plain"',
     },
+    // (Files attached in the chat go along with a task added from it; the person unticked the notes on its card. Task 6
+    // is the waiting one put on the list with the sketch, see run.)
+    { role: 'user', text: 'Make a greeting card page like this sketch. My notes are attached too.', branch: 'main', at: at(27), attachments: [TOUR_FILES.sketch, TOUR_FILES.notes] },
+    { role: 'claude', text: 'I added it as a task; the sketch and your notes go along with it.', branch: 'main', at: at(26) },
+    { role: 'task', taskId: '6', title: 'Greeting card page from the sketch', prompt: 'Add a greeting card page laid out like the attached sketch.', base: 'main', attachments: [TOUR_FILES.sketch, TOUR_FILES.notes], filesOff: [TOUR_FILES.notes.id], text: 'Added the task "Greeting card page from the sketch" to the task list', branch: 'main', at: at(26) },
     { role: 'claude', text: 'Here is a longer answer with a table, to see how wide content fits:\n\n| File | What changed | Lines |\n| --- | --- | --- |\n| greet.js | The greeting itself, made warmer for people coming back | 12 |\n| farewell.js | New | 3 |\n\nAnd a long word: `averyveryveryverylongfunctionnamethatdoesnotbreakanywhere_on_a_phone_screen()`.', branch: 'main', at: at(28) },
   ];
   const chat = {
@@ -1052,6 +1079,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/tasks', { base: 'main', title: 'Add a farewell function', prompt: 'Add farewell(name) next to greet(name), with a test.' });
     await api(p, '/tasks', { base: 'main', title: 'Make the README friendlier, with an example of how to call greet() and what it prints', prompt: 'Rewrite README.md for people new to the project: what it does, how to install it, an example.' });
     await api(p, '/tasks', { base: 'main', title: 'Translate the greeting', prompt: 'Greet in Finnish when asked.', draft: true });
+    // (Task 6: the one the chat added with the files attached there, the notes unticked on its card.)
+    await api(p, '/tasks', { base: 'main', title: 'Greeting card page from the sketch', prompt: 'Add a greeting card page laid out like the attached sketch.', attachments: [TOUR_FILES.sketch] });
     // The chat's command card: run it for real (npm test in the demo project), so it shows a finished job.
     await api(p, '/chat/run/approve', { branch: 'main', id: 'tour-run-1' }).catch((err) => log(`Couldn't run the chat's command: ${err.message}`));
     // The Console: a finished job with output, and the queue in three slots: one still running in slot 1 with one

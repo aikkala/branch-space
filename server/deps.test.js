@@ -1035,3 +1035,45 @@ echo '{"type":"result","result":"All done"}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Node project's copy isn't given its node_modules; Claude is told to install from the lock file", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    await commit(lib, '.gitignore', 'node_modules/\n');
+    await commit(lib, 'package.json', '{"name":"lib"}\n');
+    await commit(lib, 'package-lock.json', '{"lockfileVersion":3}\n');
+    fs.mkdirSync(path.join(lib, 'node_modules'));
+    fs.writeFileSync(path.join(lib, 'node_modules', 'x.js'), 'x');
+    const items = [{ path: 'node_modules', mode: 'share' }];
+    const deps = await openCopies({ choices: [{ path: lib, create: true, from: 'main' }], branch: 'feature/n', dataDir: path.join(dir, 'data'), bringAlongFor: () => items });
+    assert.ok(!fs.existsSync(path.join(deps[0].copy, 'node_modules')), "lib's node_modules is not shared in");
+    assert.match(copiesPrompt(deps).join('\n'), /lib's copy has no node_modules yet.*npm ci.*Never install into lib's own folder/);
+    await closeCopies(deps, { branch: 'feature/n' });
+    assert.ok(fs.existsSync(path.join(lib, 'node_modules', 'x.js')), "lib's own node_modules is untouched");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("another project's Node, Cargo and Go tools: Claude is told how to build and test in its copy", () => {
+  const dir = tmp();
+  try {
+    const copy = path.join(dir, 'lib copy');
+    fs.mkdirSync(path.join(copy, 'web'), { recursive: true });
+    fs.writeFileSync(path.join(copy, 'Cargo.toml'), '[package]\nname = "lib"\n');
+    fs.writeFileSync(path.join(copy, 'go.mod'), 'module lib\n');
+    fs.writeFileSync(path.join(copy, 'web', 'package.json'), '{"scripts":{"test":"x"}}');
+    fs.writeFileSync(path.join(copy, 'web', 'package-lock.json'), '{"lockfileVersion":3}');
+    const text = copiesPrompt([{ name: 'lib', path: path.join(dir, 'lib'), copy, branch: 'main' }]).join('\n');
+    assert.match(text, /lib is a Rust \(Cargo\) project.*`cd '[^']*lib copy' && cargo test`/);
+    assert.match(text, /lib is a Go project.*`cd '[^']*lib copy' && go test \.\/\.\.\.`/);
+    assert.match(text, /lib is a Node \(npm\) project in `web\/`.*`cd '[^']*lib copy\/web' && npm run test`/);
+    assert.match(text, /never install globally \(no `cargo install`/);
+    const plain = path.join(dir, 'plain');
+    fs.mkdirSync(plain);
+    assert.doesNotMatch(copiesPrompt([{ name: 'plain', path: plain, copy: plain, branch: 'main' }]).join('\n'), /plain is a/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

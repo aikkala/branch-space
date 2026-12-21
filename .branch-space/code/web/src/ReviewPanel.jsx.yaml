@@ -8,15 +8,15 @@ symbols:
   ClaudeReview:
     description: >
       Claude's review of the PR in the "Claude's review" tab, or a button to ask for one. Once a review has finished, each finding has a tick (all ticked to start with, again for each new review) choosing which ones "Fix these with Claude" sends.
-    fingerprint: 826ea254
+    fingerprint: 8ec9defd
   ReviewFixBox:
     description: >
-      The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead. While Claude is busy sorting out a clash on the branch it says so with the button off, and when the clash box already offers the send button for the same branch it points there instead of showing a second one.
-    fingerprint: 9862d053
+      The "Fix these with Claude" box under the review's findings, working like the clash box: on the PR's branch here or a new one made from it. It warns first when the PR changed since the review, then says what Claude is doing, and once the fixes wait on the branch here has a "Send the newest changes" button; for a PR from someone else's copy it says to make a new PR from the branch instead. When the PR also clashes, it says to fix the clash first. While Claude is busy sorting out a clash on the branch it says so with the button off, and when the clash box already offers the send button for the same branch it points there instead of showing a second one.
+    fingerprint: 2c4cdadf
   ClashBox:
     description: >
-      The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there (mentioning that fixes of the review's findings on the same branch go along).
-    fingerprint: a67059dc
+      The box saying a PR clashes with where it goes in, with the "Fix the clash with Claude" button and a note to do that before fixing the review's findings; while Claude works it says so, and once the fix waits to be sent it has a "Send the newest changes" button right there (mentioning that fixes of the review's findings on the same branch go along).
+    fingerprint: 5cd5cb07
   ReviewedBy:
     description: >
       The "Reviewed by" line under the PR's title: each person's latest verdict on GitHub (approved, asked for changes, commented), which opens what people said, and Claude's own review (how many findings, whether it was of an older version, whether they were fixed since), which opens Claude's review. Claude's entry is dashed, in its own colour and marked "only you see this", so it isn't taken for an approval; it has the pulsing dot while Claude reviews or fixes.

@@ -4,7 +4,7 @@ symbols:
   questionRules:
     description: >
       Tells a task when and how it may stop to ask the person something. When the task has a place for pictures, it may show screenshots with its question, but only ones it really took of the running app; otherwise it asks in text only.
-    fingerprint: 94a4e8a3
+    fingerprint: 8501f28e
   questionFrom:
     description: Finds the question at the end of Claude's final message, or nothing when it didn't ask.
     fingerprint: bf498ce4

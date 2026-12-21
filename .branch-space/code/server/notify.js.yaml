@@ -36,10 +36,10 @@ symbols:
     fingerprint: bf126a78
   Notifier:
     description: Sends each event once, when its kind is ticked, to the open pages and as a phone alert, remembering the last phone alert error for Settings; also sends the test alert.
-    fingerprint: cebb1132
+    fingerprint: 81f7582b
   LimitWatch:
     description: Follows Claude's usage limit for each Claude account, telling once that it is used up (with when it resets, if known) and once that Claude can work again, at the reset time or when a Claude run is let through again. When only one model's own limit is used up it says so once, adding that other models can still work.
-    fingerprint: b7123090
+    fingerprint: 7e8a4307
   whenText:
     description: A time said briefly, only the hour and minute when it is today.
     fingerprint: 25b34626

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { ENV_CHOICES, envBody, envFormFrom, envNote, envSummary, linkedEnvWords, notPythonProject } from './environment.js';
+import { ENV_CHOICES, KNOWN_TOOLS, envBody, envFormFrom, envNote, envSummary, linkedEnvWords, notPythonProject, toolsWords } from './environment.js';
 import { VarRows, varsChanged } from './RunVars.jsx';
 import { rowsBody, rowsFrom } from './runVars.js';
 
@@ -72,6 +72,8 @@ export function EnvironmentDialog({ project, onClose }) {
   const others = linkedEnvWords(state?.linked);
   const guess = state?.guess?.kind && state.guess.kind !== 'none' ? state.guess : null;
   const noChoice = notPythonProject(state); // not a Python project: nothing to pick
+  const tools = toolsWords(state); // its other toolchains (npm, Cargo, Go, CMake), found from its files
+  const toolsTitle = 'Claude is told the commands to build, test and run with, how a new package goes into the branch’s own dependency list, and never to install anything globally.';
 
   return (
     <Modal onCancel={busy ? () => {} : onClose} name="environment">
@@ -79,9 +81,13 @@ export function EnvironmentDialog({ project, onClose }) {
       {noChoice ? (
         <p className="muted">
           {project} doesn’t look like a Python project (no Python files, <code>pyproject.toml</code> or requirements file), so there is
-          no Python environment to pick. Other languages (Node, Rust, Go, C/C++, …) have no setting here yet: Claude works out
-          from the project’s files how to install and run things with its own tools (npm, Cargo, Go, …) in each task’s
-          folder. If {project} does use Python, add its files and open this window again.
+          no Python environment to pick.{' '}
+          {tools ? (
+            <span title={toolsTitle}>Branch Space found {tools} in its files and tells Claude how to run and add packages with them in each task.</span>
+          ) : (
+            <span title={`Branch Space recognises ${KNOWN_TOOLS} from their files.`}>None of the other toolchains Branch Space knows was found, so Claude works out from the project’s files how to run things.</span>
+          )}{' '}
+          If {project} does use Python, add its files and open this window again.
         </p>
       ) : (
         <>
@@ -131,6 +137,7 @@ export function EnvironmentDialog({ project, onClose }) {
         </div>
       )}
       {note && !noChoice && <p className="check-note">{note}</p>}
+      {tools && !noChoice && <p className="check-note" title={toolsTitle}>Also found in its files: {tools}. Claude is told how to run and add packages with them too.</p>}
       {others.length > 0 && (
         <div className="check-note">
           Projects {project} uses (when a task uses one, Claude is told how to run its tests too; change it in that

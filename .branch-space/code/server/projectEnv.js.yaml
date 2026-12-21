@@ -1,5 +1,5 @@
 description: >
-  How a project's code runs (uv, pixi, Poetry, a conda environment, a plain venv, or none / don't know): kept per project, guessed from its files when not set, and turned into Claude's instructions and its process's environment, so jobs run things the project's own way and never install into an environment the person uses themselves.
+  How a project's code runs (uv, pixi, Poetry, a conda environment, a plain venv, or none / don't know): kept per project, guessed from its files when not set, and turned into Claude's instructions and its process's environment, so jobs run things the project's own way and never install into an environment the person uses themselves. The instructions also carry the project's other toolchains (npm, Cargo, Go, CMake; see server/toolchains.js), so a non-Python project is told how to run and add packages too.
 notes: >
   uv, pixi and Poetry build the task's own environment in the task's folder from the branch's lock file. A conda environment or venv is the person's own, so a branch needing a new package gets one overlay environment of its own on top of it, kept in the project's data folder (see server/branchEnvs.js) and used by everything that runs the branch's code afterwards; only the new packages are installed there. Either way the package also goes into the project's dependency list, and the summary names it.
 symbols:
@@ -31,8 +31,8 @@ symbols:
     description: Whether a project looks like a Python project (a Python project file, a requirements file, or .py files in it or one folder down), so the window can say there is nothing to pick when it isn't.
     fingerprint: 0e78abb3
   envState:
-    description: What the project menu's window shows - the saved setting, the guess, what jobs go by and whether the project looks like Python.
-    fingerprint: a3a996fb
+    description: What the project menu's window shows - the saved setting, the guess, what jobs go by, whether the project looks like Python, and the other toolchains found in its files.
+    fingerprint: e2413407
   poetryEnvs:
     description: The environments Poetry made for a project in its own cache, found by the name Poetry gives them.
     fingerprint: 6bee6b7f
@@ -49,11 +49,11 @@ symbols:
     description: The command that makes a task's overlay environment on top of the person's conda environment (seeing its packages) or venv (linked to its package folders, since a venv's own packages aren't the "system" ones), so new packages go only into the overlay.
     fingerprint: a99d038d
   envPrompt:
-    description: "The lines in Claude's instructions about how the project runs - the exact commands to use, how to add a new package (with the tool, or for conda and venv into the branch's own overlay environment, kept for the branch, made by Claude or found made with what is in it), never to install into the person's environments, and to name the new packages in the summary."
-    fingerprint: e1c3eae8
+    description: "The lines in Claude's instructions about how the project runs - the exact commands to use, how to add a new package (with the tool, or for conda and venv into the branch's own overlay environment, kept for the branch, made by Claude or found made with what is in it), never to install into the person's environments or globally, and to name the new packages in the summary. Covers the Python environment and the project's other toolchains (npm/pnpm/yarn, Cargo, Go, CMake), either or both."
+    fingerprint: 16ea6650
   chatEnvNote:
-    description: "What the branch chat's Claude is told about how the project runs, so the commands it asks to run use the project's own way (for example `uv run`, or the conda environment first on PATH, with a branch's own overlay environment when its dependency list adds packages) and never install into the person's environments."
-    fingerprint: 4fda4b4c
+    description: "What the branch chat's Claude is told about how the project runs, so the commands it asks to run use the project's own way (for example `uv run`, the conda environment first on PATH with a branch's own overlay environment when its dependency list adds packages, or `npm run test` and `cargo test` for the other toolchains) and never install into the person's environments or globally."
+    fingerprint: 1ebf672e
   depEnvLine:
     description: The line about how another project a task uses runs, so Claude can run that project's own tests in its copy (and, for a conda environment or venv, make its own overlay if that project needs a new package).
     fingerprint: 49003c10
@@ -64,8 +64,8 @@ symbols:
     description: Leaves the folder a tool builds its own environment in (.venv for uv and Poetry, .pixi for pixi) off a bring-along list, so a task's tool never installs into the person's own through it.
     fingerprint: db262693
   envHow:
-    description: "How the project's code runs, in a sentence for Claude when it runs the project's scripts without building a branch (the chat's commands, and files made for the person)."
-    fingerprint: 2ace4be4
+    description: "How the project's code runs (its Python environment and its other toolchains), in a sentence or two for Claude when it runs the project's scripts without building a branch (the chat's commands, and files made for the person)."
+    fingerprint: "68318e36"
   withOverlay:
     description: "What changes in a process's environment to use a branch's overlay environment: its programs first on PATH, the rest after, and it is the active environment."
     fingerprint: 25bd0747

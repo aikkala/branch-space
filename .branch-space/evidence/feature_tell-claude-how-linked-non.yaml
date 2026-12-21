@@ -1,0 +1,11 @@
+done:
+  - A task that uses another project is told how that project's Node, Cargo, Go and CMake tools build and test in its copy, not only its Python environment.
+  - The commands start with cd into that copy (and the subfolder, e.g. web/), and say how a new package goes in and never to install globally.
+  - A project with no such tools adds no lines.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Another project's copy is scanned with projectTools and each found toolchain gets a line with cd-prefixed commands (npm run, cargo test, go test, cmake/ctest).
+    done: [1, 2, 3]
+    files: [server/toolchains.js, server/deps.js, .branch-space/code/server]
+    evidence:
+      - { kind: test, what: copiesPrompt for a copy with Cargo, Go and a web/ Node project; plain copy adds nothing, test: server/deps.test.js }

@@ -1,0 +1,2 @@
+description: >
+  Checks that Claude in the chat is told the chat's files go along with a task added from it (and which ones, with each message), and that unticking a file on the task's card takes it off a waiting task, on this project's list and on another open project's, but not once the task has started.

@@ -26,7 +26,7 @@ symbols:
     fingerprint: 15186d28
   RunDeps:
     description: "Keeps each branch's choice of other projects' branches and the projects this one ignores, works out what a command or task would run with in its folder, gets the copies ready and has each ecosystem's adapter point the command at them."
-    fingerprint: 3ede851e
+    fingerprint: d60840b9
   RunDeps.isIgnored:
     description: Whether this project ignores another project for its commands.
     fingerprint: 9c13d8d9
@@ -100,8 +100,8 @@ symbols:
     description: A copy of another project at one commit, for running only - made once and reused, old unused ones tidied away. Brings in what git doesn't keep (as chosen for that project) each time it is used, never replacing what is there.
     fingerprint: df89533e
   RunDeps.bringInto:
-    description: Brings the chosen files and folders git doesn't keep into a copy, never failing the run if that can't be done.
-    fingerprint: 7c04b473
+    description: Brings the chosen files and folders git doesn't keep into a copy, never failing the run if that can't be done. A node_modules with a lock file beside it is left out, as the copy installs its own before a command runs against it (see server/nodeInstall.js).
+    fingerprint: 005c37c9
   RunDeps.prune:
     description: Removes copies of another project nothing used for a few days, never one a command still runs with.
     fingerprint: f2be84f2
@@ -110,7 +110,7 @@ symbols:
     fingerprint: f841136e
   RunDeps.removeIdle:
     description: Removes those idle copies and setups (looked up again just before), so one that started to be used meanwhile stays.
-    fingerprint: a2cebf66
+    fingerprint: bfc72312
   RunDeps.repoOfCopy:
     description: The other project's own folder a copy was made from, read from the copy's link to it.
     fingerprint: 7c1fce5c

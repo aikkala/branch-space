@@ -15,4 +15,4 @@ symbols:
       - Ask GitHub for a PR's details, trying again later when it can't be reached
       - Keep a PR waiting until its combined step has been downloaded
       - Download the steps of a PR whose branch isn't here
-    fingerprint: 9665a754
+    fingerprint: c118b22c

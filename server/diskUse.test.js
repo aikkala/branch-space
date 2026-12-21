@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyCleanup, cleanableItems, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView, sizeOf, CLOSED_TAB_MS } from './diskUse.js';
+import { applyCleanup, cleanableItems, evidenceWasCleaned, exactCleanupSizes, freedBytes, removeTestCopies, measureDataDir, pickCleanup, pickJobOutputs, planView, sizeOf, CLOSED_TAB_MS } from './diskUse.js';
 import { Jobs } from './jobs.js';
 import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs } from './consoleTabs.js';
@@ -99,6 +99,93 @@ test('the data folder is measured in plain groups, without following links', asy
     fs.rmSync(path.dirname(big), { recursive: true, force: true });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a hard-linked file counts once, in a folder and across the groups of the data folder', async () => {
+  const dir = tmp();
+  try {
+    // Two copies of another project whose node_modules share files through hard links (reuseNodeModules).
+    const a = path.join(dir, 'dep-copies', 'lib', 'a', 'node_modules', 'pkg', 'index.js');
+    const b = path.join(dir, 'dep-copies', 'lib', 'b', 'node_modules', 'pkg', 'index.js');
+    put(a, 1000);
+    fs.mkdirSync(path.dirname(b), { recursive: true });
+    fs.linkSync(a, b);
+    put(path.join(dir, 'dep-copies', 'lib', 'b', 'own.js'), 10);
+    assert.equal(await sizeOf(path.join(dir, 'dep-copies')), 1010);
+    // Each copy on its own still shows its whole size.
+    assert.equal(await sizeOf(path.join(dir, 'dep-copies', 'lib', 'b')), 1010);
+    // A link in another group of the data folder counts in the first group only, and once in the total.
+    const w = path.join(dir, 'worktrees', 'x', 'node_modules', 'pkg', 'index.js');
+    fs.mkdirSync(path.dirname(w), { recursive: true });
+    fs.linkSync(a, w);
+    const use = await measureDataDir(dir);
+    const bytes = Object.fromEntries(use.groups.map((g) => [g.id, g.bytes]));
+    assert.equal(bytes.worktrees, 1000);
+    assert.equal(bytes.deps, 10);
+    assert.equal(use.total, 1010);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Clean up frees a hard-linked file only when every link to it goes too', async () => {
+  const dir = tmp();
+  try {
+    // Copy b reused a's node_modules (hard links): removing b alone frees only its own file.
+    const copies = path.join(dir, 'dep-copies', 'lib');
+    const a = path.join(copies, 'a', 'node_modules', 'pkg', 'index.js');
+    const b = path.join(copies, 'b', 'node_modules', 'pkg', 'index.js');
+    put(a, 1000);
+    fs.mkdirSync(path.dirname(b), { recursive: true });
+    fs.linkSync(a, b);
+    put(path.join(copies, 'b', 'own.js'), 10);
+    const onlyB = await freedBytes([path.join(copies, 'b')]);
+    assert.equal(onlyB.get(path.join(copies, 'b')), 10);
+    // Both going: the shared file is freed once, counted for the first.
+    const both = await freedBytes([path.join(copies, 'a'), path.join(copies, 'b')]);
+    assert.equal(both.get(path.join(copies, 'a')), 1000);
+    assert.equal(both.get(path.join(copies, 'b')), 10);
+    // A file linked twice inside what goes (and nowhere else) still frees its size once.
+    const twice = path.join(copies, 'b', 'twice.js');
+    put(path.join(copies, 'b', 'one.js'), 50);
+    fs.linkSync(path.join(copies, 'b', 'one.js'), twice);
+    assert.equal((await freedBytes([path.join(copies, 'b')])).get(path.join(copies, 'b')), 60);
+    assert.equal((await freedBytes([path.join(dir, 'missing')])).get(path.join(dir, 'missing')), 0);
+
+    // The plan the page is shown: the idle copy b (a stays, in use) frees 60, not its full 1060.
+    const depParts = [{ kind: 'copy', path: path.join(copies, 'b'), bytes: await sizeOf(path.join(copies, 'b')) }];
+    assert.equal(depParts[0].bytes, 1060);
+    const plan = pickCleanup({ items: [{ kind: 'log', path: path.join(dir, 'logs', 'feature_x-1.jsonl'), slug: 'feature_x', bytes: 999 }], branches: [] });
+    put(path.join(dir, 'logs', 'feature_x-1.jsonl'), 30);
+    await exactCleanupSizes({ plan, depParts });
+    assert.equal(depParts[0].bytes, 60);
+    assert.equal(plan.bytes, 30);
+    assert.deepEqual(plan.branches.map((x) => [x.name, x.bytes]), [['feature_x', 30]]);
+    const view = planView(plan, [], [], depParts);
+    assert.equal(view.bytes, 90);
+    assert.equal(view.deps.bytes, 60);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Clean up reports what was freed from the sizes worked out together', async () => {
+  const home = tmp();
+  try {
+    const old = path.join(home, 'test-copies', 'old');
+    put(path.join(old, 'big.bin'), 500);
+    const keep = path.join(home, 'elsewhere.bin');
+    fs.linkSync(path.join(old, 'big.bin'), keep);
+    put(path.join(old, 'own.txt'), 7);
+    const testCopies = [{ path: old, name: 'old', bytes: await sizeOf(old) }];
+    await exactCleanupSizes({ testCopies });
+    assert.equal(testCopies[0].bytes, 7);
+    const done = await removeTestCopies(home, new Map([[old, testCopies[0].bytes]]));
+    assert.deepEqual(done, { removed: 1, bytes: 7 });
+    assert.ok(fs.existsSync(keep));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });
 

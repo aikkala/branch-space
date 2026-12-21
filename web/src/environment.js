@@ -60,6 +60,17 @@ export function envNote(state) {
   return parts.length ? parts.join(' ') : null;
 }
 
+/**
+ * The project's other toolchains Branch Space found in its files (`state.tools` from GET /api/environment), in words:
+ * "Node (npm), Rust (Cargo) in native/", or '' when none was found.
+ */
+export function toolsWords(state) {
+  return (state?.tools ?? []).map((t) => t.label).filter(Boolean).join(', ');
+}
+
+/** What Branch Space recognises besides Python, for the window when it found none of them. */
+export const KNOWN_TOOLS = 'Node (npm, pnpm, Yarn, Bun), Rust (Cargo), Go and C/C++ (CMake)';
+
 /** For each project this one uses: "bike-fit: uv (a guess)". */
 export function linkedEnvWords(linked) {
   return (linked ?? []).map((l) => `${l.name}: ${envWords(l.effective)}${l.effective?.guessed ? ' (a guess from its files)' : ''}`);

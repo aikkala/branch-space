@@ -6,6 +6,7 @@ import { editableRecords } from './ownImports.js';
 import { envPrefixes, envProcess } from './projectEnv.js';
 import { findLinks, prefixSitePackages } from './depLinks.js';
 import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
+import { withoutNodeModules } from './nodeInstall.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { sizeOf } from './diskUse.js';
 import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups, setupDir } from './runDepAdapters.js';
@@ -779,12 +780,14 @@ export class RunDeps {
   /**
    * Bring the files and folders that project keeps out of git (compiled parts, .env, data) into its copy `dir`, as chosen
    * for it (see bringAlong.js), the way a task's copy gets them. What is already there is left alone, so a copy used
-   * again only gets what is new. Never fails: the copy works without them.
+   * again only gets what is new. Never fails: the copy works without them. A node_modules with a lock file beside it is
+   * left out: the copy installs its own from its lock file before a command runs against it (see installInCopies in
+   * nodeInstall.js), so that project's own node_modules is never shared into it.
    */
   async bringInto(depPath, dir) {
     if (!this.bringAlongFor) return;
     try {
-      const items = await this.bringAlongFor(depPath);
+      const items = withoutNodeModules(await this.bringAlongFor(depPath), depPath);
       if (items?.length) await bringAlong({ projectPath: depPath, folder: dir, items });
     } catch {
       /* the copy works without them */
@@ -864,8 +867,11 @@ export class RunDeps {
     return parts;
   }
 
-  /** Removes what idleParts() finds (looked up again, so one that started to be used meanwhile stays). Returns `{ removed, bytes }`. */
-  async removeIdle() {
+  /**
+   * Removes what idleParts() finds (looked up again, so one that started to be used meanwhile stays). Returns `{ removed, bytes }`.
+   * `sizes`: what each part frees by path (see exactCleanupSizes in diskUse.js), used instead of its own size where given.
+   */
+  async removeIdle(sizes = null) {
     let removed = 0;
     let bytes = 0;
     for (const part of await this.idleParts()) {
@@ -876,7 +882,7 @@ export class RunDeps {
         continue;
       }
       removed += 1;
-      bytes += part.bytes;
+      bytes += sizes?.get(part.path) ?? part.bytes;
     }
     return { removed, bytes };
   }

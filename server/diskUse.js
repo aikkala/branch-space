@@ -34,15 +34,18 @@ const AT_ONCE = 64;
 /**
  * The bytes taken by a file or folder (with everything in it), walked without following links (a shared item in a
  * working copy links to the person's own folder, which isn't ours to count). Missing or unreadable: 0.
+ * A file with several hard links (another copy's reused node_modules, see reuseNodeModules in server/nodeInstall.js)
+ * counts once: `seen` remembers the device and inode of each such file, and can be shared between calls so a file
+ * reached from two folders counts only in the first.
  */
-export async function sizeOf(p) {
+export async function sizeOf(p, seen = new Set()) {
   let st;
   try {
     st = await fsp.lstat(p);
   } catch {
     return 0;
   }
-  if (!st.isDirectory()) return st.isFile() ? st.size : 0;
+  if (!st.isDirectory()) return st.isFile() ? fileBytes(st, seen) : 0;
   let entries;
   try {
     entries = await fsp.readdir(p, { withFileTypes: true });
@@ -60,15 +63,97 @@ export async function sizeOf(p) {
       }
       if (!e.isFile()) return 0;
       try {
-        return (await fsp.lstat(full)).size;
+        return fileBytes(await fsp.lstat(full), seen);
       } catch {
         return 0;
       }
     }));
     for (const s of sizes) total += s;
   }
-  for (const d of dirs) total += await sizeOf(d);
+  for (const d of dirs) total += await sizeOf(d, seen);
   return total;
+}
+
+// A file's size, or 0 when another hard link to it was counted already (only files with more than one link are
+// remembered, so `seen` stays small).
+function fileBytes(st, seen) {
+  if (st.nlink > 1) {
+    const key = `${st.dev}:${st.ino}`;
+    if (seen.has(key)) return 0;
+    seen.add(key);
+  }
+  return st.size;
+}
+
+/**
+ * How much removing all of `paths` (files or folders) together really frees, and how much of that each one accounts
+ * for: a Map path -> bytes whose values add up to the total. A file with hard links outside `paths` (a copy that stays
+ * shares its reused node_modules) frees nothing, so it counts nowhere; one whose every link is inside `paths` counts
+ * once, for the first path it was found in. Walked like sizeOf (links never followed). Paths should not overlap.
+ */
+export async function freedBytes(paths) {
+  const per = new Map();
+  const shared = new Map(); // dev:ino -> { size, nlink, found, owner }
+  const walk = async (p, owner) => {
+    let st;
+    try {
+      st = await fsp.lstat(p);
+    } catch {
+      return;
+    }
+    if (st.isFile()) {
+      if (st.nlink <= 1) per.set(owner, per.get(owner) + st.size);
+      else {
+        const key = `${st.dev}:${st.ino}`;
+        const f = shared.get(key) ?? { size: st.size, nlink: st.nlink, found: 0, owner };
+        f.found += 1;
+        shared.set(key, f);
+      }
+      return;
+    }
+    if (!st.isDirectory()) return;
+    let names;
+    try {
+      names = await fsp.readdir(p);
+    } catch {
+      return;
+    }
+    for (let i = 0; i < names.length; i += AT_ONCE) {
+      await Promise.all(names.slice(i, i + AT_ONCE).map((n) => walk(path.join(p, n), owner)));
+    }
+  };
+  for (const p of paths) {
+    if (per.has(p)) continue;
+    per.set(p, 0);
+    await walk(p, p);
+  }
+  for (const f of shared.values()) if (f.found >= f.nlink) per.set(f.owner, per.get(f.owner) + f.size);
+  return per;
+}
+
+/**
+ * Sets every size in a cleanup (from pickCleanup, pickJobOutputs, leftoverTestCopies and RunDeps.idleParts) to what it
+ * frees when all of it goes together (see freedBytes), so a copy whose node_modules are hard links shared with a copy
+ * that stays no longer claims its full size; a plan's totals and per-branch sizes are worked out again. Changes them in
+ * place and returns them.
+ */
+export async function exactCleanupSizes({ plan = null, outputs = [], testCopies = [], depParts = [] } = {}) {
+  const paths = [
+    ...(plan?.remove ?? []).map((r) => r.path),
+    ...outputs.flatMap((o) => o.files ?? []),
+    ...testCopies.map((c) => c.path),
+    ...depParts.map((d) => d.path),
+  ];
+  const per = await freedBytes(paths);
+  const sizeOfPath = (p) => per.get(p) ?? 0;
+  if (plan) {
+    for (const r of plan.remove) r.bytes = sizeOfPath(r.path);
+    Object.assign(plan, sumPlan(plan.remove));
+  }
+  for (const o of outputs) if (o.files) o.bytes = o.files.reduce((sum, f) => sum + sizeOfPath(f), 0);
+  for (const c of testCopies) c.bytes = sizeOfPath(c.path);
+  for (const d of depParts) d.bytes = sizeOfPath(d.path);
+  return { plan, outputs, testCopies, depParts };
 }
 
 /**
@@ -84,11 +169,12 @@ export async function measureDataDir(dataDir) {
     /* no data folder yet */
   }
   const groups = [];
+  const seen = new Set(); // shared, so a file hard-linked into two groups counts once, in the first
   for (const g of DISK_GROUPS) {
     let bytes = 0;
-    if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d));
-    else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir));
-    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n));
+    if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d), seen);
+    else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir), seen);
+    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n), seen);
     groups.push({ id: g.id, label: g.label, bytes });
   }
   return { total: groups.reduce((sum, g) => sum + g.bytes, 0), groups };
@@ -176,6 +262,11 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
     const owner = finished.get(item.slug) ?? logBranch.get(path.resolve(item.path)) ?? item.slug;
     remove.push({ ...item, branch: owner, why: finished.has(item.slug) ? 'finished' : 'removed' });
   }
+  return { remove, ...sumPlan(remove) };
+}
+
+// A plan's total and its sizes per branch, from the sizes of what it removes.
+function sumPlan(remove) {
   const per = new Map();
   for (const r of remove) {
     const b = per.get(r.slug) ?? { name: r.branch, why: r.why, bytes: 0 };
@@ -185,7 +276,6 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
     per.set(r.slug, b);
   }
   return {
-    remove,
     bytes: remove.reduce((sum, r) => sum + r.bytes, 0),
     branches: [...per.values()].sort((a, b) => b.bytes - a.bytes),
   };
@@ -208,8 +298,9 @@ export async function pickJobOutputs({ tabs = [], isRunning = () => false, files
     if (!t?.closed || !t.closedAt || now - t.closedAt < olderThanMs) continue;
     if ((t.runs ?? []).some((id) => isRunning(id))) continue;
     let bytes = 0;
-    for (const id of t.runs ?? []) for (const f of filesOf(id)) bytes += await sizeOf(f);
-    picked.push({ tab: t.id, name: t.name ?? null, runs: [...(t.runs ?? [])], bytes });
+    const files = (t.runs ?? []).flatMap((id) => filesOf(id));
+    for (const f of files) bytes += await sizeOf(f);
+    picked.push({ tab: t.id, name: t.name ?? null, runs: [...(t.runs ?? [])], files, bytes });
   }
   return picked.sort((a, b) => b.bytes - a.bytes);
 }
@@ -232,8 +323,11 @@ export async function leftoverTestCopies(home) {
   return found.sort((a, b) => b.bytes - a.bytes);
 }
 
-/** Removes the folders `leftoverTestCopies` found (again looked up, never trusting an older list). Returns `{ removed, bytes }`. */
-export async function removeTestCopies(home) {
+/**
+ * Removes the folders `leftoverTestCopies` found (again looked up, never trusting an older list). Returns `{ removed, bytes }`.
+ * `sizes`: what each folder frees by path (see exactCleanupSizes), used instead of its own size where given.
+ */
+export async function removeTestCopies(home, sizes = null) {
   let removed = 0;
   let bytes = 0;
   for (const c of await leftoverTestCopies(home)) {
@@ -243,7 +337,7 @@ export async function removeTestCopies(home) {
       continue;
     }
     removed += 1;
-    bytes += c.bytes;
+    bytes += sizes?.get(c.path) ?? c.bytes;
   }
   if (removed) await fsp.rmdir(path.join(home, TEST_COPIES_DIR)).catch(() => {});
   return { removed, bytes };

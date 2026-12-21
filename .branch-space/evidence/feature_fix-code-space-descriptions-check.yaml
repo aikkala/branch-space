@@ -1,0 +1,34 @@
+done:
+  - A test (npm test) parses every .branch-space/code/**/*.yaml file and fails on any that isn't valid YAML
+  - Every description file is valid YAML, including web/src/taskRemove.js.yaml
+  - map status reports no entries whose code is gone (web/src/otherFiles.js#MADE_HEADING removed)
+  - Every entry reported as "may be out of date" was reviewed, the wrong ones updated and the right ones confirmed, so map status is clean
+  - npm test passes
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A new test reads every Code Space description file (and system.yaml) the way Branch Space does and fails, naming the file and the YAML error, when one can't be read.
+    done: [1]
+    files: [server/codespaceFiles.test.js]
+    evidence:
+      - { kind: test, what: Description files are valid YAML, test: server/codespaceFiles.test.js }
+      - kind: text
+        what: The test on the old descriptions
+        result: Failed with ".branch-space/code/web/src/taskRemove.js.yaml - Not valid YAML - Nested mappings are not allowed in compact mappings at line 6, column 18"; passes after the fix.
+  - claim: taskRemove.js's descriptions are valid YAML again (the taskName entry is quoted), and the dead MADE_HEADING entry is gone.
+    done: [2, 3]
+    files: [.branch-space/code/web/src/taskRemove.js.yaml, .branch-space/code/web/src/otherFiles.js.yaml]
+    evidence:
+      - { kind: test, what: Description files are valid YAML, test: server/codespaceFiles.test.js }
+      - kind: text
+        what: Why MADE_HEADING was removed
+        text: MADE_HEADING is still a string constant in web/src/otherFiles.js, but Code Space only tracks classes and functions, so the entry could never match and showed as "no longer in the code".
+  - claim: The 41 out-of-date entries were checked against the code changed since their fingerprint; 7 descriptions were updated for real behaviour changes (StepLog, Tasks, DiskUseSection, cleanupSentence, ReviewFixBox, ClashBox, ChooseRunDeps) and all 41 confirmed, so map status is clean.
+    done: [4]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: map status is clean, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
+  - claim: The whole test suite, lint and build pass.
+    done: [5]
+    files: [server/codespaceFiles.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2340 tests, 0 failed" }

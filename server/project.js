@@ -56,7 +56,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
 
@@ -266,6 +266,13 @@ export async function openProject(repoArg, opts = {}) {
       const target = projectById(to.id);
       if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
       return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
+    },
+    // The person unticked (or ticked again) a file on a chat's task card: on this list, or on the open project it went to.
+    setTaskAttachment: async ({ project, taskId, file, keep }) => {
+      if (!project || project.id === id) return setTaskAttachment({ taskId, file, keep });
+      const target = projectById(project.id);
+      if (!target) throw new Error(`${project.name} isn't open any more. Open it first, then try again.`);
+      return target.setTaskAttachment({ taskId, file, keep });
     },
   });
   jobs.folderBusy = (branch) =>
@@ -1783,6 +1790,12 @@ export async function openProject(repoArg, opts = {}) {
   }));
   // A task Claude asked to remove (a ```task-remove block): the person presses "Remove task" on its card (the one approval),
   // says no, or undoes a removal.
+  // The person ticked or unticked a file on the card of a task Claude added in the chat (see Chats.setTaskFile).
+  router.post('/chat/task-file', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const { taskId, project = null, fileId, keep } = req.body;
+    res.json({ branch, chat: await chats.setTaskFile(branch, { taskId, project, fileId, keep: keep === true }) });
+  }));
   router.post('/chat/task-remove/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
@@ -2742,7 +2755,11 @@ export async function openProject(repoArg, opts = {}) {
   let measuring = null;
   const diskUse = () => {
     measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
-      .then(([use, plan, outputs, copies, deps]) => ({ ...use, cleanup: planView(plan, outputs, copies, deps) }))
+      // (Sizes are what all of it frees together: a hard-linked file another copy keeps frees nothing.)
+      .then(async ([use, plan, outputs, copies, deps]) => {
+        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps });
+        return { ...use, cleanup: planView(plan, outputs, copies, deps) };
+      })
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -2756,6 +2773,12 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/disk-use/clean', wrap(async (req, res) => {
     await measuring?.catch(() => null);
     const plan = await cleanupPlan();
+    // What each part frees when all of it goes (a hard-linked file another copy keeps frees nothing), so "freed" is
+    // exact; the removals below look their parts up again and use these sizes for them.
+    const outputsPlan = await jobOutputsPlan();
+    const [copiesNow, depsNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts()]);
+    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow });
+    const sizes = new Map([...copiesNow, ...depsNow].map((x) => [x.path, x.bytes]));
     // Just before each removal: nothing may have started on that branch since.
     const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
     const done = await applyCleanup(dataDir, plan, { stillFree });
@@ -2763,7 +2786,7 @@ export async function openProject(repoArg, opts = {}) {
     // Console jobs' output: picked again now; a tab reopened or a run started since is left alone (drop checks it).
     let outputBytes = 0;
     let outputTabs = 0;
-    for (const o of await jobOutputsPlan()) {
+    for (const o of outputsPlan) {
       if (!consoleTabs.tabs.get(o.tab)?.closed) continue;
       consoleTabs.drop(o.tab);
       if (!consoleTabs.tabs.has(o.tab)) {
@@ -2772,11 +2795,11 @@ export async function openProject(repoArg, opts = {}) {
       }
     }
     // Folders old "test copies" left in Branch Space's own folder (shared by all projects).
-    const copies = await removeTestCopies(HOME_STATE);
+    const copies = await removeTestCopies(HOME_STATE, sizes);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
     // Other projects' copies and setups nothing runs with (made again when a command needs them).
-    const deps = await runDeps.removeIdle();
+    const deps = await runDeps.removeIdle(sizes);
     outputBytes += deps.bytes;
     outputTabs += deps.removed;
     log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
@@ -3935,6 +3958,22 @@ export async function openProject(repoArg, opts = {}) {
     return task;
   }
 
+  /**
+   * Add the attachment record `file` (kept in this project's data folder) to the waiting task `taskId` (`keep`), or take
+   * it off, as the person ticked it on the card of a chat where the task was added. Resolves with { task }, or with
+   * { locked: why } when Claude has started on the task or it is gone, so its files can't change any more.
+   */
+  async function setTaskAttachment({ taskId, file, keep }) {
+    const task = tasks.tasks.find((t) => String(t.id) === String(taskId));
+    if (!task) return { locked: 'This task is no longer on the task list' };
+    if (!['waiting', 'suggested', 'draft'].includes(task.status) || task.resumeFrom) return { locked: 'Claude has started on this task, so its files can\'t change any more' };
+    const had = task.attachments ?? [];
+    const list = keep ? (had.some((a) => a.id === file.id) ? had : [...had, file]) : had.filter((a) => a.id !== file.id);
+    tasks.edit(task.id, { attachments: list });
+    autopilotTick();
+    return { task };
+  }
+
   return {
     id,
     name,
@@ -3955,6 +3994,7 @@ export async function openProject(repoArg, opts = {}) {
     broadcast,
     links,
     receiveTask,
+    setTaskAttachment,
     /**
      * "Use leftover Claude allowance" (see leftover.js): switch autopilot on by itself, with this project's usual
      * autopilot choices, because `chance` (an allowance about to start over with part of it unused) would otherwise go
