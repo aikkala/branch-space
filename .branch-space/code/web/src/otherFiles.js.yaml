@@ -8,11 +8,13 @@ symbols:
     description: "The heading of a run's files section, \"Files made or changed by this run\" (it also lists files the run only changed)."
   madeWhere:
     description: "The short line beside that heading saying which folder was looked in (\"in the copy of <branch>\" or \"in the project folder\"), with the full path in hover text only on the computer Branch Space runs on."
+    fingerprint: 71f06f61
   madeLabels:
     description: "Which sub-labels (Pictures, Pages, Other files) the section shows: only when the run made more than one kind of file."
+    fingerprint: f27dce9d
   outsideHeading:
     description: "What the card says above the pictures a command saved outside the branch's copy: \"Pictures saved elsewhere\", how many, and the folder when they are all in one."
-    fingerprint: 25645f49
+    fingerprint: e28aedbd
   outsidePicturePath:
     description: "The address of one of the pictures a job saved outside the branch's copy, to show it on its card."
     fingerprint: cb79d39d

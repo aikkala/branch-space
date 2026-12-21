@@ -173,3 +173,4 @@ symbols:
 
   madeInOf:
     description: "Says where the files a job made were looked for: the project's own folder or a branch's copy, kept on the job so its card can name it."
+    fingerprint: db09c2bc
