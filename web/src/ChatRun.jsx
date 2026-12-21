@@ -19,6 +19,7 @@ import { canTerminal } from './jobView.js';
 import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFilePath, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
 import { CopyToWindow } from './CopyTo.jsx';
+import { Icon } from './Icons.jsx';
 
 /**
  * A command Claude asked to run, as a card in the chat. There are two kinds (see server/chatRuns.js):
@@ -761,25 +762,11 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
       </h4>
       {labels.pictures && <span className="small msg-made-label">{labels.pictures}</span>}
       {images.length > 0 && (
-        <div className="msg-made-images">
+        <div className={`msg-made-images${images.length === 1 ? ' single' : ''}`}>
           {images.map((p) => (
-            <figure key={p.path}>
-              <a href={url(p)} target="_blank" rel="noreferrer" title="Open it on its own">
-                <img src={url(p)} alt={p.path} loading="lazy" />
-              </a>
-              <figcaption className="small muted">
-                <span title={p.path}>{p.path}</span>
-                {here && (
-                  <>
-                    {' '}
-                    <button type="button" className="link small" onClick={() => reveal(p.path)} title={`Open the folder ${p.path} is in, in the file manager on this computer, with the file picked out`}>Show in its folder</button>
-                    {' '}
-                    <button type="button" className="link small also-made-copy" onClick={() => setCopying({ path: p.path, name: fileName(p.path), folder: false })}
-                            title={`Copy ${p.path} to another folder on this computer`}>Copy to…</button>
-                  </>
-                )}
-              </figcaption>
-            </figure>
+            <PictureTile key={p.path} src={url(p)} path={p.path}
+                         onShow={here ? () => reveal(p.path) : null}
+                         onCopy={here ? () => setCopying({ path: p.path, name: fileName(p.path), folder: false }) : null} />
           ))}
         </div>
       )}
@@ -803,11 +790,38 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
 }
 
 /**
+ * One picture of a run as a tile: the picture inside a fixed-height area (opening on its own in a new tab when clicked)
+ * and under it a caption that never makes the tile wider: the file's name, cut with "…" when too long (the full path in
+ * its hover text), and small icon buttons at the right: "Show in its folder" (`onShow`) and "Copy to…" (`onCopy`), each
+ * only when given (the computer Branch Space runs on), and Download always. `src`: the picture's address.
+ */
+function PictureTile({ src, path, onShow, onCopy, showTitle }) {
+  const name = fileName(path);
+  const show = 'Show in its folder';
+  return (
+    <figure className="msg-made-tile">
+      <a className="msg-made-pic" href={src} target="_blank" rel="noreferrer" title="Open it on its own">
+        <img src={src} alt={path} loading="lazy" />
+      </a>
+      <figcaption className="small muted">
+        <span className="msg-made-name" title={path}>{name}</span>
+        <span className="msg-made-icons">
+          {onShow && <button type="button" className="icon-btn" onClick={onShow} aria-label={show} title={showTitle ?? `Open the folder ${path} is in, in the file manager on this computer, with the file picked out`}><Icon name="folder" /></button>}
+          {onCopy && <button type="button" className="icon-btn" onClick={onCopy} aria-label="Copy to…" title={`Copy ${path} to another folder on this computer`}><Icon name="copy" /></button>}
+          <a className="icon-btn" href={src} download={name} aria-label="Download" title={`Download ${path}`}><Icon name="download" /></a>
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
  * The pictures job `jobId` saved outside the branch's copy (`pictures`, newest first; `more` left off the list), such as
  * figures an analysis saved next to its data in the project's main folder: said apart from its own files, each shown,
  * opening on its own when clicked, with "Show in folder" to see it on the computer.
  */
 export function OutsidePictures({ jobId, pictures, more = 0 }) {
+  const here = onThisComputer();
   const [problem, setProblem] = useState(null);
   const show = (n) => {
     setProblem(null);
@@ -816,21 +830,11 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
   return (
     <div className="msg-made-outside">
       <span className="small msg-made-label">{outsideHeading(pictures, more)}</span>
-      <div className="msg-made-images">
-        {pictures.map((p, n) => {
-          const url = apiUrl(outsidePicturePath(jobId, n, p));
-          return (
-            <figure key={p.path}>
-              <a href={url} target="_blank" rel="noreferrer" title="Open it on its own">
-                <img src={url} alt={p.path} loading="lazy" />
-              </a>
-              <figcaption className="small muted">
-                <span title={p.path}>{fileName(p.path)}</span>{' '}
-                <button type="button" className="link small" onClick={() => show(n)} title={`Show ${p.path} in its folder on the computer Branch Space runs on`}>Show in folder</button>
-              </figcaption>
-            </figure>
-          );
-        })}
+      <div className={`msg-made-images${pictures.length === 1 ? ' single' : ''}`}>
+        {pictures.map((p, n) => (
+          <PictureTile key={p.path} src={apiUrl(outsidePicturePath(jobId, n, p))} path={p.path}
+                       onShow={here ? () => show(n) : null} showTitle={`Show ${p.path} in its folder on the computer Branch Space runs on`} />
+        ))}
       </div>
       {moreText(more) && <span className="small muted">{moreText(more)}</span>}
       {problem && <span className="small muted">{problem}</span>}
