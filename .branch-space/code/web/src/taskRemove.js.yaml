@@ -3,4 +3,4 @@ symbols:
   taskRemoveCard:
     description: Gives the card's label, look and the buttons to show for a task-remove message.
   taskName:
-    description: Names the task as the card shows it, "Task 12: Dark mode".
+    description: 'Names the task as the card shows it, "Task 12: Dark mode".'
