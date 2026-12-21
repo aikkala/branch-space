@@ -1,0 +1,14 @@
+done:
+  - The skipped-folders list in Settings shows compact wrapping chips (monospace name, small × to remove) instead of full-width rows
+  - .git/ has no ×, target/ shows "· Cargo only", added names have a different border, and the explanations are in hover text; "Default" text is gone
+  - The intro, Add field and Reset row, and the server API, are unchanged; Bring along styles untouched
+  - It wraps cleanly and the × is easy to tap on phones
+claims:
+  - claim: The skipped-folders section is a wrapping row of chips with the described markers and hover text
+    done: [1, 2, 3, 4]
+    files: [web/src/Settings.jsx, web/src/styles.css, scripts/phone-tour.mjs, .branch-space/code/web/src/Settings.jsx.yaml]
+    evidence:
+      - { kind: picture, what: Phone tour screenshot at 360x740, file: tour/settings-project-skip-folders-360x740.png }
+      - { kind: picture, what: Phone tour screenshot at 390x844 with target/ chip, file: tour/settings-project-skip-folders-add-390x844.png }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: text, what: Phone tour for both skip-folder screens passed at phone sizes, result: no layout problems reported }
