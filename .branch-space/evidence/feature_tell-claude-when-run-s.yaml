@@ -1,0 +1,12 @@
+done:
+  - When a run's file look stopped early, the note Claude gets says the file list may be incomplete
+  - A file not listed is not taken to mean it was never made
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A finished run whose file look stopped early tells Claude its file list may be incomplete, and no such note appears otherwise
+    done: [1, 2]
+    files: [server/chatRuns.js, server/chatRuns.test.js, .branch-space/code/server/chatRuns.js.yaml]
+    evidence:
+      - { kind: test, what: Run note with and without the stopped-early flag, test: server/chatRuns.test.js }
+      - { kind: command, what: Chat run tests pass, command: "node --test server/chatRuns.test.js", expect: "fail 0" }
+      - { kind: command, what: Full test suite passes, command: "npm test", expect: "fail 0" }

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, chatSystemPrompt } from './chat.js';
-import { AllowedCommands, addOutput, checkCommand, commandWords, mayRunUnasked, runReport, startCommand, takeRuns } from './chatRuns.js';
+import { AllowedCommands, addOutput, checkCommand, commandWords, madeFilesStoppedNote, mayRunUnasked, runReport, startCommand, takeRuns } from './chatRuns.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -693,3 +693,12 @@ test('in the chat, a stopped job shows as stopping until it ends; Force stop end
   }
 });
 
+
+test('a run whose file look stopped early tells Claude the file list may be incomplete', () => {
+  const base = { command: 'make report', status: 'done', exitCode: 0, output: '', branch: 'main' };
+  const plain = runReport([{ ...base, otherFiles: [], madeFilesStopped: null }]);
+  assert.doesNotMatch(plain, /stopped early/);
+  const stopped = runReport([{ ...base, otherFiles: [{ path: 'a.csv' }], madeFilesStopped: { entries: true, depth: false } }]);
+  assert.match(stopped, /stopped early because the folder is too big to go through whole, so the file lists for this run may be incomplete/);
+  assert.equal(madeFilesStoppedNote(null), '');
+});

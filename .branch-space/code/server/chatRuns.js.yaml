@@ -56,7 +56,10 @@ symbols:
     fingerprint: 644c2b4c
   runReport:
     description: "What Claude is told, with the person's next message, about the commands it asked to run that never became jobs (skipped, or their folder couldn't be opened), and how those from before jobs ended with their output, and on which branch when it wasn't the chat's; obvious secrets are blanked in Claude's copy."
-    fingerprint: fbcfeac4
+    fingerprint: b68fb12a
+  madeFilesStoppedNote:
+    description: What Claude is told when the look for a run's files stopped early because the folder was too big to go through whole, so its file lists may be incomplete and a file not listed is not necessarily one never made.
+    fingerprint: 616ee1c2
   addOutput:
     description: Adds a piece of a command's output to what is shown, dropping colour codes, keeping only the latest version of a redrawn progress line and the end of very long output.
     fingerprint: 49adde36

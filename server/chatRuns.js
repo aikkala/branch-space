@@ -670,7 +670,7 @@ export function runReport(runs) {
         : r.switched ? ` (the person had the project folder switched from ${folderOn(r.switched)} to \`${on}\` first; it stays there)`
           : r.runOn ? ` on branch \`${r.runOn}\` (not this chat's branch)` : '';
       const password = r.passwordCancelled ? ' sudo asked for the person\'s password and they cancelled it, so it ran without it.' : '';
-      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${outsideNote(r.outsidePictures, r.outsideMore)}${shown}`;
+      return `Ran ${cmd}${where}${r.auto ? ' (always allowed, so it ran without asking)' : ''}: it ${how}.${password}${picturesNote(r.pictures)}${otherFilesNote(r.otherFiles, r.otherFilesMore)}${madeFilesStoppedNote(r.madeFilesStopped)}${outsideNote(r.outsidePictures, r.outsideMore)}${shown}`;
     })
     .join('\n\n');
 }
@@ -688,6 +688,15 @@ function otherFilesNote(files, more = 0) {
   const names = files.slice(0, 8).map((p) => `\`${p.path}\``).join(', ');
   const rest = files.length - 8 + (more || 0);
   return ` It also made or changed ${files.length === 1 && !more ? 'this file' : 'these files'} (listed under "Other files" in the "Files made or changed by this run" section of its card, for the person to open or download): ${names}${rest > 0 ? ` and ${rest} more` : ''}.`;
+}
+
+/**
+ * What Claude is told when the look for a command's files stopped early (the folder was too big to go through whole),
+ * so the lists above may be missing files and a file not listed was not necessarily never made.
+ */
+export function madeFilesStoppedNote(stopped) {
+  if (!stopped) return '';
+  return ' The look for files it made stopped early because the folder is too big to go through whole, so the file lists for this run may be incomplete: a file not listed here was not necessarily never made.';
 }
 
 /**
