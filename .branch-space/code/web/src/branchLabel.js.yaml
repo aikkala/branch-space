@@ -3,7 +3,7 @@ description: >
 symbols:
   labelWidth:
     description: >
-      About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. A long name counts as drawn, shortened, so an open PR's dashed line turns sooner. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that.
+      About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. A long name counts as drawn, shortened, so an open PR's dashed line turns sooner. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that. The chips after the name for other projects' branches count too, when their width is given.
     fingerprint: d9129197
   shortBranchName:
     description: >

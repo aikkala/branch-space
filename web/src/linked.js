@@ -1,8 +1,8 @@
 // Projects this one uses ("this project uses project B"): each branch whose work used B says which branch of B it
-// used (and at which version) in its side panel. A faint line drifting in from space to that branch is drawn only
-// when that is worth seeing in the picture: B's branch is not its main line (work spread over both projects, which
-// has to go in together), or something needs a look (see depDrawsLine()) (see server/deps.js for what
-// the server sends as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
+// used (and at which version) in its side panel. A small chip beside the branch's name in the picture
+// ("⇄ bike-fit: feature/x") shows only while there is something to act on: B's branch isn't in B's main line yet (the
+// two go in together), or something needs a look (see depChipShows()) (see server/deps.js for what the server sends
+// as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
 
 const changes = (n) => (n === 1 ? '1 new commit' : `${n} new commits`);
 
@@ -24,12 +24,13 @@ export function unsavedNotice(name, count) {
 }
 
 /**
- * The words for one branch of B used by a branch here: { label, note, warn, notice, title, done }. `notice` (or null):
+ * The words for one branch of B used by a branch here (its chip's hover text and its row in the side panel):
+ * { label, note, warn, notice, title, done }. `notice` (or null):
  * B's own folder had unsaved edits Claude didn't see when the work started, and/or Claude's commands used B's own
  * folder rather than its copy. `label` is "bike-fit:
  * fix-saddle-search"; `note` (or null) says it is out of step: moved on, merged, removed. `branch`: the branch here.
  * `done`: the branch here is in this project's main line already (`dep.finished`), so its work is finished: no note
- * or warning then, and its line is drawn faded. When the branch used is B's main line (`dep.mainLine`), B moving on
+ * or warning then. When the branch used is B's main line (`dep.mainLine`), B moving on
  * is normal: it is only mentioned calmly in `title`, never as a warning.
  */
 export function depText(dep, { branch = 'this branch', project = 'this project' } = {}) {
@@ -133,45 +134,11 @@ export function depMergeWarnings(source, target, { depStatus = {}, defaultBranch
     );
 }
 
-/**
- * Whether the use of another project's branch gets a line in the picture: when it isn't that project's main line
- * (the work goes with a branch there, which has to be merged too), or when the words for it warn or point something
- * out (see depText()). Using the main line, as most tasks do, shows only in the branch's side panel.
- */
-export function depDrawsLine(dep) {
-  const mainLine = dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
-  if (!mainLine) return true;
-  const { warn, notice } = depText(dep);
-  return warn || !!notice;
-}
-
-/**
- * One faint line per branch here and project it used (only the uses worth a line, see depDrawsLine()); also one for
- * each branch here made for another project's branch (entries with `madeFor`, see withMadeFor()), always drawn. `lines`: the layout's lines ({ name, remote, tip: { x, y } });
- * `depStatus`: see above. Returns [{ key, branch, tip, dep, slot, group, groups }]: `slot` is the dep's place among
- * the branch's own (so two lines to one branch don't overlap); lines for the same branch of the same project share
- * a `group` (0, 1, …), so they come from the same place in space; `groups` is how many there are.
- */
-export function depLines(lines, depStatus = {}) {
-  const out = [];
-  const groups = [];
-  for (const l of lines) {
-    if (!l.name || l.remote || !l.tip) continue;
-    (depStatus[l.name] ?? []).filter((d) => d.madeFor || depDrawsLine(d)).forEach((dep, slot) => {
-      const key = `${dep.path}\u0000${dep.branch}`;
-      let group = groups.indexOf(key);
-      if (group < 0) group = groups.push(key) - 1;
-      out.push({ key: `${l.name}\u0000${dep.path}`, branch: l.name, tip: l.tip, dep, slot, group });
-    });
-  }
-  return out.map((d) => ({ ...d, groups: groups.length }));
-}
-
-/** How many colours linked projects' lines take turns with (`--c-dep-1` … in styles.css). */
+/** How many colours linked projects take turns with (`--c-dep-1` … in styles.css). */
 export const DEP_COLOURS = 6;
 
 /**
- * Which colour (1 … DEP_COLOURS) a linked project's lines and name get, so each project has its own. It follows the
+ * Which colour (1 … DEP_COLOURS) a linked project's chips and name get, so each project has its own. It follows the
  * project's place in this project's list of linked ones (`links`: [{ path }]), so it stays the same from branch to
  * branch and from one visit to the next; a project not in the list (no longer linked) comes after the listed ones.
  */
@@ -184,51 +151,112 @@ export function depColour(path, links = [], others = []) {
   return (i % DEP_COLOURS) + 1;
 }
 
+const isMainLine = (dep) => dep.mainLine ?? (!!dep.defaultBranch && dep.branch === dep.defaultBranch);
+
 /**
- * Where a group's lines come from, in screen coordinates: high up, to the right of the branches they go to
- * (`touches`: their touch points). Groups are spread out sideways.
+ * Whether a branch's use of another project's branch gets a chip beside its name: only while there is something to
+ * act on. That is while B's branch isn't in B's main line yet (`unmerged`: the two go in together), or while the words
+ * for it warn or point something out (moved on, removed, missing, unsaved changes left, B's own folder touched; see
+ * depText()). Once the branch here is finished (in this project's main line), only B's branch still waiting to go in
+ * keeps the chip; when B's side is merged too, or was B's main line all along, the chip goes. Using B's main line, as
+ * most tasks do, gets no chip unless something needs a look.
  */
-export function depOrigin(touches, group = 0) {
-  const x = Math.max(...touches.map((t) => t.x));
-  return { x: x + 220 + group * 130, y: -20 };
-}
-
-/** The point near a branch's end dot where the `slot`-th line touches it (screen coordinates). */
-export function depTouch(tip, slot = 0) {
-  return { x: tip.x, y: tip.y - 24 - slot * 7 };
-}
-
-/** The point `t` (0 to 1) of the way along a curve from `p0` to `p3` with handles `p1`, `p2`. */
-function along(p0, p1, p2, p3, t) {
-  const u = 1 - t;
-  return {
-    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-  };
+export function depChipShows(dep) {
+  const lost = dep.state === 'gone' || dep.state === 'missing';
+  const waiting = !!dep.unmerged && !lost && !isMainLine(dep);
+  const { warn, notice, done } = depText(dep);
+  if (done) return waiting;
+  return waiting || warn || !!notice;
 }
 
 /**
- * The shape of one line: from `origin` (in space) curving down to `touch`, where it ends.
- * Returns { d, label, near } (`label`: a point high on the curve; `near`: a point on it close to the branch, where
- * its words go, beside the line rather than far up in space).
+ * The chips beside branch `branch`'s name for the other projects' branches it goes together with: one for each use
+ * worth a chip (see depChipShows()), then one if it was made for another project's branch (see withMadeFor(), which
+ * leaves it out once both are in). `state`: the page's state ({ depStatus, madeFor, vsDefault, links, repo }).
+ * Returns [{ key, branch, dep, label, note, warn, done, title, colour, openId }]: `dep` as DepLineMenu takes it (`madeFor:
+ * true` for a made-for mark), `label` e.g. "⇄ bike-fit: feature/x" or "made for bike-fit: feature/x" ("⚠ …" when it
+ * warns), `note` its short state or null ("3 new commits since"), `done` the branch here is in this project's main
+ * line already (drawn quieter), `title` the hover text.
  */
-export function depGeometry(origin, touch) {
-  const c1 = { x: origin.x - 10, y: Math.max(origin.y + 40, touch.y - 140) };
-  const c2 = { x: touch.x + 90, y: touch.y };
-  const d = `M${origin.x},${origin.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${touch.x},${touch.y}`;
-  return { d, label: along(origin, c1, c2, touch, 0.3), near: along(origin, c1, c2, touch, 0.72) };
+export function depChips(branch, state = {}) {
+  const mergedHere = (b) => state.vsDefault?.[b]?.status === 'merged';
+  const all = withMadeFor(state.depStatus ?? {}, state.madeFor ?? {}, { mergedHere });
+  const paths = Object.values(all).flat().map((d) => d.path);
+  const project = state.repo?.name ?? 'this project';
+  const links = state.links ?? [];
+  return (all[branch] ?? []).filter((d) => d.madeFor || depChipShows(d)).map((dep) => {
+    const colour = depColour(dep.path, links, paths);
+    if (dep.madeFor) {
+      const t = madeForText(dep, { branch, project, merged: mergedHere(branch) });
+      const click = dep.state === 'unknown' ? 'Click to hide these chips.' : `Click to look at ${dep.branch} in ${dep.name}.`;
+      return { key: `${branch}\u0000for\u0000${dep.path ?? dep.name}`, branch, dep, label: `${t.warn ? '⚠ ' : ''}made for ${dep.name}: ${dep.branch}`, note: t.note, warn: t.warn, done: mergedHere(branch) || !!dep.finishedHere, title: `${t.title}\n${click}`, colour, openId: dep.openId ?? null };
+    }
+    const t = depText(dep, { branch, project });
+    return {
+      key: `${branch}\u0000uses\u0000${dep.path}`,
+      branch,
+      dep,
+      label: `${t.warn ? '⚠' : '⇄'} ${dep.name}: ${dep.branch}`,
+      note: t.note,
+      warn: t.warn,
+      done: t.done,
+      title: `${t.title}\nClick to look at ${dep.name}, or to say ${branch} doesn't use it.`,
+      colour,
+      openId: links.find((l) => l.path === dep.path)?.openId ?? null,
+    };
+  });
 }
 
+/** The size of the text in a chip (px), and the room around it. */
+const CHIP_FONT = 10.5;
+const CHIP_PAD = 14;
+const CHIP_GAP = 6;
+/** How wide (px) a branch's chips may be together before they fold into one chip with a count. */
+export const CHIP_ROW_MAX = 440;
+export const CHIP_ROW_MAX_PHONE = 170;
+
 /**
- * Where one line's words ("bike-fit: fix-saddle-search") go: just right of the line near the branch it goes to.
- * Several lines to one branch (`slot`) get their words one above the other. `top`: keep them below it (the top bar).
+ * About how wide one chip with these words is (px), estimated a little generously, like the branch labels (see
+ * textWidth in layout.js); the chips drawn are measured (see BranchChips).
  */
-export function depWordsAt(geo, slot = 0, top = 72) {
-  return { x: geo.near.x + 8, y: Math.max(geo.near.y - 4 - slot * 14, top) };
+export const chipWidth = (label) => String(label ?? '').length * CHIP_FONT * 0.62 + CHIP_PAD;
+export { CHIP_PAD, CHIP_GAP };
+
+/**
+ * How a branch's chips are laid out beside its name: each chip with its `x` (from the start of the row) and `width`,
+ * and the row's whole `width` (0 when there are none). Several chips wider together than `max` fold into one chip
+ * with a count ("⇄ 3 linked branches", `collapsed: true`, with the chips in `chips`), a warning when one of them is,
+ * in their colour when they all share one.
+ */
+export function chipRow(chips = [], { max = CHIP_ROW_MAX } = {}) {
+  if (!chips.length) return { chips: [], width: 0 };
+  let shown = chips;
+  const whole = chips.reduce((w, c) => w + chipWidth(c.label), 0) + CHIP_GAP * (chips.length - 1);
+  if (chips.length > 1 && whole > max) {
+    const colours = new Set(chips.map((c) => c.colour));
+    shown = [{
+      key: `${chips[0].branch}\u0000all`,
+      branch: chips[0].branch,
+      collapsed: true,
+      chips,
+      label: `${chips.some((c) => c.warn) ? '⚠' : '⇄'} ${chips.length} linked branches`,
+      warn: chips.some((c) => c.warn),
+      colour: colours.size === 1 ? chips[0].colour : null,
+      title: `${chips.map((c) => c.label.replace(/^[⇄⚠] /, '')).join('\n')}\nClick to pick one.`,
+    }];
+  }
+  let x = 0;
+  const placed = shown.map((c) => {
+    const width = chipWidth(c.label);
+    const out = { ...c, x, width };
+    x += width + CHIP_GAP;
+    return out;
+  });
+  return { chips: placed, width: x - CHIP_GAP };
 }
 
 /**
- * What clicking a line offers (see the menu in App.jsx): `dep` the other project's branch, `branch` the branch here,
+ * What clicking a chip offers (see DepLineMenu): `dep` the other project's branch, `branch` the branch here,
  * `openId` the other project's id if it is open in Branch Space. Returns { heading, choices: [{ id, label, hint }] }.
  */
 export function depChoices(dep, { branch, openId = null } = {}) {
@@ -242,14 +270,14 @@ export function depChoices(dep, { branch, openId = null } = {}) {
   }
   choices.push({
     id: 'hide',
-    label: 'Hide these lines',
-    hint: 'Stops drawing the lines from other projects. You can turn them back on in Settings, under Project.',
+    label: 'Hide these chips',
+    hint: "Stops showing the chips for other projects' branches beside branch names. You can turn them back on in Settings, under Project.",
   });
   if (!madeFor && dep.state !== 'in-use') {
     choices.push({
       id: 'unuse',
       label: `${branch} doesn't use ${dep.name}`,
-      hint: `Takes this line away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
+      hint: `Takes this chip away. Claude's work on ${branch} and on ${dep.name} stays as it is.`,
     });
   }
   return { heading: madeFor ? `${branch} was made for ${dep.name}'s branch ${dep.branch}` : `${branch} used ${dep.name}'s branch ${dep.branch}`, choices };
@@ -266,28 +294,29 @@ export function branchToShow(search = '') {
   return b ? b : null;
 }
 
-const SHOW_LINES_EVENT = 'branch-space-show-dep-lines';
-const showLinesKey = (projectId) => `branch-space:show-dep-lines:${projectId ?? ''}`;
+// (Still stored under the name of the lines the chips replaced, so a choice made for those carries over.)
+const SHOW_CHIPS_EVENT = 'branch-space-show-dep-lines';
+const showChipsKey = (projectId) => `branch-space:show-dep-lines:${projectId ?? ''}`;
 
-/** Whether the lines to linked projects are drawn in a project (on unless turned off; kept in this browser, per project). */
-export function loadShowDepLines(projectId) {
+/** Whether the chips for other projects' branches are shown in a project (on unless turned off; kept in this browser, per project). */
+export function loadShowDepChips(projectId) {
   try {
-    return globalThis.localStorage?.getItem(showLinesKey(projectId)) !== '0';
+    return globalThis.localStorage?.getItem(showChipsKey(projectId)) !== '0';
   } catch {
     return true;
   }
 }
 
-export function saveShowDepLines(projectId, on) {
+export function saveShowDepChips(projectId, on) {
   try {
-    globalThis.localStorage?.setItem(showLinesKey(projectId), on ? '1' : '0');
+    globalThis.localStorage?.setItem(showChipsKey(projectId), on ? '1' : '0');
   } catch {
     /* private mode etc.: only this page */
   }
-  globalThis.window?.dispatchEvent(new CustomEvent(SHOW_LINES_EVENT, { detail: { projectId, on: !!on } }));
+  globalThis.window?.dispatchEvent(new CustomEvent(SHOW_CHIPS_EVENT, { detail: { projectId, on: !!on } }));
 }
 
-export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };
+export { SHOW_CHIPS_EVENT as SHOW_DEP_CHIPS_EVENT };
 
 /*
  * "Made for": the other way round. A branch here that a task in another project made (see markMadeFor() in
@@ -296,9 +325,8 @@ export { SHOW_LINES_EVENT as SHOW_DEP_LINES_EVENT };
  */
 
 /**
- * The words for a branch here made for a task in another project: { tag, label, note, warn, title }. `tag` is the
- * short one beside the branch's name in the picture ("made for bike-fit"); `label` the side panel's
- * ("bike-fit · fix-saddle-height"). `merged`: the branch here is in this project's main line already.
+ * The words for a branch here made for a task in another project: { label, note, warn, done, title }. `label` is the
+ * side panel's ("bike-fit · fix-saddle-height"); `title` is also its chip's hover text (see depChips()). `merged`: the branch here is in this project's main line already.
  */
 export function madeForText(mark, { branch = 'this branch', project = 'this project', merged = false } = {}) {
   const { name } = mark;
@@ -329,7 +357,7 @@ export function madeForText(mark, { branch = 'this branch', project = 'this proj
     title.push(`The two go in together: merge ${mark.branch} in ${name} along with ${branch} here.`);
   }
   const done = hereIn && !!mark.merged;
-  return { tag: `made for ${name}`, label: `${name} · ${mark.branch}`, line: `for ${name}: ${mark.branch}`, note, warn, done, title: title.join('\n') };
+  return { label: `${name} · ${mark.branch}`, note, warn, done, title: title.join('\n') };
 }
 
 /**
@@ -347,9 +375,9 @@ export function madeForMergeWarnings(source, target, { madeFor = {}, defaultBran
 
 /**
  * `depStatus` with each branch made for another project's branch (`madeFor`, see above) added as one more entry of
- * that branch, marked `madeFor: true`, so the picture draws its line like the others (see depLines()). Once both are
- * in their main lines (`finishedHere` from the server, or `mergedHere(branch)`), there is nothing left to do together,
- * so that line is left out; the side panel still says what the branch was made for.
+ * that branch, marked `madeFor: true`, so it gets its chip like the others (see depChips()). Once both are in their
+ * main lines (`finishedHere` from the server, or `mergedHere(branch)`), there is nothing left to do together, so it
+ * is left out; the side panel still says what the branch was made for.
  */
 export function withMadeFor(depStatus = {}, madeFor = {}, { mergedHere = () => false } = {}) {
   const out = { ...depStatus };

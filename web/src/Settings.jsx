@@ -14,7 +14,7 @@ import { DiskUseSection } from './DiskUse.jsx';
 import { BuildTimeSection } from './TimeBreakdown.jsx';
 import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
-import { useShowDepLines, LinkedProjectsDialog } from './Linked.jsx';
+import { useShowDepChips, LinkedProjectsDialog } from './Linked.jsx';
 import { EnvironmentDialog, useEnvSummary } from './Environment.jsx';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
   loadHiddenPrLines, saveHiddenPrLines, setPrLineHidden, HIDDEN_PR_LINES_EVENT } from './forkPrs.js';
@@ -88,7 +88,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
   const [hiddenPrLines, , showAllPrLines] = useHiddenPrLines();
-  const [showDepLines, setShowDepLines] = useShowDepLines();
+  const [showDepChips, setShowDepChips] = useShowDepChips();
   const [reporting, setReporting] = useState(false);
   const [managingAccounts, setManagingAccounts] = useState(false);
   const [showingLog, setShowingLog] = useState(false);
@@ -182,9 +182,9 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
               </p>
               <button onClick={() => setEditing('links')}>Change…</button>
             </div>
-            <SettingSwitch checked={showDepLines && !!project.links?.length} disabled={!project.links?.length} onChange={setShowDepLines}
-                           title="Show lines from the projects this one uses"
-                           hint={(project.links?.length ? '' : 'Nothing to show until you pick a project above. ') + "Faint lines drift in from space to each branch whose work used a branch of another project other than its main line, or where something needs a look. When off, the lines and their words are gone from the picture; the side panel still says which branch was used."} />
+            <SettingSwitch checked={showDepChips && !!project.links?.length} disabled={!project.links?.length} onChange={setShowDepChips}
+                           title="Show chips for other projects' branches"
+                           hint={(project.links?.length ? '' : 'Nothing to show until you pick a project above. ') + "A chip beside a branch's name (⇄ bike-fit: feature/x) for each branch of another project it goes in together with, while there is something to do. When off, the side panel still says which branch was used."} />
           </SettingsSection>
         )}
         {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}

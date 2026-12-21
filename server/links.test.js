@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Links, linkedCheckout } from './links.js';
-import { withMadeFor, madeForText, madeForMergeWarnings, depText, depMergeWarnings, depLines, depDrawsLine, depColour, DEP_COLOURS, depOrigin, depTouch, depGeometry, depWordsAt, depChoices, branchPage, branchToShow, loadShowDepLines, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { withMadeFor, madeForText, madeForMergeWarnings, depText, depMergeWarnings, depChipShows, depChips, chipRow, chipWidth, CHIP_ROW_MAX, CHIP_ROW_MAX_PHONE, depColour, DEP_COLOURS, depChoices, branchPage, branchToShow, loadShowDepChips, unsavedForChoice, unsavedNotice } from '../web/src/linked.js';
+import { labelWidth } from '../web/src/branchLabel.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
@@ -196,77 +197,103 @@ test('merging into the main line warns when the other project branch is not in i
   assert.deepEqual(depMergeWarnings('nothing', 'main', { defaultBranch: 'main' }), []);
 });
 
-test("using another project's main line draws no line, unless something there needs a look", () => {
-  const lines = [
-    { name: 'main', tip: { x: 100, y: 0 } },
-    { name: 'feature/a', tip: { x: 200, y: 40 } },
-    { name: 'feature/b', tip: { x: 300, y: 80 } },
-    { name: 'feature/c', tip: { x: 400, y: 120 } },
-  ];
+test("using another project's main line gets no chip, unless something there needs a look", () => {
   const plain = { path: '/work/cyclist', name: 'cyclist', branch: 'main', defaultBranch: 'main', mainLine: true, state: 'moved', newCommits: 3 };
   const fix = { path: '/work/cyclist', name: 'cyclist', branch: 'fix', defaultBranch: 'main', mainLine: false, state: 'ok', unmerged: true };
   const leftUnsaved = { ...plain, state: 'ok', unsavedIn: '/data/deps/feature_c/cyclist' };
-  assert.equal(depDrawsLine(plain), false, 'the main line moving on is normal');
-  assert.equal(depDrawsLine(fix), true);
-  assert.equal(depDrawsLine(leftUnsaved), true);
-  const drawn = depLines(lines, { 'feature/a': [plain], 'feature/b': [fix], 'feature/c': [leftUnsaved] });
-  assert.deepEqual(drawn.map((d) => [d.branch, d.dep.branch]), [['feature/b', 'fix'], ['feature/c', 'main']]);
+  const touched = { ...plain, state: 'ok', touchedOwn: 2 };
+  assert.equal(depChipShows(plain), false, 'the main line moving on is normal');
+  assert.equal(depChipShows(fix), true, "the other project's branch isn't merged there yet: the two go in together");
+  assert.equal(depChipShows(leftUnsaved), true, 'unsaved changes left: a warning');
+  assert.equal(depChipShows(touched), true, "Claude's commands touched its own folder: a notice");
+  const state = { repo: { name: 'app' }, depStatus: { 'feature/a': [plain], 'feature/b': [fix], 'feature/c': [leftUnsaved] } };
+  assert.deepEqual(depChips('feature/a', state), []);
+  assert.deepEqual(depChips('feature/b', state).map((c) => c.label), ['⇄ cyclist: fix']);
+  assert.deepEqual(depChips('nothing', state), []);
   // The side panel still says which version was used.
   assert.match(depText({ ...plain, state: 'ok', sha: 'abcdef1234567' }, { branch: 'feature/a' }).title, /used cyclist's main line \(main\), as it was at version abcdef1/);
 });
 
-test('one line from space to each branch that used another project; the same branch of it comes from one place', () => {
-  const fix = { path: '/work/bike-fit', branch: 'fix' };
-  const lines = [
-    { name: 'main', tip: { x: 100, y: 0 } },
-    { name: 'feature/a', tip: { x: 200, y: 40 } },
-    { name: 'feature/b', tip: { x: 300, y: 80 } },
-    { name: 'feature/c', tip: { x: 400, y: 120 } },
-    { name: 'origin/x', remote: true, tip: { x: 300, y: 80 } },
-  ];
-  const drawn = depLines(lines, {
-    'feature/a': [fix],
-    'feature/b': [fix, { path: '/work/other', branch: 'main' }],
-    'feature/c': [{ path: '/work/bike-fit', branch: 'main' }],
-    'origin/x': [fix],
-  });
-  assert.deepEqual(drawn.map((d) => [d.branch, d.dep.branch, d.slot, d.group]), [
-    ['feature/a', 'fix', 0, 0],
-    ['feature/b', 'fix', 0, 0],
-    ['feature/b', 'main', 1, 1],
-    ['feature/c', 'main', 0, 2],
-  ]);
-  assert.equal(drawn[0].groups, 3);
-
-  const t0 = depTouch({ x: 200, y: 40 }, 0);
-  const t1 = depTouch({ x: 300, y: 80 }, 1);
-  assert.ok(t0.y < 40 && t1.y < 80 - 24, 'touches just above the end dot, the second a little higher');
-  const o0 = depOrigin([t0, t1], 0);
-  const o1 = depOrigin([t0, t1], 1);
-  assert.ok(o0.y < 0, 'from above the view');
-  assert.ok(o0.x > 300);
-  assert.notEqual(o0.x, o1.x, 'groups come from different places');
-  const g = depGeometry(o0, t0);
-  assert.match(g.d, new RegExp(`^M${o0.x},${o0.y} C.* ${t0.x},${t0.y}$`), 'ends at the branch');
-  assert.ok(g.label.y > o0.y && g.label.y < t0.y);
+test("a chip shows while the other project's branch isn't merged there yet, or when its words warn", () => {
+  const fix = { path: '/w/bike', name: 'bike-fit', branch: 'feature/x', defaultBranch: 'main', mainLine: false, state: 'ok', unmerged: true };
+  assert.equal(depChipShows(fix), true);
+  // Merged into bike-fit's main line since, this branch not yet: nothing left to act on there.
+  assert.equal(depChipShows({ ...fix, state: 'merged', unmerged: false }), false);
+  // Moved on, removed, missing: warnings, so the chip shows (and looks like a warning).
+  for (const st of ['moved', 'gone', 'missing']) {
+    const dep = { ...fix, state: st, newCommits: 2, unmerged: st === 'moved' };
+    assert.equal(depChipShows(dep), true, st);
+    const [chip] = depChips('feature/a', { depStatus: { 'feature/a': [dep] } });
+    assert.equal(chip.warn, true, st);
+    assert.match(chip.label, /^⚠ bike-fit: feature\/x$/);
+  }
+  const [calm] = depChips('feature/a', { depStatus: { 'feature/a': [fix] } });
+  assert.equal(calm.warn, false);
+  assert.equal(calm.label, '⇄ bike-fit: feature/x');
 });
 
-test("each line's words sit beside it, close to the branch it goes to, not far up in space", () => {
-  const touch = depTouch({ x: 200, y: 400 }, 0);
-  const origin = depOrigin([touch], 0);
-  const geo = depGeometry(origin, touch);
-  const words = depWordsAt(geo, 0);
-  assert.ok(touch.y - words.y < 60, 'within a short way above where the line meets the branch');
-  assert.ok(words.x > touch.x && words.x - touch.x < 150, 'just to the right of it');
-  assert.ok(words.y > geo.label.y, 'nearer the branch than the old spot high on the curve');
-  // A second project's line to the same branch gets its words just above the first one's.
-  const second = depWordsAt(depGeometry(depOrigin([touch], 1), depTouch({ x: 200, y: 400 }, 1)), 1);
-  assert.ok(second.y <= words.y - 12);
-  // Never under the top bar.
-  assert.equal(depWordsAt({ near: { x: 10, y: 5 } }, 0).y, 72);
+test('a chip goes once this branch is finished and the other side is merged or was its main line', () => {
+  const fix = { path: '/w/bike', name: 'bike-fit', branch: 'feature/x', defaultBranch: 'main', mainLine: false, state: 'ok', unmerged: true, finished: true };
+  // Finished here, theirs still to go in: still something to do there.
+  assert.equal(depChipShows(fix), true);
+  const [chip] = depChips('feature/a', { depStatus: { 'feature/a': [fix] } });
+  assert.deepEqual([chip.warn, chip.done], [false, true]);
+  // Finished here and merged there: gone.
+  assert.equal(depChipShows({ ...fix, state: 'merged', unmerged: false }), false);
+  // Finished here and it used their main line, even one that moved on or with notices: gone.
+  const main = { path: '/w/bike', name: 'bike-fit', branch: 'main', defaultBranch: 'main', mainLine: true, finished: true };
+  assert.equal(depChipShows({ ...main, state: 'moved', newCommits: 4 }), false);
+  assert.equal(depChipShows({ ...main, state: 'ok', unsavedIn: '/tmp/x', touchedOwn: 1 }), false);
+  // Finished here, theirs removed since: nothing left to act on.
+  assert.equal(depChipShows({ ...fix, state: 'gone' }), false);
+  // While Claude works with it, the branch isn't counted as finished.
+  assert.equal(depChipShows({ ...main, state: 'in-use', unmerged: false }), false);
+  assert.equal(depChipShows({ ...fix, state: 'in-use' }), true);
 });
 
-test('clicking a line offers to look at that project or its branch, or to say this branch does not use it', () => {
+test("a chip's hover text is depText's, in that project's colour, and opens the same menu", () => {
+  const fix = { path: '/w/maps', name: 'maps', branch: 'feature/x', defaultBranch: 'main', mainLine: false, state: 'moved', newCommits: 3, unmerged: true };
+  const state = { repo: { name: 'app' }, links: [{ path: '/w/bike' }, { path: '/w/maps', openId: 'maps-1' }], depStatus: { 'feature/a': [fix] } };
+  const [chip] = depChips('feature/a', state);
+  assert.ok(chip.title.startsWith(depText(fix, { branch: 'feature/a', project: 'app' }).title));
+  assert.match(chip.title, /Click to look at maps, or to say feature\/a doesn't use it/);
+  assert.equal(chip.colour, 2);
+  assert.equal(chip.openId, 'maps-1');
+  assert.equal(chip.note, '3 new commits since');
+  assert.equal(chip.dep, fix);
+  assert.deepEqual(depChoices(chip.dep, { branch: chip.branch }).choices.map((c) => c.id), ['branch', 'project', 'hide', 'unuse']);
+});
+
+test('several chips fold into one with a count when they would take too much room', () => {
+  const chip = (name, warn = false) => ({ key: `b\u0000${name}`, branch: 'b', label: `⇄ ${name}: feature/x`, colour: 1, warn, title: 't' });
+  const one = chipRow([chip('bike-fit')]);
+  assert.equal(one.chips.length, 1);
+  assert.equal(one.width, chipWidth('⇄ bike-fit: feature/x'));
+  const two = chipRow([chip('bike-fit'), chip('maps')]);
+  assert.deepEqual(two.chips.map((c) => c.x), [0, chipWidth('⇄ bike-fit: feature/x') + 6]);
+  assert.ok(two.width <= CHIP_ROW_MAX);
+  // On a phone the same two don't fit: one chip with a count, a warning when one of them is.
+  const folded = chipRow([chip('bike-fit'), chip('maps', true)], { max: CHIP_ROW_MAX_PHONE });
+  assert.equal(folded.chips.length, 1);
+  assert.equal(folded.chips[0].collapsed, true);
+  assert.equal(folded.chips[0].label, '⚠ 2 linked branches');
+  assert.equal(folded.chips[0].warn, true);
+  assert.equal(folded.chips[0].chips.length, 2);
+  assert.match(folded.chips[0].title, /bike-fit: feature\/x\nmaps: feature\/x\nClick to pick one/);
+  // Even a lone long chip stays a chip of its own.
+  assert.equal(chipRow([chip('x'.repeat(80))], { max: CHIP_ROW_MAX_PHONE }).chips[0].collapsed, undefined);
+  assert.deepEqual(chipRow([]), { chips: [], width: 0 });
+});
+
+test('the layout leaves room for the chips after a branch name', () => {
+  const state = { defaultBranch: 'main', commitCounts: {} };
+  const bare = labelWidth('feature/a', false, state, { nameRow: true });
+  const row = chipRow([{ key: 'k', branch: 'feature/a', label: '⇄ bike-fit: feature/x', colour: 1 }]);
+  assert.equal(labelWidth('feature/a', false, state, { nameRow: true, chips: row.width }), bare + 10 + row.width);
+  assert.ok(labelWidth('feature/a', false, state, { chips: row.width }) >= bare + row.width, 'the whole label too');
+});
+
+test('clicking a chip offers to look at that project or its branch, or to say this branch does not use it', () => {
   const dep = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', state: 'current' };
   const menu = depChoices(dep, { branch: 'feature/a', openId: 'bike-1' });
   assert.match(menu.heading, /feature\/a used bike-fit's branch fix-saddle/);
@@ -308,7 +335,9 @@ test('every colour a linked project can get is defined in the page styles', asyn
     assert.match(css, new RegExp(`--c-dep-${i}:`));
     assert.match(css, new RegExp(`--c-dep-${i}-text:`));
   }
-  assert.match(css, /\.link-line \.fade-in \{ stop-color: var\(--dep-line/);
+  assert.match(css, /\.dep-chip rect \{[^}]*stroke: var\(--dep,/);
+  assert.match(css, /\.dep-chip\.warn rect \{[^}]*stroke: var\(--c-link-warn\)/);
+  assert.doesNotMatch(css, /\.link-line|\.run-line/, 'the lines from space are gone');
 });
 
 test("the new-task form and the branch's card say when the other project's own folder had unsaved edits", () => {
@@ -330,14 +359,13 @@ test("the new-task form and the branch's card say when the other project's own f
   for (const words of [unsavedNotice('lib', 2), t.notice]) assert.doesNotMatch(words, /commit|stash|worktree|HEAD/i);
 });
 
-test('lines to linked projects are shown unless turned off', () => {
-  assert.equal(loadShowDepLines('bike-1'), true);
+test('chips for linked projects are shown unless turned off', () => {
+  assert.equal(loadShowDepChips('bike-1'), true);
 });
 
 test('a branch made for another project says what for, and reminds that the two go in together', () => {
   const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'Fix the saddle height', state: 'ok', merged: false, defaultBranch: 'main' };
   let t = madeForText(mark, { branch: 'fix-saddle', project: 'cyclist' });
-  assert.equal(t.tag, 'made for bike-fit');
   assert.equal(t.label, 'bike-fit · fix-saddle');
   assert.equal(t.warn, false);
   assert.match(t.title, /Claude made fix-saddle while working on bike-fit's branch fix-saddle: “Fix the saddle height”/);
@@ -359,28 +387,31 @@ test('a branch made for another project says what for, and reminds that the two 
   assert.deepEqual(madeForMergeWarnings('nothing', 'main', { madeFor, defaultBranch: 'main' }), []);
 });
 
-test('a branch made for another project gets its own line from space, with a menu to look at that branch', () => {
-  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
-  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
-  const drawn = depLines(lines, withMadeFor({}, { 'fix-saddle': mark }));
-  assert.equal(drawn.length, 1);
-  assert.equal(drawn[0].dep.madeFor, true);
-  assert.equal(madeForText(mark).line, 'for bike-fit: fix-saddle');
-  const menu = depChoices(drawn[0].dep, { branch: 'fix-saddle' });
+test('a branch made for another project gets its own chip, with a menu to look at that branch', () => {
+  const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main', openId: 'bike-1' };
+  const [chip] = depChips('fix-saddle', { repo: { name: 'cyclist' }, madeFor: { 'fix-saddle': mark } });
+  assert.equal(chip.dep.madeFor, true);
+  assert.equal(chip.label, 'made for bike-fit: fix-saddle');
+  assert.equal(chip.openId, 'bike-1');
+  assert.ok(chip.title.startsWith(madeForText(mark, { branch: 'fix-saddle', project: 'cyclist' }).title));
+  const menu = depChoices(chip.dep, { branch: 'fix-saddle' });
   assert.equal(menu.heading, "fix-saddle was made for bike-fit's branch fix-saddle");
-  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide'], 'no "doesn\'t use it" for a made-for line');
+  assert.deepEqual(menu.choices.map((c) => c.id), ['branch', 'project', 'hide'], 'no "doesn\'t use it" for a made-for chip');
   assert.equal(madeForText({ ...mark, merged: true }, { merged: true }).done, true);
+  // bike-fit's branch went in first: the chip warns.
+  const [warn] = depChips('fix-saddle', { madeFor: { 'fix-saddle': { ...mark, merged: true } } });
+  assert.deepEqual([warn.warn, warn.label], [true, '⚠ made for bike-fit: fix-saddle']);
 });
 
-test("a made-for line goes once both branches are in their main lines; the side panel still says what it was for", () => {
+test("a made-for chip goes once both branches are in their main lines; the side panel still says what it was for", () => {
   const mark = { path: '/work/bike-fit', name: 'bike-fit', branch: 'fix-saddle', task: 'x', state: 'ok', merged: false, defaultBranch: 'main' };
-  const lines = [{ name: 'main', tip: { x: 0, y: 0 } }, { name: 'fix-saddle', tip: { x: 100, y: 40 } }];
-  const count = (m, opts) => depLines(lines, withMadeFor({}, { 'fix-saddle': m }, opts)).length;
+  const count = (m, vsDefault = {}) => depChips('fix-saddle', { madeFor: { 'fix-saddle': m }, vsDefault }).length;
   assert.equal(count(mark), 1, 'neither in yet');
-  assert.equal(count({ ...mark, merged: true }), 1, 'theirs in, this one not: still worth a line (it warns)');
+  assert.equal(count({ ...mark, merged: true }), 1, 'theirs in, this one not: still worth a chip (it warns)');
   assert.equal(count({ ...mark, finishedHere: true }), 1, 'this one in, theirs not');
-  assert.equal(count({ ...mark, merged: true, finishedHere: true }), 0, 'both in: no line');
-  assert.equal(count({ ...mark, merged: true }, { mergedHere: (b) => b === 'fix-saddle' }), 0);
+  assert.equal(count({ ...mark, merged: true, finishedHere: true }), 0, 'both in: no chip');
+  assert.equal(count({ ...mark, merged: true }, { 'fix-saddle': { status: 'merged' } }), 0);
+  assert.equal(withMadeFor({}, { 'fix-saddle': { ...mark, merged: true } }, { mergedHere: (b) => b === 'fix-saddle' })['fix-saddle'], undefined);
   // The server's "finished here" (e.g. a PR accepted on GitHub) counts like a merge seen on the page.
   const t = madeForText({ ...mark, merged: true, finishedHere: true });
   assert.deepEqual([t.warn, t.done], [false, true]);

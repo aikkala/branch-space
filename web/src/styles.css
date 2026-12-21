@@ -213,12 +213,11 @@
   --c-here-warn: #fbbf24;
   --c-here-note-hover: rgba(251, 191, 36, 0.14); /* behind the pin's "unsaved changes" note, pointed at */
   --c-skip-own-edge: var(--c-default); /* border of a folder name the person added in Settings → skipped folders */
-  --c-link-line: #7dd3fc; /* faint line from a linked project ("this project uses B") */
-  --c-link-line-peak: 0.38; /* how visible it is where it touches the graph (it fades to nothing at both ends) */
+  --c-link-line: #7dd3fc; /* a linked project's colour ("this project uses B"), the first of --c-dep-N */
   --c-link-text: rgba(186, 230, 253, 0.72);
-  --c-made-for-tag: var(--c-link-text); /* "made for bike-fit" beside a branch made for another project's task */
-  --c-made-for-tag-warn: var(--c-link-warn); /* …when that project's branch went in and this one hasn't yet */
   --c-link-warn: #fbbf24; /* Claude is changing B somewhere this project doesn't see */
+  --c-dep-chip-bg: rgba(10, 14, 30, 0.72); /* behind a chip for another project's branch beside a branch's name */
+  --c-dep-chip-warn-bg: rgba(60, 40, 5, 0.78); /* …when it warns */
   /* each linked project's own colour, taken in turn (see depColour in linked.js); kept clear of the warning amber
      and of the pink of PRs from someone else's copy. The first is --c-link-line. */
   --c-dep-1: var(--c-link-line);  --c-dep-1-text: var(--c-link-text);
@@ -573,39 +572,39 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .here-pin .note-link:hover .note { text-decoration: underline; }
 .here-pin .note-link:focus { outline: none; }
 
-/* linked projects: faint reference lines drifting in from the edge of the view */
-.link-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
-.link-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
-.link-line .fade-out { stop-color: var(--dep-line, var(--c-link-line)); stop-opacity: 0; }
-.link-line .fade-in { stop-color: var(--dep-line, var(--c-link-line)); stop-opacity: var(--c-link-line-peak); }
-.link-line.warn .fade-out, .link-line.warn .fade-in { stop-color: var(--c-link-warn); }
-.link-line .touch { fill: var(--dep-line, var(--c-link-line)); opacity: calc(var(--c-link-line-peak) + 0.2); }
-.link-line.warn .touch { fill: var(--c-link-warn); }
-.link-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-.link-line .name { fill: var(--dep-text, var(--c-link-text)); }
-.link-line .warning { fill: var(--c-link-warn); opacity: 0.85; }
-.link-line.missing .name { fill: var(--muted); font-style: italic; }
-.link-line { cursor: pointer; }
-.link-line .dep-note { fill: var(--muted); }
-.link-line.warn .dep-note { fill: var(--c-link-warn); }
-.link-line:hover .name, .link-line.selected .name { fill: var(--dep-line, var(--c-link-line)); }
-.link-line.selected .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
-/* a branch already in the main line: its work with the other project is finished, so its line is faded */
-.link-line.done { opacity: 0.35; }
-.link-line.done:hover, .link-line.done.selected { opacity: 0.8; }
-/* what clicking a line from another project offers (see DepLineMenu) */
+/* linked projects: a chip beside a branch's name for each other project's branch it goes in together with (see
+   BranchChips in Linked.jsx), in that project's colour (--dep), amber when it warns */
+.dep-chip { cursor: pointer; }
+.dep-chip rect { fill: var(--c-dep-chip-bg); stroke: var(--dep, var(--c-link-line)); stroke-width: 1; stroke-opacity: 0.7; }
+.dep-chip text { fill: var(--dep-text, var(--c-link-text)); font-size: 10.5px; font-weight: 500; }
+.dep-chip.warn rect { fill: var(--c-dep-chip-warn-bg); stroke: var(--c-link-warn); stroke-opacity: 0.9; }
+.dep-chip.warn text { fill: var(--c-link-warn); }
+.dep-chip.collapsed:not([style]) rect { stroke: var(--muted); }
+.dep-chip:hover rect, .dep-chip.selected rect, .dep-chip:focus-visible rect { stroke-opacity: 1; stroke-width: 1.5; }
+.dep-chip:hover text, .dep-chip.selected text { fill: var(--dep, var(--c-link-line)); }
+.dep-chip.warn:hover text, .dep-chip.warn.selected text { fill: var(--c-link-warn); }
+.dep-chip:focus { outline: none; }
+/* the branch here is in the main line already: only the other project's branch is left to merge, so quieter */
+.dep-chip.done { opacity: 0.6; }
+.dep-chip.done:hover, .dep-chip.done.selected { opacity: 1; }
+/* what clicking a chip for another project's branch offers (see DepLineMenu, DepChipsMenu) */
 .dep-menu {
   position: fixed; z-index: 40; min-width: 240px; max-width: 340px; transform: translate(8px, 8px);
   background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
   box-shadow: 0 18px 50px var(--c-pop-shadow); display: flex; flex-direction: column;
 }
 .dep-menu .menu-heading { margin: 2px 8px 6px; font-size: 12px; color: var(--muted); }
+.dep-menu .menu-note { margin: -2px 8px 6px; color: var(--muted); }
+.dep-menu .menu-note.warn { color: var(--c-link-warn); }
 .dep-menu .menu-action {
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text);
 }
 .dep-menu .menu-action:hover:not(:disabled) { background: var(--c-menu-hover); }
 .dep-menu .menu-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.dep-menu .menu-action.dep-chip-choice { color: var(--dep, var(--c-link-line)); border-left: 3px solid var(--dep, var(--c-link-line)); border-radius: 0 8px 8px 0; }
+.dep-menu .menu-action.dep-chip-choice.warn { color: var(--c-link-warn); border-left-color: var(--c-link-warn); }
+.dep-menu .menu-action.dep-chip-choice + .dep-chip-choice { margin-top: 2px; }
 .dep-menu .menu-action.cancel { color: var(--muted); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .dep-menu .problem { margin: 4px 10px; }
 .console-tab-menu .menu-heading code { display: block; margin-top: 3px; max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
@@ -622,7 +621,6 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .chip.fork-pr { color: var(--c-fork-line); }
 a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; margin-top: 8px; padding: 8px 14px; }
 .head .pr-tag { fill: var(--c-pr-tag); font-size: 11px; font-weight: 600; }
-.link-line:hover .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 .modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
 .modal .link-list label.check { margin-top: 10px; }
 .modal .dep-picker { margin-top: 4px; }
@@ -641,8 +639,6 @@ a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; mar
 .side-deps .dep-row .dep-name { color: var(--dep-text, var(--c-link-text)); }
 .side-deps .dep-row .dep-warn { color: var(--c-link-warn); }
 .side-deps .dep-row.done { opacity: 0.6; }
-.head .made-for-tag { fill: var(--c-made-for-tag); font-size: 11px; font-style: italic; }
-.head .made-for-tag.warn { fill: var(--c-made-for-tag-warn); }
 .side-made-for .dep-row { margin: 4px 0 8px; }
 .side-made-for .dep-row .dep-name { color: var(--c-link-text); }
 .side-made-for .dep-row .dep-warn { color: var(--c-link-warn); }
@@ -3653,6 +3649,8 @@ button.cs-review-button { margin-top: 6px; }
   --c-link-line: #0369a1;
   --c-link-text: rgba(7, 89, 133, 0.72);
   --c-link-warn: #a04a08;
+  --c-dep-chip-bg: rgba(255, 255, 255, 0.85);
+  --c-dep-chip-warn-bg: rgba(254, 243, 199, 0.92);
   --c-dep-2: #45700d;
   --c-dep-2-text: rgba(63, 98, 18, 0.85);
   --c-dep-3: #4338ca;
@@ -4956,8 +4954,6 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .runs-badge.dirty .count { fill: var(--c-runs-badge); }
 .runs-badge.dirty.running .count { fill: var(--c-runs-badge-running); }
 .runs-badge:hover .pill, .runs-badge.open .pill { opacity: 1; stroke: var(--text); }
-.run-line { cursor: default; pointer-events: none; }
-.run-line .fade-in { stop-opacity: calc(var(--c-link-line-peak) + 0.3); }
 .runs-menu { max-width: 380px; max-height: min(70vh, 560px); overflow-y: auto; }
 .runs-menu .runs-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 2px 4px 4px 8px; }
 .runs-menu .runs-title { margin: 0; font-size: 14px; color: var(--text); }
@@ -5060,6 +5056,10 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
   color: var(--dep-text, var(--c-link-text)); border: 1px solid var(--dep, var(--c-link-line));
 }
 .msg.run > .used-tags { align-self: flex-start; }
+.used-tag .used-note { opacity: 0.8; }
+/* (A run row with the other projects it used: the tags go on their own line under its buttons, which stay on one.) */
+.runs-menu .runs-run:has(> .used-tags) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
+.runs-menu .runs-run > .used-tags { grid-column: 1 / -1; padding: 0 6px 2px; }
 .used-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
 .used-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dep, var(--c-link-line)); }
 

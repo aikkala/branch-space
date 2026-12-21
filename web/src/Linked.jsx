@@ -1,18 +1,111 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, projectPage, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { depChoices, branchPage, loadShowDepLines, saveShowDepLines, SHOW_DEP_LINES_EVENT } from './linked.js';
+import { depChoices, branchPage, loadShowDepChips, saveShowDepChips, SHOW_DEP_CHIPS_EVENT, CHIP_PAD, CHIP_GAP } from './linked.js';
+import { CHIPS_GAP } from './branchLabel.js';
 
-/** Whether the lines to linked projects are drawn in this project, following changes made in Settings or the line menu. */
-export function useShowDepLines() {
+/** Whether the chips for other projects' branches are shown in this project, following changes made in Settings or a chip's menu. */
+export function useShowDepChips() {
   const id = projectIdFromPath();
-  const [on, setOn] = useState(() => loadShowDepLines(id));
+  const [on, setOn] = useState(() => loadShowDepChips(id));
   useEffect(() => {
     const changed = (e) => e.detail.projectId === id && setOn(e.detail.on);
-    window.addEventListener(SHOW_DEP_LINES_EVENT, changed);
-    return () => window.removeEventListener(SHOW_DEP_LINES_EVENT, changed);
+    window.addEventListener(SHOW_DEP_CHIPS_EVENT, changed);
+    return () => window.removeEventListener(SHOW_DEP_CHIPS_EVENT, changed);
   }, [id]);
-  return [on, (v) => saveShowDepLines(id, v)];
+  return [on, (v) => saveShowDepChips(id, v)];
+}
+
+/**
+ * The chips beside a branch's name in the picture for the other projects' branches it goes together with (`row`, see
+ * chipRow() in linked.js), each in that project's colour, amber when it warns. Drawn inside the branch's label, right
+ * after its name row: at `x`, and as wide as chipRow estimated (the layout keeps that much room), until the drawn
+ * words are measured; then snug. Clicking or tapping one
+ * calls `onOpen(chip, { x, y })` with where, in page coordinates. `selected`: the key of the chip whose menu is open.
+ */
+export function BranchChips({ row, x, selected = null, onOpen }) {
+  const ref = useRef(null);
+  // What the drawing measured: where the name row ends and each chip's words' width (null until drawn).
+  const [measured, setMeasured] = useState(null);
+  // (Measured after each drawing: the name row's words change as commits come and go.)
+  useLayoutEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    let next = null;
+    try {
+      const name = g.parentNode?.querySelector(':scope > text.name')?.getBBox?.().width;
+      const words = [...g.querySelectorAll('.dep-chip > text')].map((t) => t.getComputedTextLength?.() ?? 0);
+      if (name && words.every((w) => w > 0)) next = { at: Math.round(name + CHIPS_GAP), widths: words.map((w) => Math.ceil(w + CHIP_PAD)) };
+    } catch {
+      /* not drawn yet */
+    }
+    if (JSON.stringify(next) !== JSON.stringify(measured)) setMeasured(next);
+  });
+  if (!row?.chips?.length) return null;
+  const sized = measured?.widths?.length === row.chips.length;
+  let left = 0;
+  const chips = row.chips.map((c, i) => {
+    const width = sized ? measured.widths[i] : c.width;
+    const out = { ...c, x: sized ? left : c.x, width };
+    left += width + CHIP_GAP;
+    return out;
+  });
+  const open = (e, c) => {
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    onOpen?.(c, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.bottom });
+  };
+  return (
+    <g ref={ref} className="dep-chips" transform={`translate(${measured?.at ?? x},0)`}>
+      {chips.map((c) => (
+        <g key={c.key} className={`dep-chip${c.warn ? ' warn' : ''}${c.done ? ' done' : ''}${c.collapsed ? ' collapsed' : ''}${selected === c.key ? ' selected' : ''}`}
+           transform={`translate(${c.x},0)`} role="button" tabIndex={0} aria-label={c.label}
+           style={c.colour ? { '--dep': `var(--c-dep-${c.colour})`, '--dep-text': `var(--c-dep-${c.colour}-text)` } : undefined}
+           onPointerDown={(e) => e.stopPropagation()}
+           onClick={(e) => open(e, c)}
+           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e, c); } }}>
+          <rect x={0} y={-11.5} width={c.width} height={15} rx={7.5} />
+          <text x={c.width / 2} y={0} textAnchor="middle">{c.label}</text>
+          <title>{c.title}</title>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Closes a menu on a click outside it (`ref`) or Escape. */
+function useCloseAway(ref, onClose) {
+  useEffect(() => {
+    const away = (e) => !ref.current?.contains(e.target) && !e.target.closest?.('.dep-chip') && onClose();
+    const key = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  }, [ref, onClose]);
+}
+
+/**
+ * The little menu shown when a folded chip ("⇄ 3 linked branches", see chipRow()) is clicked: one row for each of its
+ * chips, in its project's colour; picking one calls `onPick(chip)` (which opens that chip's own menu).
+ */
+export function DepChipsMenu({ chip, at, onPick, onClose }) {
+  const ref = useRef(null);
+  useCloseAway(ref, onClose);
+  return (
+    <div ref={ref} className="dep-menu" role="menu" style={{ left: at.x, top: at.y }}>
+      <p className="menu-heading">{`Other projects' branches ${chip.branch} goes together with`}</p>
+      {chip.chips.map((c) => (
+        <button key={c.key} className={`menu-action dep-chip-choice${c.warn ? ' warn' : ''}`} role="menuitem" title={c.title} onClick={() => onPick(c)}
+                style={{ '--dep': `var(--c-dep-${c.colour})`, '--dep-text': `var(--c-dep-${c.colour}-text)` }}>
+          {c.label}
+        </button>
+      ))}
+      <button className="menu-action cancel" onClick={onClose}>Cancel</button>
+    </div>
+  );
 }
 
 // "Projects this one uses": pick other projects (from the start screen's list) that this project depends on, e.g. a
@@ -178,31 +271,22 @@ export async function openOtherProject({ path, openId = null, branch = null }) {
 }
 
 /**
- * The little menu shown when a faint line from another project is clicked: look at that project (on the branch the
- * work here used) in a new tab, or say this branch doesn't use it after all (the line goes). `at`: where it was
- * clicked, in page coordinates. Projects that aren't open in Branch Space yet are opened first.
+ * The little menu shown when a chip for another project's branch is clicked (see BranchChips): look at that project
+ * (on the branch the work here used) in a new tab, say this branch doesn't use it after all (the chip goes), or hide
+ * the chips. `note`: the chip's short state ("3 new commits since"), shown under the heading, as a phone has no hover
+ * text. `at`: where it was clicked, in page coordinates. Projects that aren't open in Branch Space yet are opened first.
  */
-export function DepLineMenu({ dep, branch, openId, at, onClose, onChanged }) {
+export function DepLineMenu({ dep, branch, openId, note = null, warn = false, at, onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef(null);
   const { heading, choices } = depChoices(dep, { branch, openId });
-
-  useEffect(() => {
-    const away = (e) => !ref.current?.contains(e.target) && onClose();
-    const key = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerdown', away);
-      window.removeEventListener('keydown', key);
-    };
-  }, [onClose]);
+  useCloseAway(ref, onClose);
 
   const pick = async (id) => {
     setError(null);
     if (id === 'hide') {
-      saveShowDepLines(projectIdFromPath(), false);
+      saveShowDepChips(projectIdFromPath(), false);
       onClose();
       return;
     }
@@ -231,6 +315,7 @@ export function DepLineMenu({ dep, branch, openId, at, onClose, onChanged }) {
   return (
     <div ref={ref} className="dep-menu" role="menu" style={{ left: at.x, top: at.y }}>
       <p className="menu-heading">{heading}</p>
+      {note && <p className={`menu-note small${warn ? ' warn' : ''}`}>{note}</p>}
       {choices.map((c) => (
         <button key={c.id} className="menu-action" role="menuitem" disabled={busy} title={c.hint} onClick={() => pick(c.id)}>
           {c.label}

@@ -184,25 +184,6 @@ export function removeRunWords({ number = 'Run', name = 'Job', when = '', total 
   };
 }
 
-/**
- * The other projects the runs on a version used (each job's `deps`, see server/runDeps.js), once each: [{ key, path,
- * name, branch }]. `branch`: the chosen branch it ran from a copy of, else the branch that project's own folder had open.
- */
-export function runsDeps(runs = []) {
-  const seen = new Map();
-  for (const { job } of runs) {
-    for (const d of job.deps ?? []) {
-      if (!d?.path) continue;
-      const branch = d.use || d.on || null;
-      const key = `${d.path}\u0000${branch ?? ''}`;
-      if (seen.has(key)) continue;
-      const name = d.name || String(d.path).split(/[\\/]/).filter(Boolean).at(-1) || d.path;
-      seen.set(key, { key, path: d.path, name, branch });
-    }
-  }
-  return [...seen.values()];
-}
-
 /** The menu's heading: how many jobs ran on this version, and how many runs when that is more (its short form). */
 export function runsHeading(runs = [], sha = '') {
   const jobs = jobCount(runs);

@@ -2,7 +2,7 @@
 // The page's words for which branch of another project a command or task uses (web/src/runDeps.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IGNORE, depChosenWords, depEco, depHow, depOptions, depWhat, depsLead, ignoreWords, ignoringNote, taskDepWords, usedTags, withChoice, withoutChoice } from '../web/src/runDeps.js';
+import { IGNORE, depChosenWords, depEco, depHow, depOptions, depWhat, depsLead, ignoreWords, ignoringNote, taskDepWords, usedTags, otherBranchNow, withChoice, withoutChoice } from '../web/src/runDeps.js';
 
 test('the card says which version of the other project is used, in plain words', () => {
   assert.equal(depWhat({ name: 'lib', use: 'feature/rescale', sha: 'abcdef1234' }), 'branch feature/rescale (abcdef1)');
@@ -85,4 +85,26 @@ test('a run that used another project gets a tag naming it and its branch, in th
   assert.equal(usedTags([{ path: '/w/other/', use: 'b' }])[0].label, 'used other · b');
   assert.deepEqual(usedTags(null), []);
   assert.deepEqual(usedTags([]), []);
+  assert.equal(tags[0].note, null, 'nothing known about it: no note');
+});
+
+test("a run's tag says when the branch it used is in the other project's main line now, or was removed", () => {
+  const deps = [
+    { path: '/w/bike-fit', name: 'bike-fit', use: 'feature/x', sha: 'abcdef1234' },
+    { path: '/w/lib', name: 'lib', use: 'old', sha: '1234567890' },
+    { path: '/w/maps', name: 'maps', use: 'feature/y', sha: '1234567890' },
+  ];
+  const depStatus = {
+    'feature/a': [{ path: '/w/bike-fit', name: 'bike-fit', branch: 'feature/x', state: 'merged', defaultBranch: 'main' }],
+    'feature/b': [{ path: '/w/lib', name: 'lib', branch: 'old', state: 'gone' }, { path: '/w/maps', name: 'maps', branch: 'feature/y', state: 'ok', unmerged: true }],
+  };
+  const tags = usedTags(deps, [], { depStatus });
+  assert.deepEqual(tags.map((t) => t.note), ["in bike-fit's main now", 'branch removed', null]);
+  assert.equal(tags[0].label, 'used bike-fit · feature/x', 'the note is apart from the label');
+  assert.match(tags[0].title, /feature\/x has been put into bike-fit's main since\./);
+  assert.match(tags[1].title, /lib has no branch called old any more\./);
+  // Another project's branch of the same name doesn't count; nor does a run with no branch.
+  assert.equal(otherBranchNow('/w/other', 'feature/x', 'other', depStatus), null);
+  assert.equal(otherBranchNow('/w/bike-fit', null, 'bike-fit', depStatus), null);
+  assert.equal(otherBranchNow('/w/bike-fit', 'feature/x', 'bike-fit', undefined), null);
 });

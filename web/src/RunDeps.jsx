@@ -16,20 +16,29 @@ async function setIgnored(path, ignore) {
 export const LinkedProjects = createContext([]);
 
 /**
+ * The state's `depStatus` (the other projects' branches the branches here used, and how each is doing), so a run's
+ * tags can say when a branch it used is in that project's main line now or was removed (see otherBranchNow).
+ */
+export const OtherBranches = createContext({});
+
+/**
  * The small coloured tags naming each other project a run used and which branch: "used bike-fit · feature/x", in that
- * project's colour (the same as its lines in the picture). `deps`: what the run recorded; `dots`: only a coloured dot
- * for each, with the words on hover (for a Console tab's narrow button). Nothing when it ran with none.
+ * project's colour (the same as its chips in the picture), with "· in bike-fit's main now" or "· branch removed" when
+ * the page knows that branch has moved on so. `deps`: what the run recorded; `dots`: only a coloured dot for each, with
+ * the words on hover (for a Console tab's narrow button). Nothing when it ran with none.
  */
 export function UsedTags({ deps, dots = false }) {
   const links = useContext(LinkedProjects);
-  const tags = usedTags(deps, links);
+  const depStatus = useContext(OtherBranches);
+  const tags = usedTags(deps, links, { depStatus });
   if (!tags.length) return null;
   return (
     <span className={dots ? 'used-dots' : 'used-tags'}>
       {tags.map((t) => (
-        <span key={t.path} className={dots ? 'used-dot' : 'used-tag'} title={t.title} role={dots ? 'img' : undefined} aria-label={dots ? t.label : undefined}
+        <span key={t.path} className={dots ? 'used-dot' : 'used-tag'} title={t.title} role={dots ? 'img' : undefined} aria-label={dots ? [t.label, t.note].filter(Boolean).join(' · ') : undefined}
               style={{ '--dep': `var(--c-dep-${t.colour})`, '--dep-text': `var(--c-dep-${t.colour}-text)` }}>
           {dots ? null : t.label}
+          {!dots && t.note && <span className="used-note"> · {t.note}</span>}
         </span>
       ))}
     </span>

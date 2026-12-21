@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { UsedTags } from './RunDeps.jsx';
 import { badgeAt, jobActions, jobRow, runActions, runRow, runsBadge, runsByJob, runsHeading, runsTitle } from './commitRuns.js';
 
 // The jobs that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
@@ -7,10 +8,10 @@ import { badgeAt, jobActions, jobRow, runActions, runRow, runsBadge, runsByJob, 
 
 /**
  * The badge on a version's dot: how many jobs ran on it, solid, or hollow when one of them had changes not saved
- * yet. Pointing at it (`onHover(true/false)`) shows the lines from the other projects those runs used; clicking or
- * tapping it calls `onOpen({ x, y })` with where, in page coordinates. Drawn inside the picture's moving layer.
+ * yet. Clicking or tapping it calls `onOpen({ x, y })` with where, in page coordinates. Drawn inside the picture's
+ * moving layer.
  */
-export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
+export function RunsBadge({ node, runs, open = false, onOpen }) {
   const b = runsBadge(runs);
   const at = badgeAt(node);
   const w = 12 + 7 * String(b.count).length + 9;
@@ -18,7 +19,6 @@ export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
     <g className={`runs-badge ${b.dirty ? 'dirty' : ''} ${b.running ? 'running' : ''} ${open ? 'open' : ''}`}
        transform={`translate(${at.x},${at.y})`} role="button" aria-label={b.title} data-sha={node.commit.sha}
        onPointerDown={(e) => e.stopPropagation()}
-       onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}
        onClick={(e) => {
          e.stopPropagation();
          const r = e.currentTarget.getBoundingClientRect();
@@ -41,6 +41,8 @@ export function RunsBadge({ node, runs, open = false, onOpen, onHover }) {
  * this job?" window, see RemoveTab.jsx). Under it, indented, its runs on this version, newest first: when, how it ended
  * (or that it still runs), and "plus changes not saved yet" when its folder had some; clicking one shows that run in its
  * tab (`onShowTab(id, runId)`), and a finished one has "Remove run…" (`onRemoveRun({ run, total })`, which asks first).
+ * Under a run, the other projects it used ("used bike-fit · feature/x", see UsedTags), noting when that branch is in
+ * the other project's main line now or was removed.
  * What each button does is in its tooltip, not repeated under every row. Looks like the menus of the lines in the picture
  * (see DepLineMenu).
  */
@@ -163,6 +165,7 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
                           {a.label}
                         </button>
                       ))}
+                      <UsedTags deps={run.job.deps} />
                     </li>
                   );
                 })}
