@@ -338,9 +338,15 @@ export function unparkNodeModules(folder) {
  * node_modules is missing), how to install them from the lock file, and never into the project folder's own. [] for a
  * folder that isn't a Node project with a lock file, or has its packages installed already.
  */
-export function nodePrompt(work) {
+export function nodePrompt(work, { name = null } = {}) {
   const lock = nodeLock(work);
   if (!lock || modulesKind(work) !== 'missing') return [];
+  if (name) {
+    return [
+      `  - ${name}'s copy has no node_modules yet: before running its scripts or tests, install the packages in that folder with \`${lock.command}\` (from ${lock.lock}). ` +
+        `They go into that copy only. Never install into ${name}'s own folder or link its node_modules here.`,
+    ];
+  }
   return [
     `- This folder has no node_modules yet: before running the project's scripts or tests, install the packages here with \`${lock.command}\` (from ${lock.lock}). ` +
       'They go into this folder only. Never install into the project folder\'s own node_modules or link it here; a new package goes into package.json and the lock file on this branch.',
