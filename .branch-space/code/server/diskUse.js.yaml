@@ -4,6 +4,12 @@ symbols:
   sizeOf:
     description: The room a file or folder takes, walked a few files at a time so the server is never held up for long, without following links into the person's own folders. A file with several hard links (reused node_modules) counts once, also across calls that share what was seen.
     fingerprint: dc8c720e
+  freedBytes:
+    description: How much removing a set of files and folders together really frees, split over them. A hard-linked file with a link outside the set (a copy that stays shares its reused node_modules) frees nothing; one whose links are all inside counts once, for the first.
+    fingerprint: 69b717ca
+  exactCleanupSizes:
+    description: Sets every size in a cleanup (branches' logs, evidence and results, Console job outputs, leftover test copies, other projects' idle copies and setups) to what it frees when all of it goes together, so the "frees" figure and "freed" after Clean up are exact for hard-linked copies.
+    fingerprint: c9922b89
   measureDataDir:
     description: The data folder's total and its size in each group, everything not in a named folder counting as "Other"; a file hard-linked into two groups counts once, in the first.
     fingerprint: 21ba24ee
@@ -17,18 +23,18 @@ symbols:
   pickCleanup:
     description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist, and the results folder of a branch that no longer exists (never a finished one's, whose results may still be moved into the project) - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
     notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
-    fingerprint: 3428357e
+    fingerprint: b9b76121
   pickJobOutputs:
     description: Picks the saved output of Console jobs (chat-jobs/ in the data folder) that Clean up may remove - every run of a tab closed more than two weeks ago where nothing still runs.
     notes: Open tabs, recently closed tabs and tabs with a running job are never picked.
-    fingerprint: 83456f69
+    fingerprint: dc1b7222
   leftoverTestCopies:
     description: The folders the removed "Try in a test copy" feature left in Branch Space's own folder (test-copies/), with their sizes, biggest first.
     notes: Only real folders directly inside it; stray files and links are left alone.
     fingerprint: bce592c4
   removeTestCopies:
     description: Removes those leftover test copy folders (looked up again just before) and nothing else in Branch Space's folder.
-    fingerprint: daab28c1
+    fingerprint: 7898b18d
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
     fingerprint: 22906eb1

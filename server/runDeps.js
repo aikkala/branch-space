@@ -867,8 +867,11 @@ export class RunDeps {
     return parts;
   }
 
-  /** Removes what idleParts() finds (looked up again, so one that started to be used meanwhile stays). Returns `{ removed, bytes }`. */
-  async removeIdle() {
+  /**
+   * Removes what idleParts() finds (looked up again, so one that started to be used meanwhile stays). Returns `{ removed, bytes }`.
+   * `sizes`: what each part frees by path (see exactCleanupSizes in diskUse.js), used instead of its own size where given.
+   */
+  async removeIdle(sizes = null) {
     let removed = 0;
     let bytes = 0;
     for (const part of await this.idleParts()) {
@@ -879,7 +882,7 @@ export class RunDeps {
         continue;
       }
       removed += 1;
-      bytes += part.bytes;
+      bytes += sizes?.get(part.path) ?? part.bytes;
     }
     return { removed, bytes };
   }

@@ -1,0 +1,18 @@
+done:
+  - Clean up's "frees" figure counts a hard-linked file only when every link to it is removed too, so a copy whose node_modules share links with a copy that stays frees only its own files
+  - The "freed" figure shown after Clean up uses the same exact sizes
+  - Sizes per branch and per part (results, Console outputs, test copies, other projects' copies) add up to the total
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Clean up's plan works out what removing everything together frees, so hard-linked files kept elsewhere count nowhere and files whose links all go count once
+    done: [1, 3]
+    files: [server/diskUse.js, server/project.js, .branch-space/code/server/diskUse.js.yaml]
+    evidence:
+      - { kind: test, what: An idle copy sharing node_modules with a kept copy frees 60 bytes, not 1060, test: server/diskUse.test.js }
+      - { kind: command, what: Disk use tests, command: "node --test server/diskUse.test.js", expect: "fail 0" }
+  - claim: After Clean up, "freed" adds up those same sizes (test copies and other projects' copies take them from the plan)
+    done: [2]
+    files: [server/diskUse.js, server/runDeps.js, server/project.js]
+    evidence:
+      - { kind: test, what: A test copy with a file hard-linked outside reports 7 bytes freed and the outside file stays, test: server/diskUse.test.js }
+      - { kind: text, what: Route not driven end to end, text: "The /disk-use/clean route itself was not exercised in a running server; its parts are covered by the tests above." }
