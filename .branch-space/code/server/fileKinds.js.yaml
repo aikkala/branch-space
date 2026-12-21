@@ -2,9 +2,13 @@ description: "Which kinds of files are programs (never opened with the computer'
 symbols:
   isProgram:
     description: "Whether opening a file would run it as a program, by its ending (a file with no ending counts too)."
+    fingerprint: fb5fb972
   neverOpened:
     description: "Whether a made file must never be opened with the computer's program: it is a program by name, or it can be run (execute bit). Such a file is only shown in its folder."
+    fingerprint: 739f9e63
   browserKind:
     description: "How a browser shows a file by itself (image, page, audio or video, plain text, PDF), or nothing; decides which names open in a new tab on another device."
+    fingerprint: 624ae3d8
   extOf:
     description: "A file name's ending in lower case, with its dot."
+    fingerprint: 70b38808
