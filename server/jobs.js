@@ -22,6 +22,7 @@ import { StepLog, LiveTail, LIVE_EVENT, STEP_EVENT, stepsFromLog, prepareRunFold
 import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrefixes, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
+import { nodePrompt, withoutNodeModules } from './nodeInstall.js';
 import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
@@ -302,6 +303,8 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
   // (A conda environment or venv: new packages go into the branch's own overlay, kept for it, see branchEnvs.js.)
   lines.push(...envPrompt(job.env, { work: job.worktree, overlay: job.overlay ?? null, packages: job.overlayPackages ?? [] }));
+  // A Node project's copy has no node_modules: installed here from the lock file, never into the person's (nodeInstall.js).
+  if (job.worktree) lines.push(...nodePrompt(job.worktree));
   // The person's own environment variables for the project (see projectVars.js): names, and values only of those not secret.
   const varsLine = varsNote(vars, { where: 'for you and everything you run here', hidden: process.platform !== 'win32' });
   if (varsLine) lines.push('', varsLine);
@@ -741,11 +744,12 @@ export class Jobs extends EventEmitter {
 
   /**
    * Bring the project's chosen files and folders that git doesn't keep (.env, data/, …) into the job's folder
-   * `worktree`, never overwriting what is there (see bringAlong.js).
+   * `worktree`, never overwriting what is there (see bringAlong.js). Never the folder uv, pixi or poetry builds its own
+   * environment in, nor node_modules where the copy can install its own (see withoutNodeModules): Claude installs there.
    */
   async bringAlongInto(worktree) {
     if (!this.repo?.path) return null;
-    const items = withoutEnvFolder(readBringAlong(this.dataDir), this.envOf(this.repo.path));
+    const items = withoutNodeModules(withoutEnvFolder(readBringAlong(this.dataDir), this.envOf(this.repo.path)), this.repo.path);
     return bringAlong({ projectPath: this.repo.path, folder: worktree, items }).catch(() => null);
   }
 

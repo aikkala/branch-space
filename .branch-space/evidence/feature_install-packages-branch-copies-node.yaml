@@ -1,0 +1,42 @@
+done:
+  - Commands, Console jobs and terminals on a branch (not the main line's own folder) get the Node project's packages installed from the branch's lock file before they start, with npm ci, pnpm, yarn or bun
+  - The install is a visible step in the job's output, done only when needed (no node_modules, lock file changed, last install failed), and says plainly when the package manager is missing
+  - The person's own node_modules is never shared into branch copies (tasks' and commands' copies) where the copy can install its own, like .venv; tasks are told to install in their own copy
+  - Settings and the README say so
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: A branch chat's commands, Console jobs and terminals in a branch copy install the packages from the lock file first (npm ci for package-lock.json, pnpm, yarn classic/berry, bun), writing the step into the job's output, and never in the project's own folder
+    done: [1, 2]
+    files: [server/nodeInstall.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Real npm ci in a branch copy through Chats.depsFor, then npm test works there, test: server/nodeInstall.test.js }
+      - { kind: command, what: The new tests, command: "node --test server/nodeInstall.test.js", expect: "fail 0" }
+      - kind: text
+        what: The step's output for a copy without node_modules (real npm)
+        file: install-step-output.txt
+        text: |
+          Branch Space: installing packages with `npm ci` (this branch's copy has no node_modules)…
+          added 1 package, and audited 3 packages in 476ms
+          found 0 vulnerabilities
+          Branch Space: packages installed (1s).
+  - claim: It installs again only when the lock file changed or the last install failed, waits for an install already running in the same folder, leaves node_modules made some other way (or a link) alone, and keeps installed packages when the chat's copy is made afresh at the branch's new tip
+    done: [2]
+    files: [server/nodeInstall.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Stamp, retry, concurrency and park/unpark tests, test: server/nodeInstall.test.js }
+  - claim: node_modules with a lock file beside it is left off the bring-along list for branch copies (commands', tasks' and file-making runs'), and a task is told to run the install in its own copy, never into the project folder's
+    done: [3]
+    files: [server/jobs.js, server/deliverables.js, server/nodeInstall.js]
+    evidence:
+      - { kind: test, what: Jobs.bringAlongInto and systemPrompt with a shared node_modules on the list, test: server/nodeInstall.test.js }
+  - claim: Settings → Bring along says a node_modules there isn't brought along because each copy installs its own; the README explains the step
+    done: [4]
+    files: [web/src/bringAlong.js, server/project.js, README.md]
+    evidence:
+      - { kind: test, what: itemNote with installs, test: server/nodeInstall.test.js }
+      - { kind: text, what: Not checked in a browser, text: "The Settings wording was checked through its pure helper only; no screenshot was taken." }
+  - claim: Code Space descriptions cover the new module and the changed entries
+    done: [4]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Full checks, command: "npm test", expect: "fail 0" }

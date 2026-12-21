@@ -9,7 +9,7 @@ import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { sizeOf } from './diskUse.js';
 import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups, setupDir } from './runDepAdapters.js';
-import { findPathDeps, pathsWarning, pointAt, pythonToolsSetup } from './pathDeps.js';
+import { findPathDeps, fixWords, pathsWarning, pointAt, pythonToolsSetup } from './pathDeps.js';
 
 /**
  * Which branch of another project a command runs against ("dependencies" of a command).
@@ -594,6 +594,23 @@ export class RunDeps {
   }
 
   /**
+   * For a card before it runs: the relative path dependencies in `folder` (a branch's copy) that Branch Space will point
+   * where they lead from the project folder, as [{ text, to }]: `text` says which file takes what from which path, `to`
+   * where it leads for this command: the folder, or "the copy of lib's branch x" when `deps` (view()'s items) chose a
+   * branch of the project it is in. [] when none (or the command runs in the project folder).
+   */
+  pathsView(folder, deps = []) {
+    const picked = (deps ?? []).filter((d) => d?.use && d.path && !d.missing && !d.blocked);
+    return this.pathFixes(folder).map((f) => {
+      const via = picked.find((d) => {
+        const own = real(d.path);
+        return f.from === own || f.from.startsWith(own.endsWith(path.sep) ? own : own + path.sep);
+      });
+      return { text: fixWords(f), to: via ? `${via.name}'s branch ${via.use}` : f.target };
+    });
+  }
+
+  /**
    * Get `branch`'s dependencies ready for a command run in `folder` (`command`: its text, when known): a copy of each
    * chosen branch's latest version, and what points the command at it, from each ecosystem's adapter; and, in a
    * branch's copy, what points relative path dependencies at the folders they lead to from the project folder (see
@@ -676,6 +693,32 @@ export class RunDeps {
       ? { fixes: paths.fixes.map(({ eco, tool, kind, rel, name, spec, section, target, via }) => ({ eco, tool, kind, rel, name, spec, section, target, via })), setups: [...new Set(paths.setups)], via: paths.via, warning: pathWarning }
       : null;
     return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null, env, paths: pathsOut };
+  }
+
+  /**
+   * prepare() for something that must run anyway (an evidence check's fresh copy, a scratch copy for one-off files):
+   * when a chosen branch can't be used (gone, or not usable there), every other project comes from its own folder
+   * as it is instead, relative path dependencies are still pointed where they lead, and the warning says why.
+   * Never throws: with nothing at all to get ready, { roots: [], used: [], env: null, paths: null, warning }.
+   */
+  async prepareOrOwn(branch, opts = {}) {
+    try {
+      return await this.prepare(branch, null, opts);
+    } catch (err) {
+      let own = {};
+      try {
+        own = Object.fromEntries(this.plan(branch, null, opts).map((d) => [d.path, null]));
+      } catch {
+        own = {};
+      }
+      const said = `${err.message} The other projects' own folders were used as they are instead.`;
+      try {
+        const p = await this.prepare(branch, own, opts);
+        return { ...p, warning: [said, p.warning].filter(Boolean).join(' ') };
+      } catch (again) {
+        return { roots: [], used: [], env: null, paths: null, warning: `${said} ${again.message}` };
+      }
+    }
   }
 
   /** Now and then: remove the ecosystems' setups nothing used for days (never one a command still runs with). */

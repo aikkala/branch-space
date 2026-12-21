@@ -389,7 +389,7 @@ export function pythonToolsSetup(fixes, { folder, projectPath, tool, dir, runPat
 }
 
 /** The words for one fix: "pyproject.toml takes lib from ../lib". */
-const fixWords = (f) => {
+export const fixWords = (f) => {
   if (f.kind === 'go-replace' || f.kind === 'go-work-replace') return `${f.rel} replaces ${f.name} with ${f.spec}`;
   if (f.kind === 'go-work-use') return `${f.rel} uses ${f.spec}`;
   return `${f.rel} takes ${f.name} from ${f.spec}`;

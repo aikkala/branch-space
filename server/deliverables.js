@@ -16,11 +16,15 @@ import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envPrefixes, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { withoutNodeModules } from './nodeInstall.js';
 import { varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
 import { binFor, moveToBin } from './recycleBin.js';
+import { runDepsPrompt } from './runDeps.js';
+import { withDepEnv } from './runDepAdapters.js';
+import { pathsNote } from './pathDeps.js';
 import { limitResetsAt, looksRateLimited } from './tasks.js';
 
 // Files Claude makes for the person by itself (a PowerPoint deck, a report, a chart), with no branch and nothing to merge.
@@ -216,9 +220,11 @@ const SAVED_RUN = ['n', 'request', 'by', 'from', 'retryOf', 'attachments', 'bran
  * `now`, `binOptions` (see binFor), `opener` ({ open, show }) and `helpers` (see findHelpers): for tests.
  */
 export class Deliverables extends EventEmitter {
-  constructor(repo, dataDir, { bin, projectEnv = () => null, projectVars = () => [], now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers } = {}) {
+  constructor(repo, dataDir, { bin, projectEnv = () => null, projectVars = () => [], now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers, runDeps = null } = {}) {
     super();
-    Object.assign(this, { repo, dataDir, bin, projectEnv, projectVars, now, binOptions, opener, helpers });
+    // (`runDeps`: the project's RunDeps, so the copy gets the other projects and relative path dependencies as a branch's
+    // copy does; project.js sets it once made.)
+    Object.assign(this, { repo, dataDir, bin, projectEnv, projectVars, now, binOptions, opener, helpers, runDeps });
     this.root = path.join(dataDir, 'made');
     this.file = path.join(dataDir, 'made-files.json');
     this.items = new Map();
@@ -480,13 +486,32 @@ export class Deliverables extends EventEmitter {
     if (!r.sha) throw new Error('the project has no saved version to copy');
     await copyProject(this.repo.path, at('project'), r.sha);
     const left = await this.bringCopies(at('project'));
+    const deps = await this.depsFor(r, at('project'));
     const base = r.from != null ? d.runs.find((x) => x.n === r.from) : null;
     const keptFrom = goesOn ? this.kept(d, goesOn.n) : null;
     const copy = async (from, to) => fs.existsSync(from) && fsp.cp(from, to, { recursive: true, preserveTimestamps: true });
     if (r.retryOf && fs.existsSync(path.join(keptFrom, 'files'))) await copy(path.join(keptFrom, 'files'), at('files'));
     else if (base) await copy(this.folder(d, base.n), at('files'));
     if (keptFrom) await copy(path.join(keptFrom, 'work'), at('work'));
-    return { goesOn, base, before, left };
+    return { goesOn, base, before, left, deps };
+  }
+
+  /**
+   * What Claude's commands in the copy of the project at `folder` use from other projects, as in a branch's copy (see
+   * RunDeps.prepare): the branches chosen for the run's branch, and relative path dependencies (`../lib`), which lead
+   * nowhere from the scratch folder, pointed where they lead from the project folder. Kept on the run (not saved) while
+   * it goes on, so none of it is tidied away meanwhile. Null without RunDeps or with nothing to get ready.
+   */
+  async depsFor(r, folder) {
+    if (!this.runDeps) return null;
+    const got = await this.runDeps.prepareOrOwn(r.branch ?? null, { folder });
+    r.depsHeld = [...(got.used ?? []).flatMap((u) => [u.copy, ...(u.setups ?? [])]), ...(got.paths?.setups ?? [])].filter(Boolean);
+    return got.used?.length || got.paths || got.warning ? got : null;
+  }
+
+  /** The copies of other projects and the setups running runs use (see depsFor). */
+  inUse() {
+    return [...this.items.values()].flatMap((d) => d.runs.filter((r) => r.status === 'running').flatMap((r) => r.depsHeld ?? []));
   }
 
   /**
@@ -497,7 +522,7 @@ export class Deliverables extends EventEmitter {
   async bringCopies(project) {
     const left = [];
     let room = BRING_BYTES;
-    for (const item of withoutEnvFolder(readBringAlong(this.dataDir), this.env()) ?? []) {
+    for (const item of withoutNodeModules(withoutEnvFolder(readBringAlong(this.dataDir), this.env()), this.repo.path) ?? []) {
       const to = path.join(project, item.path);
       const from = await fsp.realpath(path.join(this.repo.path, item.path)).catch(() => null);
       if (!from || fs.existsSync(to)) continue;
@@ -534,13 +559,16 @@ export class Deliverables extends EventEmitter {
    * refuses to install outside an environment made for it (not into the person's own Python), and git doesn't look
    * further up than the scratch folder, in case it lies inside somebody's repository.
    */
-  claudeEnv(env, imports, scratch) {
+  claudeEnv(env, imports, scratch, deps = null) {
     const out = { ...envProcess(env), PIP_REQUIRE_VIRTUALENV: '1', GIT_CEILING_DIRECTORIES: path.dirname(scratch) };
-    if (imports?.roots?.length) Object.assign(out, importEnv(imports.roots));
-    // (Then the person's own variables, which win, except what Claude itself reads, see withVars.)
+    // (The copy's own code first, then the copies of the other projects' chosen branches, see depsFor.)
+    const roots = [...(imports?.roots ?? []), ...(deps?.roots ?? [])];
+    if (roots.length) Object.assign(out, importEnv(roots));
+    // (Then the person's own variables, which win, except what Claude itself reads, see withVars, and over what points
+    // commands at the other projects and path dependencies: NODE_OPTIONS, GOFLAGS, CARGO_HOME, UV_PROJECT…)
     // (Secret values are hidden in what Claude's commands print back to it, see hideOutput.js.)
     const vars = this.vars();
-    return hideSecretsEnv(withVars(out, vars, { claude: true }), vars, { dataDir: this.dataDir });
+    return hideSecretsEnv(withDepEnv(withVars(out, vars, { claude: true }), deps?.env ?? null), vars, { dataDir: this.dataDir });
   }
 
   /** The person's own environment variables for the project (the `projectVars` option), or [] when they can't be read. */
@@ -572,7 +600,7 @@ export class Deliverables extends EventEmitter {
 
   /** Start Claude on run `r`, in its scratch folder: first going on with the earlier conversation, else in a fresh one. */
   work(d, r, how, { fresh = false } = {}) {
-    const { goesOn, base, before, left } = how;
+    const { goesOn, base, before, left, deps = null } = how;
     const scratch = this.scratch(d);
     const env = this.env();
     const resume = !fresh && goesOn?.sessionId ? goesOn.sessionId : null;
@@ -583,7 +611,9 @@ export class Deliverables extends EventEmitter {
     // (And the person's variables may name the project folder by an absolute path, see mainPaths.js.)
     const vars = this.vars();
     const paths = mainPaths({ vars, folder: folders.project, projectPath: this.repo?.path ?? null, dataDir: this.dataDir, envPrefixes: envPrefixes(env, this.repo?.path ?? null, { folder: folders.project }) });
-    const runs = [envHow(env), varsNote(vars, { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' }), mainPathsNote(paths, { who: 'what you run here' })].filter(Boolean).join(' ');
+    // (The other projects it uses and its relative path dependencies, see depsFor: said as for a task.)
+    const depsLines = [...runDepsPrompt(deps?.used ?? [], deps?.paths?.warning && deps.warning === deps.paths.warning ? null : deps?.warning ?? null), pathsNote(deps?.paths, { who: 'what you run here' })].map((l) => l.trim()).filter(Boolean);
+    const runs = [envHow(env), varsNote(vars, { where: 'for you and what you run here', hidden: process.platform !== 'win32' }), importNote(imports, { who: 'what you run here' }), mainPathsNote(paths, { who: 'what you run here' }), ...depsLines].filter(Boolean).join(' ');
     const system = makeSystemPrompt({ folders: { scratch, ...folders }, branch: r.branch, sha: r.sha, helpers: this.helpers(), env: runs, left });
     const results = outputsDir(this.dataDir, d.branch);
     const earlier = goesOn ? this.earlierAttachments(d, r, goesOn) : [];
@@ -619,10 +649,10 @@ export class Deliverables extends EventEmitter {
     ];
     Object.assign(r, { activity: 'Starting Claude…', resumed: goesOn ? !!resume : undefined, gotWork: false, looked: 0 });
     // The same warning a command's card shows, so it isn't only Claude who is told (see importNote).
-    r.codeWarning = [imports?.warning, imports?.sources, mainPathsWarning(paths)].filter(Boolean).join(' ') || undefined;
+    r.codeWarning = [imports?.warning, imports?.sources, mainPathsWarning(paths), deps?.warning].filter(Boolean).join(' ') || undefined;
     let child;
     try {
-      child = spawnClaude(args, { cwd: scratch, input, env: this.claudeEnv(env, imports, scratch), bin: this.bin, use: 'build', project: this.repo?.path ?? null });
+      child = spawnClaude(args, { cwd: scratch, input, env: this.claudeEnv(env, imports, scratch, deps), bin: this.bin, use: 'build', project: this.repo?.path ?? null });
     } catch (err) {
       return this.finish(d, r, { problem: `Claude couldn't be started: ${err.message}` });
     }

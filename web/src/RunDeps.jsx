@@ -196,6 +196,16 @@ function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
   );
 }
 
+/** A quiet line on a card before it runs: the relative paths in the branch's copy that are pointed where they lead from the project folder. */
+export function RedirectedPaths({ paths, what = 'command' }) {
+  if (!paths?.length || what === 'branch') return null;
+  return (
+    <div className="run-deps small muted redirected-paths" title="This branch's copy isn't next to the project folder, so these relative paths are pointed where they lead from the project folder for this command. Nothing in the copy's files changes.">
+      Paths redirected: {paths.map((p) => `${p.text} → ${p.to}`).join('; ')}
+    </div>
+  );
+}
+
 /**
  * For forms (the Console's "New job" and "Re-run", the new-task and new-branch windows): what a command on `branch`
  * would run with, with `choice` ({ [path]: branch | null }) for it only, kept by the form (`onChoice`). "For every
@@ -204,6 +214,7 @@ function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
 export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoice, disabled = false, heading = null, className = '' }) {
   const [deps, setDeps] = useState([]);
   const [ignored, setIgnoredList] = useState([]);
+  const [paths, setPaths] = useState([]);
   const [n, setN] = useState(0);
   const key = JSON.stringify(choice ?? null);
   // (A project ignored, or not any more, anywhere on the page: asked for again.)
@@ -216,6 +227,7 @@ export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoic
     if (!branch) {
       setDeps([]);
       setIgnoredList([]);
+      setPaths([]);
       return undefined;
     }
     let live = true;
@@ -224,11 +236,13 @@ export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoic
         if (!live) return;
         setDeps(res.deps ?? []);
         setIgnoredList(res.ignored ?? []);
+        setPaths(res.paths ?? []);
       })
       .catch(() => {
         if (!live) return;
         setDeps([]);
         setIgnoredList([]);
+        setPaths([]);
       });
     return () => {
       live = false;
@@ -249,11 +263,12 @@ export function ChooseRunDeps({ branch, what = 'command', choice = null, onChoic
   const ignoredNow = (path, ignore) => {
     if (ignore && choice && Object.prototype.hasOwnProperty.call(choice, path)) onChoice?.(withoutChoice(choice, path));
   };
-  if (!deps.length && !ignored.length) return null;
+  if (!deps.length && !ignored.length && !paths.length) return null;
   return (
     <div className={`choose-run-deps${className ? ` ${className}` : ''}`}>
       {heading}
       <RunDepsLine deps={deps} what={what} branch={branch} onChoose={choose} disabled={disabled} ignored={ignored} onIgnored={ignoredNow} />
+      <RedirectedPaths paths={paths} what={what} />
     </div>
   );
 }

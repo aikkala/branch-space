@@ -37,6 +37,7 @@ import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
 import { jobLogNote } from './jobLogNote.js';
+import { nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -2491,7 +2492,7 @@ export class Chats extends EventEmitter {
   async depsFor(on, folder, override = null, jobVars = null, { command = null } = {}) {
     // (With the person's variables: what it ran with, for its card, and the secret values to hide in its output.)
     const vars = this.varsOf(jobVars ?? []);
-    const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.branchEnvPrep(on, folder) };
+    const ran = { ranWith: ranWith(this.projectEnv(), vars), secrets: secretValues(vars), prepare: this.copyPrep(on, folder) };
     if (!this.runDeps || !on) return { env: this.envFor(folder, [], { vars }), used: [], warning: null, paths: null, ...ran };
     const prepared = await this.runDeps.prepare(on, override, { folder, command });
     // (Relative path dependencies pointed elsewhere for it, see pathDeps.js: said first in its output.)
@@ -2502,6 +2503,22 @@ export class Chats extends EventEmitter {
       return envPrep ? envPrep(write, env, used) : null;
     } : envPrep;
     return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, paths: prepared.paths ?? null, ...ran, prepare };
+  }
+
+  /**
+   * What is got ready in `folder` before a command on branch `on` starts there, in its output: the branch's own overlay
+   * environment (see branchEnvPrep), then, in a branch's copy of a Node project, its packages installed from its lock
+   * file when it has none or the lock file changed (see nodeInstall.js). Null when there is nothing to do.
+   */
+  copyPrep(on, folder) {
+    const envPrep = this.branchEnvPrep(on, folder);
+    const nodePrep = nodeInstallPrep(folder, this.repo?.path);
+    if (!nodePrep) return envPrep;
+    return async (write, env, used) => {
+      const extra = envPrep ? await envPrep(write, env, used).catch(() => null) : null;
+      await nodePrep(write, extra ? { ...env, ...extra } : env).catch(() => null);
+      return extra;
+    };
   }
 
   /**
@@ -2655,13 +2672,25 @@ export class Chats extends EventEmitter {
     }
     if (head !== sha) {
       // The copy is made afresh: what earlier commands wrote there that git doesn't keep is moved out first.
-      if (head) await this.keepRunOutputs(branch);
+      // (Its installed Node packages wait aside and come back, so they are only installed again when the lock file
+      // changed: see nodeInstall.js.)
+      if (head) {
+        try {
+          parkNodeModules(folder);
+        } catch {
+          /* installed again */
+        }
+        await this.keepRunOutputs(branch);
+      }
       await this.checkout(folder, sha);
+      unparkNodeModules(folder);
     }
     // The files and folders git doesn't keep that the person chose to bring along (.env, data/, …), so scripts work
     // here as in the project folder; what is there already is never overwritten (see bringAlong.js).
-    // (Without the folder uv, pixi or poetry builds its own environment in, as for tasks: see withoutEnvFolder.)
-    await bringAlong({ projectPath: this.repo.path, folder, items: withoutEnvFolder(readBringAlong(this.dataDir), this.projectEnv()) }).catch(() => null);
+    // (Without the folder uv, pixi or poetry builds its own environment in, nor node_modules where the copy installs its
+    // own, as for tasks: see withoutEnvFolder and withoutNodeModules.)
+    const items = withoutNodeModules(withoutEnvFolder(readBringAlong(this.dataDir), this.projectEnv()), this.repo.path);
+    await bringAlong({ projectPath: this.repo.path, folder, items }).catch(() => null);
     return folder;
   }
 

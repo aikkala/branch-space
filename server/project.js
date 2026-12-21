@@ -46,6 +46,7 @@ import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows } f
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
+import { markInstalled } from './nodeInstall.js';
 import { BranchEnvs } from './branchEnvs.js';
 import { publicVars, readDotEnv, readVars, saveVars } from './projectVars.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
@@ -153,6 +154,13 @@ export async function openProject(repoArg, opts = {}) {
   // Which branch of each other project this one's commands (and Claude's work) run against (see runDeps.js): the
   // projects this one uses and the other open ones, when installed straight from their folder into this project's
   // environment. (`links` is made further down; it is only asked for once things run.)
+  const heldBy = (get) => {
+    try {
+      return get() ?? [];
+    } catch {
+      return [];
+    }
+  };
   const runDeps = new RunDeps(dataDir, {
     candidates: () => [
       ...links.list().map((p) => ({ path: p, name: openProjectAt(p)?.name ?? path.basename(p), linked: true })),
@@ -167,9 +175,15 @@ export async function openProject(repoArg, opts = {}) {
     inUse: () => [
       ...chatJobs.list().filter((j) => j.status === 'running').flatMap((j) => [...(j.deps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.paths?.setups ?? [])]),
       ...Object.values(jobs.list()).filter((j) => j.status === 'running' || j.status === 'question').flatMap((j) => [...(j.runDeps ?? []).flatMap((d) => [d.copy, ...(d.setups ?? [])]), ...(j.runDepPaths?.setups ?? [])]),
+      // (Also what an evidence check's fresh copies and a one-off files run's scratch copy run with; the checks are made
+      // further down, so not asked before they are there.)
+      ...heldBy(() => evidenceChecks.inUse()),
+      ...heldBy(() => made.inUse()),
     ].filter(Boolean),
   });
   jobs.runDeps = runDeps;
+  // (The scratch copy one-off files are made in gets its other projects and relative path dependencies the same way.)
+  made.runDeps = runDeps;
   // Each branch's own overlay environment for its extra packages, with a conda environment or venv (see branchEnvs.js):
   // used by everything that runs the branch's code, never taken away while something runs on the branch.
   const branchEnvs = new BranchEnvs(dataDir, {
@@ -284,7 +298,8 @@ export async function openProject(repoArg, opts = {}) {
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
   const reviews = new Reviews(repo, dataDir, { codeSpace });
-  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs });
+  // (Its fresh copies get the other projects and relative path dependencies as a branch's commands do, see runDeps.js.)
+  const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs, runDeps });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
@@ -737,7 +752,8 @@ export async function openProject(repoArg, opts = {}) {
   // Settings → "Bring along into branch copies" (see server/bringAlong.js): files and folders git doesn't keep that
   // are copied or shared into the copies where Claude works and the chat's commands run.
   const bringAlongReply = async (items = readBringAlong(dataDir)) => ({
-    items: await bringAlongState(repoPath, items),
+    // (node_modules where copies install their own packages isn't brought along: marked so, see nodeInstall.js.)
+    items: markInstalled(await bringAlongState(repoPath, items), repoPath),
     options: await bringAlongOptions(repoPath),
   });
   router.get('/bring-along', wrap(async (_req, res) => {
@@ -1904,7 +1920,8 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/run-deps/view', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const folder = await runDepFolder(branch);
-    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps), { folder }) : [], ignored: runDeps.ignoredList({ folder }) });
+    const deps = branch ? await runDeps.view(branch, runDeps.clean(req.body.deps), { folder }) : [];
+    res.json({ branch, deps, ignored: runDeps.ignoredList({ folder }), paths: branch ? runDeps.pathsView(folder, deps) : [] });
   }));
   // "Ignore this project" (`ignore`: true) for every branch, or stop ignoring it (which links nothing).
   router.post('/run-deps/ignore', wrap(async (req, res) => {

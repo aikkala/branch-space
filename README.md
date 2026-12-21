@@ -140,7 +140,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   worked, each with what counts as done and its evidence (tests, commands, tables, pictures, GIFs), marked **Claude
   says** or **Branch Space checked**; when Claude finishes, Branch Space runs the tests the work added or changed on the
   old code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands, by itself
-  in the background (**Check again** reruns it; for PRs from other people only when asked). Done-conditions
+  in the background (**Check again** reruns it; for PRs from other people only when asked), in fresh copies got ready
+  like the branch's own (the other projects' chosen branches, relative path dependencies such as `../lib` pointed where
+  they lead, Node packages installed with the lock file's package manager). Done-conditions
   with no evidence show as gaps, changed files no claim accounts for as unexplained changes (see `docs/evidence.md`).
   New PRs get the evidence as a comment. (3) **What
   changed in the design**: one or two plain sentences (such as "Touches 2 workflows and 3 parts of the app"), the
@@ -306,9 +308,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Other languages** (Node, Rust/Cargo, Go, C/C++, …) have no setting here yet: the window says there is nothing to
   pick, Claude gets no instructions about environments and works out from the project's files how to install and run
   things with its own tools (npm, Cargo, Go, …) in the task's folder, and on a branch other than the main line the
-  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages (such as
-  `node_modules`) or build folders unless you bring them along. A shared `node_modules` is your own: installing into
-  it from a copy changes it.
+  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages or build
+  folders unless you bring them along. **Node** is the exception: in a branch's copy with a `package.json` and a lock
+  file, the packages are installed from that branch's lock file before a command, Console job or terminal starts, as a
+  visible step in its output (`npm ci` for `package-lock.json` or `npm-shrinkwrap.json`, `pnpm install
+  --frozen-lockfile`, `yarn install --frozen-lockfile` or `--immutable` for Yarn 2+, `bun install --frozen-lockfile`;
+  `packageManager` in `package.json` picks when there are several lock files). It is done again only when the lock
+  file changed (or the last install failed); a `node_modules` made some other way in the copy is left alone, and the
+  main line's own folder never gets one. If the package manager isn't on `PATH`, the output says so and the command
+  runs anyway. Like `.venv`, your own `node_modules` is then never brought along into branch copies (tasks' folders
+  included, where Claude is told to run the install itself), even if it is on the bring-along list, so nothing
+  installs into yours; Settings says so beside it. Without a lock file nothing is installed and a shared
+  `node_modules` is still your own: installing into it from a copy changes it. Copies of *other* projects a command
+  uses still get what their bring-along list says.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
@@ -699,7 +711,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     computer as it does when it builds a branch, with the same Claude account, the model chosen for **Building branches**
     and the same usage limits. It works in a scratch folder of its own with a separate copy of the project (as it is
     on the chat's branch), so no branch is made, there is nothing to merge, and changes to that copy never come back. (The
-    copy guards against accidents; it doesn't lock Claude in.) Claude is told not to install software on the computer: helper
+    copy guards against accidents; it doesn't lock Claude in.) Like a branch's copy, it uses the other projects' branches
+    chosen for that branch, and its relative path dependencies (`../lib` in `Cargo.toml`, `go.mod`, `go.work`, or
+    `pyproject.toml` for uv, Poetry and pixi) are pointed where they lead from the project folder. Claude is told not to install software on the computer: helper
     packages go in the scratch folder, which is cleared afterwards, and if something essential is missing it says what.
   - Claude checks its work before it hands it over: it turns the result into pictures where it can (with LibreOffice, say),
     looks at them, fixes what is wrong and looks again, a few times at most. The card says what still isn't right, and when
