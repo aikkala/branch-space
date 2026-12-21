@@ -1,0 +1,14 @@
+done:
+  - The Edit task window has a collapsed "Advanced" section, open by default when the task has linked issues
+  - Linked issues show as chips ("#20 Title", just the number when unknown) with × to unlink
+  - An "Add issue" picker lists open issues not yet linked; a typed number also works
+  - The explanation is hover text, not a note; saving still uses the issues array
+claims:
+  - claim: The issue field in Edit task is replaced by an Advanced section with chips, a picker and a number box
+    done: [1, 2, 3, 4]
+    files: [web/src/Dialogs.jsx, web/src/styles.css, .branch-space/code/web/src/Dialogs.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Build, command: npx vite build }
+      - { kind: picture, what: Edit task at 390x844 with Advanced collapsed (task has no issues), file: tour/task-edit-390x844.png, result: "Advanced collapsed under the branch row; phone-tour's 'button row broken in two' failure is about the Start-from row and fails identically without this change" }
+      - { kind: text, what: Not covered, text: "The opened state with chips was not screenshotted and there is no component test; checked by reading and lint/build only" }
