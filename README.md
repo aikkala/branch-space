@@ -332,7 +332,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   file gets its packages installed from its own lock file first, as a step in the output naming whose copy it is
   ("installing the packages of lib's branch feature/x with `npm ci`…"), and that project's own `node_modules` is no
   longer brought along into it; evidence checks and one-off files do the same. The rest of its bring-along list still
-  goes in.
+  goes in. Those copies are made one per commit, so when the branch gets a new commit whose lock file is the same as
+  that of an earlier copy Branch Space installed, the earlier copy's `node_modules` is hard-linked into the new one
+  instead ("reused the packages of lib's branch feature/x from the copy at commit abc1234 (same package-lock.json)…"):
+  a moment instead of a full install, almost no extra disk space, and the earlier copy keeps working. Tools' caches
+  (`node_modules/.cache`) aren't shared, and workspaces, Yarn Plug'n'Play and file systems without hard links install
+  as before.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
