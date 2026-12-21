@@ -952,6 +952,47 @@ function SendElsewhere({ targets, busy, onSend }) {
   );
 }
 
+// "Advanced" in the Edit task window: the GitHub issues the task fixes, one chip each with × to unlink, an "Add issue"
+// picker for the open issues not linked yet, and a box for a number that isn't listed (a closed issue, say).
+function IssueLinks({ numbers, known, disabled, initiallyOpen, onChange }) {
+  const [typed, setTyped] = useState('');
+  const titleOf = (n) => known.find((i) => i.number === n)?.title;
+  const free = known.filter((i) => !numbers.includes(i.number));
+  const add = (n) => { if (Number.isInteger(n) && n > 0 && !numbers.includes(n)) onChange([...numbers, n]); };
+  const addTyped = () => { onChange([...numbers, ...parseIssueNumbers(typed).filter((n) => !numbers.includes(n))]); setTyped(''); };
+  return (
+    <details className="issue-links" open={initiallyOpen || undefined}>
+      <summary>Advanced{numbers.length > 0 && ` · ${numbers.length} issue${numbers.length === 1 ? '' : 's'}`}</summary>
+      <div className="issue-links-card" title="The issue closes by itself when the work is merged and sent to GitHub.">
+        <span className="issue-links-head">GitHub issues it fixes</span>
+        {numbers.length > 0 && (
+          <div className="issue-chips">
+            {numbers.map((n) => (
+              <span key={n} className="issue-chip" title={titleOf(n) ? `#${n} ${titleOf(n)}` : `#${n}`}>
+                <span className="issue-chip-text">#{n}{titleOf(n) ? ` ${titleOf(n)}` : ''}</span>
+                <button type="button" className="issue-chip-x" aria-label={`Unlink issue #${n}`} title={`Unlink issue #${n}`} disabled={disabled}
+                        onClick={() => onChange(numbers.filter((x) => x !== n))}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="issue-add">
+          {free.length > 0 && (
+            <select value="" aria-label="Add issue" disabled={disabled} onChange={(e) => add(Number(e.target.value))}>
+              <option value="">Add issue…</option>
+              {free.map((i) => <option key={i.number} value={i.number}>#{i.number} {i.title}</option>)}
+            </select>
+          )}
+          <input type="text" inputMode="numeric" value={typed} placeholder="Issue number" aria-label="Issue number to add" disabled={disabled}
+                 onChange={(e) => setTyped(e.target.value)}
+                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addTyped(); } }} />
+          <button type="button" disabled={disabled || !parseIssueNumbers(typed).length} onClick={addTyped}>Add</button>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onBaseBlock = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -1135,20 +1176,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <AttachedFiles attachments={task.attachments} />
           {where}
           {onBase && taskStartNote(base, defaultBranch, true) && <p className="muted small task-start-note">{taskStartNote(base, defaultBranch, true)}</p>}
-          <label>
-            GitHub issue it fixes (optional)
-            <input
-              type="text"
-              list="task-issue-choices"
-              value={issueText}
-              placeholder="For example 20 (leave empty for none)"
-              onChange={(e) => setIssueText(e.target.value)}
-            />
-            <datalist id="task-issue-choices">
-              {knownIssues.map((i) => <option key={i.number} value={String(i.number)}>{i.title}</option>)}
-            </datalist>
-          </label>
-          <p className="muted small">When the work is merged and sent to GitHub, the issue closes by itself. Separate several numbers with commas.</p>
+          <IssueLinks numbers={issueNumbers} known={knownIssues} disabled={!!busy} initiallyOpen={taskIssues(task).length > 0}
+                      onChange={(next) => setIssueText(next.join(', '))} />
           {error && <div className="error">{error}</div>}
           <div className="actions keep-in-reach">
             <span className="spacer" />
