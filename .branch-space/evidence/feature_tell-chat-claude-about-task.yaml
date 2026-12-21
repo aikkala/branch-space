@@ -1,0 +1,38 @@
+done:
+  - Claude in the chat is told (in its task instructions) that the chat's attached files go along with any task it adds, including one sent to another project
+  - With each message of a chat that has attachments, Claude is told their names
+  - The chat's card for an added task (this project's or another open project's) lists the files that went along, each with a tick, all ticked by default
+  - Unticking a file takes it off that task (on the other project's list, its own copy), only while the task still waits
+  - Server tests cover removing an attachment from a waiting task, also for a task sent to another project; descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Claude's task instructions say the chat's files go along with every task added from it, also one sent to another project, and each message of a chat with files names them
+    done: [1, 2]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Instructions and per-message note, test: server/chatTaskFiles.test.js }
+      - { kind: command, what: The note reaches Claude in real chat turns (fake claude), command: "node --test --test-name-pattern='names them all' server/chatTaskFiles.test.js", result: passes; the second message's prompt names sketch.png and spec.pdf }
+  - claim: Unticking a file on a task card takes it off the waiting task on this list or on the other project's list (its copy), ticking puts it back, and a started task refuses and stops offering the ticks
+    done: [4, 5]
+    files: [server/chat.js, server/project.js, server/chatTaskFiles.test.js]
+    evidence:
+      - { kind: test, what: Two real projects, route /chat/task-file, test: server/chatTaskFiles.test.js }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2338 tests, 0 failed" }
+  - claim: The task card shows the chat's files as chips with a tick each, ticked by default, with the explanation in hover text
+    done: [3]
+    files: [web/src/TaskFiles.jsx, web/src/taskFiles.js, web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Which chips are ticked and changeable, test: server/chatTaskFiles.test.js }
+      - { kind: picture, what: Task card on a phone, sketch ticked and notes unticked, file: chat-task-files-390x844.png }
+      - { kind: picture, what: The same card on desktop, file: chat-task-files-1280x800.png }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: no errors }
+  - claim: The phone tour's sample chat has a task card with attached files, on a new chat-task-files screen
+    done: [3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Tour run for the chat and task screens, text: "npm run phone-tour -- --only chat-task-files,chat,tasks: passed, chat-task-files ok at all four sizes" }
+  - claim: Code Space descriptions cover the new and changed functions and files
+    done: [5]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: No touched description is out of date, command: "node bin/branch-space.js map status | grep -E 'server/chat.js|server/project.js|TaskFiles|taskFiles|ChatPanel' ; test $? -eq 1" }

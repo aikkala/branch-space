@@ -267,6 +267,13 @@ export async function openProject(repoArg, opts = {}) {
       if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
       return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
     },
+    // The person unticked (or ticked again) a file on a chat's task card: on this list, or on the open project it went to.
+    setTaskAttachment: async ({ project, taskId, file, keep }) => {
+      if (!project || project.id === id) return setTaskAttachment({ taskId, file, keep });
+      const target = projectById(project.id);
+      if (!target) throw new Error(`${project.name} isn't open any more. Open it first, then try again.`);
+      return target.setTaskAttachment({ taskId, file, keep });
+    },
   });
   jobs.folderBusy = (branch) =>
     chats.usesFolder(branch) ? `Claude is replying in the chat about '${branch}'. Wait for it to finish, or stop it first.` : null;
@@ -1783,6 +1790,12 @@ export async function openProject(repoArg, opts = {}) {
   }));
   // A task Claude asked to remove (a ```task-remove block): the person presses "Remove task" on its card (the one approval),
   // says no, or undoes a removal.
+  // The person ticked or unticked a file on the card of a task Claude added in the chat (see Chats.setTaskFile).
+  router.post('/chat/task-file', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    const { taskId, project = null, fileId, keep } = req.body;
+    res.json({ branch, chat: await chats.setTaskFile(branch, { taskId, project, fileId, keep: keep === true }) });
+  }));
   router.post('/chat/task-remove/approve', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     refuseWhileUpdating();
@@ -3935,6 +3948,22 @@ export async function openProject(repoArg, opts = {}) {
     return task;
   }
 
+  /**
+   * Add the attachment record `file` (kept in this project's data folder) to the waiting task `taskId` (`keep`), or take
+   * it off, as the person ticked it on the card of a chat where the task was added. Resolves with { task }, or with
+   * { locked: why } when Claude has started on the task or it is gone, so its files can't change any more.
+   */
+  async function setTaskAttachment({ taskId, file, keep }) {
+    const task = tasks.tasks.find((t) => String(t.id) === String(taskId));
+    if (!task) return { locked: 'This task is no longer on the task list' };
+    if (!['waiting', 'suggested', 'draft'].includes(task.status) || task.resumeFrom) return { locked: 'Claude has started on this task, so its files can\'t change any more' };
+    const had = task.attachments ?? [];
+    const list = keep ? (had.some((a) => a.id === file.id) ? had : [...had, file]) : had.filter((a) => a.id !== file.id);
+    tasks.edit(task.id, { attachments: list });
+    autopilotTick();
+    return { task };
+  }
+
   return {
     id,
     name,
@@ -3955,6 +3984,7 @@ export async function openProject(repoArg, opts = {}) {
     broadcast,
     links,
     receiveTask,
+    setTaskAttachment,
     /**
      * "Use leftover Claude allowance" (see leftover.js): switch autopilot on by itself, with this project's usual
      * autopilot choices, because `chance` (an allowance about to start over with part of it unused) would otherwise go
