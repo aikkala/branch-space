@@ -1,0 +1,9 @@
+done:
+  - The new-task tour screen is reachable (waits for text that is on it)
+  - The "How Claude builds it" / "Start from" row no longer fails the tour at phone sizes
+claims:
+  - claim: The tour waits for "Claude builds it" and allows the task sentence to wrap (it is built to wrap).
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour of new-task at phone sizes, command: "npm run phone-tour -- --out /tmp/pt --only new-task --phone-only", expect: "Phone tour passed", result: "all 8 screenshots ok, tour passed" }
