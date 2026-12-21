@@ -394,7 +394,7 @@ export function SkipFoldersSection() {
       )}
       {data && (
         <div className="setting-row bring-along-add">
-          <input className="plain" placeholder="Folder name, e.g. build or data_cache" value={typed} disabled={saving}
+          <input className="plain" placeholder="Folder name, e.g. build" value={typed} disabled={saving}
                  aria-label="Name of a folder not to look in"
                  onChange={(e) => setTyped(e.target.value)}
                  onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
