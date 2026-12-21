@@ -953,13 +953,20 @@ function SendElsewhere({ targets, busy, onSend }) {
 }
 
 // "Advanced" in the Edit task window: the GitHub issues the task fixes, one chip each with × to unlink, an "Add issue"
-// picker for the open issues not linked yet, and a box for a number that isn't listed (a closed issue, say).
+// picker for the open issues not linked yet, or (with no list, or after "Other number…") a box for a number that isn't listed.
+const OTHER = 'other';
 function IssueLinks({ numbers, known, disabled, initiallyOpen, onChange }) {
   const [typed, setTyped] = useState('');
   const titleOf = (n) => known.find((i) => i.number === n)?.title;
   const free = known.filter((i) => !numbers.includes(i.number));
   const add = (n) => { if (Number.isInteger(n) && n > 0 && !numbers.includes(n)) onChange([...numbers, n]); };
-  const addTyped = () => { onChange([...numbers, ...parseIssueNumbers(typed).filter((n) => !numbers.includes(n))]); setTyped(''); };
+  // With a list to pick from, only the dropdown shows; "Other number…" swaps it for the number box (and × / Escape swap back).
+  const [other, setOther] = useState(false);
+  const numberRef = useRef(null);
+  const showList = free.length > 0 && !other;
+  const backToList = () => { setOther(false); setTyped(''); };
+  const addTyped = () => { onChange([...numbers, ...parseIssueNumbers(typed).filter((n) => !numbers.includes(n))]); setTyped(''); setOther(false); };
+  useEffect(() => { if (other) numberRef.current?.focus(); }, [other]);
   return (
     <details className="issue-links" open={initiallyOpen || undefined}>
       <summary>Advanced{numbers.length > 0 && ` · ${numbers.length} issue${numbers.length === 1 ? '' : 's'}`}</summary>
@@ -977,16 +984,28 @@ function IssueLinks({ numbers, known, disabled, initiallyOpen, onChange }) {
           </div>
         )}
         <div className="issue-add">
-          {free.length > 0 && (
-            <select value="" aria-label="Add issue" disabled={disabled} onChange={(e) => add(Number(e.target.value))}>
+          {showList ? (
+            <select value="" aria-label="Add issue" disabled={disabled}
+                    onChange={(e) => { if (e.target.value === OTHER) setOther(true); else add(Number(e.target.value)); }}>
               <option value="">Add issue…</option>
               {free.map((i) => <option key={i.number} value={i.number}>#{i.number} {i.title}</option>)}
+              <option value={OTHER} title="For an issue not in the list, such as a closed one">Other number…</option>
             </select>
+          ) : (
+            <>
+              <input ref={numberRef} type="text" inputMode="numeric" value={typed} placeholder="Issue number" aria-label="Issue number to add" disabled={disabled}
+                     title={free.length > 0 ? 'For an issue not in the list, such as a closed one' : undefined}
+                     onChange={(e) => setTyped(e.target.value)}
+                     onKeyDown={(e) => {
+                       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addTyped(); }
+                       else if (e.key === 'Escape' && free.length > 0) { e.preventDefault(); e.stopPropagation(); backToList(); }
+                     }} />
+              <button type="button" disabled={disabled || !parseIssueNumbers(typed).length} onClick={addTyped}>Add</button>
+              {free.length > 0 && (
+                <button type="button" className="issue-chip-x" aria-label="Back to the list of issues" title="Back to the list of issues" disabled={disabled} onClick={backToList}>×</button>
+              )}
+            </>
           )}
-          <input type="text" inputMode="numeric" value={typed} placeholder="Issue number" aria-label="Issue number to add" disabled={disabled}
-                 onChange={(e) => setTyped(e.target.value)}
-                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addTyped(); } }} />
-          <button type="button" disabled={disabled || !parseIssueNumbers(typed).length} onClick={addTyped}>Add</button>
         </div>
       </div>
     </details>
