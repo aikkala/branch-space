@@ -1904,7 +1904,8 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/run-deps/view', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     const folder = await runDepFolder(branch);
-    res.json({ branch, deps: branch ? await runDeps.view(branch, runDeps.clean(req.body.deps), { folder }) : [], ignored: runDeps.ignoredList({ folder }) });
+    const deps = branch ? await runDeps.view(branch, runDeps.clean(req.body.deps), { folder }) : [];
+    res.json({ branch, deps, ignored: runDeps.ignoredList({ folder }), paths: branch ? runDeps.pathsView(folder, deps) : [] });
   }));
   // "Ignore this project" (`ignore`: true) for every branch, or stop ignoring it (which links nothing).
   router.post('/run-deps/ignore', wrap(async (req, res) => {

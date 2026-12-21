@@ -555,3 +555,24 @@ test('a task\'s own copy of another project: a relative path to it leads to that
     w.cleanup();
   }
 });
+
+test('the card before running lists the redirected paths: to the folder, or to the picked branch of the project it is in', async () => {
+  const w = await world({
+    'pyproject.toml': '[project]\nname = "app"\n[tool.uv.sources]\nlib = { path = "../lib" }\nutil = { path = "../../shared/util" }\n',
+  }, { env: { kind: 'uv' } });
+  try {
+    fs.mkdirSync(path.join(w.shared, 'util'), { recursive: true });
+    const rd = w.runDeps();
+    const plain = rd.pathsView(w.copy, []);
+    assert.deepEqual(plain.map((p) => [p.text, p.to]), [
+      ['pyproject.toml takes lib from ../lib', w.lib],
+      ['pyproject.toml takes util from ../../shared/util', path.join(w.shared, 'util')],
+    ]);
+    const picked = rd.pathsView(w.copy, [{ path: w.lib, name: 'lib', use: 'feature/x' }]);
+    assert.equal(picked[0].to, "lib's branch feature/x");
+    assert.equal(picked[1].to, path.join(w.shared, 'util'));
+    assert.deepEqual(rd.pathsView(w.app, []), [], 'nothing for the project folder itself');
+  } finally {
+    w.cleanup();
+  }
+});
