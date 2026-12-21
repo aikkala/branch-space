@@ -34,15 +34,18 @@ const AT_ONCE = 64;
 /**
  * The bytes taken by a file or folder (with everything in it), walked without following links (a shared item in a
  * working copy links to the person's own folder, which isn't ours to count). Missing or unreadable: 0.
+ * A file with several hard links (another copy's reused node_modules, see reuseNodeModules in server/nodeInstall.js)
+ * counts once: `seen` remembers the device and inode of each such file, and can be shared between calls so a file
+ * reached from two folders counts only in the first.
  */
-export async function sizeOf(p) {
+export async function sizeOf(p, seen = new Set()) {
   let st;
   try {
     st = await fsp.lstat(p);
   } catch {
     return 0;
   }
-  if (!st.isDirectory()) return st.isFile() ? st.size : 0;
+  if (!st.isDirectory()) return st.isFile() ? fileBytes(st, seen) : 0;
   let entries;
   try {
     entries = await fsp.readdir(p, { withFileTypes: true });
@@ -60,15 +63,26 @@ export async function sizeOf(p) {
       }
       if (!e.isFile()) return 0;
       try {
-        return (await fsp.lstat(full)).size;
+        return fileBytes(await fsp.lstat(full), seen);
       } catch {
         return 0;
       }
     }));
     for (const s of sizes) total += s;
   }
-  for (const d of dirs) total += await sizeOf(d);
+  for (const d of dirs) total += await sizeOf(d, seen);
   return total;
+}
+
+// A file's size, or 0 when another hard link to it was counted already (only files with more than one link are
+// remembered, so `seen` stays small).
+function fileBytes(st, seen) {
+  if (st.nlink > 1) {
+    const key = `${st.dev}:${st.ino}`;
+    if (seen.has(key)) return 0;
+    seen.add(key);
+  }
+  return st.size;
 }
 
 /**
@@ -84,11 +98,12 @@ export async function measureDataDir(dataDir) {
     /* no data folder yet */
   }
   const groups = [];
+  const seen = new Set(); // shared, so a file hard-linked into two groups counts once, in the first
   for (const g of DISK_GROUPS) {
     let bytes = 0;
-    if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d));
-    else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir));
-    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n));
+    if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d), seen);
+    else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir), seen);
+    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n), seen);
     groups.push({ id: g.id, label: g.label, bytes });
   }
   return { total: groups.reduce((sum, g) => sum + g.bytes, 0), groups };

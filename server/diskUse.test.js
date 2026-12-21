@@ -102,6 +102,33 @@ test('the data folder is measured in plain groups, without following links', asy
   }
 });
 
+test('a hard-linked file counts once, in a folder and across the groups of the data folder', async () => {
+  const dir = tmp();
+  try {
+    // Two copies of another project whose node_modules share files through hard links (reuseNodeModules).
+    const a = path.join(dir, 'dep-copies', 'lib', 'a', 'node_modules', 'pkg', 'index.js');
+    const b = path.join(dir, 'dep-copies', 'lib', 'b', 'node_modules', 'pkg', 'index.js');
+    put(a, 1000);
+    fs.mkdirSync(path.dirname(b), { recursive: true });
+    fs.linkSync(a, b);
+    put(path.join(dir, 'dep-copies', 'lib', 'b', 'own.js'), 10);
+    assert.equal(await sizeOf(path.join(dir, 'dep-copies')), 1010);
+    // Each copy on its own still shows its whole size.
+    assert.equal(await sizeOf(path.join(dir, 'dep-copies', 'lib', 'b')), 1010);
+    // A link in another group of the data folder counts in the first group only, and once in the total.
+    const w = path.join(dir, 'worktrees', 'x', 'node_modules', 'pkg', 'index.js');
+    fs.mkdirSync(path.dirname(w), { recursive: true });
+    fs.linkSync(a, w);
+    const use = await measureDataDir(dir);
+    const bytes = Object.fromEntries(use.groups.map((g) => [g.id, g.bytes]));
+    assert.equal(bytes.worktrees, 1000);
+    assert.equal(bytes.deps, 10);
+    assert.equal(use.total, 1010);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('cleaning removes only what was picked, inside the logs and evidence folders, and remembers cleaned evidence', async () => {
   const dir = tmp();
   try {
