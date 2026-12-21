@@ -17,8 +17,8 @@ symbols:
     description: What a command on a branch would run with from the other projects it uses straight from their folders (which branch of each, or its own folder as it is, through which ecosystem, with any warning), found in the folder it will run in, for its card before it runs; see server/runDeps.js.
     fingerprint: 01feefef
   Chats.depsFor:
-    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the branch's own overlay environment ready as the job starts (see branchEnvPrep), first saying in the job's output which relative path dependencies were pointed elsewhere for it (see server/pathDeps.js)."
-    fingerprint: 58fa4ded
+    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the folder ready as the job starts (the branch's own overlay environment and a Node copy's packages, see copyPrep), first saying in the job's output which relative path dependencies were pointed elsewhere for it (see server/pathDeps.js)."
+    fingerprint: b57e4cd8
   Chats.chooseRunDep:
     description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores, and for a branch that can't be used for commands there (only its own folder is, see server/runDeps.js)."
     fingerprint: f26acf20
@@ -307,8 +307,8 @@ symbols:
     description: "The project's main line as a chat knows it, or as any other chat does, so a branch without a chat of its own still gets the right folder."
     fingerprint: a011e9bb
   Chats.runFolder:
-    description: "Where a branch's commands run, for its own chat or a command from another chat that runs on it. The main line uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). While any command, Claude's or the person's own, still runs in that copy it is not made afresh, even if the branch has moved on. Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks."
-    fingerprint: dafd3a8d
+    description: "Where a branch's commands run, for its own chat or a command from another chat that runs on it. The main line uses the project's own folder; another branch uses the folder where it is open, or a copy of it kept for this and brought up to date with the branch (what earlier commands left there that git doesn't keep is moved to the branch's results folder before the copy is made afresh). While any command, Claude's or the person's own, still runs in that copy it is not made afresh, even if the branch has moved on. Such a copy also gets the files and folders the person chose to bring along from the project folder (see server/bringAlong.js); the main line's folder is left as it is. The folder uv, pixi or Poetry builds its own environment in is never brought along, as for tasks, nor node_modules where the copy installs its own from a lock file; installed Node packages wait aside while the copy is made afresh, so they are only installed again when the lock file changed (see server/nodeInstall.js)."
+    fingerprint: 60f53676
   Chats.plannedRunFolder:
     description: Which folder the chat's commands would run in, like runFolder but without making or updating the branch's copy, so a card can say where a command will run before it does.
     fingerprint: 50fd0b4b
@@ -627,6 +627,9 @@ symbols:
   Chats.jobVarsFrom:
     description: "The variables the person set for one job, from the page, checked in plain words; a secret the page didn't get again keeps the value it had."
     fingerprint: e7e32527
+  Chats.copyPrep:
+    description: "What is got ready in a command's folder before it starts, written into its output: the branch's own overlay environment (see branchEnvPrep), then in a branch's copy of a Node project its packages, installed from the lock file when missing or out of date (see server/nodeInstall.js)."
+    fingerprint: 88b43114
   Chats.branchEnvPrep:
     description: "For a command on a branch: what gets that branch's own overlay environment for its extra packages ready as the job starts (built or brought up to date when needed, saying so in the job's output, see server/branchEnvs.js) and puts it first in the job's environment. Nothing on the main line or in the project's own folder; if it can't be got ready, the job runs with the person's environment and says so."
     fingerprint: "13189881"

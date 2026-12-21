@@ -1,0 +1,32 @@
+description: >
+  Installed Node packages in a branch's copies: before a command, Console job or terminal starts in a copy of a Node project with a lock file, its packages are installed from that lock file (npm ci, pnpm, yarn, bun) as a visible step in the job's output, and the person's own node_modules is never shared into such copies, like .venv for uv.
+notes: >
+  A note in node_modules says which lock file it was installed from, so it is installed again only when the lock file changed or the last install failed; node_modules made some other way, or a link, is left alone. Never in the project's own folder. Copies of other projects a command uses are not covered (they still get their bring-along list).
+symbols:
+  nodeLock:
+    description: How the Node project in a folder installs its packages from its lock file, or nothing without a package.json or lock file; packageManager in package.json picks among several lock files.
+    fingerprint: c618bb0d
+  nodeInstallNeeded:
+    description: Whether a copy needs its packages installed (node_modules missing, the lock file changed, or the last install failed), and from which lock file.
+    fingerprint: ae122bf5
+  installNodePackages:
+    description: Installs a copy's packages when needed, one install at a time per folder, writing each step and the tool's output into the job's output; never throws, so the command runs anyway, and says plainly when the package manager isn't on PATH.
+    fingerprint: cc5f0e4d
+  nodeInstallPrep:
+    description: The install step in the form a job's prepare step takes, or nothing in the project's own folder or without a lock file.
+    fingerprint: 0954766a
+  withoutNodeModules:
+    description: The bring-along list without node_modules folders whose copy can install its own (a lock file beside them), so installs in a copy never reach the person's own.
+    fingerprint: e4341688
+  markInstalled:
+    description: Marks the node_modules items Settings lists that are left out for that reason, with the command copies install with instead.
+    fingerprint: 55a7a776
+  parkNodeModules:
+    description: Moves a copy's installed node_modules aside before the copy is made afresh at the branch's new tip (not for workspaces, nor ones Branch Space didn't install).
+    fingerprint: 57bcfe57
+  unparkNodeModules:
+    description: Puts node_modules moved aside back into the copy made afresh.
+    fingerprint: 301f431f
+  nodePrompt:
+    description: The line in a task's instructions telling Claude to install the packages in its own copy from the lock file before running scripts or tests, never into the project folder's own.
+    fingerprint: 467f625f

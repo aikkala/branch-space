@@ -16,6 +16,7 @@ import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envPrefixes, envProcess, withoutEnvFolder } from './projectEnv.js';
+import { withoutNodeModules } from './nodeInstall.js';
 import { varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
@@ -497,7 +498,7 @@ export class Deliverables extends EventEmitter {
   async bringCopies(project) {
     const left = [];
     let room = BRING_BYTES;
-    for (const item of withoutEnvFolder(readBringAlong(this.dataDir), this.env()) ?? []) {
+    for (const item of withoutNodeModules(withoutEnvFolder(readBringAlong(this.dataDir), this.env()), this.repo.path) ?? []) {
       const to = path.join(project, item.path);
       const from = await fsp.realpath(path.join(this.repo.path, item.path)).catch(() => null);
       if (!from || fs.existsSync(to)) continue;

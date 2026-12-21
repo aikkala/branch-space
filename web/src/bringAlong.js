@@ -37,6 +37,10 @@ export const unpicked = (options, items) => options.filter((o) => !items.some((i
 export function itemNote(item, where = 'your project folder') {
   if (!item.exists) return { warn: true, text: `It isn’t in ${where} right now, so nothing is brought along.` };
   if (item.saved) return { warn: true, text: 'It is saved with the project already, so every copy has it: nothing is brought along.' };
+  // Installed Node packages with a lock file beside them: each copy installs its own instead (see server/nodeInstall.js).
+  if (item.installs) {
+    return { warn: false, text: `Not brought along: each branch copy installs its own packages (\`${item.installs}\`) before its commands run, so yours are never changed.` };
+  }
   if (item.mode === 'share') {
     // Installed Node packages: a copy's `npm install` (a task adding a package, say) would change the person's own.
     const packages = String(item.path ?? '').split('/').pop() === 'node_modules'
