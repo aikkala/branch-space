@@ -96,7 +96,8 @@ export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit 
       if (kind && st.size <= MAX_PICTURE_BYTES) pictures.push({ path: rel, kind, mtime, size: st.size });
       else {
         const preview = previewKind(e.name);
-        others.push({ path: rel, preview, ...(preview && st.size > MAX_PREVIEW_BYTES ? { tooBig: true } : {}), mtime, size: st.size });
+        // (`exec`: it can be run, so the page never offers to open it, only to show it in its folder.)
+        others.push({ path: rel, preview, ...(preview && st.size > MAX_PREVIEW_BYTES ? { tooBig: true } : {}), ...(isExecutable(st) ? { exec: true } : {}), mtime, size: st.size });
       }
     }
   };
@@ -334,12 +335,19 @@ export function madeFolder(c, rel) {
 }
 
 /**
- * File `rel` of job `c` ("Open in folder" on its "Other files" list), as a full path, or null: one of the other files on
- * its list (a path inside its folder, as listed), still a file there (see consoleFile).
+ * File `rel` of job `c` ("Open in folder" on its "Other files" list, and on its pictures), as a full path, or null: one of the other files on
+ * its list or one of its pictures (a path inside its folder, as listed), still a file there (see consoleFile).
  */
 export function madeFile(c, rel) {
-  if (typeof rel !== 'string' || path.isAbsolute(rel) || !isOtherFile(c, rel)) return null;
+  if (typeof rel !== 'string' || path.isAbsolute(rel)) return null;
+  const own = ownPath(c, rel);
+  if (!own || !((c.otherFiles ?? []).some((p) => p.path === own) || (c.pictures ?? []).some((p) => p.kind === 'image' && p.path === own))) return null;
   return consoleFile(c, rel);
+}
+
+/** Whether a file (its `fs.Stats`) can be run: an execute bit is set (never the case on Windows). */
+export function isExecutable(st) {
+  return process.platform !== 'win32' && (st.mode & 0o111) !== 0;
 }
 
 /** One line of a CSV or TSV file as its cells (quoted cells kept whole; a quote inside one is written twice). */

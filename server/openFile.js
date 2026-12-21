@@ -1,25 +1,12 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { isProgram } from './fileKinds.js';
 
 // "Open" and "Show in folder" for a file Claude made (see deliverables.js), and "Open folder" and "Open in folder" on a
 // command's "Other files" list, on the computer Branch Space runs on, with the program that computer uses for that kind of
 // file. Only ever given a file or folder the server itself found on a job's record.
 
-/** Kinds of files that are programs: opening one would run it, so it is only shown in its folder. */
-const PROGRAMS = new Set([
-  '.exe', '.com', '.bat', '.cmd', '.msi', '.msix', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.mjs', '.cjs', '.wsf', '.wsh', '.hta', '.scr', '.cpl', '.lnk', '.url', '.reg',
-  '.jar', '.sh', '.bash', '.zsh', '.fish', '.command', '.tool', '.app', '.workflow', '.scpt', '.applescript', '.desktop', '.appimage', '.run', '.bin', '.py', '.pyw',
-  '.pyz', '.rb', '.pl', '.php', '.deb', '.rpm', '.pkg', '.dmg', '.inf', '.gadget', '.settingcontent-ms', '.webloc', '.terminal',
-]);
-
-/**
- * Whether opening `file` would (or might) run it as a program: "Open" is then refused, and "Show in folder" offered. One
- * without an ending counts too: a Mac runs such a file when it may be run.
- */
-export function isProgram(file) {
-  const ext = path.extname(String(file)).toLowerCase();
-  return !ext || PROGRAMS.has(ext);
-}
+export { isProgram };
 
 const fileUrl = (file) => `file://${file.split('/').map(encodeURIComponent).join('/')}`;
 

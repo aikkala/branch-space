@@ -3,7 +3,7 @@ description: >-
 symbols:
   findMadeFiles:
     description: "Everything a job made or changed in its folder since it started, in one look: its pictures and web pages, and every other file (a CSV, a PDF, a log, a saved model) newest first, at most about 100 with how many more there were. Leaves out the folders on the project's list (see skipFolders.js: by default tools' folders such as .git, node_modules, virtual environments and caches, and Cargo's target/ only beside a Cargo.toml), and says when it stopped early at its limit of files or depth, so the list may be incomplete."
-    fingerprint: c24b42a5
+    fingerprint: d633cbbe
   findPictures:
     description: "The pictures (PNG, JPG, GIF, SVG, WebP) and web pages in a folder made or changed since a time, newest first (the pictures part of findMadeFiles)."
     fingerprint: 6376a168
@@ -40,6 +40,9 @@ symbols:
   madeFolder:
     description: "A folder of a job to open on the computer, or nothing: it must be one of madeFolders (asked for as a path inside the job's folder), still a folder, and inside the job's folder, also not through a link. The path opened is the server's own."
     fingerprint: fc979a07
+  isExecutable:
+    description: "Whether a file can be run (an execute bit is set); the page then only offers to show it in its folder, never to open it."
+    fingerprint: a14761ad
   madeFile:
-    description: "A file of a job to show in its folder (\"Open in folder\"), or nothing: one of the files on its \"Other files\" list, asked for as listed, still inside the job's folder."
-    fingerprint: b160ebb8
+    description: "A file of a job to show in its folder (\"Open in folder\"), or nothing: one of the files on its \"Other files\" list, asked for as listed, still inside the job's folder. A picture on its list may also be shown in its folder and copied."
+    fingerprint: dd912a65

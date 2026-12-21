@@ -1,0 +1,29 @@
+done:
+  - Pictures in "Files made or changed by this run" show Show in its folder and Copy to… (this computer only); the name stays plain text
+  - Clicking a file name on this computer opens it with the OS default app (new server route), keeping PDF-in-browser and inline previews
+  - Programs and scripts (by name or execute bit) are never opened; the name shows them in their folder instead (small tested helper)
+  - On another device a name opens in a new tab when a browser can show it, else is plain text; Download stays at the right of every row
+  - fileHint says what each click does; Download link is underlined like the others
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The open-file route opens only listed files inside the job's folder, from this computer, and refuses programs by name, execute bit or link target
+    done: [2, 3]
+    files: [server/project.js, server/consoles.js, server/fileKinds.js, server/openFile.js]
+    evidence:
+      - { kind: test, what: Route path checks and program refusal, test: server/openMadeFile.test.js }
+  - claim: fileAction and fileHint choose the click action per file and device, including the never-open rule
+    done: [2, 3, 4, 5]
+    files: [web/src/otherFiles.js]
+    evidence:
+      - { kind: test, what: fileAction/fileHint/neverOpened tests, test: [server/openMadeFile.test.js, server/otherFiles.test.js] }
+  - claim: Picture captions get Show in its folder and Copy to…, and file names/Download render per the new actions; the Download underline rule is gone
+    done: [1, 4, 5]
+    files: [web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Phone tour of the made-files screen (Download underlined), file: tour/console-made-files-390x844.png }
+      - { kind: text, what: Phone tour passed with no layout findings beyond the allowed lists }
+  - claim: Code Space descriptions updated
+    done: [1, 2, 3]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: map status lists none of the changed symbols as stale, command: "node bin/branch-space.js map status | grep -c 'otherFiles.js#file' || true" }

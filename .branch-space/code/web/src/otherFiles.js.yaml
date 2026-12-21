@@ -25,8 +25,8 @@ symbols:
     description: "The folder a full path is in, for the words above those pictures."
     fingerprint: b78a9177
   fileAction:
-    description: "What clicking a file's name does: open a PDF in the browser, show the start of a table or text file, or download it (also every file too big to preview)."
-    fingerprint: 1650a141
+    description: "What clicking a file's name does: open a PDF in the browser, show the start of a table or text file, then on the computer Branch Space runs on open it with the computer's own program (or show it in its folder when it is a program), and on another device open it in a new tab when a browser can show it, else do nothing."
+    fingerprint: 47716a65
   previewProblem:
     description: "The plain sentence shown instead of a preview when there is none to show: the file is too big (with its size and the limit), isn't plain text, is empty, or has no preview."
     fingerprint: 01cba2cb
@@ -48,3 +48,9 @@ symbols:
   openFolderPath:
     description: "The address the page asks to open a folder, or show a file in its folder, on the computer Branch Space runs on."
     fingerprint: 83afc7d4
+  fileHint:
+    description: "The hover text on a file's name, saying what clicking it does (see fileAction)."
+    fingerprint: 831337d8
+  openFilePath:
+    description: "The address the page asks to open a file with the computer's own program, on the computer Branch Space runs on."
+    fingerprint: 1c6fa35b

@@ -1,0 +1,10 @@
+description: "Which kinds of files are programs (never opened with the computer's own program, only shown in their folder) and which a browser can show on its own. Plain code shared by the server and the page, so both agree."
+symbols:
+  isProgram:
+    description: "Whether opening a file would run it as a program, by its ending (a file with no ending counts too)."
+  neverOpened:
+    description: "Whether a made file must never be opened with the computer's program: it is a program by name, or it can be run (execute bit). Such a file is only shown in its folder."
+  browserKind:
+    description: "How a browser shows a file by itself (image, page, audio or video, plain text, PDF), or nothing; decides which names open in a new tab on another device."
+  extOf:
+    description: "A file name's ending in lower case, with its dot."
