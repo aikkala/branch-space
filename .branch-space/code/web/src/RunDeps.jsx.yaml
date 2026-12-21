@@ -22,3 +22,5 @@ symbols:
   UsedTags:
     description: The small tags "used bike-fit · feature/x" on a run's card, in its Console tab and under it in a version's runs menu, in that project's colour (the same as its chips in the picture), with "· in bike-fit's main now" or "· branch removed" when that branch has moved on so, or just a coloured dot for each on the Console tab's narrow button.
     fingerprint: 8563ed2f
+  RedirectedPaths:
+    description: A quiet line on a card before it runs naming the relative paths in the branch's copy (such as ../lib in pyproject.toml) that are pointed where they lead from the project folder, or at the picked branch of the project they are in.

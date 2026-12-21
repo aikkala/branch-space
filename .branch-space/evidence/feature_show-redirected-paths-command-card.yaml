@@ -1,0 +1,12 @@
+done:
+  - The view the card asks for lists the relative path dependencies that will be redirected for the command
+  - The card shows them as a quiet line before running, naming the picked branch when one is chosen for the project they lead into
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: RunDeps.pathsView and /run-deps/view return the redirected paths, and the command card shows them as a quiet "Paths redirected" line.
+    done: [1, 2]
+    files: [server/runDeps.js, server/pathDeps.js, server/project.js, web/src/RunDeps.jsx, server/pathDeps.test.js, .branch-space]
+    evidence:
+      - { kind: test, what: pathsView to folder or picked branch, test: server/pathDeps.test.js }
+      - { kind: command, what: Full suite, command: npm test, result: 2310 pass, 0 fail }
+      - { kind: text, what: The card line was not screenshotted; lint and vite build pass }

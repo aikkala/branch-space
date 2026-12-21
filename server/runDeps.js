@@ -9,7 +9,7 @@ import { bringAlong, releaseBroughtAlong } from './bringAlong.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { sizeOf } from './diskUse.js';
 import { ADAPTERS, KIND_ECOSYSTEM, ecosystemLabel, mergeDepEnv, pruneSetups, setupDir } from './runDepAdapters.js';
-import { findPathDeps, pathsWarning, pointAt, pythonToolsSetup } from './pathDeps.js';
+import { findPathDeps, fixWords, pathsWarning, pointAt, pythonToolsSetup } from './pathDeps.js';
 
 /**
  * Which branch of another project a command runs against ("dependencies" of a command).
@@ -591,6 +591,23 @@ export class RunDeps {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * For a card before it runs: the relative path dependencies in `folder` (a branch's copy) that Branch Space will point
+   * where they lead from the project folder, as [{ text, to }]: `text` says which file takes what from which path, `to`
+   * where it leads for this command: the folder, or "the copy of lib's branch x" when `deps` (view()'s items) chose a
+   * branch of the project it is in. [] when none (or the command runs in the project folder).
+   */
+  pathsView(folder, deps = []) {
+    const picked = (deps ?? []).filter((d) => d?.use && d.path && !d.missing && !d.blocked);
+    return this.pathFixes(folder).map((f) => {
+      const via = picked.find((d) => {
+        const own = real(d.path);
+        return f.from === own || f.from.startsWith(own.endsWith(path.sep) ? own : own + path.sep);
+      });
+      return { text: fixWords(f), to: via ? `${via.name}'s branch ${via.use}` : f.target };
+    });
   }
 
   /**

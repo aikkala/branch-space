@@ -87,6 +87,8 @@ symbols:
   RunDeps.pathFixes:
     description: The relative path dependencies of a branch's copy that lead elsewhere from there than from the project folder, each with the folder it leads to for a command; none for the project folder itself.
     fingerprint: e4897adc
+  RunDeps.pathsView:
+    description: For a card before it runs, the relative path dependencies in a branch's copy that will be redirected, each as words and where it leads - the folder, or the picked branch of the project it is in.
   RunDeps.noteRan:
     description: Remembers which branch the other projects' own folders had open when a branch's command ran, for the warning next time.
     fingerprint: f4a007a5
