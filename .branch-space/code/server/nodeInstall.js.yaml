@@ -35,4 +35,4 @@ symbols:
     fingerprint: 301f431f
   nodePrompt:
     description: The line in a task's instructions (or, with a project name, under that other project's copy) telling Claude to install the packages in the copy from the lock file before running scripts or tests, never into the project folder's own.
-    fingerprint: 467f625f
+    fingerprint: fd85101a
