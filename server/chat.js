@@ -3622,6 +3622,8 @@ export class Chats extends EventEmitter {
       pictures: j.pictures ?? [],
       otherFiles: j.otherFiles ?? [],
       otherFilesMore: j.otherFilesMore ?? 0,
+      madeFilesStopped: j.madeFilesStopped ?? null,
+      madeIn: j.madeIn ?? null,
       outsidePictures: j.outsidePictures ?? [],
       outsideMore: j.outsideMore ?? 0,
       startedAt: j.startedAt,

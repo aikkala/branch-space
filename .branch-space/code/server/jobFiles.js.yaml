@@ -15,7 +15,7 @@ symbols:
     fingerprint: "56302e94"
   JobFiles:
     description: "The files the jobs of one project made: follows each run from just before it starts to its end, keeps a record per run in the jobs' data folder, offers the files of a tab's runs and moves the ones the person picked to the bin."
-    fingerprint: ceb33ef1
+    fingerprint: 71c94b2f
   JobFiles.before:
     description: "A run is about to start: its folder is listed (for half a second at most), and the files the tab's earlier runs left as they were are noted, so a later run writing them again can keep them on offer."
     fingerprint: da8fe23c

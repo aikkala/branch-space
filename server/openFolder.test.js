@@ -1,5 +1,5 @@
 // Run with: npm test
-// "Open this folder" and "Show in its folder" on a command's "Also made" list (POST /chat-jobs/:id/open-folder in
+// "Open this folder" and "Show in its folder" on a command's "Other files" list (POST /chat-jobs/:id/open-folder in
 // server/project.js): opens a folder in the file manager of the computer Branch Space runs on. Only for a page on that
 // computer, only a folder the job's listed files are in (or one of those files), and never a path from the request
 // taken as it is: nothing outside the job's folder, not through a link, and nothing is run.

@@ -520,7 +520,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             <JobOutput key={run.id} jobId={run.id} running={run.status === 'running'} fill={expanded} half={half} />
           </JobView>
           {run.status === 'running' && <JobInput job={run} quiet={view === 'terminal'} />}
-          {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
+          {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} stopped={run.madeFilesStopped} outside={run.outsidePictures} outsideMore={run.outsideMore} madeIn={run.madeIn} onPage={onPage} />}
         </div>
       )}
       {/* (The variables it got from the project and the other projects it used: folded away under the output.) */}
@@ -712,7 +712,7 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
           <JobOutput key={run.id} jobId={run.id} running={running} fill={expanded} half={half} />
         </JobView>
         {running && <JobInput job={run} quiet={view === 'terminal'} />}
-        {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} outside={run.outsidePictures} outsideMore={run.outsideMore} onPage={onPage} />}
+        {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} stopped={run.madeFilesStopped} outside={run.outsidePictures} outsideMore={run.outsideMore} madeIn={run.madeIn} onPage={onPage} />}
       </div>
       {/* (The variables it got from the project: folded under the terminal, as for a job.) */}
       {!expanded && <RunDetails run={run} />}

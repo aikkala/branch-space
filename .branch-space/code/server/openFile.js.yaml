@@ -16,7 +16,7 @@ symbols:
     description: "The commands that show a file in its folder on each system, best first."
     fingerprint: 3fd05615
   openFolder:
-    description: "Opens a folder in the computer's file manager (xdg-open on Linux, open on a Mac), for \"Open folder\" on a command's \"Also made\" list. Nothing in it is run."
+    description: "Opens a folder in the computer's file manager (xdg-open on Linux, open on a Mac), for \"Open folder\" on a command's \"Other files\" list. Nothing in it is run."
     fingerprint: ca7cd118
   fromThisComputer:
     description: "Whether a request comes from a browser on the computer Branch Space runs on: a loopback address both as where it came from and as the address the page was opened at, and not through a proxy. Opening folders is only done for such requests."

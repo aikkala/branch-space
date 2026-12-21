@@ -2,8 +2,8 @@ description: >
   Jobs: each command the person approves in a chat runs as a job of its own, shown as a card in the chat with the command, its live output and how it stands. A job runs in a pseudo-terminal behind the scenes, so progress bars, colours and questions work as in a terminal, and the person can type answers when it seems to wait for one; nothing they type is ever saved or given to Claude. Its card and Console tab can also show it as a live terminal screen (the Terminal view, see web/src/JobTerminal.jsx), typed to key by key and sized to fit. Each job's whole output is saved with its command, branch, folder, times and exit code, and Claude is told every job of its chat with each message the person sends, or in a reply it gives by itself when one the person approved finished quickly (see Chats.replyByItself in chat.js).
 symbols:
   ChatJobs:
-    description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js). A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts. While a job runs, the Terminal views open on it type keys straight to it and size its terminal (see keys and terminalSize). A job can also be a terminal, the person's own shell (see terminal.js), which doesn't count among the jobs running."
-    fingerprint: 99d4014c
+    description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js) and the files listed on its card, found skipping the project's folders not looked in (see skipFolders.js), with a flag when that look stopped early. A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts. While a job runs, the Terminal views open on it type keys straight to it and size its terminal (see keys and terminalSize). A job can also be a terminal, the person's own shell (see terminal.js), which doesn't count among the jobs running."
+    fingerprint: 920c53c0
   ChatJobs.start:
     description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js). It also keeps the variables set for it only and what it ran with (its environment and the variables' names, no secret values), shown on its card and Console tab, and can be given something to get ready first inside the job (the branch's own environment). Given a shell instead, it starts a terminal (see Chats.openTerminal)."
     fingerprint: bbaeb2d5
@@ -27,7 +27,7 @@ symbols:
     fingerprint: 0c93d3e1
   ChatJobs.finish:
     description: "A job ended: whether it finished OK, failed (with its exit code) or was stopped, the pictures and other files it made (also pictures it saved outside its folder, in the project's main folder or where it or its output said), a plain copy of its whole output for Claude, and the record of the files it made (saved in the background)."
-    fingerprint: 93db8d8e
+    fingerprint: 3e227d15
   ChatJobs.output:
     description: "The end of a job's output as its terminal showed it, for its card, with how much it had printed by then so live output can follow on."
     fingerprint: 6694976e
@@ -97,7 +97,7 @@ symbols:
     fingerprint: "21346815"
   ChatJobs.make:
     description: "A new job's record before it starts, shared by jobs started at once and those put in the queue. It keeps the variables set for that job only, so running it again uses them again."
-    fingerprint: c54241e7
+    fingerprint: 428e061c
   ChatJobs.dropDepChoice:
     description: Drops the choice made for one job only for another project once that project is ignored.
     fingerprint: aabf087e
@@ -170,3 +170,7 @@ symbols:
   ChatJobs.endAndWait:
     description: "Ends a running job as closing a terminal window would, and waits (a few seconds at most) until it has ended."
     fingerprint: "29805690"
+
+  madeInOf:
+    description: "Says where the files a job made were looked for: the project's own folder or a branch's copy, kept on the job so its card can name it."
+    fingerprint: db09c2bc

@@ -1,12 +1,30 @@
 // The other files a command made (a CSV, a PDF, a log, a saved model…), listed under its output on its chat card and
-// Console tab as "Also made", grouped by folder. The server finds them and serves them (findMadeFiles, consoleFile and
+// Console tab under "Other files", grouped by folder. The server finds them and serves them (findMadeFiles, consoleFile and
 // previewFile in server/consoles.js) and opens their folders on its own computer (the /open-folder route); this is
 // what the page says about them and how it lays them out.
 import { formatSize } from './attachments.js';
 
-/** Whether a job or run message `m` made anything to show under its output: pictures, pages or other files. */
+/**
+ * Whether a job or run message `m` has anything to show under its output: pictures, pages or other files, or the note
+ * that its folder was too big to look through whole (`madeFilesStopped`).
+ */
 export function hasMadeFiles(m) {
-  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0 || (m?.outsidePictures?.length ?? 0) > 0;
+  return (m?.pictures?.length ?? 0) > 0 || (m?.otherFiles?.length ?? 0) > 0 || (m?.outsidePictures?.length ?? 0) > 0 || !!m?.madeFilesStopped;
+}
+
+/**
+ * The muted note on a run's files when the server stopped looking through its folder early (`stopped`, see findMadeFiles
+ * in server/consoles.js: { entries, depth, maxEntries, maxDepth }), so the list may miss some: { text, title (the limits,
+ * for the hover text) }, or null when it looked through all of it. `found`: whether anything was found at all.
+ */
+export function stoppedNote(stopped, found = true) {
+  if (!stopped) return null;
+  const limits = `Branch Space looks through at most ${Number(stopped.maxEntries).toLocaleString('en-US')} files and folders, ${stopped.maxDepth} folders deep, in the folder a run ran in (leaving out the folders in Settings → Project → Folders not looked in for files a run made).`;
+  const why = [stopped.entries && 'this one had more files and folders than that', stopped.depth && 'it went deeper than that'].filter(Boolean).join(', and ');
+  return {
+    text: found ? 'Stopped looking early, so this list may be incomplete' : 'Stopped looking early, so files this run made may have been missed',
+    title: why ? `${limits} Here ${why}.` : limits,
+  };
 }
 
 /**
@@ -24,16 +42,44 @@ export function folderOf(p) {
   return i > 0 ? s.slice(0, i) : '/';
 }
 
+/** The heading of the section of a run's files (also its aria-label): it lists files the run changed as well. */
+export const MADE_HEADING = 'Files made or changed by this run';
+
+/**
+ * Where a run's files were looked for, for the muted line beside the section heading: `madeIn` is { project: true,
+ * folder } for a run in the project's own folder, { branch, folder } for one in a branch's copy, null when not known
+ * (runs from before this was kept). Returns { text, title } or null; the full path is only in the hover text on the
+ * computer Branch Space runs on (`here`), since other devices need not be told its folders.
+ */
+export function madeWhere(madeIn, here = false) {
+  if (!madeIn) return null;
+  const text = madeIn.project ? 'in the project folder' : madeIn.branch ? `in the copy of ${madeIn.branch}` : null;
+  if (!text) return null;
+  const what = madeIn.project ? 'The files were looked for in the project folder' : `The files were looked for in the copy of ${madeIn.branch}`;
+  return { text, title: here && madeIn.folder ? `${what}: ${madeIn.folder}` : what };
+}
+
+/**
+ * Which sub-labels a run's files section shows: only when it has more than one kind (pictures, pages, other files,
+ * pictures saved elsewhere), so a run that only made a CSV has no lone "Other files". `pictures`/`pages`/`others`/`outside`
+ * are the lists of each kind. Returns { pictures, pages, others } as the label to show or null.
+ */
+export function madeLabels({ pictures = [], pages = [], others = [], outside = [] }) {
+  const kinds = [pictures, pages, others, outside].filter((l) => l?.length > 0).length;
+  const label = (list, text) => (kinds > 1 && list?.length > 0 ? text : null);
+  return { pictures: label(pictures, 'Pictures'), pages: label(pages, 'Pages'), others: label(others, 'Other files') };
+}
+
 /**
  * What the card says above the pictures a command saved outside the branch's copy (`pictures`, with `more` left off):
- * how many, and the folder when they are all in one.
+ * the label, then how many, and the folder when they are all in one. (Always shown: it carries the count and folder.)
  */
 export function outsideHeading(pictures = [], more = 0) {
   const n = (pictures?.length ?? 0) + (more || 0);
   if (!n) return '';
   const folders = [...new Set((pictures ?? []).map((p) => folderOf(p.path)))];
-  const where = folders.length === 1 ? `, in ${folders[0]}` : ` (in ${folders.length} folders)`;
-  return `${n === 1 ? '1 picture' : `${n} pictures`} saved outside this branch's copy${where}:`;
+  const where = folders.length === 1 ? `in ${folders[0]}` : `in ${folders.length} folders`;
+  return `Pictures saved elsewhere: ${n}, ${where}`;
 }
 
 /** The file's name without its folders: "out/results.csv" → "results.csv". */

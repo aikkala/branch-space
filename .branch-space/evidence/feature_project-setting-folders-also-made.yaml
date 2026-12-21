@@ -1,0 +1,52 @@
+done:
+  - "A per-project setting lists the folder names not looked in for a run's files; it starts with the old SKIP_DIRS, defaults can be removed, names added, and the list reset; it is kept with the project's other settings"
+  - "findMadeFiles and findOutsidePictures follow that setting for each finished job"
+  - "The setting is edited in Settings → Project, in the same layout and CSS as the Bring along list"
+  - "By default target/ is skipped only when a Cargo.toml sits beside it; a target the person adds is skipped always"
+  - "When the scan stops at SCAN_ENTRIES or SCAN_DEPTH the job record keeps that, and the made-files section shows a muted note with the limits in hover text"
+  - "server/jobFiles.js was looked at and a choice made (it keeps the fixed defaults)"
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: "The per-project list (defaults, add, remove, reset; .git always on it) is stored in skip-folders.json as what differs from the defaults, and served at /api/p/<id>/skip-folders"
+    done: [1]
+    files: [server/skipFolders.js, server/project.js, .branch-space/code/server/skipFolders.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: "Setting steps, rows, storage and the route", test: server/otherFiles.test.js, result: "the setting and route tests pass" }
+      - { kind: command, what: "Other-files tests", command: "node --test server/otherFiles.test.js", expect: "fail 0" }
+  - claim: "A finished job's files are found with the project's list: an added name is skipped, a removed default is looked in, also for pictures saved outside its folder"
+    done: [2]
+    files: [server/consoles.js, server/chatJobs.js, server/chat.js, .branch-space/code/server/consoles.js.yaml, .branch-space/code/server/chatJobs.js.yaml, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: test, what: "Added name skipped, removed default scanned, real ChatJobs run follows the saved setting", test: server/otherFiles.test.js }
+  - claim: "target/ is skipped by default only beside a Cargo.toml; added by the person it is skipped always; removed, it is always looked in"
+    done: [4]
+    files: [server/skipFolders.js, server/consoles.js]
+    evidence:
+      - { kind: test, what: "target with and without Cargo.toml", test: server/otherFiles.test.js }
+  - claim: "A scan that hits the entry or depth limit returns stopped, the job keeps madeFilesStopped (also across a restart), and its files section ends with 'Stopped looking early, so this list may be incomplete', the limits in hover text"
+    done: [5]
+    files: [server/consoles.js, server/chatJobs.js, server/chat.js, web/src/otherFiles.js, web/src/ChatRun.jsx, web/src/Console.jsx, .branch-space/code/web/src/otherFiles.js.yaml, .branch-space/code/web/src/ChatRun.jsx.yaml, .branch-space/code/web/src/Console.jsx.yaml]
+    evidence:
+      - { kind: test, what: "Entry and depth limits, the job record, the page's note", test: server/otherFiles.test.js }
+      - { kind: picture, what: "The note under a Console job's made files (phone)", file: made-files-stopped-note.png, result: "muted note at the end of the section" }
+  - claim: "Settings → Project has 'Folders not looked in for files a run made', laid out like Bring along: rows with Remove, a box to add, Reset to defaults once changed; explanations in hover text"
+    done: [3]
+    files: [web/src/Settings.jsx, .branch-space/code/web/src/Settings.jsx.yaml]
+    evidence:
+      - { kind: picture, what: "The section's top (phone, 390 wide)", file: skip-folders-settings.png }
+      - { kind: picture, what: "The section's end with target and the add box (phone, 360 wide; taken before the placeholder was shortened to fit)", file: skip-folders-settings-add.png }
+      - { kind: command, what: "Lint", command: "npm run lint" }
+  - claim: "The phone tour has screens for the new section and the stopped-early note (the sample 'Made files' job now also makes a folder deeper than the look goes)"
+    done: [3, 5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: "Phone tour of the touched screens", text: "npm run phone-tour -- --only settings-project,settings-project-skip-folders,settings-project-skip-folders-add,console-made-files,console-made-files-stopped,console-made-files-open --phone-only: passed (the '1 ellipsis' notes on the made-files screens were there before)" }
+  - claim: "jobFiles.js (files offered for deleting with a Console tab) keeps skipping the fixed defaults, every target included, on purpose"
+    done: [6]
+    files: [server/jobFiles.js, .branch-space/code/server/jobFiles.js.yaml]
+    evidence:
+      - { kind: text, what: "Why", text: "Taking a default off the card's list must never put installed packages or caches up for deletion; the comment above SKIP_MORE says so." }
+  - claim: "The evidence file"
+    files: [.branch-space/evidence/feature_project-setting-folders-also-made.yaml]
+    evidence:
+      - { kind: command, what: "Full test suite", command: "npm test", expect: "fail 0" }

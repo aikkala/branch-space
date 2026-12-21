@@ -315,7 +315,7 @@ function tourTime(scale = 1) {
   };
 }
 
-// ("Copy to…" screens: a row of the Console's "Also made" list by its name, once it shows.)
+// ("Copy to…" screens: a row of the Console's "Other files" list by its name, once it shows.)
 const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab .also-made tr')]; const wait = async (t, sel) => { let r; for (let i = 0; i < 50; i++) { r = rows().find((x) => x.querySelector(sel)?.innerText.includes(t)); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error('No row ' + t); };";
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
@@ -401,8 +401,9 @@ export const SCREENS = [
   { name: 'console-branch-removed-run-again', page: 'project', situation: "The person wants to run a job again whose branch was removed, so it must go on another branch.", steps: [tap('Console'), tap('python plot_greetings'), press('.rerun-more'), tap('Run again on another branch')], wait: 400, shows: ['css:.console-run-pick.draft.active', 'Its branch was removed', 'css:.console-draft select.console-rerun-on'] },
   // …and in one half of a split Console.
   { name: 'console-split-run-again', page: 'project', situation: 'With the Console split in two, the person sets up the next run of the job in one half while watching the other.', steps: [tap('Console'), press('.term-split'), tap('Side by side'), tap('Long output'), press('.console-half.active .rerun-more'), tap('Edit and run again')], wait: 400, shows: ['css:.console-half .console-run-pick.draft.active', 'css:.console-half .console-draft textarea.msg-run-command-edit'], only: 'desktop' },
-  // A finished job's "Also made" list, grouped by folder: closed, then with a folder and its long list of files open.
-  { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Also made', 'results/', 'summary.csv'] },
+  // A finished job's files section (heading, where, a lone "Other files" list with no sub-label), grouped by folder: closed, then with a folder and its long list of files open.
+  { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Files made or changed by this run', 'in the project folder', 'results/', 'summary.csv'] },
+  { name: 'console-made-files-stopped', page: 'project', situation: 'A job made files in a folder too deep to look through whole; the person wants to know whether the list is complete.', steps: [tap('Console'), tap('Made files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-stopped'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-stopped'); } if (!n) throw new Error('No stopped-early note'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Stopped looking early, so this list may be incomplete'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
   // "Copy to…" on a folder of the list: the window starts in the last folder used (~/results/), suggesting its subfolders.
@@ -467,6 +468,8 @@ export const SCREENS = [
   { name: 'project-code-runs-python', page: 'solo', situation: "The person wants to tell Branch Space which Python tool the project's code runs with.", steps: [...settings('Project'), tap('Change…')], shows: ['Pick the tool this project’s Python uses', 'recommended'] },
   { name: 'settings-project-end', page: 'project', situation: "The person wants to see how much room the project's data takes and whether to clean it up.", steps: [...settings('Project'), scrollEnd], shows: ['Disk use'] },
   { name: 'settings-project-time', page: 'project', situation: 'The person wants to know where the time goes when Claude builds in this project.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
+  { name: 'settings-project-skip-folders', page: 'project', situation: 'The person wants a folder of their own left out of (or put back into) the files listed after a run.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Folders not looked in for files a run made'); if (!h) throw new Error('No "Folders not looked in" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Folders not looked in for files a run made', 'node_modules/', 'Default'] },
+  { name: 'settings-project-skip-folders-add', page: 'project', situation: 'The person adds a folder name of their own to leave out of the files listed after a run.', steps: [...settings('Project'), js(`(() => { const i = document.querySelector('input[aria-label="Name of a folder not to look in"]'); if (!i) throw new Error('No box to add a folder name'); i.scrollIntoView({ block: 'center' }); })()`)], wait: 800, shows: ['target/', 'Only beside a Cargo.toml', 'Add'] },
   { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
   { name: 'settings-claude-end', page: 'project', situation: 'The person scrolled to the end of the Claude settings, looking for more options.', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
   { name: 'settings-app', page: 'project', situation: 'The person wants to change how the whole app behaves, such as its notifications.', steps: settings('App'), shows: ['Notifications'] },
@@ -535,7 +538,7 @@ export const SCREENS = [
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).
 // In the app a row can also be marked with a data-tour-stack attribute.
 export const STACK_OK = [
-  // A row of a command's "Also made" list in a narrow window with the Open buttons: its size and buttons go on a line
+  // A row of a command's "Other files" list in a narrow window with the Open buttons: its size and buttons go on a line
   // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
   '.also-made.here tr',
   // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
@@ -1075,7 +1078,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Plots', queue: true, slot: 2 });
     // …and a temporary slot 4 the person added for one more run (as "+ New slot" on a job's card does).
     await api(p, '/console/jobs', { branch: 'main', command: 'sleep 600', name: 'Extra run', queue: true, slot: 'new' });
-    // …and a finished job that made files in several folders, for its "Also made" list (grouped by folder). Git is told to
+    // …and a finished job that made files in several folders, for its "Other files" list (grouped by folder). Git is told to
     // look past them (in .git/info/exclude, which the list never shows), so the demo has no new unsaved changes from them.
     await api(p, '/console/jobs', {
       branch: 'main', name: 'Made files', command: [
@@ -1083,6 +1086,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'mkdir -p results/run1 results/run2 results/run3 logs',
         'for r in 1 2 3; do echo \'{"loss": 0.1}\' > results/run$r/metrics.json; printf \'step,loss\\n1,0.5\\n2,0.3\\n\' > results/run$r/history.csv; head -c 2400000 /dev/zero > results/run$r/model.pt; done',
         'for i in 1 2 3 4 5 6 7 8; do echo "epoch $i done" > logs/epoch-$i.log; done',
+        // (Deeper than the look goes, so its files section says the list may be incomplete.)
+        'mkdir -p results/archive/2026/12/21/a/b/c/d && echo old > results/archive/2026/12/21/a/b/c/d/old.txt',
         "printf 'run,loss\\n1,0.1\\n2,0.2\\n' > summary.csv; printf '%%PDF-1.4' > report.pdf; echo 'All three runs finished.' > notes.txt",
         'echo "Saved the results of 3 runs"',
       ].join('; '),

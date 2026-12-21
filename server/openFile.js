@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 
 // "Open" and "Show in folder" for a file Claude made (see deliverables.js), and "Open folder" and "Open in folder" on a
-// command's "Also made" list, on the computer Branch Space runs on, with the program that computer uses for that kind of
+// command's "Other files" list, on the computer Branch Space runs on, with the program that computer uses for that kind of
 // file. Only ever given a file or folder the server itself found on a job's record.
 
 /** Kinds of files that are programs: opening one would run it, so it is only shown in its folder. */

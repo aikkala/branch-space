@@ -1,12 +1,23 @@
 description: >-
-  What the page says about the other files a command made ("Also made" under its output on its chat card and Console tab) and how it lays them out: grouped by folder, with the first few of a long list and "Show all N". Also what clicking each one does, its hint, "and N more", the addresses to open, download or preview it or open its folder, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
+  What the page says about the other files a command made ("Other files" under its output on its chat card and Console tab) and how it lays them out: grouped by folder, with the first few of a long list and "Show all N". Also what clicking each one does, its hint, "and N more", the addresses to open, download or preview it or open its folder, and the plain words shown instead of a preview (too big, not plain text, empty). Also the words and addresses for the pictures a command saved outside the branch's copy.
 symbols:
+  stoppedNote:
+    description: "The muted note on a run's files when the server stopped looking through its folder early (\"Stopped looking early, so this list may be incomplete\"), with the limits and which one was reached in its hover text."
+    fingerprint: 16acc40b
   hasMadeFiles:
-    description: "Whether a job made anything to show under its output: pictures, pages, other files, or pictures saved outside the branch's copy."
-    fingerprint: 52bc0e5f
+    description: "Whether a job has anything to show under its output: pictures, pages, other files, pictures saved outside the branch's copy, or the note that its folder was too big to look through whole."
+    fingerprint: 0ba0e859
+  MADE_HEADING:
+    description: "The heading of a run's files section, \"Files made or changed by this run\" (it also lists files the run only changed)."
+  madeWhere:
+    description: "The short line beside that heading saying which folder was looked in (\"in the copy of <branch>\" or \"in the project folder\"), with the full path in hover text only on the computer Branch Space runs on."
+    fingerprint: 71f06f61
+  madeLabels:
+    description: "Which sub-labels (Pictures, Pages, Other files) the section shows: only when the run made more than one kind of file."
+    fingerprint: f27dce9d
   outsideHeading:
-    description: "What the card says above the pictures a command saved outside the branch's copy: how many, and the folder when they are all in one."
-    fingerprint: 25645f49
+    description: "What the card says above the pictures a command saved outside the branch's copy: \"Pictures saved elsewhere\", how many, and the folder when they are all in one."
+    fingerprint: e28aedbd
   outsidePicturePath:
     description: "The address of one of the pictures a job saved outside the branch's copy, to show it on its card."
     fingerprint: cb79d39d

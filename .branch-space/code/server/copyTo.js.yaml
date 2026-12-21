@@ -1,5 +1,5 @@
 description: >-
-  "Copy to…" on a job's "Also made" list: copies one of the files or folders a job made from its folder to a folder the person picks on the computer Branch Space runs on, never over something already there unless asked to replace it. Also the subfolders of a folder for the destination field's suggestions, and the last folder copied to in the project.
+  "Copy to…" on a job's "Other files" list: copies one of the files or folders a job made from its folder to a folder the person picks on the computer Branch Space runs on, never over something already there unless asked to replace it. Also the subfolders of a folder for the destination field's suggestions, and the last folder copied to in the project.
 symbols:
   CopyProblem:
     description: "A problem with a copy the page shows in the window as it is, with the HTTP status to answer with (409 and `exists` when something is there already)."

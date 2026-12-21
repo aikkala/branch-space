@@ -28,8 +28,9 @@ import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 // are kept and how many days make a chat old (also for the whole app), notifications (browser and phone alerts, for the whole app; see Notifications.jsx), using leftover Claude allowance (autopilot starting by itself in ticked projects before an allowance starts over unused, for the whole app; see Leftover.jsx), looking for a newer version of the app (every change or releases only) and installing it once found (the
 // top bar shows "Update app" then too), starting Branch Space when the person logs in to the computer (see LoginStart.jsx), the app log (what the app did lately and what went wrong, see AppLog.jsx), and
 // reporting a problem or idea. The Project tab also shows how much room the project's Branch Space data takes, with
-// "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx), and how many slots the project's queue
-// of jobs has: lines that run side by side (see Slots.jsx).
+// "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx), which folders are not looked in for the
+// files a run made (see SkipFoldersSection), and how many slots the project's queue of jobs has: lines that run side by
+// side (see Slots.jsx).
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -189,6 +190,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
+        {project?.repo?.path && <SkipFoldersSection />}
         {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
         {project?.repo?.path && <BuildTimeSection Section={SettingsSection} />}
         {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
@@ -317,6 +319,95 @@ export function TagsSection({ project, onChanged }) {
       <SettingSwitch checked={project.branchSpaceTags !== false} disabled={saving} onChange={choose}
                      title="Say what work in other projects was made for"
                      hint={`Adds a short line naming ${project.repo?.name ?? 'this project'} and the branch to work saved in other projects and to PR descriptions. Anyone who sees those, for example on GitHub, can read it; when off it is left out.`} />
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
+  );
+}
+
+/**
+ * "Folders not looked in for files a run made": the folder names skipped when Branch Space lists the files a finished
+ * run made (see server/skipFolders.js). Starts with the defaults (tools' folders, installed packages, caches); names can
+ * be taken off and added, and the list reset. Laid out like the "Bring along" list; each change is saved at once.
+ */
+export function SkipFoldersSection() {
+  const [data, setData] = useState(null);
+  const [typed, setTyped] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/skip-folders').then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, []);
+  const change = async (step) => {
+    setSaving(true);
+    setError(null);
+    try {
+      setData(await api('/api/skip-folders', step));
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const add = async () => {
+    if (await change({ add: typed })) setTyped('');
+  };
+  const about = (r) => (r.fixed
+    ? { text: 'Always', title: 'Git’s own folder is never looked in, so it stays on the list.' }
+    : r.cargo
+      ? { text: 'Only beside a Cargo.toml', title: 'Skipped only when a Cargo.toml sits in the same folder (Cargo’s build output). Any other target/ is looked in like a normal folder. To skip every target/, remove it and add target yourself.' }
+      : r.own
+        ? { text: 'Added', title: 'Added for this project: every folder with this name is skipped.' }
+        : { text: 'Default', title: 'On the list by default: every folder with this name is skipped.' });
+  return (
+    <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project">
+      <p className="muted setting-note">
+        When a command in the Console ends, its card lists the files it made or changed. Folders with these names are
+        never looked in, wherever they are in the folder it ran in.
+      </p>
+      {!data && !error && <p className="muted">Loading…</p>}
+      {data && (
+        <ul className="bring-along-list">
+          {data.rows.map((r) => {
+            const note = about(r);
+            return (
+              <li key={r.name} className="bring-along-item">
+                <div className="setting-row">
+                  <span className="setting-text">
+                    <strong className="bring-along-path">{r.name}/</strong>
+                    <span className="muted" title={note.title}>{note.text}</span>
+                  </span>
+                  {!r.fixed && (
+                    <button disabled={saving} onClick={() => change({ remove: r.name })} aria-label={`Look in ${r.name} folders again`}
+                            title={`Look in folders named ${r.name} again`}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data && (
+        <div className="setting-row bring-along-add">
+          <input className="plain" placeholder="Folder name, e.g. build" value={typed} disabled={saving}
+                 aria-label="Name of a folder not to look in"
+                 onChange={(e) => setTyped(e.target.value)}
+                 onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
+          <button disabled={saving || !typed.trim()} onClick={add} title="Never look in folders with this name for the files a run made">Add</button>
+        </div>
+      )}
+      {data?.changed && (
+        <div className="setting-row">
+          <p className="muted">Changed from the defaults.</p>
+          <button disabled={saving} onClick={() => change({ reset: true })}
+                  title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset to defaults</button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );

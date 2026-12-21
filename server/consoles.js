@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DEFAULT_SKIP, DEFAULT_SKIP_DIRS } from './skipFolders.js';
 
 // What jobs keep from the old consoles (real terminals per chat, removed when the shared Console of jobs came in): the
 // pictures, web pages and other files a command made in its folder (shown on its card or Console tab, and served from
@@ -11,14 +12,17 @@ export const PICTURE_TYPES = {
   '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.gif': 'image', '.svg': 'image', '.webp': 'image',
   '.html': 'page', '.htm': 'page',
 };
-// Folders never looked in for them: tools' own files, installed packages and caches.
-export const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', '.pixi', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.cache', '.next', '.idea', '.gradle', 'target']);
+// Folders never looked in for them: tools' own files, installed packages and caches. Each project can change this list
+// (Settings → Project, see skipFolders.js); the scans below take the project's rule as `skip`. SKIP_DIRS is the default
+// list as it is, for jobFiles.js, which always skips all of it (also every `target`).
+export const SKIP_DIRS = new Set(DEFAULT_SKIP_DIRS);
 export const MAX_PICTURES = 12;
 const MAX_PICTURE_BYTES = 50 * 1024 * 1024;
-const SCAN_ENTRIES = 20_000;
-const SCAN_DEPTH = 8;
+/** How many files and folders, and how many folders deep, a run's folder is looked through at most. */
+export const SCAN_ENTRIES = 20_000;
+export const SCAN_DEPTH = 8;
 
-// Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Also made", newest
+// Every other file a job made (a CSV, a PDF, a log, a saved model…), listed under its output as "Other files", newest
 // first and at most this many (then "and N more"), each to open or download. The page groups them by folder and shows
 // the first few of a long list (see web/src/otherFiles.js), so the list itself can be fairly long. Some kinds get a
 // quick look on the page: PDFs in the browser, and the start of tables and plain text.
@@ -42,20 +46,24 @@ export function previewKind(name) {
 }
 
 /**
- * Everything in `folder` made or changed since `since` (a time in ms), in one look: { pictures, others, othersMore }.
- * `pictures`: the pictures and web pages, newest first, at most `limit`: [{ path (inside the folder, with /), kind
- * ('image' or 'page'), mtime, size }]. `others`: every other file (and pictures too big to show), newest first, at most
- * `otherLimit`: [{ path, preview ('pdf', 'table', 'text' or null), tooBig (too big to preview), mtime, size }];
- * `othersMore`: how many more were left off that list. Tools' folders (.git, node_modules, virtual environments,
- * caches) and links are left out; very big folders are looked at only partly.
+ * Everything in `folder` made or changed since `since` (a time in ms), in one look: { pictures, others, othersMore,
+ * stopped }. `pictures`: the pictures and web pages, newest first, at most `limit`: [{ path (inside the folder, with /),
+ * kind ('image' or 'page'), mtime, size }]. `others`: every other file (and pictures too big to show), newest first, at
+ * most `otherLimit`: [{ path, preview ('pdf', 'table', 'text' or null), tooBig (too big to preview), mtime, size }];
+ * `othersMore`: how many more were left off that list. The folders `skip` (name, parent folder) says (the project's
+ * list, see skipFolders.js: tools' folders, installed packages, caches) and links are left out. A very big folder is
+ * looked at only partly: then `stopped` is { entries: it had more than `maxEntries` files and folders, depth: it went
+ * deeper than `maxDepth`, maxEntries, maxDepth }, otherwise null.
  */
-export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit = MAX_OTHER_FILES, maxEntries = SCAN_ENTRIES, maxDepth = SCAN_DEPTH } = {}) {
+export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit = MAX_OTHER_FILES, maxEntries = SCAN_ENTRIES, maxDepth = SCAN_DEPTH, skip = DEFAULT_SKIP } = {}) {
   const pictures = [];
   const others = [];
-  if (!folder) return { pictures, others, othersMore: 0 };
+  if (!folder) return { pictures, others, othersMore: 0, stopped: null };
   let seen = 0;
+  let tooMany = false;
+  let tooDeep = false;
   const walk = (dir, depth) => {
-    if (depth > maxDepth || seen > maxEntries) return;
+    if (seen > maxEntries) return;
     let entries;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -63,10 +71,15 @@ export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit 
       return;
     }
     for (const e of entries) {
-      if (++seen > maxEntries) return;
+      if (++seen > maxEntries) {
+        tooMany = true;
+        return;
+      }
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) walk(full, depth + 1);
+        if (skip(e.name, dir)) continue;
+        if (depth >= maxDepth) tooDeep = true;
+        else walk(full, depth + 1);
         continue;
       }
       if (!e.isFile()) continue;
@@ -91,7 +104,12 @@ export function findMadeFiles(folder, since, { limit = MAX_PICTURES, otherLimit 
   const newest = (a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path);
   pictures.sort(newest);
   others.sort(newest);
-  return { pictures: pictures.slice(0, limit), others: others.slice(0, otherLimit), othersMore: Math.max(0, others.length - otherLimit) };
+  return {
+    pictures: pictures.slice(0, limit),
+    others: others.slice(0, otherLimit),
+    othersMore: Math.max(0, others.length - otherLimit),
+    stopped: tooMany || tooDeep ? { entries: tooMany, depth: tooDeep, maxEntries, maxDepth } : null,
+  };
 }
 
 /**
@@ -146,9 +164,10 @@ function within(full, dir) {
  * names (`texts`: the command and its output), those in the folders they name (or in the folder of a file they name), and
  * those anywhere in the project's main folder (`projectFolder`, unless that is where the command ran). Newest first, at
  * most `limit`: { pictures: [{ path (full, links resolved), kind 'image', mtime, size }], more: how many were left off }.
- * Never looks in tools' folders, very general folders (the computer's root, the home folder, /tmp) or very big ones.
+ * Never looks in the folders `skip` (name, parent folder) says (the project's list, see skipFolders.js: tools' folders,
+ * installed packages, caches), very general folders (the computer's root, the home folder, /tmp) or very big ones.
  */
-export function findOutsidePictures({ folder, projectFolder = null, texts = [], since, limit = MAX_PICTURES, home = os.homedir() } = {}) {
+export function findOutsidePictures({ folder, projectFolder = null, texts = [], since, limit = MAX_PICTURES, home = os.homedir(), skip: skipDir = DEFAULT_SKIP } = {}) {
   const found = new Map(); // real path -> picture
   const skip = (full) => (folder && within(full, folder));
   const consider = (full, st = null) => {
@@ -178,7 +197,7 @@ export function findOutsidePictures({ folder, projectFolder = null, texts = [], 
         if (++seen > budget) return;
         const full = path.join(d, e.name);
         if (e.isDirectory()) {
-          if (!SKIP_DIRS.has(e.name) && !skip(full)) step(full, level + 1);
+          if (!skipDir(e.name, d) && !skip(full)) step(full, level + 1);
         } else if (e.isFile()) consider(full);
       }
     };
@@ -269,7 +288,7 @@ function ownPath(c, rel) {
 }
 
 /**
- * Whether `rel` is one of the other files on job `c`'s "Also made" list (not one of its pictures or pages). Only says
+ * Whether `rel` is one of the other files on job `c`'s "Other files" list (not one of its pictures or pages). Only says
  * which list it is on: consoleFile still decides whether it may be served.
  */
 export function isOtherFile(c, rel) {
@@ -278,7 +297,7 @@ export function isOtherFile(c, rel) {
 }
 
 /**
- * The folders job `c`'s "Also made" files are in (inside its folder, with /), each with the folders above it up to the
+ * The folders job `c`'s "Other files" files are in (inside its folder, with /), each with the folders above it up to the
  * job's folder (not that folder itself): what "Open folder" may open.
  */
 export function madeFolders(c) {
@@ -292,7 +311,7 @@ export function madeFolders(c) {
 }
 
 /**
- * Folder `rel` of job `c`, to open on the computer ("Open folder" on the "Also made" list), as a full path, or null
+ * Folder `rel` of job `c`, to open on the computer ("Open folder" on the "Other files" list), as a full path, or null
  * when it may not be opened: it must be one of the folders its listed files are in (see madeFolders), still a folder,
  * and inside the job's folder (also not through a link). The path returned is the server's own, never `rel` as given.
  */
@@ -315,7 +334,7 @@ export function madeFolder(c, rel) {
 }
 
 /**
- * File `rel` of job `c` ("Open in folder" on its "Also made" list), as a full path, or null: one of the other files on
+ * File `rel` of job `c` ("Open in folder" on its "Other files" list), as a full path, or null: one of the other files on
  * its list (a path inside its folder, as listed), still a file there (see consoleFile).
  */
 export function madeFile(c, rel) {
