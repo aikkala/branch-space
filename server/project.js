@@ -1086,15 +1086,17 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // "Continue them on <account>": every branch whose work Claude's usage limit stopped carries on, on the account the
-  // project uses now (after the person switched accounts). { continued: [branch], problems: [{ branch, error }] }.
+  // project uses now (after the person switched accounts); `branches` in the body limits it to those (still stopped). { continued: [branch], problems: [{ branch, error }] }.
   router.post('/branches/continue-stopped', wrap(async (req, res) => {
-    res.json(await continueStopped());
+    res.json(await continueStopped(Array.isArray(req.body?.branches) ? req.body.branches.map(String) : null));
   }));
 
-  async function continueStopped() {
+  async function continueStopped(only = null) {
     const continued = [];
     const problems = [];
-    for (const branch of jobs.stoppedByLimit()) {
+    // With a list (the branches the page showed), exactly those that are still stopped; otherwise all that are.
+    const stopped = jobs.stoppedByLimit();
+    for (const branch of only ? stopped.filter((b) => only.includes(b)) : stopped) {
       try {
         await continueBranch(branch);
         continued.push(branch);
