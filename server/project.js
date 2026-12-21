@@ -2320,7 +2320,9 @@ export async function openProject(repoArg, opts = {}) {
       const refusal = await onBaseRefusal(on);
       if (refusal) throw new Error(`The task can't be built right on ${on}: ${refusal}. Build it on a new branch from it instead.`);
     }
-    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, onBase, ...(issues ? { issues } : {}) });
+    // `attachments`: the files attached to it from now on (only ones really kept here; [] for none); left out, they stay.
+    const attachments = Array.isArray(req.body.attachments) ? cleanAttachments(dataDir, req.body.attachments) : undefined;
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, onBase, ...(issues ? { issues } : {}), ...(attachments ? { attachments } : {}) });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));

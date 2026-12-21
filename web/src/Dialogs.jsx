@@ -1027,6 +1027,15 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const [issueText, setIssueText] = useState(issuesText(task));
   const [editing, setEditing] = useState(startEditing && canEdit);
   const editRef = useRef(null);
+  // The task's files while editing: those it has (each with an × to take it off) and any added, saved with the rest.
+  const attach = useAttachments();
+  const { clear: clearAttached, put: putAttached } = attach;
+  useEffect(() => {
+    clearAttached();
+    if (editing) putAttached(task.attachments);
+    // Filled in when editing starts; later changes to the task while editing don't undo the person's picks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, clearAttached, putAttached]);
   useEffect(() => {
     if (!editing) return;
     const el = editRef.current;
@@ -1044,9 +1053,11 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const issueNumbers = parseIssueNumbers(issueText);
   const issuesChanged = issueNumbers.join(',') !== taskIssues(task).map((i) => i.number).join(',');
   const modeChanged = onBase !== !!task.onBase;
-  const unchanged = prompt.trim() === task.prompt && base === task.base && !modeChanged && !issuesChanged;
+  const attachedIds = (list) => (list ?? []).map((a) => a.id).join(',');
+  const attachmentsChanged = attach.busy || attachedIds(attach.ready) !== attachedIds(task.attachments);
+  const unchanged = prompt.trim() === task.prompt && base === task.base && !modeChanged && !issuesChanged && !attachmentsChanged;
   const save = run('save', async () => {
-    await onEdit({ prompt, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined });
+    await onEdit({ prompt, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined, attachments: attachmentsChanged ? attach.ready : undefined });
     setBusy(null);
     setEditing(false);
   });
@@ -1135,6 +1146,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           It is not built, not even by autopilot, until you add it to the list.
         </p>
         <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
+        <AttachedFiles attachments={task.attachments} />
         {where}
         {error && <div className="error">{error}</div>}
         <div className="actions">
@@ -1161,7 +1173,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   if (editing && canEdit) {
     return (
       <Modal onCancel={onCancel}>
-        <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && prompt.trim()) save(); }}>
+        <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && !attach.busy && prompt.trim()) save(); }}>
           <h2>Edit this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
           <MarkdownField
             label="What should be done?"
@@ -1171,9 +1183,17 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => { if (isSendKey(e)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}
-            footer={<SendKeyHint does="saves" />}
+            onPaste={attach.onPaste}
+            onDrop={attach.onDrop}
+            onDragOver={attach.onDragOver}
+            footer={(
+              <>
+                <AttachButton onFiles={attach.add} disabled={!!busy} label="Attach files" />
+                <SendKeyHint does="saves" />
+              </>
+            )}
           />
-          <AttachedFiles attachments={task.attachments} />
+          <AttachmentList attach={attach} />
           {where}
           {onBase && taskStartNote(base, defaultBranch, true) && <p className="muted small task-start-note">{taskStartNote(base, defaultBranch, true)}</p>}
           <IssueLinks numbers={issueNumbers} known={knownIssues} disabled={!!busy} initiallyOpen={taskIssues(task).length > 0}
@@ -1182,7 +1202,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <div className="actions keep-in-reach">
             <span className="spacer" />
             <button type="button" onClick={stopEditing} disabled={!!busy}>Cancel</button>
-            <button type="submit" className="primary" disabled={!!busy || unchanged || !prompt.trim()}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
+            <button type="submit" className="primary" disabled={!!busy || unchanged || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+              {busy === 'save' ? 'Saving…' : attach.busy ? 'Attaching…' : 'Save changes'}
+            </button>
           </div>
         </form>
       </Modal>
