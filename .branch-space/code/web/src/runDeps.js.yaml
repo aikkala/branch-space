@@ -30,9 +30,10 @@ symbols:
     fingerprint: 6676ae92
   otherBranchNow:
     description: How another project's branch a run used is doing now, from what the page already knows (the branches here whose work used it) - in that project's main line now, removed, or nothing known.
+    fingerprint: "87235842"
   usedTags:
     description: The tags for a run that used other projects - "used bike-fit · feature/x" (or the branch its own folder had open), the full words on hover, each project's colour, and a short note when that branch is in the other project's main line now or was removed (see otherBranchNow).
-    fingerprint: 28c63cc8
+    fingerprint: b97383d3
   depEco:
     description: Which ecosystem a dependency was found through, for its row - Python, Node, Go or Cargo.
     fingerprint: f83a5a63

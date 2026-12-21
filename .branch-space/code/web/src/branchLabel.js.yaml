@@ -4,7 +4,7 @@ symbols:
   labelWidth:
     description: >
       About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. A long name counts as drawn, shortened, so an open PR's dashed line turns sooner. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that. The chips after the name for other projects' branches count too, when their width is given.
-    fingerprint: d9129197
+    fingerprint: b8e1671e
   shortBranchName:
     description: >
       A long branch name shortened with "…" for the picture, keeping its start. For names like suggestion/… (also with origin/ or an owner in front) the part after the last slash stays readable, and words are cut between, not in the middle.
