@@ -16,7 +16,7 @@ import { MAX_REQUEST, cleanName, makePrompt, makeSystemPrompt, readResult } from
 import { openFile, showInFolder } from './openFile.js';
 import { outputsDir, isThrowaway } from './outputs.js';
 import { envHow, envPrefixes, envProcess, withoutEnvFolder } from './projectEnv.js';
-import { withoutNodeModules } from './nodeInstall.js';
+import { installInCopies, withoutNodeModules } from './nodeInstall.js';
 import { varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv } from './hideOutput.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
@@ -221,11 +221,11 @@ const SAVED_RUN = ['n', 'request', 'by', 'from', 'retryOf', 'attachments', 'bran
  * `now`, `binOptions` (see binFor), `opener` ({ open, show }) and `helpers` (see findHelpers): for tests.
  */
 export class Deliverables extends EventEmitter {
-  constructor(repo, dataDir, { bin, projectEnv = () => null, projectVars = () => [], now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers, runDeps = null } = {}) {
+  constructor(repo, dataDir, { bin, projectEnv = () => null, projectVars = () => [], now = () => Date.now(), binOptions = {}, opener = { open: openFile, show: showInFolder }, helpers = findHelpers, runDeps = null, installRun = undefined } = {}) {
     super();
     // (`runDeps`: the project's RunDeps, so the copy gets the other projects and relative path dependencies as a branch's
     // copy does; project.js sets it once made.)
-    Object.assign(this, { repo, dataDir, bin, projectEnv, projectVars, now, binOptions, opener, helpers, runDeps });
+    Object.assign(this, { repo, dataDir, bin, projectEnv, projectVars, now, binOptions, opener, helpers, runDeps, installRun });
     this.root = path.join(dataDir, 'made');
     this.file = path.join(dataDir, 'made-files.json');
     this.items = new Map();
@@ -507,6 +507,13 @@ export class Deliverables extends EventEmitter {
     if (!this.runDeps) return null;
     const got = await this.runDeps.prepareOrOwn(r.branch ?? null, { folder });
     r.depsHeld = [...(got.used ?? []).flatMap((u) => [u.copy, ...(u.setups ?? [])]), ...(got.paths?.setups ?? [])].filter(Boolean);
+    // (The copies of other projects' Node branches get their packages from their own lock files, as for a branch's
+    // commands, see installInCopies; one that couldn't is said to Claude with the rest.)
+    const failed = (await installInCopies(got.used, { env: { ...process.env, ...envProcess(this.env()) }, run: this.installRun })).filter((d) => !d.installed);
+    if (failed.length) {
+      const said = failed.map((d) => `The packages of ${d.name}'s branch ${d.use} couldn't be installed in its copy (${d.skipped === 'no-tool' ? "its package manager isn't on PATH" : 'the install failed'}), so loading it may fail.`).join(' ');
+      got.warning = [got.warning, said].filter(Boolean).join(' ');
+    }
     return got.used?.length || got.paths || got.warning ? got : null;
   }
 

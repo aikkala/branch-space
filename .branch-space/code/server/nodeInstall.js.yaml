@@ -1,7 +1,7 @@
 description: >
   Installed Node packages in a branch's copies: before a command, Console job or terminal starts in a copy of a Node project with a lock file, its packages are installed from that lock file (npm ci, pnpm, yarn, bun) as a visible step in the job's output, and the person's own node_modules is never shared into such copies, like .venv for uv.
 notes: >
-  A note in node_modules says which lock file it was installed from, so it is installed again only when the lock file changed or the last install failed; node_modules made some other way, or a link, is left alone. Never in the project's own folder. Copies of other projects a command uses are not covered (they still get their bring-along list).
+  A note in node_modules says which lock file it was installed from, so it is installed again only when the lock file changed or the last install failed; node_modules made some other way, or a link, is left alone. Never in the project's own folder. The copies of other projects' branches a command runs against are installed the same way (installInCopies), and get no shared node_modules either.
 symbols:
   nodeLock:
     description: How the Node project in a folder installs its packages from its lock file, or nothing without a package.json or lock file; packageManager in package.json picks among several lock files.
@@ -10,8 +10,14 @@ symbols:
     description: Whether a copy needs its packages installed (node_modules missing, the lock file changed, or the last install failed), and from which lock file.
     fingerprint: ae122bf5
   installNodePackages:
-    description: Installs a copy's packages when needed, one install at a time per folder, writing each step and the tool's output into the job's output; never throws, so the command runs anyway, and says plainly when the package manager isn't on PATH.
-    fingerprint: cc5f0e4d
+    description: Installs a copy's packages when needed, one install at a time per folder, writing each step and the tool's output into the job's output (naming whose copy it is for another project's branch); never throws, so the command runs anyway, and says plainly when the package manager isn't on PATH.
+    fingerprint: b9389c13
+  installInCopies:
+    description: Installs the packages of the copies of other projects' branches a command runs against, each from its own lock file and named in the output, so they need no node_modules shared from that project's own folder. A copy that has them already is left alone.
+    fingerprint: bcb5b3b7
+  copiesInstallPrep:
+    description: That install in the form a job's prepare step takes, or nothing when none of the copies is a Node project with a lock file.
+    fingerprint: 1a283489
   nodeInstallPrep:
     description: The install step in the form a job's prepare step takes, or nothing in the project's own folder or without a lock file.
     fingerprint: 0954766a

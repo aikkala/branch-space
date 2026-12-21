@@ -327,8 +327,12 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   runs anyway. Like `.venv`, your own `node_modules` is then never brought along into branch copies (tasks' folders
   included, where Claude is told to run the install itself), even if it is on the bring-along list, so nothing
   installs into yours; Settings says so beside it. Without a lock file nothing is installed and a shared
-  `node_modules` is still your own: installing into it from a copy changes it. Copies of *other* projects a command
-  uses still get what their bring-along list says.
+  `node_modules` is still your own: installing into it from a copy changes it. The same goes for the copies of *other*
+  projects' branches a command, Console job or terminal runs against (see **Other projects**): a Node one with a lock
+  file gets its packages installed from its own lock file first, as a step in the output naming whose copy it is
+  ("installing the packages of lib's branch feature/x with `npm ci`…"), and that project's own `node_modules` is no
+  longer brought along into it; evidence checks and one-off files do the same. The rest of its bring-along list still
+  goes in.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for
@@ -362,8 +366,8 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     `PYTHONPATH`, after this project's own code.
   - **Node**: `node_modules/lib` linked to lib's folder (`npm link`, or how npm installs `"lib": "file:../lib"`), or
     such a `file:`/`link:` dependency in `package.json`. A small preload in `NODE_OPTIONS` sends `require()` and
-    `import` of `lib` (and `lib/…`) to the copy; lib's own dependencies still come from lib's folder's `node_modules`,
-    as with `npm link`. Tools that resolve packages themselves don't see it: Vite, Vitest, webpack, esbuild, Rollup,
+    `import` of `lib` (and `lib/…`) to the copy; lib's own dependencies come from the copy's `node_modules`, installed
+    from lib's lock file (see above), or, without a lock file, from lib's folder's `node_modules`, as with `npm link`. Tools that resolve packages themselves don't see it: Vite, Vitest, webpack, esbuild, Rollup,
     Parcel, Next.js, Jest, tsc, Bun and the like still load lib from `node_modules`, and the card warns when the
     command runs one (also through the `package.json` script it runs, such as `npm test`). A package whose
     `package.json` loads files git doesn't keep (`dist/`) needs a build step: the card and Claude say so, and whether
