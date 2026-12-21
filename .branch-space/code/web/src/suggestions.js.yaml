@@ -18,4 +18,4 @@ symbols:
     fingerprint: b9d4fec2
   discardQuestion:
     description: The plain question asked before the customised copy is thrown away, including what would be lost.
-    fingerprint: 5935ee3b
+    fingerprint: 13e6b421

@@ -129,7 +129,7 @@ export function NewBranchDialog({ from: initialFrom, label: initialLabel, older 
         </p>
         {start.older && (
           <p className="warning small">
-            This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer change' : `${start.older.newer} newer changes`} after
+            This is an older point: <b>{start.older.name}</b> has {start.older.newer === 1 ? '1 newer commit' : `${start.older.newer} newer commits`} after
             it, which Claude won't see.{' '}
             <button type="button" className="link" onClick={() => setStart({ from: start.older.name, label: `branch ${start.older.name}`, older: null })}>
               Start from the newest {start.older.name} instead
@@ -352,7 +352,7 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
       )}
       <p>
         This brings the changes from <b>{source}</b> into <b>{target}</b>
-        {preview?.commits ? ` (${preview.commits === 1 ? '1 change' : `${preview.commits} changes`}` : ''}
+        {preview?.commits ? ` (${preview.commits === 1 ? '1 commit' : `${preview.commits} commits`}` : ''}
         {preview?.commits && changed.length ? `, ${changed.length === 1 ? '1 file' : `${changed.length} files`})` : preview?.commits ? ')' : ''}.
         {' '}<b>{source}</b> itself stays as it is.
       </p>
@@ -1348,7 +1348,7 @@ export function RollbackDialog({ branch, sha, subject, defaultBranch, sharedLabe
     }
   };
   const n = preview?.count ?? 0;
-  const commitsWord = (k) => (k === 1 ? '1 change' : `${k} changes`);
+  const commitsWord = (k) => (k === 1 ? '1 commit' : `${k} commits`);
   const changed = preview?.changed ?? [];
   return (
     <Modal onCancel={onCancel}>
@@ -1362,7 +1362,7 @@ export function RollbackDialog({ branch, sha, subject, defaultBranch, sharedLabe
       {preview && (
         <>
           <p>
-            It undoes the {n === 1 ? 'change' : `${n} changes`} made after it
+            It undoes the {n === 1 ? 'commit' : `${n} commits`} made after it
             {changed.length ? `, which changed ${changed.length === 1 ? '1 file' : `${changed.length} files`}` : ''}:
           </p>
           <ul className="commits rollback-commits">

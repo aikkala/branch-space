@@ -41,7 +41,7 @@ export function catchUpNote(entry, { defaultBranch = null } = {}) {
     case 'diverged':
       return {
         ...base,
-        text: `PR #${n} is in ${theirs}. Yours has ${plural(entry.ahead ?? 0, 'change', 'changes')} not sent yet.`,
+        text: `PR #${n} is in ${theirs}. Yours has ${plural(entry.ahead ?? 0, 'commit', 'commits')} not sent yet.`,
         hint: `Bring GitHub's changes into yours (you'll see what that does first), then send yours to GitHub with the button at the top.`,
         bringIn: true,
       };

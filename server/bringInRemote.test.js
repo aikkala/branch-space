@@ -78,7 +78,7 @@ test('both changed, no clash: the newest copy is downloaded and merged in, and m
     assert.equal(res.status, 200, res.error);
     assert.equal(res.result, 'merged');
     assert.equal(res.brought, 2, 'both of the other copy\'s changes, which had not been downloaded yet');
-    assert.equal(res.message, 'Brought in 2 changes from the shared copy. Nothing clashed.');
+    assert.equal(res.message, 'Brought in 2 commits from the shared copy. Nothing clashed.');
     assert.doesNotMatch(res.message, /fast-forward|rebase|merge-tree/i, 'plain words');
     assert.equal(res.isDefault, true, 'the page offers "Send main" afterwards');
     assert.equal(res.before, ours);

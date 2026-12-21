@@ -210,7 +210,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
 - **Send this branch to GitHub**: a branch's side panel has a quieter **Copy on GitHub** part, under the ways into
   the main line, that sends just that branch there as a branch of its own, without a PR and without putting it into
   main: to keep a copy, carry on from another computer or show someone. Once it is there, the same place offers
-  **Send N new changes to GitHub** when the branch gets more work. It is the same normal push as for main, so nothing
+  **Send N new commits to GitHub** when the branch gets more work. It is the same normal push as for main, so nothing
   there is overwritten. Before offering it, the panel asks GitHub what it has of the branch right now (it may have been
   sent from another computer), and says who will be able to see it there: on a public project, anyone. It isn't
   offered while Claude works on the branch, once its work is in main, or while an open PR carries the branch (**Send
@@ -237,7 +237,7 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   changing the shared installation. When Claude is done, anything it left there
   is saved on that branch and the copy is removed. The branch's side panel then lists under **Uses** which branch of
   each project the work used and at which version, e.g. `mujoco-cyclist: main`, and says when that branch has
-  **new changes since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
+  **new commits since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
   space to the branch only when it is worth seeing in the picture: when the work used a branch of the other project
   other than its main line (work spread over both projects, which has to go in together), with that branch written
   beside it, close to the branch, e.g. `mujoco-cyclist: fix-saddle-search` (branches that used the same branch of it

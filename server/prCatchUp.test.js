@@ -148,7 +148,7 @@ test('when the main line here has work not sent to GitHub yet, it is left alone 
     // GitHub's main line was downloaded, so the picture shows where it is.
     assert.equal(await sha(work, 'refs/remotes/origin/main'), await sha(bare, 'main'));
     // The note says it plainly.
-    assert.match(catchUpNote(notes[0], { defaultBranch: 'main' }).text, /PR #25 is in GitHub's main line\. Yours has 1 change not sent yet/);
+    assert.match(catchUpNote(notes[0], { defaultBranch: 'main' }).text, /PR #25 is in GitHub's main line\. Yours has 1 commit not sent yet/);
 
     // Putting the note away keeps it away.
     await s.api('/prs/25/catch-up/dismiss', 'POST');
@@ -265,7 +265,7 @@ test('the notes say plainly what is going on, with no git words', () => {
   assert.equal(going.kind, 'going');
   assert.equal(catchUpNote({ number: 25, base: 'release', state: 'going' }, { defaultBranch: 'main' }).text, 'Bringing PR #25 into your “release”…');
   const diverged = catchUpNote({ number: 25, base: 'main', state: 'diverged', ahead: 2 }, { defaultBranch: 'main' });
-  assert.equal(diverged.text, "PR #25 is in GitHub's main line. Yours has 2 changes not sent yet.");
+  assert.equal(diverged.text, "PR #25 is in GitHub's main line. Yours has 2 commits not sent yet.");
   assert.ok(diverged.bringIn && diverged.dismiss && !diverged.retry);
   assert.match(catchUpNote({ number: 25, base: 'main', state: 'held', reason: 'busy' }, { defaultBranch: 'main' }).text, /once Claude has finished/);
   assert.match(catchUpNote({ number: 25, base: 'main', state: 'held', reason: 'dirty' }, { defaultBranch: 'main' }).text, /edits not saved yet/);

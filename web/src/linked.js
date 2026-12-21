@@ -4,7 +4,7 @@
 // has to go in together), or something needs a look (see depDrawsLine()) (see server/deps.js for what
 // the server sends as `depStatus`: branch -> [{ path, name, branch, from, created, state, newCommits, unmerged, … }]).
 
-const changes = (n) => (n === 1 ? '1 new change' : `${n} new changes`);
+const changes = (n) => (n === 1 ? '1 new commit' : `${n} new commits`);
 
 const files = (n) => (n === 1 ? '1 file' : `${n} files`);
 
