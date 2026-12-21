@@ -205,6 +205,23 @@ export function toolsPrompt(tools) {
 }
 
 /**
+ * The lines about the toolchains of another project this task uses (`tools` from projectTools() on its copy `copy`,
+ * `name` the project): for each, how to build and test in that copy (every command starts with `cd <copy> && `, so it
+ * runs there and not in the task's own folder), how a new package goes into the copy's own dependency list, and
+ * never installing globally. The Python environment is depEnvLine()'s (projectEnv.js). [] for no known tools.
+ */
+export function depToolsPrompt(tools, { name, copy }) {
+  if (!copy) return [];
+  return (tools ?? []).filter(kindOf).map((t) => {
+    const tc = kindOf(t);
+    const cd = `cd ${sh(t.dir ? path.join(copy, t.dir) : copy)} && `;
+    const never = tc.global(t).map((f) => `\`${f}\``).join(', ');
+    return `  ${name} is a ${tc.label(t)} project${where(t)} (found from its \`${t.dir ? `${t.dir}/` : ''}${t.why}\`): in its copy, ${tc.run(t, cd)}. ` +
+      `If ${name} needs a new package, ${tc.add(t, cd)}, in its copy; never install globally (no ${never} or the like) or into ${name}'s own folder.`;
+  });
+}
+
+/**
  * `tools` in a sentence for the chat and files made for the person (see envHow() in projectEnv.js), or ''. `also`: it
  * comes after the sentence about the Python environment.
  */

@@ -1055,3 +1055,25 @@ test("a Node project's copy isn't given its node_modules; Claude is told to inst
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("another project's Node, Cargo and Go tools: Claude is told how to build and test in its copy", () => {
+  const dir = tmp();
+  try {
+    const copy = path.join(dir, 'lib copy');
+    fs.mkdirSync(path.join(copy, 'web'), { recursive: true });
+    fs.writeFileSync(path.join(copy, 'Cargo.toml'), '[package]\nname = "lib"\n');
+    fs.writeFileSync(path.join(copy, 'go.mod'), 'module lib\n');
+    fs.writeFileSync(path.join(copy, 'web', 'package.json'), '{"scripts":{"test":"x"}}');
+    fs.writeFileSync(path.join(copy, 'web', 'package-lock.json'), '{"lockfileVersion":3}');
+    const text = copiesPrompt([{ name: 'lib', path: path.join(dir, 'lib'), copy, branch: 'main' }]).join('\n');
+    assert.match(text, /lib is a Rust \(Cargo\) project.*`cd '[^']*lib copy' && cargo test`/);
+    assert.match(text, /lib is a Go project.*`cd '[^']*lib copy' && go test \.\/\.\.\.`/);
+    assert.match(text, /lib is a Node \(npm\) project in `web\/`.*`cd '[^']*lib copy\/web' && npm run test`/);
+    assert.match(text, /never install globally \(no `cargo install`/);
+    const plain = path.join(dir, 'plain');
+    fs.mkdirSync(plain);
+    assert.doesNotMatch(copiesPrompt([{ name: 'plain', path: plain, copy: plain, branch: 'main' }]).join('\n'), /plain is a/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
