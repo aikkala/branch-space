@@ -1,4 +1,4 @@
-description: The window where the person picks which other projects this project uses, the quiet "Link it?" suggestion for one that seems installed here from its folder, and the menu shown when a line from one of them is clicked.
+description: The window where the person picks which other projects this project uses, the quiet "Link it?" suggestion for one that seems installed here from its folder, the chips beside branch names for other projects' branches they go in together with, and the menus shown when one is clicked.
 symbols:
   LinkedProjectsDialog:
     description: Lets the person tick which other projects this one uses, picked from the projects Branch Space has seen, and saves the choice.
@@ -11,9 +11,16 @@ symbols:
     fingerprint: cfbd665a
   DepLineMenu:
     description: >
-      Shown when a faint line from another project is clicked: look at that project, or the branch the work here used, in a new tab (opening the project in Branch Space first if needed), or say this branch doesn't use it, which takes the line away.
-    fingerprint: "92b2dac8"
-  useShowDepLines:
+      Shown when a chip for another project's branch is clicked: look at that project, or the branch the work here used, in a new tab (opening the project in Branch Space first if needed), say this branch doesn't use it, which takes the chip away, or hide the chips. Under its heading it gives the chip's short state, as a phone has no hover text.
+    fingerprint: "29c2d707"
+  useShowDepChips:
     description: |
-      Gives the page whether lines to linked projects are drawn in this project, and a way to change it; follows changes made in Settings or the line menu.
-    fingerprint: dce0a3f0
+      Gives the page whether the chips for other projects' branches are shown in this project, and a way to change it; follows changes made in Settings or a chip's menu.
+    fingerprint: c98c3ecd
+  BranchChips:
+    description: >
+      The chips after a branch's name in the picture ("⇄ bike-fit: feature/x", "made for bike-fit: feature/x"), each in that project's colour and amber when it warns, measured snug once drawn; clicking or tapping one opens its menu.
+    fingerprint: "47715627"
+  DepChipsMenu:
+    description: The menu of a folded chip ("⇄ 3 linked branches"), listing its chips; picking one opens that chip's own menu.
+    fingerprint: 9f7d876a
