@@ -6,7 +6,7 @@ symbols:
     fingerprint: 9034f288
   UseMyVersionDialog:
     description: Confirms switching the app to the customised version (or to its newest changes), explaining that the app restarts and how to go back.
-    fingerprint: 3ef34332
+    fingerprint: f221c614
   BackToOfficialDialog:
     description: Confirms going back to the official version; the customised copy and its changes are kept.
     fingerprint: "521f85e0"

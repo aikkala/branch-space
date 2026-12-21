@@ -9,7 +9,7 @@ symbols:
     fingerprint: 5602e3b2
   TryButton:
     description: The side panel's way to try a branch. In the customised copy, "Switch to this branch" (the installed app runs it) with a plain note; in the self-hosted app, "Try this branch". Or what is going on with trying that branch.
-    fingerprint: "40c0b5e1"
+    fingerprint: "14c9f2b8"
   triedText:
     description: What the self-hosted app's top bar says about what it tries, including when a tried PR was accepted or closed.
     fingerprint: d321e9a1

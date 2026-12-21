@@ -29,7 +29,7 @@ symbols:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; a new branch can be made from it, it can be opened in Code Space, reviewed, and downloaded and tried in the app.
     notes: >
       When the branch has an open PR, says whether it clashes with where it goes in, in line with the colour of the PR's dashed line, and offers its review and, when it clashes, "Fix the clash with Claude" (which first makes a branch here from the PR's work). When the branch of the same name here is only behind this copy, it offers to get the newest version into it instead of fixing the clash on the older one; when both have changed, its comparison offers "Bring in GitHub's changes" for the branch here. At its end it offers to hide or show again just this PR's dashed line, or to hide all PR lines.
-    fingerprint: f1fd00f3
+    fingerprint: 015736fb
   PrLineChoice:
     description: >
       The small line at the end of a branch's panel, naming the PR, to hide just its dashed line in the picture (or show it again once hidden), or to hide all PR lines.
@@ -45,11 +45,11 @@ symbols:
   BringInRemote:
     description: >
       The "Bring in GitHub's changes" part of a panel, for a branch here whose copy on GitHub has also changed: says what changed on each side, that the two are checked first and nothing is sent by itself, and asks the server to bring the changes in. Once they are in, it says so and offers sending the branch to GitHub as a separate press.
-    fingerprint: 403ff9cb
+    fingerprint: 1542f822
   NewerOnRemote:
     description: >
       The "Get the newest version from GitHub" part of a branch's panel, shown when the branch here is only behind its copy there: says what is newer there and that nothing here is lost, and asks the server to bring the branch up to date.
-    fingerprint: 7ea593e5
+    fingerprint: bcc89a62
   ForkPrPanel:
     description: Details for a PR from someone else's copy of the project, with a link to GitHub and Claude's review; it offers no building or merging, since it isn't one of the person's branches.
     fingerprint: "92eded0d"

@@ -2,5 +2,7 @@ description: Words and buttons for the task-remove chat card in each of its stat
 symbols:
   taskRemoveCard:
     description: Gives the card's label, look and the buttons to show for a task-remove message.
+    fingerprint: d02b4243
   taskName:
-    description: Names the task as the card shows it, "Task 12: Dark mode".
+    description: 'Names the task as the card shows it, "Task 12: Dark mode".'
+    fingerprint: cf03317a

@@ -5,7 +5,7 @@ symbols:
     description: Says whether issues can be sent from this computer, has Claude reply in the chat (looking at Branch Space's code read-only) and sends the finished issue, with any guess at the cause and details the person kept, using GitHub's helper program. Claude uses the Claude account of the project the page shows.
     notes: >
       When GitHub's helper program is missing or nobody is signed in, the page is given GitHub's own "new issue" page with the text filled in instead. Only for a problem, and only after the person said yes, does Claude get to look where it happened (the chosen branch and commit, and a copy of the files it changed); this is cleaned of private details (again on every chat message), and the copy of the files is removed when the window closes or after a few hours.
-    fingerprint: 96df4ada
+    fingerprint: 7a0c700f
   IssueReports.details:
     description: Gathers what Claude may look at for the branch and commit chosen (see diagnostics.js) for a person who agreed to it, and refuses without that yes.
     fingerprint: a3f1f857

@@ -8,7 +8,7 @@ symbols:
     fingerprint: 62fa8deb
   filesEndedText:
     description: "What the chat's Claude is told in place of a message when files it had made are finished, or couldn't be, so it writes the person a short, honest note by itself."
-    fingerprint: 9cd7829e
+    fingerprint: c0b96dfd
   makeSystemPrompt:
     description: "Standing instructions for the Claude that makes the files: where to work, not to install software on the computer, to check the result by looking at it within a few rounds, and to say honestly what wasn't checked or isn't right."
     fingerprint: 11a6dd82

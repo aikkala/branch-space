@@ -28,7 +28,7 @@ symbols:
     fingerprint: c33f88f1
   LeftoverPilot:
     description: Checks every minute, within the time window, each ticked project and starts autopilot there when allowance is about to go unused, once per allowance and reset, remembering the latest starts for Settings.
-    fingerprint: 746265c2
+    fingerprint: 45df9067
   leftoverRouter:
     description: The app-wide routes Settings uses to read and change these settings, listing the open and recent projects to tick and saying when Claude uses an API key.
     fingerprint: 0b51fce4
