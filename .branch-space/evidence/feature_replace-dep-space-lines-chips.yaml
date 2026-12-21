@@ -1,0 +1,50 @@
+done:
+  - Each branch gets a chip beside its name for each other project's branch it goes in together with ("⇄ bike-fit: feature/x"), and for the branch it was made for, in that project's colour
+  - A chip shows only while there is something to act on, warns like a warning, and goes once this branch is finished and the other side is merged or was its main line
+  - Clicking a chip opens the menu the line used to open; several chips fold into one with a count when room is short; the layout leaves room for chips
+  - The dep lines and run lines from space are gone, with their helpers, styles and tests
+  - Run tags say when the branch they used is in the other project's main line now, or was removed
+  - The Settings switch is about the chips, keeping the stored choice
+  - Code Space descriptions, README and system.yaml say chips, not lines
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The chip rule (show, warn, hide) and the chip row (fold with a count) are pure functions in linked.js, with tests
+    done: [1, 2, 3]
+    files: [web/src/linked.js, server/links.test.js]
+    evidence:
+      - { kind: test, what: "Chip shows, warns and hides; made-for chips; folding; room in labelWidth", test: server/links.test.js }
+  - claim: The picture draws the chips beside branch names, the layout and view fit leave room for them, and clicking one opens DepLineMenu (a folded one lists its chips first)
+    done: [1, 3]
+    files: [web/src/App.jsx, web/src/Linked.jsx, web/src/branchLabel.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Desktop, space theme: a calm chip, a warning chip next to another, a made-for chip", file: chips-desktop-space.png, result: "Chips sit right after each name row, in the project's colour, the warn one amber; nothing overlaps" }
+      - { kind: picture, what: Desktop light theme, file: chips-desktop.png }
+      - { kind: picture, what: Clicking a chip opens the same menu the line had, file: chip-menu-desktop.png }
+      - { kind: picture, what: "Phone: two chips fold into '⚠ 2 linked branches'", file: chips-phone.png }
+      - { kind: picture, what: "Phone: the folded chip's menu lists both", file: chips-folded-menu-phone.png }
+      - { kind: picture, what: "Phone with the setting off: no chips", file: chips-off-phone.png }
+      - { kind: command, what: "Phone tour of the picture, PR line and runs-menu screens", command: "npm run phone-tour -- --out /tmp/tour-chips --only main,pr-line-picture,pr-line-badge,commit-runs,commit-runs-jobs,commit-runs-open-run,settings-project-uses --phone-only", expect: "Phone tour passed", result: "Passed (first run found run rows breaking in two from my flex-wrap; fixed with a grid only when tags are there)" }
+  - claim: The dep lines and run lines, their helpers (depLines, depDrawsLine, depOrigin, depTouch, depGeometry, depWordsAt, along, runsDeps), the badge hover and the .link-line/.run-line/.made-for-tag styles are removed, with their tests
+    done: [4]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx, server/commitRuns.test.js]
+    evidence:
+      - { kind: command, what: No leftovers in the code, command: "! grep -rnE 'depDrawn|runLines|depLines|depOrigin|depGeometry|depTouch|depWordsAt|depDrawsLine|runsDeps|[.]link-line|[.]run-line|made-for-tag' web/src" }
+      - { kind: test, what: The styles no longer have the line classes, test: server/links.test.js }
+  - claim: Run tags add "in bike-fit's main now" or "branch removed" from the page's depStatus, and now also show under each run in a version's runs menu
+    done: [5]
+    files: [web/src/runDeps.js, web/src/RunDeps.jsx, server/runDepsWords.test.js]
+    evidence:
+      - { kind: test, what: usedTags notes and otherBranchNow, test: server/runDepsWords.test.js }
+      - { kind: text, what: Limit, text: "Only known when some branch here used that same branch (depStatus); otherwise the tag has no note. Not shown in a screenshot: the tour's sample runs use no other project." }
+  - claim: The Settings switch is "Show chips for other projects' branches", stored under the same key, so off still hides them
+    done: [6]
+    files: [web/src/Settings.jsx]
+    evidence:
+      - { kind: test, what: On unless turned off, test: server/links.test.js }
+      - { kind: picture, what: Chips gone with the stored choice off, file: chips-off-phone.png }
+  - claim: Descriptions and docs describe chips instead of lines
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Code Space entries for the changed files are current, command: "node bin/branch-space.js map status", result: "No entries for Linked.jsx, linked.js, CommitRuns.jsx, RunDeps.jsx, runDeps.js, branchLabel.js, App.jsx or Settings.jsx left out of date" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2309 passed, 0 failed, 6 skipped" }

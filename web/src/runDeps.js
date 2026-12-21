@@ -137,24 +137,48 @@ export function taskDepWords(choice) {
 }
 
 /**
- * The small tags on a run's card and its Console tab naming each other project it ran with and which branch:
- * "used bike-fit · feature/x" (its own folder as it was: the branch that folder had open, or its commit when it had
- * none). `deps`: what the run recorded (see server/runDeps.js); `links`: this project's linked projects ([{ path }]),
- * for each one's colour (`colour`: the N of the --c-dep-N variables, as its lines in the picture have; see depColour).
- * `title`: the hover text, in full. [] when it ran with none.
+ * How another project's branch `branch` (in the project at `path`) is doing now, from what the page already knows:
+ * the branches here whose work used it (`depStatus`, see server/deps.js). { state: 'merged', note: "in bike-fit's main
+ * now" } once it is in that project's main line, { state: 'gone', note: 'branch removed' } once it is gone, else null
+ * (also when no branch here used it, so the page can't tell).
  */
-export function usedTags(deps, links = []) {
+export function otherBranchNow(path, branch, name, depStatus = {}) {
+  if (!path || !branch) return null;
+  const seen = Object.values(depStatus ?? {}).flat().filter((d) => d?.path === path && d.branch === branch);
+  const gone = seen.find((d) => d.state === 'gone');
+  if (gone) return { state: 'gone', note: 'branch removed', title: `${name} has no branch called ${branch} any more.` };
+  const merged = seen.find((d) => d.state === 'merged');
+  if (merged) {
+    const main = merged.defaultBranch ?? 'main line';
+    return { state: 'merged', note: `in ${name}'s ${main} now`, title: `${branch} has been put into ${name}'s ${main} since.` };
+  }
+  return null;
+}
+
+/**
+ * The small tags on a run's card, its Console tab and its row in a version's runs menu naming each other project it
+ * ran with and which branch: "used bike-fit · feature/x" (its own folder as it was: the branch that folder had open,
+ * or its commit when it had none). `deps`: what the run recorded (see server/runDeps.js); `links`: this project's
+ * linked projects ([{ path }]), for each one's colour (`colour`: the N of the --c-dep-N variables, as its chips in the
+ * picture have; see depColour). `depStatus`: the page's, so a branch since merged into that project's main line or
+ * removed gets a short `note` ("in bike-fit's main now", "branch removed"; see otherBranchNow). `title`: the hover
+ * text, in full. [] when it ran with none.
+ */
+export function usedTags(deps, links = [], { depStatus = {} } = {}) {
   const list = (deps ?? []).filter((d) => d?.path);
   const others = list.map((d) => d.path);
   return list.map((d) => {
     const which = d.use || d.on || short(d.sha);
     const name = d.name || String(d.path).split(/[\\/]/).filter(Boolean).at(-1) || d.path;
+    const branch = d.use || d.on || null;
+    const now = otherBranchNow(d.path, branch, name, depStatus);
     return {
       path: d.path,
       name,
-      branch: d.use || d.on || null,
+      branch,
       label: `used ${name}${which ? ` · ${which}` : ''}`,
-      title: `This ran with ${name}: ${depWhat({ ...d, name })}.`,
+      note: now?.note ?? null,
+      title: `This ran with ${name}: ${depWhat({ ...d, name })}.${now ? ` ${now.title}` : ''}`,
       colour: depColour(d.path, links ?? [], others),
     };
   });

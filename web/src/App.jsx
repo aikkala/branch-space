@@ -39,15 +39,15 @@ import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
 import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
-import { depText, depLines, depColour, depTouch, depOrigin, depGeometry, depWordsAt, depMergeWarnings, madeForText, madeForMergeWarnings, withMadeFor } from './linked.js';
+import { depMergeWarnings, madeForMergeWarnings, depChips, chipRow, CHIP_ROW_MAX, CHIP_ROW_MAX_PHONE } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { TOAST_EVENT } from './copyTo.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
-import { DepLineMenu, LinkSuggestion, useShowDepLines } from './Linked.jsx';
-import { LinkedProjects } from './RunDeps.jsx';
+import { BranchChips, DepChipsMenu, DepLineMenu, LinkSuggestion, useShowDepChips } from './Linked.jsx';
+import { LinkedProjects, OtherBranches } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
 import { queueLabel } from './runQueue.js';
 import { QueuePaused } from './Slots.jsx';
@@ -58,7 +58,7 @@ import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
-import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, shownBranchName } from './branchLabel.js';
+import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
 import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
@@ -75,7 +75,7 @@ import { WindowOrder, showWindow, usePhone } from './Window.jsx';
 import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
-import { runsByCommit, runsDeps } from './commitRuns.js';
+import { runsByCommit } from './commitRuns.js';
 import { RunsBadge, RunsMenu } from './CommitRuns.jsx';
 import { RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
@@ -84,6 +84,9 @@ import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
 
 // (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
 const NO_LINKS = [];
+const NO_DEP_STATUS = {};
+// (A branch without chips for other projects' branches, see chipRow in linked.js.)
+const NO_CHIPS = { chips: [], width: 0 };
 
 const STATUS_COLOR = {
   default: 'var(--c-default)',
@@ -150,17 +153,16 @@ export default function App() {
     setSelectedCommit(null);
     setSelectedForkPr(number);
   };
-  // A faint line from another project that was clicked: { key, at: { x, y } } (its menu, see DepLineMenu).
+  // A chip for another project's branch that was clicked: { key, at: { x, y } } (its menu, see DepLineMenu).
   const [depMenu, setDepMenu] = useState(null);
   const closeDepMenu = useCallback(() => setDepMenu(null), []);
   // A dashed PR line that was clicked: { key (its branch), at: { x, y } } (its menu, see PrLineMenu).
   const [prMenu, setPrMenu] = useState(null);
   const closePrMenu = useCallback(() => setPrMenu(null), []);
-  // The commands that ran on a version: the badge whose menu is open, { sha, at: { x, y } } (see RunsMenu), the badge
-  // pointed at (its sha), and a Console tab being removed from that menu ({ tab, title, runs, closeFirst }).
+  // The commands that ran on a version: the badge whose menu is open, { sha, at: { x, y } } (see RunsMenu), and a
+  // Console tab being removed from that menu ({ tab, title, runs, closeFirst }).
   const [runsMenu, setRunsMenu] = useState(null);
   const closeRunsMenu = useCallback(() => setRunsMenu(null), []);
-  const [runsHover, setRunsHover] = useState(null);
   const [removingTab, setRemovingTab] = useState(null);
   // One run picked from a version's menu in the picture to remove ({ run, total }, see RemoveRunDialog).
   const [removingRun, setRemovingRun] = useState(null);
@@ -226,7 +228,7 @@ export default function App() {
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
   const [hiddenPrLines, setPrLineHidden] = useHiddenPrLines();
-  const [showDepLines] = useShowDepLines();
+  const [showDepChips] = useShowDepChips();
   const [tasksOpen, setTasksOpen] = useState(() => localStorage.getItem(TASKS_OPEN_KEY) === '1');
   const [, setAskSetting] = useState(0); // re-render after the "don't ask again" setting changes
   const svgRef = useRef(null);
@@ -286,9 +288,15 @@ export default function App() {
   // small changes don't reshuffle the picture; layout tidies it up now and then (see `lanes` in layout.js).
   const laneMemory = useRef(undefined);
   if (laneMemory.current === undefined) laneMemory.current = { lanes: loadLanes(projectIdFromPath()), saved: null };
+  // The chips beside each branch's name for the other projects' branches it goes together with (see depChips in
+  // linked.js), laid out (folded into one when there are too many for the room), so the layout leaves room for them.
+  const chipsFor = useCallback(
+    (name, remote = false) => (showDepChips && state && !remote ? chipRow(depChips(name, state), { max: phone ? CHIP_ROW_MAX_PHONE : CHIP_ROW_MAX }) : NO_CHIPS),
+    [state, showDepChips, phone],
+  );
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }), lanes: laneMemory.current.lanes }) : null),
-    [state, recent, openPrs],
+    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }), lanes: laneMemory.current.lanes }) : null),
+    [state, recent, openPrs, chipsFor],
   );
   // Remember the rows as drawn now (only lines still drawn, so removed branches are forgotten). When a line did change
   // rows, the picture slides it there for a moment (`lanes-slide` in styles.css) instead of jumping.
@@ -332,15 +340,23 @@ export default function App() {
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
     const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
-    const usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
+    let usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
     const minX = graph.minX ?? 0; // the faded-away past, when older history is folded
     const span = graph.width - minX;
-    const k = Math.max(0.4, Math.min(1.3, usableW / Math.max(span, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
+    const kFor = (w) => Math.max(0.4, Math.min(1.3, w / Math.max(span, 1), usableH / Math.max(graph.maxY - graph.minY, 1)));
+    let k = kFor(usableW);
+    // A label (with its chips for other projects' branches) reaching further right than that room: make it fit too.
+    const labelsRight = Math.max(0, ...graph.lines.filter((l) => l.name && l.tip).map((l) => l.tip.x + 18 + labelWidth(l.name, l.remote, state, { chips: chipsFor(l.name, l.remote).width })));
+    const over = (labelsRight - graph.width) * k - 240;
+    if (over > 0) {
+      usableW = Math.max(0, usableW - over);
+      k = kFor(usableW);
+    }
     const left = 60 + chatW + historyW;
     const x = (span * k < usableW ? left + (usableW - span * k) / 2 : left + usableW - span * k) - minX * k;
     setView({ k, x, y: H / 2 - ((graph.minY + graph.maxY) / 2) * k });
-  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, phone]);
+  }, [graph, selected, selectedCommit, selectedForkPr, chatDocked, phone, state, chipsFor]);
 
   useEffect(() => {
     if (!userMoved.current) fit();
@@ -1566,29 +1582,6 @@ export default function App() {
     const at = drag?.moved ? mainDropLine({ lines, defaultBranch: state.defaultBranch, source: drag.source, view, right: drag.right }) : null;
     return at && { ...at, d: `M${at.x1},${at.y} L${at.x2},${at.y}` };
   })();
-  // Projects this one uses: a faint line from space to each branch that worked with one (see linked.js). Lines for
-  // the same branch of the same project come from the same place.
-  const depDrawn = (() => {
-    // Each project gets its own colour (the same one on the side panel, see depColour).
-    // (And a line for each branch here made for another project's branch, see madeForText, until both are in.)
-    const withMarks = withMadeFor(state.depStatus, state.madeFor, { mergedHere: (b) => state.vsDefault?.[b]?.status === 'merged' });
-    const paths = Object.values(withMarks).flat().map((d) => d.path);
-    const drawn = !showDepLines ? [] : depLines(lines, withMarks).map((d) => ({
-      ...d,
-      colour: depColour(d.dep.path, state.links, paths),
-      touch: depTouch({ x: d.tip.x * view.k + view.x, y: d.tip.y * view.k + view.y }, d.slot),
-      text: d.dep.madeFor
-        ? (({ line, ...t }) => ({ ...t, label: line }))(madeForText(d.dep, { branch: d.branch, project: state.repo.name, merged: state.vsDefault?.[d.branch]?.status === 'merged' }))
-        : depText(d.dep, { branch: d.branch, project: state.repo.name }),
-      openId: d.dep.madeFor ? d.dep.openId ?? null : state.links?.find((l) => l.path === d.dep.path)?.openId ?? null,
-    }));
-    const origins = [];
-    for (const d of drawn) origins[d.group] ??= depOrigin(drawn.filter((o) => o.group === d.group).map((o) => o.touch), d.group);
-    return drawn.map((d) => {
-      const geo = depGeometry(origins[d.group], d.touch);
-      return { ...d, origin: origins[d.group], geo, words: depWordsAt(geo, d.slot) };
-    });
-  })();
   // Open PRs from someone else's copy of the project: a faint line from deep space (below the picture) to the
   // commit on the main line where the PR's work started (see forkPrs.js).
   const forkDrawn = !showForkPrs ? [] : forkPrLines(state.openPrs?.forks, nodes, state.defaultBranch).map((f, i) => {
@@ -1597,26 +1590,9 @@ export default function App() {
     return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
   });
   // The commands that ran on each version drawn (only the runs in a Console tab): a badge on its dot (see
-  // CommitRuns.jsx). While one is pointed at or its menu is open, faint lines come in from the other projects those
-  // runs used, in each project's own colour, like the lines to the branches above (only when those are shown at all).
+  // CommitRuns.jsx).
   const runsBy = runsByCommit(state.chatJobs ?? [], state.consoleTabs ?? []);
   const runsShown = [...runsBy].filter(([sha]) => nodes.has(sha));
-  const runsLit = runsMenu?.sha ?? runsHover;
-  const runLines = (() => {
-    const node = runsLit && nodes.get(runsLit);
-    if (!showDepLines || !node || !runsBy.has(runsLit)) return [];
-    const deps = runsDeps(runsBy.get(runsLit));
-    const paths = [...Object.values(state.depStatus ?? {}).flat().map((d) => d.path), ...deps.map((d) => d.path)];
-    const at = { x: node.x * view.k + view.x, y: node.y * view.k + view.y };
-    return deps.map((d, slot) => {
-      // (From the same place in space as the line of that project's branch to a branch here, when there is one.)
-      const same = depDrawn.find((o) => o.dep.path === d.path && o.dep.branch === d.branch);
-      const touch = { x: at.x - 4 - slot * 6, y: at.y - 6 - slot * 4 };
-      const origin = same?.origin ?? depOrigin([touch], (depDrawn[0]?.groups ?? 0) + slot);
-      const geo = depGeometry(origin, touch);
-      return { ...d, colour: depColour(d.path, state.links, paths), touch, origin, geo, words: depWordsAt(geo, slot) };
-    });
-  })();
   const selectedFork = selectedForkPr != null ? state.openPrs?.forks?.find((p) => p.number === selectedForkPr) ?? null : null;
   // Open PRs: a dashed line from the branch to where it is proposed to go in.
   // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
@@ -1630,7 +1606,7 @@ export default function App() {
     remoteVsDefault: state.remoteVsDefault,
     remoteVsLocal: state.remoteVsLocal,
     defaultBranch: state.defaultBranch,
-    labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow }),
+    labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
@@ -1646,7 +1622,7 @@ export default function App() {
   const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
     lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed,
     pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
-    nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true }),
+    nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true, chips: chipsFor(l.name, l.remote).width }),
     subText: (l) => labelSubText(l.name, l.remote, state),
   }) : [], { mark: (p) => prMarks.get(p) });
   const hidePrLine = (p) => {
@@ -1751,11 +1727,13 @@ export default function App() {
   );
   const barItem = (key) => !topbarFolded.includes(key) && tbItem(key, topbarNodes[key]);
 
-  // (A run's "used bike-fit · feature/x" tags take each linked project's colour from this list, see UsedTags.)
+  // (A run's "used bike-fit · feature/x" tags take each linked project's colour from this list, and say from
+  // depStatus when that branch is merged there now or removed, see UsedTags.)
   const linkedList = state.links ?? NO_LINKS;
   return (
     <WindowOrder.Provider value={windowStack}>
     <LinkedProjects.Provider value={linkedList}>
+    <OtherBranches.Provider value={state.depStatus ?? NO_DEP_STATUS}>
     <QueuePaused.Provider value={queuePaused}>
     <div className={`app${phone ? ' phone' : ''}`}>
       <TouchTips />
@@ -1918,44 +1896,6 @@ export default function App() {
               </feMerge>
             </filter>
           </defs>
-          {/* projects this one uses: faint lines drifting in from space to the branches that worked with them */}
-          {depDrawn.map((d, i) => {
-            const gid = `dep-fade-${i}`;
-            return (
-              <g key={d.key} className={`link-line ${d.text.warn ? 'warn' : ''} ${d.text.done ? 'done' : ''} ${d.dep.state === 'missing' || d.dep.state === 'gone' || d.dep.state === 'unknown' ? 'missing' : ''} ${depMenu?.key === d.key ? 'selected' : ''}`}
-                 style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}
-                 onClick={(e) => { e.stopPropagation(); setDepMenu({ key: d.key, at: { x: e.clientX, y: e.clientY } }); }}
-                 onPointerDown={(e) => e.stopPropagation()}>
-                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
-                  <stop offset="0" className="fade-out" />
-                  <stop offset="1" className="fade-in" />
-                </linearGradient>
-                <path className="hit" d={d.geo.d} />
-                <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
-                <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
-                <text className="name" x={d.words.x} y={d.words.y}>
-                  {d.text.label}
-                  {d.text.note && <tspan className="dep-note" dx={6}>· {d.text.note}</tspan>}
-                </text>
-                <title>{`${d.text.title}\n${d.dep.madeFor ? (d.dep.state === 'unknown' ? 'Click to hide these lines.' : `Click to look at ${d.dep.branch} in ${d.dep.name}.`) : `Click to look at ${d.dep.name}, or to say ${d.branch} doesn't use it.`}`}</title>
-              </g>
-            );
-          })}
-          {/* the other projects the commands on a version used: only while its badge is pointed at or its menu open */}
-          {runLines.map((d, i) => {
-            const gid = `run-dep-fade-${i}`;
-            return (
-              <g key={d.key} className="link-line run-line" style={{ '--dep-line': `var(--c-dep-${d.colour})`, '--dep-text': `var(--c-dep-${d.colour}-text)` }}>
-                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={d.origin.x} y1={d.origin.y} x2={d.touch.x} y2={d.touch.y}>
-                  <stop offset="0" className="fade-out" />
-                  <stop offset="1" className="fade-in" />
-                </linearGradient>
-                <path className="strand" d={d.geo.d} style={{ stroke: `url(#${gid})` }} />
-                <circle className="touch" cx={d.touch.x} cy={d.touch.y} r={3} />
-                <text className="name" x={d.words.x} y={d.words.y}>{d.branch ? `${d.name}: ${d.branch}` : d.name}</text>
-              </g>
-            );
-          })}
           {/* PRs from someone else's copy of the project: faint lines drifting up from space to where their work started */}
           {forkDrawn.map((f, i) => {
             const gid = `fork-fade-${i}`;
@@ -2090,7 +2030,6 @@ export default function App() {
             {/* the commands that ran on a version: "▶ 3", hollow when one had changes not saved yet; click for the list */}
             {runsShown.map(([sha, runs]) => (
               <RunsBadge key={`runs-${sha}`} node={nodes.get(sha)} runs={runs} open={runsMenu?.sha === sha}
-                         onHover={(on) => setRunsHover((h) => (on ? sha : h === sha ? null : h))}
                          onOpen={(at) => setRunsMenu((m) => (m?.sha === sha ? null : { sha, at }))} />
             ))}
 
@@ -2217,11 +2156,6 @@ export default function App() {
                       {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
                         <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
                       )}
-                      {/* (Said by its line from space instead, when those are drawn.) */}
-                      {!l.remote && !showDepLines && state.madeFor?.[l.name] && (() => {
-                        const t = madeForText(state.madeFor[l.name], { branch: l.name, project: state.repo.name, merged: state.vsDefault?.[l.name]?.status === 'merged' });
-                        return <tspan className={`made-for-tag${t.warn ? ' warn' : ''}`} dx={8}>{t.tag}<title>{t.title}</title></tspan>;
-                      })()}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -2229,6 +2163,11 @@ export default function App() {
                       )}
                       <title>{[...new Set([fullName, ...(l.remote ? [remoteTitle(l.name)] : [commitCountTitle(count, l.name, state.defaultBranch), sync?.title])].filter(Boolean))].join('\n')}</title>
                     </text>
+                    {/* other projects' branches it goes together with: a chip for each (click for its menu) */}
+                    {!l.remote && (
+                      <BranchChips row={chipsFor(l.name)} x={labelWidth(l.name, false, state, { nameRow: true }) + CHIPS_GAP} selected={depMenu?.key ?? null}
+                                   onOpen={(chip, at) => setDepMenu((m) => (m?.key === chip.key ? null : { key: chip.key, at }))} />
+                    )}
                     {l.remote && <text className="sub" y={16}>{remoteSubText(l.name, state)}</text>}
                     {job?.status === 'running' && <text className="sub" y={16}>{workingText(job)}</text>}
                     {job?.status === 'running' && planProgress(job) && (
@@ -2515,8 +2454,12 @@ export default function App() {
       {removingTab && <RemoveTabDialog key={removingTab.tab.id} {...removingTab} onClose={() => setRemovingTab(null)} />}
       {removingRun && <RemoveRunDialog key={removingRun.run.job.id} {...removingRun} onClose={() => setRemovingRun(null)} />}
       {depMenu && (() => {
-        const d = depDrawn.find((o) => o.key === depMenu.key);
-        return d ? <DepLineMenu key={d.key} dep={d.dep} branch={d.branch} openId={d.openId} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} /> : null;
+        // (A folded chip's menu lists its chips; picking one opens that chip's own menu in the same place.)
+        const shown = named.filter((l) => !l.remote).flatMap((l) => chipsFor(l.name).chips);
+        const c = shown.find((o) => o.key === depMenu.key) ?? shown.flatMap((o) => o.chips ?? []).find((o) => o.key === depMenu.key);
+        if (!c) return null;
+        if (c.collapsed) return <DepChipsMenu key={c.key} chip={c} at={depMenu.at} onPick={(one) => setDepMenu({ key: one.key, at: depMenu.at })} onClose={closeDepMenu} />;
+        return <DepLineMenu key={c.key} dep={c.dep} branch={c.branch} openId={c.openId} note={c.note} warn={c.warn} at={depMenu.at} onClose={closeDepMenu} onChanged={refresh} />;
       })()}
 
       {branchReview && (
@@ -2845,6 +2788,7 @@ export default function App() {
       </div>
     </div>
     </QueuePaused.Provider>
+    </OtherBranches.Provider>
     </LinkedProjects.Provider>
     </WindowOrder.Provider>
   );

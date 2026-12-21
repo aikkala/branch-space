@@ -28,9 +28,6 @@ symbols:
   removeRunWords:
     description: "The words of the window that asks before one run is removed: which run of which job, that its saved output goes, and whether the job's other runs stay or, for its only run, that the job goes too."
     fingerprint: 4e83e380
-  runsDeps:
-    description: The other projects the runs on a version used, once each, with the branch each ran with, for the faint lines drawn to that version.
-    fingerprint: 534f51ae
   runsHeading:
     description: The list's heading - how many jobs ran on which version, and how many runs in all when that is more.
     fingerprint: 249c99e2

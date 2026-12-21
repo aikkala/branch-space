@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { consoleRemoveRun } from '../web/src/consoleTabs.js';
 import * as commitRuns from '../web/src/commitRuns.js';
-import { runsByCommit, runsBadge, runRow, runActions, runsDeps, runsHeading, runsByJob, jobRow, jobActions, removeJobWords, removeRunWords } from '../web/src/commitRuns.js';
+import { runsByCommit, runsBadge, runRow, runActions, runsHeading, runsByJob, jobRow, jobActions, removeJobWords, removeRunWords } from '../web/src/commitRuns.js';
 
 const NOW = 1_000_000_000;
 const job = (id, extra = {}) => ({ id, command: `echo ${id}`, branch: 'main', sha: 'aaaaaaa1111', dirty: false, status: 'done', startedAt: NOW - 60_000, endedAt: NOW - 50_000, exitCode: 0, ...extra });
@@ -208,19 +208,6 @@ test('the badge and heading count jobs, and runs too when a job ran more than on
   assert.equal(runsBadge(runs).label, '▶ 3');
   assert.equal(runsHeading(runs, 'abcdef0123'), '2 jobs ran on version abcdef0, 3 runs in all');
   assert.match(runsBadge([{ job: job('a', { dirty: true }), tab }, { job: job('b'), tab }]).title, /One run also had changes/);
-});
-
-test('the other projects the runs used, once each, with the branch they ran with', () => {
-  const runs = [
-    { job: job('a', { deps: [{ path: '/p/bike-fit', name: 'bike-fit', use: 'feature/saddle', sha: '123' }] }) },
-    { job: job('b', { deps: [{ path: '/p/bike-fit', name: 'bike-fit', use: 'feature/saddle', sha: '123' }, { path: '/p/sam-video', name: null, use: null, on: 'main', unsaved: 2 }] }) },
-    { job: job('c') },
-  ];
-  assert.deepEqual(runsDeps(runs).map(({ path, name, branch }) => ({ path, name, branch })), [
-    { path: '/p/bike-fit', name: 'bike-fit', branch: 'feature/saddle' },
-    { path: '/p/sam-video', name: 'sam-video', branch: 'main' },
-  ]);
-  assert.deepEqual(runsDeps([{ job: job('d') }]), []);
 });
 
 test('the menu heading says how many jobs ran on which version', () => {

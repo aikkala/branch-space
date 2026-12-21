@@ -151,6 +151,9 @@ export function prClashText(clash) {
   return `PR #${clash.number} clashes with ${clash.against} — click for details`;
 }
 
+/** The room between a branch's name row and its chips (px; see BranchChips in Linked.jsx). */
+export const CHIPS_GAP = 10;
+
 /** The longest text "Claude working · …" under a name can show (its activity is cut to 48 characters). */
 const WORKING_LONGEST = `Claude working · ${'x'.repeat(48)}`;
 
@@ -178,8 +181,10 @@ export function labelSubTexts(name, remote, state) {
  * shortened (see shownBranchName).
  * `nameRow`: only the first row (the name and the notes after it), which is what an open PR's dashed line, running
  * on along the branch's lane, has to get past; the small text under it sits below that line.
+ * `chips`: how wide the chips after the name for other projects' branches are (px, see chipRow() in linked.js), so
+ * the layout leaves room for them too.
  */
-export function labelWidth(name, remote, state, { nameRow = false } = {}) {
+export function labelWidth(name, remote, state, { nameRow = false, chips = 0 } = {}) {
   let main = textWidth(shownBranchName(name, state), 13.5);
   const count = remote ? null : state.commitCounts?.[name];
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
@@ -189,6 +194,7 @@ export function labelWidth(name, remote, state, { nameRow = false } = {}) {
   if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
   const suggestion = !remote && state.customisation?.isCustomisation ? branchTag(branchSuggestion(state.customisation, name)) : null;
   if (suggestion) main += 8 + textWidth(suggestion, 11);
+  if (chips > 0) main += CHIPS_GAP + chips;
   if (nameRow) return main;
   return Math.max(main, ...labelSubTexts(name, remote, state).map((t) => textWidth(t, 11.5)));
 }

@@ -20,5 +20,5 @@ symbols:
     description: In the branch panel, which branch of each such project every command on that branch uses, changed for the whole branch from there.
     fingerprint: 443980ca
   UsedTags:
-    description: The small tags "used bike-fit · feature/x" on a run's card and in its Console tab, in that project's colour (the same as its lines in the picture), or just a coloured dot for each on the Console tab's narrow button.
-    fingerprint: 7600fd4b
+    description: The small tags "used bike-fit · feature/x" on a run's card, in its Console tab and under it in a version's runs menu, in that project's colour (the same as its chips in the picture), with "· in bike-fit's main now" or "· branch removed" when that branch has moved on so, or just a coloured dot for each on the Console tab's narrow button.
+    fingerprint: 8563ed2f

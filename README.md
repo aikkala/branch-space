@@ -237,32 +237,37 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   changing the shared installation. When Claude is done, anything it left there
   is saved on that branch and the copy is removed. The branch's side panel then lists under **Uses** which branch of
   each project the work used and at which version, e.g. `mujoco-cyclist: main`, and says when that branch has
-  **new commits since**, is **in the other project's main line now**, or was **removed**. A faint line drifts in from
-  space to the branch only when it is worth seeing in the picture: when the work used a branch of the other project
-  other than its main line (work spread over both projects, which has to go in together), with that branch written
-  beside it, close to the branch, e.g. `mujoco-cyclist: fix-saddle-search` (branches that used the same branch of it
-  share one line's starting point), or when something needs a look (e.g. Claude left unsaved changes there). Using
-  the main line, as most tasks do, draws no line. **Click the line** to look at that project, or at the branch of it
-  the work used, in a new tab (Branch Space opens the project first if it isn't open), or to say the branch **doesn't
-  use** that project after all, which takes the line away. Merging such a branch into the main line warns you if its
+  **new commits since**, is **in the other project's main line now**, or was **removed**. A small chip beside the
+  branch's name in the picture, in that project's colour, e.g. `⇄ mujoco-cyclist: fix-saddle-search`, shows only while
+  there is something to act on: the branch of the other project isn't in that project's main line yet (work spread
+  over both projects, which has to go in together), or something needs a look (it moved on, was removed or can't be
+  found, Claude left unsaved changes there, or Claude's commands touched its own folder; such a chip is amber, `⚠ …`).
+  Its hover text says what happened. Once the branch here is in this project's main line and the other one is merged
+  too (or was that project's main line), the chip goes. Using the main line, as most tasks do, gets no chip. Several
+  chips on one branch fold into one, `⇄ 3 linked branches`, when there isn't room (sooner on a phone). **Click a chip**
+  to look at that project, or at the branch of it the work used, in a new tab (Branch Space opens the project first if
+  it isn't open), or to say the branch **doesn't use** that project after all, which takes the chip away; **Settings →
+  Project → Show chips for other projects' branches** turns them off. A run's tags (on its card, its Console tab and
+  in a version's runs menu), `used mujoco-cyclist · fix-saddle-search`, add `in mujoco-cyclist's main now` or
+  `branch removed` when a branch here that used the same branch says so. Merging such a branch into the main line warns you if its
   branch of the other project isn't in that project's main line yet, so the two don't get out of step.
   The other way round, a branch Claude made in the other project for a task here says so on that project's own page:
-  a faint line drifts in from space to it, with `for bike-fit: fix-saddle-height` beside it (clicking it offers to
-  look at that branch in bike-fit; with the lines turned off, **made for bike-fit** shows beside its name), and under **Made for** in its side panel the branch and task it was made
+  a chip beside its name, `made for bike-fit: fix-saddle-height` (clicking it offers to look at that branch in
+  bike-fit), and under **Made for** in its side panel the branch and task it was made
   for, a reminder that the two go in together (a warning once bike-fit's branch is in and this one isn't yet), and
   **Look at fix-saddle-height in bike-fit**. Merging it into that project's main line warns you while the branch it
   was made for isn't in its own project's main line yet. The mark is kept in that project's git settings, with the
   branch, so it goes when the branch is removed. So that the link also travels when the branch is pushed, every
   commit made there for the task ends with a **Branch Space tags** line, `Branch-Space-Tags: made-for=bike-fit:fix-saddle-height`
   (Claude is told to add it; the commit Branch Space makes itself for changes Claude left unsaved has it too). Someone
-  who pulls the branch sees it in the history, and their Branch Space draws the same line, finding bike-fit among
+  who pulls the branch sees it in the history, and their Branch Space shows the same chip, finding bike-fit among
   their own projects by name. A PR's description says the same on the line after "Made with Branch Space":
   `Branch Space tags: made-for=bike-fit:fix-saddle-height`, plus `uses=mujoco-cyclist:fix-saddle-height` for a PR
   whose work needs a branch of another project that isn't its main line. These lines name the project and its
   branches where others may see them (the other project's history, GitHub); **Settings → Project → Branch Space tags**
   turns them off for a project (the link is still remembered on this computer). When two projects on this computer
   have the name a tag gives, the one that uses this project is taken; if that doesn't settle it, the branch's panel
-  says it can't tell which. Once both branches are in their main lines, the "made for" line leaves the picture (the
+  says it can't tell which. Once both branches are in their main lines, the "made for" chip leaves the picture (the
   side panel still says what the branch was made for). Should Claude switch a copy onto the other project's main line
   anyway, what it did there is moved to a new branch and the main line is put back where it was.
 - **How the code runs** (Python environments): in Settings → Project, **How the code runs** (**Change…**) says which environment

@@ -1,9 +1,9 @@
 description: >
-  Words and line shapes for showing, in the branch picture, which branch of another project each branch here worked with (its name written beside the line, close to the branch), what clicking such a line offers, and warnings when merging branches that used different ones.
+  Words and chips for showing, in the branch picture, which branch of another project each branch here goes in together with (a chip beside its name, only while there is something to act on), what clicking a chip offers, and warnings when merging branches that used different ones.
 symbols:
   depColour:
     description: |
-      Picks each linked project's own colour for its lines and name, following its place in this project's list of linked projects so it stays the same everywhere; projects take turns when there are more than colours.
+      Picks each linked project's own colour for its chips and name, following its place in this project's list of linked projects so it stays the same everywhere; projects take turns when there are more than colours.
     fingerprint: f1b333fb
   unsavedForChoice:
     description: |
@@ -13,27 +13,38 @@ symbols:
     description: |
       The plain-language notice shown in the new-task form when another project's own folder has changes that aren't saved yet.
     fingerprint: 3d6fa01d
-  depDrawsLine:
+  depChipShows:
     description: >
-      Whether a branch's use of another project gets a line in the picture: only when it used a branch there other than that project's main line, or when something needs a look. Using the main line, as most tasks do, shows only in the side panel.
-    fingerprint: a74fc038
+      Whether a branch's use of another project's branch gets a chip: while that branch isn't in the other project's main line yet, or while its words warn or point something out. Once the branch here is finished, only the other side still waiting to go in keeps it; using the other project's main line gets no chip unless something needs a look.
+    fingerprint: 9be1fc85
+  depChips:
+    description: >
+      The chips beside one branch's name for the other projects' branches it goes together with, and for the branch it was made for: their words, hover text (depText's or madeForText's), warning, colour and what their menu needs.
+    fingerprint: 4651d442
+  chipRow:
+    description: >
+      Lays a branch's chips out one after another, folding several into one chip with a count ("⇄ 3 linked branches") when together they would be wider than the room allowed (less on a phone).
+    fingerprint: ef5c4f75
+  chipWidth:
+    description: About how wide a chip is, estimated a little generously so the layout keeps enough room for it.
+    fingerprint: 4618c3a7
   withMadeFor:
-    description: Adds each branch made for another project's branch to the list of other projects' branches drawn with lines, so it gets its line from space like the others, until both branches are in their main lines.
+    description: Adds each branch made for another project's branch to the list of other projects' branches it goes with, so it gets its chip like the others, until both branches are in their main lines.
     fingerprint: eae6708b
   madeForText:
     description: >
-      The words for a branch here that a task in another project made: the short tag beside its name ("made for bike-fit"), the side panel's line and hover text, and a warning once the other project's branch is in its main line but this one isn't yet, and a note when two projects on this computer have the name it was made for.
-    fingerprint: c86892aa
+      The words for a branch here that a task in another project made: the side panel's line and the hover text (also its chip's), and a warning once the other project's branch is in its main line but this one isn't yet, and a note when two projects on this computer have the name it was made for.
+    fingerprint: 2a553f04
   madeForMergeWarnings:
     description: The note in "Merge these branches?" when a branch made for another project's branch goes into the main line before that branch is in its own project's main line.
     fingerprint: ac1b0ca9
   depText:
     description: |
-      The words in a branch's side panel and beside its line for one other project its work used: which branch and at which version, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.
+      The words in a branch's side panel and its chip's hover text for one other project its work used: which branch and at which version, whether it is out of step, whether that project's own folder had unsaved changes Claude didn't see when the work started, and whether Claude's commands used that folder instead of its copy.
     notes: >
-      Only a branch Claude made or picked for the work gets a warning when it moved on. When the branch used is the other project's main line, its new commits are mentioned calmly in the hover text only; when the branch here is already in this project's main line, there is no note or warning at all and its line is drawn faded.
+      Only a branch Claude made or picked for the work gets a warning when it moved on. When the branch used is the other project's main line, its new commits are mentioned calmly in the hover text only; when the branch here is already in this project's main line, there is no note or warning at all.
     fingerprint: daae0d31
-  loadShowDepLines:
+  loadShowDepChips:
     description: |
-      Whether the lines to linked projects are drawn in a project: on unless turned off, remembered in this browser separately for each project (changed from Settings or the line's menu via saveShowDepLines).
-    fingerprint: 546ed8b1
+      Whether the chips for other projects' branches are shown in a project: on unless turned off, remembered in this browser separately for each project (changed from Settings or a chip's menu via saveShowDepChips), under the key the lines they replaced used, so an earlier choice carries over.
+    fingerprint: 4242f430
