@@ -1,0 +1,51 @@
+done:
+  - npm/pnpm/yarn (and Bun), Cargo, Go and CMake projects are recognised from their files
+  - Tasks are told the commands to build, test and run with, how to add a package to the branch, never to install globally, and to write the "New packages this branch needs" line
+  - The branch chat (and files Claude makes for the person) are told the commands and never to ask for global installs
+  - envPrompt, envHow and chatEnvNote say something without a Python environment, and still say the Python part when there is one
+  - The side panel's package list and the merge warning work for these projects (their wording fits them too)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Branch Space finds a project's Node (npm, pnpm, Yarn, Bun), Cargo, Go and CMake toolchains from their files, in its top folder and one folder down.
+    done: [1]
+    files: [server/toolchains.js, .branch-space/code/server/toolchains.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Detection from lock files, packageManager, Cargo.toml, go.mod, CMakeLists.txt and subfolders, test: server/toolchains.test.js }
+  - claim: A task's instructions now say how a non-Python project builds, tests and adds packages, forbid global installs, and ask for the "New packages this branch needs" line, alongside the Python environment's lines when there is one.
+    done: [2, 4]
+    files: [server/projectEnv.js, server/jobs.js, .branch-space/code/server/projectEnv.js.yaml, .branch-space/code/server/jobs.js.yaml]
+    evidence:
+      - { kind: test, what: envPrompt for Node, Cargo, Go, CMake, a subfolder, and Python + Node together; systemPrompt in a real Node folder, test: server/toolchains.test.js }
+      - { kind: test, what: The existing Python prompts are unchanged, test: [server/projectEnv.test.js, server/chatEnv.test.js] }
+      - kind: text
+        what: What a task in a project with Cargo at the top and a pnpm frontend in web/ is told
+        text: |
+          How this project's code runs (found from its files):
+          - It is a Rust (Cargo) project (found from its `Cargo.toml`): build, test and run it with `cargo build`, `cargo test` and `cargo run` (Cargo builds into this folder's own `target/`). If the task needs a new package, add it with `cargo add <crate>`, so it goes into Cargo.toml and Cargo.lock.
+          - It is a Node (pnpm) project in `web/` (found from its `web/pnpm-lock.yaml`): run its scripts with `cd web && pnpm run <script>`. If the task needs a new package, add it with `cd web && pnpm add <package>` (`pnpm add -D <package>` for a tool used only to build or test), so it goes into package.json and pnpm-lock.yaml; run a one-off tool with `pnpm dlx` instead of installing it.
+          - Never install anything globally or system-wide (no `cargo install`, `pnpm add -g`, `pnpm link --global` or the like): ...
+          - If you added any packages, say so clearly in your final summary, on a line of its own: `New packages this branch needs: <name and version, …>`, so the person can update their own copy after merging (for example with `cargo build`, `cd web && pnpm install`).
+  - claim: The branch chat and the files Claude makes for the person are told the same commands, found in the folder the chat's commands run in, and the chat is told never to ask for global installs.
+    done: [3, 4]
+    files: [server/chat.js, server/chatRuns.js, server/deliverables.js, .branch-space/code/server/chatRuns.js.yaml, .branch-space/code/server/chat.js.yaml, .branch-space/code/server/deliverables.js.yaml]
+    evidence:
+      - { kind: test, what: chatEnvNote, envHow, runHowTo, chatSystemPrompt and turnPrompt carry the toolchains, test: server/toolchains.test.js }
+  - claim: The "New packages" line Claude now writes for these projects shows in the branch panel and the merge warning, whose wording now fits npm/Cargo/Go as well as Python environments.
+    done: [5]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx, .branch-space/code/web/src/SidePanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: The line is picked up for crates as for Python packages, test: [server/toolchains.test.js, server/newPackages.test.js] }
+  - claim: The "How the code runs" window names the toolchains it found (for a non-Python project instead of "Claude works it out", and as "Also found" beside a Python one), and the README says what is recognised and what isn't yet.
+    done: [1]
+    files: [web/src/Environment.jsx, web/src/environment.js, .branch-space/code/web/src/Environment.jsx.yaml, .branch-space/code/web/src/environment.js.yaml, README.md]
+    evidence:
+      - { kind: test, what: envState lists the tools and toolsWords words them, test: server/toolchains.test.js }
+      - { kind: picture, what: The window for the demo (not Python) naming Node (npm), file: tour/project-code-runs-390x844.png }
+      - { kind: picture, what: The window for a Python project with "Also found in its files - Node (npm)", file: tour/project-code-runs-python-390x844.png }
+      - { kind: command, what: Phone tour of the two window screens passes, command: "npm run phone-tour -- --out /tmp/bs-tour-env --only project-code-runs,project-code-runs-python --phone-only", expect: "Phone tour passed", result: "4 screenshots ok, tour passed" }
+  - claim: Nothing else broke.
+    done: [4]
+    files: [server/toolchains.test.js]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2352 tests, 2346 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: "clean lint, build OK" }

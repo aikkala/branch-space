@@ -38,6 +38,7 @@ import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } f
 import { BROWSER_RULE } from './evidence.js';
 import { jobLogNote } from './jobLogNote.js';
 import { nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
+import { projectTools } from './toolchains.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -432,7 +433,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, code = '', vars = '', models = null, jobLog = false }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -444,7 +445,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, code, vars }),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, tools, code, vars }),
     BROWSER_RULE.replace(/^- /, '').replace(/\n\s+/g, ' '),
     laterHowTo({ working }),
     makeHowTo(),
@@ -893,7 +894,7 @@ export function cutShortNote(messages) {
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [] }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [] }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -908,7 +909,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, code, vars })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, tools, code, vars })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -1979,11 +1980,15 @@ export class Chats extends EventEmitter {
     const working = await this.isWorking(branch);
     // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
     const env = this.projectEnv();
+    // (And its other toolchains, npm, Cargo, Go, CMake, found in the folder its commands run in, see toolchains.js.)
+    const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
+    // (A copy not made yet goes by the project folder.)
+    const found = projectTools(mainFolder ?? planned);
+    const tools = found.length ? found : projectTools(this.repo?.path);
     // The person's own environment variables: their names, and only the values that aren't secret (see projectVars.js).
     const vars = varsNote(this.varsOf(), { where: 'for the commands you ask to run' });
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
     // (And whether the person's variables name the project folder by an absolute path, see mainPaths.js.)
-    const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
     // (And relative path dependencies the copy can't reach, pointed where they lead from the project folder: pathDeps.js.)
     const code = mainFolder ? '' : [importNote(this.importsFor(planned), { who: 'the commands run from this chat' }), mainPathsNote(this.pathsFor(planned), { who: 'the commands run from this chat' }), pathsNote(this.pathDepsFor(planned), { who: 'the commands run from this chat' })].filter(Boolean).join(' ');
     // Files attached to this message: Claude is told where they are. Claude may read the attachments folder in every
@@ -2069,7 +2074,7 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, code, vars, models: this.taskModels(), jobLog: !!buildJob }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
@@ -2081,7 +2086,7 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,

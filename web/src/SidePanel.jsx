@@ -366,7 +366,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}
         {newPackages(job.summary) && (
-          <p className="packages-note" title="Claude added these while building this branch. Install them in your own environment after merging.">
+          <p className="packages-note" title="Claude added these while building this branch. After merging, install them where you run the project (your own environment, node_modules, …); Claude's summary says how.">
             <b>New packages this branch needs:</b> {newPackages(job.summary)}
           </p>
         )}

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { RUN_FOLDER } from './console.js';
 import { prefixSitePackages } from './depLinks.js';
+import { globalForms, projectTools, toolLabel, toolsHow, toolsNever, toolsPrompt, toolUpdateHints } from './toolchains.js';
 
 /**
  * How a project's code runs: which Python environment tool (or environment) it uses, so Claude's jobs run things the
@@ -256,9 +257,13 @@ export function looksLikePython(folder) {
   return false;
 }
 
-/** For the project menu's window: { saved, guess, effective, python } (see effectiveEnv(), looksLikePython()). */
+/**
+ * For the project menu's window: { saved, guess, effective, python, tools } (see effectiveEnv(), looksLikePython();
+ * `tools`: the other toolchains found in the project's files, [{ id, dir, why, label }], see projectTools()).
+ */
 export function envState({ dataDir, projectPath }, opts = {}) {
-  return { saved: readEnv(dataDir), guess: guessEnv(projectPath), effective: effectiveEnv({ dataDir, projectPath }, opts), python: looksLikePython(projectPath) };
+  const tools = projectTools(projectPath).map((t) => ({ id: t.id, dir: t.dir, why: t.why, label: toolLabel(t) }));
+  return { saved: readEnv(dataDir), guess: guessEnv(projectPath), effective: effectiveEnv({ dataDir, projectPath }, opts), python: looksLikePython(projectPath), tools };
 }
 
 // --- Where the person's own environment keeps its packages (for depLinks.js) ----------------------------------
@@ -471,14 +476,36 @@ function overlaySteps(env, overlay, { listFile, packages = [] }) {
 /**
  * The lines in Claude's instructions about how this project's code runs: `env` from effectiveEnv(), `work` the job's
  * folder, `overlay` the branch's own overlay environment for a conda environment or venv (see branchEnvs.js; without
- * one, an overlay in the job's run folder), `packages` what is installed there already. Nothing when there is no setting.
+ * one, an overlay in the job's run folder), `packages` what is installed there already, `tools` the project's other
+ * toolchains (Node, Cargo, Go, CMake; projectTools() in toolchains.js on the job's folder). Nothing when there is
+ * neither a Python setting nor another toolchain.
  */
-export function envPrompt(env, { work = null, overlay = null, packages = [] } = {}) {
+export function envPrompt(env, { work = null, overlay = null, packages = [], tools = [] } = {}) {
+  const py = pythonLines(env, { work, overlay, packages });
+  const other = toolsPrompt(tools ?? []);
+  if (!py.length && !other.length) return [];
+  const head = !other.length ? 'How this project\'s code runs (its Python environment):' : py.length ? 'How this project\'s code runs (its Python environment and its other tools):' : 'How this project\'s code runs (found from its files):';
+  const hints = [...(py.length ? [updateHint(env)] : []), ...toolUpdateHints(tools ?? [])];
+  return [
+    '',
+    head,
+    ...py,
+    ...other,
+    ...(py.length ? [`- ${PY_NEVER}`] : []),
+    ...(other.length ? [`- ${toolsNever(tools)}`] : []),
+    '- If you added any packages, say so clearly in your final summary, on a line of its own: `New packages this branch needs: <name and version, …>`, ' +
+      `so the person can update their own ${py.length ? 'environment' : 'copy'} after merging (for example with ${hints.join(', ')}).`,
+  ];
+}
+
+const PY_NEVER =
+  'Never install anything into an environment the person uses themselves (no `pip install`, `conda install`, `uv pip install`, ' +
+  '`pixi global install` or the like into it, whatever the tool): their environments stay exactly as they are.';
+
+/** envPrompt()'s lines about the Python environment `env`, or [] without one. */
+function pythonLines(env, { work, overlay, packages }) {
   if (!env) return [];
-  const lines = ['', 'How this project\'s code runs (its Python environment):'];
-  const never =
-    'Never install anything into an environment the person uses themselves (no `pip install`, `conda install`, `uv pip install`, ' +
-    '`pixi global install` or the like into it, whatever the tool): their environments stay exactly as they are.';
+  const lines = [];
   switch (env.kind) {
     case 'uv':
       lines.push(
@@ -530,19 +557,21 @@ export function envPrompt(env, { work = null, overlay = null, packages = [] } = 
     default:
       return [];
   }
-  lines.push(`- ${never}`);
-  lines.push(
-    '- If you added any packages, say so clearly in your final summary, on a line of its own: `New packages this branch needs: <name and version, …>`, ' +
-      `so the person can update their own environment after merging (for example with ${updateHint(env)}).`,
-  );
   return lines;
 }
 
 /**
- * How this project's code runs (`env` from effectiveEnv()), in a sentence for Claude when it runs the project's scripts
- * without building a branch (the chat's commands, and files made for the person). '' when there is no setting.
+ * How this project's code runs (`env` from effectiveEnv(), `tools` its other toolchains from projectTools() in
+ * toolchains.js), in a sentence or two for Claude when it runs the project's scripts without building a branch (the
+ * chat's commands, and files made for the person). '' when there is neither.
  */
-export function envHow(env) {
+export function envHow(env, tools = []) {
+  const py = pythonHow(env);
+  return [py, toolsHow(tools ?? [], { also: !!py })].filter(Boolean).join(' ');
+}
+
+/** envHow()'s sentence about the Python environment `env`, or ''. */
+function pythonHow(env) {
   if (!env) return '';
   const guessed = env.guessed ? ` (Branch Space guessed this from the project's \`${env.why}\`; if it seems wrong, say so)` : '';
   let how;
@@ -575,19 +604,22 @@ export function envHow(env) {
 }
 
 /**
- * What the chat's Claude is told about how this project's code runs, so the commands it asks to run (see runHowTo in
- * chatRuns.js) run the way a task would run them. '' when there is no setting.
+ * What the chat's Claude is told about how this project's code runs (`env`, and `tools` as for envHow()), so the
+ * commands it asks to run (see runHowTo in chatRuns.js) run the way a task would run them. '' when there is neither.
  */
-export function chatEnvNote(env) {
-  const how = envHow(env);
-  if (!how) return '';
+export function chatEnvNote(env, tools = []) {
+  const py = pythonHow(env);
+  const other = toolsHow(tools ?? [], { also: !!py });
+  if (!py && !other) return '';
   // (A branch whose dependency files add packages runs with its own overlay environment, see branchEnvs.js.)
-  const own = (env.kind === 'conda' || env.kind === 'venv') && env.found
+  const own = py && (env.kind === 'conda' || env.kind === 'venv') && env.found
     ? ' On a branch whose dependency list (environment.yml, requirements.txt, pyproject.toml) adds packages, Branch Space runs commands with that ' +
       'branch\'s own overlay environment on top of it, with those packages installed, and builds it before the command runs when needed.'
     : '';
+  const forms = [...(py ? ['pip install', 'conda install'] : []), ...(other ? globalForms(tools) : [])].map((f) => `\`${f}\``);
+  const where = py && other ? 'into an environment the person uses themselves or globally' : py ? 'into an environment the person uses themselves' : 'globally or system-wide';
   return (
-    `${how}${own} Never ask to install packages into an environment the person uses themselves (no \`pip install\`, \`conda install\` or the like): ` +
+    `${[py + own, other].filter(Boolean).join(' ')} Never ask to install packages ${where} (no ${forms.join(', ')} or the like): ` +
     'if a package is missing, explain which and offer a task, which adds it to the branch\'s dependency list the safe way.'
   );
 }

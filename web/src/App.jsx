@@ -2981,7 +2981,7 @@ function mergeWarnings(source, target, state) {
   const job = state.jobs?.[source];
   if (job && job.status === 'done' && job.activity === 'Finished without committing anything') out.push(`Claude didn't change anything on ${source}.`);
   const pkgs = job && target === state.defaultBranch ? newPackages(job.summary) : null;
-  if (pkgs) out.push(`${source} needs new packages: ${pkgs}. Update your own environment after merging.`);
+  if (pkgs) out.push(`${source} needs new packages: ${pkgs}. Install them where you run the project after merging (your own environment, node_modules, …).`);
   const targetPr = state.prs?.[target];
   if (targetPr?.state === 'open') out.push(`${target} is waiting on GitHub as PR #${targetPr.number}. This adds ${source}'s changes to it (once you send the newest changes).`);
   return out;
