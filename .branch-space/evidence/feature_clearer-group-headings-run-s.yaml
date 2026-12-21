@@ -1,0 +1,13 @@
+done:
+  - Group labels (Pictures, Pages, Other files, Pictures saved elsewhere) are semibold, brighter than muted, with a faint divider above each but the first
+  - The section heading is bigger than the group labels and not muted
+  - Other uses of .msg-made-others (unsaved-untracked, kept-outputs) get no dividers or bigger labels
+  - lint, build and the console-made-files phone tour pass
+claims:
+  - claim: The made-files section now has three levels (14px heading, semibold group labels with faint dividers, file names)
+    done: [1, 2, 3, 4]
+    files: [web/src/styles.css, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: picture, what: All four groups in one section (static markup with the built CSS), file: groups.png, result: labels stand out, dividers between groups, none above the first }
+      - { kind: command, what: Phone tour of the screen, command: "npm run phone-tour -- --out /tmp/tour --only console-made-files --phone-only", result: passed; its sample data has one kind only, so no group labels show there, and the heading is bigger }
+      - { kind: command, what: Lint, command: npm run lint }
