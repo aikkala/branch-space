@@ -10,7 +10,7 @@ import { readSkipFolders, skipRule } from './skipFolders.js';
 import { JobFiles, overlaps } from './jobFiles.js';
 import { cleanSlot, spotWords } from './runQueue.js';
 import { NO_SCREEN_WARNING, withScreen } from './desktopEnv.js';
-import { usedNote, withoutDep } from './runDeps.js';
+import { ranChoice, usedNote, withoutDep } from './runDeps.js';
 import { ownVarsWords, publicVars } from './projectVars.js';
 import { prepareTerminal, readHistory } from './terminal.js';
 
@@ -91,6 +91,17 @@ function depFields(deps, depWarning, paths = null) {
   };
 }
 
+/**
+ * Job `j` started with `deps` (what it runs with, from RunDeps.prepare): its `depChoice` becomes the choice it really
+ * runs with (see ranChoice), whether made for it only or saved for its branch, so running it again keeps it.
+ */
+function noteRanChoice(j, deps) {
+  if (!Array.isArray(deps)) return;
+  const choice = ranChoice(deps);
+  if (choice) j.depChoice = choice;
+  else delete j.depChoice;
+}
+
 const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 // What is kept of a job in chat-jobs.json (the rest lives only while it runs).
 // (`sha`, `dirty`: the version it ran on; `tab`: its Console tab, if any; `source`: who started it, 'chat' (a command
@@ -103,7 +114,9 @@ const newId = () => `j-${Date.now().toString(36)}-${Math.random().toString(36).s
 // ownImports.js, or the command or its variables name the project folder or another branch's copy by an absolute path,
 // see mainPaths.js; its card and Claude are told, both when both apply.)
 // (`deps`: the other projects it ran with, which branch and commit of each, see runDeps.js; `depWarning`: when Python
-// may not have loaded a chosen branch of one; `depChoice`: the choice made for this command only, used when it starts.)
+// may not have loaded a chosen branch of one; `depChoice`: before it starts, the choice made for this command only,
+// used when it does; once started, the choice it really ran with (see ranChoice in runDeps.js: also one saved for its
+// branch), which running it again keeps.)
 // (`jobVars`: the environment variables the person set for this job only, see projectVars.js, used again when it runs
 // again; `ranWith`: what it ran with, its project environment and the names of its variables, without secret values.)
 // (`terminal`: it is a terminal, the person's own shell ('bash', 'zsh' or 'sh') typed to directly, see terminal.js; its
@@ -560,6 +573,7 @@ export class ChatJobs extends EventEmitter {
     // (A terminal: the person's shell, `terminal` { path, name } (see terminalShell), started interactive, see spawn.)
     if (terminal) Object.assign(j, { terminal: terminal.name, shellPath: terminal.path, type: 'terminal' });
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning, paths), ranWith ? { ranWith } : {});
+    noteRanChoice(j, deps);
     this.items.set(j.id, j);
     return this.launch(j, env, secrets, prepare);
   }
@@ -612,6 +626,7 @@ export class ChatJobs extends EventEmitter {
     const j = this.mustGet(id);
     if (j.status !== 'queued') throw new Error('That command isn\'t waiting in the queue any more');
     Object.assign(j, { folder, where, mismatch, codeWarning: codeWarning || null, sha: sha || null, dirty: !!dirty, status: 'running', startedAt: this.now() }, depFields(deps, depWarning, paths), ranWith ? { ranWith } : {});
+    noteRanChoice(j, deps);
     return this.launch(j, env, secrets, prepare);
   }
 

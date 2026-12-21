@@ -4,10 +4,13 @@ import { createPortal } from 'react-dom';
 // The ways to run a finished Console job again, grouped under one "Run again" (see TabView in Console.jsx): the
 // button itself runs it again as it was, and the ▾ beside it opens a small menu saying how each way differs.
 
-/** The three ways, with the short hint each shows in the menu. `branch`: the job's own branch; `gone`: it was removed. */
-export function rerunWays(branch, gone = false) {
+/**
+ * The three ways, with the short hint each shows in the menu. `branch`: the job's own branch; `gone`: it was removed;
+ * `sameHint`: more about running it again as it was (which branches of other projects it uses, see rerunDepsWords).
+ */
+export function rerunWays(branch, gone = false, sameHint = '') {
   return [
-    ...(gone ? [] : [{ id: 'same', label: 'Run again', hint: `The same command, on the latest version of ${branch}.` }]),
+    ...(gone ? [] : [{ id: 'same', label: 'Run again', hint: `The same command, on the latest version of ${branch}.${sameHint ? ` ${sameHint}` : ''}` }]),
     { id: 'other', label: 'Run again on another branch…', hint: 'Pick a branch, for example one where Claude built a fix.' },
     { id: 'edit', label: 'Edit and run again…', hint: 'Change the command, its branch or its variables first.' },
   ];
@@ -17,9 +20,9 @@ export function rerunWays(branch, gone = false) {
  * "Run again" with a ▾ beside it: the button runs the job again on the latest version of its own branch (`onPick('same')`,
  * `title` saying more, `label` while it starts), and the ▾ opens a menu of every way (see rerunWays), each with its
  * hint, calling `onPick(id)`. With its branch removed (`gone`) there is only the ▾, reading "Run again ▾".
- * `editing`: "Edit and run again" is open.
+ * `editing`: "Edit and run again" is open. `sameHint`: added to the hint of "Run again" in the menu (see rerunWays).
  */
-export function RerunMenu({ branch, gone = false, disabled = false, editing = false, label = 'Run again', title, expanded, onPick }) {
+export function RerunMenu({ branch, gone = false, disabled = false, editing = false, label = 'Run again', title, expanded, onPick, sameHint = '' }) {
   const toggleRef = useRef(null);
   const menu = useRef(null);
   const [at, setAt] = useState(null); // where the menu is, while it is open
@@ -75,7 +78,7 @@ export function RerunMenu({ branch, gone = false, disabled = false, editing = fa
       {open && createPortal(
         <div ref={menu} className="dep-menu console-rerun-menu" role="menu" aria-label="Run it again" style={at} onKeyDown={onKeyDown}>
           {/* (Each way's hint sits on a line of its own under its name, on purpose.) */}
-          {rerunWays(branch, gone).map((c) => (
+          {rerunWays(branch, gone, sameHint).map((c) => (
             <button key={c.id} type="button" className="menu-action" role="menuitem" data-tour-wrap-ok disabled={c.id === 'same' && editing} onClick={() => pick(c.id)}>
               {c.label}
               <span className="menu-hint">{c.hint}</span>

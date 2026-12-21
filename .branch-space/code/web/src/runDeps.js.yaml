@@ -25,6 +25,9 @@ symbols:
   taskDepWords:
     description: A task's own choice, short, for its row in the task list.
     fingerprint: 4fb3b95f
+  rerunDepsWords:
+    description: "The words for Run again's hover text and menu about other projects: \"It uses mujoco-cyclist on branch feature/x\", or that a branch it would use is gone and another must be picked first."
+    fingerprint: 6676ae92
   usedTags:
     description: The tags for a run that used other projects - "used bike-fit · feature/x" (or the branch its own folder had open), the full words on hover, and each project's colour.
     fingerprint: 28c63cc8

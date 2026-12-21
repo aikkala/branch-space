@@ -486,6 +486,9 @@ export async function openProject(repoArg, opts = {}) {
 
   // ---- routes ------------------------------------------------------------------------------------------------
   const router = express.Router();
+  // A rerun's choice of other projects' branches as the page sent it: null when it sent none (the last run's is kept),
+  // else the whole new choice (`{}`: none), see Chats.rerun.
+  const rerunDeps = (raw) => (raw == null ? null : runDeps.clean(raw) ?? {});
   const wrap = (fn) => (req, res) =>
     fn(req, res).catch((err) => {
       log.error(err);
@@ -1870,10 +1873,17 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/console/tabs/:id/close-terminal', wrap(async (req, res) => res.json(await consoleTabs.closeTerminal(req.params.id, { sure: !!req.body?.sure }))));
   // "Re-run" (or "Edit and re-run") on a tab: its command (or `command`) again, on the latest version of `branch` (by
   // default the branch of its latest run), as the tab's next run.
+  // It uses the branches of other projects its latest run used, unless `deps` (the whole choice for this run, `{}` for
+  // none) says otherwise; refused when one of those branches is gone (see Chats.rerun).
   router.post('/console/tabs/:id/rerun', wrap(async (req, res) => {
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const command = req.body.command == null ? null : String(req.body.command);
-    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: runDeps.clean(req.body.deps), slot: req.body.slot ?? null, vars: req.body.vars === undefined ? undefined : req.body.vars }));
+    res.json(await chats.rerun(req.params.id, { branch: req.body.branch ? String(req.body.branch) : null, command, defaultBranch, queue: req.body.queue == null ? null : !!req.body.queue, depChoice: rerunDeps(req.body.deps), slot: req.body.slot ?? null, vars: req.body.vars === undefined ? undefined : req.body.vars }));
+  }));
+  // What "Run again" on a tab would use from other projects (on `branch`, by default its latest run's; with `deps` as
+  // rerun takes it), for its hover text and the warning when a branch it would use is gone (see Chats.rerunPlan).
+  router.post('/console/tabs/:id/rerun-plan', wrap(async (req, res) => {
+    res.json(await chats.rerunPlan(req.params.id, { branch: req.body?.branch ? String(req.body.branch) : null, depChoice: rerunDeps(req.body?.deps) }));
   }));
 
   // A secret variable a job was given for itself only, shown when the person presses "Show" in "Edit and run again".
