@@ -42,7 +42,9 @@ test('the draft tab is called after the runs before it, and Run waits for a bran
 
 test('TabView: the draft tab joins the row of runs, hides the old run, and goes once the new run appears', () => {
   // Picking a way sets the draft up and puts it on show; plain "Run again" with one slot still runs at once.
-  assert.match(tabView, /const runAgain = \(branch\) => \(pickSlot \? setUp\('slots', branch\) : rerun\(\{ branch \}\)\);/);
+  assert.match(tabView, /const runAgain = \(branch\) => \{[\s\S]*?return pickSlot \? setUp\('slots', branch\) : rerunPicked\(\{ branch \}\);/);
+  // (Unless a branch of another project it would use is gone: then the picker shows first, see useRerunPlan.)
+  assert.match(tabView, /if \(missing\) \{\n\s+setFixing\(true\);/);
   assert.match(tabView, /onPick=\{\(way\) => \(way === 'same' \? runAgain\(latest\.branch\) : setUp\(way\)\)\}/);
   assert.match(tabView, /setDraft\(\(d\) => openDraft\(d, \{ way, branch \}, picked\)\);\n\s+setPicked\(DRAFT\);/);
   // The row of runs shows with the draft tab even when the job has run once.

@@ -115,6 +115,18 @@ export function withoutDep(choice, depPath) {
   return keys.length ? Object.fromEntries(keys.map((k) => [k, choice[k]])) : undefined;
 }
 
+/**
+ * The choice a command actually ran with, from what it recorded (`used` from prepare()): { [depPath]: depBranch | null }
+ * for each other project whose version was chosen (for that command only, or saved for its branch), so running it
+ * again uses the same versions wherever it runs. Projects it used only by default (its own folder, nothing chosen) are
+ * left out: those follow the branch it runs on next. null when nothing was chosen.
+ */
+export function ranChoice(used) {
+  const out = {};
+  for (const u of used ?? []) if (u?.path && u.chosen) out[path.resolve(u.path)] = u.use || null;
+  return Object.keys(out).length ? out : null;
+}
+
 /** One line for Claude about the other projects a command ran with, or ''. */
 export function usedNote(used) {
   if (!used?.length) return '';

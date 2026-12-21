@@ -18,6 +18,7 @@ import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
+import { rerunDepsWords } from './runDeps.js';
 import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
 import { fromProject, overriddenCount, ownEnvWords, previewRanWith, rowsBody, rowsFrom } from './runVars.js';
 import { ConsoleStatus } from './ConsoleStatus.jsx';
@@ -59,6 +60,40 @@ function useNow(on) {
     return () => clearInterval(t);
   }, [on]);
   return now;
+}
+
+/**
+ * What "Run again" on Console tab `tabId` would use from other projects (see Chats.rerunPlan): { choice, deps, missing },
+ * asked for while `on` (nothing runs in the tab), again when its latest run (`runId`), the person's pick (`pick`, the whole
+ * choice for the next run, null for the last run's) changes, and when the window gets the focus back (a branch may
+ * have been deleted in the other project meanwhile). `refresh()` asks again now. null until known.
+ */
+function useRerunPlan(tabId, runId, branch, pick, on) {
+  const [plan, setPlan] = useState(null);
+  const [n, setN] = useState(0);
+  const key = JSON.stringify(pick ?? null);
+  useEffect(() => {
+    if (!on) return undefined;
+    const again = () => setN((x) => x + 1);
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [on]);
+  useEffect(() => {
+    if (!on || !tabId || !runId) {
+      setPlan(null);
+      return undefined;
+    }
+    let live = true;
+    api(`/api/console/tabs/${encodeURIComponent(tabId)}/rerun-plan`, { branch, deps: pick ?? null })
+      .then((res) => live && setPlan(res))
+      .catch(() => live && setPlan(null));
+    return () => {
+      live = false;
+    };
+    // (`key` stands for `pick`.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId, runId, branch, key, on, n]);
+  return [plan, () => setN((x) => x + 1)];
 }
 
 /** The size of the element `ref` is on, kept up to date (the last one seen while it isn't drawn, as in a folded window). */
@@ -345,6 +380,20 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const [view] = useJobView(run?.id, usualView(run));
   // (Whether the person paused the queue: a waiting run then says so, and starts only once it is resumed.)
   const paused = useQueuePaused();
+  // Which branches of other projects the next run uses: the latest run's (see Chats.rerun), unless the person picks
+  // others here (`depPick`, the whole choice). When one of them is gone from its project, the Console says so and
+  // offers the picker (`fixing`) before anything runs.
+  const [depPick, setDepPick] = useState(null);
+  const [fixing, setFixing] = useState(false);
+  const [plan, refreshPlan] = useRerunPlan(tab.id, latest?.id, latest?.branch, depPick, !running && !!latest && !latest.terminal);
+  const missing = plan?.missing?.length ?? 0;
+  useEffect(() => {
+    setDepPick(null);
+    setFixing(false);
+  }, [latest?.id]);
+  useEffect(() => {
+    if (missing) setFixing(true);
+  }, [missing]);
   if (!run) return <div className="console-empty muted small">This tab's runs aren't kept any more.</div>;
   // (A terminal, the person's own shell: a tab of its own kind, see TerminalTab.)
   if (run.terminal) return <TerminalTab tab={tab} run={run} half={half} branches={branches} onPage={onPage} onMakeJob={onMakeJob ? (command, on) => onMakeJob(command, on, halfKey) : null} />;
@@ -381,16 +430,32 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
     setDraft(null);
     setError(null);
   };
-  const runAgain = (branch) => (pickSlot ? setUp('slots', branch) : rerun({ branch }));
+  // (The person's pick of other projects' branches goes with it; without one the server keeps the latest run's.)
+  const withPick = (body) => (depPick && body.deps === undefined ? { ...body, deps: depPick } : body);
+  // (Refused by the server when a branch it would use is gone: the plan is asked again, so the picker shows.)
+  const rerunPicked = async (body) => {
+    const ok = await rerun(withPick(body));
+    if (!ok) refreshPlan();
+    return ok;
+  };
+  const runAgain = (branch) => {
+    if (missing) {
+      setFixing(true);
+      setError(rerunDepsWords(plan.deps) || 'A branch of another project it used is gone: pick which version to use first.');
+      return null;
+    }
+    return pickSlot ? setUp('slots', branch) : rerunPicked({ branch });
+  };
   // (Starts the drafted run; once it has, the new run takes the draft's place in the row of runs.)
   const startDraft = async (body) => {
-    const ok = await rerun(body);
+    const ok = await rerunPicked(body);
     if (ok) {
       setDraft(null);
       setPicked(null);
     }
     return ok;
   };
+  const depsWords = rerunDepsWords(plan?.deps);
   const stopping = run.status === 'running' && run.stopping;
   // (A job that ran through the queue goes back into it when run again, in the slot it ran in, see Chats.rerun; one in a
   // slot that has since been taken away goes to the default one.)
@@ -434,9 +499,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
               <RerunMenu branch={latest.branch} gone={gone} disabled={!!busy} editing={drafting && draft.way === 'edit'}
                          label={busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
                          expanded={pickSlot ? onDraft && draft.way === 'slots' && draft.branch === latest.branch : undefined}
-                         title={pickSlot
+                         title={`${pickSlot
                            ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
-                           : `Run ${latest.command} again, on the latest version of ${latest.branch}`}
+                           : `Run ${latest.command} again, on the latest version of ${latest.branch}.`}${depsWords ? ` ${depsWords}` : ''}`}
+                         sameHint={depsWords}
                          onPick={(way) => (way === 'same' ? runAgain(latest.branch) : setUp(way))} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
                       title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
@@ -459,6 +525,11 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         </span>
       </div>
       {error && <span className="error small">{error}</span>}
+      {/* (A branch of another project the next run would use is gone: which versions it uses, to pick another first.) */}
+      {!running && fixing && !onDraft && latest && !gone && (
+        <ChooseRunDeps branch={latest.branch} choice={depPick ?? plan?.choice ?? null} onChoice={(c) => { setDepPick(c ?? {}); setError(null); }}
+                       disabled={!!busy} className="console-rerun-deps" heading={<span className="small muted">Run again uses:</span>} />
+      )}
       {removingRun && removable && createPortal(<RemoveRunDialog key={run.id} {...removable} onClose={() => { setRemovingRun(false); setPicked(null); }} />, document.body)}
       {queued && <SlotOffers jobs={jobs} slots={slots} tabs={tabs} only={run.id} onError={setError} />}
       {!expanded && (runs.length > 1 || drafting) && (
@@ -483,6 +554,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         <RunDraft key={draft.key} draft={draft} shown={onDraft} latest={latest} gone={gone} branches={branches} defaultBranch={defaultBranch}
                   pickSlot={pickSlot} jobs={jobs} slots={slots} tabs={tabs} resources={resources} backTo={backTo}
                   busy={busy} startingIn={startingIn} onStartIn={setStartingIn} label={draftLabel(count)}
+                  depChoice={depPick ?? plan?.choice ?? null} onDepChoice={(c) => setDepPick(c ?? {})}
                   onBranch={(b) => setDraft((d) => d && { ...d, branch: b })} onStart={startDraft} onCancel={cancelDraft} />
       )}
       {!expanded && !onDraft && (
@@ -802,9 +874,10 @@ function RunWho({ run, chats, archive, onShowChat }) {
  * 'other' with a branch picked when the project asks for a slot first: `pickSlot`), or for "Edit and run again…" ('edit')
  * all of these to change, in CommandForm. `onStart(body)` starts it; Cancel (`onCancel`) drops the draft. `shown`: it is
  * on show; while an older run is, it is only hidden, so what was typed or picked stays. `gone`: the job's branch was
- * removed, so only another branch can be picked.
+ * removed, so only another branch can be picked. `depChoice`: the branches of other projects it uses (the latest run's,
+ * see Chats.rerun, unless the person picked others), shown and changeable there (`onDepChoice`).
  */
-export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, pickSlot, jobs, slots, tabs, resources, backTo, busy, startingIn, onStartIn, label, onBranch, onStart, onCancel }) {
+export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, pickSlot, jobs, slots, tabs, resources, backTo, busy, startingIn, onStartIn, label, onBranch, onStart, onCancel, depChoice = null, onDepChoice = null }) {
   const way = draft.way;
   const on = draft.branch;
   const slotRows = pickSlot && !!on;
@@ -829,6 +902,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
         <CommandForm
           command={latest.command}
           vars={latest.jobVars}
+          deps={depChoice}
           varsOf={latest.id}
           branch={gone ? defaultBranch : latest.branch}
           branches={branches}
@@ -856,6 +930,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
             <RanIn run={latest} queued />
           </span>
           <WillEnvLine own={rowsFrom(latest.jobVars)} />
+          {on && <ChooseRunDeps branch={on} choice={depChoice} onChoice={onDepChoice} disabled={!!busy} />}
           {slotRows && (
             <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
                         onPick={(slot) => {
@@ -904,9 +979,10 @@ function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick })
  * false`). With `queueable`, an "Add to queue" button puts it in the project's queue instead (`onRun({ command, branch,
  * queue: true, slot })`), in the slot picked beside it when the project has several (`slots`; `slot`: where to start,
  * else the default; `jobs`: every job, to say how each slot stands; `resources`: the computer's free memory and CPU).
- * `ranIn`: say what it will run in (see RanIn) beside the branch.
+ * `ranIn`: say what it will run in (see RanIn) beside the branch. `deps`: the branches of other projects it starts
+ * with (for "Edit and run again", the latest run's); once given, it always sends its whole choice (`{}` for none).
  */
-function CommandForm({ command = '', vars = null, varsOf = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, ranIn = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
+function CommandForm({ command = '', vars = null, varsOf = null, deps = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, ranIn = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
   const [text, setText] = useState(command);
   // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
   const [name, setName] = useState('');
@@ -925,8 +1001,9 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
   // "Add to slot"; with a single slot nothing changes.)
   const rows = slotRows && picking;
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
-  // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx).
-  const [depChoice, setDepChoice] = useState(null);
+  // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx);
+  // for "Edit and run again", starting from those the latest run used (`deps`, see Chats.rerun).
+  const [depChoice, setDepChoice] = useState(deps);
   const [sending, setSending] = useState(false);
   const box = useRef(null);
   useEffect(() => {
@@ -944,7 +1021,7 @@ function CommandForm({ command = '', vars = null, varsOf = null, branch, branche
     if (own.error) return;
     setSending(queue ? 'queue' : 'run');
     try {
-      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && pick ? { slot: pick } : queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : {}), vars: own.vars });
+      await onRun({ command: text, branch: on, queue: !!queue, ...(named && name.trim() ? { name: name.trim() } : {}), ...(queue && pick ? { slot: pick } : queue && picking ? { slot: toNew ? 'new' : into === 'new' ? startSlot(jobs, slots) : into } : {}), ...(depChoice ? { deps: depChoice } : deps ? { deps: {} } : {}), vars: own.vars });
     } finally {
       setSending(false);
     }

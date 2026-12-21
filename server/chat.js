@@ -30,7 +30,7 @@ import { packageWords } from './branchEnvs.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
 import { pathsLines, pathsNote, pythonUnfixable } from './pathDeps.js';
 import { mainPaths, mainPathsNote, mainPathsWarning } from './mainPaths.js';
-import { sameDeps, withoutDep } from './runDeps.js';
+import { ranChoice, sameDeps, withoutDep } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from './projectVars.js';
@@ -3552,7 +3552,10 @@ export class Chats extends EventEmitter {
    * "Re-run" on Console tab `tab`: its command again (or `command`, changed by the person), on the latest version of
    * `branch` (by default the branch of its latest run), as the tab's next run. Refused while its latest run still runs.
    * One whose latest run came through the queue goes back into the queue, in the slot it ran in (`queue` false runs it
-   * straight away instead; `slot` picks another), so it again waits for what runs there before it.
+   * straight away instead; `slot` picks another), so it again waits for what runs there before it. It uses the same
+   * branches of other projects as the latest run did (see rerunChoice), also on another branch of this project, unless
+   * the person picked others (`depChoice`, the whole choice for this run: `{}` for none). Refused, saying which, when a
+   * branch it would use is gone from that project (see rerunPlan), so it never quietly runs against other code.
    */
   async rerun(tab, { branch = null, command = null, defaultBranch = null, queue = null, depChoice = null, slot = null, vars = undefined } = {}) {
     const t = this.console.mustGet(tab);
@@ -3566,7 +3569,56 @@ export class Chats extends EventEmitter {
     // The variables it was given for itself go with it again, unless the person changed them (`vars`, see jobVarsFrom).
     const before = this.jobs.ownVars(last.id);
     const jobVars = vars === undefined ? (before.length ? before : null) : this.jobVarsFrom(vars, before);
-    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue: wait, depChoice, slot: slot ?? (fromQueue ? slotOf(last) : null), jobVars });
+    // So do the branches of other projects it ran with, unless the person picked others; never one that is gone.
+    const choice = this.rerunChoice(last, depChoice);
+    const missing = await this.missingDeps(choice);
+    if (missing.length) {
+      const err = new Error(`${missing.map((d) => `${d.name} has no branch called ${d.use} any more`).join('; ')}, and the last run used ${missing.length > 1 ? 'them' : 'it'}. Pick which version of ${missing.map((d) => d.name).join(' and ')} to use, then run it again.`);
+      err.missing = missing;
+      throw err;
+    }
+    return this.consoleRun({ command: command ?? last.command, branch: branch || last.branch, defaultBranch, tab, queue: wait, depChoice: choice, slot: slot ?? (fromQueue ? slotOf(last) : null), jobVars });
+  }
+
+  /**
+   * The branches of other projects a run again of job `last` uses ({ [depPath]: depBranch | null }, or null): those its
+   * run really used by choice (see ranChoice in runDeps.js; for a run that never started, the choice made for it), so a
+   * choice made for that command only, or saved for a branch it no longer runs on (merged into main, say), is kept.
+   * `override`, when given, is the person's new choice and replaces it (`{}`: none). Ignored projects drop out.
+   */
+  rerunChoice(last, override = null) {
+    const kept = override ?? (last?.deps?.length ? ranChoice(last.deps) : last?.depChoice ?? null);
+    if (!kept || !this.runDeps) return null;
+    return this.runDeps.clean(kept);
+  }
+
+  /** The branches in `choice` that are gone from their project: [{ path, name, use }]. */
+  async missingDeps(choice) {
+    if (!choice || !this.runDeps) return [];
+    const out = [];
+    for (const [p, use] of Object.entries(choice)) {
+      if (!use || (await this.runDeps.tip(p, use))) continue;
+      const known = this.runDeps.candidates().find((c) => path.resolve(c.path) === path.resolve(p));
+      out.push({ path: p, name: known?.name || path.basename(p), use });
+    }
+    return out;
+  }
+
+  /**
+   * What "Run again" on Console tab `tab` would use from other projects, for its hover text and a warning before it
+   * runs: { branch, choice, deps, missing }. `branch`: where it would run (its latest run's by default); `choice`: what
+   * rerun would use (see rerunChoice; `depChoice`: the person's new pick, as rerun takes it); `deps`: each project as
+   * RunDeps.view shows it (with `missing` and a warning for a gone branch); `missing`: the gone ones (see missingDeps).
+   */
+  async rerunPlan(tab, { branch = null, depChoice = null } = {}) {
+    this.console.mustGet(tab);
+    const last = this.console.latest(tab);
+    if (!last || last.terminal) return { branch: branch || last?.branch || null, choice: null, deps: [], missing: [] };
+    const on = branch || last.branch;
+    const choice = this.rerunChoice(last, depChoice);
+    const exists = on ? await this.repo.branchExists(on).catch(() => false) : false;
+    const deps = exists ? await this.depsView(on, choice, { command: last.command }) : [];
+    return { branch: on, choice, deps, missing: await this.missingDeps(choice) };
   }
 
   /**

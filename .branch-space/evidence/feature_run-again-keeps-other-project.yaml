@@ -1,0 +1,40 @@
+done:
+  - Run again in the Console uses the same branches of other projects as the last run did (a choice made for that command, or one saved for its branch), unless the request gives a new choice
+  - Every Console run records the choice it really ran with on its job, whether it started at once or from the queue, and chat run cards kept as jobs re-run the same way
+  - A rerun on another branch of this project (e.g. main after the feature branch was merged) keeps the other project's branch the last run used, and Run again's hover text and menu say which branches it will use
+  - When a remembered branch is gone from the other project, the rerun is refused with a warning and the Console lets the person pick (its own folder or another branch) before running
+  - Code Space descriptions are updated for the changed functions
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: Each job records the choice of other projects' branches it really ran with (also a branch-saved one), both when started at once and from the queue
+    done: [2]
+    files: [server/chatJobs.js, server/runDeps.js]
+    evidence:
+      - { kind: test, what: Immediate and queued runs on a branch with a saved choice record it, test: server/rerunKeepsDeps.test.js }
+      - { kind: test, what: ranChoice keeps only chosen projects, test: server/rerunKeepsDeps.test.js }
+  - claim: Chats.rerun reuses the last run's choice by default, a deps choice in the request replaces it, and the rerun refuses (naming the branch) when a remembered branch is gone instead of falling back to the project's own folder
+    done: [1, 3, 4]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: "Rerun keeps a per-command choice; rerun on another branch keeps the last run's; explicit deps wins; a gone branch is refused", test: server/rerunKeepsDeps.test.js }
+      - { kind: test, what: A chat run card kept as a job re-runs with the same library branch, test: server/runDeps.test.js }
+      - { kind: command, what: The new and the touched tests, command: "node --test server/rerunKeepsDeps.test.js server/runDeps.test.js server/runDraft.test.js server/consoleTidy.test.js server/clearerChatConsole.test.js", result: all pass }
+      - kind: text
+        what: The test server's answer to a rerun once lib's feature/rescale was deleted
+        text: '{"error":"lib has no branch called feature/rescale any more, and the last run used it. Pick which version of lib to use, then run it again."}'
+  - claim: The Console shows which other-project branches Run again will use (hover text, menu hint, and the draft for another branch), and when one is gone shows a warning with the picker and runs only once another is picked
+    done: [3, 4]
+    files: [web/src/Console.jsx, web/src/RerunMenu.jsx, web/src/runDeps.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: "Run again menu: 'It uses lib on branch feature/rescale'", file: rerun-menu-names-branch.png }
+      - { kind: picture, what: Run again on feature/x still runs with lib on feature/rescale, file: rerun-other-branch-keeps-lib.png }
+      - { kind: picture, what: lib's branch deleted - warning and picker before anything runs, file: rerun-gone-branch-warns.png }
+      - { kind: picture, what: After picking lib's own folder the rerun runs with it (prints main), file: rerun-after-pick-own-folder.png }
+      - { kind: test, what: Hover-text words, test: server/rerunKeepsDeps.test.js }
+      - { kind: command, what: React lint, command: "npm run lint", result: clean }
+  - claim: Source-checking tests follow the new Run again code, and Code Space descriptions describe the changed functions
+    done: [5]
+    files: [server/runDraft.test.js, server/consoleTidy.test.js, server/clearerChatConsole.test.js, .branch-space/code/]
+    evidence:
+      - { kind: test, what: Console source checks, test: [server/runDraft.test.js, server/consoleTidy.test.js, server/clearerChatConsole.test.js] }
+      - { kind: command, what: Descriptions are valid and fresh, command: "node bin/branch-space.js map status", result: none of the changed files listed (taskRemove.js's YAML error is already on main) }

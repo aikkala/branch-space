@@ -15,6 +15,9 @@ symbols:
   withoutDep:
     description: A choice for one command or task without one other project, used when that project is ignored.
     fingerprint: edad5a8e
+  ranChoice:
+    description: "The choice of other projects' branches a command really ran with, from what it recorded: each project whose version was chosen (for it only, or saved for its branch), so running it again uses the same versions wherever it runs. Projects used only by default are left out."
+    fingerprint: fb41e086
   runDepsPrompt:
     description: The lines in Claude's instructions for a task about which branch of each other project its commands load and how each ecosystem is pointed at the copy (PYTHONPATH, a Node preload, a private go.mod or go.work, a private Cargo home), from a copy it must not change, and any warning.
     fingerprint: ee628ffb

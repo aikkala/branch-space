@@ -5,8 +5,8 @@ symbols:
     description: "The jobs of one project: starts each in its own pseudo-terminal (plain pipes where the computer has none), sends what it prints to its card as it comes, saves all of it, takes what the person types, notices when it waits for an answer or asks for a password (telling the person when it waits long), stops it, and keeps finished jobs for a while, each run with a record of the files it made (see jobFiles.js) and the files listed on its card, found skipping the project's folders not looked in (see skipFolders.js), with a flag when that look stopped early. A job can also wait in the project's queue before it starts (see runQueue.js); waiting ones are kept across restarts. While a job runs, the Terminal views open on it type keys straight to it and size its terminal (see keys and terminalSize). A job can also be a terminal, the person's own shell (see terminal.js), which doesn't count among the jobs running."
     fingerprint: 920c53c0
   ChatJobs.start:
-    description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js). It also keeps the variables set for it only and what it ran with (its environment and the variables' names, no secret values), shown on its card and Console tab, and can be given something to get ready first inside the job (the branch's own environment). Given a shell instead, it starts a terminal (see Chats.openTerminal)."
-    fingerprint: bbaeb2d5
+    description: "Starts an approved command as a job in the chat's folder, remembering which chat, card and branch it belongs to, the name Claude gave it, where it runs and any warning that it may use the project folder's code instead of the branch's, and which branch and commit of each other project installed in the environment it runs with (see server/runDeps.js), with the choice of those branches it really ran with, which running it again keeps. It also keeps the variables set for it only and what it ran with (its environment and the variables' names, no secret values), shown on its card and Console tab, and can be given something to get ready first inside the job (the branch's own environment). Given a shell instead, it starts a terminal (see Chats.openTerminal)."
+    fingerprint: d945c106
   ChatJobs.onOutput:
     description: "Takes what a job printed: what the person typed is taken out first, then it goes to the page, the saved output and Claude's copy a moment later, in batches. While a password is being typed in a Terminal view, what the job prints meanwhile (its echo) is dropped."
     fingerprint: dbbd6d1c
@@ -105,8 +105,8 @@ symbols:
     description: "Puts a command in the project's queue, in the slot given (1 by default; temporary slots above the setting too): a job that waits, not started yet, until its turn comes; where and on what version it runs is only found when it starts."
     fingerprint: 9cf80183
   ChatJobs.begin:
-    description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came. With what it runs with, the secret values to hide in its output, and anything to get ready first (see ChatJobs.launch)."
-    fingerprint: a6d9b04b
+    description: "Starts a job waiting in the queue, in the folder and on the version found when its turn came. With what it runs with (recording the choice of other projects' branches it really ran with, as ChatJobs.start does), the secret values to hide in its output, and anything to get ready first (see ChatJobs.launch)."
+    fingerprint: 8f581993
   ChatJobs.leaveQueue:
     description: "A queued job no longer holds the queue up: the person pressed \"Start now\", so it runs as if run straight away."
     fingerprint: 028554d3

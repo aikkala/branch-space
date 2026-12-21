@@ -460,6 +460,16 @@ test('a command card shows which branch of the library it uses, the person chang
     const job = chats.jobs.get(ran.jobId);
     assert.deepEqual(job.deps.map((d) => d.use), ['feature/rescale']);
     assert.match(jobsNote([{ ...job, text: ran.output }]), /it ran with lib on its branch `feature\/rescale` at commit/);
+
+    // Kept as a job and run again from the Console: the same branch of the library, not its own folder.
+    assert.deepEqual(job.depChoice, { [w.lib]: 'feature/rescale' }, 'the job records the choice it ran with');
+    const tab = chats.keepAsJob('main', ran.id);
+    const again = await chats.rerun(tab.id, { defaultBranch: 'main' });
+    assert.deepEqual(again.job.deps.map((d) => [d.name, d.use]), [['lib', 'feature/rescale']]);
+    await new Promise((resolve) => {
+      const check = () => (chats.jobs.get(again.job.id).status === 'running' ? setTimeout(check, 30) : resolve());
+      check();
+    });
   } finally {
     w.cleanup();
   }

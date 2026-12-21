@@ -29,7 +29,7 @@ test('"Type to it" is left out for a job that has a Terminal view, and kept for 
 
 test('"Run again", "Run again on…" and "Edit and run again" pick the slot with the slot rows, not a dropdown', () => {
   assert.match(console_, /const pickSlot = slotLines\(jobs, slots\)\.length > 1 \|\| !!newSlotOffer\(jobs, slots\);/);
-  assert.match(console_, /pickSlot \? setUp\('slots', branch\) : rerun\(\{ branch \}\)/, 'one slot: it runs at once');
+  assert.match(console_, /return pickSlot \? setUp\('slots', branch\) : rerunPicked\(\{ branch \}\);/, 'one slot: it runs at once');
   assert.match(console_, /<SlotChoice again jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} suggested=\{backTo\}/, 'the slot it ran in is marked');
   assert.match(console_, /onStart\(\{ branch: on, queue: true, slot \}\)/);
   assert.match(console_, /const slotRows = pickSlot && !!on;/, 'Run again on another branch goes through the same rows');
