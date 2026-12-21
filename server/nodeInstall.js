@@ -11,6 +11,10 @@
 // like .venv for uv): a copy's install, or a task adding a package, would change it, and a branch whose package.json
 // differs would still run with the person's packages.
 //
+// The same goes for the copies of other projects' branches a command runs against (see runDeps.js): installInCopies()
+// installs each from its own lock file before the command starts, saying whose copy it is, so that project's own
+// node_modules is never shared into them either (RunDeps.bringInto leaves it out of its bring-along list).
+//
 // A note in node_modules (STAMP) says which lock file it was installed from. When the chat's own copy is made afresh
 // at a branch's new tip, its node_modules is moved aside and back (parkNodeModules / unparkNodeModules), so the next
 // command only installs again when the lock file changed.
@@ -132,6 +136,8 @@ const WHY = {
   changed: 'the lock file changed since they were installed',
   failed: 'the last install here failed',
 };
+// (The same, for the copy of another project's branch: see installInCopies.)
+const WHY_THERE = { ...WHY, missing: 'its copy has no node_modules', failed: 'the last install there failed' };
 
 // One install at a time in a folder: a second command starting meanwhile waits for it.
 const running = new Map();
@@ -140,9 +146,10 @@ const running = new Map();
  * Install the packages in the copy `folder` when needed (see nodeInstallNeeded), with `env` (the job's environment),
  * each step and the tool's own output through `write`. Resolves with { installed: true|false, skipped?, code? } or
  * null when nothing was needed; never throws (the command runs anyway, and its output says why it may fail).
+ * `of`: whose copy it is when not this project's ({ name, branch }, see installInCopies), named in its lines.
  * `run(program, args, { cwd, env, write })`: for tests, resolves with the exit code.
  */
-export async function installNodePackages(folder, { write = () => {}, env = process.env, run = runTool, now = Date.now } = {}) {
+export async function installNodePackages(folder, { write = () => {}, env = process.env, run = runTool, now = Date.now, of = null } = {}) {
   const key = path.resolve(folder);
   while (running.has(key)) await running.get(key).catch(() => {});
   const needed = nodeInstallNeeded(folder);
@@ -150,12 +157,14 @@ export async function installNodePackages(folder, { write = () => {}, env = proc
   const job = (async () => {
     const { lock } = needed;
     const line = (text) => write(`${text}\n`);
+    const why = (of ? WHY_THERE : WHY)[needed.need];
+    const whose = of ? `the packages of ${of.name}'s branch ${of.branch}` : 'packages';
     const program = onPath(lock.tool, env);
     if (!program) {
-      line(`Branch Space: ${lock.lock} says this project installs with ${lock.tool}, which isn't on PATH, so packages weren't installed (${WHY[needed.need]}).`);
+      line(`Branch Space: ${lock.lock} says ${of ? of.name : 'this project'} installs with ${lock.tool}, which isn't on PATH, so ${whose} weren't installed (${why}).`);
       return { installed: false, skipped: 'no-tool' };
     }
-    line(`Branch Space: installing packages with \`${lock.command}\` (${WHY[needed.need]})…`);
+    line(`Branch Space: installing ${whose} with \`${lock.command}\` (${why})…`);
     const started = now();
     let code;
     try {
@@ -175,8 +184,8 @@ export async function installNodePackages(folder, { write = () => {}, env = proc
     }
     const secs = Math.max(0, Math.round((now() - started) / 1000));
     line(ok
-      ? `Branch Space: packages installed (${secs}s).`
-      : `Branch Space: \`${lock.command}\` failed${code == null ? '' : ` (exit code ${code})`}; running the command anyway.`);
+      ? `Branch Space: ${whose} installed (${secs}s).`
+      : `Branch Space: \`${lock.command}\` failed${of ? ` in the copy of ${of.name}'s branch ${of.branch}` : ''}${code == null ? '' : ` (exit code ${code})`}; running the command anyway.`);
     return { installed: ok, code };
   })();
   running.set(key, job);
@@ -220,6 +229,38 @@ export function nodeInstallPrep(folder, projectPath) {
   if (!nodeLock(folder)) return null;
   return async (write, env) => {
     await installNodePackages(folder, { write, env });
+    return null;
+  };
+}
+
+/**
+ * The copies of other projects' branches a command runs against (`used` from RunDeps.prepare: [{ name, use, copy }])
+ * that are Node projects with a lock file: the same install as in a branch's own copy, so they need not share
+ * node_modules from the other project's own folder (see RunDeps.bringInto). One after another, each saying whose copy
+ * it is; a copy that has its packages already is left alone. Never throws. Resolves with what each install did.
+ */
+export async function installInCopies(used, { write = () => {}, env = process.env, run = runTool, now = Date.now } = {}) {
+  const done = [];
+  const seen = new Set();
+  for (const u of used ?? []) {
+    if (!u?.use || !u.copy || seen.has(path.resolve(u.copy)) || !nodeLock(u.copy)) continue;
+    seen.add(path.resolve(u.copy));
+    const of = { name: u.name || path.basename(String(u.path ?? u.copy)), branch: u.use };
+    const got = await installNodePackages(u.copy, { write, env, run, now, of }).catch(() => null);
+    if (got) done.push({ copy: u.copy, name: u.name ?? null, use: u.use, ...got });
+  }
+  return done;
+}
+
+/**
+ * For a command running against other projects' branches (`used`, see installInCopies): the step that installs their
+ * copies' packages first, in the form chatJobs.js's `prepare` takes, or null when none of them is a Node project with
+ * a lock file.
+ */
+export function copiesInstallPrep(used) {
+  if (!(used ?? []).some((u) => u?.use && u.copy && nodeLock(u.copy))) return null;
+  return async (write, env) => {
+    await installInCopies(used, { write, env });
     return null;
   };
 }

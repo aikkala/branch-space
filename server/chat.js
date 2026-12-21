@@ -37,7 +37,7 @@ import { cleanVars, publicVars, ranWith, secretValues, varsNote, withVars } from
 import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } from './chatTopic.js';
 import { BROWSER_RULE } from './evidence.js';
 import { jobLogNote } from './jobLogNote.js';
-import { nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
+import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
 import { projectTools } from './toolchains.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
@@ -2544,10 +2544,14 @@ export class Chats extends EventEmitter {
     const prepared = await this.runDeps.prepare(on, override, { folder, command });
     // (Relative path dependencies pointed elsewhere for it, see pathDeps.js: said first in its output.)
     const said = pathsLines(prepared.paths);
+    // (Then this copy's own packages and the copies of the other projects' chosen branches, each from its lock file.)
     const envPrep = ran.prepare;
-    const prepare = said.length ? async (write, env, used) => {
+    const depsInstall = copiesInstallPrep(prepared.used);
+    const prepare = said.length || depsInstall ? async (write, env, used) => {
       for (const line of said) write(`${line}\n`);
-      return envPrep ? envPrep(write, env, used) : null;
+      const extra = envPrep ? await envPrep(write, env, used) : null;
+      if (depsInstall) await depsInstall(write, extra ? { ...env, ...extra } : env).catch(() => null);
+      return extra;
     } : envPrep;
     return { env: this.envFor(folder, prepared.roots, { vars, depEnv: prepared.env }), used: prepared.used, warning: prepared.warning, paths: prepared.paths ?? null, ...ran, prepare };
   }

@@ -11,8 +11,10 @@ import { Repo } from './repo.js';
 import { Chats } from './chat.js';
 import { Jobs, systemPrompt } from './jobs.js';
 import { saveBringAlong } from './bringAlong.js';
+import { RunDeps } from './runDeps.js';
+import { EvidenceChecks } from './evidence.js';
 import {
-  STAMP, installNodePackages, markInstalled, nodeInstallNeeded, nodeInstallPrep, nodeLock, nodePrompt, onPath,
+  STAMP, copiesInstallPrep, installInCopies, installNodePackages, markInstalled, nodeInstallNeeded, nodeInstallPrep, nodeLock, nodePrompt, onPath,
   parkNodeModules, readStamp, unparkNodeModules, withoutNodeModules,
 } from './nodeInstall.js';
 import { itemNote } from '../web/src/bringAlong.js';
@@ -303,3 +305,192 @@ test('a task\'s copy gets no shared node_modules either, and Claude is told to i
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// --- Copies of other projects' branches (see installInCopies and RunDeps.bringInto) ------------------------------
+
+/** The library `lib` (a Node project with a lock file; branches main and feature/x) and the project `app` using it. */
+async function libWorld(tmp) {
+  const lib = path.join(tmp, 'lib');
+  const app = path.join(tmp, 'app');
+  const commitIn = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
+  // Its own dependency is a local one (file:./helper), so npm needs no network.
+  pkg(lib, { name: 'lib', main: 'index.js', dependencies: { helper: 'file:./helper' } });
+  write(path.join(lib, 'index.js'), "module.exports = { who: 'main', helper: require('helper') };\n");
+  write(path.join(lib, 'helper', 'package.json'), JSON.stringify({ name: 'helper', version: '1.0.0', main: 'i.js' }));
+  write(path.join(lib, 'helper', 'i.js'), "module.exports = 'helper from git';\n");
+  write(path.join(lib, '.gitignore'), 'node_modules/\n.env\n');
+  write(path.join(lib, 'package-lock.json'), JSON.stringify({
+    name: 'lib', version: '1.0.0', lockfileVersion: 3, requires: true,
+    packages: {
+      '': { name: 'lib', version: '1.0.0', dependencies: { helper: 'file:./helper' } },
+      helper: { version: '1.0.0' },
+      'node_modules/helper': { resolved: 'helper', link: true },
+    },
+  }, null, 2));
+  await git(['init', '-q', '-b', 'main'], { cwd: lib });
+  await git(['add', '-A'], { cwd: lib });
+  await commitIn(lib, 'library');
+  await git(['switch', '-q', '-c', 'feature/x'], { cwd: lib });
+  write(path.join(lib, 'index.js'), "module.exports = { who: 'feature-x', helper: require('helper') };\n");
+  await git(['add', '-A'], { cwd: lib });
+  await commitIn(lib, 'feature x');
+  await git(['switch', '-q', 'main'], { cwd: lib });
+  // The library's own installed packages (the person's), and a .env git doesn't keep.
+  write(path.join(lib, 'node_modules', 'helper', 'package.json'), JSON.stringify({ name: 'helper', main: 'i.js' }));
+  write(path.join(lib, 'node_modules', 'helper', 'i.js'), "module.exports = 'helper from the library\\'s own folder';\n");
+  write(path.join(lib, 'node_modules', 'mine.txt'), 'the person\'s own');
+  write(path.join(lib, '.env'), 'KEY=1\n');
+
+  pkg(app, { name: 'app', dependencies: { lib: 'file:../lib' } });
+  write(path.join(app, 'main.js'), "const l = require('lib'); console.log(l.who, '/', l.helper);\n");
+  write(path.join(app, '.gitignore'), 'node_modules/\n');
+  await git(['init', '-q', '-b', 'main'], { cwd: app });
+  await git(['add', '-A'], { cwd: app });
+  await commitIn(app, 'app');
+  fs.mkdirSync(path.join(app, 'node_modules'));
+  fs.symlinkSync(path.join('..', '..', 'lib'), path.join(app, 'node_modules', 'lib'));
+  const data = path.join(tmp, 'data');
+  const bringAlongFor = () => [{ path: 'node_modules', mode: 'share' }, { path: '.env', mode: 'copy' }];
+  const runDeps = (opts = {}) => new RunDeps(data, { candidates: () => [{ path: lib, name: 'lib', linked: true }], projectEnv: () => null, projectPath: app, bringAlongFor, ...opts });
+  return { lib, app, data, runDeps };
+}
+
+test('a copy of another project\'s branch gets no shared node_modules where it can install its own; without a lock file it still does', async () => {
+  const tmp = tmpDir();
+  try {
+    const w = await libWorld(tmp);
+    const rd = w.runDeps();
+    rd.set('main', w.lib, 'feature/x');
+    const { used } = await rd.prepare('main', null, { folder: w.app });
+    const copy = used[0].copy;
+    assert.equal(fs.readFileSync(path.join(copy, '.env'), 'utf8'), 'KEY=1\n', 'the rest is still brought along');
+    assert.equal(fs.existsSync(path.join(copy, 'node_modules')), false, 'the library\'s own node_modules isn\'t shared into it');
+
+    // Without a lock file it can't install its own, so its node_modules is still shared as chosen.
+    fs.rmSync(path.join(w.lib, 'package-lock.json'));
+    await commitAll(w.lib, 'no lock file');
+    rd.set('main', w.lib, 'main');
+    const plain = (await rd.prepare('main', null, { folder: w.app })).used[0].copy;
+    assert.equal(fs.lstatSync(path.join(plain, 'node_modules')).isSymbolicLink(), true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const commitAll = async (cwd, msg) => {
+  await git(['add', '-A'], { cwd });
+  await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
+};
+
+test('the copies of other projects\' branches install from their lock files, each said by name, once each, never for their own folders', async () => {
+  const tmp = tmpDir();
+  try {
+    const mk = (name, lock = true) => {
+      const d = path.join(tmp, name);
+      pkg(d, { name });
+      if (lock) write(path.join(d, 'package-lock.json'), '{}');
+      return d;
+    };
+    const a = mk('a');
+    const b = mk('b', false);
+    const used = [
+      { path: '/p/a', name: 'a', use: 'feature/x', copy: a },
+      { path: '/p/a', name: 'a', use: 'feature/x', copy: a },
+      { path: '/p/b', name: 'b', use: 'main', copy: b },
+      { path: '/p/c', name: 'c', use: null, copy: null },
+    ];
+    const env = { PATH: fakeBin(tmp, 'npm') };
+    const ran = [];
+    const run = async (program, args, { cwd }) => {
+      ran.push([path.basename(program), args.join(' '), cwd]);
+      return 0;
+    };
+    let out = '';
+    const done = await installInCopies(used, { env, run, write: (t) => { out += t; } });
+    assert.deepEqual(ran, [['npm', 'ci', a]], 'only the Node copy with a lock file, once');
+    assert.deepEqual(done.map((d) => [d.name, d.use, d.installed]), [['a', 'feature/x', true]]);
+    assert.match(out, /^Branch Space: installing the packages of a's branch feature\/x with `npm ci` \(its copy has no node_modules\)…\n/);
+    assert.match(out, /Branch Space: the packages of a's branch feature\/x installed \(\d+s\)\.\n$/);
+    assert.deepEqual(await installInCopies(used, { env, run }), [], 'installed already: nothing to do');
+
+    // A failed install is said with whose copy it was, and tried again next time.
+    fs.writeFileSync(path.join(a, 'package-lock.json'), '{"changed":1}');
+    out = '';
+    const failed = await installInCopies(used, { env, run: async () => 1, write: (t) => { out += t; } });
+    assert.deepEqual(failed.map((d) => [d.installed, d.code]), [[false, 1]]);
+    assert.match(out, /\(the lock file changed since they were installed\)/);
+    assert.match(out, /`npm ci` failed in the copy of a's branch feature\/x \(exit code 1\); running the command anyway\./);
+    out = '';
+    await installInCopies(used, { env: { PATH: path.join(tmp, 'empty') }, write: (t) => { out += t; } });
+    assert.match(out, /package-lock\.json says a installs with npm, which isn't on PATH, so the packages of a's branch feature\/x weren't installed \(the last install there failed\)\./);
+
+    assert.equal(copiesInstallPrep(used.slice(2)), null, 'no Node copy with a lock file: no step');
+    assert.equal(copiesInstallPrep([]), null);
+    assert.equal(typeof copiesInstallPrep(used), 'function');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a command running against another Node project\'s branch installs that copy\'s packages with npm ci first, visibly, never touching that project\'s own', { skip: !hasNpm && 'npm is not installed' }, async () => {
+  const tmp = tmpDir();
+  try {
+    const w = await libWorld(tmp);
+    const rd = w.runDeps();
+    const chats = new Chats(new Repo(w.app), path.join(tmp, 'chatdata'), { bin: path.join(tmp, 'no-claude'), runFolder: () => w.app, runDeps: rd });
+    chats.get('main').defaultBranch = 'main';
+    const own = fs.readdirSync(path.join(w.lib, 'node_modules')).sort();
+
+    assert.equal((await chats.depsFor('main', w.app)).prepare, null, 'the library\'s own folder as it is: nothing to install');
+    rd.set('main', w.lib, 'feature/x');
+    const run = async () => {
+      const deps = await chats.depsFor('main', w.app, null, null, { command: 'node main.js' });
+      let out = '';
+      if (deps.prepare) await deps.prepare((t) => { out += t; }, { ...process.env, ...deps.env });
+      return { out, deps };
+    };
+    const { out, deps } = await run();
+    assert.match(out, /^Branch Space: installing the packages of lib's branch feature\/x with `npm ci` \(its copy has no node_modules\)…\n/);
+    assert.match(out, /Branch Space: the packages of lib's branch feature\/x installed \(\d+s\)\.\n$/);
+    const copy = deps.used[0].copy;
+    assert.equal(fs.lstatSync(path.join(copy, 'node_modules')).isSymbolicLink(), false, 'its own node_modules, not a link to the library\'s');
+    assert.equal(fs.existsSync(path.join(copy, 'node_modules', 'mine.txt')), false);
+    const printed = execFileSync('node', ['main.js'], { cwd: w.app, env: { ...process.env, ...deps.env }, encoding: 'utf8' }).trim();
+    assert.equal(printed, 'feature-x / helper from git', 'the branch, with its dependency installed in its copy');
+    assert.deepEqual(fs.readdirSync(path.join(w.lib, 'node_modules')).sort(), own, 'the library\'s own node_modules is untouched');
+    assert.equal(fs.readFileSync(path.join(w.lib, 'node_modules', 'mine.txt'), 'utf8'), 'the person\'s own');
+    assert.equal(await onBranchOf(w.lib), 'main', 'and its folder stays on its branch');
+    assert.equal((await run()).out, '', 'installed already: nothing to say');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('an evidence check installs the packages of the other projects\' copies it runs against, as a step, with a note when it can\'t', async () => {
+  const tmp = tmpDir();
+  try {
+    const a = path.join(tmp, 'a');
+    pkg(a, { name: 'a' });
+    write(path.join(a, 'package-lock.json'), '{}');
+    const used = [{ path: '/p/a', name: 'a', use: 'feature/x', copy: a }];
+    const env = { PATH: fakeBin(tmp, 'npm') };
+    const steps = [];
+    const checks = new EvidenceChecks(null, path.join(tmp, 'data'), { installRun: async () => 1 });
+    checks.step = (check, text) => steps.push(text);
+    const check = {};
+    await checks.depPackages(check, { used }, env);
+    assert.match(steps[0], /^installing the packages of a's branch feature\/x with `npm ci`/);
+    assert.match(check.note, /The packages of a's branch feature\/x couldn't be installed in its copy \(the install failed\)/);
+    steps.length = 0;
+    const fine = new EvidenceChecks(null, path.join(tmp, 'data'), { installRun: async () => 0 });
+    fine.step = (c, text) => steps.push(text);
+    const ok = {};
+    await fine.depPackages(ok, { used }, env);
+    assert.match(steps.at(-1), /^the packages of a's branch feature\/x installed/);
+    assert.equal(ok.note, undefined);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+const onBranchOf = async (cwd) => (await git(['symbolic-ref', '--short', 'HEAD'], { cwd })).stdout.trim();
