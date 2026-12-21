@@ -89,10 +89,10 @@ test("Claude's instructions tell it to look at the line before a heavy command",
 
 test("the Console's strip: memory used, CPU and the graphics card, and a warning when memory is low", () => {
   assert.deepEqual(resourceParts({ memory: { total: 16 * GB, available: 3.3 * GB }, cpu: { busy: 64, cores: 8 }, gpus: [{ name: 'X', used: 3.1 * GB, total: 8 * GB, busy: 5 }] }),
-    ['Memory 12.7 of 16 GB used', 'CPU 64%', 'GPU 3.1 of 8 GB']);
-  assert.deepEqual(resourceParts({ memory: { total: 16 * GB, available: 3.3 * GB }, cpu: { busy: null, cores: 8 }, gpus: [] }), ['Memory 12.7 of 16 GB used']);
+    ['RAM 12.7/16.0 GB', 'CPU 64%', 'VRAM 3.1/8.0 GB']);
+  assert.deepEqual(resourceParts({ memory: { total: 16 * GB, available: 3.3 * GB }, cpu: { busy: null, cores: 8 }, gpus: [] }), ['RAM 12.7/16.0 GB']);
   assert.deepEqual(resourceParts(null), []);
-  assert.match(resourceTitle(sample), /3\.3 GB of 16 GB free\nCPU: 40% busy on 8 cores\nNVIDIA GeForce RTX 5060 Ti: 5\.9 of 8 GB used, 12% busy/);
+  assert.match(resourceTitle(sample), /RAM: 12\.7 of 16 GB used\nCPU: 40% busy on 8 cores\nNVIDIA GeForce RTX 5060 Ti: 5\.9 of 8 GB used, 12% busy/);
   assert.match(LOW_MEMORY_WARNING, /running low on memory/);
 });
 

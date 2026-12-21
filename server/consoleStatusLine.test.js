@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { busyCpu, lowGpu, statusParts } from '../web/src/resources.js';
+import { busyCpu, gbText, lowGpu, statusParts } from '../web/src/resources.js';
 import { changeEnvTitle, runsInBrief } from '../web/src/environment.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
@@ -20,16 +20,25 @@ const GB = 1024 ** 3;
 const r = (extra = {}) => ({ memory: { total: 15.2 * GB, available: 11.6 * GB }, cpu: { busy: 2, cores: 8 }, gpus: [{ name: 'RTX', used: 0.6 * GB, total: 8 * GB, busy: 8 }], ...extra });
 const texts = (parts) => parts.map((p) => p.text).join(' · ');
 
-test('the status line\'s words: free memory, CPU and graphics card, shorter on a phone', () => {
-  assert.equal(texts(statusParts(r())), 'Memory 11.6/15.2 GB free · CPU 2% · GPU 7.4/8 GB free, 8%');
-  assert.equal(texts(statusParts(r(), { short: true })), 'Memory 11.6 GB free · CPU 2% · GPU 7.4 GB free');
-  // No graphics card: no GPU part. Several: numbered.
-  assert.equal(texts(statusParts(r({ gpus: [] }))), 'Memory 11.6/15.2 GB free · CPU 2%');
+test('the status line\'s words: used/total, one decimal, no GPU utilization, shorter on a phone', () => {
+  assert.equal(texts(statusParts(r())), 'RAM 3.6/15.2 GB · CPU 2% · VRAM 0.6/8.0 GB');
+  assert.equal(texts(statusParts(r(), { short: true })), 'RAM 3.6/15.2 GB · CPU 2% · VRAM 0.6/8.0 GB', 'the totals stay when they fit');
+  // No graphics card: no VRAM part. Several: numbered, and a phone drops the totals when the line would be too long.
+  assert.equal(texts(statusParts(r({ gpus: [] }))), 'RAM 3.6/15.2 GB · CPU 2%');
   const two = r({ gpus: [{ used: GB, total: 8 * GB, busy: null }, { used: 2 * GB, total: 8 * GB, busy: 50 }] });
-  assert.equal(texts(statusParts(two)), 'Memory 11.6/15.2 GB free · CPU 2% · GPU 1 7/8 GB free · GPU 2 6/8 GB free, 50%');
+  assert.equal(texts(statusParts(two)), 'RAM 3.6/15.2 GB · CPU 2% · VRAM 1 1.0/8.0 GB · VRAM 2 2.0/8.0 GB');
+  assert.equal(texts(statusParts(two, { short: true })), 'RAM 3.6 GB · CPU 2% · VRAM 1 1.0 GB · VRAM 2 2.0 GB');
+  // Whole numbers keep their decimal; used is never wider than the total.
+  assert.equal(texts(statusParts(r({ memory: { total: 16 * GB, available: 13 * GB }, gpus: [] }))), 'RAM 3.0/16.0 GB · CPU 2%');
   // CPU not measured yet: left out. Nothing known yet: nothing.
-  assert.equal(texts(statusParts(r({ cpu: { busy: null, cores: 8 }, gpus: [] }))), 'Memory 11.6/15.2 GB free');
+  assert.equal(texts(statusParts(r({ cpu: { busy: null, cores: 8 }, gpus: [] }))), 'RAM 3.6/15.2 GB');
   assert.deepEqual(statusParts(null), []);
+  // The used number's box is as wide as the total's text; CPU has room for 100.
+  const [ram, cpu, vram] = statusParts(r());
+  assert.deepEqual([ram.width, cpu.width, vram.width], [4, 3, 3]);
+  assert.equal(statusParts(r({ memory: { total: 100 * GB, available: 50 * GB } }))[0].width, 5);
+  assert.equal(gbText(3 * GB), '3');
+  assert.equal(gbText(3 * GB, { fixed: true }), '3.0');
 });
 
 test('each part turns to the warning colour when it runs low, saying why', () => {
@@ -82,6 +91,8 @@ test('the status line sits right under the row of tabs, whatever tab is on show,
   // Colours in CSS variables; a phone keeps each part to one short line so the job stays in view.
   assert.match(css, /--c-console-status-low: var\(--c-resources-low\);/);
   assert.match(css, /\.console-status \.low, \.console-status-warn \{ color: var\(--c-console-status-low\);/);
+  assert.match(css, /\.console-status-num \{ display: inline-block; text-align: right; \}/);
+  assert.match(css, /\.console-status-load \{ font-variant-numeric: tabular-nums;/);
   assert.match(css, /\.console-status\.short \{ gap: 0 10px; font-size: 11\.5px; \}/);
   assert.match(css, /\.console-status\.short > \* \{ max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
   assert.match(css, /:is\(\.console-win-intro, \.console-status:not\(\.low\),/, 'it makes way while a new job is typed on a phone');
@@ -122,14 +133,15 @@ test('drawn: the status line, full and short, warning when low, with the Python 
 
     const full = html({ resources: r() });
     assert.match(full, /^<div class="console-status small"/);
-    assert.match(text(full), /Memory 11\.6\/15\.2 GB free · CPU 2% · GPU 7\.4\/8 GB free, 8%/);
+    assert.match(text(full), /RAM 3\.6\/15\.2 GB · CPU 2% · VRAM 0\.6\/8\.0 GB/);
     assert.doesNotMatch(full, /class="low"|⚠/);
     const short = html({ resources: r(), short: true });
     assert.match(short, /^<div class="console-status small short"/);
-    assert.match(text(short), /Memory 11\.6 GB free · CPU 2% · GPU 7\.4 GB free/);
+    assert.match(text(short), /RAM 3\.6\/15\.2 GB · CPU 2% · VRAM 0\.6\/8\.0 GB/);
     const low = html({ resources: r({ memory: { total: 16 * GB, available: 0.5 * GB } }) });
     assert.match(low, /^<div class="console-status small low"/);
-    assert.match(low, /<span class="low" title="Your computer is running low on memory[^"]*">Memory 0\.5\/16 GB free<\/span>/);
+    assert.match(low, /<span class="low" title="Your computer is running low on memory[^"]*">RAM <span class="console-status-num" style="min-width:4ch">15\.5<\/span>\/16\.0 GB<\/span>/);
+    assert.match(full, /<span class="console-status-num" style="min-width:3ch">2<\/span>%/);
     // Nothing known yet (before the first numbers and the environment arrive): nothing drawn.
     assert.equal(html({ resources: null }), '');
 

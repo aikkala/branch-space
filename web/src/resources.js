@@ -3,10 +3,10 @@
 
 const GB = 1024 ** 3;
 
-/** A number of bytes as GB ("12.7", "16"). */
-export function gbText(bytes) {
+/** A number of bytes as GB ("12.7", "16"); with `fixed`, always one decimal place ("16.0"), as the status line shows them. */
+export function gbText(bytes, { fixed = false } = {}) {
   const n = Math.round((bytes / GB) * 10) / 10;
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return fixed || !Number.isInteger(n) ? n.toFixed(1) : String(n);
 }
 
 /** Whether free memory is low (below about 10% of it, or below 1 GB); the server says so too, as `low`. */
@@ -17,16 +17,12 @@ export function lowMemory(r) {
 }
 
 /**
- * The strip's parts, e.g. ["Memory 12.7 of 16 GB used", "CPU 64%", "GPU 3.1 of 8 GB"], or [] when nothing is known.
- * A graphics card shows only when the computer has one nvidia-smi can read.
+ * The strip's parts (beside the slot picker), the same words as the Console's status line: ["RAM 12.7/16.0 GB",
+ * "CPU 64%", "VRAM 3.1/8.0 GB"] (several graphics cards: "VRAM 1 …", "VRAM 2 …"), used out of the total; [] when nothing
+ * is known. A graphics card shows only when the computer has one nvidia-smi can read; its utilization is in the tooltip.
  */
 export function resourceParts(r) {
-  if (!r?.memory?.total) return [];
-  const parts = [`Memory ${gbText(r.memory.total - r.memory.available)} of ${gbText(r.memory.total)} GB used`];
-  if (r.cpu?.busy != null) parts.push(`CPU ${r.cpu.busy}%`);
-  const gpus = r.gpus ?? [];
-  gpus.forEach((g, i) => parts.push(`GPU${gpus.length > 1 ? ` ${i + 1}` : ''} ${gbText(g.used)} of ${gbText(g.total)} GB`));
-  return parts;
+  return statusParts(r).map((p) => p.text);
 }
 
 /**
@@ -39,10 +35,10 @@ export function resourceShort(r) {
   return `Computer now: ${free}% of memory free${r.cpu?.busy != null ? `, CPU ${r.cpu.busy}% busy` : ''}`;
 }
 
-/** A longer explanation for the strip's tooltip. */
+/** A longer explanation for the strip's tooltip: used out of the total for RAM and each graphics card (with its utilization). */
 export function resourceTitle(r) {
   if (!r?.memory?.total) return '';
-  const lines = [`Memory: ${gbText(r.memory.available)} GB of ${gbText(r.memory.total)} GB free`];
+  const lines = [`RAM: ${gbText(Math.max(0, r.memory.total - r.memory.available))} of ${gbText(r.memory.total)} GB used`];
   if (r.cpu?.cores) lines.push(`CPU: ${r.cpu.busy != null ? `${r.cpu.busy}% busy` : 'not measured yet'} on ${r.cpu.cores} cores`);
   for (const g of r.gpus ?? []) lines.push(`${g.name}: ${gbText(g.used)} of ${gbText(g.total)} GB used${g.busy != null ? `, ${g.busy}% busy` : ''}`);
   lines.push('Claude in the chat sees these numbers too.');
@@ -59,34 +55,43 @@ export function lowGpu(g) {
   return !!g?.total && g.total - g.used < g.total * 0.1;
 }
 
+// On a phone, the totals stay while the whole line is at most this many characters; beyond it, used only.
+const SHORT_LINE_MAX = 44;
+
 /**
- * The parts of the Console's status line (ConsoleStatus.jsx): [{ key, text, low, title }], e.g. "Memory 11.6/15.2 GB
- * free", "CPU 2%", "GPU 7.4/8 GB free, 8%"; [] when nothing is known yet. `short` (a phone): the same without the totals
- * ("Memory 11.6 GB free", "GPU 7.4 GB free"). `low` marks a part that is running low (see lowMemory, busyCpu, lowGpu),
- * and `title` says why. A graphics card shows only when the computer has one nvidia-smi can read.
+ * The parts of the Console's status line (ConsoleStatus.jsx): [{ key, text, label, used, rest, width, low, title }], e.g.
+ * "RAM 3.6/15.2 GB", "CPU 2%", "VRAM 0.7/8.0 GB" (several graphics cards: "VRAM 1 …", "VRAM 2 …"): what is used, out of
+ * the total, always with one decimal for GB; [] when nothing is known yet. A graphics card's utilization is not on the
+ * line (it is in resourceTitle). `text` is the whole part; for drawing it is `label`, `used` (the number that changes, in
+ * a box `width` characters wide so the line keeps its width) and `rest`. `short` (a phone): the totals stay if the whole
+ * line is short enough, else "RAM 3.6 GB". `low` marks a part that is running low (judged from what is free, see
+ * lowMemory, busyCpu, lowGpu), and `title` says why.
  */
 export function statusParts(r, { short = false } = {}) {
   if (!r?.memory?.total) return [];
-  const free = (avail, total) => (short ? `${gbText(avail)} GB free` : `${gbText(avail)}/${gbText(total)} GB free`);
-  const parts = [];
-  const mem = lowMemory(r);
-  parts.push({ key: 'memory', text: `Memory ${free(r.memory.available, r.memory.total)}`, low: mem, title: mem ? LOW_MEMORY_WARNING : '' });
-  if (r.cpu?.busy != null) {
-    const busy = busyCpu(r);
-    parts.push({ key: 'cpu', text: `CPU ${r.cpu.busy}%`, low: busy, title: busy ? BUSY_CPU_WARNING : '' });
-  }
-  const gpus = r.gpus ?? [];
-  gpus.forEach((g, i) => {
-    const low = lowGpu(g);
-    const left = Math.max(0, g.total - g.used);
-    parts.push({
-      key: `gpu${i}`,
-      text: `GPU${gpus.length > 1 ? ` ${i + 1}` : ''} ${free(left, g.total)}${!short && g.busy != null ? `, ${g.busy}%` : ''}`,
-      low,
-      title: low ? LOW_GPU_WARNING : '',
+  const make = (withTotals) => {
+    const used = (u, total) => {
+      const t = gbText(total, { fixed: true });
+      return { used: gbText(Math.min(Math.max(0, u), total), { fixed: true }), rest: withTotals ? `/${t} GB` : ' GB', width: t.length };
+    };
+    const parts = [];
+    const mem = lowMemory(r);
+    parts.push({ key: 'memory', label: 'RAM', ...used(r.memory.total - r.memory.available, r.memory.total), low: mem, title: mem ? LOW_MEMORY_WARNING : '' });
+    if (r.cpu?.busy != null) {
+      const busy = busyCpu(r);
+      parts.push({ key: 'cpu', label: 'CPU', used: String(r.cpu.busy), rest: '%', width: 3, low: busy, title: busy ? BUSY_CPU_WARNING : '' });
+    }
+    const gpus = r.gpus ?? [];
+    gpus.forEach((g, i) => {
+      const low = lowGpu(g);
+      parts.push({ key: `gpu${i}`, label: `VRAM${gpus.length > 1 ? ` ${i + 1}` : ''}`, ...used(g.used, g.total), low, title: low ? LOW_GPU_WARNING : '' });
     });
-  });
-  return parts;
+    for (const p of parts) p.text = `${p.label} ${p.used}${p.rest}`;
+    return parts;
+  };
+  const full = make(true);
+  if (!short) return full;
+  return full.map((p) => p.text).join(' · ').length <= SHORT_LINE_MAX ? full : make(false);
 }
 
 export const BUSY_CPU_WARNING = 'The CPU is nearly fully busy; a heavy command now would run slowly and slow other programs down.';
