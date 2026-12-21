@@ -1035,3 +1035,23 @@ echo '{"type":"result","result":"All done"}'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a Node project's copy isn't given its node_modules; Claude is told to install from the lock file", async () => {
+  const dir = tmp();
+  try {
+    const lib = await makeRepo(dir, 'lib');
+    await commit(lib, '.gitignore', 'node_modules/\n');
+    await commit(lib, 'package.json', '{"name":"lib"}\n');
+    await commit(lib, 'package-lock.json', '{"lockfileVersion":3}\n');
+    fs.mkdirSync(path.join(lib, 'node_modules'));
+    fs.writeFileSync(path.join(lib, 'node_modules', 'x.js'), 'x');
+    const items = [{ path: 'node_modules', mode: 'share' }];
+    const deps = await openCopies({ choices: [{ path: lib, create: true, from: 'main' }], branch: 'feature/n', dataDir: path.join(dir, 'data'), bringAlongFor: () => items });
+    assert.ok(!fs.existsSync(path.join(deps[0].copy, 'node_modules')), "lib's node_modules is not shared in");
+    assert.match(copiesPrompt(deps).join('\n'), /lib's copy has no node_modules yet.*npm ci.*Never install into lib's own folder/);
+    await closeCopies(deps, { branch: 'feature/n' });
+    assert.ok(fs.existsSync(path.join(lib, 'node_modules', 'x.js')), "lib's own node_modules is untouched");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

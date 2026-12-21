@@ -1,0 +1,10 @@
+done:
+  - A task's copy of a linked project no longer gets that project's node_modules shared in when a lock file is beside it
+  - Claude's instructions tell it to install that copy's packages from the lock file, never into the other project's folder
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Copies in deps.js leave out node_modules (with a lock file) and the prompt names the install command
+    done: [1, 2]
+    files: [server/deps.js, server/nodeInstall.js, .branch-space/code/server/nodeInstall.js.yaml]
+    evidence:
+      - { kind: test, what: New deps test plus existing nodeInstall tests, test: [server/deps.test.js, server/nodeInstall.test.js] }

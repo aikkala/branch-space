@@ -34,5 +34,5 @@ symbols:
     description: Puts node_modules moved aside back into the copy made afresh.
     fingerprint: 301f431f
   nodePrompt:
-    description: The line in a task's instructions telling Claude to install the packages in its own copy from the lock file before running scripts or tests, never into the project folder's own.
+    description: The line in a task's instructions (or, with a project name, under that other project's copy) telling Claude to install the packages in the copy from the lock file before running scripts or tests, never into the project folder's own.
     fingerprint: 467f625f
