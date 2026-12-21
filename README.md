@@ -306,9 +306,19 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   **Other languages** (Node, Rust/Cargo, Go, C/C++, …) have no setting here yet: the window says there is nothing to
   pick, Claude gets no instructions about environments and works out from the project's files how to install and run
   things with its own tools (npm, Cargo, Go, …) in the task's folder, and on a branch other than the main line the
-  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages (such as
-  `node_modules`) or build folders unless you bring them along. A shared `node_modules` is your own: installing into
-  it from a copy changes it.
+  chat's commands, Console jobs and terminals run in a copy of the branch that has no installed packages or build
+  folders unless you bring them along. **Node** is the exception: in a branch's copy with a `package.json` and a lock
+  file, the packages are installed from that branch's lock file before a command, Console job or terminal starts, as a
+  visible step in its output (`npm ci` for `package-lock.json` or `npm-shrinkwrap.json`, `pnpm install
+  --frozen-lockfile`, `yarn install --frozen-lockfile` or `--immutable` for Yarn 2+, `bun install --frozen-lockfile`;
+  `packageManager` in `package.json` picks when there are several lock files). It is done again only when the lock
+  file changed (or the last install failed); a `node_modules` made some other way in the copy is left alone, and the
+  main line's own folder never gets one. If the package manager isn't on `PATH`, the output says so and the command
+  runs anyway. Like `.venv`, your own `node_modules` is then never brought along into branch copies (tasks' folders
+  included, where Claude is told to run the install itself), even if it is on the bring-along list, so nothing
+  installs into yours; Settings says so beside it. Without a lock file nothing is installed and a shared
+  `node_modules` is still your own: installing into it from a copy changes it. Copies of *other* projects a command
+  uses still get what their bring-along list says.
 - **Environment variables**: the same window lists **Variables for the project's commands**, `NAME = value` rows
   (for example `CUDA_VISIBLE_DEVICES = 1` or `WANDB_API_KEY = …`), kept in Branch Space's own data folder for the
   project (`variables.json`, readable only by you), never in the project's files. Everything Branch Space starts for

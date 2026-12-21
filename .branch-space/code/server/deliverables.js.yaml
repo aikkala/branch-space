@@ -2,7 +2,7 @@ description: "Files Claude makes for the person by itself (a PowerPoint deck, a 
 symbols:
   Deliverables:
     description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
-    fingerprint: b17939df
+    fingerprint: 3c5144b6
   Deliverables.create:
     description: "Something new to make, which the person approved on its card: its first run starts."
     fingerprint: 4f9186da
@@ -22,8 +22,8 @@ symbols:
     description: "Makes a run's scratch folder ready: the copy of the project, a copy of the files it starts from, and Claude's own working files from that run."
     fingerprint: f8c564f3
   Deliverables.bringCopies:
-    description: "Copies what the person brings along into branch copies (data, settings) into the project copy; never linked, so nothing made here can write into the real ones."
-    fingerprint: a8f7c65c
+    description: "Copies what the person brings along into branch copies (data, settings) into the project copy; never linked, so nothing made here can write into the real ones. Environment folders a tool builds itself (.venv, .pixi, node_modules with a lock file beside it) are left out."
+    fingerprint: 8b601298
   Deliverables.earlierAttachments:
     description: "The files the person attached to the runs that led to this one, so Claude can still read them when a later change needs them again."
     fingerprint: 7fbf6e6b

@@ -46,6 +46,7 @@ import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows } f
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
+import { markInstalled } from './nodeInstall.js';
 import { BranchEnvs } from './branchEnvs.js';
 import { publicVars, readDotEnv, readVars, saveVars } from './projectVars.js';
 import { recentProjects, inspectFolder, STATE_DIR } from './projects.js';
@@ -737,7 +738,8 @@ export async function openProject(repoArg, opts = {}) {
   // Settings → "Bring along into branch copies" (see server/bringAlong.js): files and folders git doesn't keep that
   // are copied or shared into the copies where Claude works and the chat's commands run.
   const bringAlongReply = async (items = readBringAlong(dataDir)) => ({
-    items: await bringAlongState(repoPath, items),
+    // (node_modules where copies install their own packages isn't brought along: marked so, see nodeInstall.js.)
+    items: markInstalled(await bringAlongState(repoPath, items), repoPath),
     options: await bringAlongOptions(repoPath),
   });
   router.get('/bring-along', wrap(async (_req, res) => {
