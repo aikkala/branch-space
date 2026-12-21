@@ -1,0 +1,42 @@
+done:
+  - Evidence checks' fresh copies point relative path dependencies (../lib) where they lead from the project folder, as branch copies do
+  - The scratch copy one-off files are made in points relative path dependencies the same way
+  - Evidence checks get their copies ready with RunDeps.prepare (other projects' chosen branches and their setups, not only PYTHONPATH)
+  - Evidence checks install Node packages with the package manager the lock file is for (npm/pnpm/yarn), also when only commands are rerun
+  - Evidence checks guess cargo test and go test for Rust and Go projects
+tests: { run: "node --test {files}", setup: "npm install --no-audit --no-fund" }
+claims:
+  - claim: An evidence check's fresh copy runs with the other projects on the branches chosen for the branch and with ../lib pointed where it leads from the project folder; a chosen branch that is gone is noted and the own folder used instead.
+    done: [1, 3]
+    files: [server/evidence.js, server/runDeps.js, server/project.js]
+    evidence:
+      - { kind: test, what: Go ../lib in a check's fresh copy, own folder, chosen branch and gone branch, test: server/evidenceRunDeps.test.js }
+      - kind: command
+        what: The evidence tests
+        command: node --test server/evidenceRunDeps.test.js
+        expect: "pass 5"
+        result: All 5 pass
+  - claim: One-off files' scratch copy gets the same treatment, and Claude is told which paths were redirected.
+    done: [2]
+    files: [server/deliverables.js, server/deliverables.test.js, server/project.js]
+    evidence:
+      - { kind: test, what: Go ../lib in the scratch copy reaches Claude's commands, test: server/deliverables.test.js }
+  - claim: Without a setup command in the evidence file, each fresh copy installs Node packages with the lock file's package manager (npm ci, pnpm, yarn, or npm install without a lock file), also for commands only, and says so plainly when that tool isn't on PATH.
+    done: [4]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: test, what: pnpm/yarn/npm picked from the lock file, commands only, test: server/evidenceRunDeps.test.js }
+  - claim: Rust and Go test files are run with `cargo test --test <name>` and `go test ./<package>` when the evidence file doesn't say how.
+    done: [5]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: test, what: go test / cargo test guesses and templates, test: server/evidenceRunDeps.test.js }
+      - { kind: text, what: Real toolchains, text: "go and cargo aren't installed here, so the guessed commands were checked as text with a stand-in runner, not run for real." }
+  - claim: The docs, README and Code Space descriptions say how checks and one-off files get their copies ready.
+    done: [1, 2, 3, 4, 5]
+    files: [docs/evidence.md, README.md, .branch-space/code/]
+    evidence:
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        result: 2331 tests, 2325 pass, 6 skipped (toolchains not installed), 0 fail

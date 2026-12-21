@@ -695,6 +695,32 @@ export class RunDeps {
     return { roots: [...new Set(roots)], used, warning: warnings.join(' ') || null, env, paths: pathsOut };
   }
 
+  /**
+   * prepare() for something that must run anyway (an evidence check's fresh copy, a scratch copy for one-off files):
+   * when a chosen branch can't be used (gone, or not usable there), every other project comes from its own folder
+   * as it is instead, relative path dependencies are still pointed where they lead, and the warning says why.
+   * Never throws: with nothing at all to get ready, { roots: [], used: [], env: null, paths: null, warning }.
+   */
+  async prepareOrOwn(branch, opts = {}) {
+    try {
+      return await this.prepare(branch, null, opts);
+    } catch (err) {
+      let own = {};
+      try {
+        own = Object.fromEntries(this.plan(branch, null, opts).map((d) => [d.path, null]));
+      } catch {
+        own = {};
+      }
+      const said = `${err.message} The other projects' own folders were used as they are instead.`;
+      try {
+        const p = await this.prepare(branch, own, opts);
+        return { ...p, warning: [said, p.warning].filter(Boolean).join(' ') };
+      } catch (again) {
+        return { roots: [], used: [], env: null, paths: null, warning: `${said} ${again.message}` };
+      }
+    }
+  }
+
   /** Now and then: remove the ecosystems' setups nothing used for days (never one a command still runs with). */
   pruneSetups() {
     if (this.now() - this.prunedAt < 3600 * 1000) return;

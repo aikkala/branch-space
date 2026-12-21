@@ -140,7 +140,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
   worked, each with what counts as done and its evidence (tests, commands, tables, pictures, GIFs), marked **Claude
   says** or **Branch Space checked**; when Claude finishes, Branch Space runs the tests the work added or changed on the
   old code and the new (failing before and passing now is the strongest proof) and reruns Claude's commands, by itself
-  in the background (**Check again** reruns it; for PRs from other people only when asked). Done-conditions
+  in the background (**Check again** reruns it; for PRs from other people only when asked), in fresh copies got ready
+  like the branch's own (the other projects' chosen branches, relative path dependencies such as `../lib` pointed where
+  they lead, Node packages installed with the lock file's package manager). Done-conditions
   with no evidence show as gaps, changed files no claim accounts for as unexplained changes (see `docs/evidence.md`).
   New PRs get the evidence as a comment. (3) **What
   changed in the design**: one or two plain sentences (such as "Touches 2 workflows and 3 parts of the app"), the
@@ -709,7 +711,9 @@ Git branches drawn as lines flowing through space. Claude writes the code.
     computer as it does when it builds a branch, with the same Claude account, the model chosen for **Building branches**
     and the same usage limits. It works in a scratch folder of its own with a separate copy of the project (as it is
     on the chat's branch), so no branch is made, there is nothing to merge, and changes to that copy never come back. (The
-    copy guards against accidents; it doesn't lock Claude in.) Claude is told not to install software on the computer: helper
+    copy guards against accidents; it doesn't lock Claude in.) Like a branch's copy, it uses the other projects' branches
+    chosen for that branch, and its relative path dependencies (`../lib` in `Cargo.toml`, `go.mod`, `go.work`, or
+    `pyproject.toml` for uv, Poetry and pixi) are pointed where they lead from the project folder. Claude is told not to install software on the computer: helper
     packages go in the scratch folder, which is cleared afterwards, and if something essential is missing it says what.
   - Claude checks its work before it hands it over: it turns the result into pictures where it can (with LibreOffice, say),
     looks at them, fixes what is wrong and looks again, a few times at most. The card says what still isn't right, and when

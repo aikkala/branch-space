@@ -17,6 +17,7 @@ import { Deliverables, findHelpers, folderName, whyNotFinished } from './deliver
 import { git } from './git.js';
 import { spawnSync } from 'node:child_process';
 import { openProject } from './project.js';
+import { RunDeps } from './runDeps.js';
 import { Repo } from './repo.js';
 
 const posix = process.platform !== 'win32';
@@ -738,6 +739,33 @@ test('a run carries the code warning so the files card can show it', opts, async
     const { id } = made.create({ name: 'W', prompt: 'x' });
     const d = await t.ended(made, id);
     assert.equal(d.runs[0].codeWarning, 'Python may load the project folder\'s code.');
+  } finally {
+    t.end();
+  }
+});
+
+test('the scratch copy\'s relative path dependencies (../lib) lead where they lead from the project folder, as in a branch\'s copy, and Claude is told', opts, async () => {
+  // Claude runs the project's code there: whatever Go would read for ../lib comes from GOFLAGS' private go.mod.
+  const t = await setup({
+    does: `const m = /-modfile=(\\S+)/.exec(process.env.GOFLAGS ?? '');
+      fs.writeFileSync('files/go.txt', m ? fs.readFileSync(m[1], 'utf8') : 'no GOFLAGS');
+      end('Done.');`,
+  });
+  try {
+    const lib = path.join(t.dir, 'lib');
+    fs.mkdirSync(lib);
+    fs.writeFileSync(path.join(lib, 'go.mod'), 'module example.com/lib\n\ngo 1.21\n');
+    fs.writeFileSync(path.join(t.repoDir, 'go.mod'), 'module example.com/app\n\ngo 1.21\n\nrequire example.com/lib v0.0.0\n\nreplace example.com/lib => ../lib\n');
+    await git(['add', '.'], { cwd: t.repoDir });
+    await git([...ID, 'commit', '-q', '-m', 'go'], { cwd: t.repoDir });
+    const runDeps = new RunDeps(t.dataDir, { projectPath: t.repoDir, baseEnv: { ...process.env, GOFLAGS: '', GOWORK: '' } });
+    const made = t.made({ runDeps });
+    const { id } = made.create({ name: 'Go', prompt: 'run it', branch: 'main' });
+    const d = await t.ended(made, id);
+    assert.equal(d.runs[0].status, 'done', d.runs[0].problem);
+    assert.ok(t.read(d, 1, 'go.txt').includes(`replace example.com/lib => ${lib}\n`), t.read(d, 1, 'go.txt'));
+    assert.match(t.runs().at(-1).system, /relative path dependencies are pointed where they lead from the project folder: go\.mod replaces example\.com\/lib with \.\.\/lib/);
+    assert.deepEqual(made.inUse(), [], 'nothing held once the run ended');
   } finally {
     t.end();
   }
