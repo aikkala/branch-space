@@ -1,5 +1,5 @@
 // Run with: npm test
-// "Also made": besides the pictures and web pages a command made, every other file it made or changed in its folder
+// "Other files": besides the pictures and web pages a command made, every other file it made or changed in its folder
 // (a CSV, a PDF, a log, a saved model…) is listed under its output on its chat card and Console tab, newest first, at
 // most MAX_OTHER_FILES then "and N more" (findMadeFiles in server/consoles.js). Only those files are served
 // (consoleFile), and simple kinds get a quick look (previewFile): the start of a table or text file, and never one too
@@ -374,4 +374,25 @@ test('the "unsaved changes" window shows new files as the same tree: folders cou
     '"data" holds only one folder, so it shows as data/raw; data/raw has files of its own counted, so it stays a folder with old inside');
   const rows = listRows(counted, { open: new Set(['data/raw', 'logs']) }).map((r) => `${r.depth}:${r.kind === 'folder' ? r.folder.name : r.kind === 'rest' ? `rest ${r.count}` : r.kind}`);
   assert.deepEqual(rows, ['0:data/raw', '1:old', '1:rest 40000', '0:logs', '1:rest 3', '0:rest 2']);
+});
+
+test('the files section says where it looked, and labels kinds only when there is more than one', async () => {
+  const { madeWhere, madeLabels, MADE_HEADING } = await import('../web/src/otherFiles.js');
+  assert.equal(MADE_HEADING, 'Files made or changed by this run');
+  assert.deepEqual(madeWhere({ branch: 'feature/x', folder: '/w/x' }, true), { text: 'in the copy of feature/x', title: 'The files were looked for in the copy of feature/x: /w/x' });
+  assert.equal(madeWhere({ branch: 'feature/x', folder: '/w/x' }, false).title, 'The files were looked for in the copy of feature/x');
+  assert.equal(madeWhere({ project: true, folder: '/p' }, true).text, 'in the project folder');
+  assert.equal(madeWhere(null), null);
+  const l = (o) => Object.values(madeLabels(o)).filter(Boolean);
+  assert.deepEqual(l({ others: [1] }), []);
+  assert.deepEqual(l({ pictures: [1] }), []);
+  assert.deepEqual(madeLabels({ pictures: [1], others: [1] }), { pictures: 'Pictures', pages: null, others: 'Other files' });
+  assert.deepEqual(madeLabels({ pages: [1], outside: [1] }), { pictures: null, pages: 'Pages', others: null });
+});
+
+test('a job keeps where its files were looked for: the project folder or the branch copy', async () => {
+  const { madeInOf } = await import('./chatJobs.js');
+  assert.deepEqual(madeInOf({ folder: '/p', branch: 'main' }, '/p'), { project: true, folder: '/p' });
+  assert.deepEqual(madeInOf({ folder: '/w/x', branch: 'feature/x' }, '/p'), { branch: 'feature/x', folder: '/w/x' });
+  assert.equal(madeInOf({ folder: null, branch: 'x' }, '/p'), null);
 });

@@ -1,0 +1,18 @@
+done:
+  - The files section is headed "Files made or changed by this run" (heading and aria-label)
+  - Sub-labels Pictures, Pages, Other files, Pictures saved elsewhere appear only when more than one kind is present
+  - A muted line beside the heading names the folder looked in (copy of a branch, or project folder), full path in hover text on this computer only
+  - Tests, Claude's run notes, phone tour and descriptions use the new words
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The section heading, sub-labels and the "where" line show the new words, with labels hidden for a single kind
+    done: [1, 2, 3]
+    files: [web/src/ChatRun.jsx, web/src/otherFiles.js, web/src/Console.jsx, web/src/styles.css, server/chatJobs.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Wording, labels and madeIn helpers, test: [server/otherFiles.test.js, server/outsidePictures.test.js, server/consoleTidy.test.js, server/branchPanelCards.test.js] }
+      - { kind: picture, what: Console made-files screen at 360px phone width, file: tour/console-made-files-360x740.png }
+  - claim: Claude's notes, the phone tour screen and the descriptions match the new words
+    done: [4]
+    files: [server/chatRuns.js, scripts/phone-tour.mjs, .branch-space/code]
+    evidence:
+      - { kind: command, what: Phone tour for the made-files screens passed, command: "npm test", expect: "fail 0" }

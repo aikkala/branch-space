@@ -170,3 +170,7 @@ symbols:
   ChatJobs.endAndWait:
     description: "Ends a running job as closing a terminal window would, and waits (a few seconds at most) until it has ended."
     fingerprint: "29805690"
+
+  madeInOf:
+    description: "Says where the files a job made were looked for: the project's own folder or a branch's copy, kept on the job so its card can name it."
+    fingerprint: db09c2bc

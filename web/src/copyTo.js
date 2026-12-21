@@ -1,4 +1,4 @@
-// "Copy to…" on a job's "Also made" list (CopyTo.jsx): what the window says and suggests. The server copies (the
+// "Copy to…" on a job's "Other files" list (CopyTo.jsx): what the window says and suggests. The server copies (the
 // /chat-jobs/:id/copy-to route, see server/copyTo.js) and lists the folders to suggest (/folders).
 
 /** The window event that asks the project page to show a toast: { text, kind } (see App.jsx). */

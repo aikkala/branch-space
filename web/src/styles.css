@@ -246,9 +246,9 @@
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
   --c-chat-run-accent: #7dd3fc;
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
-  --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Also made") */
+  --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Other files") */
   --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
-  --c-also-made-line: rgba(255, 255, 255, 0.06); /* …the faint lines between the rows of the "Also made" list */
+  --c-also-made-line: rgba(255, 255, 255, 0.06); /* …the faint lines between the rows of the "Other files" list */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
   --c-chat-run-queued: #c4b5fd; /* …waiting its turn in the project's queue (its card's edge and words, its Console tab) */
   --c-chat-job-action: rgba(251, 191, 36, 0.06); /* Claude asking to stop, close or take a job off the queue */
@@ -1218,17 +1218,19 @@ button.link:hover { background: none; }
 .browser-address { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .browser-pane iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--c-browser-bg); }
 .msg-made { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 8px 10px; border-top: 2px solid var(--c-made-rule); border-radius: 6px; background: var(--c-made-bg); }
-.msg-made-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: none; }
+.msg-made-head { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.msg-made-where { font-weight: 400; opacity: 0.8; }
+.msg-made-label { margin-top: 2px; }
 .msg-made-images { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg-made-images figure { margin: 0; max-width: 100%; }
 .msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 /* Pictures a command saved outside the branch's copy (OutsidePictures in ChatRun.jsx): set apart from its own files. */
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
-/* "Also made": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
+/* "Other files": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
 .msg-made-others { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .msg-made-others-label { color: var(--muted); flex: 1 1 100%; }
-/* "Also made", grouped by folder: name, size and actions in aligned columns (see OtherFiles in ChatRun.jsx). */
+/* "Other files", grouped by folder: name, size and actions in aligned columns (see OtherFiles in ChatRun.jsx). */
 .also-made { flex: 1 1 100%; width: 100%; border-collapse: collapse; table-layout: auto; }
 .also-made td { padding: 2px 6px; vertical-align: baseline; border-top: 1px solid var(--c-also-made-line); }
 .also-made tr:first-child td { border-top: none; }
@@ -4669,7 +4671,7 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .new-issue .report-fields label.new-issue-task span { flex: 1; }
 
 /* Branch panel: the untracked files from Claude's copy of a branch (KeptOutputs.jsx), as a tree of folders like a run's
-   "Also made" list (OtherFiles in ChatRun.jsx). */
+   "Other files" list (OtherFiles in ChatRun.jsx). */
 .kept-outputs .kept-folder { word-break: break-all; }
 .kept-outputs .msg-made-others { max-height: 260px; overflow: auto; margin: 6px 0 0; }
 .branch-env { padding: 6px 10px; border-left: 3px solid var(--c-branch-env); background: var(--c-branch-env-bg); border-radius: 0 8px 8px 0; margin: 6px 0; }

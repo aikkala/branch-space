@@ -120,10 +120,10 @@ test('the untracked files from Claude\'s copy show as the folder tree chat runs 
   assert.match(text(kept), /▸results\/2 files 110 bytes/);
   assert.match(text(kept), /run\.log/);
   assert.match(text(kept), /and 2 more/);
-  // No links to a job's routes, no "Also made:" label, no folder or download buttons.
-  assert.doesNotMatch(kept, /href=|Also made|Download|Open this folder|Show in its folder/);
+  // No links to a job's routes, no "Other files" label, no folder or download buttons.
+  assert.doesNotMatch(kept, /href=|Other files|Download|Open this folder|Show in its folder/);
   assert.doesNotMatch(kept, /also-made here/);
   // A job's files keep their links and label.
-  assert.match(job, /Also made:/);
+  assert.match(job, /Other files/);
   assert.match(job, /href="[^"]*\/api\/chat-jobs\/job-1\/files\/run\.log/);
 });
