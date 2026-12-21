@@ -2,7 +2,7 @@ description: "Plain words for the computer's resources (memory, CPU, graphics ca
 symbols:
   statusParts:
     description: 'The parts of the Console''s status line, such as "RAM 3.6/15.2 GB", "CPU 2%" and "VRAM 0.7/8.0 GB": used out of the total, one decimal for GB, no graphics card utilization. On a phone the totals go only when the line would be too long; each part is marked when it runs low, with the reason, and carries the width its used number needs.'
-    fingerprint: f16a89c2
+    fingerprint: 06006e9e
   busyCpu:
     description: Whether the CPU is nearly fully busy (90% or more).
     fingerprint: ab004f9c
@@ -11,16 +11,16 @@ symbols:
     fingerprint: cb91a844
   resourceParts:
     description: The strip's parts beside the slot picker, the same words as the status line ("RAM 12.7/16.0 GB", "CPU 64%", "VRAM 3.1/8.0 GB"); a graphics card shows only when the computer has one.
-    fingerprint: 7d756d22
+    fingerprint: dfcbfe89
   resourceTitle:
     description: "The longer explanation shown when pointing at the strip, with RAM and each graphics card used out of the total (and the card's utilization), saying that Claude in the chat sees these numbers too."
-    fingerprint: eb831f08
+    fingerprint: 19c971c8
   lowMemory:
     description: Whether free memory is low (below about 10% or 1 GB), the same rule as the server's.
     fingerprint: 581493cc
   gbText:
     description: A number of bytes as GB, with one decimal place always when asked.
-    fingerprint: 13d2f730
+    fingerprint: 44d171a5
   resourceShort:
     description: "The one short line about the computer for a job's card: how much of its memory is free and how busy the CPU is."
     fingerprint: 88767eb9
