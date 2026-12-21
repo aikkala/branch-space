@@ -403,6 +403,8 @@ export const SCREENS = [
   { name: 'console-split-run-again', page: 'project', situation: 'With the Console split in two, the person sets up the next run of the job in one half while watching the other.', steps: [tap('Console'), press('.term-split'), tap('Side by side'), tap('Long output'), press('.console-half.active .rerun-more'), tap('Edit and run again')], wait: 400, shows: ['css:.console-half .console-run-pick.draft.active', 'css:.console-half .console-draft textarea.msg-run-command-edit'], only: 'desktop' },
   // A finished job's files section (heading, where, a lone "Other files" list with no sub-label), grouped by folder: closed, then with a folder and its long list of files open.
   { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Files made or changed by this run', 'in the project folder', 'results/', 'summary.csv'] },
+  { name: 'console-made-pictures', page: 'project', situation: 'A job made several plots with long paths; the person wants to see them side by side and open, show or download one.', steps: [tap('Console'), tap('Many pictures'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'validation-loss'] },
+  { name: 'console-made-picture-single', page: 'project', situation: 'A job made one plot; the person wants to see it large, not shrunk.', steps: [tap('Console'), tap('One picture'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'loss-curve'] },
   { name: 'console-made-files-stopped', page: 'project', situation: 'A job made files in a folder too deep to look through whole; the person wants to know whether the list is complete.', steps: [tap('Console'), tap('Made files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-stopped'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-stopped'); } if (!n) throw new Error('No stopped-early note'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Stopped looking early, so this list may be incomplete'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
@@ -1090,6 +1092,28 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'mkdir -p results/archive/2026/12/21/a/b/c/d && echo old > results/archive/2026/12/21/a/b/c/d/old.txt',
         "printf 'run,loss\\n1,0.1\\n2,0.2\\n' > summary.csv; printf '%%PDF-1.4' > report.pdf; echo 'All three runs finished.' > notes.txt",
         'echo "Saved the results of 3 runs"',
+      ].join('; '),
+    });
+    // …and two finished jobs that made pictures (small SVGs of different shapes): one with several, under long paths, and one
+    // with a single plot, for the picture tiles in "Files made or changed by this run".
+    const plot = (w, h, c) => `printf '<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${c}"/><polyline points="10,${h - 10} ${w / 3},${h / 2} ${w / 2},${h - 30} ${w - 10},10" fill="none" stroke="white" stroke-width="4"/></svg>'`;
+    const longDir = 'plots/learning-curves/2026-12-21/experiment-with-a-very-long-name/seed-0001';
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'Many pictures', command: [
+        "printf 'plots/\\n' >> .git/info/exclude",
+        `mkdir -p ${longDir}`,
+        `${plot(600, 300, '#2a6f97')} > ${longDir}/validation-loss-against-training-steps-smoothed.svg`,
+        `${plot(300, 300, '#8a5a44')} > ${longDir}/confusion-matrix-normalised-by-row.svg`,
+        `${plot(200, 400, '#4f772d')} > ${longDir}/tall.svg`,
+        'echo "Saved 3 plots"',
+      ].join('; '),
+    });
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'One picture', command: [
+        "printf 'single/\\n' >> .git/info/exclude",
+        'mkdir -p single',
+        `${plot(500, 250, '#6a4c93')} > single/loss-curve-for-the-whole-run-with-a-long-name.svg`,
+        'echo "Saved 1 plot"',
       ].join('; '),
     });
     // …and a job run several times, on main and on feature/farewell ("Unit tests"), beside one run only there ("Lint"), so

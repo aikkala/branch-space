@@ -1,0 +1,20 @@
+done:
+  - Pictures of a run sit in a grid of equal tiles (one wide tile when alone), fitted inside a fixed-height area
+  - The caption shows only the file name (cut with …, full path on hover) and never widens a tile
+  - Show in its folder / Copy to… (on the server's computer only) and Download are icon buttons with title and aria-label
+  - "Pictures saved elsewhere" uses the same tile; the Other files table is unchanged
+  - Icons are hand-drawn inline SVG in one small component, colours from CSS variables
+claims:
+  - claim: Pictures show as equal tiles with a name-only caption and icon actions, in both picture groups
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/ChatRun.jsx, web/src/Icons.jsx, web/src/styles.css, .branch-space/code]
+    evidence:
+      - { kind: picture, what: Several pictures with long paths on desktop, file: pictures-desktop.png }
+      - { kind: picture, what: Several pictures on a phone, file: pictures-phone.png }
+      - { kind: picture, what: A single picture on a phone, file: single-phone.png }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build" }
+  - claim: The phone tour has two new screens (several pictures, one picture) with sample plots
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Tour run, result: "Phone tour passed for console-made-pictures and console-made-picture-single; no too-small taps left" }

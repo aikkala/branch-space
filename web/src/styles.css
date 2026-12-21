@@ -249,6 +249,8 @@
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Other files") */
   --c-made-preview-line: rgba(255, 255, 255, 0.08); /* …the lines between that table's cells */
+  --c-icon: #9aa3c4; /* …the small icon buttons under a picture a run made */
+  --c-icon-hover: #e6e9f5; /* …and when pointed at */
   --c-made-group: #b4bad3; /* …the group labels in that section ("Pictures", "Other files"): between muted and normal text */
   --c-also-made-line: rgba(255, 255, 255, 0.06); /* …the faint lines between the rows of the "Other files" list */
   --c-chat-run-output: rgba(0, 0, 0, 0.35); /* …the box with its output */
@@ -1227,9 +1229,17 @@ button.link:hover { background: none; }
 /* A faint divider above each group of the section but the first (the heading is its first child): the labels, "Other files" and "Pictures saved elsewhere". */
 .msg-made-head ~ .msg-made-label:not(:nth-child(2)) { padding-top: 6px; border-top: 1px solid var(--c-also-made-line); }
 .msg-made > .msg-made-others:not(:nth-child(2)), .msg-made > .msg-made-outside:not(:nth-child(2)) { padding-top: 6px; border-top: 1px solid var(--c-also-made-line); }
-.msg-made-images { display: flex; flex-wrap: wrap; gap: 8px; }
-.msg-made-images figure { margin: 0; max-width: 100%; }
-.msg-made-images img { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); }
+.msg-made-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 8px; }
+.msg-made-images.single { grid-template-columns: 1fr; }
+.msg-made-tile { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.msg-made-pic { display: flex; align-items: center; justify-content: center; height: 320px; border-radius: 6px; border: 1px solid var(--border); background: var(--c-browser-bg); overflow: hidden; }
+.msg-made-pic img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.msg-made-tile figcaption { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.msg-made-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-made-icons { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.msg-made-icons .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px; border: 0; border-radius: 4px; background: none; font-size: 15px; line-height: 1; color: var(--c-icon); cursor: pointer; }
+.msg-made-icons .icon-btn:hover, .msg-made-icons .icon-btn:focus-visible { color: var(--c-icon-hover); background: var(--c-made-file); }
+@media (pointer: coarse), (max-width: 700px) { .msg-made-icons .icon-btn { min-width: 36px; min-height: 36px; font-size: 18px; } }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 /* Pictures a command saved outside the branch's copy (OutsidePictures in ChatRun.jsx): set apart from its own files. */
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; }
@@ -3671,6 +3681,8 @@ button.cs-review-button { margin-top: 6px; }
   --c-made-file: rgba(var(--c-ink-rgb), 0.036);
   --c-made-preview-bg: rgba(var(--c-ink-rgb), 0.063);
   --c-made-preview-line: rgba(var(--c-ink-rgb), 0.072);
+  --c-icon: var(--muted);
+  --c-icon-hover: var(--text);
   --c-made-group: color-mix(in srgb, var(--text) 78%, var(--muted));
   --c-also-made-line: rgba(var(--c-ink-rgb), 0.054);
   --c-chat-run-output: var(--c-output-bg);
