@@ -214,3 +214,76 @@ test('the page sends a file, gets its record back, and can show it again; a task
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('editing a waiting task can add and take off its attached files; only real ones are kept', async () => {
+  const dir = tmp();
+  let server;
+  let project;
+  try {
+    const repoDir = await makeRepo(dir);
+    project = await openProject(repoDir, { dataDir: path.join(dir, 'data'), log: { log() {}, error() {} }, syncSeconds: 0, prCheckSeconds: 0, linkCheckSeconds: 0, downloadSeconds: 0 });
+    const app = express();
+    app.use(express.json());
+    app.use('/api', project.router);
+    server = http.createServer(app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    const post = async (url, body) => {
+      const res = await fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const json = await res.json();
+      assert.equal(res.status, 200, json.error);
+      return json;
+    };
+    const upload = async (name) => {
+      const res = await fetch(`${base}/attachments?name=${encodeURIComponent(name)}&type=text/plain`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: `contents of ${name}`,
+      });
+      return (await res.json()).attachment;
+    };
+    const one = await upload('one.txt');
+    const two = await upload('two.txt');
+
+    const { task } = await post('/tasks', { prompt: 'Use these notes', base: 'main', draft: true, attachments: [one] });
+    assert.equal(task.status, 'draft');
+    const files = async () => (await post('/tasks/edit', { id: task.id })).tasks.tasks.find((t) => t.id === task.id).attachments;
+    // An edit that leaves `attachments` out keeps them.
+    assert.deepEqual((await files()).map((a) => a.id), [one.id]);
+
+    // Add one and keep the other; a made-up record is left out.
+    let { tasks } = await post('/tasks/edit', { id: task.id, attachments: [one, two, { id: '0123456789abcdef', name: 'x' }] });
+    assert.deepEqual(tasks.tasks.find((t) => t.id === task.id).attachments.map((a) => [a.id, a.name]), [[one.id, 'one.txt'], [two.id, 'two.txt']]);
+
+    // Take the first off.
+    ({ tasks } = await post('/tasks/edit', { id: task.id, attachments: [two] }));
+    assert.deepEqual(tasks.tasks.find((t) => t.id === task.id).attachments.map((a) => a.id), [two.id]);
+
+    // Take them all off, with a new description in the same edit.
+    ({ tasks } = await post('/tasks/edit', { id: task.id, prompt: 'Use no notes', attachments: [] }));
+    const edited = tasks.tasks.find((t) => t.id === task.id);
+    assert.equal(edited.prompt, 'Use no notes');
+    assert.equal(edited.attachments, undefined);
+  } finally {
+    server?.close();
+    project?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a task whose files changed is planned in again', () => {
+  const dir = tmp();
+  try {
+    const tasks = new Tasks({ defaultBranch: 'main' }, dir);
+    const task = tasks.add({ prompt: 'Look at the picture', base: 'main', attachments: [{ id: 'aaaaaaaaaaaaaaaa', name: 'a.png', size: 1, type: 'image/png' }] });
+    tasks.plan.plannedIds = [task.id];
+    task.why = 'first because it is small';
+    // The same files again: nothing changes.
+    tasks.edit(task.id, { attachments: [{ id: 'aaaaaaaaaaaaaaaa', name: 'a.png', size: 1, type: 'image/png' }] });
+    assert.deepEqual(tasks.plan.plannedIds, [task.id]);
+    tasks.edit(task.id, { attachments: [] });
+    assert.equal(tasks.get(task.id).attachments, undefined);
+    assert.deepEqual(tasks.plan.plannedIds, []);
+    assert.equal(tasks.get(task.id).why, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

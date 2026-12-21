@@ -1,0 +1,27 @@
+done:
+  - In the Edit task window the person can add files (Attach files button, paste or drop on the text box) and take existing ones off (an × on each)
+  - The changed files are saved with the other edits through the task edit endpoint, checked with cleanAttachments, and count as a change for "Save changes"
+  - The same works for drafts and Claude's suggested tasks when they are edited
+  - A server test covers changing a task's attachments
+  - The .branch-space descriptions touched are updated
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The task edit endpoint and Tasks.edit take a new attachments list (only files really kept here), replacing the task's files, and a task whose files changed is planned in again
+    done: [2, 3, 4]
+    files: [server/project.js, server/tasks.js, server/attachments.test.js]
+    evidence:
+      - { kind: test, what: Adding, taking off and clearing a draft's files over HTTP; made-up records dropped; a files change replans, test: server/attachments.test.js, result: 7 of 7 pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2333 tests, 2327 pass, 0 fail, 6 skipped" }
+  - claim: The Edit task window (used for waiting tasks, drafts and Claude's suggestions) lists the task's files with an × each, adds files by button, paste or drop, and enables Save when the files differ; a suggested task's view also shows its files
+    done: [1, 2, 3]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: Edit task window at phone size with the Attach files button, file: tour/task-edit-390x844.png }
+      - { kind: picture, what: Edit task window on desktop, file: tour/task-edit-1280x800.png }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: clean }
+      - { kind: text, what: Not shown in a picture, text: "The tour's sample task has no files, so no screenshot shows an existing file with its ×; that list is the same AttachmentList the New task form uses." }
+  - claim: Code Space descriptions of Tasks.edit and TaskDialog say files can be changed while editing
+    done: [5]
+    files: [.branch-space/code/server/tasks.js.yaml, .branch-space/code/web/src/Dialogs.jsx.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status | grep -E 'Tasks.edit|#TaskDialog' ; true" }
