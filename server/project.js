@@ -56,7 +56,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
 
@@ -2755,7 +2755,11 @@ export async function openProject(repoArg, opts = {}) {
   let measuring = null;
   const diskUse = () => {
     measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
-      .then(([use, plan, outputs, copies, deps]) => ({ ...use, cleanup: planView(plan, outputs, copies, deps) }))
+      // (Sizes are what all of it frees together: a hard-linked file another copy keeps frees nothing.)
+      .then(async ([use, plan, outputs, copies, deps]) => {
+        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps });
+        return { ...use, cleanup: planView(plan, outputs, copies, deps) };
+      })
       .finally(() => { measuring = null; });
     return measuring;
   };
@@ -2769,6 +2773,12 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/disk-use/clean', wrap(async (req, res) => {
     await measuring?.catch(() => null);
     const plan = await cleanupPlan();
+    // What each part frees when all of it goes (a hard-linked file another copy keeps frees nothing), so "freed" is
+    // exact; the removals below look their parts up again and use these sizes for them.
+    const outputsPlan = await jobOutputsPlan();
+    const [copiesNow, depsNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts()]);
+    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow });
+    const sizes = new Map([...copiesNow, ...depsNow].map((x) => [x.path, x.bytes]));
     // Just before each removal: nothing may have started on that branch since.
     const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
     const done = await applyCleanup(dataDir, plan, { stillFree });
@@ -2776,7 +2786,7 @@ export async function openProject(repoArg, opts = {}) {
     // Console jobs' output: picked again now; a tab reopened or a run started since is left alone (drop checks it).
     let outputBytes = 0;
     let outputTabs = 0;
-    for (const o of await jobOutputsPlan()) {
+    for (const o of outputsPlan) {
       if (!consoleTabs.tabs.get(o.tab)?.closed) continue;
       consoleTabs.drop(o.tab);
       if (!consoleTabs.tabs.has(o.tab)) {
@@ -2785,11 +2795,11 @@ export async function openProject(repoArg, opts = {}) {
       }
     }
     // Folders old "test copies" left in Branch Space's own folder (shared by all projects).
-    const copies = await removeTestCopies(HOME_STATE);
+    const copies = await removeTestCopies(HOME_STATE, sizes);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
     // Other projects' copies and setups nothing runs with (made again when a command needs them).
-    const deps = await runDeps.removeIdle();
+    const deps = await runDeps.removeIdle(sizes);
     outputBytes += deps.bytes;
     outputTabs += deps.removed;
     log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
