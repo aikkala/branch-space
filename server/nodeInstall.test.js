@@ -15,7 +15,7 @@ import { RunDeps } from './runDeps.js';
 import { EvidenceChecks } from './evidence.js';
 import {
   STAMP, copiesInstallPrep, installInCopies, installNodePackages, markInstalled, nodeInstallNeeded, nodeInstallPrep, nodeLock, nodePrompt, onPath,
-  parkNodeModules, readStamp, unparkNodeModules, withoutNodeModules,
+  parkNodeModules, readStamp, reuseNodeModules, unparkNodeModules, withoutNodeModules,
 } from './nodeInstall.js';
 import { itemNote } from '../web/src/bringAlong.js';
 
@@ -494,3 +494,145 @@ test('an evidence check installs the packages of the other projects\' copies it 
 });
 
 const onBranchOf = async (cwd) => (await git(['symbolic-ref', '--short', 'HEAD'], { cwd })).stdout.trim();
+
+// --- Reusing another copy's packages (see reuseNodeModules) ----------------------------------------------------------
+
+/** Copies of one project at commits `names` (each a Node project with the same lock file), in one folder, as RunDeps keeps them. */
+function copiesOf(tmp, ...names) {
+  return names.map((n) => {
+    const d = path.join(tmp, 'copies', 'lib', n);
+    pkg(d, { name: 'lib' });
+    write(path.join(d, 'package-lock.json'), '{"lockfileVersion":3}');
+    return d;
+  });
+}
+/** A stand-in for npm ci: fills node_modules with a package, a .bin link, a link into the copy itself, and a cache. */
+const fakeInstall = (ran = []) => async (program, args, { cwd }) => {
+  ran.push(cwd);
+  write(path.join(cwd, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
+  write(path.join(cwd, 'node_modules', '.cache', 'x'), 'cache');
+  fs.mkdirSync(path.join(cwd, 'node_modules', '.bin'), { recursive: true });
+  fs.symlinkSync(path.join('..', 'left-pad', 'index.js'), path.join(cwd, 'node_modules', '.bin', 'left-pad'));
+  fs.symlinkSync(path.join(cwd, 'node_modules', 'left-pad'), path.join(cwd, 'node_modules', 'pad-alias'));
+  return 0;
+};
+
+test('a new commit\'s copy of another project reuses the packages of its earlier copy (same lock file) as hard links instead of installing again', { skip: process.platform === 'win32' && 'links need privileges on Windows' }, async () => {
+  const tmp = tmpDir();
+  try {
+    const [first, second] = copiesOf(tmp, 'aaaaaaaaaaaa', 'bbbbbbbbbbbb');
+    const env = { PATH: fakeBin(tmp, 'npm') };
+    const ran = [];
+    const run = fakeInstall(ran);
+    await installInCopies([{ path: '/p/lib', name: 'lib', use: 'feature/x', copy: first }], { env, run });
+    assert.deepEqual(ran, [first], 'the first copy installs');
+
+    let out = '';
+    const done = await installInCopies([{ path: '/p/lib', name: 'lib', use: 'feature/x', copy: second }], { env, run, write: (t) => { out += t; } });
+    assert.deepEqual(ran, [first], 'the second copy installs nothing');
+    assert.deepEqual(done.map((d) => [d.installed, d.reused]), [[true, first]]);
+    assert.match(out, /^Branch Space: reused the packages of lib's branch feature\/x from the copy at commit aaaaaaa \(same package-lock\.json\) instead of installing them again \(\d+s\)\.\n$/);
+
+    const nm = (d, ...p) => path.join(d, 'node_modules', ...p);
+    assert.equal(fs.statSync(nm(second, 'left-pad', 'index.js')).ino, fs.statSync(nm(first, 'left-pad', 'index.js')).ino, 'a hard link, not a copy');
+    assert.equal(fs.readlinkSync(nm(second, '.bin', 'left-pad')), path.join('..', 'left-pad', 'index.js'), 'relative links stay as they are');
+    assert.equal(fs.readlinkSync(nm(second, 'pad-alias')), nm(second, 'left-pad'), 'a link into the earlier copy points into this one');
+    assert.equal(fs.existsSync(nm(second, '.cache')), false, 'tools\' caches aren\'t shared');
+    assert.notEqual(fs.statSync(nm(second, STAMP)).ino, fs.statSync(nm(first, STAMP)).ino, 'each copy has its own note');
+    assert.equal(readStamp(second).reusedFrom, first);
+    assert.equal(readStamp(first).reusedFrom, undefined, 'the earlier copy is left as it was');
+    assert.equal(fs.existsSync(nm(first, 'left-pad', 'index.js')), true);
+    assert.equal(nodeInstallNeeded(second), null, 'nothing left to install');
+    assert.deepEqual(fs.readdirSync(path.dirname(second)).sort(), ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], 'nothing left over beside them');
+
+    // Removing the earlier copy (as RunDeps.prune does after a few days) leaves this one whole.
+    fs.rmSync(first, { recursive: true, force: true });
+    assert.equal(fs.readFileSync(nm(second, 'left-pad', 'index.js'), 'utf8'), 'module.exports = 1;\n');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('another copy\'s packages are only reused from the same lock file, from a good install of Branch Space\'s, without workspaces', { skip: process.platform === 'win32' && 'links need privileges on Windows' }, async () => {
+  const tmp = tmpDir();
+  try {
+    const env = { PATH: fakeBin(tmp, 'npm') };
+    const [donor, other, failed, made, target] = copiesOf(tmp, 'a000000', 'b000000', 'c000000', 'd000000', 'e000000');
+    await installNodePackages(donor, { env, run: fakeInstall() });
+    // A copy at a commit whose lock file differs, one whose install failed, and node_modules made some other way.
+    write(path.join(other, 'package-lock.json'), '{"lockfileVersion":3,"other":1}');
+    await installNodePackages(other, { env, run: fakeInstall() });
+    write(path.join(failed, 'node_modules', STAMP), JSON.stringify({ ...readStamp(donor), ok: false, at: Date.now() + 1000 }));
+    write(path.join(made, 'node_modules', 'x.js'), '');
+
+    write(path.join(target, 'package-lock.json'), '{"lockfileVersion":3,"changed":1}');
+    assert.equal(await reuseNodeModules(target, [donor, other, failed, made]), null, 'the lock file changed: installed instead');
+    write(path.join(target, 'package-lock.json'), '{"lockfileVersion":3}');
+    assert.equal(await reuseNodeModules(target, [failed, made, other]), null, 'a failed install, or one not of ours, is never reused');
+    assert.equal(fs.existsSync(path.join(target, 'node_modules')), false);
+
+    pkg(target, { name: 'lib', workspaces: ['packages/*'] });
+    assert.equal(await reuseNodeModules(target, [donor]), null, 'workspaces keep node_modules in their packages too');
+    pkg(target, { name: 'lib' });
+    assert.equal(await reuseNodeModules(target, [failed, donor]), donor);
+    assert.equal(await reuseNodeModules(target, [donor]), null, 'it has node_modules now');
+
+    // When links can't be made, nothing is left behind and the copy installs as before.
+    fs.rmSync(path.join(target, 'node_modules'), { recursive: true });
+    fs.chmodSync(path.dirname(target), 0o555);
+    let reused;
+    try {
+      reused = await reuseNodeModules(target, [donor]);
+    } finally {
+      fs.chmodSync(path.dirname(target), 0o755);
+    }
+    if (process.getuid?.() !== 0) {
+      assert.equal(reused, null);
+      assert.equal(fs.existsSync(path.join(target, 'node_modules')), false);
+      const ran = [];
+      fs.chmodSync(path.dirname(target), 0o555);
+      try {
+        // (installNodePackages itself writes into the copy only, which stays writable.)
+        const got = await installNodePackages(target, { env, run: async (p, a, o) => { ran.push(o.cwd); return 0; }, donors: [donor] });
+        assert.deepEqual([got.installed, got.reused, ran], [true, undefined, [target]]);
+      } finally {
+        fs.chmodSync(path.dirname(target), 0o755);
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a command against a new commit of another Node project\'s branch reuses the packages its earlier commit installed', { skip: !hasNpm && 'npm is not installed' }, async () => {
+  const tmp = tmpDir();
+  try {
+    const w = await libWorld(tmp);
+    const rd = w.runDeps();
+    const chats = new Chats(new Repo(w.app), path.join(tmp, 'chatdata'), { bin: path.join(tmp, 'no-claude'), runFolder: () => w.app, runDeps: rd });
+    chats.get('main').defaultBranch = 'main';
+    rd.set('main', w.lib, 'feature/x');
+    const run = async () => {
+      const deps = await chats.depsFor('main', w.app, null, null, { command: 'node main.js' });
+      let out = '';
+      if (deps.prepare) await deps.prepare((t) => { out += t; }, { ...process.env, ...deps.env });
+      const printed = execFileSync('node', ['main.js'], { cwd: w.app, env: { ...process.env, ...deps.env }, encoding: 'utf8' }).trim();
+      return { out, copy: deps.used[0].copy, printed };
+    };
+    const one = await run();
+    assert.match(one.out, /installing the packages of lib's branch feature\/x with `npm ci`/);
+
+    // A new commit on the branch, its lock file the same: a new copy, its packages reused.
+    await git(['switch', '-q', 'feature/x'], { cwd: w.lib });
+    write(path.join(w.lib, 'index.js'), "module.exports = { who: 'feature-x 2', helper: require('helper') };\n");
+    await commitAll(w.lib, 'feature x, again');
+    await git(['switch', '-q', 'main'], { cwd: w.lib });
+    const two = await run();
+    assert.notEqual(two.copy, one.copy, 'a copy per commit');
+    assert.match(two.out, /^Branch Space: reused the packages of lib's branch feature\/x from the copy at commit [0-9a-f]{7} \(same package-lock\.json\) instead of installing them again \(\d+s\)\.\n$/);
+    assert.doesNotMatch(two.out, /npm ci/);
+    assert.equal(two.printed, 'feature-x 2 / helper from git', 'the new commit, with the reused packages');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

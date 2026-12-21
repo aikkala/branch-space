@@ -1,0 +1,36 @@
+done:
+  - When a command runs against a new commit of another Node project's branch, its new copy reuses the node_modules of an earlier copy installed from the same lock file instead of running a full install
+  - Reuse only happens when it is safe; otherwise the install runs as before (lock file changed, earlier install failed or wasn't Branch Space's, workspaces, Yarn Plug'n'Play, links impossible)
+  - The earlier copy keeps working (a long run may still use it), and the output says what was reused
+  - README and Code Space descriptions describe it
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A new commit's copy of another project hard-links node_modules from an earlier copy with the same lock file, says so in the command's output, and installs nothing
+    done: [1, 3]
+    files: [server/nodeInstall.js]
+    evidence:
+      - { kind: test, what: Reuse between two copies (hard links, links rewritten, own note, no cache, earlier copy intact), test: server/nodeInstall.test.js }
+      - { kind: test, what: Real npm ci then a new commit on the branch through RunDeps and a chat command, test: server/nodeInstall.test.js }
+      - kind: command
+        what: The reuse tests
+        command: node --test --test-name-pattern "reuse" server/nodeInstall.test.js
+        expect: "fail 0"
+      - kind: table
+        what: Timing on this project's own packages (two full checkouts as copies, npm's cache warm)
+        table: |
+          | copy                  | how                    | time   |
+          |-----------------------|------------------------|--------|
+          | first commit          | npm ci                 | 2.57 s |
+          | second commit         | hard links (7982 files)| 0.08 s |
+        result: "du of both copies together: 131M, with node_modules alone 97M, so the second copy's packages took almost no extra space"
+  - claim: Reuse is skipped, and the normal install runs, when the lock file differs, the earlier install failed or wasn't made by Branch Space, the project uses workspaces, or links can't be made (nothing left behind)
+    done: [2]
+    files: [server/nodeInstall.js, server/nodeInstall.test.js]
+    evidence:
+      - { kind: test, what: Fallback cases, test: server/nodeInstall.test.js }
+      - { kind: command, what: Whole suite, command: npm test, expect: "fail 0" }
+  - claim: README and the Code Space description of nodeInstall.js explain the reuse
+    done: [4]
+    files: [README.md, .branch-space/code/server/nodeInstall.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions match the code, command: node bin/branch-space.js map status, expect: "All descriptions match the code." }
