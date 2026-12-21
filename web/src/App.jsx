@@ -2631,7 +2631,7 @@ export default function App() {
               if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
             }}
             onCancel={() => setOpenTask(null)}
-            onEdit={({ prompt, base, onBase, issues }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, onBase, issues }, { rethrow: true })}
+            onEdit={({ prompt, base, onBase, issues, attachments }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, onBase, issues, attachments }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}

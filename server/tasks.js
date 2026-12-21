@@ -911,8 +911,10 @@ export class Tasks extends EventEmitter {
    * branch changed is planned in again (autopilot replans before starting it, like a new task).
    * `issues`: the GitHub issues it is linked to from now on (a list, see issueFields; [] for none); left out, they stay.
    * `onBase`: true to build it right on `base` itself, false for a new branch from it; left out, it stays.
+   * `attachments`: the files attached to it from now on (records already checked with cleanAttachments; [] for none);
+   * left out, they stay. Changed files are part of the request, so the task is planned in again.
    */
-  edit(id, { prompt, base, title, issues, onBase } = {}) {
+  edit(id, { prompt, base, title, issues, onBase, attachments } = {}) {
     const task = this.get(id);
     if (task.status !== 'waiting' && task.status !== 'suggested' && task.status !== 'draft') throw new Error('Only a task that is still waiting can be changed');
     // Stopped by the usage limit and waiting to carry on: Claude has already started on it.
@@ -934,6 +936,14 @@ export class Tasks extends EventEmitter {
       if (onBase) task.onBase = true;
       else delete task.onBase;
       changed = true;
+    }
+    if (Array.isArray(attachments)) {
+      const ids = (list) => (list ?? []).map((a) => a.id).join(',');
+      if (ids(attachments) !== ids(task.attachments)) {
+        if (attachments.length) task.attachments = attachments;
+        else delete task.attachments;
+        changed = true;
+      }
     }
     if (changed) {
       // It was waiting for its old branch to be free, or was refused there: that no longer holds.

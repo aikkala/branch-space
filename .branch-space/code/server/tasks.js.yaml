@@ -49,8 +49,8 @@ symbols:
     fingerprint: 7f245e7f
   Tasks.edit:
     description: >
-      Changes a waiting (or Claude-suggested) task's description, title, the branch it starts from or whether it is built right on that branch (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
-    fingerprint: "41339428"
+      Changes a waiting (or Claude-suggested) task's description, title, the branch it starts from whether it is built right on that branch, or its attached files (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
+    fingerprint: "941314b1"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
