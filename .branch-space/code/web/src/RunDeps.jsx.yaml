@@ -24,3 +24,4 @@ symbols:
     fingerprint: 8563ed2f
   RedirectedPaths:
     description: A quiet line on a card before it runs naming the relative paths in the branch's copy (such as ../lib in pyproject.toml) that are pointed where they lead from the project folder, or at the picked branch of the project they are in.
+    fingerprint: 55dc0620
