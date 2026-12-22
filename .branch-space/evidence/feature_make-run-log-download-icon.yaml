@@ -1,0 +1,8 @@
+done:
+  - On phones/touch screens the run-log download icon has a tap area of at least 36x36 px
+claims:
+  - claim: The download icon gets a 36x36 minimum tap area on touch or narrow (<=700px) screens; desktop is unchanged
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: CSS rule only; not measured with the phone tour, 'result': not run }
