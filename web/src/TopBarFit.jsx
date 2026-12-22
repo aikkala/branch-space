@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { planTopBar, sideRooms, modesFor, arrangement, logoOnly, MORE, FOLD_ORDER } from './topbarFit.js';
+import { planTopBar, sideRooms, modesFor, arrangement, logoOnly, samePlan, MORE, FOLD_ORDER } from './topbarFit.js';
 import { phoneFolded } from './touch.js';
 
 // Keeps the branch picture's top bar on one line whenever it fits: every button that may fold is drawn in a `.tb-item`
@@ -33,12 +33,21 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
   const [plan, setPlan] = useState({ mode: 'wide', folded: [] });
-  const same = (a, b) => a.mode === b.mode && a.folded.join() === b.folded.join() && a.columns === b.columns;
+  // A new plan is set only when it differs from the one on show (`shown`), never "the same again" after each render: while
+  // another update of the page waits (the windows' order raised twice at once, as "Ask Claude" does), React draws the
+  // whole page once more for every setState, even one that keeps the state, and measuring after each of those drawings
+  // never let the waiting update through ("Maximum update depth exceeded", a blank page).
+  const shown = useRef(plan);
+  shown.current = plan;
+  const keep = useCallback((next) => {
+    if (samePlan(shown.current, next)) return;
+    shown.current = next;
+    setPlan(next);
+  }, []);
 
   const refit = useCallback(() => {
     if (phoneRef.current) {
-      const next = { mode: 'phone', folded: phoneFolded(foldableRef.current, FOLD_ORDER) };
-      setPlan((prev) => (same(prev, next) ? prev : next));
+      keep({ mode: 'phone', folded: phoneFolded(foldableRef.current, FOLD_ORDER) });
       return;
     }
     const bar = barRef.current;
@@ -81,8 +90,8 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
       const [leftRoom, rightRoom] = sideRooms(next.mode, { inner, middle: middleWidth, gap }, next.shift);
       next.columns = `minmax(0, ${leftRoom}px) auto minmax(0, ${rightRoom}px)`;
     }
-    setPlan((prev) => (same(prev, next) ? prev : next));
-  }, []);
+    keep(next);
+  }, [keep]);
 
   // Measure after every render: buttons come and go with the project's state.
   useLayoutEffect(() => { refit(); });

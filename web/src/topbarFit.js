@@ -157,3 +157,12 @@ export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDE
   const last = modes[modes.length - 1];
   return { mode: last, folded: fitTopBar(sizedFor(last, sideRooms(last, dims)), order) };
 }
+
+/**
+ * Whether two plans (see planTopBar, plus the `columns` the bar is drawn with while off-centre) draw the bar the same
+ * way: the same layout, the same buttons folded and the same columns. useTopBarFit measures after every render and
+ * only sets a new plan when this says it changed.
+ */
+export function samePlan(a, b) {
+  return a.mode === b.mode && a.folded.join() === b.folded.join() && a.columns === b.columns;
+}

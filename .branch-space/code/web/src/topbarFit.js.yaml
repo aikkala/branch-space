@@ -25,3 +25,6 @@ symbols:
   arrangement:
     description: How a layout arranges the bar's parts (one row, two rows or stacked), leaving out whether the title shows only its logo.
     fingerprint: ee916ed5
+  samePlan:
+    description: Whether two plans draw the bar the same way (the same layout, folded buttons and off-centre columns), so the top bar sets a new plan only when it really changed.
+    fingerprint: "95007509"

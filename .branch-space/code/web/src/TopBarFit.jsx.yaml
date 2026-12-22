@@ -3,8 +3,8 @@ description: >
 symbols:
   useTopBarFit:
     description: On a phone, puts every button that may fold into "More" without measuring. Otherwise measures the top bar after every render and whenever it or a button changes size, and says which layout to use (with the classes that draw it, including logo-only, and the column widths while the middle pair sits off-centre) and which buttons are folded into "More".
-    notes: Folded buttons are measured inside the closed menu, and the hidden "Branch Space" wording next to the logo, both of which stay laid out (only hidden) for that reason.
-    fingerprint: ff89edd7
+    notes: Folded buttons are measured inside the closed menu, and the hidden "Branch Space" wording next to the logo, both of which stay laid out (only hidden) for that reason. A new plan is set only when it differs from the one on show (samePlan), never the same one again after each render, since that kept React drawing the page over and over while another update waited (the blank page after "Ask Claude" on a second Console job).
+    fingerprint: 873bf6fb
   MoreMenu:
     description: The "More" button at the right end of the top bar and its menu of folded buttons, shown only when something is folded.
     notes: The menu stays drawn while closed so windows opened from its buttons stay open; picking a button closes it.
