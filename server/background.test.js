@@ -84,6 +84,15 @@ const newHome = (name) => {
 };
 const logOf = (home) => parseLog(fs.readFileSync(path.join(home, '.branch-space', 'logs', 'app.log'), 'utf8'));
 
+/** The log, or nothing while it is not there or is being written. */
+function safeLog(home) {
+  try {
+    return logOf(home);
+  } catch {
+    return [];
+  }
+}
+
 /** A copy of the app in `dir`, with a stand-in web page; its packages come from this copy. */
 function copyApp(dir) {
   fs.mkdirSync(dir);
@@ -290,15 +299,18 @@ app._router.stack.unshift(...(() => { const r = express.Router(); r.get('/test-r
   const env = envFor(home);
   assert.equal((await command(['--background', '--port', String(port)], env, file)).code, 0);
   const [note] = runningNotes(path.join(home, '.branch-space'));
-  await fetch(`http://127.0.0.1:${port}/test-restart`);
-  await until(() => logOf(home).some((e) => /starting the new version/.test(e.text)));
-  await until(() => hello(port));
+  await fetch(`http://127.0.0.1:${port}/test-restart`).catch(() => {}); // it may exit before the reply is complete
+  // Wait for the condition, not the clock: the restart message, then the server answering again (a slow machine
+  // takes longer, so the limit is generous).
+  await until(() => safeLog(home).some((e) => /starting the new version/.test(e.text)), 60000);
+  await until(() => hello(port), 60000);
   assert.equal(readNote(note.pid, path.join(home, '.branch-space')).port, port); // the same program runs it still
 
   // What the login service runs, while it is running already:
   const login = await command(['--no-open'], { ...env, BRANCH_SPACE_STARTED: 'login' }, file);
   assert.equal(login.code, 0);
-  assert.match(logOf(home).at(-1).text, /already running at .*, so it was not started again/);
+  // (The restarted server may still be adding its own lines; the login command's line shows up after them.)
+  await until(() => /already running at .*, so it was not started again/.test(safeLog(home).at(-1)?.text ?? ''));
   assert.equal(runningNotes(path.join(home, '.branch-space')).length, 1);
   const stopped = await command(['--stop'], env, file);
   assert.equal(stopped.code, 0, stopped.out);
