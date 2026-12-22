@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { askedWhy, choiceWords, codeWarning, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { AFTER_ALL_TITLE, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { addWords, newSlotNumber, newSlotShort, newSlotWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
@@ -46,8 +46,10 @@ import { Icon } from './Icons.jsx';
  * afterwards "Ran on …" for such a one; see runOnLine); its warnings and choices about the project folder are then about
  * that branch. The buttons come in groups that wrap as wholes: the main choice, then Edit and "Always allow this one",
  * then a quieter Skip at the end of the row. One still waiting from before its chat was closed and reopened says so.
+ * One left unrun because the person wrote a new message instead says "The chat went on without it" and offers "Run it
+ * after all", which puts it back waiting for their approval (see droppedCard); one they skipped doesn't.
  * `job`: the job as the page has it; `jobs`: every job the page has (for the place in the line). `onRun(action, body)`
- * talks to the server ('approve', 'edit', 'skip', 'stop', 'force', 'forget', 'start-now', 'unqueue').
+ * talks to the server ('approve', 'edit', 'skip', 'restore', 'stop', 'force', 'forget', 'start-now', 'unqueue').
  * `slots`: how many slots the project's queue has (its setting): with several (temporary ones counted too), a job's
  * card shows them, a row each saying what runs and waits there, and a click on one adds the job to that slot, or to a
  * new temporary one with "+ New slot" (see SlotChoice), with the computer's free memory, CPU and graphics card
@@ -310,6 +312,14 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {m.status === 'approved' && (
         <div className="msg-task-buttons">
           <button className="msg-build" onClick={() => act('skip')} disabled={!!busy}>Skip</button>
+        </div>
+      )}
+      {/* Left when the person wrote a new message instead: it can wait for their approval again. */}
+      {droppedCard(m) && (
+        <div className="msg-task-buttons">
+          <button className="msg-build" onClick={() => act('restore')} disabled={!!busy} title={AFTER_ALL_TITLE}>
+            {busy === 'restore' ? 'Bringing it back…' : 'Run it after all'}
+          </button>
         </div>
       )}
       {queued && (

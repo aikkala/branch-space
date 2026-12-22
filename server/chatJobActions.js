@@ -336,7 +336,7 @@ export function jobActionReport(messages = []) {
       }
       if (m.status === 'skipped') return `The person chose not to ${asked(m, what)}${m.note ? ` (${m.note})` : ''}.`;
       if (m.status === 'failed') return `You asked to ${asked(m, what)}, but it couldn't be done: ${m.error ?? 'unknown error'}`;
-      if (m.status === 'done') return `The person approved it: ${m.result ?? asked(m, what)}.`;
+      if (m.status === 'done') return `The person approved it${m.restored ? ' after all (it was left when they wrote a new message, so you may have been told they chose not to)' : ''}: ${m.result ?? asked(m, what)}.`;
       return '';
     })
     .filter(Boolean)

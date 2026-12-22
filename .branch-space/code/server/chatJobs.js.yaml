@@ -78,8 +78,8 @@ symbols:
     description: "How a job stands, in words for Claude: waiting in the queue (and where: its place in line, or its slot and place with several slots, and that it waits until the person resumes the queue when it is paused), taken out of the queue before it started, still running (and whether it waits for a password or seems to wait for an answer), finished OK, failed with its exit code, stopped, or could not be started."
     fingerprint: 90231a11
   jobAside:
-    description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or it may have used other code than the branch's (an editable install from the project folder, or an absolute path into it or another branch's copy); and which branch and commit of each other project it ran with, and which relative path dependencies were pointed elsewhere for it. Also the environment variables set for it only (names, and values only of those that aren't secret)."
-    fingerprint: d1df3091
+    description: "What Claude is told about how a job came to run: the person changed the command, it was always allowed, it ran in a folder on another branch, or it may have used other code than the branch's (an editable install from the project folder, or an absolute path into it or another branch's copy); and which branch and commit of each other project it ran with, and which relative path dependencies were pointed elsewhere for it. Also the environment variables set for it only (names, and values only of those that aren't secret). Also when the person ran it after all, after it was left unapproved when they wrote a new message."
+    fingerprint: a84aec13
   jobEnv:
     description: "The settings a job runs with: those of a real, colourful terminal, without Branch Space's own, with Python printing at once."
     fingerprint: b2c0e50d

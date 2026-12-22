@@ -65,8 +65,8 @@ test('what the buttons do, under them: where the job goes, "Start now" against a
   assert.match(startNowWords(), /outside the slots: nothing can be lined up behind it/);
   assert.match(startNowWords(true), /while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting/);
   const cmd = choiceWords({ canAlways: true });
-  assert.deepEqual(cmd, ['“Skip” doesn\'t run it; Claude hears that you skipped it.', '“Always allow” runs it now and, from now on, runs exactly this command, as written above, without asking you whenever Claude asks for it in this project.']);
-  assert.deepEqual(choiceWords({ mismatched: true, canAlways: true }), ['“Cancel” doesn\'t run it.']);
+  assert.deepEqual(cmd, ['“Skip” doesn\'t run it; Claude hears that you skipped it. Writing a new message instead also leaves it unrun, but you can still run it after all.', '“Always allow” runs it now and, from now on, runs exactly this command, as written above, without asking you whenever Claude asks for it in this project.']);
+  assert.deepEqual(choiceWords({ mismatched: true, canAlways: true }), ['“Cancel” doesn\'t run it. Writing a new message instead also leaves it unrun, but you can still run it after all.']);
   const job = choiceWords({ asJob: true, several: true, slotLine: 'Slot 3 is free, so it starts right away.', canAlways: true, alwaysSlot: 3 });
   assert.equal(job[0], 'Slot 3 is free, so it starts right away.');
   assert.match(job[1], /^“Start now” runs it right away, outside the slots/);

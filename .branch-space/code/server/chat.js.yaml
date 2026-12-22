@@ -135,7 +135,7 @@ symbols:
   Chats.turn:
     description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (the Claude job on a branch other than the main line and the end of its log, with the log's folder readable, see buildJobContext; jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session. Before Claude starts, the folder it reads in is got ready (see Chats.prepareFolder), and Claude is told once when the branch moved since its last reply, or that its folder is behind the branch (see folderNews)."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch. The commit the folder was at is kept with the chat (seenSha) for the next reply to compare with; after the reply only the chat's own copy is removed again."
-    fingerprint: "73187466"
+    fingerprint: "5b20e7cb"
   Chats.prepareFolder:
     description: "The one place that gets the folder Claude reads in ready before each reply in a branch's chat, normal or by itself. When its HEAD isn't the branch's tip it is checked out afresh there (same path, so the Claude session can still be resumed), but only when it is the chat's own scratch copy: the project folder itself, a folder a Claude job is working in or a command or terminal runs in, and one with changes of its own are left as they are."
     fingerprint: 1ae57517
@@ -145,7 +145,7 @@ symbols:
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told how the builder's job stands and the end of its log (whether it already gave its final result but stays open, a pending wakeup; the log's folder readable, see buildJobContext), every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: 78b94c91
+    fingerprint: "92923331"
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
@@ -338,8 +338,8 @@ symbols:
     description: Whether the folder where a branch's chat commands run is on another branch than the chat right now.
     fingerprint: 1eec2204
   Chats.nextRun:
-    description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or a branch's own copy) and when that folder is on another branch than it should be; those always ask, even when always allowed. A command Claude asked to run on another branch runs in that branch's folder and is asked about every time; one naming a branch that doesn't exist fails with a plain reason. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyByItself). One Claude set environment variables for is never always allowed nor run without asking."
-    fingerprint: 30f4026d
+    description: "Moves the chat's commands along in the order Claude asked for them: the commands of one reply run one after another, those of different replies side by side, each as a job of its own; those that went through the project's queue keep to it instead and hold up none of the others. New commands are marked with where they run (the project folder or a branch's own copy) and when that folder is on another branch than it should be; those always ask, even when always allowed. A command Claude asked to run on another branch runs in that branch's folder and is asked about every time; one naming a branch that doesn't exist fails with a plain reason. An always allowed command Claude marked for the queue goes in the queue without asking. Claude hears how they went with the person's next message, or in a reply by itself when they finished quickly (see Chats.replyByItself). One Claude set environment variables for is never always allowed nor run without asking. One brought back with \"Run it after all\" always asks again."
+    fingerprint: ce83eeea
   Chats.approveRun:
     description: "The person ran a command now, or chose \"Always allow this one\", which remembers that exact command for the project. A command runs straight away on its card; a job goes to a Console job of its own, put in the project's queue in the slot the person picked on the card, which wins over Claude's suggestion, or in a new temporary slot (\"+ New slot\") (\"Add to queue\", see Chats.queueRun; a slot that has gone meanwhile is refused before anything happens), or started at once (\"Start now\"). A plain command is never sent to the Console or the queue from here. Only commands that simply run an existing script of the chat's own branch can be always allowed. When the folder has moved to another branch since the card was shown, or what it would run with from the other projects changed (see server/runDeps.js), the card is marked and the person asked again; a chosen branch of another project that is gone is refused. Refused while Claude is building the branch the command runs on, since it would run in the folder Claude works in. Variables the person set on the card for this command only (see server/projectVars.js) go with it, kept by its job."
     fingerprint: 5e0350b7
@@ -353,8 +353,8 @@ symbols:
     description: The person changed a command Claude asked to run, before running it. The new command is looked at again (whether it may be always allowed, where the folder stands) and still waits for the person; what Claude suggested is kept so Claude hears what it was changed from. It can also move the command to another branch (or back to the chat's own), refusing a branch that doesn't exist.
     fingerprint: 006b11fa
   Chats.skipRun:
-    description: The person chose not to run a command; Claude hears about it with the next message.
-    fingerprint: bdf03a04
+    description: The person chose not to run a command; Claude hears about it with the next message, unless it is one brought back after the chat went on whose skip Claude has heard already.
+    fingerprint: e9fabd06
   Chats.stopRun:
     description: "Stops a command started from a branch's chat (one, or all of them) as Ctrl+C would, letting it finish up for as long as it needs; until it ends it shows as stopping."
     fingerprint: bb94423a
@@ -368,8 +368,8 @@ symbols:
     description: "Starts an approved command as a job with the project's environment and the other projects' branches its card showed (see server/runDeps.js), recording the version it runs on and what it ran with, in the folder of the branch it runs on (the chat's own, or the one Claude named with ```run branch=\"…\"```); either way it stays a job of the chat it was asked in, so its output comes back there. A job (from a job block) started at once gets a Console job of its own, marked as started by Claude, and its card becomes the one line naming it."
     fingerprint: 0fcf4258
   Chats.dropPendingRuns:
-    description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the person writes a new message instead. Closing the chat doesn't skip them: they wait there until it is reopened."
-    fingerprint: "d7029529"
+    description: "Commands, and requests to stop, close or take a job off the queue, still waiting for the person are skipped when the person writes a new message instead, marked as dropped so their cards offer to run or do them after all; Claude is told they weren't run, but only once, even when a card brought back is dropped again. Closing the chat doesn't skip them: they wait there until it is reopened."
+    fingerprint: "89ac3897"
   Chats.jobActions:
     description: The requests Claude made in a chat to stop a job, close or remove a Console tab, take a command off the queue, or move a waiting one to another slot or up, down or to the front of its line.
     fingerprint: 7ec5f945
@@ -398,8 +398,8 @@ symbols:
     description: "The person approved a request: it is done as the buttons would do it. Stop is the gentle Ctrl+C unless Claude asked for a force stop; close and remove take only Console tabs that have ended (remove keeps the files their runs made); a waiting command leaves the queue, or moves to the end of another slot's line as \"Move to another slot\" does, or moves up, down or to the front of its own slot's line as the Console's buttons do. Refused in plain words when something stands in the way, so it can be tried again later."
     fingerprint: 96a8c4c0
   Chats.skipJobAction:
-    description: The person said no to a request, so the job is left as it is and Claude hears so.
-    fingerprint: 05050b04
+    description: The person said no to a request, so the job is left as it is and Claude hears so (unless it already heard it was skipped when the chat went on without it).
+    fingerprint: 2c9be25b
   Chats.isWorking:
     description: Whether Claude's work on the branch is still going on (running, or paused on a question), so a command can wait for its end.
     fingerprint: ed3a4f90
@@ -500,7 +500,7 @@ symbols:
     fingerprint: 7accf793
   Chats.jobsFor:
     description: "The chat's commands still shown as cards there (not those kept or sent to the Console), as Claude is told them with each message: the number the chat gave each (\"Command 2\"), their output so far, the file with all of it, the version each ran on, and the slot and place in the queue of any still waiting there (and whether the queue is paused)."
-    fingerprint: "e5e84751"
+    fingerprint: "4a9eeed4"
   Chats.jobsOf:
     description: "The jobs of the commands a Stop names in a branch's chat (one, or all those running)."
     fingerprint: 4cc87f50
@@ -649,3 +649,9 @@ symbols:
   Chats.branchEnvPrep:
     description: "For a command on a branch: what gets that branch's own overlay environment for its extra packages ready as the job starts (built or brought up to date when needed, saying so in the job's output, see server/branchEnvs.js) and puts it first in the job's environment. Nothing on the main line or in the project's own folder; if it can't be got ready, the job runs with the person's environment and says so."
     fingerprint: "13189881"
+  Chats.restoreRun:
+    description: "\"Run it after all\": a command dropped when the person wrote a new message instead waits for their approval again, with all its details (branch, variables, type, slot, name), looked at afresh but never run without that second approval, even if always allowed meanwhile. Refused for any card not in that state (one the person skipped, skipped for another reason, running or done), so a double click or a second tab can't revive it. It keeps its place among the commands of its reply, and Claude hears how it went the normal way, never \"skipped\" a second time."
+    fingerprint: 33a2a806
+  Chats.restoreJobAction:
+    description: '"Do it after all": a request to stop, close, take off the queue or move a job, dropped when the person wrote a new message instead, waits for their yes again; refused for any request not in that state.'
+    fingerprint: eaeaabd5
