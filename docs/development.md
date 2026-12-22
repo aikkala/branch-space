@@ -1,0 +1,63 @@
+# Developing Branch Space
+
+To change Branch Space for yourself or suggest a change, [customising](customising.md) is the easiest way. This page
+is for working on the repository directly.
+
+```bash
+npm install
+npm run demo-repo                          # optional: makes ~/branch-space-demo with a few branches
+REPO=~/branch-space-demo npm run dev       # http://localhost:5173
+```
+
+Before committing:
+
+```bash
+npm test
+npm run lint
+npx vite build
+```
+
+`CLAUDE.md` has the code's layout and conventions. `.branch-space/system.yaml` describes each part of the app, and the
+[Code Space design](code-space.md) explains those descriptions.
+
+## How it works
+
+```
+web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
+                                          └─ one `claude -p` process per job, each in its own git worktree
+```
+
+- `server/repo.js` reads branches and merges them. It checks for conflicts with `git merge-tree`, without a checkout.
+- `server/jobs.js` makes a branch and a worktree, runs Claude Code in it, streams what it does to the page, commits
+  what is left and removes the worktree.
+- `web/src/layout.js` works out where each branch is drawn.
+
+## Self-hosting
+
+`npm run self-host` runs Branch Space on its own repository, from a pinned copy of `main`, so merges don't change the
+code under the running server. **Update app** then restarts it on the latest `main`, and **Try this branch** in a
+branch's side panel runs that branch instead. `BRANCH=<name> npm run self-host` starts from another branch, and
+`-- --background` and `-- --stop` work as they do for `branch-space`.
+
+Trying a PR runs its code on your computer with access to your files and sign-ins, so review it first.
+
+## The phone tour
+
+`npm run phone-tour` screenshots every screen at phone and desktop sizes and checks each for layout problems. It uses a
+sealed-off test copy with a demo project and stand-ins for `claude` and `gh`, so your own projects aren't touched. The
+pictures, `report.md` and `index.html` go to the folder given by `--out`.
+
+```bash
+npm run phone-tour -- --list                                              # the screens' names
+npm run phone-tour -- --out <folder> --only chat,console --phone-only     # only some screens
+npm run phone-tour -- --out <folder>                                      # everything, about 18 minutes
+```
+
+It exits with code 1 when a row of buttons breaks onto two rows, a button label takes two lines or a button doesn't fit
+its grid cell. Its other findings are for you to look at. A full run is also compared with the previous full run.
+
+`--look` and `--sense` have Claude judge the screenshots and use your Claude allowance. `--theme <id>` takes them in
+another theme. The comment at the top of `scripts/phone-tour.mjs` explains every option.
+
+When you add a screen to the app, add it to `SCREENS` in that script, with a `situation` line that says what the person
+most wants there.
