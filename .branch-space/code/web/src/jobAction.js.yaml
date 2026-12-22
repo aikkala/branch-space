@@ -10,8 +10,8 @@ symbols:
     description: How the job a request means stands now, in plain words (a waiting one in which slot, with several).
     fingerprint: 55f208ab
   jobActionCard:
-    description: "Everything the card says for a request: its heading naming what it means (\"Claude asks to stop Job 3:\"), its name and command, where it belongs and its branch, how it stands, what to know before saying yes (a force stop, a job the person chose to keep, a move no longer waiting for its old slot, a move up, down or to the front of its line), anything in the way, what happened afterwards, and a plain note when the name matched nothing or several."
-    fingerprint: 041d5260
+    description: "Everything the card says for a request: its heading naming what it means (\"Claude asks to stop Job 3:\"), its name and command, where it belongs and its branch, how it stands, what to know before saying yes (a force stop, a job the person chose to keep, a move no longer waiting for its old slot, a move up, down or to the front of its line), anything in the way, what happened afterwards, and a plain note when the name matched nothing or several. One left when the person wrote a new message instead says \"The chat went on without it.\""
+    fingerprint: 65b0c3a3
 
   targetName:
     description: "What a request means by the name the person sees: \"Job 3\" in the Console, \"Command 2\" in this chat, or a waiting one by its place (\"the 2nd job waiting in slot 1\")."

@@ -71,6 +71,11 @@ export const QUICK_JOB_MS = 60_000;
 
 /** How a request to stop, close or take a job off the queue (```job) may end up, each told to Claude once. */
 const ACTION_TOLD = ['done', 'failed', 'skipped', 'unclear'];
+/**
+ * Why Claude is told a command or request it asked for wasn't run when the person wrote a new message instead of
+ * approving it (see Chats.dropPendingRuns). Such a card is marked `dropped`; the page tells it apart by that, not this.
+ */
+export const DROPPED_NOTE = 'the person wrote a new message instead';
 /** How long to wait after such a command (or files being made) ends for others from the chat to end too, so one reply tells them all. */
 export const GATHER_MS = 2000;
 /** What Claude is told in place of the person's message when it replies by itself after commands finished. */
@@ -1926,7 +1931,7 @@ export class Chats extends EventEmitter {
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
     defaultBranch = defaultBranch ?? this.get(branch).defaultBranch ?? null;
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
-    if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
+    if (!auto) this.dropPendingRuns(branch);
     const chat = this.get(branch);
     const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
@@ -2226,7 +2231,7 @@ export class Chats extends EventEmitter {
    */
   async sendDuringBuild(text, branch, { defaultBranch = null, attachments = [], live, auto = null }) {
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
-    if (!auto) this.dropPendingRuns(branch, 'the person wrote a new message instead');
+    if (!auto) this.dropPendingRuns(branch);
     const chat = this.get(branch);
     // A new side session repeats the chat so far (the conversation before this build, and an earlier side session's).
     const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question' || m.role === 'handoff');
@@ -2834,16 +2839,36 @@ export class Chats extends EventEmitter {
 
   /**
    * Commands still waiting for the person become skipped (the person wrote a new message instead, so the chat goes on
-   * without them). Closing the chat doesn't: those wait there until it is reopened (see settledRun).
+   * without them), marked `dropped` so the card offers "Run it after all" (see restoreRun); Claude is told they were
+   * skipped, with `note`. Closing the chat doesn't: those wait there until it is reopened (see settledRun). A card
+   * brought back whose skip Claude already heard (`skipTold`) isn't told as skipped again.
    */
-  dropPendingRuns(branch, note = 'the chat went on without it') {
+  dropPendingRuns(branch, note = DROPPED_NOTE) {
     for (const m of this.runs(branch)) {
-      if (m.status === 'asking') this.patchRun(branch, m.id, { status: 'skipped', checking: false, note, reported: false }, { quiet: true });
+      if (m.status === 'asking') this.patchRun(branch, m.id, { status: 'skipped', dropped: true, checking: false, note, reported: !!m.skipTold }, { quiet: true });
     }
     // (Likewise a request to stop, close or take a job off the queue that the person didn't approve.)
     for (const m of this.jobActions(branch)) {
-      if (m.status === 'asking') this.patchAction(branch, m.id, { status: 'skipped', note, reported: false }, { quiet: true });
+      if (m.status === 'asking') this.patchAction(branch, m.id, { status: 'skipped', dropped: true, note, reported: !!m.skipTold }, { quiet: true });
     }
+  }
+
+  /**
+   * "Run it after all": a command dropped when the person wrote a new message instead (see dropPendingRuns) waits for
+   * them again, with all its details (branch, variables, type, slot, name). It is looked at afresh (where its folder
+   * stands, may it be always allowed) but never runs without the person approving it again, even if always allowed
+   * meanwhile. Refused for any other card: one the person skipped, one skipped for another reason, or one that ran.
+   * Claude already heard it was skipped (`skipTold`): it hears how it went once it has run, as for any other (see
+   * jobAside), and isn't told it was skipped a second time. It keeps its place among the commands of its reply.
+   */
+  async restoreRun(branch, id) {
+    const m = this.runs(branch).find((r) => r.id === id);
+    if (!m) throw new Error('That command isn\'t in the chat any more');
+    if (m.status !== 'skipped' || !m.dropped) throw new Error('Only a command left when the chat went on can be run after all');
+    this.patchRun(branch, id, { status: 'asking', dropped: undefined, note: undefined, checking: true, restored: true, skipTold: !!m.skipTold || !!m.reported, reported: false, auto: undefined, always: undefined, starting: undefined });
+    this.save();
+    await this.nextRun(branch);
+    return this.viewOf(branch);
   }
 
   /**
@@ -2886,7 +2911,8 @@ export class Chats extends EventEmitter {
         const deps = await this.depsView(this.runBranchOf(branch, m), m.depChoice, { command: m.command });
         // (So is one Claude set environment variables for: "always allow" is for the command alone, see ENV_WHY.)
         const own = !!m.envAsked;
-        const auto = check.simple && !other && !own && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
+        // (One brought back with "Run it after all" always asks: the person said they'd approve it again.)
+        const auto = check.simple && !other && !own && !m.restored && this.allowed.has(m.command) && !mismatch && !deps.some((d) => d.warning);
         this.patchRun(branch, m.id, { checking: false, canAlways: check.simple && !other && !own, why: other ? OTHER_BRANCH_WHY : !check.simple ? check.why : own ? ENV_WHY : check.why, mismatch, codeWarning, deps, where: this.runWhereOf(folder), ...(auto && !m.queue ? { status: 'approved', auto: true } : {}) }, { quiet: true });
         // (Always allowed and marked for the queue by Claude: it goes in the queue without asking.)
         if (auto && m.queue) this.queueRun(branch, m.id, { auto: true });
@@ -3366,7 +3392,8 @@ export class Chats extends EventEmitter {
     const m = this.runs(branch).find((r) => r.id === id);
     if (!m) throw new Error('That command isn\'t in the chat any more');
     if (m.status !== 'asking' && m.status !== 'approved') throw new Error('That command was already dealt with');
-    this.patchRun(branch, id, { status: 'skipped', checking: false, reported: false });
+    // (One brought back after the chat went on, whose skip Claude heard already, isn't told as skipped again.)
+    this.patchRun(branch, id, { status: 'skipped', checking: false, reported: !!m.skipTold });
     this.save();
     await this.nextRun(branch);
     return this.viewOf(branch);
@@ -3940,7 +3967,7 @@ export class Chats extends EventEmitter {
       const m = runs.find((r) => r.jobId === j.id);
       return {
         ...j, text: latest ? this.jobs.tailText(j.id) : '', file: this.jobs.writeText(j.id), fresh: j.status !== 'running' && j.status !== 'queued' && !j.told, place: queuePlace(all, j.id), slots: this.slotsNow(), paused: this.queuePaused,
-        suggested: m?.suggested ?? null, auto: !!m?.auto, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
+        suggested: m?.suggested ?? null, auto: !!m?.auto, afterAll: !!m?.restored, ...(heads.has(j.branch) ? { head: heads.get(j.branch) } : {}),
         ...(numbers.has(j.runId ?? j.laterId) ? { n: numbers.get(j.runId ?? j.laterId) } : {}),
       };
     });
@@ -4060,7 +4087,20 @@ export class Chats extends EventEmitter {
     const m = this.jobActions(branch).find((x) => x.id === id);
     if (!m) throw new Error('That request isn\'t in the chat any more');
     if (m.status !== 'asking') throw new Error('That request was already dealt with');
-    this.patchAction(branch, id, { status: 'skipped', reported: false });
+    this.patchAction(branch, id, { status: 'skipped', reported: !!m.skipTold });
+    this.save();
+    return this.viewOf(branch);
+  }
+
+  /**
+   * "Do it after all": request `id`, dropped when the person wrote a new message instead (see dropPendingRuns), waits for
+   * them again, as restoreRun does for a command; nothing happens until they say yes. Refused for any other request.
+   */
+  restoreJobAction(branch, id) {
+    const m = this.jobActions(branch).find((x) => x.id === id);
+    if (!m) throw new Error('That request isn\'t in the chat any more');
+    if (m.status !== 'skipped' || !m.dropped) throw new Error('Only a request left when the chat went on can be done after all');
+    this.patchAction(branch, id, { status: 'asking', dropped: undefined, note: undefined, restored: true, skipTold: !!m.skipTold || !!m.reported, reported: false });
     this.save();
     return this.viewOf(branch);
   }

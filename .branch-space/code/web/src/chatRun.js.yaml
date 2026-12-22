@@ -20,8 +20,8 @@ symbols:
     description: How long something took, in seconds, minutes or hours.
     fingerprint: ce2580bc
   runCard:
-    description: "The heading and the state of a command card (waiting for the person, or for a job \"Claude wants to run this as a job\", approved and waiting in the queue with its place in line, or \"waiting (queue paused)\" while the person paused the queue, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour."
-    fingerprint: "a2fdf149"
+    description: "The heading and the state of a command card (waiting for the person, or for a job \"Claude wants to run this as a job\", approved and waiting in the queue with its place in line, or \"waiting (queue paused)\" while the person paused the queue, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour. A command left when the person wrote a new message instead reads \"Not run: The chat went on without it.\""
+    fingerprint: "fb7c767f"
   outputLines:
     description: How many lines of output a command printed, in words.
     fingerprint: 31f9438f
@@ -60,5 +60,8 @@ symbols:
     description: "A card's heading with its number in front, once it has one (\"Command 2 · Ran:\")."
     fingerprint: cfe117eb
   choiceWords:
-    description: "The short sentences under a waiting card's buttons saying what they do: where the job goes in the picked slot and what \"Start now\" does instead (or, with one slot, \"Add to queue\" against \"Start now\" and \"+ New slot\"), that Skip doesn't run it, and exactly what \"Always allow\" allows from now on."
-    fingerprint: 6876a068
+    description: "The short sentences under a waiting card's buttons saying what they do: where the job goes in the picked slot and what \"Start now\" does instead (or, with one slot, \"Add to queue\" against \"Start now\" and \"+ New slot\"), that Skip doesn't run it, and exactly what \"Always allow\" allows from now on. It adds that writing a new message instead leaves it unrun too, with the choice to run it after all."
+    fingerprint: 1ea58ebe
+  droppedCard:
+    description: Whether a command card was left unrun because the person wrote a new message instead of approving it, so it offers "Run it after all"; one the person skipped, or skipped for another reason, doesn't.
+    fingerprint: 199222d7

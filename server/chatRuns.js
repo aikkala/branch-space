@@ -439,6 +439,8 @@ export function runHowTo({ where = 'the project folder', env = null, tools = [],
     '\n```run\n<the command, for example: python position_search.py --limit 10>\n```\n',
     'The app shows the person the exact command and runs it only if they approve it; you then get its output in the',
     'next message, so do not guess or make up the result, and say in a sentence what the command will do.',
+    'When the person writes a new message instead of approving a command, it is not run and you are told so; they may',
+    'still run it later from its card ("Run it after all", approved again), and then you hear how it went like any other.',
     'The person may not read the command, so ALWAYS put one short line saying what the command does on every',
     'run and job block\'s first line, shown above the command on its card: ```run about="Runs the project\'s tests"```',
     '(it goes with the others: ```job name="train-1" about="Trains the model for 50 rounds"```). No code, no quotes inside.',
@@ -656,7 +658,9 @@ export function runReport(runs) {
       const cmd = `\`${blankSecrets(r.command)}\`${changedNote(r)}`;
       const other = r.runOn ? ` on branch \`${r.runOn}\`` : '';
       if (r.status === 'skipped') return `The person chose not to run ${cmd}${other}${r.note ? ` (${r.note})` : ''}.`;
-      if (r.status === 'failed' && r.exitCode == null) return `${cmd}${other} could not be started: ${r.error ?? 'unknown error'}.`;
+      // (One the person tried to run after all, after you heard it was skipped when they wrote a new message.)
+      const afterAll = r.restored ? ' (the person tried to run it after all: it was left unapproved when they wrote a new message)' : '';
+      if (r.status === 'failed' && r.exitCode == null) return `${cmd}${other}${afterAll} could not be started: ${r.error ?? 'unknown error'}.`;
       const how = r.status === 'stopped'
         ? `was stopped${r.note ? ` (${r.note})` : ' by the person before it finished'}`
         : `finished with exit code ${r.exitCode}${r.exitCode === 0 ? '' : ' (it failed)'}`;

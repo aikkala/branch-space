@@ -43,6 +43,20 @@ export function askedWhy(m) {
   return !m?.canAlways && m?.why ? `\n\nAsked about every time: ${m.why}` : '';
 }
 
+/** What writing to Claude instead of approving a waiting command does (see Chats.dropPendingRuns), said under its buttons. */
+export const WROTE_INSTEAD = 'Writing a new message instead also leaves it unrun, but you can still run it after all.';
+
+/**
+ * Whether command card `m` was left unrun because the person wrote a new message instead of approving it (marked
+ * `dropped` by the server, see Chats.dropPendingRuns), so it offers "Run it after all". One the person skipped, or that
+ * was skipped for another reason (it left the queue, the app stopped), doesn't.
+ */
+export const droppedCard = (m) => m?.status === 'skipped' && !!m.dropped && !m.movedTo;
+
+/** The hover text of "Run it after all" (and of "Do it after all", on a request about a job). */
+export const AFTER_ALL_TITLE = 'Put it back as it was, waiting for you: nothing runs until you approve it again.';
+export const AFTER_ALL_ACTION_TITLE = 'Put it back as it was, waiting for you: nothing is done until you say yes again.';
+
 /**
  * What the buttons of a waiting command's or job's card do, as a few short sentences shown under them: for a job with
  * several slots, what happens in the picked slot (`slotLine`) and what "Start now" does instead (outside the slots; said
@@ -61,7 +75,7 @@ export function choiceWords({ asJob = false, several = false, paused = false, em
     else if (!paused) out.push('“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away, beside them.');
     if (newSlot) out.push(`“+ New slot” adds a slot ${newSlot} just for now: it starts ${paused ? 'once you resume the queue' : 'right away'}, and later jobs can wait behind it.`);
   }
-  out.push(mismatched ? '“Cancel” doesn\'t run it.' : '“Skip” doesn\'t run it; Claude hears that you skipped it.');
+  out.push(`${mismatched ? '“Cancel” doesn\'t run it.' : '“Skip” doesn\'t run it; Claude hears that you skipped it.'} ${WROTE_INSTEAD}`);
   if (canAlways && !mismatched) {
     const where = alwaysSlot === 'new' ? `a new slot ${next}` : alwaysSlot ? `slot ${alwaysSlot}` : 'the queue';
     out.push(asJob
@@ -140,6 +154,8 @@ export function runCard(m, now = Date.now(), jobs = [], paused = false) {
     case 'stopped':
       return { label: 'Ran:', state: `Stopped${m.note ? `: ${m.note}` : ''}${took ? ` after ${took}` : ''}.`, tone: 'off' };
     case 'skipped':
+      // (Left when the person wrote a new message instead: said apart from a skip, as it can still be run after all.)
+      if (m.dropped) return { label: 'Not run:', state: 'The chat went on without it.', tone: 'off' };
       return { label: 'Not run:', state: m.note ? `Skipped (${m.note}).` : 'You chose to skip it.', tone: 'off' };
     default:
       return { label: 'Command:', state: '', tone: 'off' };

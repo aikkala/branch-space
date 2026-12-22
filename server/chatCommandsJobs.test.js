@@ -58,7 +58,7 @@ test('a command\'s card offers only "Start now" before it runs, and "Keep as a j
     assert.match(asking, />Edit command</);
     assert.match(asking, />Always allow</);
     assert.doesNotMatch(asking, /Add to queue|In the Console|Move to Console/);
-    assert.match(asking, /class="run-choice-hint small"><span>“Skip” doesn&#x27;t run it; Claude hears that you skipped it\. <\/span><span>“Always allow” runs it now and, from now on, runs exactly this command, as written above, without asking you/);
+    assert.match(asking, /class="run-choice-hint small"><span>“Skip” doesn&#x27;t run it; Claude hears that you skipped it\. Writing a new message instead also leaves it unrun, but you can still run it after all\. <\/span><span>“Always allow” runs it now and, from now on, runs exactly this command, as written above, without asking you/);
     // …even one an older Claude marked for them.
     assert.doesNotMatch(html({ status: 'asking', queue: true }), /Add to queue|In the Console/);
 

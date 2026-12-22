@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { jobActionCard } from './jobAction.js';
-import { earlierNote } from './chatRun.js';
+import { AFTER_ALL_ACTION_TITLE, droppedCard, earlierNote } from './chatRun.js';
 import { RepairedNote } from './RepairedNote.jsx';
 
 /**
@@ -9,8 +9,9 @@ import { RepairedNote } from './RepairedNote.jsx';
  * card names exactly which job it means (its name, command, where it belongs and its branch, and whether it runs) and
  * nothing happens until the person says yes; a force stop and a tab the person chose to keep are said plainly. While
  * something stands in the way (say, a tab still running that must be stopped before it is closed) it can't be approved.
- * One still waiting from before its chat was closed and reopened says so ("Asked in an earlier session").
- * `onRun(action, body)`: 'action-approve' or 'action-skip' with { id }; `branch`: the chat's branch.
+ * One still waiting from before its chat was closed and reopened says so ("Asked in an earlier session"). One left
+ * because the person wrote a new message instead offers "Do it after all", which puts it back waiting for them.
+ * `onRun(action, body)`: 'action-approve', 'action-skip' or 'action-restore' with { id }; `branch`: the chat's branch.
  */
 export function JobActionMessage({ m, branch, onRun }) {
   const [busy, setBusy] = useState(null);
@@ -54,6 +55,13 @@ export function JobActionMessage({ m, branch, onRun }) {
             {busy === 'action-approve' ? card.doing : card.yes}
           </button>
           <button className="msg-build" onClick={() => act('action-skip')} disabled={!!busy} title="Leave the job as it is">No</button>
+        </div>
+      )}
+      {droppedCard(m) && (
+        <div className="msg-task-buttons">
+          <button className="msg-build" onClick={() => act('action-restore')} disabled={!!busy} title={AFTER_ALL_ACTION_TITLE}>
+            {busy === 'action-restore' ? 'Bringing it back…' : 'Do it after all'}
+          </button>
         </div>
       )}
       {error && <span className="error small" role="alert">{error}</span>}

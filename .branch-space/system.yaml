@@ -259,6 +259,10 @@ workflows:
         text: Each is checked against the safety rules before the person is asked to approve it.
       - step: server/chatRuns.js#anyJobBlock
         text: A job (a job block, for heavy or long runs) goes to the Console and the project's queue once approved, instead of a card; a command (a run block) always runs straight away on its card.
+      - step: server/chat.js#Chats.dropPendingRuns
+        text: When the person writes a new message instead of approving it, it isn't run and Claude is told so; the card says the chat went on without it.
+      - step: server/chat.js#Chats.restoreRun
+        text: '"Run it after all" puts such a card back, waiting for the person''s approval again with all its details.'
       - step: server/chat.js#Chats.startRun
         text: Once approved, it starts as a job of its own in the chat's folder, with the project's environment, recording the branch and version it runs on.
       - step: server/chatJobs.js#ChatJobs.start
