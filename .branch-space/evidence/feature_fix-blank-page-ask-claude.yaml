@@ -1,0 +1,62 @@
+done:
+  - The loop behind the blank page is found by reproducing it in a test server, not guessed
+  - "Ask Claude" on one Console job and then on a job of another branch, with the chat floating, no longer blanks the page
+  - Switching the chat's branch without "Ask Claude" (Console open, chat floating) doesn't loop either
+  - A regression test fails on the old code and passes now
+  - Lint, tests and the build pass; the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: >
+      The loop was found by reproducing it: in a sealed-off test copy (phone tour's --serve, dev build of the page, a
+      stand-in React DevTools hook recording every commit), "Ask Claude" on a Console job and then on "Lint" blanked the
+      page with "Maximum update depth exceeded" in App; each looping commit changed only App's window order (a new
+      [panel, tasks, console, chat] array every time) and called useTopBarFit's setPlan once.
+    done: [1]
+    files: []
+    evidence:
+      - kind: text
+        what: What the recorded commits showed in a crashing run
+        text: |
+          raises: console @pointerdown, console @focusin (tab), console @pointerdown, console @focusin (Ask Claude),
+          chat @passive effect (default priority), chat @focusin (message box, synchronous)
+          commits: 58 (about 55 of them 5 ms apart after the click), each with App hook 59 (window order) changed
+          setPlan calls: 53 in the crashing run, 6-7 in runs that settled
+      - { kind: picture, what: The old code after the two clicks (blank page), file: before-blank-page.png }
+      - kind: file
+        what: The repro driver, recording hook and logs (in the branch's results folder)
+        file: repro.mjs
+        result: Saved with hook.js, count.sh, before.log, after.log and crash.log in outputs/feature_fix-blank-page-ask-claude
+  - claim: >
+      The top bar's fit sets a new plan only when it differs from the one on show, so it no longer schedules a render
+      after every render; with the window order waiting on an update at a lower priority that kept React drawing the
+      page until it gave up. The loop now settles.
+    done: [2, 3]
+    files: [web/src/TopBarFit.jsx, web/src/topbarFit.js]
+    evidence:
+      - kind: table
+        what: Same test copy and driver (chat floating, Console attached beside it), "Ask Claude" on Slow job / Many pictures / plot_greetings, then on Lint (another branch)
+        table: |
+          | code | tries | blank page | commits per run |
+          | old  | 9     | 4          | 19-22 (58-59 when it crashed) |
+          | new  | 18    | 0          | 14-18 |
+      - { kind: picture, what: The fixed page after the two clicks (chat on feature/farewell with the Lint chip), file: after-ask-twice.png }
+      - kind: text
+        what: Other cases with the fix
+        result: >
+          Chat closed at first (Lint then Long output): settles (3 of 3). Chat docked: settles. Without "Ask Claude":
+          "Back to main line" (feature/farewell to main) and picking feature/farewell's chat in Earlier chats (main to
+          the branch), with the Console open beside and attached to the floating chat: settles, no setPlan calls.
+  - claim: A regression test renders the real useTopBarFit and window order with React and raises the chat twice at two priorities; it fails on the old code with "Maximum update depth exceeded" and passes now
+    done: [4]
+    files: [server/topbarFitSettles.test.js]
+    evidence:
+      - { kind: test, what: Top bar fit settles while the window order waits, test: server/topbarFitSettles.test.js }
+      - kind: command
+        what: The regression test
+        command: node --test server/topbarFitSettles.test.js
+        expect: "pass 2"
+  - claim: The Code Space descriptions say how the top bar's fit avoids the loop, and describe samePlan and the new test
+    done: [5]
+    files: [.branch-space/code/web/src/TopBarFit.jsx.yaml, .branch-space/code/web/src/topbarFit.js.yaml, .branch-space/code/server/topbarFitSettles.test.js.yaml, .branch-space/evidence/feature_fix-blank-page-ask-claude.yaml]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", result: "TopBarFit.jsx#useTopBarFit and topbarFit.js#samePlan confirmed" }
