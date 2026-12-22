@@ -382,6 +382,8 @@ export const SCREENS = [
   // (Its status line under the tabs: the computer's load and what jobs run in, whatever tab is on show.)
   { name: 'console', page: 'project', situation: 'The person opened the Console to see the jobs running or finished in this project, and how loaded the computer is.', steps: [tap('Console')], shows: ['css:.term-bar', '+ New job', 'Ran:', 'css:.console-status', 'Memory', 'Python'] },
   { name: 'console-queue-settings', page: 'project', situation: "In the Console, the person looks at the queue's slots, the computer's load and what the jobs run in.", steps: [tap('Console'), openQueue, js(`document.querySelector('.console-more, .slot-strip')?.scrollIntoView({ block: 'end' })`)], wait: 300, shows: ['Pause the queue', 'css:.console-status', 'css:.slot-chip.offer'] },
+  // ("Ask Claude" on a job's tab: the chat opens with the run on show as a chip in its message box, see AskClaude.jsx.)
+  { name: 'console-ask-claude', page: 'project', situation: 'The person wants to ask Claude about one run of a job in the Console: the chat opens with that run attached to the message box, ready for their question.', steps: [tap('Console'), tap('Lint'), press('.console-tab .console-ask')], wait: 600, shows: ['css:.chat-input .ask-chip', 'Lint · run 1 · finished OK'] },
   { name: 'console-output', page: 'project', situation: 'The person wants to read the output of a finished job.', steps: [tap('Console'), tap('Long output')], shows: ['of a long output'] },
   // (The variables set for that job only, on their own "Variables" line under its command.)
   // (Its own variables with its command; those from the project in "From the project" under the output, the one it
