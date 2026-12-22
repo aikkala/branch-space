@@ -1,0 +1,10 @@
+done:
+  - PictureHint and SlotPopover compare the measured place with the last one before calling setPlace
+claims:
+  - claim: Both components only call setPlace when the place really changed, so a render never queues a state update that changes nothing.
+    done: [1]
+    files: [web/src/App.jsx, web/src/Slots.jsx]
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: text, what: Full test suite, result: "2385 pass, 0 fail, 6 skipped" }

@@ -428,6 +428,7 @@ export function SlotPopover({ line, jobs = [], slots = 1, tabs = [], toast, anch
   const paused = useQueuePaused();
   const box = useRef(null);
   const [place, setPlace] = useState(null);
+  const placed = useRef(null); // the place last given to setPlace
   const [tick, remeasure] = useReducer((n) => n + 1, 0);
   const several = slotLines(jobs, slots).length > 1;
   // Under its chip, measured again whenever it is drawn (what the slots show changes as jobs run) or the page resizes.
@@ -436,7 +437,10 @@ export function SlotPopover({ line, jobs = [], slots = 1, tabs = [], toast, anch
     const chip = anchor?.();
     if (!chip) return;
     const next = popoverPlace(chip.getBoundingClientRect(), { w: window.innerWidth, h: window.innerHeight });
-    setPlace((p) => (samePlace(p, next) ? p : next));
+    // Compared here, not inside setPlace, so an unchanged place queues no update at all.
+    if (samePlace(placed.current, next)) return;
+    placed.current = next;
+    setPlace(next);
   });
   useEffect(() => {
     window.addEventListener('resize', remeasure);
