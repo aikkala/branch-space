@@ -12,6 +12,8 @@ import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './A
 import { QuestionMessage } from './Question.jsx';
 import { openQuestionIndex } from './chatQuestion.js';
 import { addToTyped } from './talkItOver.js';
+import { AskChips, AskedRuns } from './AskClaude.jsx';
+import { withAsk } from './askClaude.js';
 import { chatTitle } from './chatBranch.js';
 import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 import { ReportIssueDialog } from './ReportIssue.jsx';
@@ -121,7 +123,9 @@ function useTopBarBottom() {
  * question Claude waits on.
  * `draft` ({ branch, text, attachments, n }, a new `n` each time) is a message handed over to this chat unsent, such as
  * the New task form's "Talk it over first": it goes into the message box (after anything already typed there) with
- * its files attached, for the person to add to and send.
+ * its files attached, for the person to add to and send. Its `runs` (chips from "Ask Claude" on a Console job's tab, see
+ * askClaude.js) go beside the attached files, each removable; on send the server gives Claude a note about each run, and
+ * the sent message shows their chips, each opening that run in the Console.
  * `find` ({ branch, id, n }, a new `n` each time) asks the chat to show message `id` on `branch` (a Console run's link
  * back to the command it came from): it is scrolled into view and lights up for a moment; without `id`, or when the
  * message isn't in the chat any more, the chat shows its newest messages.
@@ -148,6 +152,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [deletingOld, setDeletingOld] = useState(false); // the set-aside chats older than a day (of one group) are being deleted
   const [closingOne, setClosingOne] = useState(null); // the other branch whose chat its × is closing
   const attach = useAttachments(); // pictures and files going with the next message
+  const [asks, setAsks] = useState([]); // the Console runs the next message asks about ("Ask Claude"), as chips
   const area = useArea(panelRef, open);
   // On a phone the chat fills the screen: it isn't moved or resized, and its typing box isn't focused by itself (that
   // would bring up the keyboard over the conversation).
@@ -177,6 +182,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   useEffect(() => setError(null), [branch]);
   const clearAttached = attach.clear;
   useEffect(() => clearAttached(), [branch, clearAttached]);
+  useEffect(() => setAsks([]), [branch]);
   useEffect(() => setMinimised(false), [branch, open]);
   useEffect(() => setShowHistory(false), [branch, open]);
 
@@ -187,8 +193,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   useEffect(() => {
     if (!draft?.n || draft.n === draftTaken.current || draft.branch !== branch) return;
     draftTaken.current = draft.n;
-    setText((t) => addToTyped(t, draft.text));
+    if (draft.text) setText((t) => addToTyped(t, draft.text));
     putAttached(draft.attachments);
+    if (draft.runs?.length) setAsks((list) => draft.runs.reduce(withAsk, list));
     setError(null);
     setShowHistory(false);
     setMinimised(false);
@@ -349,14 +356,15 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const send = async (e) => {
     e?.preventDefault();
     const files = attach.ready;
-    if ((!text.trim() && !files.length) || attach.busy || thinking || sending) return;
+    if ((!text.trim() && !files.length && !asks.length) || attach.busy || thinking || sending) return;
     setSending(true);
     setError(null);
     setShowHistory(false);
     try {
-      await onSend(text.trim(), current, files);
+      await onSend(text.trim(), current, files, asks.map((c) => c.job));
       setText('');
       attach.clear();
+      setAsks([]);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -801,6 +809,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
+                  <AskedRuns runs={m.runs} onShow={onShowConsole ? (tab, job) => onShowConsole(tab, job) : null} />
                 </div>
               ),
             )}
@@ -852,7 +861,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           ref={inputRef}
           rows={3}
           value={text}
-          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : 'Ask about this branch or share an idea'}
+          placeholder={thinking ? 'Claude is replying…' : building ? 'Ask about the work in progress (this won\'t interrupt or change it)' : asking ? 'Ask Claude about its question (this is not your answer; use the answer box above to carry on)' : asks.length ? 'What would you like to know about this run?' : 'Ask about this branch or share an idea'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={keys.onKeyDown}
           onPaste={attach.onPaste}
@@ -860,6 +869,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           onDragOver={attach.onDragOver}
         />
         <AttachmentList attach={attach} />
+        <AskChips chips={asks} onRemove={(job) => setAsks((list) => list.filter((c) => c.job !== job))} />
         {error && <div className="error small">{error}</div>}
         {asking && (
           <button type="button" className="link small question-jump" onClick={() => document.getElementById('chat-open-question')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
@@ -877,7 +887,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             <AttachButton onFiles={attach.add} />
           </span>
           <SendKeyHint />
-          <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length)} title="Send the message to Claude (Shift+Enter)">
+          <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length && !asks.length)} title="Send the message to Claude (Shift+Enter)">
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
         </div>

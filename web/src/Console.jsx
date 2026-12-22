@@ -12,6 +12,7 @@ import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { RerunMenu } from './RerunMenu.jsx';
+import { AskButton } from './AskClaude.jsx';
 import { DRAFT, draftLabel, draftRunnable, openDraft } from './runDraft.js';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
@@ -150,7 +151,7 @@ function useSplit(tabs) {
  * project's jobs run in (`onChangeEnv` changes it, `envTick` says it changed), in the status line under the tabs (see
  * ConsoleStatus.jsx), shorter on a phone (`one`).
  */
-export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, onAsk = null, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
@@ -274,7 +275,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob}
+                   chats={chats} archive={archive} onShowChat={onShowChat} onAsk={onAsk} halfKey={h.key} onMakeJob={makeJob}
                    ask={asked?.tab === shown.id ? asked.run : null} onAsked={setAsked} />
         )}
       </div>
@@ -339,7 +340,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a version's
  * list in the picture): it is put on show, and `onAsked(null)` says so.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, onAsk = null, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   // (The run on show: its id, null for the latest, or DRAFT for the next run's setup, see runDraft.js.)
@@ -511,6 +512,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                         title="Remove this run and its saved output for good; the job's other runs stay. Files it made stay.">Remove run…</button>
               )}
             </>
+          )}
+          {/* (About the run on show: the main button when it went wrong. Not for one still waiting in the queue.) */}
+          {!onDraft && !queued && (
+            <AskButton run={run} runN={at + 1} tab={tab} runs={runs} branches={branches} defaultBranch={defaultBranch} onAsk={onAsk} />
           )}
           {/* (The draft tab has no output to expand.) */}
           {!onDraft && (

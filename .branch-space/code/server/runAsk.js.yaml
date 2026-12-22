@@ -1,0 +1,21 @@
+description: >
+  "Ask Claude" on a Console job's tab, the server's pure parts: the chip a chat message shows for one run ("Job 3 · run 2 · failed (exit 1)") and the note Claude gets about that run with the message. Chats.runAsks and Chats.askedNotes in chat.js gather what they need.
+symbols:
+  cleanRunAsks:
+    description: The job ids a chat message asks about, as the page sent them, each once and at most a few.
+    fingerprint: b29f01c1
+  runAskStatus:
+    description: How a run stands in the chip's few words (failed with its exit code, couldn't start, finished OK, stopped, running), the same words as the page's askStatus.
+    fingerprint: d37d1f70
+  runAskLabel:
+    description: A run's chip, as the chat shows it and Claude is told it, with the job's name (or "Job 3"), the run's number and how it stands.
+    fingerprint: e0ec1722
+  stamp:
+    description: A moment as a local date and time for Claude.
+    fingerprint: 5bee4c33
+  codeMatch:
+    description: "Whether the code Claude's folder holds this turn is the code a run used, in words for its note: which branch and commit the folder has (the project folder may have any branch checked out), and a loud warning when the commit or branch differs, with how to read the run's version with git (git show <commit>:<path>)."
+    fingerprint: 80ed415c
+  runAskNote:
+    description: "The note Claude gets for one run the person asked about: job and run number, command, the variables set for it only and those from the project (never a secret's value), the branch and full commit it used, status and exit code, when it started and ended, who started it, the cleaned end of its output and the path of its whole saved output, and the \"Which code\" line from codeMatch."
+    fingerprint: 2575d60b

@@ -1,0 +1,2 @@
+description: >
+  Checks "Ask Claude" on a Console job's tab: which chat opens (job from a chat, from the Console, run again on the same or another branch, a gone branch), the chip's words on the page and the server, when the button stands out, the list of chips, the note Claude gets (branch, commit, status, times, output tail, log path, variables) and its warning when Claude's folder holds other code, a message without a chip left as it was, a real chat sending the note and showing the chip, and how the button and chips render.

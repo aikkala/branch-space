@@ -4294,6 +4294,10 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .attached-image img { display: block; max-width: 160px; max-height: 120px; border-radius: 6px; border: 1px solid var(--c-attachment-border); }
 .attached-file { padding: 3px 8px; background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px; text-decoration: none; }
 .task-attached { margin: 8px 0; }
+/* A Console run a chat message asks about ("Ask Claude" on a job's tab, see AskClaude.jsx): a chip like an attached file. */
+.ask-chip { font-size: 12.5px; }
+.ask-chip-mark { color: var(--muted); font-size: 10px; }
+button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-size: 12.5px; }
 
 /* ---- Claude accounts (start screen, Settings, the accounts window) ------- */
 /* One project, one compact card: the name and place (which open it) on the left, its own buttons (Claude account,

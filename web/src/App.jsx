@@ -1411,8 +1411,9 @@ export default function App() {
   // choice or a branch's "Chat with Claude about this work" does.
   const chatTarget = state ? chatBranchFor(chatBranch, state.branches, state.defaultBranch) : null;
   const chatsReplying = Object.values(state?.chats ?? {}).filter((c) => c.status === 'thinking').length;
-  const sendChat = async (text, branch, attachments = []) => {
-    const { chat } = await api('/api/chat', { text, branch, attachments });
+  // (`runs`: the job ids of the Console runs the message asks about, its chips from "Ask Claude", see askClaude.js.)
+  const sendChat = async (text, branch, attachments = [], runs = []) => {
+    const { chat } = await api('/api/chat', { text, branch, attachments, ...(runs.length ? { runs } : {}) });
     setChat(branch, chat);
   };
   const resendChat = async (branch) => {
@@ -1463,6 +1464,14 @@ export default function App() {
     } else setChatBranch(branch);
     setChatOpen(true);
     setChatFind((f) => ({ branch, id: at.messageId, n: (f?.n ?? 0) + 1 }));
+    if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
+  };
+  // "Ask Claude" on a Console job's tab: the current chat on `branch` (see askChatBranch) opens with the run's chip
+  // (`chip`, see askChip) in its message box, beside anything typed there already, for the person to write their
+  // question and send. On a phone or a narrow page the Console steps aside, as for a run's link back to its chat.
+  const askAboutRun = (branch, chip) => {
+    setChatDraft((d) => ({ branch, text: '', attachments: [], runs: [chip], n: (d?.n ?? 0) + 1 }));
+    openChat(branch);
     if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
   };
   const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], [...(state?.chatJobs ?? []), ...madeRuns(state?.made)]);
@@ -2558,6 +2567,7 @@ export default function App() {
           chats={state.chats ?? {}}
           archive={state.chatArchive ?? []}
           onShowChat={showRunChat}
+          onAsk={askAboutRun}
           resources={resources}
           slots={state.jobSlots ?? 1}
           onChangeEnv={() => setEnvOpen(true)}

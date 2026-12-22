@@ -1489,7 +1489,8 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const attachments = cleanAttachments(dataDir, req.body.attachments);
-    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch, attachments }) });
+    // (`runs`: the Console runs the message asks about, from "Ask Claude" on a job's tab; see runAsk.js.)
+    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch, attachments, runs: req.body.runs }) });
   }));
 
   // A file or picture attached to a new task or a chat message: the page sends the file itself (any type, as

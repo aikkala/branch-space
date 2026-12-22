@@ -1,0 +1,56 @@
+done:
+  - A Console job tab's top row has an "Ask Claude" button beside Run again / Close tab / Remove run, in the primary style when the run on show failed or was stopped with an error, the normal style otherwise
+  - It opens the current chat on the branch the job came from (its chat), else on the branch the run ran on (started in the Console, or run again on another branch), never reopening a closed chat
+  - The chat's message box gets a removable chip naming the run ("Job 3 · run 2 · failed (exit 1)", the job's name when it has one), several allowed like attached files, no prefix typed into the text
+  - On send Claude gets a structured note per chip (job name and number, run number, command, env vars, branch and commit, status and exit code, start and end, cleaned output tail, full log path) that says which code Claude's folder holds and flags a different branch or commit, with git show <commit>:<path> to read the run's version
+  - The chip shows on the sent message in the chat history; chat Claude's standing prompt describes the note
+  - Tests cover the chat choice, the note (branch, commit, status, tail, log path, mismatch), a message without a chip unchanged, and rendering of the button and chips; Code Space descriptions and docs updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server builds a note for each Console run a chat message asks about, with the run's command, variables, branch and full commit, status, times, who started it, the last 80 lines of its cleaned output and the path of its whole saved output, and says whether Claude's folder holds that code (warning and pointing to git show when it doesn't)
+    done: [4]
+    files: [server/runAsk.js, server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Note contents, the code-mismatch wording, and a real chat whose folder moved on after the run, test: server/askClaudeAboutRun.test.js, result: 14 of 14 pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2389 tests, 2383 pass, 0 fail, 6 skipped" }
+  - claim: Messages keep their chips (Send again after a failed reply resends them too, not covered by a test), the conversation repeats which run a message asked about, a chip-only message is sent, a removed run is refused in words, and a message without a chip is told to Claude exactly as before
+    done: [3, 5, 6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: turnPrompt with and without chips; real chat with a chip, without one, chip only, and a gone run, test: server/askClaudeAboutRun.test.js }
+  - claim: Chat Claude's standing instructions describe the run note and tell it to read the run's own version with git when its folder holds other code
+    done: [5]
+    files: [server/runAsk.js, server/chat.js]
+    evidence:
+      - { kind: test, what: chatSystemPrompt includes RUN_ASK_RULE, test: server/askClaudeAboutRun.test.js }
+  - claim: The page picks the chat (the job's own chat, else the run's branch; a gone branch falls back to the run's branch, then main), words the chip the same way as the server, and keeps several chips with the same run replacing its own
+    done: [2, 3]
+    files: [web/src/askClaude.js]
+    evidence:
+      - { kind: test, what: Chat chosen for a job from a chat, from the Console, run again on the same and on another branch, and gone branches; chip words on page and server agree, test: server/askClaudeAboutRun.test.js }
+  - claim: The Console tab's top row shows Ask Claude (primary when the run went wrong), which opens the chat with the run's chip beside attached files; the sent message shows the chip, which opens that run in the Console
+    done: [1, 2, 3, 5]
+    files: [web/src/AskClaude.jsx, web/src/Console.jsx, web/src/ConsoleWindow.jsx, web/src/ChatPanel.jsx, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Rendered button (primary for a failed run, normal for a finished one), composer chip with its × and the sent-message chip, test: server/askClaudeAboutRun.test.js }
+      - { kind: picture, what: Desktop, Ask Claude pressed on the Lint job, the chat about feature/farewell with the chip in its message box, file: ask-claude-desktop.png }
+      - { kind: picture, what: Phone, the chat with the chip (the Console steps aside), file: ask-claude-phone.png }
+      - { kind: picture, what: Phone, the Console tab's buttons with Ask Claude on its own row, file: ask-claude-console-phone.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+  - claim: The phone tour has a console-ask-claude screen that presses Ask Claude and checks the chip shows in the chat; it passes at phone and desktop sizes
+    done: [1, 3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Tour run of that screen, text: "npm run phone-tour -- --out <folder> --only console-ask-claude", result: "Phone tour passed at 390x844, 360x740, 1280x800 and 1920x1080" }
+      - { kind: text, what: Short run of the Console screens, result: "Only failing check is the console screen expecting the word Memory while the status line says RAM since db31997 (not part of this change)" }
+  - claim: The tour's console screen checks for "RAM", the word the Console's status line has used since db31997, instead of "Memory", so that screen no longer fails on every run
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Full phone tour before the fix, result: "158+ screenshots; the only failing checks were the 4 console screenshots (no Memory on screen); console-ask-claude ok" }
+      - { kind: command, what: Console screens after the fix, command: "env $(env | grep -o '^BRANCH_SPACE_[A-Z_]*' | sed 's/^/-u /') npm run phone-tour -- --out .branch-space-run/tour-check --only console,console-ask-claude", expect: "Phone tour passed", result: "Phone tour passed" }
+  - claim: Code Space descriptions, the system map and the README describe the new button, chip and note
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_ask-claude-about-job-run.yaml]
+    evidence:
+      - { kind: command, what: Descriptions in line with the code, command: "node bin/branch-space.js map status", expect: "All descriptions match the code" }
