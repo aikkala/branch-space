@@ -2,7 +2,10 @@ description: "\"Download this run's log\" on a Console tab: sends the saved outp
 symbols:
   plainLogStream:
     description: "A stream that turns raw terminal output into plain text a piece at a time (colours and cursor movements out, a line redrawn with a carriage return kept as it ended, full-screen programs left out), using plainText from pty.js."
+    fingerprint: 31d15592
   runLogName:
     description: "The file name for a downloaded log, `<name or short command>-run-<n>.log`, made safe for any file system."
+    fingerprint: 06d6fb6a
   runLogRoute:
     description: "The route GET /console/tabs/:id/runs/:n/log: takes only the tab and run number (never a path), answers 404 for an unknown tab or run or a missing output file, and otherwise streams the file as an attachment; works for a run still going (the output so far)."
+    fingerprint: 41ac6e92
