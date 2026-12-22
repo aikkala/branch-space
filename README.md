@@ -8,20 +8,23 @@ background, on its own branch. When it's done, you review the result and drag th
 
 ## Why use it
 
-Running several Claude Code sessions at once soon means juggling terminals, worktrees and half-finished branches.
-Branch Space puts all of it in one picture: what Claude is working on, what is done, and what merges cleanly.
+Claude Code makes it easy to work on five branches across three repos at once, and just as easy to lose track of what
+Claude is doing and which version of the code your jobs are running. Branch Space shows both.
 
-- **Parallel work, kept apart.** Every task gets its own branch and worktree, so tasks don't get in each other's way
-  or touch your project folder.
-- **Merging by drag and drop.** Colours show which branches merge cleanly and which conflict. Claude can resolve the
-  conflicts.
-- **Task list and autopilot.** Queue up tasks and let Claude plan the order, pick a model for each and build them one
-  after another. It can wait for your usage limit to reset and then carry on.
+- **Every task is a branch in a live graph.** See where it forked, what Claude is doing right now, which steps of its
+  plan are done, and what is merged, conflicts or still needs review.
+- **Know what each job ran on.** Every job records the commit it ran on and the branches of other repos it used. Rerun
+  it on another branch, and ask Claude to compare the runs.
+- **Parallel work, kept apart.** Each task has its own git worktree, so tasks don't get in each other's way or touch
+  your project folder.
+- **Merging by drag and drop.** Drop one branch on another to merge it. Claude can resolve the conflicts.
+- **Task list and autopilot.** Give it a list of tasks. Claude plans the order, picks a model for each, suggests
+  combining tasks that belong together, and builds them.
 - **Review without reading every line.** See what was asked, what changed, the evidence that it works and the few
   spots worth a closer look.
-- **Chat and Console.** Ask Claude about any branch, and run scripts, long jobs and terminals on that branch's code.
 - **GitHub.** Create, review and accept PRs, turn issues into tasks and publish releases.
-- **Code Space.** Explore the code itself as a zoomable map, and see what a branch changed on it.
+- **Code Space.** See the architecture as a zoomable map: which classes and functions exist, how they connect, and what
+  a branch or PR changed.
 
 It works with any git project, whatever the language. GitHub is optional.
 
@@ -29,7 +32,7 @@ It works with any git project, whatever the language. GitHub is optional.
 
 You need:
 
-- Linux or macOS (Windows support is partial: no built-in terminals or start at login)
+- Linux (the only supported system for now)
 - [Node.js](https://nodejs.org) 18.17 or newer
 - git 2.38 or newer
 - [Claude Code](https://claude.com/claude-code), signed in with `claude auth login`

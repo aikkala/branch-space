@@ -7,14 +7,13 @@
 - `branch-space --background` starts it without keeping the terminal open.
 - `branch-space --stop` stops it, however it was started. If Claude or a command is running, it asks first. In a
   script, where nobody can answer, it refuses unless you add `--force`.
-- **Settings → App → Start Branch Space when I log in** starts it at login (Linux and macOS).
+- **Settings → App → Start Branch Space when I log in** starts it at login.
 
 If it doesn't start at login:
 
 - The reason is in the app log, `~/.branch-space/logs/app.log`.
 - It remembers where Node.js, git, `claude` and `gh` were when you switched it on. If you have moved them, switch it
   off and on again.
-- On macOS, keep its background item (it may be listed as "sh") allowed in System Settings → General → Login Items.
 - Tokens from your terminal, such as `GH_TOKEN`, aren't saved for it. Sign in with `gh auth login` and
   `claude auth login` instead.
 
