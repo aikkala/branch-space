@@ -43,6 +43,12 @@ claims:
     evidence:
       - { kind: text, what: Tour run of that screen, text: "npm run phone-tour -- --out <folder> --only console-ask-claude", result: "Phone tour passed at 390x844, 360x740, 1280x800 and 1920x1080" }
       - { kind: text, what: Short run of the Console screens, result: "Only failing check is the console screen expecting the word Memory while the status line says RAM since db31997 (not part of this change)" }
+  - claim: The tour's console screen checks for "RAM", the word the Console's status line has used since db31997, instead of "Memory", so that screen no longer fails on every run
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Full phone tour before the fix, result: "158+ screenshots; the only failing checks were the 4 console screenshots (no Memory on screen); console-ask-claude ok" }
+      - { kind: command, what: Console screens after the fix, command: "env $(env | grep -o '^BRANCH_SPACE_[A-Z_]*' | sed 's/^/-u /') npm run phone-tour -- --out .branch-space-run/tour-check --only console,console-ask-claude", expect: "Phone tour passed", result: "Phone tour passed" }
   - claim: Code Space descriptions, the system map and the README describe the new button, chip and note
     done: [6]
     files: [.branch-space/code/, .branch-space/system.yaml, README.md, .branch-space/evidence/feature_ask-claude-about-job-run.yaml]
