@@ -1,0 +1,12 @@
+done:
+  - The restart test no longer depends on the order in which the log lines of different processes arrive
+  - The test still checks that the login start finds the running copy and does not start a second one
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The test waits for the login command's "already running" line to be in the log, not for it to be the last line, which on a busy machine the restarted server's own late line could displace until the 20 s wait ran out.
+    done: [1, 2]
+    files: [server/background.test.js]
+    evidence:
+      - { kind: test, what: Background tests, test: server/background.test.js }
+      - { kind: command, what: The restart test with 40 busy loops running at the same time, three runs, all pass, command: "node --test --test-name-pattern='restarting for an update' server/background.test.js", expect: "pass 1" }
+      - { kind: text, what: Cause, text: "In --background mode the parent process writes the server's output into the log; the server's 'branch-space: http://…' line can arrive after the login command's line, so .at(-1) was no longer the login line. I could not make it fail on demand, even under load; the cause is from reading the code and the log order." }
