@@ -14,7 +14,7 @@ Claude is doing and which version of the code your jobs are running. Branch Spac
 - **Every task is a branch in a live graph.** See where it forked, what Claude is doing right now, which steps of its
   plan are done, and what is merged, conflicts or still needs review.
 - **Know what each job ran on.** Every job records the commit it ran on and the branches of other repos it used. Rerun
-  it on another branch, and ask Claude to compare the runs.
+  it on another branch, ask Claude why a run failed, and have it compare the runs.
 - **Parallel work, kept apart.** Each task has its own git worktree, so tasks don't get in each other's way or touch
   your project folder.
 - **Merging by drag and drop.** Drop one branch on another to merge it. Claude can resolve the conflicts.

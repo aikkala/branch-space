@@ -1,0 +1,2 @@
+description: >
+  Checks "Run it after all": a command left waiting when the person writes a new message instead is marked dropped, can be brought back to wait for approval again (never running by itself, even if always allowed meanwhile), keeps its place among its reply's commands, and Claude hears how it went once, never "skipped" twice; cards the person skipped, or that are running or done, can't be brought back. Also "Do it after all" on requests about jobs, the words under waiting cards and in Claude's setup, and how both cards render.

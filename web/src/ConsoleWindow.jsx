@@ -61,14 +61,15 @@ function measureChat() {
  * it live. `look` / `onLook`: a tab it is asked to show (as for Console); `page` / `onPage`: a web page a job made, shown inside the Console.
  * `focus` changes each time something asks for the Console: it unfolds and comes to the top of the other windows. `onClose` closes the window
  * (what runs there goes on).
- * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from).
+ * `chats`, `archive`, `onShowChat`: as for Console (each run's link back to the chat its command came from); `onAsk`:
+ * "Ask Claude" on a job's tab (see AskClaude.jsx).
  * `resources`: the computer's memory, CPU and graphics card right now, shown in the Console's status line (see
  * ConsoleStatus.jsx) with what jobs run in (`onChangeEnv` opens the window to change it; `envTick` changes once it did).
  * `slots`: how many slots the project's queue has; above the jobs, a strip says how each slot stands, each chip opening
  * a small popover over the jobs with what runs and waits in that slot and any offer to move a waiting job there (see
  * SlotStrip in Slots.jsx). `onAllSlots`: opens the list of every slot from the top bar's queue count ("All slots…" there).
  */
-export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, resources = null, slots = 1, onChangeEnv = null, envTick = 0, onAllSlots = null }) {
+export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch, toast, chatOpen = false, chatBranch = null, chatPlace = null, look = null, onLook, page = null, onPage, focus = 0, onClose, chats = null, archive = [], onShowChat, onAsk = null, resources = null, slots = 1, onChangeEnv = null, envTick = 0, onAllSlots = null }) {
   const phone = usePhone();
   const narrow = useNarrow();
   const [chat, setChat] = useState(null);
@@ -144,7 +145,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
       )}
       <ConsoleContents tabs={tabs} order={order} jobs={jobs} made={made} branches={branches} defaultBranch={defaultBranch} branch={chatOpen ? chatBranch : null}
                        look={look} onLook={onLook} one={small} toast={toast} page={page} onPage={onPage}
-                       chats={chats} archive={archive} onShowChat={onShowChat} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick} />
+                       chats={chats} archive={archive} onShowChat={onShowChat} onAsk={onAsk} slots={slots} resources={resources} onChangeEnv={onChangeEnv} envTick={envTick} />
       {small && (
         <QueueAndSettings jobs={jobs} slots={slots}>
           {strip}

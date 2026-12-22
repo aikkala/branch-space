@@ -19,8 +19,8 @@ symbols:
     description: "What stands in the way of a request right now, in plain words: only a running one can be stopped, only a waiting one taken off the queue or moved (to another slot the project has, or up, down or to the front of its own line, but not past the front or the back), and only jobs in the Console that have ended can be closed or removed (a command's card stays in the chat; a running job must be stopped first; files Claude made are removed by the person). Checked on the card and again when the person approves."
     fingerprint: a8d0efea
   jobActionReport:
-    description: "What Claude is told with the person's next message about its requests: done, declined, not possible, or never shown because the name matched nothing or several, so it should ask the person which one and name it by its number."
-    fingerprint: bb3d76cf
+    description: "What Claude is told with the person's next message about its requests: done, declined, not possible, or never shown because the name matched nothing or several, so it should ask the person which one and name it by its number. A request done after all, after it was left when the person wrote a new message, says so."
+    fingerprint: 6cfa3cc9
   moveTo:
     description: "Reads the slot a move block asks for: from \"to slot 2\" on its first line, a later line, or the end of the line naming the job (\"slot 1, 2nd waiting to slot 2\"), which then names the job without it."
     fingerprint: e0cbaba9

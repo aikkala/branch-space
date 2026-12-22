@@ -1411,8 +1411,9 @@ export default function App() {
   // choice or a branch's "Chat with Claude about this work" does.
   const chatTarget = state ? chatBranchFor(chatBranch, state.branches, state.defaultBranch) : null;
   const chatsReplying = Object.values(state?.chats ?? {}).filter((c) => c.status === 'thinking').length;
-  const sendChat = async (text, branch, attachments = []) => {
-    const { chat } = await api('/api/chat', { text, branch, attachments });
+  // (`runs`: the job ids of the Console runs the message asks about, its chips from "Ask Claude", see askClaude.js.)
+  const sendChat = async (text, branch, attachments = [], runs = []) => {
+    const { chat } = await api('/api/chat', { text, branch, attachments, ...(runs.length ? { runs } : {}) });
     setChat(branch, chat);
   };
   const resendChat = async (branch) => {
@@ -1422,8 +1423,9 @@ export default function App() {
   const stopChat = (branch) => api('/api/chat/stop', { branch }).catch((err) => toast(err.message, 'error'));
   // A command Claude asked to run in the chat: 'approve' ({ id, always }), 'switch' ({ id }: move the project folder to the
   // chat's branch first, see Chats.switchFolderAndRun), 'edit' ({ id, command }: the person changed it), 'skip' ({ id }),
+  // 'restore' ({ id }: "Run it after all", see Chats.restoreRun),
   // 'stop', 'force' (after Stop: end it at once), or 'forget' ({ command }: ask again next time). Claude's request to stop a
-  // job, close or remove a Console tab or take a command off the queue: 'action-approve' or 'action-skip' ({ id }). One set up to run by
+  // job, close or remove a Console tab or take a command off the queue: 'action-approve', 'action-skip' or 'action-restore' ({ id }). One set up to run by
   // itself later: 'later-approve', 'later-edit' ({ id, command }), 'later-cancel', 'later-stop' or 'later-force' ({ id }). Errors are shown in the chat.
   const chatRun = async (branch, action, body = {}) => {
     // (An approved command runs as a job, shown in its card in the chat, see JobCard.jsx.)
@@ -1462,6 +1464,14 @@ export default function App() {
     } else setChatBranch(branch);
     setChatOpen(true);
     setChatFind((f) => ({ branch, id: at.messageId, n: (f?.n ?? 0) + 1 }));
+    if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
+  };
+  // "Ask Claude" on a Console job's tab: the current chat on `branch` (see askChatBranch) opens with the run's chip
+  // (`chip`, see askChip) in its message box, beside anything typed there already, for the person to write their
+  // question and send. On a phone or a narrow page the Console steps aside, as for a run's link back to its chat.
+  const askAboutRun = (branch, chip) => {
+    setChatDraft((d) => ({ branch, text: '', attachments: [], runs: [chip], n: (d?.n ?? 0) + 1 }));
+    openChat(branch);
     if (phone || window.matchMedia?.('(max-width: 760px)').matches) setConsoleOpen(false);
   };
   const consoleRunningNow = consoleRunning(state?.consoleTabs ?? [], [...(state?.chatJobs ?? []), ...madeRuns(state?.made)]);
@@ -2557,6 +2567,7 @@ export default function App() {
           chats={state.chats ?? {}}
           archive={state.chatArchive ?? []}
           onShowChat={showRunChat}
+          onAsk={askAboutRun}
           resources={resources}
           slots={state.jobSlots ?? 1}
           onChangeEnv={() => setEnvOpen(true)}

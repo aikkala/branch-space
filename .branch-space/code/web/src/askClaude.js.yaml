@@ -1,0 +1,24 @@
+description: >
+  "Ask Claude" on a Console job's tab, the page's pure parts: which chat opens, the run's chip and its words, the list of chips in the chat's message box, and when the button stands out. The note Claude gets is written on the server (runAsk.js).
+symbols:
+  askStatus:
+    description: How a run stands in the chip's few words, the same as runAskStatus on the server.
+    fingerprint: 788c1534
+  askLabel:
+    description: A run's chip words, such as "Job 3 · run 2 · failed (exit 1)", with the job's name when it has one.
+    fingerprint: 74835b1d
+  askWentWrong:
+    description: Whether a run failed (or couldn't start) or was stopped with an error, so Ask Claude is the main button on its tab.
+    fingerprint: 5b62d3dd
+  askChatBranch:
+    description: "The branch whose current chat Ask Claude opens: the chat the job came from (the run's own chat, or the tab's for a run again on the same branch), else the branch the run ran on (a job started in the Console, or run again on another branch); never an earlier, closed chat. A branch that is gone falls back to the run's branch, then the main line."
+    fingerprint: 5e143b59
+  askChip:
+    description: The chip for one run as the message box keeps it, with its job, tab and words.
+    fingerprint: e1b7b701
+  withAsk:
+    description: The message box's chips with one more, as attached files go; the same run again replaces its chip, and only a few are kept.
+    fingerprint: 08bad563
+  askTitle:
+    description: The hover text of Ask Claude, saying which chat opens and what Claude gets about the run.
+    fingerprint: 82659dd8

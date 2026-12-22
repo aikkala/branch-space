@@ -295,6 +295,8 @@ function jobAside(j) {
   const parts = [];
   if (j.suggested && j.suggested !== j.command) parts.push(`the person changed it from your \`${blankSecrets(j.suggested)}\``);
   if (j.auto) parts.push('always allowed, so it ran without asking');
+  // (Left unapproved when the person wrote a new message, so you heard it was skipped; then they ran it after all.)
+  if (j.afterAll) parts.push('the person ran it after all: it was left unapproved when they wrote a new message, so you may have been told it was skipped');
   if (j.mismatch) parts.push(`it ran in a folder on ${j.mismatch.folderBranch ? `branch \`${j.mismatch.folderBranch}\`` : `commit ${String(j.mismatch.sha ?? '').slice(0, 7)} (on no branch)`}, not on this chat's branch`);
   if (j.codeWarning) parts.push(`careful, it may have used other code than this branch's (the project folder's, say): ${j.codeWarning}`);
   if (j.deps?.length) parts.push(`it ran ${usedNote(j.deps)}`);

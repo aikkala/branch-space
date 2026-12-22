@@ -108,6 +108,8 @@ export function jobActionCard(m, chatBranch = null) {
     case 'done':
       return { ...base, label: 'Done:', notes: [], result: doneText(m), tone: 'ok' };
     case 'skipped':
+      // (Left when the person wrote a new message instead: it can still be done after all, see droppedCard.)
+      if (m.dropped) return { ...base, label: 'Not done:', notes: [], result: 'The chat went on without it.', tone: 'off' };
       return { ...base, label: 'Not done:', notes: [], result: m.note ? `Not done (${m.note}).` : 'You said no.', tone: 'off' };
     case 'failed':
       return { ...base, label: 'Not done:', notes: [], result: m.error ?? 'It couldn\'t be done.', tone: 'failed' };

@@ -1,0 +1,8 @@
+done:
+  - The restart test waits for conditions (log lines, server answering) with generous limits instead of fixed timing
+claims:
+  - claim: The background restart test no longer depends on timing under load
+    done: [1]
+    files: [server/background.test.js]
+    evidence:
+      - { kind: command, what: Background tests pass, command: "node --test server/background.test.js", result: "17 pass, 0 fail" }

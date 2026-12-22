@@ -1,3 +1,4 @@
+import { runLogRoute } from './runLog.js';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -1488,7 +1489,8 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     const defaultBranch = await repo.defaultBranch(await repo.branches());
     const attachments = cleanAttachments(dataDir, req.body.attachments);
-    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch, attachments }) });
+    // (`runs`: the Console runs the message asks about, from "Ask Claude" on a job's tab; see runAsk.js.)
+    res.json({ branch, chat: await chats.send(req.body.text, branch, { defaultBranch, attachments, runs: req.body.runs }) });
   }));
 
   // A file or picture attached to a new task or a chat message: the page sends the file itself (any type, as
@@ -1576,6 +1578,13 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: await chats.skipRun(branch, String(req.body.id ?? '')) });
   }));
 
+  // "Run it after all": a command left when the person wrote a new message instead waits for their approval again
+  // (refused for any card not in that state, see Chats.restoreRun).
+  router.post('/chat/run/restore', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: await chats.restoreRun(branch, String(req.body.id ?? '')) });
+  }));
+
   // Claude asked (in a ```job block) to stop a job, close or remove a Console tab, or take a command off the queue: the
   // person approves it (it is then done, see Chats.approveJobAction) or says no. Nothing happens without that.
   // (The page hears the chat through its live updates, in order: a job stopped this way often ends at once, and an
@@ -1588,6 +1597,11 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/run/action-skip', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: chats.skipJobAction(branch, String(req.body.id ?? '')) });
+  }));
+  // "Do it after all": a request left when the person wrote a new message instead waits for them again.
+  router.post('/chat/run/action-restore', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.restoreJobAction(branch, String(req.body.id ?? '')) });
   }));
 
   router.post('/chat/run/stop', wrap(async (req, res) => {
@@ -1980,6 +1994,8 @@ export async function openProject(repoArg, opts = {}) {
   }));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   // One finished run of a tab removed for good, with its saved output (the tab goes too when it was its last run).
+  // One run's saved output as a plain-text file (see runLog.js); takes the tab and run number only.
+  router.get('/console/tabs/:id/runs/:n/log', runLogRoute(consoleTabs, chatJobs));
   router.post('/console/tabs/:id/runs/:job/remove', wrap(async (req, res) => res.json(consoleTabs.removeRun(req.params.id, req.params.job))));
   // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
   router.post('/console/tabs/:id/move', wrap(async (req, res) => res.json({ order: consoleTabs.move(req.params.id, req.body.before == null ? null : String(req.body.before)) })));

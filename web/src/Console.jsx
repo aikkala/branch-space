@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, projectIdFromPath } from './api.js';
+import { api, apiUrl, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotChoice, SlotOffers, SlotPicker, useQueuePaused } from './Slots.jsx';
@@ -12,6 +12,7 @@ import { codeWarning, jobCard } from './chatRun.js';
 import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { RerunMenu } from './RerunMenu.jsx';
+import { AskButton } from './AskClaude.jsx';
 import { DRAFT, draftLabel, draftRunnable, openDraft } from './runDraft.js';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
@@ -150,7 +151,7 @@ function useSplit(tabs) {
  * project's jobs run in (`onChangeEnv` changes it, `envTick` says it changed), in the status line under the tabs (see
  * ConsoleStatus.jsx), shorter on a phone (`one`).
  */
-export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
+export function Console({ tabs = [], order = null, jobs: commands = [], made = [], branches = [], defaultBranch = null, branch = null, look = null, onLook, one = false, toast, page = null, onPage, chats = null, archive = [], onShowChat, onAsk = null, slots = 1, resources = null, onChangeEnv = null, envTick = 0 }) {
   const [state, change] = useSplit(tabs);
   // (The runs of files Claude made go with the jobs, so a tab with those is named and marked as any other.)
   const jobs = useMemo(() => [...commands, ...madeRuns(made)], [commands, made]);
@@ -274,7 +275,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
         {h.view === 'tab' && shown?.made && <MadeTab key={shown.id} tab={shown} d={made.find((d) => d.id === shown.made) ?? null} />}
         {h.view === 'tab' && shown && !shown.made && (
           <TabContents key={shown.id} tab={shown} half={two} jobs={jobs} branches={branches} defaultBranch={defaultBranch} onPage={onPage} slots={slots} resources={resources} tabs={tabs}
-                   chats={chats} archive={archive} onShowChat={onShowChat} halfKey={h.key} onMakeJob={makeJob}
+                   chats={chats} archive={archive} onShowChat={onShowChat} onAsk={onAsk} halfKey={h.key} onMakeJob={makeJob}
                    ask={asked?.tab === shown.id ? asked.run : null} onAsked={setAsked} />
         )}
       </div>
@@ -339,7 +340,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a version's
  * list in the picture): it is put on show, and `onAsked(null)` says so.
  */
-function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
+function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, onAsk = null, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
   const runs = tabRuns(tab, jobs);
   const latest = runs.at(-1) ?? null;
   // (The run on show: its id, null for the latest, or DRAFT for the next run's setup, see runDraft.js.)
@@ -512,10 +513,15 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
               )}
             </>
           )}
+          {/* (About the run on show: the main button when it went wrong. Not for one still waiting in the queue.) */}
+          {!onDraft && !queued && (
+            <AskButton run={run} runN={at + 1} tab={tab} runs={runs} branches={branches} defaultBranch={defaultBranch} onAsk={onAsk} />
+          )}
           {/* (The draft tab has no output to expand.) */}
           {!onDraft && (
             <span className="console-view-buttons">
               {run.status === 'running' && <ViewSwitch job={run} />}
+              <RunLogDownload tab={tab} run={run} n={at + 1} />
               <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
                       title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
                 {expanded ? 'Shrink' : 'Expand'}
@@ -655,6 +661,31 @@ function RunDetails({ run, queued = false }) {
 
 // (Drawn again only when what it shows changes, so moving the divider between two halves doesn't redraw their outputs.)
 const TabContents = memo(TabView);
+
+/**
+ * "Download this run's log as a text file": an icon button in the log view's bar. The server sends the whole saved output
+ * of run `n` of `tab` as plain text (see server/runLog.js). Disabled, with hover text saying so, when its output file is gone.
+ */
+function RunLogDownload({ tab, run, n }) {
+  const url = apiUrl(`/api/console/tabs/${encodeURIComponent(tab.id)}/runs/${n}/log`);
+  const [kept, setKept] = useState(true);
+  useEffect(() => {
+    let gone = false;
+    setKept(true);
+    fetch(url, { method: 'HEAD' }).then((r) => !gone && setKept(r.status !== 404), () => {});
+    return () => { gone = true; };
+  }, [url, run.id]);
+  return (
+    <a className={`link small console-download${kept ? '' : ' disabled'}`} href={kept ? url : undefined} download role="button"
+       aria-disabled={!kept} aria-label="Download this run's log"
+       title={kept ? (run.status === 'running' ? 'Download this run\'s log as a text file (the output so far)' : 'Download this run\'s log as a text file')
+         : 'The output of this run isn\'t kept any more, so there is no log to download'}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 2v8M4.5 6.8 8 10.3l3.5-3.5M3 13.5h10" />
+      </svg>
+    </a>
+  );
+}
 
 /**
  * "+ Terminal" asks first which branch's folder to open the terminal in, in a view of its own ("New terminal", in place

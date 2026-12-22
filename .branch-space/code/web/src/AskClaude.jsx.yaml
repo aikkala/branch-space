@@ -1,0 +1,12 @@
+description: >
+  "Ask Claude" about one run of a Console job: the button on the job's tab, the run's chip in the chat's message box beside attached files, and the same chip on the sent message.
+symbols:
+  AskButton:
+    description: "\"Ask Claude\" in a Console job's top row, for the run on show: the main (primary) button when that run failed or was stopped with an error, a normal one otherwise. It opens the chat chosen by askChatBranch with the run's chip in its message box."
+    fingerprint: a9694073
+  AskChips:
+    description: The runs going with the next chat message, as chips beside the attached files, each with × to take it off.
+    fingerprint: 271df665
+  AskedRuns:
+    description: The runs a sent chat message asked about, as chips under it, each opening that run in the Console, so the person sees which run the question was about.
+    fingerprint: 9af7704e
