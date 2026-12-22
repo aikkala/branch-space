@@ -1414,6 +1414,8 @@ button.link:hover { background: none; }
 .terminal-command:hover { background: var(--c-shell-command-hover); }
 .terminal-command code { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
 .console-expand { padding: 3px 4px; }
+.console-download { display: inline-flex; align-items: center; padding: 3px 4px; color: var(--c-link); cursor: pointer; }
+.console-download.disabled { opacity: 0.4; cursor: not-allowed; }
 /* (The Log | Terminal switch and Expand stay together, at the end of the tab's buttons. A removed branch's note takes a
    line of its own above the buttons, so they keep to one row where there is room.) */
 .console-view-buttons { display: inline-flex; align-items: center; gap: 6px 10px; }

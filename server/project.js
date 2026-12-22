@@ -1,3 +1,4 @@
+import { runLogRoute } from './runLog.js';
 import express from 'express';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -1980,6 +1981,8 @@ export async function openProject(repoArg, opts = {}) {
   }));
   router.post('/console/closed/remove', wrap(async (req, res) => res.json({ removed: consoleTabs.removeClosed() })));
   // One finished run of a tab removed for good, with its saved output (the tab goes too when it was its last run).
+  // One run's saved output as a plain-text file (see runLog.js); takes the tab and run number only.
+  router.get('/console/tabs/:id/runs/:n/log', runLogRoute(consoleTabs, chatJobs));
   router.post('/console/tabs/:id/runs/:job/remove', wrap(async (req, res) => res.json(consoleTabs.removeRun(req.params.id, req.params.job))));
   // Show the tab just before tab `before`, or after all the others (null). Only how the row looks: nothing else changes.
   router.post('/console/tabs/:id/move', wrap(async (req, res) => res.json({ order: consoleTabs.move(req.params.id, req.body.before == null ? null : String(req.body.before)) })));
