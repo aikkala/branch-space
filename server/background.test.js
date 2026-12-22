@@ -309,8 +309,9 @@ app._router.stack.unshift(...(() => { const r = express.Router(); r.get('/test-r
   // What the login service runs, while it is running already:
   const login = await command(['--no-open'], { ...env, BRANCH_SPACE_STARTED: 'login' }, file);
   assert.equal(login.code, 0);
-  // (The restarted server may still be adding its own lines; the login command's line shows up after them.)
-  await until(() => /already running at .*, so it was not started again/.test(safeLog(home).at(-1)?.text ?? ''));
+  // The login command's line is in the log somewhere, not necessarily last: the restarted server's own lines reach the
+  // log through the background parent, which on a busy machine can write one after the login command's line.
+  await until(() => safeLog(home).some((e) => /already running at .*, so it was not started again/.test(e.text)));
   assert.equal(runningNotes(path.join(home, '.branch-space')).length, 1);
   const stopped = await command(['--stop'], env, file);
   assert.equal(stopped.code, 0, stopped.out);
