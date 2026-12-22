@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, projectIdFromPath } from './api.js';
+import { api, apiUrl, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotChoice, SlotOffers, SlotPicker, useQueuePaused } from './Slots.jsx';
@@ -516,6 +516,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!onDraft && (
             <span className="console-view-buttons">
               {run.status === 'running' && <ViewSwitch job={run} />}
+              <RunLogDownload tab={tab} run={run} n={at + 1} />
               <button className="link small console-expand" onClick={() => setExpanded((x) => !x)} aria-pressed={expanded}
                       title={expanded ? 'Show the output at its usual size again, with the details' : 'Let the output fill the Console (or this half of it)'}>
                 {expanded ? 'Shrink' : 'Expand'}
@@ -655,6 +656,31 @@ function RunDetails({ run, queued = false }) {
 
 // (Drawn again only when what it shows changes, so moving the divider between two halves doesn't redraw their outputs.)
 const TabContents = memo(TabView);
+
+/**
+ * "Download this run's log as a text file": an icon button in the log view's bar. The server sends the whole saved output
+ * of run `n` of `tab` as plain text (see server/runLog.js). Disabled, with hover text saying so, when its output file is gone.
+ */
+function RunLogDownload({ tab, run, n }) {
+  const url = apiUrl(`/api/console/tabs/${encodeURIComponent(tab.id)}/runs/${n}/log`);
+  const [kept, setKept] = useState(true);
+  useEffect(() => {
+    let gone = false;
+    setKept(true);
+    fetch(url, { method: 'HEAD' }).then((r) => !gone && setKept(r.status !== 404), () => {});
+    return () => { gone = true; };
+  }, [url, run.id]);
+  return (
+    <a className={`link small console-download${kept ? '' : ' disabled'}`} href={kept ? url : undefined} download role="button"
+       aria-disabled={!kept} aria-label="Download this run's log"
+       title={kept ? (run.status === 'running' ? 'Download this run\'s log as a text file (the output so far)' : 'Download this run\'s log as a text file')
+         : 'The output of this run isn\'t kept any more, so there is no log to download'}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 2v8M4.5 6.8 8 10.3l3.5-3.5M3 13.5h10" />
+      </svg>
+    </a>
+  );
+}
 
 /**
  * "+ Terminal" asks first which branch's folder to open the terminal in, in a view of its own ("New terminal", in place

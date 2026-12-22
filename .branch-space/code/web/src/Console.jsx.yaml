@@ -49,6 +49,8 @@ symbols:
   RanIn:
     description: "What the run on show ran in (or will run in, while it waits), such as conda environment “fit”, as a small label at the end of its version line; nothing when the project has no Python environment set."
     fingerprint: 267e95b3
+  RunLogDownload:
+    description: "The download icon in a run's log bar, beside the Log | Terminal switch and Expand: downloads the whole output of the run on show as a text file; disabled, with hover text saying so, when its output file is gone."
   RunDetails:
     description: "\"From the project\", folded away under a job's or terminal's output, open or folded as the person left it last: the variables the run got from the project's settings and which branch of other projects it used, its heading saying how many of each and how many the job overrode (\"2 variables, 1 overridden · 1 other project it used\"). Its own variables and what it ran in are above the output, so each variable shows once, except that a project value the job overrode stays listed, struck through and marked \"overridden by this job\"; nothing is drawn when it has neither."
     fingerprint: 665773bc

@@ -1,0 +1,24 @@
+done:
+  - A download icon sits in the Console log view's bar (next to Log | Terminal and Expand) with hover text
+  - It downloads the whole run's output, cleaned like the Log view, as <job name or command>-run-<n>.log
+  - A route under /api/p/<id>/ takes only a tab and run number, streams the saved file as an attachment
+  - Works for running runs and other branches; disabled with hover text when the output file is gone
+  - Tests cover headers, cleaning, unknown tabs/runs and path-like input
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The run's saved output is served cleaned, streamed, as an attachment, and only by tab and run number
+    done: [2, 3, 4, 5]
+    files: [server/runLog.js, server/project.js, server/runLog.test.js]
+    evidence:
+      - { kind: test, what: Route, cleaning, streaming and refusal tests, test: server/runLog.test.js }
+  - claim: The Console's log bar has a download icon, disabled with hover text when the output is gone
+    done: [1, 4]
+    files: [web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: lint and production build pass, command: "npm run lint && npx vite build" }
+      - { kind: text, what: No screenshot taken; the button was not looked at in a browser, result: unverified visually }
+  - claim: Code Space descriptions updated
+    done: [1, 3]
+    files: [.branch-space]
+    evidence:
+      - { kind: command, what: map status, command: "node bin/branch-space.js map status" }
