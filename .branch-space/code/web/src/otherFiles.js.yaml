@@ -7,8 +7,6 @@ symbols:
   hasMadeFiles:
     description: "Whether a job has anything to show under its output: pictures, pages, other files, pictures saved outside the branch's copy, or the note that its folder was too big to look through whole."
     fingerprint: 0ba0e859
-  MADE_HEADING:
-    description: "The heading of a run's files section, \"Files made or changed by this run\" (it also lists files the run only changed)."
   madeWhere:
     description: "The short line beside that heading saying which folder was looked in (\"in the copy of <branch>\" or \"in the project folder\"), with the full path in hover text only on the computer Branch Space runs on."
     fingerprint: 71f06f61

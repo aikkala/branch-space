@@ -1,0 +1,5 @@
+description: The files that went along with a task Claude added in the chat, shown on the task's card as small chips with a tick each.
+symbols:
+  TaskFiles:
+    description: Lists the chat's files on the task's card, a picture or name each with a tick (all ticked unless the person unticked one), and sends a change to the server, which takes the file off the task or puts it back; the ticks only change while the task still waits, with the reason in hover text otherwise.
+    fingerprint: f1026e51

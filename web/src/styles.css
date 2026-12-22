@@ -4280,6 +4280,15 @@ input[type="file"][hidden], .modal input[type="file"][hidden] { display: none !i
 .attachment .close { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 4px; line-height: 1; cursor: pointer; }
 .attached { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; white-space: normal; }
 .attached a { color: var(--c-link); font-size: 12.5px; }
+/* The chat's files on a task card, each with a tick (see TaskFiles.jsx). */
+.task-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.task-file { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 4px; font-size: 12.5px; background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px; cursor: pointer; max-width: 100%; }
+.task-file input { margin: 0; }
+.task-file img { display: block; width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+.task-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-file.off { opacity: 0.55; }
+.task-file.off .task-file-name { text-decoration: line-through; }
+.task-file:has(input:disabled) { cursor: default; }
 .attached-image img { display: block; max-width: 160px; max-height: 120px; border-radius: 6px; border: 1px solid var(--c-attachment-border); }
 .attached-file { padding: 3px 8px; background: var(--c-attachment-bg); border: 1px solid var(--c-attachment-border); border-radius: 8px; text-decoration: none; }
 .task-attached { margin: 8px 0; }

@@ -23,6 +23,7 @@ import { BuildTimer, mergeTimes, hasTime } from './buildTime.js';
 import { planPrompt, readPlanIfChanged, restorePlan } from './plan.js';
 import { effectiveEnv, envFolders, envPrefixes, envPrompt, envProcess, overlayPython, withoutEnvFolder } from './projectEnv.js';
 import { nodePrompt, withoutNodeModules } from './nodeInstall.js';
+import { projectTools } from './toolchains.js';
 import { overlaysApply } from './branchEnvs.js';
 import { varsFor, varsNote, withVars } from './projectVars.js';
 import { hideSecretsEnv, makeHider, secretsToHide, pickShell, HIDE_NAMES, HIDE_SHELL, HIDE_PREFIX } from './hideOutput.js';
@@ -300,9 +301,10 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
     lines.push(...RELEASE_NOTE_RULES);
     if (skippable(job)) lines.push(...SKIP_RULES, ...elsewhereRules(job.otherProjects));
   }
-  // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js).
+  // How the project's code runs (uv, pixi, poetry, a conda environment, a venv; see projectEnv.js), and its other
+  // toolchains found in the task's folder (npm/pnpm/yarn, Cargo, Go, CMake; see toolchains.js).
   // (A conda environment or venv: new packages go into the branch's own overlay, kept for it, see branchEnvs.js.)
-  lines.push(...envPrompt(job.env, { work: job.worktree, overlay: job.overlay ?? null, packages: job.overlayPackages ?? [] }));
+  lines.push(...envPrompt(job.env, { work: job.worktree, overlay: job.overlay ?? null, packages: job.overlayPackages ?? [], tools: projectTools(job.worktree) }));
   // A Node project's copy has no node_modules: installed here from the lock file, never into the person's (nodeInstall.js).
   if (job.worktree) lines.push(...nodePrompt(job.worktree));
   // The person's own environment variables for the project (see projectVars.js): names, and values only of those not secret.

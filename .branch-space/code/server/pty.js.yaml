@@ -3,7 +3,7 @@ description: >-
 symbols:
   PtySession:
     description: "One pseudo-terminal: the program running in it, what it showed lately, typing, whether it waits to be typed to, whether a shell in it has something running under it, resizing, signalling what runs in it (also a program that has only just started), and ending it."
-    fingerprint: fb8713b7
+    fingerprint: 1cb8bb48
   PtySession.end:
     description: "Ends the terminal as closing its window would, forcing it after a moment."
     fingerprint: 0b2c73cc

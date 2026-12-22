@@ -3,9 +3,9 @@ description: >
 symbols:
   StepLog:
     description: >
-      The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages, each with when it came in so the branch's console can show it in order with the commands run there. Steps Branch Space ran itself (a command Claude handed over) come from their own event in the job's log.
+      The steps of one job, built from Claude's stream as it comes: each tool Claude used (the command, or a plain description) with its output once it finished, and Claude's short messages, each with when it came in so the branch's console can show it in order with the commands run there. Steps Branch Space ran itself (a command Claude handed over) come from their own event in the job's log. Tools other than commands get a plain title ("Changed a.css"), with the exact tool call kept for hover text.
     notes: Keeps only the last few thousand lines of each command's output (a few lines for files read or searches), at most a few hundred steps, and cuts the oldest outputs down when they add up to too much.
-    fingerprint: 09097a55
+    fingerprint: 43d051cf
   stepsFromLog:
     description: A finished job's console rebuilt from its log file, with the last live output kept when it ended, so it still shows after a restart.
     fingerprint: 19d2ba98

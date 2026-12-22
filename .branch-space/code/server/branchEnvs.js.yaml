@@ -32,7 +32,7 @@ symbols:
     fingerprint: f949e52d
   BranchEnvs:
     description: The branches' overlay environments of one project - working out what each branch needs, getting its overlay ready before something runs, and removing it when the branch is done with.
-    fingerprint: 4eb2c9d3
+    fingerprint: 359c1190
   BranchEnvs.needs:
     description: What a branch needs on top of the person's environment, from its dependency files compared with the merge base with the main line.
     fingerprint: 2020524c

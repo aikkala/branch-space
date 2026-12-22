@@ -63,7 +63,7 @@ symbols:
       - Get each copy ready like a command in the branch's own copy - the other projects on the branches chosen for it, relative path dependencies pointed where they lead from the project folder, Node packages installed with the lock file's package manager (also when only commands are rerun)
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: 5504d564
+    fingerprint: 3b335897
   EvidenceChecks.start:
     description: "Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on. Given the local branch it is about, the new code runs with that branch's own extra packages."
     fingerprint: 0608663d
@@ -79,6 +79,9 @@ symbols:
   EvidenceChecks.envIn:
     description: "The settings for what runs in one fresh copy - the project's own Python environment (with the branch's own overlay environment first, for the new code), that copy's code first on PYTHONPATH when the project is installed editable from the person's folder, then the other projects' copies - with a note on the check when the copy's code couldn't be put first. Then the person's own environment variables for the project, and what points the commands at the other projects and path dependencies (see depsIn), so the checks run as the person's commands do."
     fingerprint: 8cd310b5
+  EvidenceChecks.depPackages:
+    description: Installs the packages of the other projects' copies a check runs against from their lock files, as before a branch's command, shown as the check's steps, with a note when one couldn't be installed.
+    fingerprint: a06370d6
   EvidenceChecks.depsIn:
     description: "Gets what a fresh copy uses from other projects ready, as for a command in the branch's own copy (RunDeps.prepare): the branches chosen for the branch, and relative path dependencies pointed where they lead from the project folder or into the linked projects' fresh copies. A chosen branch that can't be used goes in the check's note instead of stopping it."
     fingerprint: aca3c93d

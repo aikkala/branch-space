@@ -425,12 +425,13 @@ export function changedNote(m) {
 
 /**
  * How Claude asks to run a command from the chat (`where`: the folder it runs in, described for Claude; `env`: how
- * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them; `code`:
+ * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them; `tools`:
+ * its other toolchains (npm, Cargo, Go, CMake), from projectTools() in toolchains.js; `code`:
  * whether Python loads the branch's own code there, see importNote() in ownImports.js; `vars`: what Claude is told
  * about the person's own environment variables, see varsNote() in projectVars.js: never a secret's value).
  */
-export function runHowTo({ where = 'the project folder', env = null, code = '', vars = '' } = {}) {
-  const howEnv = chatEnvNote(env);
+export function runHowTo({ where = 'the project folder', env = null, tools = [], code = '', vars = '' } = {}) {
+  const howEnv = chatEnvNote(env, tools);
   return [
     `You can also run the project's existing scripts and commands for the person; they run in ${where}. You cannot run`,
     'anything yourself: when the person asks you to run a script or command (or clearly agrees to your offer), put',

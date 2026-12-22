@@ -14,7 +14,7 @@ import { packageWords } from './branchEnvs.js';
 import { withVars } from './projectVars.js';
 import { ownImports, importEnv } from './ownImports.js';
 import { withDepEnv } from './runDepAdapters.js';
-import { nodeLock, onPath } from './nodeInstall.js';
+import { installInCopies, nodeLock, onPath } from './nodeInstall.js';
 
 /**
  * Evidence: what shows that a branch's work does what was asked (see docs/evidence.md).
@@ -619,7 +619,7 @@ export function ranWithWords(env) {
  * comparison (`from..to`) in evidence-checks.json. Emits 'change' with the check whenever it moves on.
  */
 export class EvidenceChecks extends EventEmitter {
-  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports, branchEnvs = null, runDeps = null, which = onPath } = {}) {
+  constructor(repo, dataDir, { run = runShell, tmpRoot = null, projectEnv = () => null, projectVars = () => [], imports = ownImports, branchEnvs = null, runDeps = null, which = onPath, installRun = undefined } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
@@ -630,6 +630,8 @@ export class EvidenceChecks extends EventEmitter {
     this.busy = new Set();
     // Where a program is on PATH (for the package manager a lock file names).
     this.which = which;
+    // What runs a package manager in the other projects' copies (see depPackages; for tests, else the real one).
+    this.installRun = installRun;
     // How the project's code runs (see effectiveEnv in projectEnv.js), and how a copy's own code is found (ownImports.js).
     this.projectEnv = projectEnv;
     // The person's own environment variables for the project (see projectVars.js): the checks run with them too.
@@ -812,7 +814,9 @@ export class EvidenceChecks extends EventEmitter {
       // (The branch's own extra packages, in its overlay environment: for the new code only.)
       const overlay = await this.overlayFor(check, branch, seen);
       // (The other projects it uses, and its relative path dependencies, as for a command in the branch's copy.)
-      let env = this.envIn(check, after, projectEnv, shared, seen, overlay, await this.depsIn(check, after, { branch, linked, seen }));
+      const depsAfter = await this.depsIn(check, after, { branch, linked, seen });
+      let env = this.envIn(check, after, projectEnv, shared, seen, overlay, depsAfter);
+      await this.depPackages(check, depsAfter, env);
       const afterReady = await this.setUp(check, after, setup, 'new', env, seen);
       check.ranWith = [
         ranWithWords(projectEnv),
@@ -856,7 +860,9 @@ export class EvidenceChecks extends EventEmitter {
           fs.mkdirSync(path.dirname(target), { recursive: true });
           fs.writeFileSync(target, r.stdout);
         }
-        env = this.envIn(check, before, projectEnv, shared, seen, null, await this.depsIn(check, before, { branch, linked, seen: { ...seen, branches: null, pointed: null } }));
+        const depsBefore = await this.depsIn(check, before, { branch, linked, seen: { ...seen, branches: null, pointed: null } });
+        env = this.envIn(check, before, projectEnv, shared, seen, null, depsBefore);
+        await this.depPackages(check, depsBefore, env);
         const beforeReady = await this.setUp(check, before, setup, 'old', env, {});
         for (const t of tests) {
           this.step(check, `Running ${t} on the old code…`);
@@ -903,6 +909,27 @@ export class EvidenceChecks extends EventEmitter {
     if (seen.branches !== null) seen.branches = (got.used ?? []).filter((u) => u.use).map((u) => `${u.name}'s branch ${u.use}`);
     if (seen.pointed !== null) seen.pointed = [...new Set((got.paths?.fixes ?? []).map((f) => f.spec))];
     return got;
+  }
+
+  /**
+   * Install the packages of the other projects' copies the check runs against (`deps` from depsIn) from their lock
+   * files, with `env`, as before a command in a branch's copy (see installInCopies): each step shown on the check, and
+   * a note when one couldn't be installed. A copy that has them already is left alone.
+   */
+  async depPackages(check, deps, env) {
+    if (!deps?.used?.length) return;
+    const done = await installInCopies(deps.used, {
+      env,
+      run: this.installRun,
+      write: (text) => {
+        const said = /^Branch Space: (.*)$/m.exec(String(text))?.[1];
+        if (said) this.step(check, said);
+      },
+    });
+    for (const d of done) {
+      if (d.installed) continue;
+      this.addNote(check, `The packages of ${d.name}'s branch ${d.use} couldn't be installed in its copy (${d.skipped === 'no-tool' ? "its package manager isn't on PATH" : 'the install failed'}), so loading it may fail.`);
+    }
   }
 
   /** How the project's code runs (the `projectEnv` option), or null when unknown or it can't be read. */

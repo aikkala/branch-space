@@ -1,0 +1,13 @@
+done:
+  - With open issues to pick, only the dropdown shows, ending in "Other number…"
+  - Choosing it swaps in the number box (focused) and Add; × or Escape goes back; adding a number goes back to the list
+  - With no list, only the number box and Add show, as before
+  - Chips, parseIssueNumbers and onChange behave as before; explanation in title text
+claims:
+  - claim: IssueLinks shows one control at a time, switching between the issue dropdown and the number box
+    done: [1, 2, 3, 4]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: command, what: Lint passes, command: npm run lint }
+      - { kind: command, what: Build passes, command: npx vite build }
+      - { kind: text, what: Phone tour of task-edit at 360 and 390 wide passed with no layout findings, result: ok }

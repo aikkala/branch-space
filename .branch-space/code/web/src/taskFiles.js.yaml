@@ -1,0 +1,5 @@
+description: Which of the chat's files are ticked on the card of a task Claude added, and whether they can still change.
+symbols:
+  taskFileChips:
+    description: Each file on a task card with whether it goes along, whether its tick can still change (only while the task waits and the server hasn't found it started or gone) and the hover text that explains it.
+    fingerprint: 9ff39fac

@@ -6,4 +6,4 @@ symbols:
     fingerprint: 858e1dde
   AccountLimits:
     description: The usage limits of every Claude account, each kept and saved on its own; says which account's limits changed. Asked with a sign-in, it only gives limits reported by that sign-in.
-    fingerprint: 5a920453
+    fingerprint: 5fff445c

@@ -1,0 +1,41 @@
+done:
+  - A command, Console job or terminal running against a branch of another linked Node project installs that copy's packages from its own lock file before it starts, as a visible step naming whose copy it is
+  - That other project's own node_modules is no longer shared into its run copies when they can install their own (a lock file beside it); without a lock file it is still brought along as before
+  - The other project's own node_modules is never touched, and a copy that has its packages already is not installed again
+  - Evidence checks and one-off files, which make the same run copies, install them too instead of relying on the shared folder
+  - Docs (README, Code Space) say so
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The copies of other projects' Node branches a command runs against get their packages installed from their own lock files first, as a step in the job's output naming the project and branch
+    done: [1, 3]
+    files: [server/nodeInstall.js, server/chat.js]
+    evidence:
+      - { kind: test, what: Real npm ci into lib's branch copy before a chat command; lib's own node_modules untouched; nothing done the second time, test: server/nodeInstall.test.js }
+      - { kind: test, what: installInCopies picks only Node copies with a lock file, once each, and words failures and a missing npm by name, test: server/nodeInstall.test.js }
+      - kind: command
+        what: The end-to-end and unit tests for copies of other projects
+        command: node --test --test-name-pattern="other project|another Node project|evidence check installs" server/nodeInstall.test.js
+        expect: "fail 0"
+        result: 4 tests pass (the end-to-end one is skipped where npm isn't installed)
+  - claim: A run copy of another project no longer gets that project's node_modules shared in when it has a lock file beside it, and still does without one
+    done: [2]
+    files: [server/runDeps.js]
+    evidence:
+      - { kind: test, what: "Copy of lib's feature/x has .env brought along but no node_modules; without a lock file node_modules is still a link", test: server/nodeInstall.test.js }
+  - claim: Evidence checks and one-off-file runs install those copies' packages too, with a note (or a line told to Claude) when one can't be installed
+    done: [4]
+    files: [server/evidence.js, server/deliverables.js]
+    evidence:
+      - { kind: test, what: EvidenceChecks.depPackages shows the install as steps and adds a note when it fails, test: server/nodeInstall.test.js }
+      - { kind: text, what: Deliverables, result: "Not covered by its own test: Deliverables.depsFor calls the same installInCopies and appends failures to the warning Claude is told." }
+  - claim: README, system.yaml and the Code Space descriptions describe the new behaviour
+    done: [5]
+    files: [README.md, .branch-space/system.yaml, .branch-space/code/server/*.yaml, .branch-space/evidence/feature_install-node-packages-other-projects.yaml]
+    evidence:
+      - { kind: command, what: Code Space descriptions all match the code, command: node bin/branch-space.js map status, expect: "All descriptions match the code" }
+  - claim: Nothing else broke
+    done: [1, 2, 3, 4]
+    files: [server/nodeInstall.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2356 tests, 2350 pass, 0 fail, 6 skipped (toolchains not installed)" }
+      - { kind: text, what: Lint and build, result: "npm run lint clean; npx vite build succeeds" }

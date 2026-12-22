@@ -17,8 +17,8 @@ symbols:
     description: What a command on a branch would run with from the other projects it uses straight from their folders (which branch of each, or its own folder as it is, through which ecosystem, with any warning), found in the folder it will run in, for its card before it runs; see server/runDeps.js.
     fingerprint: 01feefef
   Chats.depsFor:
-    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the folder ready as the job starts (the branch's own overlay environment and a Node copy's packages, see copyPrep), first saying in the job's output which relative path dependencies were pointed elsewhere for it (see server/pathDeps.js)."
-    fingerprint: b57e4cd8
+    description: "Gets the other projects a command depends on ready before it starts (copies of the chosen branches, and what points it at them in each ecosystem) and gives the whole environment for it, with what it runs with for its record; refuses in plain words when a chosen branch is gone or can't be used there. It also gives what the command runs with (its environment's name and the variables' names, see ranWith in server/projectVars.js), the secret values to show as dots in its output, with a job's own variables on top of the project's, and what gets the folder ready as the job starts (the branch's own overlay environment and a Node copy's packages, see copyPrep, then the packages of the chosen branches' copies of other Node projects), first saying in the job's output which relative path dependencies were pointed elsewhere for it (see server/pathDeps.js)."
+    fingerprint: "6e912800"
   Chats.chooseRunDep:
     description: "The person picked on a waiting command's card which branch of another project it runs against: for that command only, or, as the new choice for every command on its branch, which the other waiting cards for that branch then show too. Refused for a project this one ignores, and for a branch that can't be used for commands there (only its own folder is, see server/runDeps.js)."
     fingerprint: f26acf20
@@ -49,9 +49,9 @@ symbols:
     fingerprint: 613f7d5b
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo), how to have it built right on the chat's own branch (see branchLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo).
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo), how to have it built right on the chat's own branch (see branchLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo). It also says that the files attached in the chat go along with every task added from it, also one sent to another project, so Claude says which go along.
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: "7cf31ee0"
+    fingerprint: "d740a28a"
   otherProjectHowTo:
     description: >
       Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
@@ -135,7 +135,7 @@ symbols:
   Chats.turn:
     description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (the Claude job on a branch other than the main line and the end of its log, with the log's folder readable, see buildJobContext; jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session. Before Claude starts, the folder it reads in is got ready (see Chats.prepareFolder), and Claude is told once when the branch moved since its last reply, or that its folder is behind the branch (see folderNews)."
     notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch. The commit the folder was at is kept with the chat (seenSha) for the next reply to compare with; after the reply only the chat's own copy is removed again."
-    fingerprint: "49168124"
+    fingerprint: "73187466"
   Chats.prepareFolder:
     description: "The one place that gets the folder Claude reads in ready before each reply in a branch's chat, normal or by itself. When its HEAD isn't the branch's tip it is checked out afresh there (same path, so the Claude session can still be resumed), but only when it is the chat's own scratch copy: the project folder itself, a folder a Claude job is working in or a command or terminal runs in, and one with changes of its own are left as they are."
     fingerprint: 1ae57517
@@ -145,7 +145,7 @@ symbols:
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told how the builder's job stands and the end of its log (whether it already gave its final result but stays open, a pending wakeup; the log's folder readable, see buildJobContext), every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: fd7a35d5
+    fingerprint: 78b94c91
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
@@ -165,14 +165,30 @@ symbols:
     fingerprint: 6bafac78
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, the task list, the GitHub issues and PRs the message mentions, the output so far of the chat's commands still running and the Console's tabs), and the chat so far when its conversation is new.
-    fingerprint: 28d7a061
+    fingerprint: a5cfea6e
   sideTalkNote:
     description: Tells the Claude that built the branch, in the first chat message after it finished, what the person and the side chat said while it was still working.
     fingerprint: 99e0ef8c
   Chats.taskMessage:
     description: >
-      Puts a task Claude asked to add on this project's task list, linked to the GitHub issues of its "Issue:" line and with the model Claude suggested for it if any (and Claude's short summary of the talk kept on the chat message for a later handoff note, see Chats.handoff), or on the named other open project's list (starting from that project's main line, with the chat's attached files); the chat message says which project's list it went on and keeps the suggested model, or why it couldn't be added, for example when that project isn't open. With a "Branch: this" line the task is built right on the chat's own branch, unless that is the main line, merged, or the line names another branch: then the line is ignored and the message says why; the message also says where the task is built.
-    fingerprint: 7bc091e5
+      Puts a task Claude asked to add on this project's task list, linked to the GitHub issues of its "Issue:" line and with the model Claude suggested for it if any (and Claude's short summary of the talk kept on the chat message for a later handoff note, see Chats.handoff), or on the named other open project's list (starting from that project's main line, with copies of the chat's attached files); the chat message keeps which files went along (and, for another project, which of its copies is which, see matchCopies) for the ticks on the task's card, and says which project's list it went on and keeps the suggested model, or why it couldn't be added, for example when that project isn't open. With a "Branch: this" line the task is built right on the chat's own branch, unless that is the main line, merged, or the line names another branch: then the line is ignored and the message says why; the message also says where the task is built.
+    fingerprint: ea38c2ef
+  chatFilesNote:
+    description: >
+      What Claude is told with each message of a chat that has attached files, in the main chat and the side chat while Claude builds: their names, that they go along with any task added from the chat (also one sent to another project), and that the person can untick one on the task's card.
+    fingerprint: 1196449e
+  matchCopies:
+    description: >
+      Pairs the copies another open project made of a chat's files (for a task sent there) with the chat's own files, so unticking a file on the task's card takes that project's copy off its task.
+    fingerprint: d58471df
+  Chats.chatAttachments:
+    description: >
+      Every file attached in a branch's chat (and in the message being sent), each once, in order; they go along with a task added from the chat.
+    fingerprint: e7239c23
+  Chats.setTaskFile:
+    description: >
+      The person ticked or unticked one of the chat's files on the card of a task Claude added; the file is put back on the task or taken off it, on this project's list or on the other open project's, which changes its own copy. Only while the task still waits; once it has been started or is gone, the card is marked so it stops offering the ticks, and says why.
+    fingerprint: 5763776c
   Chats.openOthers:
     description: The other projects open in Branch Space that Claude may put tasks on from the chat.
     fingerprint: ccfc2009

@@ -2,4 +2,4 @@ description: "The window that asks before a branch is removed. It warns about wo
 symbols:
   RemoveBranchDialog:
     description: "\"Remove this branch?\": looks up the branch's jobs in the Console and the files its commands made, lists the jobs with a tick box each (saying which still run and stay, and which wait in the queue), shows the files to tick when \"Also delete files\" is ticked (looked up again with the ticked jobs' runs whenever the ticks change), and removes the branch with the ticked jobs and files. Only the names the server gave the files are sent back. While Claude still builds the branch it says first that removing it stops Claude and its work in progress is lost, and its button says \"Stop Claude and remove branch\"."
-    fingerprint: "db74f808"
+    fingerprint: "4dc39aaa"

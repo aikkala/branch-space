@@ -59,7 +59,18 @@ does depends on the toolchain:
 | uv, pixi, Poetry | Claude runs everything through the tool, which builds the copy's own environment |
 | conda, venv | Your environment is used as it is; packages a branch adds go into a small environment of its own on top |
 | Node | Chat commands, Console jobs and terminals install from the lock file first (npm, pnpm, Yarn or Bun); in a task, Claude runs the install |
-| Rust, Go, C/C++ and others | No setup by Branch Space: Claude uses the project's own tools |
+| Rust, Go, C/C++ | No setup by Branch Space, but Claude is told the commands to use and how a new package goes into the branch's own dependency list |
+| Others (a plain Makefile, Maven, Gradle, …) | Not recognised yet: Claude works out from the project's files how to run them |
+
+Toolchains are found from the project's files, in its top folder and one folder down (such as a `web/` frontend beside
+Python code): `package.json` (npm, pnpm, Yarn or Bun from the lock file or `packageManager`), `Cargo.toml`, `go.mod`
+and `CMakeLists.txt` (with vcpkg or Conan when their files are there). Claude is told never to install anything
+globally and to name new packages in its summary, so the branch panel's package list and the merge warning work for
+every toolchain.
+
+Copies of *other* projects' branches that a command uses (a library beside this project, say) get the same Node
+install from their own lock file. When a new commit's lock file matches an earlier copy's, that copy's `node_modules`
+is hard-linked in instead, which takes a moment and almost no disk space.
 
 **Settings → Project → How the code runs** picks the Python environment (guessed from the project's files at first) and
 sets environment variables for the project's commands. Files git doesn't track, such as `.env` or data, can be brought

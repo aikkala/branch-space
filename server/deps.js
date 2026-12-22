@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
+import { nodePrompt, withoutNodeModules } from './nodeInstall.js';
 import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js';
 import { findLinks, linkLines, namesOwnFolder } from './depLinks.js';
 import { depEnvLine } from './projectEnv.js';
+import { depToolsPrompt, projectTools } from './toolchains.js';
 
 export { findLinks, linkLines, namesOwnFolder };
 
@@ -160,7 +162,7 @@ async function openCopy(repo, branch, copy, { detach = false } = {}) {
 async function bringInto(dep, bringAlongFor) {
   if (!bringAlongFor || !dep.copy) return;
   try {
-    const items = await bringAlongFor(dep.path);
+    const items = withoutNodeModules(await bringAlongFor(dep.path), dep.path);
     if (items?.length) await bringAlong({ projectPath: dep.path, folder: dep.copy, items });
   } catch {
     /* the copy works without them */
@@ -342,7 +344,8 @@ export function withLinks(deps, { work = null, own = null, envs = [] } = {}) {
  * The words added to Claude's instructions: where each copy is and what to do there. `work`: the job's own folder;
  * for each link found to another project's real folder (see withLinks()), Claude is told exactly how to use the copy
  * instead; when none was found, it gets a general hint. A dep with `env` (how that project runs, see projectEnv.js)
- * also gets how to run its own tests in its copy with it.
+ * also gets how to run its own tests in its copy with it, and so do its other toolchains (`npm test`, `cargo test`,
+ * `go test`, found from the copy's files by projectTools()).
  */
 export function copiesPrompt(deps, { work = null, project = null, branch = null, pointed = [] } = {}) {
   if (!deps?.length) return [];
@@ -370,8 +373,12 @@ export function copiesPrompt(deps, { work = null, project = null, branch = null,
     }
     // How that project's own code runs (its environment, see projectEnv.js), so Claude can run its tests there.
     lines.push(...depEnvLine(d, { work }));
+    // And its other toolchains (Node, Cargo, Go, CMake), found from the files in the copy.
+    lines.push(...depToolsPrompt(projectTools(d.copy), { name: d.name, copy: d.copy }));
     // Files and folders git doesn't keep, brought in from that project's own folder.
     lines.push(...broughtPrompt(d.copy, { name: d.name }));
+    // A Node project's copy has no node_modules: installed there from its lock file, never shared from its own folder.
+    lines.push(...nodePrompt(d.copy, { name: d.name }));
     linked.push(...linkLines(d, { work, pointed }));
   }
   if (tagLine) lines.push(tagLine);

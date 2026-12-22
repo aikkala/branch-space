@@ -23,8 +23,8 @@ symbols:
     fingerprint: a7091699
   copiesPrompt:
     description: >
-      The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead (or that Branch Space already points a relative path dependency at it); a general hint when none was found.
-    fingerprint: "024028c7"
+      The lines in Claude's instructions about the other projects' copies: where each is, how to change it, how to run its own tests in its copy the way that project runs (see server/projectEnv.js) and with its Node, Cargo, Go or CMake tools (found from the copy's files, see server/toolchains.js), and, for each way this project loads one from its real folder, exactly how to use the copy instead (or that Branch Space already points a relative path dependency at it); a general hint when none was found.
+    fingerprint: "1df1da45"
   choicesFor:
     description: >
       Which branch of each project this one uses a task gets a copy of: its own choice, or that project's main line when it made none (tasks from a chat, an idea or an issue too). Projects it said it doesn't use are left out.

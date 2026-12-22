@@ -1,0 +1,17 @@
+done:
+  - Disk use counts a file with several hard links once, so copies with reused node_modules show their real size
+  - The data folder's total counts such a file once even when its links sit in different groups
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: sizeOf remembers the device and inode of files with more than one hard link and counts each only once; measureDataDir shares that memory across its groups.
+    done: [1, 2]
+    files: [server/diskUse.js, server/diskUse.test.js, .branch-space/code/server/diskUse.js.yaml]
+    evidence:
+      - kind: test
+        what: Hard-linked files counted once in a folder and across groups
+        test: server/diskUse.test.js
+        result: New test fails on the old sizeOf (2010 instead of 1010) and passes now; all 12 diskUse tests pass.
+      - kind: command
+        what: Disk use tests
+        command: node --test server/diskUse.test.js
+        expect: "fail 0"

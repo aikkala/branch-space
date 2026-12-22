@@ -68,7 +68,7 @@ subsystems:
       finished or didn't, autopilot stopped, or the usage limit was used up or reset, for every open project.
     files: [server/jobs.js, server/backgroundWaits.js, server/handOver.js, server/jobHook.js, server/claude.js, server/carryConversation.js, server/usageLimit.js, server/processTree.js, web/src/usageStop.js, server/accounts.js, web/src/Accounts.jsx, server/tasks.js, server/continue.js, server/question.js,
       server/chat.js, server/jobLogNote.js, server/chatTopic.js, server/deliverables.js, server/makeFiles.js, server/openFile.js, server/fileKinds.js, web/src/MadeCard.jsx, web/src/made.js, server/chatBlocks.js, server/chatRuns.js, server/chatJobActions.js, web/src/jobAction.js, web/src/JobAction.jsx, server/chatJobs.js, server/chatLater.js, server/runQueue.js, server/resources.js, web/src/resources.js, web/src/Resources.jsx, server/consoles.js, server/skipFolders.js, web/src/otherFiles.js, server/copyTo.js, web/src/copyTo.js, web/src/CopyTo.jsx, server/consoleTabs.js, server/branchRemoval.js, server/jobFiles.js, server/recycleBin.js, server/pty.js, server/terminal.js, web/src/Console.jsx, web/src/RerunMenu.jsx, web/src/runDraft.js, web/src/techDetails.js, web/src/RemoveTab.jsx, web/src/jobFiles.js, web/src/ConsoleTabRow.jsx, web/src/ConsoleSplit.jsx, web/src/consoleSplit.js, web/src/consoleTabs.js, web/src/BuildSteps.jsx, web/src/consoles.js, web/src/ConsoleType.jsx, server/suggest.js, server/limits.js, server/modelLimits.js, server/attachments.js, server/models.js, server/chatSettings.js, web/src/TasksPanel.jsx, web/src/taskIssues.js, web/src/FixesIssues.jsx, web/src/ChatPanel.jsx, web/src/SendKeyHint.jsx, web/src/sendKey.js, web/src/chatIntro.js, web/src/ConsoleWindow.jsx, web/src/ConsoleStatus.jsx, web/src/ThinkingWords.jsx, web/src/thinkingWords.js,
-      web/src/Attachments.jsx, web/src/attachments.js,
+      web/src/Attachments.jsx, web/src/attachments.js, web/src/TaskFiles.jsx, web/src/taskFiles.js,
       web/src/chatPlacement.js, web/src/chatBranch.js, web/src/chatRun.js, web/src/runQueue.js, web/src/QueueList.jsx, web/src/Slots.jsx, web/src/slotPopover.js, web/src/ChatRun.jsx, web/src/RepairedNote.jsx, web/src/JobCard.jsx, web/src/outputHeight.js, web/src/outputText.js, web/src/OutputTextControls.jsx, web/src/jobScreen.js, web/src/JobTerminal.jsx, web/src/jobView.js, web/src/chatHistory.js, web/src/markdown.js, web/src/Markdown.jsx, web/src/Question.jsx, web/src/chatQuestion.js,
       web/src/Limits.jsx, web/src/limits.js, web/src/taskStart.js, web/src/taskActions.js, web/src/autopilotScope.js, web/src/autopilotPick.js, web/src/autopilotNote.js,
       server/console.js, server/plan.js, server/buildTime.js, web/src/buildTime.js, web/src/TimeBreakdown.jsx, web/src/planProgress.js, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
@@ -100,8 +100,8 @@ subsystems:
       folder (npm link, "file:" dependencies, editable Python installs, Cargo path or go.mod replace lines) so it uses
       the copy instead, and warnings before merging work that depends on unmerged changes there. Also how each
       project's code runs (uv, pixi, Poetry, a conda environment or a venv, set in Settings or guessed from its
-      files), so Claude runs things that way, for this project and the ones a task uses, and never installs into the
-      person's own environments; with a conda environment or venv, a branch whose dependency files add packages gets
+      files, and the npm/pnpm/yarn, Cargo, Go and CMake toolchains found from their files), so Claude runs things that
+      way, for this project and the ones a task uses, and never installs into the person's own environments or globally; with a conda environment or venv, a branch whose dependency files add packages gets
       one overlay environment of its own on top of it (kept in the project's data folder, built or brought up to date
       before a run that needs it, removed once the branch is merged or removed), which everything running the branch's
       code uses, shown in the branch panel as "Own packages" with "Rebuild". Also the person's own environment variables for the project (NAME = value, set in the
@@ -128,9 +128,11 @@ subsystems:
       its folder but isn't linked yet, a quiet suggestion at the top of the picture offers to link it ("Not now" is
       remembered for the project); nothing is linked without asking. In a branch's copy of a Node project, the packages
       are installed from the branch's lock file (npm ci, pnpm, yarn, bun) before a command, Console job or terminal
-      starts, as a visible step in its output, and the person's own node_modules is never shared into copies (like .venv).
+      starts, as a visible step in its output, and the person's own node_modules is never shared into copies (like .venv);
+      the same for the copies of other Node projects' branches a command runs against, whose own node_modules is no
+      longer shared into them.
     files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/mainPaths.js, server/runDeps.js, server/runDepAdapters.js, server/pathDeps.js, server/runDepsNode.cjs, server/runDepsNodeHooks.mjs, web/src/runDeps.js, web/src/RunDeps.jsx, server/projectVars.js, server/hideOutput.js, web/src/runVars.js, web/src/RunVars.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
-      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js]
+      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js, server/toolchains.js]
   - id: codespace
     name: Code Space
     description: >
