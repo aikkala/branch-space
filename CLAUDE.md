@@ -1,6 +1,7 @@
 # Branch Space
 
-Git branches drawn as flowing lines; Claude Code jobs build each branch. See README.md for the feature overview.
+Git branches drawn as flowing lines; Claude Code jobs build each branch. See README.md for the overview, and
+`docs/` for running, customising and developing it. Keep the README short: details go in `docs/`.
 
 ## Layout
 
@@ -75,9 +76,9 @@ node scripts/screenshot.mjs http://127.0.0.1:<test port>/ out.png [--width 1400 
 It starts its own headless Chrome/Chromium with a fresh profile and a port the system picks, opens its own tab, and
 always closes it again. Never open or control the person's own browser.
 
-"Run the phone tour" means `npm run phone-tour -- --out <folder>` (`scripts/phone-tour.mjs`, see README → The phone
-tour): it starts a sealed-off test copy (temporary home, demo project, sample data, stand-ins for `claude` and `gh`,
-a spare port), stops unless that copy has only its own folder and the demo open, screenshots every screen at phone
+"Run the phone tour" means `npm run phone-tour -- --out <folder>` (`scripts/phone-tour.mjs`, see
+`docs/development.md` → The phone tour): it starts a sealed-off test copy (temporary home, demo project, sample data,
+stand-ins for `claude` and `gh`, a spare port), stops unless that copy has only its own folder and the demo open, screenshots every screen at phone
 sizes with `screenshot.mjs`, and shuts it all down. Look at `index.html` and `report.md` in the folder afterwards.
 A full tour takes about 18 minutes, so it is not run after every task.
 
@@ -116,7 +117,7 @@ own scratch copy, which the app clears before Claude replies there.
 - Projects can use any language and toolchain: Python (conda, venv, uv, Poetry, pixi), Node (npm/pnpm/yarn), Rust/Cargo,
   Go, C/C++ (CMake, make), and more. Don't assume Python or conda. Anything touching environments, dependencies, builds
   or running commands should handle the common ecosystems, built so another is one more case. Where one isn't
-  supported, say so plainly in the UI (hover text) and the README instead of silently doing nothing.
+  supported, say so plainly in the UI (hover text) and `docs/running.md` instead of silently doing nothing.
 - Tests that need a real toolchain (`node`, `go`, `cargo`, `uv`, `conda`) skip themselves when it isn't installed.
 - The audience is developers. Use normal developer terms freely (branch, commit, merge, PR, push, class, function, diff,
   venv/uv, environment variable names, …); don't invent plain-language replacements for them and don't explain them.

@@ -1,0 +1,86 @@
+# Running Branch Space
+
+`branch-space --help` lists every option. This page covers what needs more explanation.
+
+## In the background and at login
+
+- `branch-space --background` starts it without keeping the terminal open.
+- `branch-space --stop` stops it, however it was started. If Claude or a command is running, it asks first. In a
+  script, where nobody can answer, it refuses unless you add `--force`.
+- **Settings → App → Start Branch Space when I log in** starts it at login (Linux and macOS).
+
+If it doesn't start at login:
+
+- The reason is in the app log, `~/.branch-space/logs/app.log`.
+- It remembers where Node.js, git, `claude` and `gh` were when you switched it on. If you have moved them, switch it
+  off and on again.
+- On macOS, keep its background item (it may be listed as "sh") allowed in System Settings → General → Login Items.
+- Tokens from your terminal, such as `GH_TOKEN`, aren't saved for it. Sign in with `gh auth login` and
+  `claude auth login` instead.
+
+Switch it off before you remove Branch Space from your computer.
+
+## Updates
+
+**Settings → App updates** chooses between **Releases only** (the default) and **Every change**. An update waits until
+Claude has finished, then restarts the app with the same projects open. If the new version can't be installed, the app
+goes back to the one it had.
+
+## A separate test copy
+
+```bash
+branch-space --home ~/branch-space-test ~/some-project
+```
+
+This runs a second Branch Space that keeps its settings, records and worktrees in that folder, on the next free port.
+Your usual one isn't touched. Stop it with `branch-space --stop --home ~/branch-space-test`.
+
+The projects are still the real ones: branches made and merged in a test copy are real. To experiment freely, open a
+copy of the project.
+
+## A project by its address
+
+`branch-space https://github.com/owner/project.git` keeps its own clone of the project in `~/.branch-space/clones/`
+and fetches from the remote every two minutes. Local branches that are only behind move forward; ones with commits of
+their own are left alone. Nothing is pushed until you create a PR or press a **Send … to GitHub** button.
+
+## On a phone
+
+The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. Branch Space has
+no login: whoever can reach it can run commands on your computer. Once the page opens on your phone, **Add to Home
+Screen** gives it an icon. On Android it opens full-screen only over `https://`.
+
+## Project environments
+
+Each task works in its own copy of the project, so installed packages have to come from somewhere. What Branch Space
+does depends on the toolchain:
+
+| Toolchain | In a branch's copy |
+|---|---|
+| uv, pixi, Poetry | Claude runs everything through the tool, which builds the copy's own environment |
+| conda, venv | Your environment is used as it is; packages a branch adds go into a small environment of its own on top |
+| Node | Chat commands, Console jobs and terminals install from the lock file first (npm, pnpm, Yarn or Bun); in a task, Claude runs the install |
+| Rust, Go, C/C++ and others | No setup by Branch Space: Claude uses the project's own tools |
+
+**Settings → Project → How the code runs** picks the Python environment (guessed from the project's files at first) and
+sets environment variables for the project's commands. Files git doesn't track, such as `.env` or data, can be brought
+along into each copy, also from Settings.
+
+## Environment variables
+
+These configure Branch Space itself.
+
+| Variable | Default | |
+|---|---|---|
+| `BRANCH_SPACE_HOME` | `~/.branch-space` | Where Branch Space keeps its data; the same as `--home` |
+| `BRANCH_SPACE_USE_API_KEY` | off | `1` lets Claude use `ANTHROPIC_API_KEY` instead of your subscription |
+| `BRANCH_SPACE_NO_OPEN` | off | `1` doesn't open the browser; the same as `--no-open` |
+| `PORT` | `3001` | Port to use; the same as `--port` |
+| `DEFAULT_BRANCH` | GitHub's default, then `main`, `master`, … | The main line, when none is chosen in Settings |
+| `CLAUDE_MODEL` | Claude Code's default | Model to use when none is chosen in Settings |
+| `CLAUDE_ALLOWED_TOOLS` | `Bash,Read,Edit,Write,Glob,Grep,TodoWrite` | Tools Claude may use without asking |
+| `CLAUDE_BIN`, `GH_BIN` | `claude`, `gh` | Paths to the Claude Code and GitHub CLIs |
+| `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a project opened by its address; `0` turns it off |
+| `PR_CHECK_SECONDS` | `120` | How often to check open PRs; `0` turns it off |
+| `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees |
+| `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone of a project opened by its address goes |
