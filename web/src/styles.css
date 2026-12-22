@@ -1416,6 +1416,8 @@ button.link:hover { background: none; }
 .console-expand { padding: 3px 4px; }
 .console-download { display: inline-flex; align-items: center; padding: 3px 4px; color: var(--c-link); cursor: pointer; }
 .console-download.disabled { opacity: 0.4; cursor: not-allowed; }
+/* A finger needs a bigger target than the 14px icon: on touch screens and narrow Consoles the tap area is at least 36×36. */
+@media (pointer: coarse), (max-width: 700px) { .console-download { justify-content: center; min-width: 36px; min-height: 36px; box-sizing: border-box; } }
 /* (The Log | Terminal switch and Expand stay together, at the end of the tab's buttons. A removed branch's note takes a
    line of its own above the buttons, so they keep to one row where there is room.) */
 .console-view-buttons { display: inline-flex; align-items: center; gap: 6px 10px; }

@@ -1,0 +1,5 @@
+description: >
+  Checks that the page settles when "Ask Claude" raises the chat twice at two priorities (from the chat's effect and from
+  its message box taking the focus): with the real top bar fit and window order drawn by React in a stand-in page, the
+  page is drawn a few times and the chat ends on top, instead of React giving up with "Maximum update depth exceeded"
+  (the blank page). Also checks when two top bar plans count as the same.

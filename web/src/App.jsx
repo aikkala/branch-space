@@ -2902,6 +2902,7 @@ const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';
 function PictureHint({ children, onClose }) {
   const ref = useRef(null);
   const [place, setPlace] = useState({ lift: 0 });
+  const placed = useRef({ lift: 0 }); // the place last given to setPlace
   const measure = useCallback(() => {
     const el = ref.current;
     if (!el) return;
@@ -2913,7 +2914,11 @@ function PictureHint({ children, onClose }) {
     const obstacles = [...app.querySelectorAll(HINT_OBSTACLES)].map((o) => o.getBoundingClientRect());
     const stage = el.offsetParent?.getBoundingClientRect() ?? null;
     const next = placeHint(hint, obstacles, stage);
-    setPlace((p) => (p.lift === next.lift && p.hidden === next.hidden ? p : next));
+    // Compared here, not inside setPlace, so an unchanged place queues no update at all.
+    const last = placed.current;
+    if (last.lift === next.lift && last.hidden === next.hidden) return;
+    placed.current = next;
+    setPlace(next);
   }, []);
   useLayoutEffect(measure);
   useEffect(() => {
