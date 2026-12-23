@@ -1467,9 +1467,20 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
+    const takenNames = new Set(typeof taken === 'function' ? await taken() : taken);
+    let branch;
     try {
-      await startJob({ branch, base, prompt, ...this.jobExtras(task) });
+      // Two tasks with similar titles can pick the same name at once: the second one tries the next free name.
+      for (let attempt = 0; ; attempt++) {
+        branch = branchNameFor('feature', task.title, takenNames);
+        try {
+          await startJob({ branch, base, prompt, ...this.jobExtras(task) });
+          break;
+        } catch (err) {
+          if (!err?.branchTaken || attempt >= 20) throw err;
+          takenNames.add(branch);
+        }
+      }
     } catch (err) {
       task.status = 'waiting';
       this.changed();

@@ -737,7 +737,7 @@ export class Jobs extends EventEmitter {
   async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], runDepChoice = null, focus, digest, attachments, otherProjects, model, issues }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
-    if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
+    if (await repo.branchExists(branch)) throw Object.assign(new Error(`Branch '${branch}' already exists`), { branchTaken: true });
 
     const baseSha = await repo.resolve(base);
     const worktree = this.worktreeFor(branch);
