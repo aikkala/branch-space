@@ -8,12 +8,16 @@ symbols:
     description: The recently opened projects for the start screen, marking the ones whose folder is gone or no longer a git project.
     fingerprint: 63bec06f
   checkPrerequisites:
-    description: Checks that git and Claude Code are installed and signed in, for the start screen. When the "Default" Claude account isn't signed in it looks at the other saved accounts.
+    description: Checks that git and Claude Code are installed and signed in, and that git knows the person's name and email, for the start screen. When the "Default" Claude account isn't signed in it looks at the other saved accounts.
     notes: If another account is signed in it is only a note naming the projects that still use "Default"; if none is, it is a real problem. Both offer the Claude accounts window.
-    fingerprint: f492bc3e
+    fingerprint: bbedf83b
+  gitIdentityCheck:
+    description: Whether git knows the person's name and email, for the start screen; Claude's work is saved as commits, so without them those fail.
+    notes: A problem when git can't make up an identity either, a note when it makes one up from the computer's name, nothing when the email is set.
+    fingerprint: fc46cf8a
   cloneRepo:
-    notes: Refuses to download into a folder that already has files in it, and turns git's errors into plain explanations.
-    fingerprint: 530c2359
+    notes: Refuses to download into a folder that already has files in it, and turns git's errors into plain explanations. The address is never read as an option of git clone.
+    fingerprint: d2aa98ce
   forgetRecentProject:
     description: Takes a project off the recently opened list, for the little x on the start screen; the folder itself is left alone.
     fingerprint: 5bbb9d75

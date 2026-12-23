@@ -44,6 +44,46 @@ test('reads an evidence file, and says plainly when it cannot', () => {
   assert.deepEqual(parseManifest('').claims, []);
 });
 
+test('an evidence link is only ever a web address: a javascript: one from a PR\'s evidence file stays plain text', () => {
+  const m = parseManifest(`
+claims:
+  - claim: It works
+    evidence:
+      - { kind: link, what: The page, url: "https://example.com/page?a=1" }
+      - { kind: link, what: Click me, url: "javascript:fetch('/api/p/x/console/jobs',{method:'POST'})" }
+      - { kind: link, what: Data, url: "data:text/html,<script>alert(1)</script>" }
+      - { kind: link, what: Hidden, url: " JavaScript:alert(1)" }
+`);
+  const [ok, js, data, spaced] = m.claims[0].evidence;
+  assert.equal(ok.url, 'https://example.com/page?a=1');
+  for (const e of [js, data, spaced]) {
+    assert.equal(e.url, null, e.what);
+    assert.equal(e.kind, 'link');
+    assert.ok(e.text, `${e.what} stays readable`);
+  }
+});
+
+test('a branch called ".." can\'t reach files outside its own evidence folder', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-dots-'));
+  try {
+    fs.writeFileSync(path.join(dataDir, 'chat.json'), '{"secret":1}');
+    fs.mkdirSync(path.join(dataDir, 'evidence'));
+    fs.writeFileSync(path.join(dataDir, 'evidence', 'tasks.json'), '{}');
+    for (const branch of ['..', '.', '...']) {
+      assert.equal(path.dirname(storeDir(dataDir, branch)), path.join(dataDir, 'evidence'), branch);
+      assert.notEqual(path.basename(storeDir(dataDir, branch)).replace(/\./g, ''), '', branch);
+    }
+    assert.equal(storedFile(dataDir, '..', 'chat.json'), null);
+    assert.equal(storedFile(dataDir, '.', 'tasks.json'), null);
+    assert.equal(manifestPath('..'), '.branch-space/evidence/branch.yaml');
+    // Real branch names are as before.
+    assert.equal(manifestPath('feature/dark-theme'), '.branch-space/evidence/feature_dark-theme.yaml');
+    assert.equal(manifestPath('v1.2-fix'), '.branch-space/evidence/v1.2-fix.yaml');
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('matches done-conditions by their words, and paths by folders and patterns', () => {
   const conds = ['The settings window lists every kind of work', 'Each kind has its own model picker'];
   assert.equal(matchCondition('each kind has its own model picker', conds), 1);

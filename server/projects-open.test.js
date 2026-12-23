@@ -179,3 +179,17 @@ test('a project cannot be reopened by an id Branch Space has never seen', async 
   assert.equal(status, 400);
   assert.match(data.error, /start screen/);
 });
+
+test('a project whose folder was moved while open says so, instead of blaming git', async () => {
+  const repoD = await makeRepo(path.join(tmp, 'delta'));
+  let { data } = await call('/api/projects/open', { target: repoD });
+  const id = data.opened.id;
+  fs.renameSync(repoD, path.join(tmp, 'delta-moved'));
+  let status;
+  ({ status, data } = await call(`/api/p/${id}/state`));
+  assert.equal(status, 400);
+  assert.equal(data.folderGone, true);
+  assert.doesNotMatch(data.error, /ENOENT/);
+  assert.match(data.error, /moved, renamed or deleted/);
+  assert.ok(data.error.includes(repoD));
+});

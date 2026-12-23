@@ -1,6 +1,9 @@
 description: >
   Updates the installed Branch Space from GitHub and installs it again, going back to the previous version if the new one can't be installed. By default ("Releases only") it moves to the newest release; with "Every change" chosen in Settings, to the newest change. A fresh install starts on the newest release too.
 symbols:
+  versionText:
+    description: The version branch-space --version and its help show, named after the release the copy is at (or the newest one in its history, with the commit when there are changes since), since package.json's version isn't kept up to date with releases.
+    fingerprint: 1ad0b7f5
   readUpdateChoice:
     description: Whether the app updates to every change or to releases only; releases only unless every change was chosen in Settings.
     notes: Kept in updates.json in Branch Space's own folder (~/.branch-space).

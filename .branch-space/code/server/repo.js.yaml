@@ -20,7 +20,8 @@ symbols:
     fingerprint: d60ffc9f
   Repo.branches:
     description: The local branches with the commit each one points at and when it last changed.
-    fingerprint: a6e63d19
+    notes: Names come as they are, also for a branch that shares its name with a tag (which git's short names would write as heads/…).
+    fingerprint: 6bc521f0
   Repo.defaultBranch:
     description: Works out which branch is the main line.
     notes: The branch chosen in Settings wins while it exists; otherwise what automaticMainLine works out.
@@ -45,8 +46,8 @@ symbols:
   Repo.merge:
     description: Merges one branch into another, either keeping all its steps with a merge commit or, when asked, combining them into one new step (see server/squash.js), and returns where the target was and is now so the merge can be undone.
     notes: >
-      The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history. When the branch's work was made for GitHub issues, the message (also that of a combined step) ends with "Fixes #N" for each (see withFixesLines).
-    fingerprint: 0db3e7bc
+      The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history. When the branch's work was made for GitHub issues, the message (also that of a combined step) ends with "Fixes #N" for each (see withFixesLines). Into a branch open in a folder, only edits to tracked files block the merge (new untracked files don't), and a merge git stops half way there (a hook says no) is taken back, so the folder is never left mid-merge.
+    fingerprint: 517e995b
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
@@ -62,14 +63,17 @@ symbols:
   Repo.combinedInto:
     description: Finds the record of the combined step that brought a branch, as it is now, into a line, if there is one.
     fingerprint: ee049222
+  Repo.resolve:
+    description: The commit a branch, commit or other name points at. A branch's name means that branch even when a tag has the same name, and a name starting with a dash is still a name.
+    fingerprint: 3aedccae
   Repo.squashMerge:
     description: Combines a branch's steps into one new step on the target, with one summary message, moving an open folder of the target along with it.
-    fingerprint: 8011154c
+    fingerprint: 2244a5ac
   Repo.mergedInto:
     description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
     notes: >
       Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged.
-    fingerprint: 8aba9eb1
+    fingerprint: 3ec8a8b6
   Repo.branchHistory:
     description: Where a branch has pointed over time and when, from git's own record of branch moves.
     fingerprint: d46d16e0
@@ -98,7 +102,7 @@ symbols:
   Repo.checkout:
     description: >
       What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track (both counts can be skipped by callers that do not show them).
-    fingerprint: 2ca5d9e4
+    fingerprint: 7c6ac7f4
   Repo.unsavedCount:
     description: >
       How many tracked files in the project's own folder have uncommitted edits: the same files unsavedFiles() lists, which block a move and are what keeping or throwing away touches. New untracked files don't count.

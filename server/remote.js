@@ -14,7 +14,8 @@ import { git, GH_CREDENTIALS, needsSignIn } from './git.js';
  * as they are.
  */
 
-const SCP_LIKE = /^[\w.-]+@[\w.-]+:(?!\/\/)/; // git@github.com:owner/repo.git
+// git@github.com:owner/repo.git (never starting with a dash: `git clone -u@host:x` would read it as --upload-pack).
+const SCP_LIKE = /^\w[\w.-]*@[\w.-]+:(?!\/\/)/;
 
 /** Does this look like a git remote URL rather than a path on this machine? */
 export function isRemoteUrl(value) {
@@ -129,6 +130,12 @@ export async function syncFromRemote(repoPath, { skip = () => false } = {}) {
       continue;
     }
     if (!localSha) {
+      // A name git won't make a branch of (one starting with a dash, which `git branch` would read as an option) stays
+      // only on the remote, rather than stopping every other branch from coming in.
+      if ((await run(['check-ref-format', '--branch', name], { allowFail: true })).code !== 0) {
+        summary.skipped.push(name);
+        continue;
+      }
       await run(['branch', '--track', name, `refs/remotes/origin/${name}`]);
       summary.created.push(name);
       continue;

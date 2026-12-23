@@ -178,3 +178,40 @@ test('under the test runner the app\'s own folder is never the real home', async
   const { STATE_DIR } = await import('./projects.js');
   assert.notEqual(STATE_DIR, path.join(os.homedir(), '.branch-space'));
 });
+
+test('keepPrivate makes Branch Space\'s folder reachable by the person alone, and leaves other folders be', async () => {
+  const { keepPrivate } = await import('./home.js');
+  if (process.platform === 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'keep-private-'));
+  const mode = (p) => fs.statSync(p).mode & 0o777;
+  const old = process.umask(0o002);
+  try {
+    const homedir = path.join(root, 'me');
+    fs.mkdirSync(homedir, { mode: 0o755 });
+    fs.chmodSync(homedir, 0o755);
+    // A new folder is private from the start.
+    const fresh = path.join(homedir, '.branch-space');
+    assert.equal(keepPrivate(fresh, { homedir }), 'made');
+    assert.equal(mode(fresh), 0o700);
+    // One others may enter (made under a loose umask, or by an older version) is tightened, once.
+    const loose = path.join(root, 'test-home');
+    fs.mkdirSync(path.join(loose, 'demo-1234'), { recursive: true });
+    fs.chmodSync(loose, 0o775);
+    fs.writeFileSync(path.join(loose, 'demo-1234', 'chat-jobs.json'), '{}');
+    assert.equal(keepPrivate(loose, { homedir }), 'tightened');
+    assert.equal(mode(loose), 0o700);
+    assert.equal(keepPrivate(loose, { homedir }), null);
+    // `--home ~` (or a folder above it) given by mistake: the home folder is left as it is.
+    assert.equal(keepPrivate(homedir, { homedir }), null);
+    assert.equal(keepPrivate(root, { homedir }), null);
+    assert.equal(mode(homedir), 0o755);
+    // Someone else's folder is never changed; nor anything on Windows.
+    fs.chmodSync(loose, 0o755);
+    assert.equal(keepPrivate(loose, { homedir, uid: fs.statSync(loose).uid + 1 }), null);
+    assert.equal(keepPrivate(loose, { homedir, platform: 'win32' }), null);
+    assert.equal(mode(loose), 0o755);
+  } finally {
+    process.umask(old);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

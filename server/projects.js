@@ -117,10 +117,34 @@ export async function inspectFolder(dirArg) {
 
 // ---- checks ---------------------------------------------------------------------------------------------------
 
-function run(cmd, args, timeout = 15000) {
+function run(cmd, args, timeout = 15000, { env = undefined, cwd = undefined } = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }));
+    execFile(cmd, args, { timeout, env, cwd }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }));
   });
+}
+
+const SET_IDENTITY = 'Set them once in a terminal: git config --global user.name "Your Name" and ' +
+  'git config --global user.email "you@example.com".';
+
+/**
+ * Does git know who is committing? Claude's work is saved as commits, so without a name and email they fail (and git
+ * only says so when one is made). Resolves to null when git has them, or a check for the start screen: a problem
+ * (ok: false) when git can't make up an identity either, or a note (warn: true) when it makes one up from this
+ * computer's name. Looked at outside any project (in `cwd`, the home folder), so only the person's own settings count.
+ */
+export async function gitIdentityCheck({ env = process.env, cwd = HOME } = {}) {
+  const opts = { env: { ...env, LC_ALL: 'C' }, cwd };
+  const [ident, email] = await Promise.all([
+    run('git', ['var', 'GIT_COMMITTER_IDENT'], 15000, opts),
+    run('git', ['config', '--get', 'user.email'], 15000, opts),
+  ]);
+  if (ident.err) {
+    return { ok: false, label: 'git name', message: `git doesn't know your name and email yet, so Claude's work can't be saved as commits. ${SET_IDENTITY}` };
+  }
+  if (email.stdout.trim() || env.GIT_COMMITTER_EMAIL || env.EMAIL) return null;
+  // git made one up: "Name <user@host> 1700000000 +0200" without the time.
+  const madeUp = ident.stdout.trim().replace(/\s+\d+\s+[+-]\d{4}$/, '');
+  return { ok: true, warn: true, label: 'git name', message: `git has no email for you, so commits get ${madeUp}, made up from this computer's name. ${SET_IDENTITY}` };
 }
 
 /**
@@ -130,9 +154,10 @@ function run(cmd, args, timeout = 15000) {
  * `warn: true` marks a mild note (nothing is broken unless a project still uses the signed-out account).
  */
 export async function checkPrerequisites({ stateDir = STATE_DIR, folders = null } = {}) {
-  const [gitRes, claudeRes] = await Promise.all([
+  const [gitRes, claudeRes, identity] = await Promise.all([
     run('git', ['--version']),
     run(process.env.CLAUDE_BIN || 'claude', ['auth', 'status']),
+    gitIdentityCheck().catch(() => null),
   ]);
 
   let gitCheck;
@@ -173,7 +198,8 @@ export async function checkPrerequisites({ stateDir = STATE_DIR, folders = null 
       claudeCheck = { ok: true, label: 'Claude Code', message: 'Installed (could not check the sign-in)' };
     }
   }
-  return [gitCheck, claudeCheck];
+  // (Only once git itself is there: its name is the next thing to sort out.)
+  return gitCheck.ok && identity ? [gitCheck, claudeCheck, identity] : [gitCheck, claudeCheck];
 }
 
 const quoted = (names) => names.map((n) => `"${n}"`).join(', ');
@@ -255,7 +281,8 @@ export function cloneRepo(url, dest, onProgress = () => {}) {
       return;
     }
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    const child = spawn('git', ['clone', '--progress', url, dest], {
+    // (`--`: the address is never read as an option, whatever it starts with.)
+    const child = spawn('git', ['clone', '--progress', '--', url, dest], {
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' },
     });
     let tail = '';

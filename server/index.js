@@ -1,3 +1,4 @@
+import './nodeVersion.js'; // first: a Node.js too old for Branch Space stops at once with a plain message
 import { noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
 import express from 'express';
 import { createServer } from 'node:http';
@@ -25,9 +26,10 @@ import {
 import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { routeUpgrade } from './pty.js';
+import { allowedHost, allowedHostsFrom, guardRequests } from './requestGuard.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
-import { isTestCopy, TEST_COPY_NOTE } from './home.js';
+import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
 import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
@@ -55,9 +57,21 @@ import { Resources } from './resources.js';
 //
 //   node server/index.js [folder | git-url]      (or REPO=… ; PORT=… picks the port, 3001 by default)
 
+// Everything the app saves (chats, commands and their variables, logs, Claude's copies of projects) is for the person
+// alone: others using this computer can't look into Branch Space's folder (see keepPrivate and docs/security.md).
+// (Before anything is written there, so a new folder is private from the start.)
+let privateHome = null;
+try {
+  privateHome = keepPrivate(STATE_DIR);
+} catch (err) {
+  privateHome = err;
+}
+
 // Keep what the server prints in the app log (Settings → App → App log), unless the `branch-space` command or
 // scripts/self-host.sh, which started it, write it there already (so a crash while starting is kept too).
 if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1') captureConsole({ source: 'server' });
+if (privateHome === 'tightened') console.log(`branch-space: made ${STATE_DIR} private (only you can open it now)`);
+else if (privateHome instanceof Error) console.error(`branch-space: couldn't make ${STATE_DIR} private: ${privateHome.message}`);
 
 // Started at login, before the desktop was there: take over its settings once it is, so windows can open on it (see
 // desktopEnv.js; a Mac starts it once the desktop is there). Nothing started from here inherits that this one was
@@ -635,6 +649,10 @@ function findRecent(id) {
 
 // ---- routes -------------------------------------------------------------------------------------------------
 const app = express();
+// Only Branch Space's own page, at an address of this computer, is answered (see requestGuard.js and docs/security.md):
+// another web site open in the browser can't make it run anything, also not by pointing a name of its own at 127.0.0.1.
+const hosts = allowedHostsFrom(STATE_DIR);
+app.use(guardRequests(STATE_DIR, { hosts }));
 // (Room for a long list of ticked files, see the Console's "Also delete files".)
 app.use(express.json({ limit: '1mb' }));
 
@@ -940,8 +958,8 @@ if (fs.existsSync(dist)) {
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
-// (Only Branch Space's own page may connect, see routeUpgrade in pty.js.)
-server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss }));
+// (Only Branch Space's own page, at an address it answers to, may connect: see routeUpgrade in pty.js.)
+server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss, hostAllowed: (host) => allowedHost(host, { extra: hosts.names() }) }));
 
 updater?.on('status', () => {
   for (const p of projects.values()) p.broadcast({ type: 'graph' });

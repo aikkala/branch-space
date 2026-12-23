@@ -180,8 +180,11 @@ export async function measureDataDir(dataDir) {
   return { total: groups.reduce((sum, g) => sum + g.bytes, 0), groups };
 }
 
-// A job's log is named after its branch and the time it started (see Jobs.start in server/jobs.js).
+// A job's log is named after its branch and the time it started (see Jobs.start in server/jobs.js); the full log of a
+// command Claude handed over is kept beside it, named after the branch, the command's number and when it ran (see
+// Jobs.handOver).
 const LOG_NAME = /^(.+)-\d+\.jsonl$/;
+const HAND_OVER_LOG_NAME = /^(.+)-run-after-\d+-\d+\.log$/;
 
 /**
  * What Clean up could remove: each job log, each branch's evidence folder and each branch's results folder, with the
@@ -192,7 +195,7 @@ export async function cleanableItems(dataDir) {
   const items = [];
   const logs = path.join(dataDir, 'logs');
   for (const name of await fsp.readdir(logs).catch(() => [])) {
-    const m = name.match(LOG_NAME);
+    const m = name.match(LOG_NAME) ?? name.match(HAND_OVER_LOG_NAME);
     if (!m) continue;
     const p = path.join(logs, name);
     items.push({ kind: 'log', path: p, slug: m[1], bytes: await sizeOf(p) });
@@ -212,9 +215,15 @@ export async function cleanableItems(dataDir) {
   return items;
 }
 
-/** Every log file a job record names: its own, its earlier attempts' and its earlier tasks'. */
+/**
+ * Every log file a job record names: its own, its earlier attempts' and its earlier tasks', and the full logs of the
+ * commands Claude handed over in it (see Jobs.handOver).
+ */
 export function jobLogs(job) {
-  return [job?.log, ...(job?.attempts ?? []).map((a) => a?.log), ...(job?.earlier ?? []).map((t) => t?.log)].filter(Boolean);
+  return [
+    job?.log, ...(job?.attempts ?? []).map((a) => a?.log), ...(job?.earlier ?? []).map((t) => t?.log),
+    ...(job?.handOvers ?? []).flatMap((h) => [h?.kept, h?.log]),
+  ].filter(Boolean);
 }
 
 /** Jobs that are still going: Claude works on them or waits for the person's answer. */

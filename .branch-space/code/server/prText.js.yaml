@@ -8,4 +8,4 @@ symbols:
   askClaude:
     description: >
       Asks Claude a question without tools and gives back its reply; used for PR texts and for a task's quick model suggestion, each with its own kind of work or model.
-    fingerprint: 61d2dfba
+    fingerprint: 5fb779d0

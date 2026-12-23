@@ -132,6 +132,23 @@ const SKIP = new Set(['node_modules', 'target', 'build', 'dist', 'vendor', 'venv
 const MAX = 6;
 
 /**
+ * The folders one down from a project's top folder that are looked in for its parts (a `web/` frontend, say): not
+ * hidden ones, nor build output, installed packages or environments (SKIP). `top`: the folder's path, or its entries
+ * already read (with file types). Sorted by name; [] when it can't be read.
+ */
+export function subfolders(top) {
+  let entries = top;
+  if (typeof top === 'string') {
+    try {
+      entries = fs.readdirSync(top, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  }
+  return (entries ?? []).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP.has(d.name)).map((d) => d.name).sort();
+}
+
+/**
  * The toolchains of the project in `folder`: [{ id, dir, why, … }] (`dir`: '' for the top folder, else the folder one
  * down, such as 'web'; `why`: the file it went by), in the order of TOOLCHAINS, top folder first. [] for no folder.
  */
@@ -150,7 +167,7 @@ export function projectTools(folder) {
     if (t) found.push({ id: tc.id, dir: '', ...t });
   }
   const atTop = new Set(found.map((t) => t.id));
-  const subs = top.filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP.has(d.name)).map((d) => d.name).sort();
+  const subs = subfolders(top);
   for (const name of subs) {
     for (const tc of TOOLCHAINS) {
       if (atTop.has(tc.id)) continue;

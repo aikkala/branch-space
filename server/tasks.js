@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS, claudeStartError } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
@@ -1149,6 +1149,7 @@ export class Tasks extends EventEmitter {
     }
     if (on !== undefined) a.on = !!on;
     if (on !== undefined) a.leftover = null; // switched on or off by hand
+    if (on) a.since = Date.now(); // when this run started: its closing note only counts tasks that failed since
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
@@ -1843,9 +1844,16 @@ export class Tasks extends EventEmitter {
               return false;
             }
             if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
+            // Switched off for autopilot (or removed) while it was starting the tasks before this one.
+            const inScope = this.scope();
+            if (!this.tasks.includes(task) || (inScope && !inScope.has(task.id))) continue;
             try {
-              await this.start(task.id, { startJob, continueJob, workOnJob, isRunning, taken: await taken(), defaultBranch, busyBranch, branchDirty });
+              // (`taken` itself, not awaited here: start() claims the task before its first wait, so a "Build it now"
+              // meanwhile can't start it a second time.)
+              await this.start(task.id, { startJob, continueJob, workOnJob, isRunning, taken, defaultBranch, busyBranch, branchDirty });
             } catch (err) {
+              // Started by hand or removed meanwhile: not autopilot's failure to record.
+              if (task.status !== 'waiting' || !this.tasks.includes(task)) continue;
               log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
               Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });
               this.changed();
@@ -1911,6 +1919,15 @@ export class Tasks extends EventEmitter {
           const waiting = this.tasks.filter((t) => t.status === 'waiting' && mine(t));
           const skipped = this.tasks.filter((t) => t.status === 'skipped' && mine(t)).length;
           const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
+          const count = (n) => (n === 1 ? 'one task' : `${n} tasks`);
+          // Tasks of this run that didn't finish, and finished work that couldn't be added to the gathering branch: the
+          // note mustn't say all of it is there.
+          const since = this.autopilot.since ?? 0;
+          const failed = this.tasks.filter((t) => t.status === 'failed' && mine(t) && (t.endedAt ?? 0) >= since).length;
+          const failedNote = failed ? ` Claude didn't finish ${count(failed)}; the list says why.` : '';
+          const gb = this.autopilot.gatherBranch;
+          const clashed = gb ? this.tasks.filter((t) => t.gatherInto === gb && t.gathered === 'clash').length : 0;
+          const clashNote = clashed ? `, except ${count(clashed)} that couldn't be added to it (the list says why)` : '';
           const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
           this.autopilot.only = null;
@@ -1918,8 +1935,8 @@ export class Tasks extends EventEmitter {
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
-              ? `${done} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
-              : `${done}${skippedNote}`;
+              ? `${done} The finished work is together on ${gb}${clashNote}.${failedNote}${skippedNote}`
+              : `${done}${failedNote}${skippedNote}`;
           this.changed();
           // Told once (Settings → Notifications), why it stopped: done, or stuck behind a task that didn't finish.
           this.emit('autopilotStopped', { reason: waiting.length ? 'stuck' : scope ? 'chosen-done' : 'done' });
@@ -1945,6 +1962,11 @@ export class Tasks extends EventEmitter {
    */
   async startPlan(context, { scope = null } = {}) {
     if (this.plan.status === 'thinking') return this.plan;
+    if (this.planStarting) {
+      // Another plan is being started right now: that one covers these tasks.
+      await this.planStarting.catch(() => {});
+      return this.plan;
+    }
     const waiting = this.planScope(scope);
     const held = this.tasks.filter((t) => carriesOn(t) && (!scope || scope.has(t.id)));
     const others = scope ? this.tasks.filter((t) => t.status === 'waiting' && !scope.has(t.id)) : [];
@@ -1973,9 +1995,19 @@ export class Tasks extends EventEmitter {
     const planModels = this.planModels();
     for (const t of waiting) if (ruledOutSuggestion(t.model, planModels)) delete t.model;
 
-    const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
-    await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
+    // Until the plan shows as 'thinking' below, a second request (autopilot and "✦ Plan tasks" at the same moment)
+    // waits for this one instead of starting a second Claude.
+    const setup = (async () => {
+      const sha = await this.repo.resolve(context.defaultBranch);
+      await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
+    })();
+    this.planStarting = setup;
+    try {
+      await setup;
+    } finally {
+      this.planStarting = null;
+    }
     // `picked`: how many tasks this plan covers when autopilot works on picked tasks only (null: the whole list).
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
@@ -2032,7 +2064,7 @@ export class Tasks extends EventEmitter {
     child.on('close', async (code) => {
       await this.cleanup(worktree);
       try {
-        if (startError) throw new Error(`Could not start Claude: ${startError.message}`);
+        if (startError) throw new Error(claudeStartError(startError));
         if (result == null || isError || code !== 0) {
           throw new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`);
         }

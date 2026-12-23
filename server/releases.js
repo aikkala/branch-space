@@ -22,7 +22,7 @@ export async function listReleases(repo) {
     'refs/tags',
     '--sort=-creatordate',
     `--count=${MAX}`,
-    `--format=%(refname:short)${SEP}%(objecttype)${SEP}%(objectname)${SEP}%(*objectname)${SEP}%(*objecttype)${SEP}%(creatordate:unix)${SEP}%(contents)${REC}`,
+    `--format=%(refname:lstrip=2)${SEP}%(objecttype)${SEP}%(objectname)${SEP}%(*objectname)${SEP}%(*objecttype)${SEP}%(creatordate:unix)${SEP}%(contents)${REC}`,
   ]);
   return stdout
     .split(REC)
@@ -46,7 +46,8 @@ function cleanNotes(text) {
 /** Whether `name` would do as a release name: git accepts it as a tag name, and it reads as one word. */
 export async function checkReleaseName(repo, name) {
   if (!name || /\s/.test(name)) return 'Give the release a name without spaces, like v1.4';
-  const { code } = await repo.run(['check-ref-format', `refs/tags/${name}`], { allowFail: true });
+  // (git accepts a tag name starting with "-", but `git tag` and `gh release create` would read it as an option.)
+  const { code } = name.startsWith('-') ? { code: 1 } : await repo.run(['check-ref-format', `refs/tags/${name}`], { allowFail: true });
   if (code !== 0) return `"${name}" can't be used as a release name. Use letters, numbers, dots and dashes, like v1.4`;
   const exists = await repo.run(['rev-parse', '--verify', '-q', `refs/tags/${name}`], { allowFail: true });
   if (exists.code === 0) return `There is already a release called ${name}`;

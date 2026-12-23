@@ -1,0 +1,99 @@
+# Security
+
+Branch Space is a local web server that runs shell commands, Claude Code and git on your computer. It has no login:
+whatever can talk to it can do what you can. This page says who that is, what stops everyone else, and what is left.
+
+## Who can reach it
+
+| Who | Can they use it? |
+|---|---|
+| Your browser, at `http://127.0.0.1:3001` or `http://localhost:3001` | Yes |
+| Programs on your computer, such as the `branch-space` command or `curl` | Yes |
+| Other user accounts on the same computer | Yes, through `127.0.0.1` (see [What is left](#what-is-left)) |
+| Other computers on the network | No: the server only listens on `127.0.0.1` |
+| A phone, through a tunnel or proxy you set up | Yes (see [Phones and proxies](#phones-and-proxies)) |
+| Another web site open in your browser | No (see below) |
+
+## What stops other web sites
+
+A page on another site can send requests to `127.0.0.1` from your browser. `server/requestGuard.js` checks every
+request and WebSocket before anything else runs:
+
+- **Host check (DNS rebinding).** A site can point a name of its own at `127.0.0.1`, which makes its page the same
+  origin as Branch Space as far as the browser can tell. So the address a request was sent to must be one of: `localhost`
+  and `*.localhost`, an IP address, this computer's hostname (also `<hostname>.local`), a Tailscale name (`*.ts.net`), or
+  a name listed in `~/.branch-space/allowed-hosts`. Anything else gets a 403 that says how to allow it, and a line in the
+  app log.
+- **Origin check (cross-site requests).** Every request that changes something (any method but GET, HEAD and OPTIONS)
+  must have an `Origin` that is the address the page was opened at (`Host`, or `X-Forwarded-Host` from a proxy).
+  `Origin: null` (a sandboxed page or a local file) is refused, and so is `Sec-Fetch-Site: cross-site` without an Origin.
+  Requests without either header come from programs, not browsers, and are allowed. The live-updates WebSocket needs the
+  same Origin.
+- **No CORS.** The server never sends `Access-Control-Allow-*` headers, so other sites can't read any response.
+
+## Phones and proxies
+
+The server only listens on `127.0.0.1`, so a phone needs a tunnel or reverse proxy on your computer. Whoever can reach
+that proxy can run commands on your computer, so only use one that is private to you, such as a Tailscale tailnet or an
+SSH tunnel.
+
+These work without any setup:
+
+- `tailscale serve` (its `*.ts.net` name is allowed)
+- `ssh -L` (the phone uses `localhost`)
+- a proxy reached by IP address
+- a proxy that sends `Host: 127.0.0.1` (nginx's default) and sets `X-Forwarded-Host`
+
+For any other name, such as your own domain, add it to `~/.branch-space/allowed-hosts`, one per line. A line starting
+with a dot (`.example.org`) also allows its subdomains. Changes apply at once; reload the page.
+
+## Claude and untrusted text
+
+Text from GitHub issues and PRs, web pages, files and command output can contain instructions meant for Claude
+(prompt injection). Each Claude Branch Space runs gets only the tools it needs:
+
+| Claude | Tools | Runs commands? |
+|---|---|---|
+| Chat | Read, Glob, Grep, WebSearch, WebFetch | No. It writes ```` ```run ````, ```` ```job ```` and other blocks, which become cards |
+| Task (builds a branch) | Bash, Read, Edit, Write, Glob, Grep | Yes, in the branch's worktree, without asking for each step |
+| PR review, task planning, ideas | Read, Glob, Grep | No |
+| PR descriptions | none | No |
+
+Nothing a chat block asks for happens until you press its button. That covers commands, jobs, "when done" commands,
+making files, stopping or removing jobs, and removing tasks. The card shows the command, the branch it runs on and any
+environment variables Claude set. **Always allow** applies only to a command that simply runs one script of the
+project, on the chat's own branch, with no variables. Commands that change files, use `sudo` or run inline code are
+asked about every time.
+
+A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
+not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
+
+## Files the server serves
+
+Files are only served from the server's own records (a job's listed files, a run's finished files, stored evidence,
+attachments), resolved to real paths inside their folder, with no symlinks pointing out of it. Pages and pictures made
+by jobs are sent with `Content-Security-Policy: sandbox`, so they run in an opaque origin and can't use Branch Space's
+API. Links from Claude, PRs and evidence files become links only when they are `http(s)` or `mailto` addresses.
+
+## Secrets and files on disk
+
+- `~/.branch-space` is made `0700` when the server starts, so other users on the computer can't read it. It holds chats,
+  job records with the variables you gave them, logs, task lists and Claude's worktrees, including files brought along
+  such as `.env`.
+- Secret project variables are kept `0600` and blanked out of command output. Passwords and tokens in console text
+  are blanked before Claude sees it.
+- The GitHub sign-in belongs to `gh`, which keeps its token in the system keyring or `~/.config/gh/hosts.yml`. Branch
+  Space never stores it. git uses `gh` as its credential helper.
+- **Report an issue** removes home paths, email addresses and anything that looks like a token, and shows you the
+  issue before it is sent.
+- When a PR is made for a **public** project, its evidence pictures are uploaded to a secret gist. Anyone with the link
+  can see them, so don't keep screenshots that show secrets as evidence.
+
+## What is left
+
+- **Other users on the same computer** can connect to `127.0.0.1:3001` and use Branch Space as you. The Host and
+  Origin checks don't stop programs. On a shared computer, run Branch Space only in a container or VM.
+- **Chat Claude can read files and fetch web pages without asking.** Instructions hidden in an issue or web page could
+  make it read a file and put the contents in a web request.
+- **Tasks that chat Claude adds** go straight onto the task list. While autopilot runs on every task, it builds them
+  without asking. Check the task cards in the chat, or pick tasks for autopilot.

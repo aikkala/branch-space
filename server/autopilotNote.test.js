@@ -145,3 +145,50 @@ test('the page finds the branch named in the note, to show it as a link', () => 
   assert.equal(noteBranch(note, ['main']), null);
   assert.equal(noteBranch(null, ['main']), null);
 });
+
+test("autopilot's closing note says which work didn't finish or isn't on its branch, never that all of it is there", async () => {
+  const dir = tmp();
+  try {
+    const { list, started, opts } = setup(dir);
+    const old = list.add({ prompt: 'Failed yesterday', base: 'main' });
+    Object.assign(old, { status: 'failed', endedAt: Date.now() - 86_400_000 });
+    const a = list.add({ prompt: 'Clashes', base: 'main' });
+    const b = list.add({ prompt: 'Fails', base: 'main' });
+    const c = list.add({ prompt: 'Fine', base: 'main' });
+    list.setAutopilot({ on: true, maxParallel: 1 });
+    Object.assign(list.autopilot, { gatherBranch: 'autopilot/2026-01-01', gatherBase: 'main' });
+    for (const [task, status] of [[a, 'done'], [b, 'failed'], [c, 'done']]) {
+      await list.tick(opts);
+      assert.equal(task.status, 'building');
+      assert.equal(task.gatherInto, 'autopilot/2026-01-01');
+      list.jobEnded({ branch: task.branch, status });
+      if (task === a) list.setGathered(a.id, 'clash', { note: 'It still clashes' });
+      if (task === c) list.setGathered(c.id, 'merged', { note: null });
+    }
+    await list.tick(opts);
+    assert.equal(started.length, 3);
+    assert.equal(list.autopilot.on, false);
+    assert.equal(list.autopilot.note,
+      "All tasks are done. The finished work is together on autopilot/2026-01-01, except one task that couldn't be added to it (the list says why). Claude didn't finish one task; the list says why.");
+    assert.ok(isDoneNote(list.autopilot.note));
+    // The branch is still found in it, for the link.
+    assert.deepEqual(noteBranch(list.autopilot.note, ['autopilot/2026-01-01'])[1], 'autopilot/2026-01-01');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("without gathering, the closing note still says when a task of the run didn't finish", async () => {
+  const dir = tmp();
+  try {
+    const { list, opts } = setup(dir);
+    const a = list.add({ prompt: 'Fails', base: 'main' });
+    list.setAutopilot({ on: true, gather: false });
+    await list.tick(opts);
+    list.jobEnded({ branch: a.branch, status: 'failed' });
+    await list.tick(opts);
+    assert.equal(list.autopilot.note, "All tasks are done. Claude didn't finish one task; the list says why.");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
@@ -367,6 +367,22 @@ export function keepsSampleRunning(job, { env = process.env, homedir = undefined
   return isTestCopy(homeFrom(env, homedir), homedir);
 }
 
+/** Stand-in author for the commit below when git doesn't know who the person is (see commitLeftovers). */
+export const FALLBACK_IDENTITY = { name: 'Branch Space', email: 'branch-space@localhost' };
+
+/**
+ * Commit what is staged in `cwd` with `message` (the safety net for work Claude left uncommitted, which is about to
+ * go with its worktree). When git doesn't know the person's name and email (a new computer, say), it is committed as
+ * FALLBACK_IDENTITY instead of failing, so the work isn't lost. Resolves to the commit's result.
+ */
+export async function commitLeftovers(cwd, message) {
+  const made = await git(['commit', '--no-verify', '-m', message], { cwd, allowFail: true });
+  if (made.code === 0 || !/identity unknown|tell me who you are|unable to auto-detect|empty ident/i.test(made.stderr)) return made;
+  const { name, email } = FALLBACK_IDENTITY;
+  const env = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
+  return git(['commit', '--no-verify', '-m', message], { cwd, allowFail: true, env });
+}
+
 /** Runs one headless Claude Code session per branch, each in its own git worktree. */
 export class Jobs extends EventEmitter {
   // `sampleEnv`: the environment (and home folder) keepsSampleRunning() goes by; the app's own unless a test gives one.
@@ -418,6 +434,8 @@ export class Jobs extends EventEmitter {
         if (keepsSampleRunning(job, this.sampleEnv)) this.showSample(job);
         else if (job.status === 'running') {
           job.status = 'interrupted';
+          // (It ended when Claude last wrote to its log, or else now: without an end its time would go on counting.)
+          job.endedAt ??= lastWritten(job.log, job.startedAt) ?? Date.now();
           this.interruptedAtStart.push(job);
         }
         this.jobs.set(job.branch, job);
@@ -726,11 +744,15 @@ export class Jobs extends EventEmitter {
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: originalPrompt ?? prompt });
+    let made = false;
     try {
       await repo.createBranch(branch, baseSha, (await repo.branchExists(base)) ? base : null);
+      made = true;
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
       await closeCopies(deps, { save: false, dropCreated: true });
+      // (The branch was made just now and nothing is on it yet: it goes again, so the task can be started once more.)
+      if (made) await repo.run(['update-ref', '-d', `refs/heads/${branch}`, baseSha], { allowFail: true });
       throw err;
     }
 
@@ -1335,7 +1357,9 @@ export class Jobs extends EventEmitter {
     let startError = null;
     child.on('error', (err) => {
       startError = err;
-      this.update(job, { activity: `Could not start Claude: ${err.message}` });
+      // (Also its summary: the process then ends with a bare exit code, which says nothing.)
+      const text = claudeStartError(err);
+      this.update(job, { activity: text, summary: text });
     });
     child.on('exit', () => {
       clearTimeout(child.idleTimer);
@@ -1494,7 +1518,8 @@ export class Jobs extends EventEmitter {
     const text = handOverMessage({ command, n, max, ran: { ...ran, timeoutMs: this.handOverTimeoutMs }, output: ran.output, log });
     job.handOverResume = { session: job.sessionId ?? null, text };
     job.timer?.pause('setup'); // starting Claude again is getting ready, not work
-    this.update(job, { activity: `Resuming Claude with the result of \`${short}\`…` });
+    // (The resumed turn has the last word: if it fails without one, the job says why, not the turn that handed this over.)
+    this.update(job, { summary: null, claudeError: undefined, activity: `Resuming Claude with the result of \`${short}\`…` });
     return this.spawnClaude(job);
   }
 
@@ -1702,7 +1727,7 @@ export class Jobs extends EventEmitter {
       this.update(job, { authSource: ev.apiKeySource ?? null, sessionId: ev.session_id ?? job.sessionId ?? null, modelUsed: ev.model ?? job.modelUsed ?? undefined });
     } else if (ev.type === 'result') {
       this.update(job, {
-        summary: ev.result ?? null,
+        summary: (ev.is_error ? plainClaudeError(ev.result) : ev.result) ?? null,
         costUsd: ev.total_cost_usd ?? null,
         usage: usageOf(ev),
         claudeError: ev.is_error || undefined,
@@ -1782,10 +1807,7 @@ export class Jobs extends EventEmitter {
     const { code: midMerge } = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: job.worktree, allowFail: true });
     if (dirty.trim() || midMerge === 0) {
       await git(['add', '-A', '--', '.', ...notSaved], { cwd: job.worktree });
-      await git(['commit', '--no-verify', '-m', `WIP: uncommitted changes left by Claude\n\nTask: ${job.prompt.slice(0, 500)}`], {
-        cwd: job.worktree,
-        allowFail: true,
-      });
+      await commitLeftovers(job.worktree, `WIP: uncommitted changes left by Claude\n\nTask: ${job.prompt.slice(0, 500)}`);
     }
     // Code Space: fresh fingerprints on the descriptions Claude wrote or changed, as a small follow-up commit.
     // Only after work was committed: a job that changed nothing (skipped, or stopped at once) gets no commit either.
@@ -1893,6 +1915,16 @@ export class Jobs extends EventEmitter {
       ...(limited ? { limitedModel: limited } : {}),
     });
     this.save();
+  }
+}
+
+/** When the file `file` was last written to (ms), if it is there and that was after `since`; else null. */
+function lastWritten(file, since = null) {
+  try {
+    const at = Math.round(fs.statSync(file).mtimeMs);
+    return since == null || at >= since ? at : null;
+  } catch {
+    return null;
   }
 }
 

@@ -369,5 +369,5 @@ test('removing a branch Claude still builds stops Claude first and waits for its
 test('the server stops Claude before removing only when the person was told so (stopClaude)', () => {
   const src = fs.readFileSync(new URL('./project.js', import.meta.url), 'utf8');
   const route = src.slice(src.indexOf("router.post('/branches/remove'"), src.indexOf("router.post('/branches/get-newest'"));
-  assert.match(route, /if \(req\.body\.stopClaude === true\) await stopClaudeFirst\(jobs, branch\);\s*const busy = busyWith\(branch\);/);
+  assert.match(route, /if \(req\.body\.stopClaude === true\) await stopClaudeFirst\(jobs, branch\);\s*const busy = busyToRemove\(branch\);/);
 });

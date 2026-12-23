@@ -24,6 +24,8 @@ test('recognises remote URLs', () => {
     assert.ok(isRemoteUrl(u), u);
   }
   for (const p of ['/home/me/repo', './repo', 'repo', 'C:\\repo', '']) assert.ok(!isRemoteUrl(p), p);
+  // (An address starting with a dash would be read by git clone as an option: -u is --upload-pack.)
+  for (const p of ['-u@host:x', '-uid@h:repo', '--upload-pack=touch@h:x']) assert.ok(!isRemoteUrl(p), p);
   assert.equal(repoNameFromUrl('https://github.com/a/project.git'), 'project');
   assert.equal(repoNameFromUrl('git@github.com:a/project.git'), 'project');
   assert.equal(displayUrl('https://user:secret@github.com/a/b.git'), 'https://github.com/a/b.git');
@@ -82,6 +84,28 @@ test('clones a remote and keeps branches up to date without losing local work', 
     // Re-opening the same folder works; opening it for a different URL does not.
     assert.equal(await ensureClone(url, clone), clone);
     await assert.rejects(ensureClone('file:///somewhere/else.git', clone), /different repository/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("a remote branch git won't take as a branch name doesn't stop the others coming in", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-remote-'));
+  try {
+    const bare = path.join(tmp, 'origin.git');
+    const upstream = path.join(tmp, 'upstream');
+    await git(['init', '-q', '--bare', '-b', 'main', bare]);
+    await git(['init', '-q', '-b', 'main', upstream]);
+    await commit(upstream, 'a.txt', '1');
+    await git(['push', '-q', bare, 'main'], { cwd: upstream });
+    const clone = await ensureClone(`file://${bare}`, path.join(tmp, 'clone'));
+    // Someone pushes a branch whose name starts with a dash (git accepts it as a ref, not as a branch name to make),
+    // and a normal one.
+    await git(['push', '-q', bare, 'main:refs/heads/-x', 'main:refs/heads/feature'], { cwd: upstream });
+    const s = await syncFromRemote(clone);
+    assert.deepEqual(s.created, ['feature']);
+    assert.deepEqual(s.skipped, ['-x']);
+    assert.equal(await head(clone, 'feature'), await head(upstream, 'main'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

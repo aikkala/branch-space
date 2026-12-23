@@ -1,0 +1,25 @@
+description: >-
+  Which requests Branch Space answers, since it runs commands for whoever reaches it and has no login: only ones sent to an address of this computer (also an IP address, its own name, a Tailscale name, or one listed in the home folder's allowed-hosts file), and changes only from Branch Space's own page. Stops other web sites open in the browser, also by DNS rebinding, while the `branch-space` command and a phone through a proxy keep working.
+notes: See docs/security.md for the threat model this is part of.
+symbols:
+  hostName:
+    description: "The plain host name in a Host header or an origin's host, or nothing when it isn't one."
+    fingerprint: 70cbccd6
+  readAllowedHosts:
+    description: "The names listed in an allowed-hosts file, one per line; a leading dot also allows a domain's subdomains."
+    fingerprint: 9efa55ec
+  allowedHost:
+    description: "Whether requests sent to an address are answered: names nobody else can point at this computer (localhost, IP addresses, its own name, Tailscale names) and the listed ones."
+    fingerprint: f6723a1c
+  sameOrigin:
+    description: "Whether a request comes from the page it was sent to (also through a proxy), or from a program that is no browser; a sandboxed page or one another site sent never does."
+    fingerprint: 5ec8b52b
+  refusal:
+    description: "Why a request is refused, in words that say what to do about a refused address, or nothing when it is answered; reads are let through, changes must come from the app's own page."
+    fingerprint: 960aef09
+  allowedHostsFrom:
+    description: "The home folder's allowed-hosts file, read again whenever it changes so a name added there works at once."
+    fingerprint: d09a881c
+  guardRequests:
+    description: "The server's first step for every request: refuses with 403 what refusal refuses, and says each refused address once in the app log."
+    fingerprint: 2f8d1f5e

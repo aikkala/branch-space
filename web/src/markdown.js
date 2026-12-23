@@ -142,6 +142,12 @@ function parseList(lines, start) {
 }
 
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+
+/**
+ * Whether `href` (from Claude, a PR or an issue) may be a link's address: only web addresses and mail, never
+ * `javascript:` or `data:`, which would run in Branch Space's own page.
+ */
+export const safeLink = (href) => typeof href === 'string' && SAFE_LINK.test(href.trim());
 const INLINE = new RegExp(
   [
     '(`+)([\\s\\S]*?[^`])\\1(?!`)', // code

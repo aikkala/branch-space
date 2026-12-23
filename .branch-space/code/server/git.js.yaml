@@ -3,8 +3,8 @@ description: >
 symbols:
   git:
     description: Runs one git command and gives back what it printed and how it ended, failing unless told a failure is fine.
-    notes: Never asks for a password in a terminal; extra environment variables can be given (such as a separate copy of git's list of files).
-    fingerprint: c91bb483
+    notes: Never asks for a password in a terminal, and runs git with its messages in English (LC_ALL=C) because the server matches some of them; extra environment variables can be given (such as a separate copy of git's list of files).
+    fingerprint: e36a820e
   needsSignIn:
     description: Tells whether a failed git download was refused for want of a sign-in, so it is worth trying again with GitHub's.
     fingerprint: 68181cba

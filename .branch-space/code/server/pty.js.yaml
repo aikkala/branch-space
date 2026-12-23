@@ -22,12 +22,9 @@ symbols:
   keepEnd:
     description: "The end of a terminal's output kept to show again, cut at a line's start when one is near."
     fingerprint: 64a3c693
-  sameOrigin:
-    description: "Whether a WebSocket request comes from Branch Space's own page (as the browser reached it, also through a proxy), so another web site open in the browser can't reach a terminal."
-    fingerprint: adee664a
   routeUpgrade:
-    description: "Sends a page's WebSocket to its project's live updates, refusing pages that aren't Branch Space's own."
-    fingerprint: fe998bec
+    description: "Sends a page's WebSocket to its project's live updates, refusing pages that aren't Branch Space's own and addresses it doesn't answer to (see requestGuard.js)."
+    fingerprint: aa9cbbb3
   PtySession.signalForeground:
     description: Sends a signal to the program running in the terminal's foreground, never the shell itself (Force stop).
     fingerprint: 9e9ad0a9
@@ -44,8 +41,8 @@ symbols:
     description: "Whether what runs in the terminal waits for something to be typed right now, where the computer can tell."
     fingerprint: bc9737f4
   plainText:
-    description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar kept as it ended."
-    fingerprint: a1925ac6
+    description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar or spinner kept as it ended (a line redrawn after a return to its start or to a column, and erased, shows only its last state)."
+    fingerprint: "89660016"
   runsUnder:
     description: "Whether a shell started in a pseudo-terminal has anything running under it, as Linux's /proc says; unknown on other systems."
     fingerprint: b9a0b029
