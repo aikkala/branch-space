@@ -679,7 +679,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false, onBase = false }) {
+  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false, onBase = false, fromChat = false }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -723,6 +723,11 @@ export class Tasks extends EventEmitter {
       endedAt: null,
     };
     this.tasks.push(task);
+    // A task Claude in the chat added (`fromChat`) is treated like an accepted suggestion: while autopilot runs it stays
+    // out of that run until the person switches it on on its card (see acceptSuggestion).
+    if (fromChat && !draft && this.autopilot.on) {
+      try { this.autopilot.only = switchedOnly(this.tasks, this.autopilot.only, task.id, false); } catch { /* something builds on it: stays in */ }
+    }
     if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
     this.changed();
     return task;

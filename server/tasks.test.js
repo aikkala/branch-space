@@ -1137,6 +1137,47 @@ test('accepting a draft during an "every task" run behaves as before', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a task added from the chat during an "every task" run stays out of it until switched on', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' }).touches = ['one.js'];
+    list.add({ prompt: 'Two', base: 'main' }).touches = ['two.js'];
+    list.setAutopilot({ on: true });
+    const c = list.add({ prompt: 'From chat', base: 'main', fromChat: true });
+    c.touches = ['chat.js'];
+    assert.deepEqual(list.autopilot.only, ['1', '2']);
+    assert.deepEqual(startable(list.tasks, 5, list.autopilot.only).map((t) => t.id), ['1', '2']);
+    list.setAutopilotTask(c.id, true);
+    assert.deepEqual(list.autopilot.only, ['1', '2', c.id]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a task added from the chat during a picked run, or with autopilot off, is added as before', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    list.add({ prompt: 'Two', base: 'main' });
+    list.add({ prompt: 'Off', base: 'main', fromChat: true });
+    assert.equal(list.autopilot.only ?? null, null);
+    list.setAutopilot({ on: true, only: ['2'] });
+    list.add({ prompt: 'Picked run', base: 'main', fromChat: true });
+    assert.deepEqual(list.autopilot.only, ['2']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a task the person adds during an "every task" run still joins it', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    list.setAutopilot({ on: true });
+    list.add({ prompt: 'Mine', base: 'main' });
+    assert.equal(list.autopilot.only ?? null, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ---- one way to carry on after the usage limit ----------------------------------------------------------------
 
 // A task autopilot was building on `branch` when Claude hit its usage limit: waiting again, resumeFrom = branch.
