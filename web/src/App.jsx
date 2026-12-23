@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from './Logo.jsx';
 import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
@@ -24,17 +24,13 @@ import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
 import { Backdrop } from './Backdrop.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
-import { CodeSpace } from './CodeSpace.jsx';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
-import { ConsoleWindow } from './ConsoleWindow.jsx';
 import { loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
-import { ReviewPanel } from './ReviewPanel.jsx';
 import { prBranchHere } from './reviewClash.js';
-import { BranchReviewDialog } from './ReviewView.jsx';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
 import { placeHint } from './hintPlace.js';
@@ -81,6 +77,14 @@ import { RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
 import { branchIssues, issueList, mergeIssueNotes } from './taskIssues.js';
 import { goingInList } from './prCatchUp.js';
 import { PrCatchUpNotes } from './PrCatchUpNote.jsx';
+
+// Big views opened only sometimes load the first time they are opened, so their code isn't part of the page's first
+// download (see main.jsx for when a file of theirs is gone after an update).
+const lazyNamed = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const CodeSpace = lazyNamed(() => import('./CodeSpace.jsx'), 'CodeSpace');
+const ConsoleWindow = lazyNamed(() => import('./ConsoleWindow.jsx'), 'ConsoleWindow');
+const ReviewPanel = lazyNamed(() => import('./ReviewPanel.jsx'), 'ReviewPanel');
+const BranchReviewDialog = lazyNamed(() => import('./ReviewView.jsx'), 'BranchReviewDialog');
 
 // (No linked projects: the same empty list each time, so the tags' colours don't redraw for nothing.)
 const NO_LINKS = [];
@@ -2324,39 +2328,41 @@ export default function App() {
 
       {codeSpace && (
         <div className={`code-world${codeSpace.open ? ' here' : ''}`} aria-hidden={!codeSpace.open || undefined}>
-          <CodeSpace
-            active={codeSpace.open}
-            branch={codeSpace.branch}
-            pr={codeSpace.pr}
-            sha={codeSpace.pr ? null : state.branches.find((b) => b.name === codeSpace.branch)?.sha
-              ?? state.remoteBranches?.find((r) => r.name === codeSpace.branch)?.sha ?? null}
-            branches={[...state.branches.map((b) => b.name), ...remoteNames]}
-            onBranch={(name) => setCodeSpace((c) => ({ branch: name, open: true, compare: name !== state.defaultBranch, pr: null, fromReview: c?.fromReview ?? null, target: null }))}
-            compare={!!codeSpace.compare}
-            canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
-            onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
-            // "Review step by step": the review view of what is being compared (the PR's review window for a PR).
-            target={codeSpace.target}
-            onReview={() => (codeSpace.fromReview ? leaveCodeSpace() : codeSpace.pr
-              ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
-              : setBranchReview(codeSpace.branch))}
-            // "New task here": the task starts from the branch on show, since the piece of code was picked there
-            // (the main line for a PR or a remote branch).
-            onNewTask={(focus) => openNewTask({
-              base: taskStartBranch({
-                picked: codeSpace.pr ? null : codeSpace.branch,
-                branches: state.branches.map((b) => b.name),
-                defaultBranch: state.defaultBranch,
-              }),
-              focus,
-            })}
-            onDescribing={(job) => {
-              toast(`Claude started describing the project on ${job.branch}`, 'ok');
-              refresh();
-            }}
-            backLabel={codeSpace.fromReview ? '← Back to the review' : codeSpace.pr ? '← Review' : '← Branch Space'}
-            onBack={leaveCodeSpace}
-          />
+          <Suspense fallback={null}>
+            <CodeSpace
+              active={codeSpace.open}
+              branch={codeSpace.branch}
+              pr={codeSpace.pr}
+              sha={codeSpace.pr ? null : state.branches.find((b) => b.name === codeSpace.branch)?.sha
+                ?? state.remoteBranches?.find((r) => r.name === codeSpace.branch)?.sha ?? null}
+              branches={[...state.branches.map((b) => b.name), ...remoteNames]}
+              onBranch={(name) => setCodeSpace((c) => ({ branch: name, open: true, compare: name !== state.defaultBranch, pr: null, fromReview: c?.fromReview ?? null, target: null }))}
+              compare={!!codeSpace.compare}
+              canCompare={!!codeSpace.pr || codeSpace.branch !== state.defaultBranch}
+              onCompare={(on) => setCodeSpace((c) => ({ ...c, compare: on }))}
+              // "Review step by step": the review view of what is being compared (the PR's review window for a PR).
+              target={codeSpace.target}
+              onReview={() => (codeSpace.fromReview ? leaveCodeSpace() : codeSpace.pr
+                ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
+                : setBranchReview(codeSpace.branch))}
+              // "New task here": the task starts from the branch on show, since the piece of code was picked there
+              // (the main line for a PR or a remote branch).
+              onNewTask={(focus) => openNewTask({
+                base: taskStartBranch({
+                  picked: codeSpace.pr ? null : codeSpace.branch,
+                  branches: state.branches.map((b) => b.name),
+                  defaultBranch: state.defaultBranch,
+                }),
+                focus,
+              })}
+              onDescribing={(job) => {
+                toast(`Claude started describing the project on ${job.branch}`, 'ok');
+                refresh();
+              }}
+              backLabel={codeSpace.fromReview ? '← Back to the review' : codeSpace.pr ? '← Review' : '← Branch Space'}
+              onBack={leaveCodeSpace}
+            />
+          </Suspense>
           <EdgeSwitch side="left" active={codeSpace.open} label={codeSpace.pr || codeSpace.fromReview ? 'Back to the review' : 'Branch Space'}
                       title={codeSpace.fromReview ? 'Back to the review, where you left it' : codeSpace.pr ? 'Back to the review of this PR' : 'Back to the branches'} onGo={leaveCodeSpace} />
         </div>
@@ -2404,39 +2410,41 @@ export default function App() {
       )}
 
       {reviewing && (
-        <ReviewPanel
-          key={reviewing.number}
-          number={reviewing.number}
-          hint={reviewing.hint}
-          initialTab={reviewing.tab}
-          liveReview={state.reviews?.[reviewing.number] ?? null}
-          onClose={() => setReviewing(null)}
-          findBranch={findPrBranch}
-          onCodeSpace={(pr, target) => {
-            setGithubOpen(false);
-            openCodeSpace(pr.branch ?? state.defaultBranch, { pr, target, fromReview: 'pr' });
-          }}
-          parked={!!codeSpace?.open && codeSpace.fromReview === 'pr'}
-          onShowBranch={(name) => {
-            setReviewing(null);
-            setGithubOpen(false);
-            setSelected(name);
-          }}
-          onAccepting={acceptingPr}
-          onPosted={(res) => {
-            acceptedNote(res);
-            githubOverview.refresh();
-          }}
-          joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
-          onTry={tryPr}
-          triedPr={triedPr}
-          here={reviewHere}
-          lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
-          onFixClash={fixPrClash}
-          onFixReview={fixReviewFindings}
-          onSend={updatePr}
-          canMakePr={offersPr(state)}
-        />
+        <Suspense fallback={null}>
+          <ReviewPanel
+            key={reviewing.number}
+            number={reviewing.number}
+            hint={reviewing.hint}
+            initialTab={reviewing.tab}
+            liveReview={state.reviews?.[reviewing.number] ?? null}
+            onClose={() => setReviewing(null)}
+            findBranch={findPrBranch}
+            onCodeSpace={(pr, target) => {
+              setGithubOpen(false);
+              openCodeSpace(pr.branch ?? state.defaultBranch, { pr, target, fromReview: 'pr' });
+            }}
+            parked={!!codeSpace?.open && codeSpace.fromReview === 'pr'}
+            onShowBranch={(name) => {
+              setReviewing(null);
+              setGithubOpen(false);
+              setSelected(name);
+            }}
+            onAccepting={acceptingPr}
+            onPosted={(res) => {
+              acceptedNote(res);
+              githubOverview.refresh();
+            }}
+            joinFor={(pr) => joinChoice({ source: pr.branch, target: pr.base, state })}
+            onTry={tryPr}
+            triedPr={triedPr}
+            here={reviewHere}
+            lineClash={proposedAll.some((p) => p.number === reviewing.number && p.conflict)}
+            onFixClash={fixPrClash}
+            onFixReview={fixReviewFindings}
+            onSend={updatePr}
+            canMakePr={offersPr(state)}
+          />
+        </Suspense>
       )}
       {trying.dialog}
       {suggest.dialog}
@@ -2473,26 +2481,28 @@ export default function App() {
       })()}
 
       {branchReview && (
-        <BranchReviewDialog
-          branch={branchReview}
-          onClose={() => setBranchReview(null)}
-          onReviewPr={state.prs?.[branchReview]?.state === 'open'
-            ? () => {
-                const pr = state.prs[branchReview];
-                setBranchReview(null);
-                setReviewing({ number: pr.number, hint: { title: pr.title, branch: branchReview, base: pr.base } });
-              }
-            : null}
-          onCodeSpace={(target) => openCodeSpace(branchReview, { target, fromReview: 'branch' })}
-          parked={!!codeSpace?.open && codeSpace.fromReview === 'branch'}
-          // What to do once it is read: merge it, make or accept its PR, or sort out a clash (see reviewNext).
-          next={reviewNext({ job: state.jobs[branchReview], vs: state.vsDefault?.[branchReview], pr: state.prs?.[branchReview],
-                             viaPr: !!state.repo.github && offersPr(state) })}
-          defaultBranch={state.defaultBranch}
-          onMerge={() => { const b = branchReview; setBranchReview(null); mergeOrAsk(b, state.defaultBranch); }}
-          onCreatePr={() => { const b = branchReview; setBranchReview(null); setPrFor(b); }}
-          onResolve={() => { const b = branchReview; setBranchReview(null); resolveWithClaude({ source: b, target: state.defaultBranch }); }}
-        />
+        <Suspense fallback={null}>
+          <BranchReviewDialog
+            branch={branchReview}
+            onClose={() => setBranchReview(null)}
+            onReviewPr={state.prs?.[branchReview]?.state === 'open'
+              ? () => {
+                  const pr = state.prs[branchReview];
+                  setBranchReview(null);
+                  setReviewing({ number: pr.number, hint: { title: pr.title, branch: branchReview, base: pr.base } });
+                }
+              : null}
+            onCodeSpace={(target) => openCodeSpace(branchReview, { target, fromReview: 'branch' })}
+            parked={!!codeSpace?.open && codeSpace.fromReview === 'branch'}
+            // What to do once it is read: merge it, make or accept its PR, or sort out a clash (see reviewNext).
+            next={reviewNext({ job: state.jobs[branchReview], vs: state.vsDefault?.[branchReview], pr: state.prs?.[branchReview],
+                               viaPr: !!state.repo.github && offersPr(state) })}
+            defaultBranch={state.defaultBranch}
+            onMerge={() => { const b = branchReview; setBranchReview(null); mergeOrAsk(b, state.defaultBranch); }}
+            onCreatePr={() => { const b = branchReview; setBranchReview(null); setPrFor(b); }}
+            onResolve={() => { const b = branchReview; setBranchReview(null); resolveWithClaude({ source: b, target: state.defaultBranch }); }}
+          />
+        </Suspense>
       )}
 
       <ChatPanel
@@ -2547,33 +2557,35 @@ export default function App() {
       />
 
       {consoleOpen && (
-        <ConsoleWindow
-          tabs={state.consoleTabs ?? []}
-          order={state.consoleOrder}
-          jobs={state.chatJobs ?? []}
-          made={state.made ?? []}
-          branches={state.branches}
-          defaultBranch={state.defaultBranch}
-          toast={toast}
-          chatOpen={chatOpen}
-          chatBranch={chatTarget}
-          chatPlace={chatPlace}
-          look={consoleLook}
-          onLook={setConsoleLook}
-          page={consolePage}
-          onPage={(p) => setConsolePage(p ?? null)}
-          focus={consoleFocus}
-          onClose={() => setConsoleOpen(false)}
-          chats={state.chats ?? {}}
-          archive={state.chatArchive ?? []}
-          onShowChat={showRunChat}
-          onAsk={askAboutRun}
-          resources={resources}
-          slots={state.jobSlots ?? 1}
-          onChangeEnv={() => setEnvOpen(true)}
-          envTick={envTick}
-          onAllSlots={queueText ? () => setQueueOpen(true) : null}
-        />
+        <Suspense fallback={null}>
+          <ConsoleWindow
+            tabs={state.consoleTabs ?? []}
+            order={state.consoleOrder}
+            jobs={state.chatJobs ?? []}
+            made={state.made ?? []}
+            branches={state.branches}
+            defaultBranch={state.defaultBranch}
+            toast={toast}
+            chatOpen={chatOpen}
+            chatBranch={chatTarget}
+            chatPlace={chatPlace}
+            look={consoleLook}
+            onLook={setConsoleLook}
+            page={consolePage}
+            onPage={(p) => setConsolePage(p ?? null)}
+            focus={consoleFocus}
+            onClose={() => setConsoleOpen(false)}
+            chats={state.chats ?? {}}
+            archive={state.chatArchive ?? []}
+            onShowChat={showRunChat}
+            onAsk={askAboutRun}
+            resources={resources}
+            slots={state.jobSlots ?? 1}
+            onChangeEnv={() => setEnvOpen(true)}
+            envTick={envTick}
+            onAllSlots={queueText ? () => setQueueOpen(true) : null}
+          />
+        </Suspense>
       )}
 
       <TasksPanel
