@@ -1,0 +1,28 @@
+done:
+  - The app's lifecycle and multi-project handling (CLI, server, projects, --background/--stop, running notes, restart and self-update, login start, live updates, start screen) were audited against the listed risks
+  - Each clear bug found is fixed in its own small commit with a test that fails before the fix
+  - Ambiguous problems are reported (severity, steps, suggested fix) instead of fixed
+  - What was checked and found fine is listed, with how it was checked
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A project whose folder is moved, renamed or deleted while open answers its page with a plain message naming the folder, instead of "spawn git ENOENT" (which read as if git were missing)
+    done: [2]
+    files: [server/project.js, server/projects-open.test.js, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: Moved folder test (fails on the old code with folderGone undefined), test: server/projects-open.test.js }
+      - { kind: text, what: Seen on a sealed test server before the fix, text: "GET /api/p/app-1703d29e/state after mv → {\"error\":\"git for-each-ref refs/heads … failed (1): spawn git ENOENT\"}" }
+  - claim: Closing a project ends the terminals still open in its Console; before, their shells kept running with no page left to show or stop them
+    done: [2]
+    files: [server/project.js, server/closeEndsTerminals.test.js, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: Terminal ends with its project (fails on the old code after 10 s with the shell still running), test: server/closeEndsTerminals.test.js }
+  - claim: The rest of the scope was exercised on a sealed test copy (temporary HOME, no inherited BRANCH_SPACE_* variables, ports 4710-4712) and the findings reported in the final message
+    done: [1, 3, 4]
+    files: [.branch-space/evidence/feature_audit-projects-launcher-background-mode.yaml]
+    evidence:
+      - { kind: text, what: Preferred port taken by another program, result: "--background --port 4710 with a Python web server on 4710 started on 4711 and said so; a second --background said it was already running and started nothing" }
+      - { kind: text, what: Two projects both named app, result: "opened from the CLI next to each other with ids app-f973a0f6 and app-1703d29e; a new branch in one sent 'graph' only to that project's WebSocket (the other got nothing)" }
+      - { kind: text, what: Stale running notes, result: "--stop with a note for a dead pid and a note that is not JSON: both thrown away (the dead one logged as an unexpected end), the real copy stopped, exit 0" }
+      - { kind: picture, what: Project switcher with two projects named app (reported, not fixed), file: switcher-same-names.png }
+      - { kind: picture, what: Start screen with the two (paths shown), file: start-screen-same-names.png }
+      - { kind: command, what: Whole test suite, command: "npm test" }
