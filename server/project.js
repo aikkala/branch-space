@@ -559,7 +559,7 @@ export async function openProject(repoArg, opts = {}) {
     // Open PRs that can no longer go in as they are (for example after another PR was accepted).
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
-    const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyWith, ownWorktrees }).catch(() => null);
+    const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyToRemove, ownWorktrees }).catch(() => null);
     const releases = await listReleases(repo).catch(() => []);
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
@@ -1235,6 +1235,17 @@ export async function openProject(repoArg, opts = {}) {
     if (suggestions.list()[branch]?.status === 'thinking') return `Claude is still thinking of ideas for '${branch}'`;
     return null;
   };
+  /**
+   * Why `branch` can't be removed now (busyWith), also when it is autopilot's gathering branch and tasks' work is still
+   * on its way into it (see Tasks.inFlightFor): removing it then, e.g. after it was merged into the main line part-way
+   * through a run, would leave that work out ("that branch isn't there any more").
+   */
+  const busyToRemove = (branch) => {
+    const busy = busyWith(branch);
+    if (busy) return busy;
+    const coming = tasks.inFlightFor(branch).length;
+    return coming ? `Autopilot still adds the work of ${coming === 1 ? 'a task' : `${coming} tasks`} to '${branch}'` : null;
+  };
   const removeLocal = async (branch) => {
     const sha = await repo.removeBranch(branch, { ownWorktrees, beforeRemove: (folder) => keepOutputs(folder, outputsDir(dataDir, branch)) });
     // (An earlier removal of a branch of the same name can't be undone any more: what its chats' commands left goes now.)
@@ -1269,7 +1280,7 @@ export async function openProject(repoArg, opts = {}) {
     if (branch === defaultBranch) throw new Error(`'${branch}' is the main line and can't be removed`);
     // `stopClaude`: the person was told Claude stops and its work in progress is lost (see RemoveBranch.jsx).
     if (req.body.stopClaude === true) await stopClaudeFirst(jobs, branch);
-    const busy = busyWith(branch);
+    const busy = busyToRemove(branch);
     if (busy) throw new Error(`${busy}. Wait for it to finish first.`);
     const files = Array.isArray(req.body.files) ? req.body.files : [];
     const done = await removeBranchWith(removal, branch, { tabs: req.body.tabs === true ? true : tabIds(req.body.tabs), files }, removeLocal);
@@ -1371,7 +1382,7 @@ export async function openProject(repoArg, opts = {}) {
   // "Clear merged branches": which branches here and on the remote have work that is all in the main line already
   // (also sent with the state, as `merged`).
   const findMergedNow = async () =>
-    findMerged(repo, { defaultBranch: await currentDefault(), prs: prs.list(), busy: busyWith, ownWorktrees });
+    findMerged(repo, { defaultBranch: await currentDefault(), prs: prs.list(), busy: busyToRemove, ownWorktrees });
 
   // Remove the merged branches picked in the dialog: `local` (names here) and `remote` (like 'origin/feature').
   // Each is checked again first; ones that are no longer merged (or are busy now) are left alone and reported.
