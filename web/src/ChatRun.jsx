@@ -759,9 +759,11 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
   const images = (pictures ?? []).filter((p) => p.kind === 'image');
   const pages = (pictures ?? []).filter((p) => p.kind === 'page');
   const url = (p) => apiUrl(jobFilePath(jobId, p));
-  const labels = madeLabels({ pictures: images, pages, others, outside });
   const here = onThisComputer();
   const where = madeWhere(madeIn, here);
+  // (With pictures saved elsewhere too, "in the copy of …" is no longer about everything under the heading: it moves to the labels of the files in the copy.)
+  const elsewhere = outside?.length > 0;
+  const labels = madeLabels({ pictures: images, pages, others, outside, where: where?.text ?? null });
   const [problem, setProblem] = useState(null);
   const [copying, setCopying] = useState(null); // "Copy to…" on a picture: { path, name, folder: false }
   const reveal = (file) => {
@@ -775,7 +777,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
     <section className="msg-made" aria-label={MADE_HEADING}>
       <h4 className="msg-made-head">
         {MADE_HEADING}
-        {where && <span className="msg-made-where" title={where.title}>{where.text}</span>}
+        {where && !elsewhere && <span className="msg-made-where" title={where.title}>{where.text}</span>}
       </h4>
       {labels.pictures && <span className="small msg-made-label">{labels.pictures}</span>}
       {images.length > 0 && (

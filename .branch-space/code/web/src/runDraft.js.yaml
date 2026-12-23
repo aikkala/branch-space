@@ -2,11 +2,20 @@ description: >
   The setup of a Console job's next run before it starts: picking a way to run it again adds a draft "Run N+1 (new)" tab to the job's row of runs, and this keeps track (with the DRAFT value the row of runs picks while it is on show) of which way, the branch picked, and the run to go back to on Cancel.
 symbols:
   openDraft:
-    description: The draft after a way to run it again was picked; the same way again keeps the draft as it was left, another starts a fresh one, and either way it remembers the run that was on show first, for Cancel.
-    fingerprint: f2d38d84
+    description: "The draft after a way to run it again was picked; the same way again keeps the draft as it was left, another starts a fresh one (also after a Cancel, whose dropped draft is only waiting for Undo), and either way it remembers the run that was on show first, for Cancel."
+    fingerprint: a5560d11
   draftLabel:
     description: The draft tab's name after the job's runs, such as "Run 3 (new)".
     fingerprint: 15c6ce4d
   draftRunnable:
     description: Whether the draft's Run button can start it, which needs another branch picked and only one slot (with several, the slot rows start it).
     fingerprint: 79c97bcc
+  dropDraft:
+    description: "The draft after Cancel: no longer a tab, but kept hidden with what was typed or picked in it, so Undo can bring it back."
+    fingerprint: ad06985a
+  undoDraft:
+    description: "The dropped draft after Undo: the setup as it was left, with its form (and what was typed) intact."
+    fingerprint: 39db48f0
+  droppedWords:
+    description: "The short line after Cancel, saying the setup for the next run was dropped and nothing was started."
+    fingerprint: 27bd084c

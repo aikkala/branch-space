@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DRAFT, draftLabel, draftRunnable, openDraft } from '../web/src/runDraft.js';
+import { DRAFT, DROPPED_FOR, draftLabel, draftRunnable, dropDraft, droppedWords, openDraft, undoDraft } from '../web/src/runDraft.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const console_ = read('Console.jsx');
@@ -58,11 +58,40 @@ test('TabView: the draft tab joins the row of runs, hides the old run, and goes 
   assert.match(tabView, /<RunDraft key=\{draft\.key\} draft=\{draft\} shown=\{onDraft\}/);
   assert.match(css, /\.console-draft\[hidden\] \{ display: none; \}/);
   // Cancel goes back to the run on show before; a new run takes the draft's place.
-  assert.match(tabView, /const cancelDraft = \(\) => \{\n\s+setPicked\(draft\?\.back \?\? null\);\n\s+setDraft\(null\);/);
+  assert.match(tabView, /const cancelDraft = \(\) => \{\n\s+setPicked\(draft\?\.back \?\? null\);\n\s+setDraft\(dropDraft\);/);
   assert.match(tabView, /if \(count > seen\.current\) \{\n\s+setPicked\(null\);\n\s+setDraft\(null\);/);
   // Nothing of the old inline pickers is left between the top bar and the run.
   assert.doesNotMatch(console_, /otherBranch|setChoosing|setEditing|console-rerun-pick|console-slot-pick/);
   assert.doesNotMatch(css, /\.console-rerun-pick/);
+});
+
+test('Cancel drops the setup but says so, with Undo that brings it back as it was left', () => {
+  const d = openDraft(null, { way: 'edit' }, 'job-1');
+  const dropped = dropDraft(d);
+  assert.deepEqual(dropped, { ...d, dropped: true });
+  assert.equal(dropDraft(null), null);
+  // Undo: the very same draft (same key, so its form keeps what was typed), no longer dropped.
+  assert.deepEqual(undoDraft(dropped), d);
+  assert.equal(undoDraft(d), d, 'a draft that is not dropped is left alone');
+  // Picking a way again after a Cancel starts a fresh setup (a new key), going back to the run on show.
+  const fresh = openDraft(dropped, { way: 'edit' }, 'job-2');
+  assert.deepEqual(fresh, { way: 'edit', branch: null, back: 'job-2', key: d.key + 1 });
+  assert.equal(droppedWords(1), 'Setup for Run 2 dropped, nothing was started.');
+  assert.ok(DROPPED_FOR >= 5000, 'the line stays long enough to be read and undone');
+  // In the tab: the dropped draft is no tab of the row of runs, but is kept (hidden) and a line says so, with Undo.
+  assert.match(tabView, /const drafting = !!draft && !draft\.dropped && !running;/);
+  assert.match(tabView, /\{dropped && !expanded && <DroppedDraft count=\{count\} onUndo=\{undoCancel\} onGone=\{\(\) => setDraft\(null\)\} \/>\}/);
+  assert.match(tabView, /\{\(drafting \|\| dropped\) && \(\n\s+<RunDraft key=\{draft\.key\}/);
+  assert.match(tabView, /const undoCancel = \(\) => \{\n\s+setDraft\(undoDraft\);\n\s+setPicked\(DRAFT\);/);
+  assert.match(console_, /<div className="console-dropped small muted" role="status">[\s\S]*?>Undo<\/button>/);
+  assert.match(css, /\.console-dropped \{/);
+});
+
+test('in a split Console each half names the job and run it shows (a terminal too)', () => {
+  assert.match(tabView, /\{half && <HalfTitle title=\{halfTitle\(tab, jobs, \{ run, draft: onDraft \? draftLabel\(count\) : null \}\)\} \/>\}/);
+  const terminal = console_.slice(console_.indexOf('function TerminalTab('), console_.indexOf('function TerminalCommands') > 0 ? console_.indexOf('function TerminalCommands') : undefined);
+  assert.match(terminal, /\{half && <HalfTitle title=\{tabTitle\(tab, \[run\]\)\} \/>\}/);
+  assert.match(css, /\.console-half-title \{/);
 });
 
 test('the draft card: a faint card with a small heading, its colours in variables', () => {
@@ -109,10 +138,20 @@ test('drawn: the draft card for each way, with the command, branch, own variable
     assert.match(text(other), /WANDB_MODE=offline/);
     assert.match(other, /<button type="button" class="msg-build primary" disabled=""[^>]*>Run<\/button>/, 'Run waits for a branch');
     assert.match(text(other), /Cancel/);
+    // With one slot the Run button is the next step: no hint about slots.
+    assert.doesNotMatch(text(other), /then the slot/);
     // Once picked it can run.
     assert.match(html({ draft: { way: 'other', branch: 'fix/x', key: 1 }, shown: true, pickSlot: false }), /<button type="button" class="msg-build primary" title="Run python train\.py on the latest version of fix\/x">Run<\/button>/);
     // Hidden while an older run is on show.
     assert.match(html({ draft: { way: 'other', branch: null, key: 1 }, shown: false, pickSlot: false }), /^<section class="console-draft" hidden=""/);
+
+    // "Run again on another branch…" with several slots has no Run button: before a branch is picked it says what comes
+    // next; once it is, the slot rows start it (and the hint goes).
+    const severalOther = html({ draft: { way: 'other', branch: null, key: 1 }, shown: true, pickSlot: true, slots: 2 });
+    assert.match(severalOther, /<p class="console-draft-hint muted small">Pick a branch, then the slot to run it in\.<\/p>/);
+    assert.match(severalOther, /<select class="console-rerun-on"[^>]*title="[^"]*Pick a branch, then the slot to run it in\./);
+    assert.doesNotMatch(severalOther, />Run<\/button>/);
+    assert.doesNotMatch(text(html({ draft: { way: 'other', branch: 'fix/x', key: 1 }, shown: true, pickSlot: true, slots: 2 })), /Pick a branch, then the slot/);
 
     // "Run again" with several slots: its own branch, the slot rows, no Run button.
     const slots = html({ draft: { way: 'slots', branch: 'main', key: 1 }, shown: true, pickSlot: true, slots: 2 });

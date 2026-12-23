@@ -9,7 +9,7 @@ import {
   RUNNING_QUESTION, chatRunning, consoleEntries, isQuietStep, quietSummary, runningManyQuestion, runningMark, runningMergeWords, runningOn,
 } from '../web/src/consoles.js';
 import {
-  closedTabs, consoleRunning, consoleWork, filesTabWords, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, terminalChoices, versionTitle,
+  closedTabs, consoleRunning, consoleWork, filesTabWords, halfTitle, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, terminalChoices, versionTitle,
   versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
@@ -104,6 +104,13 @@ test('tabs: their runs as a history, titles, which is on show, and live updates'
   assert.deepEqual(tabRuns(tabs[0], jobs).map((j) => j.id), ['j1', 'j2'], 'oldest first; runs not kept are left out');
   assert.equal(tabTitle(tabs[0], jobs), 'Job 1 · npm test -- --grep parser');
   assert.equal(tabTitle(tabs[1], jobs), 'Job 2 · training');
+  // In a split Console each half says which tab and which of its runs it shows.
+  assert.equal(halfTitle(tabs[0], jobs, { run: jobs[1] }), 'Job 1 · npm test -- --grep parser · Run 2 of 2');
+  assert.equal(halfTitle(tabs[0], jobs, { run: jobs[0] }), 'Job 1 · npm test -- --grep parser · Run 1 of 2');
+  assert.equal(halfTitle(tabs[1], jobs, { run: jobs[2] }), 'Job 2 · training · Run 1', 'a job with one run');
+  assert.equal(halfTitle(tabs[0], jobs, { run: jobs[1], draft: 'Run 3 (new)' }), 'Job 1 · npm test -- --grep parser · Run 3 (new)', 'the draft tab on show');
+  assert.equal(halfTitle(tabs[1], jobs), 'Job 2 · training', 'no run named');
+  assert.equal(halfTitle({ id: 't9', n: 9, name: null, runs: ['term'] }, [{ id: 'term', terminal: true, branch: 'main' }], { run: { id: 'term' } }), 'Terminal · main');
   assert.equal(shortCommand('a'.repeat(50), 10), `${'a'.repeat(9)}…`);
   assert.equal(shortCommand('first line\nsecond'), 'first line');
   assert.deepEqual(openTabs(tabs).map((t) => t.id), ['t1']);

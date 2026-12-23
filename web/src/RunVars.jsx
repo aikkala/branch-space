@@ -68,10 +68,10 @@ export function RanWithLine({ ran: all, will = false, apart = false }) {
 }
 
 /**
- * The variables in `ran` (see ranWithList), one to a line: each name, its value (dots for a secret) and where it came
- * from. For the list under RanWithLine, and in the Console's folded "From the project" (where `ran` is what the run got
- * from the project, see fromProject): there a value the run overrode with its own is struck through and dimmed, its
- * hover text saying which value the run used instead.
+ * The variables in `ran` (see ranWithList), one to a line: each name, its value (dots for a secret, "(empty)" for none)
+ * and where it came from. For the list under RanWithLine, and in the Console's folded "What it ran with" (all of the
+ * run's variables, its own with the project's): a variable the run set itself in place of the project's value shows the
+ * project's value struck through, an arrow, and the value the run used instead.
  */
 export function ProjectVarList({ ran }) {
   const list = ranWithList(ran);
@@ -79,10 +79,20 @@ export function ProjectVarList({ ran }) {
   return (
     <ul className="ran-with-list">
       {list.map((v) => (
-        <li key={v.name} className={v.overridden ? 'ran-with-overridden' : undefined}
-            title={v.overridden ? `This job sets ${v.name}=${v.overridden.by}${v.overridden.by === '' ? ' (empty)' : ''} itself, which it runs with instead of the project's value` : undefined}>
+        <li key={v.name}>
           <code>{v.name}</code>
-          {v.value != null && <> = <span className={v.secret ? 'ran-with-secret' : 'ran-with-value'}>{v.value}</span></>}
+          {v.value != null && (
+            <>
+              {' = '}
+              {v.replaces?.value != null && (
+                <>
+                  <span className="ran-with-was" title="The value from the project's settings, which this run replaced">{v.replaces.value || '(empty)'}</span>
+                  <span className="ran-with-arrow" aria-label="replaced by"> → </span>
+                </>
+              )}
+              <span className={v.secret ? 'ran-with-secret' : v.value === '' ? 'ran-with-empty' : 'ran-with-value'}>{v.value === '' ? '(empty)' : v.value}</span>
+            </>
+          )}
           {v.note && <span className="muted"> ({v.note})</span>}
         </li>
       ))}
@@ -98,11 +108,12 @@ export function WillRunWith({ own = [], apart = false }) {
 }
 
 /**
- * "Variables: CUDA_VISIBLE_DEVICES= (empty) · WANDB_MODE=offline": the environment variables set for this one run only
- * (by Claude on its block, or by the person), on a line of their own under the command, never folded away, so they are
- * seen as clearly as the command itself. A value that takes the place of the project's own says so. `ran`: what it ran
- * with (see ranWith on the server), or will run with (see previewRanWith). Nothing when it has none. `children`: more at
- * the end of the line (the card's "Change").
+ * "Variables: CUDA_VISIBLE_DEVICES= (empty) · WANDB_MODE=offline (instead of the project's “online”)": the environment
+ * variables set for this one run only (by Claude on its block, or by the person), on a line of their own under the
+ * command, never folded away, so they are seen as clearly as the command itself. Each variable is one chip holding its
+ * name and value and its own notes (empty; what it replaces, with the project's value when known), so a note never
+ * reads as belonging to its neighbour. `ran`: what it ran with (see ranWith on the server), or will run with (see
+ * previewRanWith). Nothing when it has none. `children`: more at the end of the line (the card's "Change").
  */
 export function EnvLine({ ran, will = false, children = null }) {
   const list = ownEnvList(ran);
@@ -113,7 +124,7 @@ export function EnvLine({ ran, will = false, children = null }) {
       {list.map((v) => (
         <span key={v.name} className="run-env-var">
           <code className={v.secret ? 'ran-with-secret' : undefined}>{v.text}</code>
-          {(v.empty || v.note) && <span className="muted"> ({[v.empty ? 'empty' : '', v.note].filter(Boolean).join(', ')})</span>}
+          {(v.empty || v.note) && <span className="run-env-note muted">({[v.empty ? 'empty' : '', v.note].filter(Boolean).join(', ')})</span>}
         </span>
       ))}
       {children}
