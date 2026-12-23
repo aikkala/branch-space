@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
@@ -1341,7 +1341,9 @@ export class Jobs extends EventEmitter {
     let startError = null;
     child.on('error', (err) => {
       startError = err;
-      this.update(job, { activity: `Could not start Claude: ${err.message}` });
+      // (Also its summary: the process then ends with a bare exit code, which says nothing.)
+      const text = claudeStartError(err);
+      this.update(job, { activity: text, summary: text });
     });
     child.on('exit', () => {
       clearTimeout(child.idleTimer);
@@ -1709,7 +1711,7 @@ export class Jobs extends EventEmitter {
       this.update(job, { authSource: ev.apiKeySource ?? null, sessionId: ev.session_id ?? job.sessionId ?? null, modelUsed: ev.model ?? job.modelUsed ?? undefined });
     } else if (ev.type === 'result') {
       this.update(job, {
-        summary: ev.result ?? null,
+        summary: (ev.is_error ? plainClaudeError(ev.result) : ev.result) ?? null,
         costUsd: ev.total_cost_usd ?? null,
         usage: usageOf(ev),
         claudeError: ev.is_error || undefined,

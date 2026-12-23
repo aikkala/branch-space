@@ -4,7 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { unsavedError } from './repo.js';
 import { PROJECT_FILE_CHAT_RULE } from './projectRules.js';
-import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { extractObject, modelRules, removeRefusal, taskIssues } from './tasks.js';
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
@@ -4711,7 +4711,7 @@ export class Chats extends EventEmitter {
     try {
       child = spawnClaude(args, { cwd, input, env: this.envFor(cwd, [], { claude: true }), bin: this.bin, use: 'chat', project: this.repo?.path ?? null, account: given });
     } catch (err) {
-      return onDone({ error: `Could not start Claude: ${err.message}` });
+      return onDone({ error: claudeStartError(err) });
     }
     this.children.set(branch, child);
 
@@ -4750,10 +4750,10 @@ export class Chats extends EventEmitter {
     });
     child.on('close', (code, signal) => {
       this.children.delete(branch);
-      if (startError) return onDone({ error: `Could not start Claude: ${startError.message}` });
+      if (startError) return onDone({ error: claudeStartError(startError) });
       if (signal && result == null) return onDone({ stopped: true });
       if (result == null || isError || code !== 0) {
-        return onDone({ error: (isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`, resumed });
+        return onDone({ error: plainClaudeError((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`), resumed });
       }
       onDone({ ok: true, text: String(result).trim(), sessionId, account: child.account ?? null });
     });

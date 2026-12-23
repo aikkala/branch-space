@@ -86,7 +86,7 @@ symbols:
   Tasks.startPlan:
     description: >
       Has Claude plan the waiting tasks, reading only. With autopilot on picked tasks only those (and what they build on) are planned and go into the plan's list of covered tasks, the rest only named to Claude; a single picked task only gets its model picked (the quick suggestModel run), or nothing at all when Settings doesn't let Claude choose or it has its own. By hand, with exactly one waiting task, it only has Claude pick that task's model, which needs Claude choosing models switched on and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan. Asked again while a plan is being started (autopilot and "Plan tasks" at the same moment), it waits for that one instead of running Claude twice.
-    fingerprint: 142294f5
+    fingerprint: cb773426
   Tasks.tick:
     description: >
       Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnClaude, mcpOptions, setAccountLookup, setModelChoices, plainToolActivity } from './claude.js';
+import { spawnClaude, mcpOptions, setAccountLookup, setModelChoices, plainToolActivity, claudeStartError, plainClaudeError, SIGNED_OUT_TEXT } from './claude.js';
 import { projectAccount } from './accounts.js';
 import { readModelChoices } from './models.js';
 
@@ -98,4 +98,21 @@ test('plainToolActivity keeps search texts short and falls back when a pattern i
     assert.equal(say('Grep', { pattern }), 'Searching the code', String(pattern));
   }
   assert.equal(say('WebSearch', { query: 'q'.repeat(100) }).length, 'Searching the web for '.length + 60);
+});
+
+test('claudeStartError says a missing claude command is not installed, and keeps other reasons', () => {
+  const missing = claudeStartError(Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }));
+  assert.match(missing, /^Could not start Claude: Claude Code is not installed, or is not on the PATH/);
+  assert.match(missing, /CLAUDE_BIN/);
+  assert.doesNotMatch(missing, /ENOENT/);
+  assert.equal(claudeStartError(Object.assign(new Error('spawn claude EACCES'), { code: 'EACCES' })), 'Could not start Claude: spawn claude EACCES');
+});
+
+test('plainClaudeError turns Claude Code\'s "Please run /login" into where to sign in here, and keeps other errors', () => {
+  assert.equal(plainClaudeError('Not logged in · Please run /login'), SIGNED_OUT_TEXT);
+  assert.match(SIGNED_OUT_TEXT, /Claude accounts/);
+  assert.doesNotMatch(SIGNED_OUT_TEXT, /\/login/);
+  assert.equal(plainClaudeError('Claude AI usage limit reached'), 'Claude AI usage limit reached');
+  assert.equal(plainClaudeError('The user is not logged in to GitHub, so gh failed'), 'The user is not logged in to GitHub, so gh failed');
+  assert.equal(plainClaudeError(null), null);
 });

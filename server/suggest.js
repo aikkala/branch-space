@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS, claudeStartError } from './claude.js';
 
 /** Kinds of suggestion Claude may make, and the branch-name prefix each one gets. */
 export const KINDS = { feature: 'feature', fix: 'fix', test: 'test', cleanup: 'chore', docs: 'docs' };
@@ -245,7 +245,7 @@ export class Suggestions extends EventEmitter {
       await this.cleanup(worktree);
       const patch = { endedAt: Date.now(), activity: null };
       try {
-        if (startError) throw new Error(`Could not start Claude: ${startError.message}`);
+        if (startError) throw new Error(claudeStartError(startError));
         if (result == null || isError || code !== 0) {
           throw new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`);
         }

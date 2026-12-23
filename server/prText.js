@@ -1,4 +1,4 @@
-import { spawnClaude, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, NO_TIMER_TOOLS, claudeStartError } from './claude.js';
 import { originalTask } from './continue.js';
 
 /**
@@ -140,7 +140,7 @@ export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = sp
     try {
       child = spawn(['-p', '--output-format', 'json', '--disallowedTools', BLOCKED_TOOLS], { cwd, input: prompt, bin, use, project, ...(model ? { model } : {}) });
     } catch (err) {
-      reject(new Error(`Could not start Claude: ${err.message}`));
+      reject(new Error(claudeStartError(err)));
       return;
     }
     let stdout = '';
@@ -163,7 +163,7 @@ export function askClaude(prompt, { cwd, bin, timeoutMs = TIMEOUT_MS, spawn = sp
     child.stderr.on('data', (chunk) => {
       stderr = (stderr + chunk).slice(-2000);
     });
-    child.on('error', (err) => finish(new Error(`Could not start Claude: ${err.message}`)));
+    child.on('error', (err) => finish(new Error(claudeStartError(err))));
     child.on('close', (code) => {
       let out = null;
       try {
