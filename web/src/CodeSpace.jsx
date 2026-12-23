@@ -5,7 +5,7 @@ import { Hunks } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Window, usePhone, useSidewaysPhone } from './Window.jsx';
 import { MoreMenu } from './TopBarFit.jsx';
-import { phoneCodeArea, pinchView } from './touch.js';
+import { phoneCodeArea, pinchView, tapWords } from './touch.js';
 import {
   codeSpaceLayout, placeSymbols, searchNodes, fitView, viewAt, flightView, clampK, MIN_K, MAX_K, hash32, SYMBOL_STEP,
 } from './codespaceLayout.js';
@@ -1147,7 +1147,8 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
 
         {view && model && !(comparing && walk.stops.length > 0 && !overview && !focusView) && (
           <div className="hint cs-hint">
-            {loading ? 'Loading…'
+            {/* Written for a mouse; tapWords says "tap" (and "pinch to zoom") on a touch screen. */}
+            {tapWords(loading ? 'Loading…'
               : overview ? 'Each box is a part of the project. Point at a box or arrow to see what is behind it; click a box to fly into it. Scroll to zoom, drag to move around.'
               : focusView ? 'Click a box to put it in the middle. Double-click one to see it in the space.'
               : tourWorkflow ? 'Follow the workflow with “Next step”, or click a step to fly to it.'
@@ -1155,7 +1156,7 @@ export function CodeSpace({ active, branch, sha, branches, onBranch, onBack, bac
               : k < FILE_K ? 'Each cloud is a part of the project (a folder or group of files). Click one to fly in, or scroll to zoom.'
               : k < SYMBOL_K ? (counts?.symbols > 0 ? 'Each dot is a file. Click one to read about it, or zoom in on it to see its classes and functions.' : 'Each dot is a file. Click one to read about it and see its code.')
               : symbolsDrawn.length > 0 ? 'Click a file, class or function to read about it and see its code.'
-              : 'Each dot is a file. Click one to see what is inside it.'}
+              : 'Each dot is a file. Click one to see what is inside it.')}
           </div>
         )}
       </div>
