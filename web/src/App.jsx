@@ -1193,10 +1193,11 @@ export default function App() {
   };
 
   // "Stop": Claude ends its work on `branch` now; the work so far is kept (it can be continued or started over).
-  const stopTask = async (branch) => {
+  const stopTask = async (branch, andAutopilot = false) => {
     try {
-      await api('/api/branches/stop', { branch });
-      toast(`Stopping Claude on ${branch}. The work so far is kept.`, 'ok');
+      const res = await api('/api/branches/stop', { branch, ...(andAutopilot ? { andAutopilot: true } : {}) });
+      if (res.tasks) setTasks(res.tasks);
+      toast(`Stopping Claude${andAutopilot ? ' and autopilot' : ''} on ${branch}. The work so far is kept.`, 'ok');
     } catch (err) {
       toast(err.message, 'error');
       throw err;

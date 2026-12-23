@@ -1172,8 +1172,10 @@ export async function openProject(repoArg, opts = {}) {
   // it can be continued above or started over from another branch below.
   router.post('/branches/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
+    // "Stop Claude and autopilot": autopilot goes off first, so no new task starts when this one ends.
+    if (req.body.andAutopilot && tasks.autopilot.on) tasks.setAutopilot({ on: false });
     const job = jobs.stop(branch);
-    res.json({ job });
+    res.json({ job, ...(req.body.andAutopilot ? { tasks: tasks.view() } : {}) });
   }));
 
   // "Start over from another branch": Claude's unfinished task on `branch` (stopped, failed or interrupted) is thrown
@@ -2437,8 +2439,23 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/autopilot', wrap(async (req, res) => {
-    const { on, maxParallel, gather, gatherFrom, resumeAfterLimit, only } = req.body;
+    const { on, maxParallel, gather, gatherFrom, resumeAfterLimit, only, stopRunning } = req.body;
     if (on) refuseWhileUpdating();
+    // "Stop autopilot and its tasks": autopilot goes off first, then the jobs of the tasks it is building are stopped
+    // (only those: not chats, commands or reviews).
+    if (on === false && stopRunning) {
+      const building = tasks.tasks.filter((t) => t.status === 'building' && t.branch).map((t) => t.branch);
+      tasks.setAutopilot({ on: false, maxParallel, gather, gatherFrom, resumeAfterLimit });
+      for (const branch of building) {
+        try {
+          jobs.stop(branch);
+        } catch {
+          /* it ended meanwhile */
+        }
+      }
+      res.json({ tasks: tasks.view() });
+      return;
+    }
     if (gatherFrom && !(await repo.branchExists(String(gatherFrom)))) throw new Error(`There is no branch called '${gatherFrom}'`);
     // only: the tasks the person picked for autopilot (left out: all of them).
     tasks.setAutopilot({ on, maxParallel, gather, gatherFrom, resumeAfterLimit, only: Array.isArray(only) ? only : undefined });
