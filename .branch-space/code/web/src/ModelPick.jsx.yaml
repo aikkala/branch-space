@@ -11,8 +11,9 @@ symbols:
     description: The models and reasoning levels to choose from, with the Settings choices, loaded once and shared by every part of the page that shows them.
     fingerprint: a68580b4
   ContinueWithModel:
-    description: The "Continue with another model…" button next to "Continue this task" in the branch panel and a task's details. It opens the model and reasoning level choices and carries on at once with the picked one; when Claude's stop message named the model whose limit ran out, or the latest usage report says the task's model is used up, it says so in plain words and starts on another model that isn't used up. It can be opened and closed from outside, when something beside it depends on that.
-    fingerprint: b882a699
+    description: >
+      The model and reasoning level picker opened by "With another model…" in the Continue split button's menu (branch panel and a task's window), with "Cancel model change" and "↻ Continue with Opus · high reasoning". When Claude's stop message named the model whose limit ran out, or the latest usage report says the task's model is used up, it says so and starts on another model that isn't used up; when the account's whole limit is used up it says first that another model would most likely stop again.
+    fingerprint: 20cb36f6
   shareLimits:
     description: The page hands the newest usage limits of its project's Claude account to the model pickers.
     fingerprint: d4bb4cfd

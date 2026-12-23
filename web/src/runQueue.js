@@ -65,14 +65,37 @@ export function newSlotNumber(jobs = [], count = 1) {
 }
 
 /**
- * The slot a new job goes to by default: the first empty one, else the one with the fewest waiting (the lowest of ties).
- * Only the setting's slots: a temporary one gets jobs only when someone picks it.
+ * Slots `lines` (see slotLines) ordered from the least busy: fewest waiting, then fewest running, then the lowest number.
+ */
+const leastBusy = (lines) => [...lines].sort((a, b) => a.waiting.length - b.waiting.length || a.running.length - b.running.length || a.slot - b.slot);
+
+/**
+ * The slot a new job goes to by default: the first empty one, else the one with the fewest waiting, of those the one
+ * with the fewest running, and of those the lowest (see defaultSlotWhy for the words). Only the setting's slots: a
+ * temporary one gets jobs only when someone picks it. (The same as defaultSlot in server/runQueue.js.)
  */
 export function defaultSlot(jobs = [], count = 1) {
   const lines = slotLines(jobs, count).filter((l) => !l.temporary);
   const empty = lines.find((l) => !l.running.length && !l.waiting.length);
   if (empty) return empty.slot;
-  return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
+  return leastBusy(lines)[0].slot;
+}
+
+/**
+ * Why defaultSlot picks the slot it does, in words that hold whatever the other slots look like: "it is free", "it has
+ * the fewest jobs waiting", "it has as few jobs waiting as any, and nothing running" (a tie broken by what runs there),
+ * or, when the least busy slots are alike, "it is the first of the least busy slots".
+ */
+export function defaultSlotWhy(jobs = [], count = 1) {
+  const lines = leastBusy(slotLines(jobs, count).filter((l) => !l.temporary));
+  const [best, second] = lines;
+  if (!best) return '';
+  if (!best.running.length && !best.waiting.length) return 'it is free';
+  if (!second || best.waiting.length < second.waiting.length) return 'it has the fewest jobs waiting';
+  if (best.running.length < second.running.length) {
+    return `it has as few jobs waiting as any, and ${best.running.length ? 'the fewest running' : 'nothing running'}`;
+  }
+  return 'it is the first of the least busy slots';
 }
 
 /** The slot the picker starts on: `suggested` (Claude's) when it is a slot there is now (temporary too), else the default. */
@@ -95,17 +118,56 @@ export function slotOffers(jobs = [], count = 1) {
   return free.slice(0, next.length).map((slot, i) => ({ slot, ...next[i] }));
 }
 
+/** The setting's slots that are free (nothing runs or waits there) while jobs wait in other slots, unless `paused`. */
+const freeWhileWaiting = (lines, paused) => (paused || !lines.some((l) => l.waiting.length) ? []
+  : lines.filter((l) => !l.temporary && !l.running.length && !l.waiting.length).map((l) => l.slot));
+
 /**
  * The whole queue in a few words, for the folded "Queue and settings" section of the Console on a phone: "1 running,
- * 2 waiting", "empty", with "(paused)" while the person paused it ("paused" alone when nothing waits or runs).
+ * 2 waiting", "empty", with "(paused)" while the person paused it ("paused" alone when nothing waits or runs). When a
+ * slot is free while jobs wait, they wait for the job before them in their own slot, so that is said: "3 running, 1
+ * waiting for its slot" (see queueSummaryWhy for the whole reason).
  */
 export function queueSummary(jobs = [], count = 1, paused = false) {
   const lines = slotLines(jobs, count);
   const running = lines.reduce((n, l) => n + l.running.length, 0);
   const waiting = lines.reduce((n, l) => n + l.waiting.length, 0);
-  const words = [running ? `${running} running` : '', waiting ? `${waiting} waiting` : ''].filter(Boolean).join(', ');
+  const own = freeWhileWaiting(lines, paused).length ? ` for ${waiting === 1 ? 'its' : 'their'} slot` : '';
+  const words = [running ? `${running} running` : '', waiting ? `${waiting} waiting${own}` : ''].filter(Boolean).join(', ');
   if (paused) return words ? `${words} (paused)` : 'paused';
   return words || 'empty';
+}
+
+/**
+ * Why jobs wait while the queue sums up as it does (queueSummary), for its hover text: paused, or, when a slot is free
+ * while jobs wait, that they wait for the job before them in their own slot and never move by themselves, and which
+ * free slot one could be moved to. '' when there is nothing to explain.
+ */
+export function queueSummaryWhy(jobs = [], count = 1, paused = false) {
+  const lines = slotLines(jobs, count);
+  if (!lines.some((l) => l.waiting.length)) return '';
+  if (paused) return 'The queue is paused: nothing waiting starts until you resume it.';
+  const free = freeWhileWaiting(lines, paused);
+  if (!free.length) return 'Every slot is busy: each waiting job starts when the jobs before it in its slot have ended.';
+  const from = lines.filter((l) => l.waiting.length).map((l) => l.slot);
+  const named = (list) => (list.length === 1 ? `slot ${list[0]}` : `slots ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
+  return `A job waiting in ${named(from)} waits for the job before it in its own slot to end, so it can use its results: it never moves to a free slot by itself. ${named(free).replace(/^s/, 'S')} ${free.length === 1 ? 'is' : 'are'} free: press ${free.length === 1 ? 'its chip' : 'one'} to move a waiting job there.`;
+}
+
+/**
+ * What the marks on slot `line`'s chip or row mean, for its hover text: its dots (a filled one for each job running, a
+ * ring for each waiting, brown while the queue is `paused`, a dashed ring when free), and, on a Console chip, the name
+ * in colour while something runs, the outline and "free" when a waiting job could move there (`offer`), and the dashed
+ * outline of a temporary slot.
+ */
+export function slotLegend(line, { paused = false, offer = false, chip = false } = {}) {
+  const out = [];
+  if (!line.running.length && !line.waiting.length) out.push('Dashed ring: free, nothing runs or waits here.');
+  if (line.running.length) out.push(`Filled dot: a job running here${chip ? ' (the slot\'s name is in colour while one runs)' : ''}.`);
+  if (line.waiting.length) out.push(`Ring: a job waiting here${paused ? ', brown while the queue is paused' : ''}.`);
+  if (offer) out.push('Outlined and marked “free”: a job waiting in another slot could move here.');
+  if (line.temporary) out.push(`“temporary”${chip ? ' and a dashed outline' : ''}: a slot added just for now, which goes away by itself once it is empty.`);
+  return out.join(' ');
 }
 
 /** A job's name for the slot lists: its name, else its Console tab's (`tabs`: the Console's tabs), else its command. */
@@ -233,8 +295,9 @@ export function pickedSlot(jobs = [], count = 1, suggested = null, picked = null
 
 /**
  * What a job's card says about the slot Claude suggested (`suggested`, with its reason `why`, from ```job because="…"```):
- * { missing, why }. `missing`: when there is no such slot, which slot is picked instead and why ("Claude suggested slot
- * 5, but the project has only 2 slots, so slot 2 is picked instead: it is free."). `why`: under Claude's pick, its reason
+ * { missing, why }. `missing`: when there is no such slot, that it doesn't exist (never renumbered to one that does),
+ * which slot is picked instead and why ("Claude suggested slot 5, which doesn't exist (the project has 2 slots, and a
+ * new one would be slot 3). Slot 2 is picked instead: it is free.", see defaultSlotWhy). `why`: under Claude's pick, its reason
  * ("Claude's reason: it needs Job 3's results"), or, when its pick is busy while another slot is free and it gave none,
  * that it didn't say why and which slot is free. Each '' when there is nothing to say.
  */
@@ -246,8 +309,9 @@ export function suggestionWords(jobs = [], count = 1, suggested = null, why = nu
   const isFree = (l) => !l.running.length && !l.waiting.length;
   if (!line) {
     const instead = defaultSlot(jobs, count);
-    const reason = isFree(lines.find((l) => l.slot === instead)) ? 'it is free' : 'it has the fewest jobs waiting';
-    return { missing: `Claude suggested slot ${wish}, but the project has only ${lines.length} ${lines.length === 1 ? 'slot' : 'slots'}, so slot ${instead} is picked instead: ${reason}.`, why: '' };
+    const next = newSlotNumber(jobs, count);
+    const have = `the project has ${lines.length} ${lines.length === 1 ? 'slot' : 'slots'}${next ? `, and a new one would be slot ${next}` : ''}`;
+    return { missing: `Claude suggested slot ${wish}, which doesn't exist (${have}). Slot ${instead} is picked instead: ${defaultSlotWhy(jobs, count)}.`, why: '' };
   }
   const reason = String(why ?? '').trim();
   if (reason) return { missing: '', why: `Claude's reason: ${reason}` };
@@ -269,6 +333,20 @@ export function addWords(pick, next = null, anyway = false) {
 export function startNowWords(paused = false) {
   if (paused) return '“Start now” runs it right away, outside the slots, while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting.';
   return '“Start now” runs it right away, outside the slots: nothing can be lined up behind it, as it would in a slot.';
+}
+
+/**
+ * When a job on a card would run while the person paused the queue, said once, for the slot picked on the card (`pick`:
+ * a slot number, 'new' for a new temporary slot `next`, or 'queue' with a single slot): where it waits, behind how many
+ * jobs, and that it starts only once they resume the queue (and those have ended); then what "Start now" does instead.
+ */
+export function pausedJobWords(jobs = [], count = 1, pick = 'queue', next = null) {
+  const slot = pick === 'queue' ? 1 : pick === 'new' ? null : Math.trunc(Number(pick));
+  const line = slot ? slotLines(jobs, count).find((l) => l.slot === slot) : null;
+  const before = line ? line.running.length + line.waiting.length : 0;
+  const where = pick === 'new' ? `a new slot ${next}` : pick === 'queue' ? 'the queue' : `slot ${slot}`;
+  const after = before ? ` and the ${before === 1 ? 'job' : `${before} jobs`} before it there ${before === 1 ? 'has' : 'have'} ended` : '';
+  return `Queue paused: added to ${where}, this job starts only once you resume the queue${after}. “Start now” runs it right away instead, outside the slots; the jobs waiting in the slots keep waiting.`;
 }
 
 /** What picking "+ New slot" (number `slot`) on a job's card means, in one sentence under its buttons. */

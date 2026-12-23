@@ -1,0 +1,61 @@
+done:
+  - When the usage limit stopped the work, the main action is the one that works (continue at the reset time, or switch accounts); another model is only in a menu and says it shares the limit
+  - The out-of-usage reason is said once, first, next to the actions, and names the account as an account ("the account Default")
+  - One main way to continue, as a split button "[↻ Continue this task | ▾]" shared by the branch panel and the task window; the other ways are in its menu with hints; "Start over" says from what and that the work is thrown away; the picker's Cancel says what it cancels
+  - Unfinished branches no longer look finished (chip, top message), and the panel's end says why it stopped and which task
+  - '"New task on this branch", "Send to GitHub without a PR" and the Into main line say clearly what they do'
+  - 'The merge-unfinished dialog: plan "to-dos" vs commit "steps", a button to let Claude finish, a clear opt-out, a visible join switch'
+  - 'The "This task didn''t finish" window: one row, branch name as link, no "Show its branch", hover text on "Put back in the list", usage-limit aware; shown in a tour screen'
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The Continue actions are one split button whose main part is the way that works; at the usage limit it is "Continue at <time> by itself", with Continue now, another model (said to share the limit) and Start over from scratch in its menu
+    done: [1, 3]
+    files: [web/src/SplitButton.jsx, web/src/ModelPick.jsx, web/src/SidePanel.jsx, web/src/usageStop.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: continueMain, anotherModelHint and the rendered split button, test: server/stoppedWork.test.js }
+      - { kind: test, what: The out-of-usage box puts the reason first and keeps another model in the menu, test: server/anotherModelNote.test.js }
+      - { kind: picture, what: Branch panel out of usage (phone), before and after, file: after-branch-failed-390x844.png }
+      - { kind: picture, what: The Continue menu, file: after-continue-menu-390x844.png }
+      - { kind: picture, what: Another model picked from the menu, warning first, "Cancel model change", file: after-continue-other-model-1280x800.png }
+  - claim: The out-of-usage message shows once (Claude's own stop message is hover text) and names the account as "the account Default"
+    done: [2]
+    files: [web/src/usageStop.js, web/src/SidePanel.jsx, server/usageLimit.test.js]
+    evidence:
+      - { kind: test, what: accountWords, usageStopText, limitMessageOnly, test: server/stoppedWork.test.js }
+      - { kind: picture, what: Before (three copies of the message), file: before-branch-failed-390x844.png }
+  - claim: An unfinished branch's chip says "Out of usage" or "Unfinished" instead of "Merges cleanly into main", the top note no longer says it will be "asked to confirm before it is merged", and "Into main" says why it stopped, on which task and how far it got
+    done: [4, 5]
+    files: [web/src/unfinished.js, web/src/SidePanel.jsx, server/branchPanelCards.test.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: unfinishedChip, unfinishedLine and the rendered Into main card, test: [server/stoppedWork.test.js, server/branchPanelCards.test.js] }
+      - { kind: picture, what: End of the panel at 1920x1080 (whole panel fits, reason and task in view), file: after-branch-failed-end-1920x1080.png }
+  - claim: '"Continue work on this branch" is now "New task on this branch" (hover text points to Continue for the stopped task), and "Send this branch to GitHub" is "Send to GitHub without a PR"'
+    done: [5]
+    files: [web/src/SidePanel.jsx, web/src/App.jsx, scripts/phone-tour.mjs, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Build more labels and titles, test: server/branchPanelOrder.test.js }
+  - claim: The merge-unfinished dialog counts Claude's plan in to-dos, has a main button to let Claude finish (at the reset time when out of usage), says the opt-out turns off only the PR question, and the join switch is a small button; the drag-merge dialog gets the same finish button
+    done: [6]
+    files: [web/src/Dialogs.jsx, web/src/JoinMethod.jsx, web/src/App.jsx, server/mergeUnfinished.test.js]
+    evidence:
+      - { kind: test, what: Rendered merge window and summary source, test: [server/stoppedWork.test.js, server/mergeUnfinished.test.js] }
+      - { kind: picture, what: Merge-unfinished dialog after, file: after-merge-unfinished-390x844.png }
+      - { kind: picture, what: Before, file: before-merge-unfinished-390x844.png }
+  - claim: The "This task didn't finish" window has one bottom row (Remove task · Cancel · Edit · Put back in the list · ↻ Continue this task ▾), the branch name as link, hover text on Put back in the list; a task the usage limit put back on the list uses the same window and can be continued from its branch
+    done: [7]
+    files: [web/src/Dialogs.jsx, web/src/taskActions.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Rendered failed and usage-limit task windows, button order, test: server/stoppedWork.test.js }
+      - { kind: picture, what: Usage-limit task window at desktop size, one row, file: after-task-unfinished-1280x800.png }
+      - { kind: picture, what: Its Continue menu on a phone, file: after-task-unfinished-menu-390x844.png }
+  - claim: The tour's sample data has the waiting task that a usage-limit stop really leaves (it was missing), and new screens continue-menu, task-unfinished and task-unfinished-menu; the changed screens pass with no findings at phone and desktop sizes
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour on the changed screens, command: "npm run phone-tour -- --out /tmp/tour-check --only branch-failed,continue-other-model,continue-menu,merge-unfinished,task-unfinished --no-compare", expect: "Phone tour passed" }
+      - { kind: text, what: Full phone tour after the change (styles.css changed), text: "578 screenshots of 146 screens at 390x844, 360x740, 1280x800 and 1920x1080: no failing checks, and no findings on any screen this change touches; the other findings are text shortened with … on Console and chat screens this change doesn't touch. Report: outputs/feature_clarify-stopped-unfinished-branches/tour-full/report.md", result: "Phone tour passed" }
+  - claim: Code Space descriptions are updated for the changed and new functions and files
+    done: [1, 2, 3, 4, 5, 6, 7]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Only two descriptions from before this change are flagged, command: "node bin/branch-space.js map status" }

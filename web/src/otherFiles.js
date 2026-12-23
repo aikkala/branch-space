@@ -63,11 +63,14 @@ export function madeWhere(madeIn, here = false) {
 /**
  * Which sub-labels a run's files section shows: only when it has more than one kind (pictures, pages, other files,
  * pictures saved elsewhere), so a run that only made a CSV has no lone "Other files". `pictures`/`pages`/`others`/`outside`
- * are the lists of each kind. Returns { pictures, pages, others } as the label to show or null.
+ * are the lists of each kind. `where`: where the files were looked for ("in the copy of feature/x", see madeWhere), given
+ * when some were saved elsewhere too: the heading above is about everything the run made, so each label of the files in
+ * the copy says so ("Pictures in the copy of feature/x") and none reads as if "Pictures saved elsewhere" were in it.
+ * Returns { pictures, pages, others } as the label to show or null.
  */
-export function madeLabels({ pictures = [], pages = [], others = [], outside = [] }) {
+export function madeLabels({ pictures = [], pages = [], others = [], outside = [], where = null }) {
   const kinds = [pictures, pages, others, outside].filter((l) => l?.length > 0).length;
-  const label = (list, text) => (kinds > 1 && list?.length > 0 ? text : null);
+  const label = (list, text) => (kinds > 1 && list?.length > 0 ? (outside?.length > 0 && where ? `${text} ${where}` : text) : null);
   return { pictures: label(pictures, 'Pictures'), pages: label(pages, 'Pages'), others: label(others, 'Other files') };
 }
 

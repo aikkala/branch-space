@@ -11,8 +11,8 @@ symbols:
     fingerprint: 0870607a
   canContinueTask:
     description: >
-      Whether an unfinished task (for example one stopped by a usage limit) can be continued on its own branch from where Claude stopped: its branch is still there and Claude's job on it can be continued.
-    fingerprint: 7f02fff6
+      Whether a task Claude didn't finish (failed, or put back on the list by the usage limit) can be continued on its branch from where Claude stopped.
+    fingerprint: 90dcedfe
   canSendTask:
     description: >
       Whether a task can be sent to another open project because it was added to this one by mistake: only before Claude has started on it, or after Claude skipped it.
@@ -48,3 +48,7 @@ symbols:
     description: >
       When Claude's usage limit resets, written short for a note: the time, with the day when it isn't today.
     fingerprint: 1d9a7fef
+  unfinishedBranch:
+    description: >
+      The branch an unfinished task's work is on: a failed task's own branch, or the branch a task the usage limit put back on the list carries on from.
+    fingerprint: 003a25fe

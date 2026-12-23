@@ -28,15 +28,20 @@ test('nothing to warn about once the limit has started over or another account i
 });
 
 const panel = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
-const box = panel.slice(panel.indexOf('function StoppedByLimit('), panel.indexOf('function ContinueTask('));
+const box = panel.slice(panel.indexOf('function ContinueStopped('), panel.indexOf('function StartOver('));
 
-test('the box is below the model choice while it is open, and its button is plain then', () => {
-  assert.match(box, /pickingModel \? <>\{model\}\{box\}<\/> : <>\{box\}\{model\}<\/>/);
-  assert.match(box, /secondary \? 'wide' : 'primary wide'/);
+test('the reason comes first, then the Continue split button, and the model choice opens under it, the button plain then', () => {
+  const reason = box.indexOf('out-of-usage-text');
+  const split = box.indexOf('<SplitButton ');
+  const picker = box.indexOf('<ContinueWithModel ');
+  assert.ok(reason > 0 && reason < split && split < picker, 'reason, button, picker');
+  assert.match(box, /<SplitButton wide primary=\{!open\}/);
+  // Another model is only in the menu (said to share the account's limit), never the main part while the account is used up.
+  assert.match(box, /if \(canPick && !modelLeads\) items\.push\(\{ key: 'model', label: 'With another model…', hint: anotherModelHint\(job, choice\)/);
 });
 
 test('the box has a way to open Settings and says when "Continue now" helps', () => {
-  assert.match(box, /Pick another account in Settings/);
-  assert.match(box, /Raised your limit just now\?/);
+  assert.match(box, /To carry on now, <button type="button" className="link" onClick=\{onOpenSettings\}>use another account \(Settings\)<\/button>/);
+  assert.match(box, /Only if you raised your limit just now; otherwise Claude stops again at once\./);
   assert.doesNotMatch(box, /Continue now anyway/);
 });

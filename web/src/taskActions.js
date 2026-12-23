@@ -33,14 +33,25 @@ export function continuingText(task, job) {
 }
 
 /**
+ * The branch an unfinished task's work is on: a failed task's own branch, or, for a task the usage limit put back on
+ * the list (waiting, `resumeFrom`), the branch it carries on from. Null for any other task.
+ */
+export function unfinishedBranch(task) {
+  if (task?.status === 'failed') return task.branch ?? null;
+  if (task?.status === 'waiting') return task.resumeFrom ?? null;
+  return null;
+}
+
+/**
  * Can this unfinished task be continued on its own branch, from where Claude stopped (for example after a usage
- * limit)? It must have failed, its branch must still be there and Claude's job on it must be one that can be
- * continued (`canContinueJob`: canContinue from unfinished.js, passed in to keep this file free of other modules).
+ * limit)? It must have failed (or been put back on the list by the usage limit, see unfinishedBranch), its branch must
+ * still be there and Claude's job on it must be one that can be continued (`canContinueJob`: canContinue from
+ * unfinished.js, passed in to keep this file free of other modules).
  */
 export function canContinueTask(task, { branches = [], jobs = {}, canContinueJob }) {
-  if (task?.status !== 'failed' || !task.branch) return false;
-  if (!branches.includes(task.branch)) return false;
-  return !!canContinueJob(jobs[task.branch]);
+  const branch = unfinishedBranch(task);
+  if (!branch || !branches.includes(branch)) return false;
+  return !!canContinueJob(jobs[branch]);
 }
 
 /**

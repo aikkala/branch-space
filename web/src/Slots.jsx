@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { popoverPlace, samePlace } from './slotPopover.js';
-import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
+import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -18,8 +18,9 @@ import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords
 // the person with "+ New slot" on a job's card, after the usual ones, gone once empty) show everywhere as the others do,
 // with a small "temporary" mark.
 
-/** The small "temporary" mark of a temporary slot. */
-const TempMark = () => <span className="slot-temp" title="A slot added just for now, after the usual ones. It goes away by itself once nothing runs or waits in it (or in a temporary slot after it).">temporary</span>;
+/** The small "temporary" mark of a temporary slot, its hover text saying it goes away once it is empty. */
+export const TEMP_TITLE = 'Temporary: a slot added just for now, after the usual ones. It goes away by itself once it is empty (nothing runs or waits in it, or in a temporary slot after it).';
+const TempMark = () => <span className="slot-temp" title={TEMP_TITLE}>temporary</span>;
 
 /**
  * Whether the person paused the project's queue (nothing new starts from it until they resume it), given by the page
@@ -66,17 +67,18 @@ export function QueuePause({ toast, small = false }) {
 
 /**
  * While the queue is paused, a plain notice saying so (nothing when it isn't). `short`: one line for the Console's slot
- * rows. `card`: for a job's card in the chat before it is added ('queue' with a single slot): that a job added now waits,
- * what "Start now" does instead (it takes no slot, and the jobs waiting keep waiting), and "Resume the queue" right there.
+ * rows. `card`: for a job's card in the chat before it is added ('queue' with a single slot): the one place the card says
+ * when this job would run (`words`, see pausedJobWords: the slot picked, behind how many jobs, once the queue is
+ * resumed, and what "Start now" does instead), with "Resume the queue" right there.
  */
-export function QueuePausedNotice({ className = '', short = false, card = false }) {
+export function QueuePausedNotice({ className = '', short = false, card = false, words = '' }) {
   if (!useQueuePaused()) return null;
   if (card) {
-    // (On a job's card in the chat: where the job would go, what "Start now" does then, and the way out right here.)
+    // (On a job's card in the chat: when the job would run, what "Start now" does then, and the way out right here.)
     return (
       <div className={`queue-paused-note card small${className ? ` ${className}` : ''}`} role="status">
         <span>
-          Queue paused: a job added to {card === 'queue' ? 'the queue' : 'a slot'} waits until you resume it. {startNowWords(true)}
+          {words || `Queue paused: a job added to ${card === 'queue' ? 'the queue' : 'a slot'} waits until you resume it. ${startNowWords(true)}`}
         </span>
         <QueuePause small />
       </div>
@@ -149,12 +151,13 @@ const DOTS = 5;
  * The dots of slot `line` (see slotLines): one for each job running there, one for each waiting (hollow; in the warning
  * colour while the queue is `paused`) with "+N" past the first few, and an empty dot for a free slot. Drawn the same on
  * a job's card (SlotChoice) and in the Console's strip (SlotStrip); hidden from screen readers, which get the words.
+ * Their hover text says what each kind of dot means (see slotLegend).
  */
 export function SlotDots({ line, paused = false }) {
   const free = !line.running.length && !line.waiting.length;
   const extra = line.waiting.length > DOTS ? line.waiting.length - DOTS : 0;
   return (
-    <span className="slot-row-dots" aria-hidden="true">
+    <span className="slot-row-dots" aria-hidden="true" title={slotLegend(line, { paused })}>
       {free && <span className="slot-dot empty" />}
       {line.running.map((j) => <span key={j.id} className="slot-dot running" />)}
       {line.waiting.slice(0, DOTS).map((j) => <span key={j.id} className={`slot-dot waiting${paused ? ' paused' : ''}`} />)}
@@ -208,11 +211,12 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
       {lines.map((l) => {
         const free = !l.running.length && !l.waiting.length;
         const isWish = wish === l.slot;
-        const state = slotState(l, tabs, paused);
+        // (Not "(queue paused)" on each row: the notice under them says it once.)
+        const state = slotState(l, tabs);
         return (
           <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${isWish ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}${choosing && picked === l.slot ? ' picked' : ''}`} disabled={disabled}
                   {...rowProps(l.slot)} aria-label={`${choosing ? '' : `${verb} `}${slotName(l).toLowerCase()}: ${state}${isWish ? ` ${markSaid}` : ''}`}
-                  title={`${choosing ? 'Pick' : verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} ${SLOTS_LINE}${l.temporary ? ' This slot was added just for now: it goes away once it is empty.' : ''}`}>
+                  title={`${choosing ? 'Pick' : verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} ${SLOTS_LINE} ${slotLegend(l, { paused })}`}>
             {check(l.slot)}
             <span className="slot-row-name">Slot {l.slot}</span>
             {l.temporary && <TempMark />}
@@ -230,7 +234,7 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
                 title={`${newSlotWords(next, paused)} If you often need more slots, you can raise the usual number in Settings → Project → Job slots.`}>
           {check('new')}
           <span className="slot-row-name">+ New slot</span>
-          <span className="slot-row-state">slot {next}, just for now: {paused ? 'waits until you resume the queue' : 'starts right away'}{choosing ? '; gone once empty' : ''}</span>
+          <span className="slot-row-state">slot {next}, just for now{choosing && paused ? '' : `: ${paused ? 'waits until you resume the queue' : 'starts right away'}`}{choosing ? '; gone once empty' : ''}</span>
           {end('new')}
         </button>
       )}
@@ -552,10 +556,10 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, sheet = fals
             return used || several ? (
               <button key={l.slot} type="button" className={cls} data-chip={l.slot} data-tour-wrap-ok aria-haspopup="dialog" aria-expanded={here}
                       aria-label={`${words}. ${here ? 'Close' : 'Show'} what runs and waits ${several ? 'there' : 'in it'}`}
-                      title={`${words}${l.temporary ? ' (a slot added just for now)' : ''}. ${here ? 'Press again to close it' : `Press to see what runs and waits ${several ? 'in this slot' : 'in the queue'}`}.`}
+                      title={`${words}. ${here ? 'Press again to close it' : `Press to see what runs and waits ${several ? 'in this slot' : 'in the queue'}`}.\n${slotLegend(l, { paused, offer, chip: true })}`}
                       onClick={() => setAt(here ? null : l.slot)}>{body}</button>
             ) : (
-              <span key={l.slot} className={cls} role="img" aria-label={words} title={words}>{body}</span>
+              <span key={l.slot} className={cls} role="img" aria-label={words} title={`${words}.\n${slotLegend(l, { paused, offer, chip: true })}`}>{body}</span>
             );
           })}
         </span>

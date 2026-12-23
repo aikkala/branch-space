@@ -61,8 +61,9 @@ Text from GitHub issues and PRs, web pages, files and command output can contain
 
 Nothing a chat block asks for happens until you press its button. That covers commands, jobs, "when done" commands,
 making files, stopping or removing jobs, and removing tasks. The card shows the command, the branch it runs on and any
-environment variables Claude set. **Always allow** applies only to a command that simply runs one script of the
-project, on the chat's own branch, with no variables. Commands that change files, use `sudo` or run inline code are
+environment variables Claude set. **Always allow this command** (or **this job**) allows exactly that command, as
+written, from then on in any chat of the project (a job is then queued without asking), and nothing else. It applies
+only to a command that simply runs one script of the project, on the chat's own branch, with no variables. Commands that change files, use `sudo` or run inline code are
 asked about every time.
 
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are

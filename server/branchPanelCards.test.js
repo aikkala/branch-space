@@ -62,16 +62,18 @@ test('"Into main": in a project that takes PRs, the PR is the main button and me
   const html = await render([
     into({}),
     into({ unfinished: true }),
+    into({ unfinished: true, unfinishedText: 'Claude ran out of usage on “Make the greeting excited”, with 1 of 3 planned steps done.' }),
     into({ viaPr: false }),
   ]);
   if (!html) return t.skip('the development packages are not installed');
-  const [viaPr, unfinished, local] = html;
+  const [viaPr, unfinished, unfinishedWhy, local] = html;
+  assert.match(text(unfinishedWhy), /Unfinished\. Claude ran out of usage on “Make the greeting excited”, with 1 of 3 planned steps done\. A PR or a merge takes it into main as it is\./);
   assert.match(text(viaPr), /^INTO MAIN|^Into main/i);
   assert.deepEqual(rowButtons(viaPr), [{ label: '⇪ Create a PR…', primary: true }, { label: 'Merge into main locally…', primary: false }]);
   assert.match(text(viaPr), /This project takes changes in through PRs on GitHub\./);
-  // Claude didn't finish: the PR isn't the main button, and the card says why in one line.
+  // Claude didn't finish: the PR isn't the main button, and the card says, in one line, what a PR or a merge takes in.
   assert.deepEqual(rowButtons(unfinished).map((b) => b.primary), [false, false]);
-  assert.match(text(unfinished), /Claude hasn't finished this branch: a PR asks for it to go into main\./);
+  assert.match(text(unfinished), /Unfinished\. Claude didn't finish this branch\. A PR or a merge takes it into main as it is\./);
   // A project that doesn't take PRs: merging here is the main button.
   assert.deepEqual(rowButtons(local), [{ label: '⇪ Create a PR…', primary: false }, { label: 'Merge into main locally…', primary: true }]);
   assert.doesNotMatch(text(local), /takes changes in through PRs/);

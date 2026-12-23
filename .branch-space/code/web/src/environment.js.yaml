@@ -32,5 +32,9 @@ symbols:
     description: "The hover text of the Console status line's Change: picking a Python environment and the variables, or, for a project that isn't Python, only setting the variables."
     fingerprint: d832c8fe
   runsInBrief:
-    description: "What the jobs run in, in as few words as can say it, for the Console's status line (\"conda environment “fit”\", shorter on a phone), saying when the one set isn't found or is only a guess, and \"none (not a Python project)\" rather than \"none picked\" for a project that isn't Python."
-    fingerprint: 10f5ab6e
+    description: "What the jobs run with, in as few words as fit, for the Console's status line: the Python environment for a Python project, the project's own toolchain (\"Runs with: Node (npm)\") for one that isn't Python, both for a mixed one, and nothing when a non-Python project has no known toolchain, never \"Python: none\"."
+    notes: "Shorter on a phone: folders of other toolchains are left out, the full words are in runsTitle."
+    fingerprint: ab82c6b5
+  runsTitle:
+    description: "The hover text of the Console status line's environment part, saying in full what jobs, terminals and Claude's commands run with."
+    fingerprint: d132e1fb

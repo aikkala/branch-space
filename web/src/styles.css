@@ -245,6 +245,7 @@
   --c-chat-handoff: rgba(255, 255, 255, 0.03); /* the note a branch's chat starts with, carried over from the chat where its task was added */
   --c-chat-handoff-accent: var(--muted); /* …its edge and label */
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
+  --c-run-pinned-shadow: rgba(0, 0, 0, 0.45); /* under a job card's command pinned while its slots are picked */
   --c-chat-run-accent: #7dd3fc;
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Other files") */
@@ -539,6 +540,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
 .join-switch { margin: 6px 0 0; text-align: right; }
+.join-switch-button { padding: 3px 10px; font-size: 12.5px; margin-left: 4px; }
 .gh-confirm .join-switch, .rv-confirm .join-switch { flex-basis: 100%; text-align: left; margin: 2px 0 0; }
 .join-options { display: flex; flex-direction: column; gap: 8px; }
 .combined-steps { margin: 4px 0 0; }
@@ -684,15 +686,16 @@ p.dep-unsaved { margin: 4px 0 0; }
 .ran-with-list { margin: 4px 0 0; padding-left: 18px; word-break: break-all; }
 .ran-with-secret { color: var(--c-var-secret); letter-spacing: 1px; }
 .ran-with-value { color: var(--text); }
-/* A project's value the run overrode with its own (the Console's "From the project" fold): dimmed, the value struck through. */
-.ran-with-overridden { color: var(--muted); }
-.ran-with-overridden code, .ran-with-overridden .ran-with-value, .ran-with-overridden .ran-with-secret { color: var(--muted); }
-.ran-with-overridden .ran-with-value, .ran-with-overridden .ran-with-secret { text-decoration: line-through; }
+/* A variable the run set itself in place of the project's value (the Console's "What it ran with" fold): the project's value
+   dimmed and struck through, then an arrow and the value the run used. */
+.ran-with-was { color: var(--muted); text-decoration: line-through; }
+.ran-with-arrow { color: var(--muted); }
+.ran-with-empty { color: var(--muted); font-style: italic; }
 /* "Environment: NAME=value …": a run's own variables on a line of their own under its command (RunVars.jsx, EnvLine). */
-.run-env { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.run-env { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .run-env-label { font-weight: 600; color: var(--c-run-env); }
-.run-env-var { overflow-wrap: anywhere; }
-.run-env-var code { padding: 1px 6px; border-radius: 4px; background: var(--c-chat-code); border-left: 2px solid var(--c-run-env); }
+/* (One chip for each variable, its notes inside it, so a note never reads as the neighbour's.) */
+.run-env-var { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; overflow-wrap: anywhere; padding: 1px 6px; border-radius: 4px; background: var(--c-chat-code); border-left: 2px solid var(--c-run-env); }
 .here-pin.dragging { cursor: grabbing; pointer-events: none; }
 .here-pin.dragging .ring { stroke-width: 2.6; opacity: 1; }
 .here-pin.loose .ring { stroke-dasharray: 3 3; }
@@ -819,6 +822,8 @@ p.dep-unsaved { margin: 4px 0 0; }
 .unfinished-summary .unfinished-steps { margin: 2px 0 8px; font-size: 13px; }
 .unfinished-summary .unfinished-steps li.done { text-decoration: none; opacity: 1; color: inherit; }
 .merge-here-question { font-size: 15px; margin: 14px 0 4px; }
+/* "Continue this task" (or "Continue at … by itself") in a merge window for unfinished work: the safest choice. */
+.unfinished-finish { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; }
 .branch-name-inline { word-break: break-all; }
 .remove-branch-working { padding: 8px 12px; border-left: 3px solid var(--c-warning); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
@@ -834,6 +839,10 @@ p.dep-unsaved { margin: 4px 0 0; }
    whole row, Continue under Cancel, rather than one beside a gap.) */
 .continue-model .actions > button { flex: 1 1 auto; }
 .continue-model .actions > .spacer { display: none; }
+/* The branch panel's "Into main" card, for work Claude didn't finish: what a PR or a merge would take in. */
+.unfinished-into { color: var(--text); }
+.unfinished-into > b:first-child { color: var(--c-unfinished); }
+.continue-model.start-over .restart-row select { min-height: 36px; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
 .restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -1035,6 +1044,8 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .chip.merged { color: var(--c-merged); }
 .chip.running { color: var(--c-running); }
 .chip.remote { color: var(--c-remote); }
+.chip.unfinished { color: var(--c-unfinished); }
+.chip.unfinished.out-of-usage { color: var(--c-out-of-usage); }
 .job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--c-job-status-bg); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
 .job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
@@ -1372,6 +1383,11 @@ button.link:hover { background: none; }
 .console-draft > h3 { margin: 0 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .console-draft > .msg-run-command, .console-draft > .console-form, .console-draft > .slot-choice { align-self: stretch; }
 .console-draft-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.console-draft-hint { margin: 0; }
+/* After Cancel, where the "Run N (new)" tab was: says the setup was dropped, with Undo (DroppedDraft in Console.jsx). */
+.console-dropped { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 8px; border-left: 2px dashed var(--c-console-run-draft); }
+/* In a split Console, the top of each half names its tab and run (HalfTitle in Console.jsx). */
+.console-half-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 /* (The tab's top bar: how the run stands, then its buttons, in one place however much it printed.) */
 .console-run-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .console-run-top .msg-run-state { margin: 0; }
@@ -1729,6 +1745,12 @@ button.link:hover { background: none; }
 .console-run-pick.queued { border-style: dashed; color: var(--c-chat-run-queued); }
 .msg-run-label { font-size: 12px; color: var(--c-chat-run-accent); }
 .msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
+/* What will run (Claude's line about it and the command, see RunMessage): while a job's card offers its slots, pinned to
+   the top of the chat as the person scrolls down to them, on an opaque band of the card's own colour. */
+.msg-run-what { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.msg-run-what.pinned { position: sticky; top: 0; z-index: 2; margin: -9px -12px 0; padding: 9px 12px 6px; border-radius: 12px 12px 0 0;
+  background: linear-gradient(var(--c-chat-run), var(--c-chat-run)), linear-gradient(var(--panel), var(--panel)), var(--bg);
+  box-shadow: 0 6px 6px -6px var(--c-run-pinned-shadow); }
 .msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
 .msg-run-state { display: flex; align-items: center; gap: 6px; }
 /* changing a command before it runs (see CommandText in ChatRun.jsx) */
@@ -2302,6 +2324,20 @@ h3.question-head { color: var(--c-question); }
 }
 .choice-menu .menu-action:hover, .choice-menu .menu-action:focus-visible { background: var(--c-menu-hover); }
 .choice-menu .menu-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+/* A split button, [↻ Continue this task | ▾] (SplitButton.jsx): the main action and the ▾ joined into one, with the
+   same menu. `.wide` takes the whole row, as the branch panel's main buttons do. */
+.split-button > .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-button > .split-arrow { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; padding-left: 10px; padding-right: 10px; flex: none; }
+.split-button > .split-arrow .choice-arrow { margin: 0; }
+/* (Kept narrow also where a window's buttons share out a phone's row, see .modal .actions > .choice-button.) */
+.modal .actions .split-button > button.split-arrow { flex: none; }
+.split-button > .split-arrow.primary { box-shadow: inset 1px 0 0 var(--c-primary-ink); }
+.split-button.wide { display: flex; width: 100%; }
+/* (Its menu's hints wrap, also inside a window's button row, where buttons keep their labels on one line.) */
+.split-button .choice-menu .menu-action { white-space: normal; }
+.split-button > .split-arrow { min-width: 36px; }
+@media (pointer: coarse), (max-width: 700px) { .split-button > .split-arrow { min-width: 44px; } }
+.split-button.wide > .split-main { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 700px) {
   .tasks, .tasks.beside-chat { left: 16px; right: 16px; width: auto; }
   .tasks-dock.beside-chat { left: 16px; }
@@ -3698,6 +3734,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-chat-task-failed: #b91c1c;
   --c-chat-handoff: rgba(var(--c-ink-rgb), 0.027);
   --c-chat-run: rgba(3, 105, 161, 0.08);
+  --c-run-pinned-shadow: rgba(var(--c-ink-rgb), 0.22);
   --c-chat-run-accent: #0369a1;
   --c-made-file: rgba(var(--c-ink-rgb), 0.036);
   --c-made-preview-bg: rgba(var(--c-ink-rgb), 0.063);
@@ -5121,6 +5158,7 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .console-status button.link { padding: 0; font-size: inherit; }
 .console-status.short { gap: 0 10px; font-size: 11.5px; }
 .console-status.short > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console-status.short > .console-status-env { white-space: normal; overflow: visible; text-overflow: clip; } /* what jobs run with: wraps rather than being cut off */
 /* What a run in the Console ran in ("conda environment “fit”"), a small label at the end of its version line. */
 .console-ran-in { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--c-console-ran-in-border); border-radius: 8px;
   font-size: 11.5px; color: var(--c-console-ran-in); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }

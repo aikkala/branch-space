@@ -11,14 +11,14 @@ symbols:
     description: The line saying what a command or job ran (or will run) in and with, opening to list the variables, each with its value (dots for a secret) and where it came from. Beside a "Variables" line it counts only the project's own ("3 variables from the project"), so no variable is counted twice.
     fingerprint: 7744916b
   ProjectVarList:
-    description: The variables a run got, one to a line, each with its value (dots for a secret) and where it came from; the list under the "Runs in" line, and in the Console's folded "From the project", where a value the job overrode with its own is dimmed and struck through, its hover text giving the job's value.
-    fingerprint: 4ca8bd66
+    description: "The variables a run got, one to a line: each with its value (dots for a secret, \"(empty)\" for none) and where it came from; the list under the \"Runs in\" line, and in the Console's folded \"What it ran with\", where one the job set in place of the project's value shows the project's value struck through, an arrow, then the value the job used."
+    fingerprint: 9eec2f9f
   WillRunWith:
     description: The same line before a command runs, from the project's setup now and the variables set for it only (or, beside a "Variables" line, the project's own only).
     fingerprint: d7063d49
   EnvLine:
-    description: "\"Variables: CUDA_VISIBLE_DEVICES= (empty)\": the variables set for one run only (by Claude on its block, or by the person), on a line of their own under the command, never folded away, each saying when it replaces the project's value; a card can end it with its \"Change\"."
-    fingerprint: bd3482d8
+    description: "\"Variables: CUDA_VISIBLE_DEVICES= (empty)\": the variables set for one run only (by Claude on its block, or by the person), on a line of their own under the command, never folded away. Each variable is one chip with its own notes inside (empty, what it replaces and the project's value it replaces), so a note never reads as its neighbour's; a card can end the line with its \"Change\"."
+    fingerprint: a4bb469c
   WillEnvLine:
     description: "The same line before a command runs, from the rows set for it only, against the project's setup now, so it changes as the person edits them."
     fingerprint: 4b7876c9

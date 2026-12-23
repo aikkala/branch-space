@@ -21,6 +21,9 @@ symbols:
   tabTitle:
     description: "A tab's title: \"Job 3 · server\" (its name) or \"Job 3 · npm test\" (its command, shortened); a terminal's \"Terminal · main\" (its branch, or the name given to it)."
     fingerprint: f70cdd37
+  halfTitle:
+    description: "What a half of a split Console says it shows at its top: the tab's title and which of its runs (\"Job 3 · Long output · Run 2 of 3\", or the draft's name), a terminal's title alone."
+    fingerprint: 0a3f2504
   newTabName:
     description: What the person typed as a tab's name, tidied the way the server keeps it (an empty one clears the name), or nothing when it is the name the tab already has.
     fingerprint: 7db8df96

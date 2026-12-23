@@ -202,15 +202,21 @@ export function newSlotNumber(jobs = [], count = 1) {
 }
 
 /**
+ * Slots `lines` (see slotLines) ordered from the least busy: fewest waiting, then fewest running, then the lowest number.
+ */
+const leastBusy = (lines) => [...lines].sort((a, b) => a.waiting.length - b.waiting.length || a.running.length - b.running.length || a.slot - b.slot);
+
+/**
  * The slot a new job goes to unless the person (or Claude) picks one: the first empty slot (nothing runs or waits
- * there); when all are busy, the one with the fewest waiting (the lowest of those that tie). Only the setting's slots:
- * a temporary one gets jobs only when someone picks it.
+ * there); when all are busy, the one with the fewest waiting, of those the one with the fewest running (nothing runs in
+ * a slot whose jobs wait only for a paused queue), and of those the lowest. Only the setting's slots: a temporary one
+ * gets jobs only when someone picks it. (The same as defaultSlot in web/src/runQueue.js.)
  */
 export function defaultSlot(jobs = [], count = 1) {
   const lines = slotLines(jobs, count).filter((l) => !l.temporary);
   const empty = lines.find((l) => !l.running.length && !l.waiting.length);
   if (empty) return empty.slot;
-  return lines.reduce((best, l) => (l.waiting.length < best.waiting.length ? l : best), lines[0]).slot;
+  return leastBusy(lines)[0].slot;
 }
 
 /**
