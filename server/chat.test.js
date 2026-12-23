@@ -110,8 +110,8 @@ test('each branch has its own chat; a built branch continues the session that bu
     assert.match(first, /--resume build-1 --fork-session/);
     assert.match(first, /--disallowedTools \S*Edit/);
     // It reads only in its folders (no rule lets Read go elsewhere) and opens only the allowed sites, checked by a hook too.
-    assert.match(first, /--allowedTools WebSearch,WebFetch\(domain:github\.com\),WebFetch\(domain:\*\.github\.com\)/);
-    assert.doesNotMatch(first, /--allowedTools \S*Read/);
+    assert.match(first, /--allowedTools WebSearch,Read\(\/\/[^,]*tasks\.json\),WebFetch\(domain:github\.com\),WebFetch\(domain:\*\.github\.com\)/);
+    assert.doesNotMatch(first, /--allowedTools \S*(?<!\()Read(?!\()/);
     assert.match(first, /--settings \{"hooks":\{"PreToolUse":\[\{"matcher":"Read\|Glob\|Grep\|LS\|NotebookRead\|WebFetch".*chat-guard\.js/);
     assert.match(first, /You can only read files in the folders Branch Space gives you/);
     // The chat starts without MCP servers or claude.ai connectors: it never uses them, and they slow its start.
