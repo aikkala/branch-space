@@ -1,0 +1,18 @@
+done:
+  - A project without Python no longer shows "Python: none" on the Console's load line; it shows its toolchain (e.g. "Runs with: Node (npm)") or no line.
+  - A Python project still shows its environment with Change.
+  - A mixed project shows both (Python and the other toolchain).
+  - On phones the label is not cut off with "…".
+  - Tests per toolchain; Code Space descriptions updated.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The status line label comes from runsInBrief per project kind (Python, each other toolchain, mixed, none).
+    done: [1, 2, 3, 5]
+    files: [web/src/environment.js, web/src/ConsoleStatus.jsx, server/consoleStatusLine.test.js, server/consolePhoneFirst.test.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Label per toolchain (Node, Cargo, Go, CMake), Python, mixed, none, test: server/consoleStatusLine.test.js }
+  - claim: On phones the line wraps instead of being cut with "…" (it was the most frequent cut-off text in the phone tour).
+    done: [4]
+    files: [web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Phone tour of console screens, text: "Re-run of console, console-queue-settings, console-output, console-job-environment, chat-console-details, project-code-runs-python at all sizes passed; 'Runs: Node (npm) · Change' no longer in the ellipsis list (64 screenshots before)." }
