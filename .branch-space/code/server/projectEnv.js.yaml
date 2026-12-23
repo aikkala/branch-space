@@ -35,7 +35,10 @@ symbols:
     fingerprint: e2413407
   poetryEnvs:
     description: The environments Poetry made for a project in its own cache, found by the name Poetry gives them.
-    fingerprint: 6bee6b7f
+    fingerprint: 250a06fe
+  poetryProjectName:
+    description: The project's name from its pyproject.toml, which Poetry names the project's environments after.
+    fingerprint: 213a67d9
   poetryEnvName:
     description: The start of the name Poetry gives a project's environments (its name and a hash of its folder).
     fingerprint: 593d6759
