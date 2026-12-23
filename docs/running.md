@@ -7,7 +7,7 @@
 The start screen's **This computer** card checks what Branch Space needs and says what to do about anything missing:
 
 - **git**, 2.38 or newer, and **git name**: your name and email for commits (`git config --global user.name` and
-  `user.email`). Without them Claude's work can't be committed.
+  `user.email`). Without them, Claude's runs and the safety-net commit use the stand-in author "Branch Space <branch-space@localhost>" so tasks still work; set your own to have your name on the commits.
 - **Claude Code**, installed and signed in. **Claude accounts…** signs it in, or adds another account.
 
 The `branch-space` command itself stops with a message when Node.js is older than 18.17. If npm's global folder isn't
