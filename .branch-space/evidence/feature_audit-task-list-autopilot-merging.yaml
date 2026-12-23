@@ -1,0 +1,44 @@
+done:
+  - The task list, autopilot, its merging into autopilot branches and issue linking were audited on a sealed test copy (temp home, demo project, stand-ins for claude and gh, spare port)
+  - Each clear bug found is fixed in its own small commit, with a test that fails before the fix and passes after it
+  - Ambiguous findings are reported, not fixed
+  - The checks from CLAUDE.md pass and the Code Space descriptions of the changed functions are up to date
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A task started by hand ("Build it now") while autopilot was about to start it stays building instead of being marked "Couldn't start", and a task switched off for autopilot while it started others is left alone
+    done: [1, 2]
+    files: [server/tasks.js, server/autopilotRaces.test.js]
+    evidence:
+      - { kind: test, what: Autopilot vs. the person on the same task, test: server/autopilotRaces.test.js, result: "2 tests fail on the old code, pass now" }
+  - claim: Planning asked for twice at the same moment (autopilot and "Plan tasks") runs Claude once instead of twice
+    done: [1, 2]
+    files: [server/tasks.js, server/autopilotRaces.test.js]
+    evidence:
+      - { kind: test, what: Two plans at once, test: server/autopilotRaces.test.js, result: "the stand-in claude ran twice on the old code, once now" }
+  - claim: Autopilot's gathering branch is no longer offered by "Clear merged branches" nor removed by "Remove branch" while tasks' work is still on its way into it
+    done: [1, 2]
+    files: [server/project.js, server/gatherBranchKept.test.js]
+    evidence:
+      - { kind: test, what: Clear merged and Remove branch on a gathering branch mid-run, test: server/gatherBranchKept.test.js, result: "fails on the old code, passes now" }
+      - kind: text
+        what: Sealed test copy, autopilot branch merged into main while a slow task was still building
+        text: |
+          Before: the branch was offered and cleared; the slow task then ended "Not added to autopilot/2026-12-23-2: that branch isn't there any more", and the note still said the work was together on it.
+          After: skipped with "Autopilot still adds the work of a task to 'autopilot/2026-12-23'"; the slow task's work was merged into it.
+  - claim: Autopilot's closing note says how many tasks of the run didn't finish and how many couldn't be added to its branch, instead of "All tasks are done. The finished work is together on …"
+    done: [1, 2]
+    files: [server/tasks.js, server/autopilotNote.test.js]
+    evidence:
+      - { kind: test, what: Closing note with a failed and a clashing task, test: server/autopilotNote.test.js, result: "2 new tests fail on the old code, pass now" }
+      - { kind: picture, what: Before - the note says all work is together while task 3 clashed, file: clash-note-before.png }
+      - { kind: picture, what: After - the note names the task that couldn't be added and the one that didn't finish, file: clash-note-after.png }
+  - claim: The Code Space descriptions of Tasks.startPlan and Tasks.tick say what they do now
+    done: [4]
+    files: [.branch-space/code/server/tasks.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/evidence/feature_audit-task-list-autopilot-merging.yaml]
+    evidence:
+      - { kind: command, what: Code Space descriptions of the changed files are current, command: "node bin/branch-space.js map status", result: "only two unrelated web/src entries listed" }
+  - claim: Ambiguous findings and checked areas are listed in the final report rather than changed
+    done: [3]
+    files: []
+    evidence:
+      - { kind: text, what: Findings report, text: "See the final message of this task: Fixed / Not fixed / Checked, fine." }

@@ -85,8 +85,12 @@ symbols:
     fingerprint: 1a5112b0
   Tasks.startPlan:
     description: >
-      Has Claude plan the waiting tasks, reading only. With autopilot on picked tasks only those (and what they build on) are planned and go into the plan's list of covered tasks, the rest only named to Claude; a single picked task only gets its model picked (the quick suggestModel run), or nothing at all when Settings doesn't let Claude choose or it has its own. By hand, with exactly one waiting task, it only has Claude pick that task's model, which needs Claude choosing models switched on and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan.
-    fingerprint: fc337ddf
+      Has Claude plan the waiting tasks, reading only. With autopilot on picked tasks only those (and what they build on) are planned and go into the plan's list of covered tasks, the rest only named to Claude; a single picked task only gets its model picked (the quick suggestModel run), or nothing at all when Settings doesn't let Claude choose or it has its own. By hand, with exactly one waiting task, it only has Claude pick that task's model, which needs Claude choosing models switched on and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan. Asked again while a plan is being started (autopilot and "Plan tasks" at the same moment), it waits for that one instead of running Claude twice.
+    fingerprint: 142294f5
+  Tasks.tick:
+    description: >
+      Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.
+    fingerprint: 536b13b9
   Tasks.planScope:
     description: >
       The waiting tasks a plan made now would cover: all of them, or only those in autopilot's scope when it works on picked tasks. Tasks stopped by the usage limit are never among them.
@@ -102,7 +106,7 @@ symbols:
   Tasks.setAutopilot:
     description: >
       Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked.
-    fingerprint: caf75c26
+    fingerprint: e647f5f1
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
