@@ -3008,6 +3008,8 @@ export class Chats extends EventEmitter {
     // (A chosen branch that is gone, or that can't be used for a command here: see RunDeps.view.)
     const gone = deps.find((d) => d.missing || d.blocked);
     if (gone) throw new Error(gone.warning);
+    // (Approved again meanwhile, say in another tab: it runs or is queued once.)
+    if (this.runs(branch).find((r) => r.id === id)?.status !== 'asking') throw new Error('That command was already dealt with');
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
