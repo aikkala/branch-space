@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { unfinishedWork, canContinue } from '../web/src/unfinished.js';
+import { unfinishedWork, canContinue, unfinishedChip } from '../web/src/unfinished.js';
 import { Jobs } from './jobs.js';
 
 test('failed and interrupted jobs count as unfinished work', () => {
@@ -44,4 +44,19 @@ test('the server knows which branches are unfinished, including jobs cut off by 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a task that failed before Claude started says so, and says what to fix, even though its empty branch reads as merged", () => {
+  const job = { status: 'failed', notStarted: true, summary: 'Could not start Claude: Claude Code is not installed.\nMore.' };
+  const why = unfinishedWork(job);
+  assert.equal(why.reason, 'notstarted');
+  assert.match(why.long, /nothing was changed/);
+  assert.match(why.long, /not installed/);
+  assert.ok(canContinue(job));
+  const chip = unfinishedChip(job, 'merged');
+  assert.equal(chip.text, "Claude didn't start");
+  assert.doesNotMatch(chip.title, /part-way/);
+  // Work that failed part-way on a merged branch still shows no chip, and a Claude "not done" note wins.
+  assert.equal(unfinishedChip({ status: 'failed' }, 'merged'), null);
+  assert.equal(unfinishedWork({ ...job, unfinishedReason: 'x' }).reason, 'flagged');
 });

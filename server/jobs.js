@@ -1151,7 +1151,7 @@ export class Jobs extends EventEmitter {
         return this.startClaudeNow(job);
       })
       .catch((err) => {
-        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.update(job, { status: 'failed', notStarted: true, summary: `Claude couldn't be started: ${err.message}` });
         this.save();
       });
     return undefined;
@@ -1251,7 +1251,7 @@ export class Jobs extends EventEmitter {
         return this.spawnClaude(job);
       })
       .catch((err) => {
-        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.update(job, { status: 'failed', notStarted: true, summary: `Claude couldn't be started: ${err.message}` });
         this.save();
       });
     return undefined;
@@ -1907,8 +1907,12 @@ export class Jobs extends EventEmitter {
       : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`);
     // A usage limit that applies to one model only: "Continue with another model…" says which one ran out.
     const limited = ok ? null : limitedModel(summary);
+    // Failed before Claude did anything (not installed, signed out, a bad setting): nothing was changed, and the
+    // summary says what to fix. Shown as "Claude didn't start" rather than as work that failed part-way.
+    const notStarted = !ok && !job.gotWork && nothingCommitted && !unresolved.length;
     this.update(job, {
       status: ok ? 'done' : 'failed',
+      notStarted: notStarted || undefined,
       endedAt: Date.now(),
       activity: ok ? (nothingCommitted ? 'Finished without committing anything' : 'Finished') : 'Failed',
       summary,

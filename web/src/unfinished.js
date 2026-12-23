@@ -11,7 +11,7 @@ import { firstLinePlain } from './markdown.js';
  * Claude's usage limit stopping it is its own reason ('limit'), not a failure: it says on which account and when the
  * limit resets, and is drawn in its own colour.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'interrupted' | 'stopped' | 'question' | 'limit', text, long }.
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'notstarted' | 'interrupted' | 'stopped' | 'question' | 'limit', text, long }.
  */
 export function unfinishedWork(job) {
   if (job?.status === 'limit') {
@@ -26,6 +26,15 @@ export function unfinishedWork(job) {
       reason: 'question',
       text: 'Unfinished · Claude has a question',
       long: 'Claude stopped part-way to ask you something, so the work here isn\'t finished yet. Answer it in the branch\'s chat and Claude carries on.',
+    };
+  }
+  if (job?.status === 'failed' && job.notStarted && !job.unfinishedReason) {
+    // Failed before Claude did anything: nothing on the branch changed. The summary says what went wrong.
+    const why = firstLinePlain(job.summary ?? '').trim();
+    return {
+      reason: 'notstarted',
+      text: "Claude didn't start",
+      long: `Claude didn't start on this task, so nothing was changed.${why ? ` ${why}` : ''} Fix that, then use Continue or start the task again.`,
     };
   }
   if (job?.status === 'failed' && job.unfinishedReason) {
@@ -64,6 +73,7 @@ const STOP_WORDS = {
   limit: 'ran out of usage',
   question: 'stopped to ask you something',
   flagged: 'says it isn\'t done',
+  notstarted: "didn't start",
   failed: 'failed part-way',
   stopped: 'was stopped by you',
   interrupted: 'was interrupted',
@@ -77,14 +87,15 @@ const STOP_WORDS = {
  */
 export function unfinishedChip(job, status, defaultBranch = 'main') {
   const why = unfinishedWork(job);
-  if (!why || status === 'merged' || status === 'running') return null;
+  // (A task that never started has nothing on its branch, which reads as "merged": it says it didn't start instead.)
+  if (!why || (status === 'merged' && why.reason !== 'notstarted') || status === 'running') return null;
   const into = defaultBranch ?? 'main';
-  const merge = status === 'conflict'
+  const merge = why.reason === 'notstarted' ? '' : status === 'conflict'
     ? ` Its changes so far clash with ${into}.`
     : status === 'clean' ? ` Its changes so far would merge into ${into} without clashes, but the work isn't done.` : '';
   const limit = why.reason === 'limit';
   return {
-    text: `${limit ? 'Out of usage' : 'Unfinished'}${status === 'conflict' ? ' · has clashes' : ''}`,
+    text: `${limit ? 'Out of usage' : why.reason === 'notstarted' ? "Claude didn't start" : 'Unfinished'}${status === 'conflict' ? ' · has clashes' : ''}`,
     className: limit ? 'unfinished out-of-usage' : 'unfinished',
     title: `${why.long}${merge}`,
   };

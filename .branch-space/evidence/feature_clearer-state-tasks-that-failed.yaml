@@ -1,0 +1,11 @@
+done:
+  - A task that failed before Claude started is marked as such (job.notStarted) by the server
+  - The panel chip, graph label and hover text say Claude didn't start, that nothing was changed, and what to fix, instead of "Already merged" / "failed part-way"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Jobs that fail before Claude does any work are flagged notStarted, and the page shows "Claude didn't start" with the reason instead of "Already merged".
+    done: [1, 2]
+    files: [server/jobs.js, web/src/unfinished.js, server/unfinished.test.js, .branch-space/code/web/src/unfinished.js.yaml]
+    evidence:
+      - { kind: test, what: notstarted state and chip, test: server/unfinished.test.js }
+      - { kind: command, what: full suite, command: "npm test", result: "2521 pass, 0 fail" }
