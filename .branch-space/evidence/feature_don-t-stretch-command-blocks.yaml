@@ -1,0 +1,27 @@
+done:
+  - A run, command, job or when-done block followed by prose and a bare code block keeps only its own command; the prose and code stay in the reply
+  - A run block whose here-document holds bare ``` fences is still taken whole, up to the closing fence after the here-document's end line, and marked repaired
+  - A here-document that never ends, a quoted `<<EOF` or a here-string never stretches the block
+  - Task and issue blocks keep the earlier even-fence repair (issue #37)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Command blocks are no longer stretched by the even-fence guess, so an approved command never includes the reply's later prose or code
+    done: [1, 4]
+    files: [server/chatBlocks.js, server/chatBlocks.test.js, .branch-space/code/server/chatBlocks.js.yaml]
+    evidence:
+      - kind: test
+        what: Prose and a bare code block after run, command, job and when-done blocks
+        test: server/chatBlocks.test.js
+        result: "'a run or job block followed by prose and a bare code block keeps only its own command' fails on the old code (the command took in 'Then, to look at it yourself: … npm run dev') and passes now; the task block in the same test is still repaired"
+      - kind: command
+        what: The block tests and the readers of run, job and later blocks
+        command: node --test server/chatBlocks.test.js server/chatRuns.test.js server/chatLater.test.js server/repairedNote.test.js
+        expect: "fail 0"
+  - claim: A command block's end moves past a here-document body that holds bare fences, and only then
+    done: [2, 3]
+    files: [server/chatBlocks.js, server/chatBlocks.test.js]
+    evidence:
+      - kind: test
+        what: Here-documents with bare fences (two of them, <<-, an odd number of fences), and ones that must not stretch
+        test: server/chatBlocks.test.js
+        result: The here-document tests and heredocsOpened tests fail on the old code and pass now
