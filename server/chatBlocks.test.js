@@ -3,7 +3,7 @@
 // inside another one is never taken for a block of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ACTION_BLOCKS, QUOTE_BLOCK_NOTE, splitReply, takeBlocks } from './chatBlocks.js';
+import { ACTION_BLOCKS, COMMAND_BLOCKS, QUOTE_BLOCK_NOTE, heredocsOpened, splitReply, takeBlocks } from './chatBlocks.js';
 import { Chats, takeIssues, takeProjectIssues, takeTaskEdits, takeTasks } from './chat.js';
 import { JOB_BLOCKS, RUN_BLOCKS, takeRuns } from './chatRuns.js';
 import { LATER_BLOCKS, takeLaters } from './chatLater.js';
@@ -386,6 +386,84 @@ test('#37: ordinary code blocks are never repaired, only the blocks the app acts
   // is taken up to the last bare fence too, and its card says to check its end. Claude is told to name every code block.)
   const after = [`${F}task`, 'Title: T', 'Do it.', F, 'For example:', F, 'npm test', F].join('\n');
   assert.equal(splitReply(after, ['task'])[0].repaired, true);
+});
+
+// A command block is never stretched over the prose and code after it: the person approves what the card shows, and
+// that must be only the command Claude wrote, not the reply's next lines.
+test('a run or job block followed by prose and a bare code block keeps only its own command', async () => {
+  const after = ['Then, to look at it yourself:', F, 'npm run dev', F, 'and open the page.'];
+  for (const [open, kind] of [[`${F}run`, 'run'], [`${F}command`, 'run'], [`${F}job name="tests"`, 'job']]) {
+    const reply = ['Running the tests:', open, 'npm test', F, ...after].join('\n');
+    const block = splitReply(reply).find((p) => typeof p !== 'string');
+    assert.equal(block.body, 'npm test', open);
+    assert.equal(block.repaired, undefined, open);
+    const { runs, text } = takeRuns(reply);
+    assert.deepEqual(runs.map((r) => [r.command, !!r.job]), [['npm test', kind === 'job']], open);
+    assert.equal(text, ['Running the tests:', '', ...after].join('\n'), open);
+    const all = await parts(reply);
+    assert.deepEqual(all.added.map((m) => [m.role, m.command, m.repaired]), [['run', 'npm test', undefined]], open);
+    assert.equal(all.replyText, ['Running the tests:', '', ...after].join('\n'), open);
+  }
+  // A later command too: its `run:` line stays the command, and the code after it stays in the reply.
+  const later = [`${F}when-done`, 'wait: everything', 'run: poweroff', F, 'Or by hand:', F, 'sudo poweroff', F].join('\n');
+  assert.deepEqual(takeLaters(later).laters, [{ command: 'poweroff', wait: 'everything', onlyIfOk: false }]);
+  assert.equal(takeLaters(later).text, `Or by hand:\n${F}\nsudo poweroff\n${F}`);
+  // (A task is still repaired as before: its text is a description, shown on a card, never run.)
+  const task = [`${F}task`, 'Title: T', 'Do it.', F, 'For example:', F, 'npm test', F].join('\n');
+  assert.equal(splitReply(task)[0].repaired, true);
+});
+
+test('a run block whose here-document holds bare fences is taken whole, up to the fence after its end line', async () => {
+  const heredoc = ["cat > README.md <<'EOF'", '# Demo', 'Start it with:', F, 'npm start', F, 'EOF'];
+  const reply = ['Writing the README:', `${F}run`, ...heredoc, F, 'Then look at it:', F, 'cat README.md', F, 'Done.'].join('\n');
+  const block = splitReply(reply).find((p) => typeof p !== 'string');
+  assert.equal(block.body, heredoc.join('\n'));
+  assert.equal(block.repaired, true);
+  const { commands, text } = takeRuns(reply);
+  assert.deepEqual(commands, [heredoc.join('\n')]);
+  assert.equal(text, `Writing the README:\n\nThen look at it:\n${F}\ncat README.md\n${F}\nDone.`);
+  const all = await parts(reply);
+  assert.deepEqual(all.added.map((m) => [m.role, m.command, m.repaired]), [['run', heredoc.join('\n'), true]]);
+  // Two here-documents, `<<-` with tabs before its end word, and more shell after the body.
+  const two = [`${F}job`, 'cat > a.md <<EOF', F, 'a', 'EOF', 'cat > b.md <<-"END"', F, 'b', F, '\tEND', 'git add a.md b.md', F, 'Done.'];
+  assert.equal(splitReply(two.join('\n'))[0].body, two.slice(1, 11).join('\n'));
+  assert.deepEqual(splitReply(two.join('\n')).slice(1), ['Done.']);
+  // An odd number of bare fences in the body works too (the even-fence guess could not see it).
+  const odd = [`${F}run`, 'cat > x.md <<EOF', `${F}`, 'EOF', F, 'More text.', F, 'x', F].join('\n');
+  assert.deepEqual(takeRuns(odd).commands, [`cat > x.md <<EOF\n${F}\nEOF`]);
+});
+
+test('a run block is not stretched when its here-document never ends, or was quoted, or ended before the fence', () => {
+  // The here-document's end line never comes: the block ends where it closed.
+  const open = [`${F}run`, 'cat <<EOF', 'hello', F, 'Then:', F, 'ls', F].join('\n');
+  assert.deepEqual(takeRuns(open).commands, ['cat <<EOF\nhello']);
+  assert.equal(splitReply(open)[0].repaired, undefined);
+  // `<<EOF` inside quotes, or a here-string (<<<), opens no here-document.
+  for (const line of ['echo "<<EOF"', "echo '<<EOF'", 'cat <<< EOF', 'echo hi # <<EOF']) {
+    const reply = [`${F}run`, line, F, 'Then:', F, 'EOF', F].join('\n');
+    assert.deepEqual(takeRuns(reply).commands, [line], line);
+  }
+  // A here-document that ended inside the block: its closing fence ends it, whatever follows.
+  const ended = [`${F}run`, 'cat <<EOF', 'hi', 'EOF', F, 'Then:', F, 'ls', F].join('\n');
+  assert.deepEqual(takeRuns(ended).commands, ['cat <<EOF\nhi\nEOF']);
+  // The next action block bounds it: no closing fence before it, so the block ends where it closed.
+  const next = [`${F}run`, 'cat <<EOF', F, 'EOF', `${F}run`, 'ls', F].join('\n');
+  assert.deepEqual(takeRuns(next).commands, ['cat <<EOF', 'ls']);
+});
+
+test('every block that holds a command to run is a command block', () => {
+  const names = Object.keys({ ...RUN_BLOCKS, ...JOB_BLOCKS, ...LATER_BLOCKS });
+  assert.deepEqual([...COMMAND_BLOCKS].sort(), names.sort());
+  for (const name of COMMAND_BLOCKS) assert.ok(ACTION_BLOCKS.includes(name), name);
+});
+
+test('heredocsOpened finds here-documents on a shell line, not quoted ones or here-strings', () => {
+  assert.deepEqual(heredocsOpened("cat > f <<'EOF'"), [{ end: 'EOF', dash: false }]);
+  assert.deepEqual(heredocsOpened('cat <<-"END" && cat << X'), [{ end: 'END', dash: true }, { end: 'X', dash: false }]);
+  assert.deepEqual(heredocsOpened('cat <<\\EOF'), [{ end: 'EOF', dash: false }]);
+  for (const line of ['echo "<<EOF"', "echo '<<EOF'", 'cat <<< "$x"', 'ls # <<EOF', 'a << ', 'echo $((1<<2))']) {
+    assert.deepEqual(heredocsOpened(line), [], line);
+  }
 });
 
 test('every block the chat acts on counts as an action block', () => {
