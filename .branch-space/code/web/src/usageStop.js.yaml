@@ -31,6 +31,7 @@ symbols:
     fingerprint: 87b87a80
   buttonWhen:
     description: The reset time short enough for the Continue button, the time alone while it is less than a day away, else the weekday and time; the full date stays in the hover text.
+    fingerprint: 34b6edf6
   continueMain:
     description: >
       The main way to carry on work Claude stopped, for the main part of the Continue split button and the merge window's button: "Continue at 20:24 by itself" while the usage limit stopped it on the account still chosen and it hasn't reset, otherwise carry on now ("↻ Continue this task", or "↻ Continue on Work" after switching accounts), with its hover text.
