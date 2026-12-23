@@ -733,9 +733,10 @@ export class Tasks extends EventEmitter {
    * as it was: only a task still waiting or a saved draft (see removeRefusal). Returns { task, undo }; `undo` is plain
    * data (it is kept in the chat, also across restarts).
    */
-  removeKeeping(id) {
+  removeKeeping(id, { forSending = false } = {}) {
     const task = this.get(id);
-    const why = removeRefusal(task);
+    // Sending to another project also takes a skipped task (see canSendTask), which a chat card can't remove.
+    const why = forSending && canSendTask(task) ? null : removeRefusal(task);
     if (why) throw new Error(`Task ${task.id} can't be removed: ${why}.`);
     const key = task.mergeProposal;
     const undo = {
