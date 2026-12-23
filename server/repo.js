@@ -926,7 +926,8 @@ export class Repo {
   }
 
   async resolve(ref) {
-    const { stdout } = await this.run(['rev-parse', '--verify', `${ref}^{commit}`]);
+    // (--end-of-options: a branch whose name starts with a dash is still a branch, not an option.)
+    const { stdout } = await this.run(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
     return stdout.trim();
   }
 
@@ -974,7 +975,7 @@ export class Repo {
       if (dirty.trim()) {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
-      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, source], { cwd: checkedOut.path });
+      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, '--end-of-options', source], { cwd: checkedOut.path });
     } else {
       // Nobody has it checked out: build the merge commit without touching any files.
       const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
@@ -1124,8 +1125,8 @@ export class Repo {
     const check = await this.mergeCheck(target, source);
     if (check.status === 'merged') return { ...check, commits: 0, changed: [] };
     const [{ stdout: count }, { stdout: names }] = await Promise.all([
-      this.run(['rev-list', '--count', `${target}..${source}`]),
-      this.run(['diff', '--name-only', `${target}...${source}`], { allowFail: true }),
+      this.run(['rev-list', '--count', '--end-of-options', `${target}..${source}`]),
+      this.run(['diff', '--name-only', '--end-of-options', `${target}...${source}`], { allowFail: true }),
     ]);
     return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\n').filter(Boolean) };
   }

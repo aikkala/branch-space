@@ -1045,3 +1045,35 @@ test('the changes window can compare the last commit with a file as it is in the
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** A temporary repository with `main` (a.txt) and identity set, for the audit tests below. */
+async function auditRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-audit-'));
+  await git(['init', '-q', '-b', 'main'], { cwd: dir });
+  await git(['config', 'user.name', 'Test'], { cwd: dir });
+  await git(['config', 'user.email', 'test@example.com'], { cwd: dir });
+  await commit(dir, 'a.txt', '1\n');
+  return { dir, repo: new Repo(dir) };
+}
+
+test('a branch whose name starts with a dash is read, compared and merged like any other', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    // git branch refuses such names, but one can still arrive (update-ref, another tool, a push from elsewhere).
+    await git(['checkout', '-q', '-b', 'work'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['update-ref', 'refs/heads/-x', 'HEAD'], { cwd: dir });
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git(['branch', '-q', '-D', 'work'], { cwd: dir });
+    assert.deepEqual((await repo.branches()).map((b) => b.name).sort(), ['-x', 'main']);
+    // What the picture asks of every branch.
+    assert.equal((await repo.mergeCheck('main', '-x')).status, 'clean');
+    assert.equal((await repo.mergePreview('main', '-x')).commits, 1);
+    // Merged into main, which the project folder has open.
+    const done = await repo.merge('-x', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
