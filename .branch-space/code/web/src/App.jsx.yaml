@@ -32,10 +32,10 @@ symbols:
       - Keep the top bar on one line whenever it fits, at any window width, folding lower-priority buttons into "More" (TopBarFit.jsx) while buttons that need attention stay in sight, then hiding the "Branch Space" wording next to the logo, and only then moving the chat and the Console to a second line at the left edge, under the logo; on a phone everything that may fold, PRs & issues, the queue, Code Space and Settings too, is in "More" (the bar keeps the project chooser, the chat, the Console and sending the main line), and the phone's Console button says how many jobs run and how many commands wait ("Console · 1 running · 2 queued") (a reached Claude limit gets a line of its own under the chat button there, so the project chooser and "More" stay on the first line); on a phone the chat also gets the project chooser in its header
       - Keep which movable window (chat, side panel, task list, Console) is in front (windowOrder.js), and bring the task list or a branch's panel forward when the chat asks to show it
       - On touch screens, give each branch's end-dot a bigger spot to touch, and keep the tap that opens its panel from pressing a button in it
-      - Move the project folder when its pin is dragged onto a commit (with Undo); when unsaved edits there stop the move, open the "unsaved changes" window (UnsavedChanges.jsx) instead of an error, and after keeping or throwing them away there move as usual, saying where kept edits went
-      - Open the same window to look only when the pin's "unsaved changes" note is clicked (a click target of its own, so it never starts a drag of the pin), keeping or throwing the edits away there without moving the folder
+      - Move the project folder when its pin is dragged onto a commit (with Undo); when uncommitted changes there stop the move, open the "uncommitted changes" window (UnsavedChanges.jsx) instead of an error, and after committing or discarding them there move as usual, saying which branch they were committed on
+      - Open the same window to look only when the pin's "uncommitted changes" note is clicked (a click target of its own, so it never starts a drag of the pin), committing or discarding the changes there without moving the folder
     notes: Holds most of the page's state; the live project state comes from useLiveState in api.js. Code Space, the Console and the two review views load the first time they are opened, so their code isn't in the page's first download.
-    fingerprint: "bbb4930e"
+    fingerprint: "25fa728f"
   GithubCheckButton:
     description: The "Check GitHub now" button in the top bar, which also gets the latest branches from the shared copy, with "Last checked 3 min ago" or what went wrong beside it, kept current as time passes.
     notes: When getting the latest branches or asking about the PRs failed, it takes the error style and its tooltip says which part failed and why; its wrapper is marked needs-attention so a folded top bar can keep it in sight.
@@ -46,7 +46,7 @@ symbols:
   Legend:
     description: >
       The key to the line colours, a small box floating in the picture's bottom-left corner (above the task list's button, apart from the top bar), which changes while a branch is being dragged. It explains PR lines, including the red ones for PRs that clash, the rows of PRs from someone else's copy (a line fading in to a hollow dot), and the dotted line to a step a branch was combined into.
-    fingerprint: b8cf3928
+    fingerprint: 1ca29f9d
   herePinSpace:
     description: How much room the "Your project folder" pin's text takes, so release flags are placed clear of it.
     fingerprint: 4dacdb69
@@ -56,4 +56,4 @@ symbols:
     fingerprint: d51c5163
   Toast:
     description: One notice at the bottom of the page, with its own timer that stops while the mouse is over it. A click closes an ordinary notice; an error stays (so its text can be copied) and has a Close button; on a phone any notice can be swiped away.
-    fingerprint: 4238bcd5
+    fingerprint: 6322ef5d

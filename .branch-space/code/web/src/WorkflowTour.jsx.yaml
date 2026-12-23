@@ -10,4 +10,4 @@ symbols:
   WorkflowTour:
     description: >
       The step-by-step view of one workflow: each step's name, file, part of the project, description and the workflow's own words for it, with previous and next buttons that move the camera along the route. Steps whose code wasn't found get a gentle dashed marker, and when comparing, steps are marked new, changed or taken out, and added, moved or taken out of the workflow. Also shown inside the review view, where clicking a step opens its changed lines.
-    fingerprint: 55f856e0
+    fingerprint: 95fb1bd1

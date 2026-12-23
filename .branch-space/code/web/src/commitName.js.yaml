@@ -1,0 +1,6 @@
+description: >
+  How a commit is named in the UI's sentences: as a commit with its short hash and message, saying when it is the newest commit on the main line.
+symbols:
+  commitName:
+    description: The words for one commit, such as commit 1a2b3c4 “Make the greeting excited”, with ", the newest commit on main" when it is; used by the move-folder and release windows.
+    fingerprint: 3782c1db

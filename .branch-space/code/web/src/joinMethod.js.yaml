@@ -1,9 +1,9 @@
 description: >
-  The page's side of how finished branches join the main line, keeping all steps or combining them into one, in plain words, and when a merge or PR accept offers the choice.
+  The page's side of how finished branches join the main line, keeping all commits (a merge commit) or squashing them into one commit, and when a merge or PR accept offers the choice.
 symbols:
   joinChoice:
-    description: The way a branch would join the main line when the person can choose it (the project's setting to start with), or none for merges between other branches, for autopilot rounds, and for GitHub's own copy of the main line, which always keeps every step.
-    fingerprint: c41c1707
+    description: The way a branch would join the main line when the person can choose it (the project's setting to start with), or none for merges between other branches, for autopilot rounds, and for GitHub's own copy of the main line, which always keeps every commit.
+    fingerprint: f5a6e2c0
   joinButtonText:
     description: The merge button's words, with how the branch joins when there is a choice.
     fingerprint: 2852517d

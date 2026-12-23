@@ -46,8 +46,8 @@ symbols:
     description: Why the project folder wasn't switched while something runs in it, naming each running command and where it comes from (the Console, the queue, a chat).
     fingerprint: d492eb80
   unsavedFolderWords:
-    description: Why the project folder wasn't switched while files in it have unsaved changes.
-    fingerprint: 9ab65323
+    description: Why the project folder wasn't switched while files in it have uncommitted changes.
+    fingerprint: 757ad664
   openElsewhereWords:
     description: Why the project folder wasn't switched to a branch that is open in another folder, saying when that folder is one of Branch Space's own.
     fingerprint: 85c3860e

@@ -58,14 +58,14 @@ symbols:
       Works out the faint line that carries the main line on from its end-dot to the right edge of what is on screen while another branch is dragged, so that branch can be dropped onto the main line there. Nothing when the main line itself is dragged or its end-dot is already off to the right.
     fingerprint: fe933abb
   combinedLabel:
-    description: The words under a step that holds a whole branch combined into one, the branch's name and how many of its steps it holds; only the number of steps while a line leads to it from the branch.
-    fingerprint: 3759ba60
+    description: The words under a commit that holds a whole branch squashed into one, the branch's name and how many of its commits it holds; only the number of commits while a line leads to it from the branch.
+    fingerprint: 63d8131f
   combinedMarkTitle:
-    description: What pointing at a combined step's ring says, always with the branch's name.
-    fingerprint: 8b292ae8
+    description: What pointing at a squash commit's ring says, always with the branch's name.
+    fingerprint: 6d3a1e62
   combinedLinkTitle:
-    description: What pointing at the dotted line from a branch to its combined step says, in plain words.
-    fingerprint: 57ed8980
+    description: What pointing at the dotted line from a branch to its squash commit says.
+    fingerprint: 1a7d936e
   orderForCombined:
     description: >
       Puts each combined step after the branch as it was when it was combined, and before work added to the branch since, so the line between them runs forwards and newer work carries on past it. Git itself knows no order between the two.

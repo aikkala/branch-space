@@ -3,7 +3,7 @@ description: >-
 symbols:
   depWhat:
     description: Which version of the other project is used, in plain words.
-    fingerprint: f68c4505
+    fingerprint: 8d720bc5
   depChosenWords:
     description: Where the choice came from - this command or task only, or chosen for the branch.
     fingerprint: 776b6ea4

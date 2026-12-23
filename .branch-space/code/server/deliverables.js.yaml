@@ -20,7 +20,7 @@ symbols:
     fingerprint: ba740291
   Deliverables.prepare:
     description: "Makes a run's scratch folder ready: the copy of the project (with what it uses from other projects and its relative path dependencies got ready, see depsFor), a copy of the files it starts from, and Claude's own working files from that run."
-    fingerprint: 0a0530a3
+    fingerprint: 43bce26f
   Deliverables.depsFor:
     description: "What Claude's commands in the run's copy of the project use from other projects, as in a branch's copy (RunDeps.prepare): the branches chosen for the run's branch, and relative path dependencies (`../lib`), which lead nowhere from the scratch folder, pointed where they lead from the project folder. The copies of other Node projects get their packages from their own lock files, and one that couldn't is said to Claude. Held while the run goes on."
     fingerprint: a1b158e3

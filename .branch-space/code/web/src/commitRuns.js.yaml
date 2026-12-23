@@ -6,7 +6,7 @@ symbols:
     fingerprint: 84a0b3a2
   runsBadge:
     description: What a version's badge shows ("▶ 3", the runs), how many jobs those are and how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that version.
-    fingerprint: 4f54fced
+    fingerprint: 2b9f60f5
   runRow:
     description: "One run in the list, in plain words - which run of its job it is (\"Run 2\", as the Console says), its name, its command shortened, when it started, how it ended or that it still runs, which job in the Console it is in now, and whether it had changes not saved yet."
     fingerprint: e296c4bb
@@ -18,7 +18,7 @@ symbols:
     fingerprint: 2e79bbd7
   jobActions:
     description: "The choices for a whole job, on its header only - open it in the Console, close it once its runs finished, or remove it with all its runs on every version (asking first) - each with what it does for the button's tooltip."
-    fingerprint: cbf30b29
+    fingerprint: fab8f7e8
   runActions:
     description: "The choice for one run - \"Remove run…\" once it has finished (asking first); its tooltip says when it is the job's only run, so the job goes too."
     fingerprint: 4cb3cfea
