@@ -72,3 +72,33 @@ test("a job whose folder can't be made doesn't leave its new branch behind, so i
     cleanup();
   }
 });
+
+test('work the app stopped in the middle of ends when Claude last did something, so its time stops counting', async () => {
+  const { dataDir, repo, cleanup } = await setup();
+  try {
+    fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
+    const startedAt = Date.now() - 3 * 60 * 60_000;
+    const lastSeen = new Date(startedAt + 20 * 60_000);
+    const log = path.join(dataDir, 'logs', 'feature_x-1.jsonl');
+    fs.writeFileSync(log, '{"type":"system","subtype":"init","session_id":"s1"}\n');
+    fs.utimesSync(log, lastSeen, lastSeen);
+    const noLog = { id: 'b', branch: 'feature/y', status: 'running', startedAt, endedAt: null, log: path.join(dataDir, 'logs', 'gone.jsonl') };
+    fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify([
+      { id: 'a', branch: 'feature/x', status: 'running', startedAt, endedAt: null, log },
+      noLog,
+    ]));
+    const before = Date.now();
+    const jobs = new Jobs(repo, dataDir);
+    const x = jobs.list()['feature/x'];
+    assert.equal(x.status, 'interrupted');
+    // (The branch panel shows "from main · <endedAt − startedAt>": with no end it went on counting for ever.)
+    assert.equal(x.endedAt, lastSeen.getTime(), 'it ended when its log was last written to');
+    const y = jobs.list()['feature/y'];
+    assert.ok(y.endedAt >= before && y.endedAt <= Date.now(), 'without its log: when the app found it interrupted');
+    // And so it is saved.
+    const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'jobs.json'), 'utf8'));
+    assert.equal(saved.find((j) => j.id === 'a').endedAt, lastSeen.getTime());
+  } finally {
+    cleanup();
+  }
+});

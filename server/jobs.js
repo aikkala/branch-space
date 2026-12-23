@@ -418,6 +418,8 @@ export class Jobs extends EventEmitter {
         if (keepsSampleRunning(job, this.sampleEnv)) this.showSample(job);
         else if (job.status === 'running') {
           job.status = 'interrupted';
+          // (It ended when Claude last wrote to its log, or else now: without an end its time would go on counting.)
+          job.endedAt ??= lastWritten(job.log, job.startedAt) ?? Date.now();
           this.interruptedAtStart.push(job);
         }
         this.jobs.set(job.branch, job);
@@ -1897,6 +1899,16 @@ export class Jobs extends EventEmitter {
       ...(limited ? { limitedModel: limited } : {}),
     });
     this.save();
+  }
+}
+
+/** When the file `file` was last written to (ms), if it is there and that was after `since`; else null. */
+function lastWritten(file, since = null) {
+  try {
+    const at = Math.round(fs.statSync(file).mtimeMs);
+    return since == null || at >= since ? at : null;
+  } catch {
+    return null;
   }
 }
 
