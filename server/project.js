@@ -1323,7 +1323,7 @@ export async function openProject(repoArg, opts = {}) {
       current: `${branch} here is already the same as on ${where}.`,
       diverged: `${branch} here has changes of its own that ${where} doesn't have, so it can't simply take ${where}'s version. Nothing was changed.`,
       offline: `Couldn't reach ${where} to get its newest version. Check the connection and try again. Nothing was changed.`,
-      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with uncommitted changes, so it was left as it is. Commit or stash them first, then try again.`,
       busy: `Claude is busy with ${branch}. Wait for it to finish first.`,
       failed: `Couldn't bring ${branch} up to date (something in its folder is in the way). Nothing was changed.`,
     }[result] ?? `Couldn't bring ${branch} up to date. Nothing was changed.`;
@@ -1384,7 +1384,7 @@ export async function openProject(repoArg, opts = {}) {
       missing: `${where} has no copy of ${branch}, so there is nothing to bring in.`,
       'no-remote': `This project has no shared copy to bring changes in from.`,
       offline: `Couldn't reach ${where} to get its newest changes. Check the connection and try again. Nothing was changed.`,
-      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with uncommitted changes, so it was left as it is. Commit or stash them first, then try again.`,
     }[done.result] ?? `Couldn't bring ${where}'s changes into ${branch}. Nothing was changed.`;
     throw new Error(why);
   }));
@@ -2608,13 +2608,13 @@ export async function openProject(repoArg, opts = {}) {
   // POST { how: 'keep' | 'discard', stamp }: keep the edits on a new branch saved/<date> or throw them away, leaving the
   // folder on its branch; refused with code UNSAVED_CODE and the new list when the files changed (see Repo.resolveUnsaved).
   router.get('/unsaved', wrap(async (req, res) => {
-    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to show");
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no uncommitted changes to show");
     const info = await repo.unsavedInfo(await repo.defaultBranch());
-    if (!info) throw new Error('This project has no folder of its own, so there are no unsaved changes to show');
+    if (!info) throw new Error('This project has no folder of its own, so there are no uncommitted changes to show');
     res.json(info);
   }));
   router.post('/unsaved', wrap(async (req, res) => {
-    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to sort out");
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no uncommitted changes to sort out");
     const defaultBranch = await repo.defaultBranch();
     try {
       res.json(await repo.resolveUnsaved({ how: String(req.body.how ?? ''), stamp: req.body.stamp ? String(req.body.stamp) : null, defaultBranch }));

@@ -14,7 +14,7 @@ const short = (sha) => (sha ? String(sha).slice(0, 7) : '');
 export function depWhat(d) {
   if (!d) return '';
   if (d.use) return `branch ${d.use}${d.sha ? ` (${short(d.sha)})` : ''}`;
-  const bits = [d.on ? `on ${d.on}` : d.sha ? 'on no branch' : null, short(d.sha) || null, d.unsaved ? 'with unsaved changes' : null].filter(Boolean);
+  const bits = [d.on ? `on ${d.on}` : d.sha ? 'on no branch' : null, short(d.sha) || null, d.unsaved ? 'with uncommitted changes' : null].filter(Boolean);
   return `its own folder as it is${bits.length ? ` (${bits.join(', ')})` : ''}`;
 }
 

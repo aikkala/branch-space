@@ -49,7 +49,7 @@ export function runsBadge(runs = []) {
   const title = [
     `${commands(jobs)} ran on this version${count > jobs ? `, ${count} runs in all` : ''}${running ? ` (${running} still running)` : ''}.`,
     dirty
-      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had changes that weren't saved yet, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
+      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had uncommitted changes, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
       : '',
     'Click to see them.',
   ].filter(Boolean).join(' ');

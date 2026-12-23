@@ -17,7 +17,7 @@ export function versionWords(j, branches = [], { quiet = false } = {}) {
   const name = b || quiet ? j.branch : `${j.branch} (removed since)`;
   if (!j.sha) return name;
   const which = b && b.sha === j.sha ? 'latest' : `version ${shortVersion(j.sha)}`;
-  return `${name}, ${which}${j.dirty ? ', plus unsaved changes' : ''}`;
+  return `${name}, ${which}${j.dirty ? ', plus uncommitted changes' : ''}`;
 }
 
 /**
@@ -33,7 +33,7 @@ export function branchRemoved(j, branches = []) {
 export const BRANCH_REMOVED = 'its branch was removed';
 export const BRANCH_REMOVED_TITLE = 'The branch this ran on was removed, so its version no longer shows in the picture. The tab and its output are kept here until you remove it.';
 
-/** The tooltip for a run's version: the full version, and what "latest" and "unsaved changes" mean. */
+/** The tooltip for a run's version: the full version, and what "latest" and "uncommitted changes" mean. */
 export function versionTitle(j, branches = []) {
   if (!j?.sha) return 'The version it ran on isn\'t known';
   const b = branches.find((x) => x.name === j.branch);
@@ -41,7 +41,7 @@ export function versionTitle(j, branches = []) {
   return [
     `It ran on version ${j.sha} of ${j.branch}.`,
     latest ? 'That is still the latest version of the branch.' : b ? 'The branch has newer versions since.' : '',
-    j.dirty ? 'Its folder also had changes that were not saved as a version yet.' : '',
+    j.dirty ? 'Its folder also had uncommitted changes.' : '',
   ].filter(Boolean).join(' ');
 }
 

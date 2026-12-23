@@ -2132,9 +2132,9 @@ export default function App() {
                       const y = -22 - 13 * (notes.length - 1 - i);
                       const text = <text className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={y} textAnchor="end">{n.text}</text>;
                       if (!n.unsaved && !n.untracked) return <g key={i}>{text}</g>;
-                      // The "unsaved changes" (or "new files") note opens them: its own click target, so it never starts a drag of the pin.
+                      // The "uncommitted changes" (or "untracked files") note opens them: its own click target, so it never starts a drag of the pin.
                       const w = textWidth(n.text, 10.5) + 8;
-                      const see = n.unsaved ? 'See the unsaved changes' : 'See the new files';
+                      const see = n.unsaved ? 'See the uncommitted changes' : 'See the untracked files';
                       return (
                         <g key={i} className="note-link" role="button" tabIndex={0} aria-label={see}
                            onPointerDown={(e) => e.stopPropagation()}

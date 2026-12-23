@@ -94,7 +94,7 @@ export function leftOutWords(offer) {
   const { changed = 0, tracked = 0 } = offer?.leftOut ?? {};
   const parts = [];
   if (changed) parts.push(`${files(changed)} that changed after the run that made ${changed === 1 ? 'it' : 'them'}`);
-  if (tracked) parts.push(`${files(tracked)} that ${tracked === 1 ? 'is' : 'are'} part of the project's saved versions`);
+  if (tracked) parts.push(`${files(tracked)} that ${tracked === 1 ? 'is' : 'are'} tracked by git`);
   return parts.length ? `Left out: ${parts.join(', and ')}.` : null;
 }
 
@@ -117,8 +117,8 @@ export const removeLabel = (n) => (n ? `Remove tab and delete ${files(n)}` : 'Re
 export function keptWords(why) {
   return {
     changed: 'it changed after the run that made it',
-    tracked: 'it is part of the project\'s saved versions',
-    unsure: 'it couldn\'t be checked whether it is part of the project\'s saved versions',
+    tracked: 'git tracks it',
+    unsure: 'it couldn\'t be checked whether git tracks it',
     link: 'it is now reached through a link to another place',
     busy: 'a job or Claude started working in its folder',
     locked: 'Branch Space isn\'t allowed to move it',

@@ -317,14 +317,14 @@ export function switchChoice(m, branch) {
 }
 
 /**
- * The note on a command card after its project folder was switched to the chat's branch for it (and, when its unsaved
- * edits were kept on a new branch first, which one), or ''.
+ * The note on a command card after its project folder was switched to the chat's branch for it (and, when its uncommitted
+ * changes were committed on a new branch first, which one), or ''.
  */
 export function switchedNote(m, branch) {
   const sw = m?.switched;
   if (!sw) return '';
   const from = sw.folderBranch ? `from ${sw.folderBranch} ` : '';
-  const kept = sw.saved ? ` Its unsaved edits were kept on the new branch ${sw.saved}.` : '';
+  const kept = sw.saved ? ` Its uncommitted changes were committed on the new branch ${sw.saved}.` : '';
   return `Your project folder was switched ${from}to ${branch} for this command, and stays on ${branch}.${kept}`;
 }
 
