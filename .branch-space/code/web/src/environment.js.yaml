@@ -34,5 +34,7 @@ symbols:
   runsInBrief:
     description: "What the jobs run with, in as few words as fit, for the Console's status line: the Python environment for a Python project, the project's own toolchain (\"Runs with: Node (npm)\") for one that isn't Python, both for a mixed one, and nothing when a non-Python project has no known toolchain, never \"Python: none\"."
     notes: "Shorter on a phone: folders of other toolchains are left out, the full words are in runsTitle."
+    fingerprint: ab82c6b5
   runsTitle:
     description: "The hover text of the Console status line's environment part, saying in full what jobs, terminals and Claude's commands run with."
+    fingerprint: d132e1fb
