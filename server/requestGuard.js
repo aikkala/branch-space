@@ -101,6 +101,16 @@ export function sameOrigin(headers = {}) {
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** The host (with port) of origin `origin`, or null for "null" and anything that isn't a web page's origin. */
+const originHost = (origin) => {
+  try {
+    const u = new URL(String(origin ?? ''));
+    return /^https?:$/.test(u.protocol) ? u.host : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Why request `req` ({ method, headers }) is refused, in words for the person, or null when it is answered (see the
  * top of this file). `extra`: the further names from the allowed-hosts file at `file`.
@@ -112,7 +122,10 @@ export function refusal(req, { extra = [], hostname, file = ALLOWED_HOSTS_FILE }
     return `Branch Space doesn't answer requests sent to "${name}", so that another web site can't reach it by pointing that name at this computer. If you reach Branch Space through a proxy or tunnel at this address, add the line ${name} to ${file} and reload the page.`;
   }
   if (!READS.has(String(req.method ?? 'GET').toUpperCase()) && !sameOrigin(req.headers)) {
-    return 'Branch Space only takes changes from its own page, so another web site open in this browser can\'t make it run anything.';
+    // (A page at an address Branch Space answers to, sent on by a proxy that didn't say that address: set up the proxy.)
+    const from = originHost(req.headers.origin);
+    const through = !!from && allowedHost(from, { extra, hostname });
+    return `Branch Space only takes changes from its own page, so another web site open in this browser can't make it run anything.${through ? ' If you reach Branch Space through a proxy, have it pass on the address it was reached at (Host, or X-Forwarded-Host).' : ''}`;
   }
   return null;
 }

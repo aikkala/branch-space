@@ -16,7 +16,7 @@ symbols:
     fingerprint: 5ec8b52b
   refusal:
     description: "Why a request is refused, in words that say what to do about a refused address, or nothing when it is answered; reads are let through, changes must come from the app's own page."
-    fingerprint: 6b38de18
+    fingerprint: 960aef09
   allowedHostsFrom:
     description: "The home folder's allowed-hosts file, read again whenever it changes so a name added there works at once."
     fingerprint: d09a881c

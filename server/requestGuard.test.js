@@ -58,6 +58,9 @@ test('refusal lets reads through from anywhere on an allowed address, and says w
   assert.equal(refusal({ method: 'GET', headers: { host: '127.0.0.1:3001', origin: 'https://evil.example' } }, { file }), null);
   assert.equal(refusal({ method: 'POST', headers: { host: '127.0.0.1:3001', origin: 'http://127.0.0.1:3001' } }, { file }), null);
   assert.match(refusal({ method: 'POST', headers: { host: '127.0.0.1:3001', origin: 'https://evil.example' } }, { file }), /only takes changes from its own page/);
+  assert.doesNotMatch(refusal({ method: 'POST', headers: { host: '127.0.0.1:3001', origin: 'https://evil.example' } }, { file }), /proxy/);
+  // A proxy that sends Host: 127.0.0.1 but doesn't say where it was reached: the refusal says how to set it up.
+  assert.match(refusal({ method: 'POST', headers: { host: '127.0.0.1:3001', origin: 'https://laptop.tail1234.ts.net' } }, { file }), /X-Forwarded-Host/);
   // DNS rebinding: the page's own name, pointed at this computer, matches its Origin, but isn't an address Branch Space answers to.
   const why = refusal({ method: 'POST', headers: { host: 'evil.example:3001', origin: 'http://evil.example:3001' } }, { file, hostname: 'my-laptop' });
   assert.match(why, /doesn't answer requests sent to "evil\.example"/);
