@@ -414,3 +414,20 @@ test('a block whose reader cannot use it is reported as unreadable and stays in 
   assert.match(card.raw, /^```task/);
   assert.match(whole.replyText, /```task/);
 });
+
+test('a block quoted inside a ~~~ code example is never acted on, and the example stays in the reply whole', () => {
+  const example = 'A run block looks like this:\n~~~markdown\n```run\nrm -rf build\n```\n~~~\nThat is all.';
+  const runs = takeRuns(example);
+  assert.deepEqual(runs.runs, []);
+  assert.equal(runs.text, example);
+  // (A longer tilde fence holds a shorter one; one never closed runs to the end of the reply.)
+  assert.deepEqual(takeRuns('~~~~\n~~~\n```run\nls\n```\n~~~\n~~~~').runs, []);
+  assert.deepEqual(takeLaters('~~~\n```when-done\nwait: everything\nrun: poweroff\n```').laters, []);
+  // (After the example, a real block is still taken, and inside a backtick block a ~~~ line is only text.)
+  assert.deepEqual(takeRuns(`${example}\n\`\`\`run\nnpm test\n\`\`\``).commands, ['npm test']);
+  assert.deepEqual(takeRuns('```run\ncat <<EOF\n~~~\nEOF\n```').commands, ['cat <<EOF\n~~~\nEOF']);
+  // (Tildes are only ever an ordinary code block: Claude writes action blocks with backticks.)
+  assert.deepEqual(takeRuns('~~~run\nls\n~~~').runs, []);
+  // (A line of tildes with words after it isn't a fence, on the page either: what follows it is read as usual.)
+  assert.deepEqual(takeRuns('~~~ part two ~~~\n```run\nnpm test\n```').commands, ['npm test']);
+});

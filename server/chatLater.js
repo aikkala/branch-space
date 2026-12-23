@@ -110,7 +110,7 @@ export const laterLive = (m) => m?.role === 'later' && ['asking', 'waiting', 'ru
 
 /**
  * Whether the work a waiting command `m` waits for has finished. Given what is going on now:
- * - `work`: the status of Claude's work on the branch (running, question, done, failed, stopped, …) or null;
+ * - `work`: the status of Claude's work on the branch (running, question, limit, done, failed, stopped, …) or null;
  * - `run`: the command message from the chat it waits for, or null when it isn't there any more;
  * - `busy`: how many things are running in Branch Space (for everything);
  * - `now`, `settle`: everything counts as done once nothing has run for `settle` ms.
@@ -119,7 +119,8 @@ export const laterLive = (m) => m?.role === 'later' && ['asking', 'waiting', 'ru
 export function laterCheck(m, { work = null, run = null, busy = 0, now = Date.now(), settle = SETTLE_MS } = {}) {
   const ended = (ok, failedWhy) => (ok || !m.onlyIfOk ? { go: true } : { cancel: failedWhy });
   if (m.wait === 'work') {
-    if (work === 'running' || work === 'question') return { wait: true, idleSince: null };
+    // (Paused on a question, or stopped by Claude's usage limit, the work carries on later: it isn't over.)
+    if (work === 'running' || work === 'question' || work === 'limit') return { wait: true, idleSince: null };
     if (work === 'done') return { go: true };
     if (work === 'failed') return ended(false, 'Claude\'s work ended without finishing everything');
     if (work === 'skipped') return { cancel: 'Claude skipped the task, so there was no work to finish' };

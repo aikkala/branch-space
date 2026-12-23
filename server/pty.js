@@ -457,17 +457,27 @@ export function plainText(raw) {
   let s = String(raw ?? '');
   s = s.replace(/\x1b\[\?(?:1049|1047|47)h[\s\S]*?(?:\x1b\[\?(?:1049|1047|47)l|$)/g, '\n(a full-screen program ran here)\n');
   s = s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
-  s = s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  // (Erasing in the line, ESC[K, and moving to a column, ESC[G, are kept for the lines below: spinners and progress
+  // bars redraw their line with them.)
+  s = s.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, (seq) => (/^\x1b\[\d*[GK]$/.test(seq) ? seq : ''));
   s = s.replace(/\x1b[()*+][A-Za-z0-9]|\x1b[=>78DEHMNOZc]/g, '');
   s = s.replace(/\r+\n/g, '\n');
   const lines = s.split('\n').map((line) => {
-    if (!/[\r\b]/.test(line)) return line;
+    if (!/[\r\b\x1b]/.test(line)) return line;
     const out = [];
     let col = 0;
-    for (const ch of line) {
-      if (ch === '\r') col = 0;
+    for (const [ch, n, op] of line.matchAll(/\x1b\[(\d*)([GK])|[\s\S]/gu)) {
+      if (op === 'G') col = Math.max(1, Number(n) || 1) - 1;
+      else if (op === 'K') {
+        // (0: from the cursor to the end; 1: from the start to the cursor; 2: the whole line.)
+        if (n === '1' || n === '2') for (let i = 0; i < Math.min(n === '1' ? col + 1 : out.length, out.length); i++) out[i] = ' ';
+        if (n !== '1') out.length = Math.min(out.length, n === '2' ? 0 : col);
+      } else if (ch === '\r') col = 0;
       else if (ch === '\b') col = Math.max(0, col - 1);
-      else out[col++] = ch;
+      else {
+        while (out.length < col) out.push(' ');
+        out[col++] = ch;
+      }
     }
     return out.join('');
   });

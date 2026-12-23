@@ -1205,6 +1205,11 @@ export class Chats extends EventEmitter {
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
     this.rescueFiles();
+    // Cards still being looked at when the app stopped are looked at again, as when a closed chat is reopened (else
+    // they would stay "still getting it ready" for good).
+    for (const [branch, chat] of this.chats) {
+      if (chat.messages.some((m) => m.role === 'run' && m.status === 'asking' && m.checking)) setTimeout(() => this.nextRun(branch).catch(() => {}), 0).unref?.();
+    }
     // Commands still waiting in the queue when the app stopped keep waiting: the first starts a moment after it is back.
     if (this.jobs.queued().length) setTimeout(() => this.kickQueue(), QUEUE_RESUME_MS).unref?.();
   }
@@ -3008,6 +3013,8 @@ export class Chats extends EventEmitter {
     // (A chosen branch that is gone, or that can't be used for a command here: see RunDeps.view.)
     const gone = deps.find((d) => d.missing || d.blocked);
     if (gone) throw new Error(gone.warning);
+    // (Approved again meanwhile, say in another tab: it runs or is queued once.)
+    if (this.runs(branch).find((r) => r.id === id)?.status !== 'asking') throw new Error('That command was already dealt with');
     if (always) {
       if (!m.canAlways) throw new Error(`This command can't be always allowed: ${m.why ?? 'it is asked about every time'}`);
       this.allowed.add(m.command);
@@ -4063,7 +4070,10 @@ export class Chats extends EventEmitter {
    */
   jobActionMessage(branch, { action, force = false, want, to = null, dir = null }) {
     const told = this.toldJobs.get(branch);
-    const jobs = told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id);
+    // (Each with the number Claude was told it by, "Command 3", see commandNumbers: not its place among the jobs.)
+    const numbers = commandNumbers(this.chats.get(branch)?.messages ?? []);
+    const numbered = (j) => (numbers.has(j.runId ?? j.laterId) ? { ...j, n: numbers.get(j.runId ?? j.laterId) } : j);
+    const jobs = (told ? told.map((id) => this.jobs.get(id)).filter(Boolean) : this.jobs.forChat(this.chats.get(branch)?.id)).map(numbered);
     const found = findTarget(want, { action, jobs, tabs: this.actionTabs(), queue: queueOrder(this.jobs.list()), slots: this.slotsNow() });
     const base = { role: 'job-action', id: newId(), action, ...(force ? { force: true } : {}), ...(action === 'move' ? { to } : {}), ...(action === 'reorder' ? { dir } : {}), want, branch, at: Date.now() };
     if (!found.target) return { ...base, status: 'unclear', why: found.why, ...(found.matches ? { matches: found.matches } : {}), reported: false };

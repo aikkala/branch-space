@@ -104,6 +104,9 @@ test('a waiting command starts once its work ends by itself, and never when it w
   assert.match(laterCheck(m('work'), { work: 'stopped' }).cancel, /stopped/);
   assert.match(laterCheck(m('work'), { work: 'interrupted' }).cancel, /stopped/);
   assert.match(laterCheck(m('work'), { work: null }).cancel, /isn't there/);
+  // (Work Claude's usage limit stopped carries on later, at the reset time or on another account: it isn't over.)
+  assert.deepEqual(laterCheck(m('work'), { work: 'limit' }), { wait: true, idleSince: null }, 'stopped at the usage limit is not finished');
+  assert.deepEqual(laterCheck(m('work', { onlyIfOk: true }), { work: 'limit' }), { wait: true, idleSince: null });
 
   assert.equal(laterCheck(m('command'), { run: { status: 'asking' } }).wait, true);
   assert.equal(laterCheck(m('command'), { run: { status: 'running' } }).wait, true);
