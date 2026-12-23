@@ -55,7 +55,7 @@ export function DiffDialog({ target, onClose, onComment }) {
         <p className="muted small diff-meta">
           in <code>{target.path}</code>
           {target.oldPath && <> (moved from <code>{target.oldPath}</code>)</>}
-          {target.folder && <> · since the last saved version</>}
+          {target.folder && <> · since the last commit</>}
           {' · '}
           {target.unchanged
             ? <span>not changed here</span>

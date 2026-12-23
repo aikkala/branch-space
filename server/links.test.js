@@ -350,13 +350,13 @@ test("the new-task form and the branch's card say when the other project's own f
   assert.equal(unsavedForChoice({ ...lib, open: null }, { branch: 'main' }), 0);
   assert.equal(
     unsavedNotice('lib', 1),
-    "lib has changes that aren't saved yet (1 file). Claude won't see them: save them in lib first if this task needs them.",
+    "lib has uncommitted changes (1 file). Claude won't see them: commit them in lib first if this task needs them.",
   );
   const t = depText({ name: 'lib', branch: 'main', state: 'ok', ownUnsaved: 2 }, { branch: 'feature/a' });
-  assert.equal(t.notice, "lib had changes that weren't saved yet (2 files) when Claude started, so Claude didn't see them.");
-  assert.match(t.title, /weren't saved yet/);
+  assert.equal(t.notice, "lib had uncommitted changes (2 files) when Claude started, so Claude didn't see them.");
+  assert.match(t.title, /had uncommitted changes/);
   assert.equal(depText({ name: 'lib', branch: 'main', state: 'ok' }).notice, null);
-  for (const words of [unsavedNotice('lib', 2), t.notice]) assert.doesNotMatch(words, /commit|stash|worktree|HEAD/i);
+  for (const words of [unsavedNotice('lib', 2), t.notice]) assert.doesNotMatch(words, /unsaved|not saved/i);
 });
 
 test('chips for linked projects are shown unless turned off', () => {

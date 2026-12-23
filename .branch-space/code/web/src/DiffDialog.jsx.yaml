@@ -1,6 +1,6 @@
 description: >
-  The window that shows, line by line, what changed in one file or one class or function picked in the review view, or the code itself of unchanged code that may be affected. Also opened from the "unsaved changes" window, where it shows a file's edits in the project folder since the last saved version.
+  The window that shows, line by line, what changed in one file or one class or function picked in the review view, or the code itself of unchanged code that may be affected. Also opened from the "uncommitted changes" window, where it shows a file's edits in the project folder since the last saved version.
 symbols:
   DiffDialog:
     notes: Can switch between the picked function and the whole file, and can hand the file or function to the PR's comment box. With `folder` it compares a commit with the file as it is in the project folder now.
-    fingerprint: a10aa351
+    fingerprint: ac4773e1

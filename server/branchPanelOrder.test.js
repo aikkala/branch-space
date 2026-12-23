@@ -227,7 +227,7 @@ test('"Into main" is one card: "⇪ Create a PR…" and "Merge into main locally
   assert.match(into, /This project takes changes in through PRs on GitHub\./);
   assert.match(into, /<b>Unfinished\.<\/b> \{unfinishedText \?\? "Claude didn't finish this branch\."\} A PR or a merge takes it into <b>\{def\}<\/b> as it is\./);
   assert.match(into, /Everything here is already in/);
-  assert.match(into, /as one combined step/);
+  assert.match(into, /as one squash commit/);
   // No separate "Propose this change" section any more.
   assert.doesNotMatch(source, /Propose this change/);
   const review = fs.readFileSync(new URL('../web/src/ReviewView.jsx', import.meta.url), 'utf8');

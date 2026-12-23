@@ -41,8 +41,8 @@ symbols:
     description: "The \"Switch the folder to <branch> and run\" choice on a command card whose project folder has another branch open: its button words and the hint that the folder stays on that branch afterwards. Only for commands that run in the project folder."
     fingerprint: 5e9fa033
   switchedNote:
-    description: The note on a command card after the project folder was switched to the chat's branch for it, saying it stays there and, when its unsaved edits were kept first, on which new branch.
-    fingerprint: 7db77889
+    description: The note on a command card after the project folder was switched to the chat's branch for it, saying it stays there and, when its uncommitted changes were committed first, on which new branch.
+    fingerprint: 8c86e247
   autoReplyWords:
     description: "The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished (\"After the command finished\", \"When the files were ready\"), so it is clear why Claude spoke."
     fingerprint: "66740e51"

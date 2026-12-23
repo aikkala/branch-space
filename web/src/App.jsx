@@ -7,11 +7,12 @@ import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { onBaseBlockIn, taskStartBranch } from './taskStart.js';
+import { commitName } from './commitName.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { RemoveBranchDialog } from './RemoveBranch.jsx';
-import { removedNote } from './removeBranch.js';
+import { ACTION_TOAST_MS, removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
@@ -653,12 +654,12 @@ export default function App() {
     if (before.sha === after.sha && before.branch === after.branch) return;
     const where = after.branch
       ? `Your project folder is now on ${after.branch}`
-      : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+      : `Your project folder now shows ${commit ? commitName(commit.sha, commit.subject, state) : 'that commit'} (detached, not on a branch)`;
     const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
     toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
   };
-  // Clicking the pin's "unsaved changes in N files" (or "N new files never committed") note: the same window, only to
-  // look at the edits and keep or throw them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
+  // Clicking the pin's "uncommitted changes in N files" (or "N untracked files") note: the same window, only to
+  // look at the changes and commit or discard them (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
   // that changed meanwhile comes in as the window's new `info`.
   const openUnsaved = async () => {
     try {
@@ -680,8 +681,8 @@ export default function App() {
     refresh();
     toast(resolvedWords(done.saved, done.here?.branch), 'ok');
   };
-  // Plain words for where a refused move was going, for the "unsaved changes" window.
-  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.commit?.subject ? `to “${m.commit.subject}”` : null);
+  // Where a refused move was going, for the "uncommitted changes" window.
+  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.to.sha ? `to ${commitName(m.to.sha, m.commit?.subject, state)}` : null);
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
   // (not in the customised copy of Branch Space, where merging here is how it's done).
@@ -737,11 +738,11 @@ export default function App() {
       return;
     }
     try {
-      if (method === 'squash') toast(`Combining ${source} into one step… (Claude writes a short summary for it)`);
+      if (method === 'squash') toast(`Squashing ${source} into one commit… (Claude writes its message)`);
       const res = await api('/api/merge', { source, target, unfinishedOk, ...(method ? { method } : {}) });
       if (res.status === 'clean') {
         const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
-        const how = res.method === 'squash' ? `Combined ${source} into one step on ${target}` : `Merged ${source} → ${target}`;
+        const how = res.method === 'squash' ? `Squashed ${source} into one commit on ${target}` : `Merged ${source} → ${target}`;
         // Linked GitHub issues: closed now, or closing by themselves once the main line is sent there (see taskIssues.js).
         const { closedNote, notes } = mergeIssueNotes(res, target);
         toast(`${how}${closedNote}`, 'ok', undo);
@@ -786,9 +787,9 @@ export default function App() {
 
   const acceptedNote = (res) => {
     if (res?.wanted === 'squash' && res.how !== 'squash') {
-      toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
+      toast(`GitHub doesn't allow squash merging in this project, so PR #${res.number} went in keeping all its commits.`, 'warn');
     } else if (res?.wanted === 'merge' && res.how === 'squash') {
-      toast(`GitHub only allows combining steps in this project, so PR #${res.number} went in as one step.`, 'info');
+      toast(`GitHub only allows squash merging in this project, so PR #${res.number} was squashed into one commit.`, 'info');
     }
   };
 
@@ -2132,9 +2133,9 @@ export default function App() {
                       const y = -22 - 13 * (notes.length - 1 - i);
                       const text = <text className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={y} textAnchor="end">{n.text}</text>;
                       if (!n.unsaved && !n.untracked) return <g key={i}>{text}</g>;
-                      // The "unsaved changes" (or "new files") note opens them: its own click target, so it never starts a drag of the pin.
+                      // The "uncommitted changes" (or "untracked files") note opens them: its own click target, so it never starts a drag of the pin.
                       const w = textWidth(n.text, 10.5) + 8;
-                      const see = n.unsaved ? 'See the unsaved changes' : 'See the new files';
+                      const see = n.unsaved ? 'See the uncommitted changes' : 'See the untracked files';
                       return (
                         <g key={i} className="note-link" role="button" tabIndex={0} aria-label={see}
                            onPointerDown={(e) => e.stopPropagation()}
@@ -2871,7 +2872,7 @@ export default function App() {
 function Toast({ toast: t, onClose }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
-  const left = useRef(t.action ? 12000 : 5000); // time still to go before it closes by itself
+  const left = useRef(t.action ? ACTION_TOAST_MS : 5000); // time still to go before it closes by itself
   const timer = useRef(null);
   const since = useRef(0);
   const pause = () => {
@@ -3021,8 +3022,8 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasCombined && (
-        <span title="A dotted line leads from a branch to the one step its changes went in as, all combined. Click it to look at that step.">
-          <i className="combined-swatch" />joined as one step
+        <span title="A dotted line leads from a branch to the one commit its changes were squashed into. Click it to look at that commit.">
+          <i className="combined-swatch" />squashed
         </span>
       )}
       {hasProposed && (

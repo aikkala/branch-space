@@ -1,0 +1,84 @@
+done:
+  - Merge and squash wording calls commits commits (Keep all commits / Squash into one commit, merge commit vs squash) everywhere, incl. Settings → Project, the merge-unfinished dialog and the picture's squash marks; "step" stays only for Claude's plan steps
+  - The uncommitted-changes window and related texts say uncommitted changes, last commit and untracked files, and use one name (Discard) for discarding
+  - The move-folder and release windows name a commit by short hash and message, and say when it is the newest commit on main
+  - In the Console, a job's view switch is "Plain log / Live screen", so "Terminal" means only a shell of your own
+  - Closing and removing each have one name (Close tab, Remove from queue), with hover text saying how closing differs from removing
+  - The remove-branch window has a clear "what goes" sentence, says how long undo lasts and that it restores the commits
+  - Hints don't say "click" on touch screens (Code Space, review help, uncommitted-changes window)
+  - Settings → Chats is renamed to cover the Console setting, and the age setting says what it controls
+  - Tests and Code Space descriptions follow the new wording
+  - The full phone tour's failing checks are fixed
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Merge, squash and PR-accept texts say commits, merge commit and squash instead of steps, on the page and in the server's messages (including the squash commit message's "Squashed from branch 'x' (3 commits)")
+    done: [1]
+    files: [web/src/joinMethod.js, web/src/JoinMethod.jsx, web/src/Settings.jsx, web/src/Dialogs.jsx, web/src/App.jsx, web/src/layout.js, web/src/SidePanel.jsx, server/squash.js, server/repo.js, server/project.js, server/joinMethod.test.js, server/mergeUnfinished.test.js, server/combinedLink.test.js, server/stoppedWork.test.js, server/branchPanelOrder.test.js, server/branchPanelCards.test.js, server/squash.test.js]
+    evidence:
+      - { kind: test, what: Join wording (no "step" in it) and merge-button words, test: server/joinMethod.test.js }
+      - { kind: test, what: The merge switch says merge commit / squash, test: server/mergeUnfinished.test.js }
+      - { kind: test, what: Squash marks in the picture say commits, test: server/combinedLink.test.js }
+      - { kind: test, what: Settings names and the squash commit message, test: [server/developerTerms.test.js, server/squash.test.js] }
+      - { kind: picture, what: Merge-unfinished dialog with "Merge here anyway · merge commit", file: merge-unfinished-390x844.png }
+      - { kind: picture, what: Settings → Project, file: settings-project-390x844.png }
+  - claim: The uncommitted-changes window and the texts around it say uncommitted changes, last commit and untracked files, and discarding is called Discard whichever way the window was opened
+    done: [2]
+    files: [web/src/unsavedChanges.js, web/src/UnsavedChanges.jsx, web/src/youAreHere.js, web/src/chatRun.js, web/src/DiffDialog.jsx, web/src/consoleTabs.js, web/src/runDeps.js, web/src/linked.js, web/src/githubCheck.js, web/src/prCatchUp.js, web/src/commitRuns.js, web/src/CommitRuns.jsx, web/src/jobFiles.js, web/src/BringAlong.jsx, server/chatRuns.js, server/runDeps.js, server/repo.js, server/project.js, server/deliverables.js, server/unsavedChanges.test.js, server/chatFolderBranch.test.js, server/commitRuns.test.js, server/consolesView.test.js, server/jobFilesView.test.js, server/layout.test.js, server/links.test.js, server/prCatchUp.test.js, server/getNewest.test.js, server/bringInRemote.test.js, server/runDepsWords.test.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: The window's words in both modes, one name for discarding, test: server/unsavedChanges.test.js }
+      - { kind: test, what: The pin's note, Console version words and refusal messages, test: [server/layout.test.js, server/consolesView.test.js, server/chatFolderBranch.test.js, server/links.test.js] }
+      - { kind: picture, what: Move refused with uncommitted changes, file: unsaved-changes-390x844.png }
+      - { kind: picture, what: The window opened from the pin's note, file: unsaved-changes-view-390x844.png }
+  - claim: The move-folder window and toast and the release window name a commit as "commit abc1234 “message”", adding ", the newest commit on main" when it is
+    done: [3]
+    files: [web/src/commitName.js, web/src/App.jsx, web/src/Releases.jsx, server/commitName.test.js]
+    evidence:
+      - { kind: test, what: commitName and its use in both windows, test: server/commitName.test.js }
+      - { kind: picture, what: 'Release window: At commit d176c9e “Document how to test”, the newest commit on main', file: release-390x844.png }
+      - { kind: picture, what: 'Move window: To move the folder to commit b887db9 “Make the greeting excited”', file: unsaved-changes-390x844.png }
+  - claim: A job's view switch says Plain log / Live screen (Screen once ended), and the tour clicks it by its new name
+    done: [4]
+    files: [web/src/JobTerminal.jsx, web/src/Console.jsx, web/src/ChatRun.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Switch labels, test: server/developerTerms.test.js }
+      - { kind: picture, what: Console with the Plain log / Live screen switch beside "Terminal · main" and "+ Terminal", file: console-terminal-390x844.png }
+  - claim: Closing a job is "Close tab" both in the version's runs list and in the Console, with hover text saying removing deletes it for good; taking a job off the queue is "Remove from queue" in the slot popup too
+    done: [5]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx, web/src/Console.jsx, web/src/Slots.jsx, server/commitRuns.test.js]
+    evidence:
+      - { kind: test, what: Job actions and button names, test: [server/developerTerms.test.js, server/commitRuns.test.js] }
+      - { kind: picture, what: Runs list with Close tab, file: commit-runs-jobs-390x844.png }
+      - { kind: picture, what: Slot popup with Remove from queue, file: console-slot-busy-390x844.png }
+  - claim: The remove-branch window says what goes in one clear sentence, that the unmerged commits are deleted unless undone, and that Undo (about 12 seconds, the same constant the toasts use) restores the branch with all its commits and chats
+    done: [6]
+    files: [web/src/removeBranch.js, web/src/RemoveBranch.jsx, web/src/App.jsx, server/branchRemoval.test.js]
+    evidence:
+      - { kind: test, what: undoNote, unmergedWords, goesWithWords, undoWarning, test: server/branchRemoval.test.js }
+      - { kind: picture, what: Remove-branch window, file: remove-branch-390x844.png }
+  - claim: Code Space's hints say tap, double-tap, pinch to zoom and press and hold on a touch screen; the review, workflow and uncommitted-changes hints use neutral words
+    done: [7]
+    files: [web/src/touch.js, web/src/CodeSpace.jsx, web/src/ReviewView.jsx, web/src/WorkflowTour.jsx, server/touch.test.js]
+    evidence:
+      - { kind: test, what: tapWords and the hints, test: server/touch.test.js }
+  - claim: Settings' "Chats" card is now "Chats and Console", and the age setting reads "Offer to close chats unused for … days"
+    done: [8]
+    files: [web/src/Settings.jsx, server/developerTerms.test.js]
+    evidence:
+      - { kind: test, what: Settings wording, test: server/developerTerms.test.js }
+  - claim: Code Space descriptions, system.yaml and the phone tour's expected texts follow the new wording; the whole test suite, lint and build pass, and the tour's touched screens were re-run
+    done: [9]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 2530 pass, 0 fail }
+      - { kind: command, what: Lint and build, command: npm run lint && npx vite build, result: both clean }
+      - kind: text
+        what: Phone tour of the touched screens (--phone-only)
+        text: 58 screenshots of 29 screens. All ok apart from merge-unfinished, where the "Continue at Thu, Dec 24 01:00 AM by itself" button wraps. That label depends on the clock (the sample reset time crossed midnight) and this change doesn't touch it.
+        result: 2 failing checks, both that clock-dependent button
+  - claim: The "Continue … by itself" button gives the reset time short (just the time while it is less than a day away), so it stays on one line when the reset falls after midnight; the full date stays in the hover text
+    done: [10]
+    files: [web/src/usageStop.js, server/stoppedWork.test.js, .branch-space/code/web/src/usageStop.js.yaml]
+    evidence:
+      - { kind: test, what: buttonWhen and the button label, test: server/stoppedWork.test.js }
+      - { kind: text, what: Tour of the 5 screens that failed in the full run (phone and desktop), text: "npm run phone-tour -- --only branch-failed,branch-failed-end,merge-unfinished,continue-other-model,continue-menu", result: "Phone tour passed (before: 17 failing checks, all this button wrapping)" }
+      - { kind: picture, what: '"Continue at 01:13 AM by itself" on one line', file: merge-unfinished-continue-390x844.png }

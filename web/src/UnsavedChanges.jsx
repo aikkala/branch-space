@@ -6,14 +6,14 @@ import { DiffDialog } from './DiffDialog.jsx';
 import { filesWord, kindWords, unsavedWords, untrackedWords } from './unsavedChanges.js';
 
 /**
- * "Your project folder has unsaved changes": opened instead of an error when the project folder can't be moved (the
+ * "Your project folder has uncommitted changes": opened instead of an error when the project folder can't be moved (the
  * "Your project folder" pin, see moveHere in App.jsx) or switched for a chat command (its card, see ChatRun.jsx)
- * because tracked files there have edits nobody has saved as a commit yet. Lists the files (clicking one shows its
- * changes in the changes window, compared with the last saved version) and offers to keep the edits on a new branch
- * and move, to throw them away and move (after asking "gone for good?"), or to cancel.
+ * because tracked files there have uncommitted changes. Lists the files (picking one shows its diff against the last
+ * commit) and offers to commit the changes on a new branch and move, to discard them and move (after asking "gone for
+ * good?"), or to cancel.
  *
- * With `purpose` 'view' (clicking the pin's "unsaved changes" note) nothing moves: it only shows the edits (and the new
- * files never committed, which nothing here touches, as a tree of folders like the Console's made files) and offers to keep them on a new branch or throw them away.
+ * With `purpose` 'view' (clicking the pin's "uncommitted changes" note) nothing moves: it only shows the changes (and the
+ * untracked files, which nothing here touches, as a tree of folders like the Console's made files) and offers to commit them on a new branch or discard them.
  *
  * `info`: the server's `unsaved` ({ sha, branch, files: [{ path, oldPath, kind }], total, stamp }, in view mode also
  * `untracked` ([{ path, size }]), `untrackedFolders` ([{ path, count, size }], instead of the files when there are very many)
@@ -35,7 +35,7 @@ export function UnsavedChanges({ info, where = null, purpose = 'move', onCancel,
   const untracked = purpose === 'view' ? (info?.untracked ?? []) : [];
   const untrackedFolders = purpose === 'view' ? (info?.untrackedFolders ?? EMPTY) : EMPTY;
   const untrackedCount = info?.untrackedTotal ?? untracked.length;
-  // In view mode the folder may have only new files: then there is nothing to keep or throw away.
+  // In view mode the folder may have only untracked files: then there is nothing to commit or discard.
   const canResolve = (info?.total ?? files.length) > 0;
 
   const resolve = async (how) => {
@@ -57,7 +57,7 @@ export function UnsavedChanges({ info, where = null, purpose = 'move', onCancel,
       {canResolve && <ul className="unsaved-files">
         {files.map((f) => (
           <li key={`${f.oldPath ?? ''}>${f.path}`}>
-            <button className="unsaved-file" title="See the changes to this file"
+            <button className="unsaved-file" title="See this file's diff against the last commit"
                     onClick={() => setDiff({ from: info.sha, folder: true, path: f.path, oldPath: f.oldPath ?? null, status: f.kind, symbol: null })}>
               <code className="unsaved-path">{f.path}</code>
               <span className={`unsaved-kind ${f.kind}`}>{kindWords(f)}</span>
@@ -66,11 +66,11 @@ export function UnsavedChanges({ info, where = null, purpose = 'move', onCancel,
         ))}
         {more > 0 && <li className="muted small">…and {filesWord(more)} more</li>}
       </ul>}
-      {canResolve && purpose !== 'view' && <p className="muted small">Click a file to see what was changed in it.</p>}
+      {canResolve && purpose !== 'view' && <p className="muted small">Pick a file to see its diff.</p>}
       {untrackedCount > 0 && (
         <>
           <h3 className="unsaved-subhead">{untrackedWords(untrackedCount)}</h3>
-          <div className="unsaved-untracked" title="New files git doesn't track: keeping or throwing away the edits leaves them as they are">
+          <div className="unsaved-untracked" title="Files git doesn't track: committing or discarding the changes leaves them as they are">
             <OtherFiles jobId={null} files={untracked} folders={untrackedFolders} startSmall label={null} />
           </div>
         </>
@@ -97,7 +97,7 @@ export function UnsavedChanges({ info, where = null, purpose = 'move', onCancel,
             <button onClick={onCancel} disabled={!!busy}>{words.cancel}</button>
             <button className="danger" onClick={() => setConfirming(true)} disabled={!!busy}>{words.discard}</button>
             <button className="primary" onClick={() => resolve('keep')} disabled={!!busy}>
-              {busy === 'keep' ? 'Keeping them…' : words.keep}
+              {busy === 'keep' ? 'Committing…' : words.keep}
             </button>
           </div>
         </>

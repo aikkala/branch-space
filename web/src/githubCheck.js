@@ -25,7 +25,7 @@ export function describeSync({ created, updated, kept, skipped }) {
   if (created.length) parts.push(`${plural(created.length, 'new branch', 'new branches')}`);
   if (updated.length) parts.push(`${plural(updated.length, 'branch', 'branches')} updated`);
   if (kept.length) parts.push(`${plural(kept.length, 'branch', 'branches')} kept as they are here (they have changes of their own)`);
-  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with unsaved changes)`);
+  if (skipped.length) parts.push(`${plural(skipped.length, 'branch', 'branches')} left for later (busy or with uncommitted changes)`);
   return parts.length ? `From GitHub: ${parts.join(', ')}` : 'Already up to date';
 }
 

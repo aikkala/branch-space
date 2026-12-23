@@ -35,11 +35,11 @@ export function youAreHereText(checkout, { sharedLabel = 'the shared copy', fold
   }
 
   if (unsaved > 0) {
-    notes.push({ text: `unsaved changes in ${files(unsaved)}`, warn: true, unsaved: true });
-    title.push(`${unsaved === 1 ? 'One file has' : `${unsaved} files have`} changes there that haven't been saved yet (not committed). Click the note to see them.`);
+    notes.push({ text: `uncommitted changes in ${files(unsaved)}`, warn: true, unsaved: true });
+    title.push(`${unsaved === 1 ? 'One file has' : `${unsaved} files have`} uncommitted changes there. Click the note to see them.`);
   } else if (untracked > 0) {
     // Only new files (output, data…): nothing a move or switch would touch, so no warning.
-    notes.push({ text: `${untracked === 1 ? '1 new file' : `${untracked} new files`} never committed`, untracked: true });
+    notes.push({ text: `${untracked === 1 ? '1 untracked file' : `${untracked} untracked files`}`, untracked: true });
     title.push(`${untracked === 1 ? 'One new file' : `${untracked} new files`} there ${untracked === 1 ? 'was' : 'were'} never committed; moving the folder leaves ${untracked === 1 ? 'it' : 'them'} as ${untracked === 1 ? 'it is' : 'they are'}. Click the note to see ${untracked === 1 ? 'it' : 'them'}.`);
   }
 

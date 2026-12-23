@@ -9,7 +9,7 @@ symbols:
       - Remove, put back, move and roll back branches
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
-      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
+      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved.
     fingerprint: "2485c2fb"
   Repo.remoteVsDefault:
     description: >
@@ -52,11 +52,11 @@ symbols:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
   Repo.mergeMethod:
-    description: How finished branches join the main line in this project, "Keep all steps" (the default) or "Combine into one step", kept in the repository's own git settings like the main line.
+    description: How finished branches join the main line in this project, "Keep all commits" (the default) or "Squash into one commit", kept in the repository's own git settings like the main line.
     fingerprint: e0508fd0
   Repo.setMergeMethod:
     description: Changes how finished branches join the main line in this project.
-    fingerprint: 480d053d
+    fingerprint: 333ca33f
   Repo.landedIn:
     description: Whether all of a branch's work is in another line, counting also a branch that went in as one combined step (from Branch Space's own record) and hasn't moved since.
     fingerprint: d6a6de7d
@@ -68,7 +68,7 @@ symbols:
     fingerprint: 3aedccae
   Repo.squashMerge:
     description: Combines a branch's steps into one new step on the target, with one summary message, moving an open folder of the target along with it.
-    fingerprint: 2244a5ac
+    fingerprint: a4d54a88
   Repo.mergedInto:
     description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
     notes: >
@@ -91,14 +91,14 @@ symbols:
     description: >
       Adds a "Fixes #N" line to a merge's message for each GitHub issue the branch's work was made for (unless the message closes it already), so GitHub closes the issue by itself once that merge reaches the project's main line there.
     notes: >
-      Chosen over only asking Claude to write it in its commits: Branch Space writes the merge message itself every time, it reaches GitHub exactly when the fix does, and it survives combining a branch into one step, which drops the branch's own commit messages.
+      Chosen over only asking Claude to write it in its commits: Branch Space writes the merge message itself every time, it reaches GitHub exactly when the fix does, and it survives squashing a branch into one commit, which drops the branch's own commit messages.
     fingerprint: 6847890b
   Repo.moveHere:
     description: >
       Opens another commit or branch in the project's own folder (dragging the "Your project folder" pin, its Undo, or a chat command that needs another branch).
     notes: >
-      Refuses when tracked files have edits nobody has committed yet, with an error that carries the changed files so the page can open the "unsaved changes" window. Told what to do with them, it first throws them away or keeps them on a new saved/<date> branch, but only once the move is known to be possible, and never throws anything away when keeping them failed.
-    fingerprint: 85aeeb7a
+      Refuses when tracked files have edits nobody has committed yet, with an error that carries the changed files so the page can open the "uncommitted changes" window. Told what to do with them, it first discards them or commits them on a new saved/<date> branch, but only once the move is known to be possible, and never discards anything when committing them failed.
+    fingerprint: d8503907
   Repo.checkout:
     description: >
       What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track (both counts can be skipped by callers that do not show them).
@@ -111,30 +111,30 @@ symbols:
     description: How many new files git doesn't track are in the project's own folder, each file counted (not folders), ignored ones left out.
     fingerprint: 3e1cf653
   Repo.unsavedFiles:
-    description: Lists the tracked files in the project's own folder with unsaved edits, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
+    description: Lists the tracked files in the project's own folder with uncommitted changes, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
     fingerprint: 352e28bb
   Repo.untrackedFiles:
     description: Lists the new files in the project's own folder that git doesn't track (ignored ones left out).
     fingerprint: 77a9ad3c
   untrackedTree:
     description: >
-      The new untracked files as the unsaved-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
+      The new untracked files as the uncommitted-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
     fingerprint: ea643d66
   Repo.unsavedInfo:
     description: >
-      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
+      What the "uncommitted changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
     fingerprint: 47525e1a
   Repo.resolveUnsaved:
     description: >
-      Keeps the folder's unsaved edits on a new saved/<date> branch or throws them away, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).
+      Commits the folder's uncommitted changes on a new saved/<date> branch or discards them, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).
     notes: >
       Refuses, with the new list, unless the fingerprint matches the files as they are now; never throws anything away when keeping them failed.
-    fingerprint: ae0a1ba8
+    fingerprint: 97e5d222
   Repo.saveUnsaved:
     description: >
       Keeps the edits to the folder's tracked files as one commit ("Changes saved before moving", or "Changes saved from the project folder" when nothing moves) on a new branch made where the folder is, also when it is on no branch.
     notes: Works on a separate copy of git's list of files, so the folder, its branch and that list are untouched until the edits are safely kept.
-    fingerprint: 51e97d58
+    fingerprint: adcc1a3f
   Repo.discardUnsaved:
     description: Throws away the edits to the folder's tracked files, putting them back as in the last commit; never deletes a file (ones only added to git's list stay as new files).
     fingerprint: "36699e78"
@@ -154,10 +154,10 @@ symbols:
     description: A short fingerprint of a list of changed files, so a choice made in the window is only carried out on the files the person saw.
     fingerprint: 742ff2ab
   unsavedError:
-    description: Builds the error for a move refused for unsaved edits, carrying the changed files (up to a limit), where the folder is and the fingerprint.
+    description: Builds the error for a move refused for uncommitted changes, carrying the changed files (up to a limit), where the folder is and the fingerprint.
     fingerprint: d3215530
   unsavedDetails:
-    description: The changed-files details the "unsaved changes" window shows (up to a limit), with where the folder is and the fingerprint of the whole list.
+    description: The changed-files details the "uncommitted changes" window shows (up to a limit), with where the folder is and the fingerprint of the whole list.
     fingerprint: 6421b7ad
   savedBranchBase:
     description: The day's name for a branch that keeps saved edits, such as saved/2026-12-13.

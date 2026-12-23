@@ -147,7 +147,7 @@ export async function writeSquashMessage(repo, { source, target, before, title =
     }
   }
   text ??= fallbackSquashMessage({ branch: source, title, subjects: commits });
-  const from = `Combined from branch '${source}' (${steps === 1 ? '1 step' : `${steps} steps`}).`;
+  const from = `Squashed from branch '${source}' (${steps === 1 ? '1 commit' : `${steps} commits`}).`;
   const message = [text.trim(), from, noteLines(notes).join('\n')].filter(Boolean).join('\n\n');
   return { message, steps };
 }

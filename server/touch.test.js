@@ -152,3 +152,18 @@ test('notes in the picture say "tap for details" on a touch screen and "click fo
     globalThis.matchMedia = before;
   }
 });
+
+test('hints written for a mouse say tap, double-tap and pinch on a touch screen, and stay as they are with a mouse', async () => {
+  const { tapWords } = await import('../web/src/touch.js');
+  const hint = 'Point at a box to see what is behind it; click a box to fly into it. Scroll to zoom. Double-click one to see it.';
+  assert.equal(tapWords(hint, false), hint);
+  assert.equal(tapWords(hint, true), 'Press and hold a box to see what is behind it; tap a box to fly into it. Pinch to zoom. Double-tap one to see it.');
+  assert.equal(tapWords('Click a file, class or function to read about it.', true), 'Tap a file, class or function to read about it.');
+  // Code Space's hints go through it, and the review, workflow and uncommitted-changes hints don't say "click" at all.
+  const read = (f) => fs.readFileSync(new URL(`../web/src/${f}`, import.meta.url), 'utf8');
+  assert.match(read('CodeSpace.jsx'), /\{tapWords\(loading \? 'Loading…'/);
+  assert.match(read('ReviewView.jsx'), /Open any file, class or function to see what changed in it\./);
+  assert.match(read('WorkflowTour.jsx'), /Pick a step to see what changed in its code\./);
+  assert.match(read('UnsavedChanges.jsx'), /Pick a file to see its diff\./);
+  assert.doesNotMatch(read('unsavedChanges.js'), /Click a file/);
+});

@@ -428,7 +428,7 @@ test('rolling back a checked-out branch updates its files and never loses unsave
 
     // An unsaved change in a file the roll back would change: refused, nothing touched.
     fs.writeFileSync(path.join(dir, 'a.txt'), 'mine');
-    await assert.rejects(repo.rollback('main', back), /unsaved changes/);
+    await assert.rejects(repo.rollback('main', back), /uncommitted changes/);
     assert.equal(await repo.resolve('main'), head);
     assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'mine');
     await git(['checkout', '--', 'a.txt'], { cwd: dir });
@@ -1000,7 +1000,7 @@ test('nothing is thrown away when keeping the edits fails, or the list changed, 
     const run = repo.run.bind(repo);
     repo.run = (args, opts) => (args[0] === 'commit-tree' ? Promise.resolve({ code: 128, stdout: '', stderr: 'fatal: disk full' }) : run(args, opts));
     await assert.rejects(repo.moveHere({ branch: 'old', defaultBranch: 'main', unsaved: { how: 'keep' } }),
-      /^Error: Nothing was moved or thrown away\. Your edits couldn't be saved: fatal: disk full/);
+      /^Error: Nothing was moved or discarded\. Your changes couldn't be committed: fatal: disk full/);
     repo.run = run;
     assert.equal(read(dir, 'a.txt'), 'precious\n');
     assert.equal((await repo.checkout('main')).branch, 'main');

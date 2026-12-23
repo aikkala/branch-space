@@ -98,7 +98,7 @@ export function usedWords(d) {
   const name = others.length ? `${d.name} (${others.map(ecosystemLabel).join(', ')})` : d.name;
   if (d.use) return `${name} on its branch \`${d.use}\`${at}`;
   const on = d.on ? `on branch \`${d.on}\`` : 'on no branch';
-  return `${name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus unsaved changes' : ''})`;
+  return `${name} from its own folder as it is (${on}${at}${d.unsaved ? ', plus uncommitted changes' : ''})`;
 }
 
 /** The ecosystems a recorded dependency `d` was pointed at a copy through (Python's for one found no other way). */

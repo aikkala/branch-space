@@ -79,15 +79,15 @@ const branches = [{ name: 'main', sha: 'aaaaaaa1111' }, { name: 'fix-parser', sh
 test('each run says in plain words the version it ran on: latest or which version, and unsaved changes', () => {
   assert.equal(versionWords({ branch: 'main', sha: 'aaaaaaa1111' }, branches), 'main, latest');
   assert.equal(versionWords({ branch: 'main', sha: 'abc1234ffff' }, branches), 'main, version abc1234');
-  assert.equal(versionWords({ branch: 'fix-parser', sha: 'bbbbbbb2222', dirty: true }, branches), 'fix-parser, latest, plus unsaved changes');
+  assert.equal(versionWords({ branch: 'fix-parser', sha: 'bbbbbbb2222', dirty: true }, branches), 'fix-parser, latest, plus uncommitted changes');
   assert.equal(versionWords({ branch: 'gone', sha: 'ccccccc3333' }, branches), 'gone (removed since), version ccccccc');
   assert.equal(versionWords({ branch: 'main' }, branches), 'main', 'an old job without a version');
   assert.equal(versionWords({}, branches), '');
   for (const words of [versionWords({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches)]) {
-    assert.doesNotMatch(words, /commit/i, 'no git words: "version", not "commit"');
+    assert.doesNotMatch(words, /unsaved|not saved/i, 'developer words: uncommitted changes');
   }
   assert.match(versionTitle({ branch: 'main', sha: 'aaaaaaa1111' }, branches), /still the latest version/);
-  assert.match(versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), /newer versions since.*not saved as a version yet/);
+  assert.match(versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), /newer versions since.*also had uncommitted changes/);
 });
 
 test('tabs: their runs as a history, titles, which is on show, and live updates', () => {

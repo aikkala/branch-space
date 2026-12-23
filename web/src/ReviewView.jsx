@@ -709,7 +709,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
       </nav>
       <p className="muted small">
         Compared with <b>{view.comparedTo ?? view.compared.base}</b>. Read from the top: what was wanted, then the big
-        picture, then the details. Click any file, class or function to see what changed in it.
+        picture, then the details. Open any file, class or function to see what changed in it.
         {toMap && <> <button className="link" onClick={() => toMap()}>{CODE_SPACE_WORDS}</button></>}
       </p>
 

@@ -14,7 +14,7 @@ symbols:
     fingerprint: cf16bb2e
   SlotList:
     description: "Every slot with what runs and what waits there, in order: each waiting job can be moved up or down in its slot, put first, moved to another slot, started now or taken out, and a job's name opens it in the Console (a long name wraps onto a second line before it is shortened; only the small line under it is cut short). On top, \"Pause the queue\" / \"Resume the queue\" and, while paused, a notice, with waiting jobs reading \"waiting (queue paused)\". With one slot it reads as the queue always did. Temporary slots are listed like the others, with a small \"temporary\" mark. Can also show a single slot without its own heading and pause button, for that slot's popover in the Console."
-    fingerprint: a5236ed9
+    fingerprint: 640311b7
   SlotDots:
     description: "The dots of a slot: one for each job running there, a hollow one for each waiting (in the warning colour while the queue is paused, \"+N\" past the first few), an empty one when it is free, with hover text saying what each means. Drawn the same on a job's card and in the Console's strip."
     fingerprint: 3c2f3d35
@@ -38,4 +38,4 @@ symbols:
     fingerprint: "3049e199"
   SlotPopover:
     description: "The small popover a slot's chip in the Console opens, floating over the jobs, which stay in view and live: only that slot (the whole queue with a single slot), with its heading, \"Pause the queue\" and × in its header, what runs and waits there with the list's usual buttons, and the offer to move a waiting job here when it is free. It sits under its chip, drawn at the page's level so the Console window never cuts it off, and on a phone or narrow Console is a sheet along the bottom instead. It closes with ×, Esc, a click outside it or on its chip again; a job's name opens that job and closes it, and \"All slots…\" opens the top bar's list of every slot."
-    fingerprint: ab528739
+    fingerprint: f86081b9

@@ -251,8 +251,8 @@ function HowCodeRunsSection({ onChange }) {
 }
 
 /**
- * "How finished branches join the main line": keep all of a branch's steps (a normal merge, the default) or combine
- * them into one step (see joinMethod.js and server/squash.js). Each merge can still switch just for itself.
+ * "How finished branches join the main line": keep all of a branch's commits (a merge commit, the default) or squash
+ * them into one commit (see joinMethod.js and server/squash.js). Each merge can still switch just for itself.
  */
 export function JoinMethodSection({ project, onChanged }) {
   const [saving, setSaving] = useState(false);
@@ -287,7 +287,7 @@ export function JoinMethodSection({ project, onChanged }) {
       <p className="muted setting-note">
         Used when you bring a branch into the main line here and when you accept a PR into it; each time, you can switch
         to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always
-        keeps its steps when it joins the main line, so separate pieces of work are never combined together.
+        keeps its commits when it joins the main line, so separate pieces of work are never squashed together.
       </p>
       {error && <p className="error">{error}</p>}
     </SettingsSection>
@@ -668,8 +668,8 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
 }
 
 /**
- * "Chats": how many closed chats are kept and listed in the chat's "Earlier chats" (beyond it the oldest are deleted),
- * how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude
+ * "Chats and Console": how many closed chats are kept and listed in the chat's "Earlier chats" (beyond it the oldest are deleted),
+ * how many closed Console tabs are kept, how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude
  * may open (see WebSitesField). Kept for the whole app; a number is saved when the person leaves the box or presses Enter.
  */
 export function ChatsSection() {
@@ -746,14 +746,14 @@ export function ChatsSection() {
     </label>
   );
   return (
-    <SettingsSection title="Chats" scope="Saved for all projects">
+    <SettingsSection title="Chats and Console" scope="Saved for all projects">
       {!data && !error && <p className="muted">Loading…</p>}
       {data && field('keepClosed', 'Earlier chats to keep',
         `How many chats set aside with “New chat” the list of “Earlier chats” keeps (at least ${data.limits.keepClosed.min}). When there are more, the oldest are deleted.`, null)}
       {data && field('keepClosedTabs', 'Closed Console tabs to keep',
         `How many closed tabs the Console keeps to open again (${data.limits.keepClosedTabs.min} to ${data.limits.keepClosedTabs.max}). Older closed tabs are removed with their output.`, null)}
-      {data && field('oldDays', 'Old chats are older than',
-        'How long a chat goes unused before the buttons in “Earlier chats” offer to close it, or to delete it once closed.',
+      {data && field('oldDays', 'Offer to close chats unused for',
+        'After this long unused, the buttons in “Earlier chats” offer to close a chat, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
       {data && <WebSitesField data={data} saving={saving} onSave={saveSites} />}
       {error && <p className="error">{error}</p>}

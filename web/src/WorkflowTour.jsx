@@ -88,7 +88,7 @@ export function WorkflowTour({ workflow, steps, current, kindIcon = DEFAULT_ICON
           {missing === 1 ? 'One step’s code wasn’t found' : `${missing} steps’ code wasn’t found`}{inReview ? '.' : <>; the route jumps over {missing === 1 ? 'it' : 'them'}.</>}
         </p>
       )}
-      {inReview && steps.length > 0 && <p className="small muted">Click a step to see what changed in its code.</p>}
+      {inReview && steps.length > 0 && <p className="small muted">Pick a step to see what changed in its code.</p>}
       {!inReview && <div className="cs-tour-controls">
         <button onClick={() => onStep(stepAfter(steps, current, -1))} disabled={atStart || !steps.length}
                 title="Fly back to the step before">← Previous step</button>

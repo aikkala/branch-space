@@ -1,20 +1,20 @@
 /**
- * How a finished branch joins the main line (see server/squash.js): 'merge' keeps all of its steps, 'squash' combines
- * them into one step. The project's usual way is set in Settings → Project; each merge into the main line (and each
+ * How a finished branch joins the main line (see server/squash.js): 'merge' keeps all of its commits (a merge commit),
+ * 'squash' squashes them into one commit. The project's usual way is set in Settings → Project; each merge into the main line (and each
  * PR accepted into it) can switch to the other way just for itself. Autopilot rounds always join with a normal merge,
  * so they get no choice.
  */
 
 export const JOIN_WORDS = {
   merge: {
-    name: 'Keep all steps',
-    short: 'all steps',
-    hint: 'Every step the branch made stays in the history, joined to the main line by one more step (as git usually does).',
+    name: 'Keep all commits',
+    short: 'merge commit',
+    hint: 'Every commit the branch made stays in the history, joined to the main line by a merge commit (as git usually does).',
   },
   squash: {
-    name: 'Combine into one step',
-    short: 'as one step',
-    hint: "The branch's steps become one new step on the main line, with one summary of what the branch did. The picture marks that step with the branch's name.",
+    name: 'Squash into one commit',
+    short: 'squash',
+    hint: "The branch's commits are squashed into one new commit on the main line, with one summary of what the branch did. The picture marks that commit with the branch's name.",
   },
 };
 
@@ -42,7 +42,7 @@ export function joinChoice({ source, target, state }) {
   // GitHub's copy of a round (origin/autopilot/…) is a round too.
   const plain = String(source).replace(/^[^/]+\/(?=autopilot\/)/, '');
   if (rounds.has(source) || rounds.has(plain)) return null;
-  // GitHub's own copy of the main line (origin/main into main) always keeps every step.
+  // GitHub's own copy of the main line (origin/main into main) always keeps every commit.
   const remotes = new Set(['origin', ...(state.remoteBranches ?? []).map((r) => r.remote).filter(Boolean)]);
   if (isRemoteCopyOf(source, target, remotes)) return null;
   return normalJoin(state.mergeMethod);

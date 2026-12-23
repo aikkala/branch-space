@@ -8,7 +8,7 @@ symbols:
     fingerprint: 948c135b
   usedWords:
     description: The words for Claude about one other project a command ran with - which branch and commit, or its own folder as it was - naming the ecosystem when it isn't Python's environment.
-    fingerprint: e54629de
+    fingerprint: b35c748c
   usedNote:
     description: One line for Claude about all the other projects a command ran with.
     fingerprint: 793d9e91

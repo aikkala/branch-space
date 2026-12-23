@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { ErrorOrSignIn } from './GithubSignIn.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
+import { commitName } from './commitName.js';
 
 // Releases: a named point in the history ("v1.4") with release notes, shown as a flag on the picture. Marking one
 // happens from a commit's side panel (ReleaseSection); the server keeps them as git tags (server/releases.js).
@@ -107,7 +108,7 @@ export function MarkReleaseDialog({ sha, subject, state, onClose }) {
       <form onSubmit={submit}>
         <h2>Mark as release</h2>
         <p className="muted">
-          At {subject ? <>“{subject}”</> : <>commit {sha.slice(0, 7)}</>}
+          At {commitName(sha, subject, state)}
           {previous && <> · the release before it is <b>{previous}</b></>}
         </p>
         <label>
@@ -215,7 +216,7 @@ export function MainLineReleases({ branch, state }) {
     <section className="release-section">
       <h3>Releases</h3>
       {at.length > 0 ? (
-        <p className="muted small">The newest point of {branch} is release <b>{at.join(', ')}</b>.</p>
+        <p className="muted small">The newest commit on {branch} is release <b>{at.join(', ')}</b>.</p>
       ) : (
         <>
           <p className="muted small">

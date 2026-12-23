@@ -25,15 +25,31 @@ export const TOUCH_QUERY = '(pointer: coarse)';
  * "click for details". `touch` (optional) says which, for tests; otherwise the page is asked.
  */
 export function detailsHint(touch = null) {
-  let byTouch = touch;
-  if (byTouch == null) {
-    try {
-      byTouch = !!globalThis.matchMedia?.(TOUCH_QUERY)?.matches;
-    } catch {
-      byTouch = false;
-    }
+  return isTouch(touch) ? 'tap for details' : 'click for details';
+}
+
+/** Whether the page is on a touch screen (see TOUCH_QUERY); `touch` (optional) says it outright, for tests. */
+export function isTouch(touch = null) {
+  if (touch != null) return !!touch;
+  try {
+    return !!globalThis.matchMedia?.(TOUCH_QUERY)?.matches;
+  } catch {
+    return false;
   }
-  return byTouch ? 'tap for details' : 'click for details';
+}
+
+/**
+ * A hint written for a mouse, said for a touch screen when the page is on one: "click" becomes "tap", "double-click"
+ * "double-tap", "scroll to zoom" "pinch to zoom" and "point at" "press and hold". Unchanged with a mouse.
+ */
+export function tapWords(text, touch = null) {
+  if (!isTouch(touch)) return text;
+  const keep = (word, by) => (word[0] === word[0].toUpperCase() ? by[0].toUpperCase() + by.slice(1) : by);
+  return String(text)
+    .replace(/\b(double-click)/gi, (w) => keep(w, 'double-tap'))
+    .replace(/\b(click)/gi, (w) => keep(w, 'tap'))
+    .replace(/\b(scroll) to zoom/gi, (w, s) => `${keep(s, 'pinch')} to zoom`)
+    .replace(/\b(point at)/gi, (w) => keep(w, 'press and hold'));
 }
 
 /** How far the branch picture can be zoomed out and in (the same limits as the mouse wheel). */

@@ -162,7 +162,7 @@ test('a branch open with unsaved changes is refused, and the edits are untouched
     const before = await sha(work, 'refs/heads/main');
     const res = await call('/branches/bring-in-remote', { branch: 'main' });
     assert.equal(res.status, 400);
-    assert.match(res.error, /open in your project folder with changes that haven't been saved/);
+    assert.match(res.error, /open in your project folder with uncommitted changes/);
     assert.equal(await sha(work, 'refs/heads/main'), before);
     assert.equal(fs.readFileSync(path.join(work, 'a.txt'), 'utf8'), 'edited, not saved\n', 'the edits are untouched');
   } finally {

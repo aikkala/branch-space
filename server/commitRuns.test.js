@@ -66,8 +66,8 @@ test('the badge counts the runs and is hollow when one had unsaved changes', () 
 
   const dirty = runsBadge([{ job: job('a') }, { job: job('b', { dirty: true }) }]);
   assert.equal(dirty.dirty, true);
-  assert.match(dirty.title, /One of them also had changes that weren't saved yet, so it didn't run exactly this version/);
-  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 job ran on this version\. It also had changes/);
+  assert.match(dirty.title, /One of them also had uncommitted changes, so it didn't run exactly this version/);
+  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 job ran on this version\. It also had uncommitted changes/);
 });
 
 test('a run in the list: name, command, when and how it ended, or running', () => {
@@ -98,7 +98,7 @@ test('the job-level choices (open, close, remove the whole job) belong to its he
   const tab = { id: 't-1', n: 1, runs: ['a'], closed: false };
   const acts = jobActions(tab, { jobs: [j] });
   assert.deepEqual(acts.map((a) => a.id), ['open', 'close', 'remove']);
-  assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close job', 'Remove job…']);
+  assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close tab', 'Remove job…']);
   assert.equal(acts.find((a) => a.id === 'remove').danger, true);
   // (What each does is in its tooltip; removing says it takes every run, on every version.)
   assert.match(acts.find((a) => a.id === 'remove').hint, /all its runs, on every version/);
@@ -207,7 +207,7 @@ test('the badge and heading count jobs, and runs too when a job ran more than on
   assert.match(runsBadge(runs).title, /^2 jobs ran on this version, 3 runs in all\./);
   assert.equal(runsBadge(runs).label, '▶ 3');
   assert.equal(runsHeading(runs, 'abcdef0123'), '2 jobs ran on version abcdef0, 3 runs in all');
-  assert.match(runsBadge([{ job: job('a', { dirty: true }), tab }, { job: job('b'), tab }]).title, /One run also had changes/);
+  assert.match(runsBadge([{ job: job('a', { dirty: true }), tab }, { job: job('b'), tab }]).title, /One run also had uncommitted changes/);
 });
 
 test('the menu heading says how many jobs ran on which version', () => {

@@ -139,13 +139,13 @@ test('the "Your project folder" pin says where the project folder is, in plain w
   assert.deepEqual(t.notes, []);
 
   t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, behind: { count: 3, of: 'origin/main', shared: true }, at: null }, { sharedLabel: 'GitHub' });
-  assert.deepEqual(t.notes.map((n) => n.text), ['3 commits behind GitHub', 'unsaved changes in 2 files']);
+  assert.deepEqual(t.notes.map((n) => n.text), ['3 commits behind GitHub', 'uncommitted changes in 2 files']);
   assert.deepEqual(t.notes.map((n) => !!n.unsaved), [false, true], 'only the unsaved note opens the changes');
-  assert.match(t.title, /haven't been saved yet \(not committed\)\. Click the note to see them\./);
+  assert.match(t.title, /have uncommitted changes there\. Click the note to see them\./);
 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 1, behind: { count: 1, of: 'main', shared: false }, at: null });
   assert.equal(t.label, 'Your project folder · a specific save point');
-  assert.deepEqual(t.notes.map((n) => n.text), ['1 commit behind main', 'unsaved changes in 1 file']);
+  assert.deepEqual(t.notes.map((n) => n.text), ['1 commit behind main', 'uncommitted changes in 1 file']);
 
   t = youAreHereText({ sha: 'a', branch: null, unsaved: 0, behind: null, at: 'feature' });
   assert.deepEqual(t.notes.map((n) => n.text), ['same point as feature']);
@@ -155,18 +155,18 @@ test('the "Your project folder" pin says where the project folder is, in plain w
 test('the pin warns only about edited tracked files; new untracked files get a quiet note, or none beside edits', () => {
   // Only untracked output: no warning, just a quiet note that still opens the window.
   let t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, untracked: 5, behind: null, at: null });
-  assert.deepEqual(t.notes.map((n) => n.text), ['5 new files never committed']);
+  assert.deepEqual(t.notes.map((n) => n.text), ['5 untracked files']);
   assert.equal(t.notes[0].warn, undefined, 'new files are not a warning');
   assert.equal(t.notes[0].untracked, true);
   assert.ok(!t.notes[0].unsaved);
   assert.doesNotMatch(t.notes[0].text, /unsaved/);
   assert.match(t.title, /never committed; moving the folder leaves them as they are/);
   t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 0, untracked: 1, behind: null, at: null });
-  assert.deepEqual(t.notes.map((n) => n.text), ['1 new file never committed']);
+  assert.deepEqual(t.notes.map((n) => n.text), ['1 untracked file']);
 
   // Tracked edits beside new files: the warning counts the edits alone, and the quiet note is left out.
   t = youAreHereText({ sha: 'a', branch: 'main', unsaved: 2, untracked: 7, behind: null, at: null });
-  assert.deepEqual(t.notes.map((n) => n.text), ['unsaved changes in 2 files']);
+  assert.deepEqual(t.notes.map((n) => n.text), ['uncommitted changes in 2 files']);
   assert.equal(t.notes[0].warn, true);
 });
 

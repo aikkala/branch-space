@@ -210,7 +210,7 @@ export function ClearMergedDialog({ merged, remoteLabel, remoteRefills, onCancel
       setBusy(false);
     }
   };
-  const why = (b) => (b.reason === 'pr-accepted' ? 'its PR was accepted' : b.reason === 'combined' ? `it went into ${main} as one combined step` : `all of it is in ${main}`);
+  const why = (b) => (b.reason === 'pr-accepted' ? 'its PR was accepted' : b.reason === 'combined' ? `it was squashed into ${main}` : `all of it is in ${main}`);
   const list = (items, set, setSet) => (
     <div className="clear-list">
       {items.map((b) => (
@@ -377,7 +377,7 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
         <button ref={ref} onClick={onCancel} title={running ? 'Merge later, once it has finished' : undefined}>{running ? 'Wait' : 'Cancel'}</button>
         <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}
                 title={method ? JOIN_WORDS[method].hint : undefined}>
-          {busy ? (method === 'squash' ? 'Combining…' : 'Merging…') : joinButtonText('Merge', target, method, { anyway: !!(unfinished || running) })}
+          {busy ? (method === 'squash' ? 'Squashing…' : 'Merging…') : joinButtonText('Merge', target, method, { anyway: !!(unfinished || running) })}
         </button>
       </div>
       {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}

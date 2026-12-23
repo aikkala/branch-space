@@ -1,17 +1,17 @@
-description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus unsaved changes\"), never saying \"commit\", who started each run and the chat it came from, the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
+description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus uncommitted changes\"), who started each run and the chat it came from, the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
 symbols:
   consoleRemoveRun:
     description: "What the Console tab's \"Remove run…\" button needs for the run on show: the run and job total for the Remove run window, numbered as the \"Run N\" pills are; nothing while the run goes on or waits, for a terminal, or when it is the job's only run."
     fingerprint: b7396d72
   versionWords:
-    description: 'The version a run was on in plain words: its branch, "latest" when the branch is still there, else "version abc1234", and "plus unsaved changes" when its folder had changes not saved yet; a branch removed since says so (unless asked to stay quiet, where the note "its branch was removed" stands beside it).'
-    fingerprint: 8fa76122
+    description: 'The version a run was on in plain words: its branch, "latest" when the branch is still there, else "version abc1234", and "plus uncommitted changes" when its folder had uncommitted changes; a branch removed since says so (unless asked to stay quiet, where the note "its branch was removed" stands beside it).'
+    fingerprint: ddc318fe
   branchRemoved:
     description: "Whether the branch a run was on was removed since, so its tab in the Console says \"its branch was removed\" (its version no longer shows in the picture); once the branch is brought back the note goes. Not said while the page doesn't know the branches yet."
     fingerprint: e0eae3b2
   versionTitle:
-    description: "The tooltip for a run's version: the full version, and what \"latest\" and \"unsaved changes\" mean."
-    fingerprint: 6066cd81
+    description: "The tooltip for a run's version: the full version, and what \"latest\" and \"uncommitted changes\" mean."
+    fingerprint: 4e5ffe67
   tabRuns:
     description: A tab's runs as the page has them, oldest first.
     fingerprint: b0feb402

@@ -611,12 +611,12 @@ export function busyFolderWords(jobs) {
     `switching it underneath could break what runs there. Wait for it to finish or stop it, then try again. ${STILL}`;
 }
 
-/** Why the project folder isn't switched while `count` files in it have changes not saved on the branch it has open. */
+/** Why the project folder isn't switched while `count` files in it have uncommitted changes. */
 export function unsavedFolderWords(count, folderBranch = null) {
   const files = count === 1 ? '1 file' : `${count} files`;
   const on = folderBranch ? ` (on ${folderBranch})` : '';
-  return `Your project folder has unsaved changes in ${files}${on}, so it wasn't switched: switching could mix them into ` +
-    `the other branch. Save them or put them aside first. ${STILL}`;
+  return `Your project folder has uncommitted changes in ${files}${on}, so it wasn't switched: switching could mix them into ` +
+    `the other branch. Commit or stash them first. ${STILL}`;
 }
 
 /**

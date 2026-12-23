@@ -49,7 +49,7 @@ export function runsBadge(runs = []) {
   const title = [
     `${commands(jobs)} ran on this version${count > jobs ? `, ${count} runs in all` : ''}${running ? ` (${running} still running)` : ''}.`,
     dirty
-      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had changes that weren't saved yet, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
+      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had uncommitted changes, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
       : '',
     'Click to see them.',
   ].filter(Boolean).join(' ');
@@ -125,7 +125,7 @@ export function runRow({ job, tab, n = null }, now = Date.now()) {
 
 /**
  * What can be done with a whole job (its Console tab) from the menu, on its header only: [{ id, label, hint, danger }].
- * "Open in Console" (shows the tab, opening it again first when it was closed), "Close job" (an open tab whose runs have
+ * "Open in Console" (shows the tab, opening it again first when it was closed), "Close tab" (an open tab whose runs have
  * all finished) and "Remove job…" (once they have all finished: asks first, see RemoveTab.jsx). `hint`: what it does, for
  * the button's tooltip. `jobs`: every job the page has, to tell whether the tab's runs still run.
  */
@@ -137,7 +137,7 @@ export function jobActions(tab, { jobs = [] } = {}) {
     label: 'Open in Console',
     hint: tab.closed ? 'Opens the job again and shows it in the Console, at its latest run.' : 'Shows the job in the Console, at its latest run.',
   }];
-  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Only tidies it away: the job and all its runs stay under Closed in the Console and can be opened again.' });
+  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close tab', hint: 'Closes its Console tab, as Close tab there does: the job and all its runs stay under Closed and can be opened again. Remove job… deletes them for good.' });
   if (!busy) out.push({ id: 'remove', label: 'Remove job…', hint: 'Deletes the job with all its runs, on every version, and their saved output for good (asks first). The files they made stay unless you choose otherwise.', danger: true });
   return out;
 }

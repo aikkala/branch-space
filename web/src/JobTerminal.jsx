@@ -14,8 +14,9 @@ export function useJobView(jobId, usual = LOG) {
 }
 
 /**
- * The small switch between a job's two views: "Log" (its whole run, from the start) and "Terminal" (its live terminal
- * screen, typed to directly). Only for a job that runs (or ran) in a pseudo-terminal (see canTerminal).
+ * The small switch between a job's two views: "Plain log" (its whole run, from the start) and "Live screen" (its
+ * terminal screen, typed to directly; "Screen" once it ended). Not called "Terminal", which in the Console means only a
+ * shell of the person's own. Only for a job that runs (or ran) in a pseudo-terminal (see canTerminal).
  */
 export function ViewSwitch({ job }) {
   const [view, setView] = useJobView(job?.id, usualView(job));
@@ -24,11 +25,11 @@ export function ViewSwitch({ job }) {
   return (
     <span className="job-view-switch" role="group" aria-label="How to show this job">
       <button type="button" className={view === LOG ? 'on' : ''} aria-pressed={view === LOG} onClick={() => setView(LOG)}
-              title="Show the whole run as a log, from the start">Log</button>
+              title="Show the whole run as plain text, from the start">Plain log</button>
       <button type="button" className={view === TERMINAL ? 'on' : ''} aria-pressed={view === TERMINAL} onClick={() => setView(TERMINAL)}
               title={running
                 ? 'Show its live terminal screen: what you type there goes straight to it (for programs such as htop, vim or less). It keeps running either way.'
-                : 'Show its terminal screen as it ended (nothing can be typed to it any more)'}>Terminal</button>
+                : 'Show its terminal screen as it ended (nothing can be typed to it any more)'}>{running ? 'Live screen' : 'Screen'}</button>
     </span>
   );
 }
@@ -197,7 +198,7 @@ export function JobTerminal({ jobId, running, fill = false, big = false, shell =
       <div ref={host} className="job-terminal" aria-label={shell ? (running ? 'Your terminal: what you type here runs in your shell' : 'Your terminal as it ended')
         : running ? 'The job\'s terminal: what you type here goes straight to it' : 'The job\'s terminal screen as it ended'}
            onClick={() => running && term.current?.focus()} />
-      {state === 'failed' && <span className="error small">The terminal couldn't be shown here. The Log view still has the whole run.</span>}
+      {state === 'failed' && <span className="error small">The live screen couldn't be shown here. The plain log still has the whole run.</span>}
       {state === 'missing' && <span className="muted small">Its output isn't kept any more.</span>}
       {state === 'empty' && !running && <span className="muted small">It printed nothing.</span>}
       {running && (

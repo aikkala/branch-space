@@ -98,7 +98,7 @@ test('"Into main" keeps clashes, "already in main" and a PR\'s end as state line
   assert.deepEqual(rowButtons(clash).map((b) => b.label), ['⇪ Create a PR…', 'Resolve with Claude']);
   assert.match(text(merged), /Everything here is already in main\./);
   assert.doesNotMatch(merged, /<button/, 'nothing to propose or merge');
-  assert.match(text(combined), /Already in main as one combined step \(abcdef1\)\./);
+  assert.match(text(combined), /Already in main as one squash commit \(abcdef1\)\./);
   assert.match(text(closed), /PR #4 was closed without being accepted\./);
   assert.match(rowButtons(closed)[0].label, /Create a PR/);
   assert.match(text(accepted), /PR #5 was accepted into main\./);
