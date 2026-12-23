@@ -11,6 +11,8 @@
 // ones already open) instead of starting a second copy, unless that one keeps its things in another folder (--home):
 // then this one starts apart from it, on the next free port.
 
+// First: a Node.js too old for Branch Space stops here with a plain message (see server/nodeVersion.js).
+import '../server/nodeVersion.js';
 // First: --home must be in BRANCH_SPACE_HOME before the modules below work out where Branch Space keeps its things.
 import './useHome.js';
 import { spawn } from 'node:child_process';
@@ -34,7 +36,7 @@ import {
   updateMyVersion,
   useOfficialVersion,
 } from '../server/myversion.js';
-import { checkCopy, readUpdateChoice, updateInstalledCopy } from '../server/selfupdate.js';
+import { checkCopy, readUpdateChoice, updateInstalledCopy, versionText } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 import { appendLog, captureConsole, lineWriter, logFile, openLogFd } from '../server/appLog.js';
 import { killedText, receivedText } from '../server/howItEnded.js';
@@ -42,8 +44,10 @@ import { killedText, receivedText } from '../server/howItEnded.js';
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(appDir, 'dist');
 const pkg = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
+// (The release it is at, such as v0.5: package.json's version isn't kept up to date with releases.)
+const version = versionText(appDir, pkg.version);
 
-const HELP = `Branch Space ${pkg.version}: git branches as lines flowing in space; Claude writes the code.
+const HELP = `Branch Space ${version}: git branches as lines flowing in space; Claude writes the code.
 
 Usage:
   branch-space                  Start, and choose a project in the browser
@@ -113,7 +117,7 @@ for (let i = 0; i < argv.length; i++) {
     process.stdout.write(HELP);
     process.exit(0);
   } else if (a === '-v' || a === '--version') {
-    console.log(pkg.version);
+    console.log(version);
     process.exit(0);
   } else if (a === '--port') {
     preferredPort = Number(argv[++i]);
@@ -478,7 +482,7 @@ async function startInBackground(target) {
   if (selfHost) env.PORT = String(preferredPort);
   const result = await startApart(cmd, args, { env, home: STATE_DIR, waitMs });
   if (result.ok) {
-    console.log(startedText({ name: `Branch Space ${pkg.version}`, port: result.port, home: STATE_DIR, testCopy }));
+    console.log(startedText({ name: `Branch Space ${version}`, port: result.port, home: STATE_DIR, testCopy }));
     const said = await hello(result.port);
     open(pageFor(result.port, target ? said?.projects?.[0]?.id : null));
     return 0;
@@ -555,7 +559,7 @@ try {
   // left behind tells the next start that this run ended unexpectedly (see server/running.js).
   process.on('exit', noteRunning({ port }));
   serving = true;
-  console.log(`Branch Space ${pkg.version}: ${url}`);
+  console.log(`Branch Space ${version}: ${url}`);
   const exit = serve(target, port);
   waitUntilUp(port, !!target).then(({ up, id }) => {
     if (!up) return;

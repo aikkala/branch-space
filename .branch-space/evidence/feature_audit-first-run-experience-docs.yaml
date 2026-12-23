@@ -1,0 +1,85 @@
+done:
+  - The README's install and run steps were followed literally on a clean temporary home, and wrong or missing steps in README and docs/ are fixed
+  - Missing prerequisites (no claude, claude signed out, no gh, old Node, no git name and email) each give a clear message, not a blank panel, stack trace or bare exit code
+  - Sample projects for npm, pnpm, uv, Poetry, conda, venv, Cargo and Go open with sensible start screen, Settings and first commands
+  - Empty states (only main, no tasks, no Console jobs, no GitHub remote) say something useful
+  - The production page loads less code at first, measured with npx vite build before and after
+  - Findings that weren't fixed are reported with severity, steps and a suggested fix
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A task or chat started while Claude is signed out says to sign in under Claude accounts instead of Claude Code's "Please run /login", and with no claude command it says Claude Code isn't installed instead of "Claude exited with code -2"
+    done: [2]
+    files: [server/claude.js, server/chat.js, server/jobs.js, server/suggest.js, server/tasks.js, server/prText.js, server/claude.test.js, server/jobs.test.js, .branch-space/code/server/claude.js.yaml, .branch-space/code/server/prText.js.yaml, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: test, what: Wording helpers, test: server/claude.test.js }
+      - { kind: test, what: A job with Claude signed out and with no claude command, test: server/jobs.test.js }
+      - { kind: picture, what: Before - a task with Claude signed out shows "Not logged in · Please run /login", file: task-signed-out.png }
+      - { kind: picture, what: Before - the chat shows the same, file: chat-signed-out.png }
+      - { kind: picture, what: After - a task with no claude command says Claude Code is not installed, file: task-no-claude-after.png }
+  - claim: Without a git name and email, the work Claude left uncommitted is committed as "Branch Space" instead of being lost with its worktree, and the start screen says git has no name and email and gives the two commands
+    done: [2]
+    files: [server/jobs.js, server/jobs.test.js, server/projects.js, server/projects.test.js, .branch-space/code/server/jobs.js.yaml, .branch-space/code/server/projects.js.yaml]
+    evidence:
+      - { kind: test, what: Leftover work is saved on the branch with no git identity at all, test: server/jobs.test.js }
+      - { kind: test, what: The git name check in its three situations, test: server/projects.test.js }
+      - { kind: picture, what: Start screen with no claude command and no git name, file: start-screen-no-claude-no-git-name.png }
+  - claim: The command and the server stop at once with a plain message on a Node.js older than 18.17 (Node 16 used to start the server, then fail on fetch, and the command hung), and the installer checks 18.17 too
+    done: [2, 1]
+    files: [server/nodeVersion.js, server/nodeVersion.test.js, bin/branch-space.js, server/index.js, scripts/install.sh, .branch-space/system.yaml, .branch-space/code/server/nodeVersion.js.yaml]
+    evidence:
+      - { kind: test, what: Version check, test: server/nodeVersion.test.js }
+      - kind: text
+        what: Running the command with Node 16.20.2 (from a temporary npx cache)
+        text: "branch-space: Branch Space needs Node.js 18.17 or newer, and this is Node.js 16.20.2. Install a newer one (https://nodejs.org, or nvm install --lts) and start Branch Space again."
+        result: exit code 1, for both bin/branch-space.js and server/index.js
+  - claim: The README's install line no longer stops with EACCES when npm's global folder belongs to root; the command goes in ~/.local/bin, and the closing line says when another branch-space comes first on the PATH
+    done: [1]
+    files: [scripts/install.sh]
+    evidence:
+      - kind: text
+        what: Installer run with an unwritable npm prefix (temporary HOME and prefix)
+        text: "npm's global folder (/tmp/bs-audit/roprefix) isn't yours, so the branch-space command goes in /tmp/bs-audit/home3/.local/bin instead.\nDone. Start it with:  branch-space"
+        result: Before the fix the same run ended with npm error EACCES (exit 243) and npm's advice to run as root
+      - { kind: command, what: The installer is valid shell, command: "bash -n scripts/install.sh" }
+  - claim: branch-space --version and --help name the installed release (v0.5) instead of package.json's 0.1.0
+    done: [1]
+    files: [server/selfupdate.js, server/selfupdate.test.js, bin/branch-space.js, .branch-space/code/server/selfupdate.js.yaml]
+    evidence:
+      - { kind: test, what: versionText for no git, no release, at a release and after it, test: server/selfupdate.test.js }
+  - claim: docs/running.md has a First start section (what the start screen checks, the Node check, where the installer puts the command, what GitHub needs), DATA_DIR and CLONE_DIR say they only apply to the project given at start, and docs/development.md says to pick another PORT for npm run dev next to an installed Branch Space
+    done: [1]
+    files: [docs/running.md, docs/development.md]
+    evidence:
+      - { kind: command, what: DATA_DIR is only read for the project given at start, command: "grep -c 'process.env.DATA_DIR' server/index.js", expect: "1" }
+      - { kind: text, what: Install from the README in a clean temporary home, text: "git clone … ~/.branch-space/app && ~/.branch-space/app/scripts/install.sh installed v0.5 and the branch-space command; --help and the start screen worked", result: "worked; the steps that were wrong are the ones fixed above" }
+  - claim: The start screen and a project's page each load only their own code, and Code Space, the Console and both review views load when first opened; a page left open across an update reloads if a file it needs is gone
+    done: [5]
+    files: [web/src/main.jsx, web/src/App.jsx, .branch-space/code/web/src/main.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - kind: table
+        what: npx vite build, JavaScript loaded (raw / gzipped)
+        table: |
+          | | before | after |
+          |---|---|---|
+          | first script (index) | 1,184 kB / 369 kB | 170 kB / 57 kB |
+          | start screen in all | 1,184 kB / 369 kB | 364 kB / 116 kB (index + shared + Launcher) |
+          | project page in all | 1,184 kB / 369 kB | 946 kB / 298 kB (index + shared + App) |
+          | loaded when opened | xterm 333 kB | xterm 333 kB, CodeSpace 93 kB, Console 62 kB, ReviewView 31 kB, ReviewPanel 27 kB |
+      - { kind: command, what: Production build, command: "npx vite build", expect: "App-" }
+      - { kind: picture, what: Code Space loaded on first open, file: lazy-codespace.png }
+      - { kind: picture, what: Console loaded on first open, file: lazy-console.png }
+      - { kind: text, what: Full phone tour after the change (143 screens, 566 screenshots at 390x844, 360x740, 1280x800 and 1920x1080), text: "npm run phone-tour -- --out <outputs>/tour-full", result: "passed, no failing checks; only “…” truncations, none from this branch; lazy-loaded views (Console, Code Space, reviews) all drawn. Pictures in the branch's outputs folder, tour-full" }
+      - { kind: text, what: Phone tour of launcher, main, codespace, review, pr-review, console-new-job and settings-project screens at phone sizes, text: "npm run phone-tour -- --out <outputs>/tour-lazy --only launcher,main,codespace,review,pr-review,console-new-job,settings-project --phone-only", result: "passed; pictures in the branch's outputs folder, tour-lazy" }
+  - claim: Empty states and the sample projects were checked and needed no change
+    done: [3, 4, 6]
+    files: []
+    evidence:
+      - { kind: picture, what: Empty Console, file: empty-console.png }
+      - { kind: picture, what: Empty task list, file: empty-tasks.png }
+      - { kind: picture, what: Put it on GitHub with no gh, file: put-on-github-no-gh.png }
+      - { kind: picture, what: How the code runs for a Rust project, file: env-rust-cargo-2d10ff1f.png }
+      - { kind: picture, what: How the code runs for conda with a missing environment, file: env-py-conda-7d77e72e.png }
+      - { kind: picture, what: First command in a pnpm project without node_modules, file: first-command-node-pnpm-c4f44cda.png }
+      - { kind: picture, what: First command in a conda project whose environment is missing, file: first-command-py-conda-7d77e72e.png }
+      - { kind: text, what: Detected toolchains per sample project (GET /api/p/<id>/environment), text: "npm → Node (npm); pnpm → Node (pnpm); uv.lock → uv; poetry.lock → poetry; environment.yml → conda (not found, a guess); requirements.txt only → none; Cargo.toml → Rust (Cargo); go.mod → Go; plain → none" }
+      - { kind: text, what: Not fixed findings, text: "Reported in the final summary of this task (signed-out banner on project pages, Already merged on an empty failed branch, Console's Python line in non-Python projects, missing tool in a first command)" }

@@ -58,6 +58,32 @@ export function accountById(id) {
  */
 export const NO_TIMER_TOOLS = 'ScheduleWakeup,CronCreate,CronDelete,Monitor';
 
+/** What a run says when its Claude account isn't signed in: where to sign it in here (Claude's own "/login" isn't). */
+export const SIGNED_OUT_TEXT =
+  "Claude isn't signed in, so it couldn't start. Sign in under Claude accounts (Settings → Project → Claude account → " +
+  'Add or remove accounts…, or Claude accounts… on the start screen), then try again.';
+
+/**
+ * Why Claude couldn't be started (`err` from starting its process), for the person: a missing `claude` command
+ * (ENOENT) says to install it, rather than "spawn claude ENOENT". Always starts with "Could not start Claude:".
+ */
+export function claudeStartError(err) {
+  if (err?.code === 'ENOENT') {
+    return 'Could not start Claude: Claude Code is not installed, or is not on the PATH Branch Space was started with. ' +
+      'Install it (https://claude.com/claude-code) and sign in, then start Branch Space again (or set CLAUDE_BIN to its full path).';
+  }
+  return `Could not start Claude: ${err?.message ?? err}`;
+}
+
+/**
+ * Claude Code's own error text from a run (its final `result`), in Branch Space's terms where it would send the person
+ * somewhere that isn't there here: "Not logged in · Please run /login" becomes SIGNED_OUT_TEXT. Other text is kept.
+ */
+export function plainClaudeError(text) {
+  if (typeof text === 'string' && /^\s*not logged in\b|please run \/login/i.test(text)) return SIGNED_OUT_TEXT;
+  return text;
+}
+
 /**
  * Kinds of work (see MODEL_USES in models.js) whose runs start without any MCP servers or claude.ai connectors
  * (Gmail, Drive, Slack…): chats, planning and ideas, reviews and PR texts only use the tools Branch Space allows
@@ -322,7 +348,7 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
     try {
       child = spawnClaude(args, { cwd, input: prompt, bin, use, project });
     } catch (err) {
-      reject(new Error(`Could not start Claude: ${err.message}`));
+      reject(new Error(claudeStartError(err)));
       return;
     }
     let result = null;
@@ -353,9 +379,9 @@ export function runReadOnlyClaude({ cwd, prompt, bin, onActivity = () => {}, too
       startError = err;
     });
     child.on('close', (code, signal) => {
-      if (startError) reject(new Error(`Could not start Claude: ${startError.message}`));
+      if (startError) reject(new Error(claudeStartError(startError)));
       else if (signal && result == null) reject(new Error('Stopped'));
-      else if (result == null || isError || code !== 0) reject(new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`));
+      else if (result == null || isError || code !== 0) reject(new Error(plainClaudeError((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`)));
       else resolve(result);
     });
   });

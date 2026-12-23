@@ -29,7 +29,7 @@ subsystems:
       (`tour-look.mjs`) or judge whether each screen makes sense for its situation, on phones and on desktop apart (`tour-sense.mjs`, `--sense`), to find and check layout problems; it can take the pictures in any theme (`--theme`) and compare the computed colours of two runs exactly (`--styles`, `tour-styles.mjs`); a button row broken in two, a button that does not fit its grid cell, or a label on two lines that
       isn't on its allowed lists fails the tour.
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js, web/src/recentProjects.js,
-      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/requestGuard.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
+      web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/requestGuard.js, server/nodeVersion.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, server/newProject.js, server/homeScreen.js,
       server/appLog.js, server/howItEnded.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js]
   - id: picture
     name: Branch picture

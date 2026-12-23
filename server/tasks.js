@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS, claudeStartError } from './claude.js';
 import { branchNameFor } from './suggest.js';
 import { PICK_UP } from './continue.js';
 import { allAttachments } from './attachments.js';
@@ -2064,7 +2064,7 @@ export class Tasks extends EventEmitter {
     child.on('close', async (code) => {
       await this.cleanup(worktree);
       try {
-        if (startError) throw new Error(`Could not start Claude: ${startError.message}`);
+        if (startError) throw new Error(claudeStartError(startError));
         if (result == null || isError || code !== 0) {
           throw new Error((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`);
         }

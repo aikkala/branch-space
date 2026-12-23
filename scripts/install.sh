@@ -11,10 +11,10 @@ need() {
   command -v "$1" >/dev/null 2>&1 || { echo "Branch Space needs $1. $2" >&2; exit 1; }
 }
 need git "Install it from https://git-scm.com and run this again."
-need node "Install Node.js 18 or newer from https://nodejs.org and run this again."
+need node "Install Node.js 18.17 or newer from https://nodejs.org and run this again."
 need npm "It comes with Node.js: reinstall Node.js from https://nodejs.org."
-if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  echo "Branch Space needs Node.js 18 or newer; this computer has $(node --version)." >&2
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 18 || (a === 18 && b >= 17) ? 0 : 1)'; then
+  echo "Branch Space needs Node.js 18.17 or newer; this computer has $(node --version)." >&2
   exit 1
 fi
 
@@ -29,12 +29,25 @@ fi
 
 echo "Installing Branch Space from $(pwd)…"
 npm install --no-audit --no-fund --loglevel=error
-npm link --no-audit --no-fund --loglevel=error >/dev/null
 
-BIN_DIR="$(npm prefix -g)/bin"
+# The `branch-space` command goes in npm's global folder. With Node.js installed for the whole system (apt, dnf, …)
+# that folder belongs to root: then it goes in ~/.local instead (its bin folder is usually on the PATH), never sudo.
+writable() { mkdir -p "$1" 2>/dev/null && [ -w "$1" ]; }
+PREFIX="$(npm prefix -g)"
+if ! writable "$PREFIX/lib/node_modules" || ! writable "$PREFIX/bin"; then
+  echo "npm's global folder ($PREFIX) isn't yours, so the branch-space command goes in $HOME/.local/bin instead."
+  PREFIX="$HOME/.local"
+fi
+npm_config_prefix="$PREFIX" npm link --no-audit --no-fund --loglevel=error >/dev/null
+
+BIN_DIR="$PREFIX/bin"
 echo
-if command -v branch-space >/dev/null 2>&1; then
+FOUND="$(command -v branch-space 2>/dev/null || true)"
+if [ "$FOUND" = "$BIN_DIR/branch-space" ]; then
   echo "Done. Start it with:  branch-space"
+elif [ -n "$FOUND" ]; then
+  echo "Done, but another branch-space command comes first on your PATH ($FOUND). Start this one with:"
+  echo "  $BIN_DIR/branch-space"
 else
   echo "Done, but $BIN_DIR isn't on your PATH yet. Add it, or start Branch Space with:"
   echo "  $BIN_DIR/branch-space"
