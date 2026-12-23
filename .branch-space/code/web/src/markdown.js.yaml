@@ -8,6 +8,9 @@ symbols:
   parseInline:
     description: Finds bold, italic, code, crossed-out text and links within a line of text.
     fingerprint: d1c50b10
+  safeLink:
+    description: "Whether an address from Claude, a PR or an issue may be a link (web and email addresses only, never javascript: or data:), for links drawn outside Markdown."
+    fingerprint: 1d29f908
   firstLinePlain:
     description: The first line of a piece of Markdown as plain words, for a short title (such as an earlier task's line in the branch panel).
     fingerprint: b610661e

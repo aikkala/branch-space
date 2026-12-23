@@ -64,6 +64,19 @@ const str = (v, max = 2000) => {
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
 const strings = (v, max = 400) => list(v).map((x) => str(x, max)).filter(Boolean);
 
+/**
+ * `url` when it is a web address (http or https), else null: the evidence file comes from the branch (Claude, or the
+ * author of a PR), and its link is shown in the review, where a `javascript:` address would run in Branch Space's page.
+ */
+export function webLink(url) {
+  if (!url) return null;
+  try {
+    return /^https?:$/.test(new URL(url).protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One piece of evidence, cleaned up: { kind, what, command, expect, tests, file, table, text, url, result }. */
 function cleanItem(raw) {
   if (typeof raw === 'string') raw = { kind: 'text', text: raw };
@@ -72,6 +85,9 @@ function cleanItem(raw) {
   const file = str(raw.file ?? raw.picture ?? raw.image ?? raw.gif ?? raw.video, 400);
   const tests = strings(raw.test ?? raw.tests);
   const command = str(raw.command ?? raw.run, 2000);
+  // (An address that isn't a web one stays readable, as text, but is never a link.)
+  const rawUrl = str(raw.url, 1000);
+  const url = webLink(rawUrl);
   if (!KINDS.includes(kind)) {
     kind = tests.length ? 'test' : file ? (VIDEO.test(file) ? 'video' : /\.gif$/i.test(file) ? 'gif' : PICTURE.test(file) ? 'picture' : 'file')
       : raw.table ? 'table' : raw.url ? 'link' : command ? 'command' : 'text';
@@ -84,8 +100,8 @@ function cleanItem(raw) {
     tests,
     file,
     table: str(raw.table, 20_000),
-    text: str(raw.text, 10_000),
-    url: str(raw.url, 1000),
+    text: str(raw.text, 10_000) ?? (rawUrl && !url ? rawUrl : null),
+    url,
     result: str(raw.result ?? raw.says, 2000),
   };
   return item.command || item.tests.length || item.file || item.table || item.text || item.url || item.result ? item : null;

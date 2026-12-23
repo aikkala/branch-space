@@ -3,6 +3,7 @@ import { api, apiUrl } from './api.js';
 import { DiffDialog } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
+import { safeLink } from './markdown.js';
 import { reviewSteps, CHANGE_WORD, ROLE_WORD, itemLabel, mismatchGroups, totalsText, TRUST_WORD, TRUST_HINT, VERDICT, evidenceSummary, workflowGroups, stepTarget, designSummary, lookCloselyTop, reviewVerdict } from './reviewSteps.js';
 import { WorkflowTour, WORKFLOW_STATUS } from './WorkflowTour.jsx';
 import { reviewTourSteps } from './workflowTour.js';
@@ -412,7 +413,8 @@ function EvidenceItem({ e, onOpen }) {
       )}
       {e.command && <div className="small">Can be run again with <code>{e.command}</code>{e.expect && <> (its output should say “{e.expect}”)</>}</div>}
       {e.result && <div className="small muted">Claude saw: {e.result}</div>}
-      {e.url && <div className="small"><a href={e.url} target="_blank" rel="noreferrer">{e.url}</a></div>}
+      {/* (Only a web address is a link: a branch's or PR's evidence file is written by Claude or the PR's author.) */}
+      {e.url && (safeLink(e.url) ? <div className="small"><a href={e.url} target="_blank" rel="noreferrer">{e.url}</a></div> : <div className="small">{e.url}</div>)}
       {e.stored?.url && e.stored.show === 'picture' && (
         <a href={apiUrl(e.stored.url)} target="_blank" rel="noreferrer"><img className="ev-picture" src={apiUrl(e.stored.url)} alt={e.what ?? e.stored.name} /></a>
       )}

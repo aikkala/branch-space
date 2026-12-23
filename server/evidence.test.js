@@ -44,6 +44,25 @@ test('reads an evidence file, and says plainly when it cannot', () => {
   assert.deepEqual(parseManifest('').claims, []);
 });
 
+test('an evidence link is only ever a web address: a javascript: one from a PR\'s evidence file stays plain text', () => {
+  const m = parseManifest(`
+claims:
+  - claim: It works
+    evidence:
+      - { kind: link, what: The page, url: "https://example.com/page?a=1" }
+      - { kind: link, what: Click me, url: "javascript:fetch('/api/p/x/console/jobs',{method:'POST'})" }
+      - { kind: link, what: Data, url: "data:text/html,<script>alert(1)</script>" }
+      - { kind: link, what: Hidden, url: " JavaScript:alert(1)" }
+`);
+  const [ok, js, data, spaced] = m.claims[0].evidence;
+  assert.equal(ok.url, 'https://example.com/page?a=1');
+  for (const e of [js, data, spaced]) {
+    assert.equal(e.url, null, e.what);
+    assert.equal(e.kind, 'link');
+    assert.ok(e.text, `${e.what} stays readable`);
+  }
+});
+
 test('matches done-conditions by their words, and paths by folders and patterns', () => {
   const conds = ['The settings window lists every kind of work', 'Each kind has its own model picker'];
   assert.equal(matchCondition('each kind has its own model picker', conds), 1);

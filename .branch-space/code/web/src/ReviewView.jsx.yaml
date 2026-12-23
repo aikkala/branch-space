@@ -43,8 +43,8 @@ symbols:
     description: The end of what a failed test or command printed, folded away.
     fingerprint: b9f9a2ff
   EvidenceItem:
-    description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did. A picture or file removed by Clean up in Settings is said to be cleaned up rather than not found.
-    fingerprint: f891c220
+    description: One piece of evidence, with its picture or table, how to run it again and what Branch Space saw when it did. A picture or file removed by Clean up in Settings is said to be cleaned up rather than not found. Its address is a link only when it is a web address.
+    fingerprint: 5784ad22
   Verdict:
     description: >
       The end of the review - a short verdict summing up the evidence and what to watch out for, then the next step.

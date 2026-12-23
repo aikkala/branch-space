@@ -1,7 +1,7 @@
 // Run with: npm test — Claude's chat replies are shown as formatted text (Markdown).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMarkdown, parseInline } from '../web/src/markdown.js';
+import { parseMarkdown, parseInline, safeLink } from '../web/src/markdown.js';
 
 const text = (s) => ({ type: 'text', text: s });
 
@@ -107,4 +107,9 @@ test('a first line can be shown as plain words for a title', async () => {
   assert.equal(firstLinePlain('First pass: **sketch** a `farewell`\n\n- more'), 'First pass: sketch a farewell');
   assert.equal(firstLinePlain('\n## Add a [farewell](http://x)\nrest'), 'Add a farewell');
   assert.equal(firstLinePlain(''), '');
+});
+
+test('safeLink lets only web and mail addresses be links', () => {
+  for (const ok of ['https://github.com/o/r/pull/1', 'http://localhost:3000/', 'mailto:a@example.com', ' https://example.com']) assert.equal(safeLink(ok), true, ok);
+  for (const bad of ['javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,x', 'vbscript:x', '/api/p/x', '', null, undefined, 42]) assert.equal(safeLink(bad), false, String(bad));
 });
