@@ -1,0 +1,10 @@
+done:
+  - Sending a task to another project takes it off this list before the hand-over
+  - If the other project fails, the task is put back as it was
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A task is off the list during the hand-over and returns if it fails
+    done: [1, 2]
+    files: [server/project.js, server/tasks.js, server/sendTask.test.js]
+    evidence:
+      - { kind: test, what: Send-task test checks list during hand-over and after failure, test: server/sendTask.test.js }

@@ -2335,8 +2335,16 @@ export async function openProject(repoArg, opts = {}) {
     const target = projectById(String(req.body.to ?? ''));
     if (!target || target.id === id) throw new Error('That project isn\'t open any more. Open it first, then send the task there.');
     const parcel = tasks.parcel(id);
-    const task = await target.receiveTask({ ...parcel, fromDir: dataDir, fromName: name });
-    tasks.remove(id);
+    // Off this list first: with the task still here during the (slow) hand-over, autopilot could start it here and
+    // leave it on both lists. If the other project can't take it, it goes back exactly where it was.
+    const { undo } = tasks.removeKeeping(id, { forSending: true });
+    let task;
+    try {
+      task = await target.receiveTask({ ...parcel, fromDir: dataDir, fromName: name });
+    } catch (e) {
+      try { tasks.putBack(undo); } catch { /* it is on the list again already */ }
+      throw e;
+    }
     res.json({ sent: { to: { id: target.id, name: target.name }, task }, tasks: tasks.view() });
   }));
 
