@@ -1149,6 +1149,7 @@ export class Tasks extends EventEmitter {
     }
     if (on !== undefined) a.on = !!on;
     if (on !== undefined) a.leftover = null; // switched on or off by hand
+    if (on) a.since = Date.now(); // when this run started: its closing note only counts tasks that failed since
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
@@ -1918,6 +1919,15 @@ export class Tasks extends EventEmitter {
           const waiting = this.tasks.filter((t) => t.status === 'waiting' && mine(t));
           const skipped = this.tasks.filter((t) => t.status === 'skipped' && mine(t)).length;
           const skippedNote = skipped ? ` Claude skipped ${skipped === 1 ? 'one task' : `${skipped} tasks`}; the list says why.` : '';
+          const count = (n) => (n === 1 ? 'one task' : `${n} tasks`);
+          // Tasks of this run that didn't finish, and finished work that couldn't be added to the gathering branch: the
+          // note mustn't say all of it is there.
+          const since = this.autopilot.since ?? 0;
+          const failed = this.tasks.filter((t) => t.status === 'failed' && mine(t) && (t.endedAt ?? 0) >= since).length;
+          const failedNote = failed ? ` Claude didn't finish ${count(failed)}; the list says why.` : '';
+          const gb = this.autopilot.gatherBranch;
+          const clashed = gb ? this.tasks.filter((t) => t.gatherInto === gb && t.gathered === 'clash').length : 0;
+          const clashNote = clashed ? `, except ${count(clashed)} that couldn't be added to it (the list says why)` : '';
           const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
           this.autopilot.only = null;
@@ -1925,8 +1935,8 @@ export class Tasks extends EventEmitter {
           this.autopilot.note = waiting.length
             ? `Stopped: ${waiting.length === 1 ? 'the task left builds' : 'the tasks left build'} on a task that didn't finish.`
             : this.autopilot.gather && this.autopilot.gatherBranch
-              ? `${done} The finished work is together on ${this.autopilot.gatherBranch}.${skippedNote}`
-              : `${done}${skippedNote}`;
+              ? `${done} The finished work is together on ${gb}${clashNote}.${failedNote}${skippedNote}`
+              : `${done}${failedNote}${skippedNote}`;
           this.changed();
           // Told once (Settings → Notifications), why it stopped: done, or stuck behind a task that didn't finish.
           this.emit('autopilotStopped', { reason: waiting.length ? 'stuck' : scope ? 'chosen-done' : 'done' });
