@@ -13,3 +13,4 @@ symbols:
     fingerprint: acdb42e9
   acceptHold:
     description: Why "Accept" is switched off while the clash box says the PR can't go in as it is (for hover text), or nothing when it may be pressed.
+    fingerprint: a5f3af64
