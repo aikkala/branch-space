@@ -5121,6 +5121,7 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .console-status button.link { padding: 0; font-size: inherit; }
 .console-status.short { gap: 0 10px; font-size: 11.5px; }
 .console-status.short > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console-status.short > .console-status-env { white-space: normal; overflow: visible; text-overflow: clip; } /* what jobs run with: wraps rather than being cut off */
 /* What a run in the Console ran in ("conda environment “fit”"), a small label at the end of its version line. */
 .console-ran-in { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--c-console-ran-in-border); border-radius: 8px;
   font-size: 11.5px; color: var(--c-console-ran-in); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }

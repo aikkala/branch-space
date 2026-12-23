@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { queueSummary, slotOffers } from '../web/src/runQueue.js';
 import { fromProject, overriddenCount, previewRanWith, ranWithList, ranWithWords, withoutOwn } from '../web/src/runVars.js';
-import { envSummary, runsInWords } from '../web/src/environment.js';
+import { envSummary, runsInBrief, runsInWords, runsTitle } from '../web/src/environment.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const window_ = read('ConsoleWindow.jsx');
@@ -82,8 +82,11 @@ test('the offer to move a waiting job shows only where the queue is: the slots\'
 
 test('what jobs run in says what it is about: the Python environment of jobs and terminals', () => {
   const status = read('ConsoleStatus.jsx');
-  assert.match(status, /\{short \? 'Python:' : 'Python for jobs:'\}/);
-  assert.match(status, /The Python environment this project's jobs, terminals and Claude's commands run in: \$\{runsInWords\(envSummary\(env\)\)\}/);
+  assert.match(status, /\{brief\.label\}/);
+  assert.match(status, /title=\{runsTitle\(env\)\}/);
+  assert.equal(runsInBrief({ effective: { kind: 'uv' } }).label, 'Python for jobs:');
+  assert.equal(runsInBrief({ effective: { kind: 'uv' } }, { short: true }).label, 'Python:');
+  assert.match(runsTitle({ effective: { kind: 'uv' } }), /^The Python environment this project's jobs, terminals and Claude's commands run in: uv$/);
   assert.doesNotMatch(console_, />\s*Runs in: </);
   assert.equal(runsInWords(envSummary(null)), 'none picked (the computer’s usual Python)');
   assert.equal(runsInWords(envSummary({ effective: { kind: 'uv' } })), 'uv');

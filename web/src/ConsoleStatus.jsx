@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { changeEnvTitle, envSummary, runsInBrief, runsInWords } from './environment.js';
+import { changeEnvTitle, runsInBrief, runsTitle } from './environment.js';
 import { resourceTitle, statusParts } from './resources.js';
 
 // The Console's status line (see Console.jsx): one thin line under its row of tabs, there as soon as the Console opens
 // whatever tab is on show (also when it is empty), about things that are the same for every job: the computer's memory,
 // CPU and graphics card right now (from the numbers the server sends every few seconds, see resources.js), each part in
-// the warning colour when it runs low, and the Python environment the project's jobs, terminals and Claude's commands
+// the warning colour when it runs low, and what the project's jobs (the Python environment, or its other toolchains, never "Python: none"), terminals and Claude's commands
 // run in, with Change. On a phone (`short`) the same line, without the totals when they would not fit, so the job stays in view under it.
 
 /** What GET /api/environment says now (null until it answers, or when it can't), asked again whenever `again` changes. */
@@ -47,8 +47,8 @@ export function ConsoleStatus({ resources = null, short = false, onChangeEnv = n
       )}
       {brief && (
         <span className={`console-status-env${brief.warn ? ' warn' : ''}`}
-              title={`The Python environment this project's jobs, terminals and Claude's commands run in: ${runsInWords(envSummary(env))}`}>
-          <span className="console-status-label">{short ? 'Python:' : 'Python for jobs:'}</span>{' '}
+              title={runsTitle(env)}>
+          <span className="console-status-label">{brief.label}</span>{' '}
           <span className="console-status-env-what">{brief.warn && <span aria-hidden="true">⚠ </span>}{brief.text}</span>
           {onChangeEnv && (
             <>
