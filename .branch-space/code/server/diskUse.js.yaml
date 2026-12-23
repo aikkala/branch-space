@@ -16,10 +16,10 @@ symbols:
   cleanableItems:
     description: >
       Every job log (also the kept logs of commands Claude handed over with RUN-AFTER), every branch's evidence folder and every branch's results folder, with the branch its name belongs to and its size: what Clean up could remove.
-    fingerprint: 8022ad74
+    fingerprint: 7ad6c209
   jobLogs:
     description: Every log file a job record names, its own and those of its earlier attempts and tasks, and the logs of the commands Claude handed over in it.
-    fingerprint: 630c49a2
+    fingerprint: 855800cd
   pickCleanup:
     description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist, and the results folder of a branch that no longer exists (never a finished one's, whose results may still be moved into the project) - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
     notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
