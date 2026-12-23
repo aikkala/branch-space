@@ -2,8 +2,8 @@ description: Rules for branches whose work Claude didn't finish, shared by the p
 symbols:
   unfinishedChip:
     description: >
-      The chip beside an unfinished branch's name at the top of its panel ("Out of usage", "Unfinished", "Unfinished · has clashes"), in place of "Merges cleanly into main", which made unfinished work look finished.
-    fingerprint: 7b5d3a07
+      The chip beside an unfinished branch's name at the top of its panel ("Out of usage", "Unfinished", "Unfinished · has clashes", or "Claude didn't start" for a task that failed before Claude did anything, even though its empty branch reads as merged), in place of "Merges cleanly into main", which made unfinished work look finished.
+    fingerprint: 57ad1cc2
   unfinishedLine:
     description: >
       One line for the "Into main" card saying why Claude stopped, on which task and how many planned steps were done.
