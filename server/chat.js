@@ -1205,6 +1205,11 @@ export class Chats extends EventEmitter {
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
     this.load();
     this.rescueFiles();
+    // Cards still being looked at when the app stopped are looked at again, as when a closed chat is reopened (else
+    // they would stay "still getting it ready" for good).
+    for (const [branch, chat] of this.chats) {
+      if (chat.messages.some((m) => m.role === 'run' && m.status === 'asking' && m.checking)) setTimeout(() => this.nextRun(branch).catch(() => {}), 0).unref?.();
+    }
     // Commands still waiting in the queue when the app stopped keep waiting: the first starts a moment after it is back.
     if (this.jobs.queued().length) setTimeout(() => this.kickQueue(), QUEUE_RESUME_MS).unref?.();
   }

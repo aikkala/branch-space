@@ -2,6 +2,7 @@
 // Approving a command or job card (Chats.approveRun) looks at its folder, branch and dependencies before it acts, which
 // takes a moment. Approved twice meanwhile (the same card open in two tabs or on the phone and the computer, or "Start
 // now" pressed in one and "Add to queue" in the other), it must still run once: the second approval is refused.
+// And a card the app was still looking at when it stopped is looked at again once it is back, so it can be approved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -113,6 +114,29 @@ test('a job started in one place and added to the queue in another at the same t
     assert.equal(chats.jobs.list().length, 1, 'one job');
   } finally {
     chats.jobs.endAll();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a card still being looked at when the app stopped is looked at again after the restart, and can then be approved', { skip: !posix && 'needs a POSIX shell', timeout: 30000 }, async () => {
+  const { dir, chats } = await setup();
+  let again = null;
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Running it.\n```run\nbash wait.sh\n```');
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    await until(chats, 'main', ready);
+    // As saved when the app stopped while the card was still being looked at.
+    const saved = JSON.parse(fs.readFileSync(chats.file, 'utf8'));
+    saved.main.messages = saved.main.messages.map((m) => (m.role === 'run' ? { ...m, checking: true } : m));
+    fs.writeFileSync(chats.file, JSON.stringify(saved));
+    chats.jobs.endAll();
+    again = new Chats(chats.repo, path.join(dir, 'data'), { bin: fakeClaude(dir), runFolder: () => path.join(dir, 'work'), quickJobMs: 0 });
+    const view = await until(again, 'main', (v) => runsOf(v)[0]?.checking === false, 5000);
+    assert.equal(runsOf(view)[0].status, 'asking', 'it still waits for the person');
+    await again.approveRun('main', runsOf(view)[0].id);
+    await until(again, 'main', (v) => runsOf(v)[0].status === 'done');
+  } finally {
+    again?.jobs.endAll();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
