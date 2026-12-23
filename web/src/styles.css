@@ -227,10 +227,9 @@
   --c-dep-4: #5eead4;  --c-dep-4-text: rgba(153, 246, 228, 0.72);
   --c-dep-5: #fda4af;  --c-dep-5-text: rgba(254, 205, 211, 0.72);
   --c-dep-6: #e2e8f0;  --c-dep-6-text: rgba(226, 232, 240, 0.72);
-  --c-fork-line: #f0abfc; /* faint line from space for a PR from someone else's copy of the project */
-  --c-fork-line-peak: 0.4; /* how visible it is where it touches the main line (it fades to nothing in space) */
-  --c-fork-text: rgba(245, 208, 254, 0.7);
-  --c-pr-tag: #c4b5fd; /* "PR #N" next to a branch's name */
+  --c-fork-line: #f0abfc; /* the row of a PR from someone else's copy of the project, its hollow end-dot and tag */
+  --c-fork-line-start: 0.12; /* how faint its line is where it leaves the main line (it comes in from space) */
+  --c-fork-text: rgba(245, 208, 254, 0.9); /* the "from someone's copy" tag's words */
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
   --c-idea-test: #4ade80;
@@ -420,7 +419,11 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .legend i.remote-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed var(--c-remote); }
-.legend i.fork-swatch { width: 16px; height: 0; border-radius: 0; border-top: 1.5px solid var(--c-fork-line); opacity: 0.7; }
+.legend i.fork-swatch { position: relative; width: 16px; height: 3px; border-radius: 2px; margin-right: 8px;
+  background: linear-gradient(to right, transparent, var(--c-fork-line)); }
+/* its hollow end-dot, as on the row in the picture */
+.legend i.fork-swatch::after { content: ''; position: absolute; right: -8px; top: -3px; width: 5px; height: 5px;
+  border: 2px solid var(--c-fork-line); border-radius: 50%; }
 .legend i.combined-swatch { width: 16px; height: 0; border-radius: 0; border-top: 3px dotted var(--c-combined-line); }
 .legend i.pr-swatch { width: 16px; height: 0; border-radius: 0; border-top: 2.5px dashed var(--c-pr-proposed); }
 .legend i.pr-swatch.conflict { border-top-color: var(--c-conflict); }
@@ -611,19 +614,22 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .dep-menu .menu-action.cancel { color: var(--muted); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 4px; }
 .dep-menu .problem { margin: 4px 10px; }
 .console-tab-menu .menu-heading code { display: block; margin-top: 3px; max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
-.fork-line { cursor: pointer; }
-.fork-line .strand { fill: none; stroke-width: 1.4; stroke-linecap: round; pointer-events: none; }
-.fork-line .hit { fill: none; stroke: transparent; stroke-width: 10; }
-.fork-line .fade-out { stop-color: var(--c-fork-line); stop-opacity: 0; }
-.fork-line .fade-in { stop-color: var(--c-fork-line); stop-opacity: var(--c-fork-line-peak); }
-.fork-line .touch { fill: var(--c-fork-line); opacity: calc(var(--c-fork-line-peak) + 0.2); }
-.fork-line text { font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-.fork-line .name { fill: var(--c-fork-text); }
-.fork-line:hover .fade-in, .fork-line.selected .fade-in { stop-opacity: calc(var(--c-fork-line-peak) + 0.35); }
-.fork-line:hover .name, .fork-line.selected .name { fill: var(--c-fork-line); }
+/* A PR from someone else's copy of the project: a row like a branch's, faint where it leaves the main line (it comes
+   in from space) and solid toward its hollow end-dot, with a small "from someone's copy" tag under its label. */
+.fork-row { cursor: pointer; }
+.fork-row .hit { fill: none; stroke: transparent; stroke-width: 22; }
+.fork-row .core { fill: none; stroke-width: var(--line-core-width); stroke-linecap: round; pointer-events: none; }
+.fork-row .fade-out { stop-color: var(--c-fork-line); stop-opacity: var(--c-fork-line-start); }
+.fork-row .fade-in { stop-color: var(--c-fork-line); stop-opacity: 1; }
+.fork-row:hover .core, .fork-row.selected .core { stroke-width: calc(var(--line-core-width) + 1.5px); }
+.fork-head { cursor: pointer; }
+.fork-head .handle { fill: var(--bg); stroke: var(--c-fork-line); stroke-width: 3; }
+.fork-head:hover .handle, .fork-head.selected .handle { stroke-width: 4.5; }
+.fork-head .name { fill: var(--text); font-size: 13.5px; font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.fork-head .fork-tag rect { fill: var(--bg); stroke: var(--c-fork-line); stroke-width: 1; }
+.fork-head .fork-tag text { fill: var(--c-fork-text); font-size: 10.5px; font-weight: 600; }
 .chip.fork-pr { color: var(--c-fork-line); }
 a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; margin-top: 8px; padding: 8px 14px; }
-.head .pr-tag { fill: var(--c-pr-tag); font-size: 11px; font-weight: 600; }
 .modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
 .modal .link-list label.check { margin-top: 10px; }
 .modal .dep-picker { margin-top: 4px; }
@@ -741,6 +747,9 @@ p.dep-unsaved { margin: 4px 0 0; }
 @keyframes pr-flow { to { stroke-dashoffset: -34; } }
 .pr-link:hover .dash, .pr-link.hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
 .pr-link .landing { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 2; opacity: 0.9; }
+/* the arrowhead at the end of the dashed line, pointing into where the PR would go in */
+.pr-link .arrow { fill: var(--c-pr-proposed); stroke: none; opacity: 0.85; pointer-events: none; }
+.pr-link:hover .arrow, .pr-link.hover .arrow, .pr-link.selected .arrow { opacity: 1; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 .pr-link .badge:hover rect { stroke-width: 2.2; }
@@ -759,6 +768,7 @@ p.dep-unsaved { margin: 4px 0 0; }
    line flows a little faster toward the main line while it fades and gently pulses; then it goes away with the redraw. */
 .pr-link.going-in .dash { stroke: var(--c-pr-going-in); animation: pr-flow 0.9s linear infinite, pr-going-in 1.8s ease-in-out infinite; }
 .pr-link.going-in .badge, .pr-link.going-in .landing, .pr-link.going-in .claude-mark { opacity: 0.5; }
+.pr-link.going-in .arrow { fill: var(--c-pr-going-in); opacity: 0.5; }
 @keyframes pr-going-in { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.7; } }
 
 /* The notes about it, at the bottom of the picture (only the note, no movement, with reduced motion). */
@@ -793,6 +803,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 /* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
 .pr-link.conflict .dash { stroke: var(--c-conflict); }
 .pr-link.conflict .badge rect, .pr-link.conflict .landing { stroke: var(--c-conflict); }
+.pr-link.conflict .arrow { fill: var(--c-conflict); }
 .pr-link.conflict .badge text { fill: var(--c-conflict); }
 
 .head .handle { fill: var(--c); stroke: var(--c-handle-ring); stroke-width: 2; cursor: grab; filter: url(#glow); }
@@ -3721,8 +3732,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-dep-6: #334155;
   --c-dep-6-text: rgba(51, 65, 85, 0.72);
   --c-fork-line: #a21caf;
-  --c-fork-text: rgba(134, 25, 143, 0.7);
-  --c-pr-tag: #6d28d9;
+  --c-fork-text: rgba(134, 25, 143, 0.9);
   --c-idea-feature: #1d4ed8;
   --c-idea-fix: #b91c1c;
   --c-idea-test: #167034;
@@ -4440,7 +4450,7 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
    Window.jsx and ChatPanel.jsx stop them being moved or resized there. The bubble that shows what a mouse would show
    on pointing is .touch-tip (TouchTips.jsx). */
 .touch-only { display: none; }
-.head .touch-hit { fill: transparent; display: none; }
+.head .touch-hit, .fork-head .touch-hit { fill: transparent; display: none; }
 .touch-tip {
   position: fixed; z-index: 40; transform: translateY(-100%);
   background: var(--c-modal-bg); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
@@ -4452,7 +4462,7 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 @media (pointer: coarse) {
   .touch-only { display: block; }
   .mouse-only { display: none; } /* e.g. "drag its end-dot", which is fiddly with a finger */
-  .head .touch-hit { display: inline; }
+  .head .touch-hit, .fork-head .touch-hit { display: inline; }
   button:not(.link):not(.plan-dismiss) { min-height: 44px; }
   .plan-dismiss { width: 44px; height: 44px; top: 0; right: 0; }
   .plan-note { padding-right: 44px; }

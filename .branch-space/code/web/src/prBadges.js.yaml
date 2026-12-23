@@ -7,11 +7,12 @@ symbols:
     fingerprint: 52c6c22d
   pictureObstacles:
     description: >
-      Lists what a badge should not sit on: branch names and the small text under them, end-dots, commits, remote markers, release flags, the "Your project folder" pin and the rings where PRs would come in.
-    fingerprint: fe2d8ecb
+      Lists what a badge should not sit on: branch names and the small text under them, end-dots, commits, remote markers, release flags, the "Your project folder" pin, the rings where PRs would come in, and the end-dots, labels and tags of rows of PRs from someone else's copy.
+    fingerprint: 2f36e4a4
   prBadgeText:
-    description: The words on a PR line's badge, saying "clashes" when it does; nothing while the PR has no number.
-    fingerprint: f136858f
+    description: >
+      The one label of a PR's dashed line, the PR and where it would go in ("PR #6 → main"), saying "clashes" when it does; nothing while the PR has no number.
+    fingerprint: 14bd1b5f
   pillWidth:
     description: How wide the rounded box around a badge's or button's words is.
     fingerprint: 8620fc27

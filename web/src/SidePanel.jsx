@@ -892,7 +892,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
       <p className="muted small">
         <b>{who}</b> suggested this change from their own copy of the project on GitHub
         {pr.base ? <>, to go into <b>{pr.base}</b></> : null}. Its work started from the point on{' '}
-        <b>{state.defaultBranch}</b> where its line joins the picture.
+        <b>{state.defaultBranch}</b> where its row leaves that line.
       </p>
       <p className="muted small">
         It isn't one of your branches, so you can't build on it or merge it here. You can look at it, have Claude
@@ -906,8 +906,8 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
         <a className="button-like wide fork-pr-link" href={pr.url} target="_blank" rel="noreferrer">Open PR #{pr.number} on GitHub ↗</a>
       )}
       <button className="wide" onClick={() => { saveShowForkPrs(false); onClose(); }}
-              title="Stops drawing the lines for PRs from other people's copies. You can turn them back on in Settings, under Look.">
-        Hide these lines
+              title="Stops drawing the rows for PRs from other people's copies. You can turn them back on in Settings, under Look.">
+        Hide these rows
       </button>
       <section>
         <h3>Details</h3>

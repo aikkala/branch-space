@@ -51,8 +51,9 @@ symbols:
       The "Get the newest version from GitHub" part of a branch's panel, shown when the branch here is only behind its copy there: says what is newer there and that nothing here is lost, and asks the server to bring the branch up to date.
     fingerprint: bcc89a62
   ForkPrPanel:
-    description: Details for a PR from someone else's copy of the project, with a link to GitHub and Claude's review; it offers no building or merging, since it isn't one of the person's branches.
-    fingerprint: "92eded0d"
+    description: >
+      Details for a PR from someone else's copy of the project (what clicking its row shows), with a link to GitHub, Claude's review and a way to hide these rows; it offers no building or merging, since it isn't one of the person's branches.
+    fingerprint: "fc7877f4"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
     fingerprint: 67ac7f53

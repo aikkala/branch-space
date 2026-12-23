@@ -19,3 +19,7 @@ symbols:
   phoneButtonLines:
     description: Splits a phone top-bar button's words into what it is and how it stands ("Console" and "1 running · 1 queued"), so the second part can go on a small line of its own instead of being cut off.
     fingerprint: 4450ba00
+  detailsHint:
+    description: >
+      What notes in the picture say to get more details: "tap for details" on a touch screen, else "click for details".
+    fingerprint: 6741bf4a

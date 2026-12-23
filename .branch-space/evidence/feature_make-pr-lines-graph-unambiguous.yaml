@@ -1,0 +1,54 @@
+done:
+  - A PR from one of the project's own branches is drawn as one dashed line from the branch that ends in an arrowhead at main's merge point (still marked with a ring), with no dashed stretch along main's own row
+  - Each open PR is labelled once, as "PR #N → main" on its line; the "PR #N" after the branch name is gone
+  - A PR from someone's fork is drawn like a branch on its own row below the others, starting at its base commit (main's tip when that commit isn't here), fading in from faint to solid, with a hollow end-dot, a label with the title shortened to the screen (full title in hover text) and a "from someone's copy" tag
+  - The fork PR gets the same dashed PR line and single "PR #N → main" label; every fork PR gets a row (no cap), and "Hide all PR lines" (and hiding one line) hides these rows too; layout stays fast with many rows
+  - The legend shows the new fork-row look
+  - Notes under branch names say "tap for details" on touch screens and "click for details" with a mouse
+  - Tests and Code Space descriptions are updated; phone tour screens checked before and after
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: An open PR's dashed line now runs from its branch, bends once and goes straight into the merge point on main, ending in an arrowhead at the ring, with nothing drawn along main's own row
+    done: [1]
+    files: [web/src/layout.js, web/src/App.jsx, web/src/styles.css, web/src/prBadges.js]
+    evidence:
+      - { kind: test, what: PR line is one stroke with no point on main's row and ends in an arrow at the ring, test: server/prLinks.test.js }
+      - { kind: picture, what: Before - dashed line running along main's row, file: before-pr-line-picture-1280x800.png }
+      - { kind: picture, what: After - PR #6 arrows up into its ring on main's row, file: after-pr-line-picture-1280x800.png }
+  - claim: Each PR is labelled once, "PR #6 → main", on its line, and no longer also after the branch name
+    done: [2]
+    files: [web/src/prBadges.js, web/src/branchLabel.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: Badge text and no PR tag in the label width, test: [server/forkPrs.test.js, server/branchLabel.test.js] }
+      - { kind: picture, what: feature/farewell without inline "PR #6", one "PR #6 → main" pill, file: after-pr-line-badge-1280x800.png }
+  - claim: PRs from someone's fork get their own row below all branches, from their base commit (or main's tip), fading in, with a hollow end-dot, shortened title (full title in hover text) and a "from someone's copy" tag, and their own dashed PR line and label; several such lines nest instead of crossing
+    done: [3, 4]
+    files: [web/src/layout.js, web/src/forkPrs.js, web/src/App.jsx, web/src/styles.css, web/src/PrLineMenu.jsx, web/src/SidePanel.jsx, server/openPrs.js]
+    evidence:
+      - { kind: test, what: Fork rows below others, start at base commit or main tip, end by head time, nest, fast with 200 rows, test: server/forkPrs.test.js }
+      - { kind: test, what: Server sends each fork PR's newest commit time, test: server/openPrs.test.js }
+      - { kind: picture, what: Before - faint curve from below with a cut-off label over feature/time-of-day, file: before-pr-line-picture-1280x800.png }
+      - { kind: picture, what: After - ada's copy on its own row with PR #7 → main · clashes, file: after-pr-line-picture-1280x800.png }
+      - { kind: picture, what: After on a phone - label shortened, nothing off the right edge, file: after-pr-line-picture-390x844.png }
+  - claim: Turning off "Show lines for open PRs" (Hide all PR lines), the fork switch, or hiding one PR line removes the fork rows too, and every open fork PR is asked for (limit raised from 20 to 100)
+    done: [4]
+    files: [web/src/forkPrs.js, web/src/App.jsx, web/src/Settings.jsx, server/openPrs.js]
+    evidence:
+      - { kind: test, what: shownForkPrs honours both switches and hidden lines, test: server/forkPrs.test.js }
+  - claim: The legend's "PR from someone's copy" swatch is a line fading in to a hollow dot, matching the new rows
+    done: [5]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Legend bottom-left, file: after-pr-line-picture-1280x800.png }
+  - claim: Notes under branch names end in "tap for details" on touch screens and "click for details" otherwise
+    done: [6]
+    files: [web/src/touch.js, web/src/branchLabel.js, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: detailsHint and the notes that use it, test: server/touch.test.js }
+      - { kind: picture, what: feature/excited says "tap for details" on a phone, file: after-pr-line-picture-390x844.png }
+  - claim: Code Space descriptions describe the new rows, PR line shape and wording; the whole test suite, lint and build pass
+    done: [7]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: 2484 tests, 2478 pass, 6 skipped, 0 fail }
+      - { kind: command, what: Phone tour of the four screens, command: "npm run phone-tour -- --out /tmp/pr-lines-tour --only pr-line-picture,pr-line-badge,github-prs,main", expect: Phone tour passed }

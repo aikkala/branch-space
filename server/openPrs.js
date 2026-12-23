@@ -2,8 +2,9 @@ import { fetchPr, prRef } from './review.js';
 
 /**
  * The project's open PRs on GitHub, for the picture. PRs from someone else's copy of the project (a fork) have a
- * branch that isn't here, so their code is downloaded into the hidden PR refs (`prRef`, as for reviews) and they are
- * drawn as faint lines from space. PRs whose branch is in the project's own GitHub copy are already drawn (as
+ * branch that isn't here, so their code is downloaded into the hidden PR refs (`prRef`, as for reviews) and each is
+ * drawn as a row of its own, out of the commit its work started from (`from`) to an end placed by when its newest commit
+ * was made (`headTime`). PRs whose branch is in the project's own GitHub copy are already drawn (as
  * `origin/…` lines or local branches), so for those only the PR number is passed on, for a small tag.
  *
  * `view()` is what the project state sends as `openPrs`: { forks: [...], own: [...] }, both empty when the
@@ -14,8 +15,14 @@ export const OPEN_PR_FIELDS = 'number,title,headRefName,baseRefName,isCrossRepos
 
 const EMPTY = Object.freeze({ forks: [], own: [] });
 
+/**
+ * How many open PRs are asked for: enough for every open PR of all but the busiest projects, as each PR from someone
+ * else's copy gets its own row in the picture (the "Hide all PR lines" setting is how to turn them off).
+ */
+export const OPEN_PR_LIMIT = 100;
+
 /** Turn `gh pr list` output into { forks, own } (newest first, at most `limit`). */
-export function sortOpenPrs(list, limit = 20) {
+export function sortOpenPrs(list, limit = OPEN_PR_LIMIT) {
   const prs = (Array.isArray(list) ? list : [])
     .filter((p) => Number.isInteger(p?.number))
     .sort((a, b) => b.number - a.number)
@@ -41,7 +48,7 @@ export class OpenPullRequests {
    * `prs`: the project's PullRequests (for `githubRepo()` and `gh`). `fetch`: downloads one PR's code (fetchPr;
    * replaceable in tests).
    */
-  constructor(repo, prs, { fetch = fetchPr, limit = 20 } = {}) {
+  constructor(repo, prs, { fetch = fetchPr, limit = OPEN_PR_LIMIT } = {}) {
     this.repo = repo;
     this.prs = prs;
     this.fetch = fetch;
@@ -82,8 +89,10 @@ export class OpenPullRequests {
       if (!sha) continue; // couldn't get its code: nothing to connect it to
       // Where its work started: the last commit it shares with the main line here.
       const base = (await this.repo.run(['merge-base', sha, `refs/heads/${defaultBranch}`], { allowFail: true })).stdout.trim() || null;
+      // When its newest commit was made (seconds, like the commits' `time`), so its row ends where that falls.
+      const time = Number((await this.repo.run(['log', '-1', '--format=%ct', sha], { allowFail: true })).stdout.trim());
       const { headSha, ...rest } = pr;
-      drawn.push({ ...rest, sha, from: base });
+      drawn.push({ ...rest, sha, from: base, headTime: Number.isFinite(time) && time > 0 ? time : null });
     }
     return { forks: drawn, own };
   }
