@@ -14,8 +14,11 @@ export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and
 /** A phone turned sideways: a touch screen wider than PHONE_WIDTH but at most PHONE_LANDSCAPE_HEIGHT tall. */
 export const SIDEWAYS_QUERY = `(pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px) and (min-width: ${PHONE_WIDTH + 1}px)`;
 
-/** A screen used by touch rather than a mouse: no hovering, or a finger as the main pointer. */
-export const TOUCH_QUERY = '(hover: none), (pointer: coarse)';
+/**
+ * A screen used by touch rather than a mouse: a finger as the main pointer (as the touch-only rules in styles.css). Not
+ * "no hovering" alone, which a browser with no pointer at all (such as a headless one) says too.
+ */
+export const TOUCH_QUERY = '(pointer: coarse)';
 
 /**
  * What a note in the picture says to get more details: "tap for details" on a touch screen (see TOUCH_QUERY), else
