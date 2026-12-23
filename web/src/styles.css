@@ -5240,3 +5240,14 @@ button.stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-st
 button.force-stop-btn { color: var(--c-force-stop); background: var(--c-force-stop-bg); border-color: var(--c-force-stop-border); }
 button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-force-stop) 22%, transparent); border-color: var(--c-force-stop); }
 .unreadable-raw { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; font-size: 12px; }
+
+/* "Claude is signed out" on a project's page (see SignedOutNotice.jsx): at the top of the picture, in the warning colour. */
+.signed-out-notice {
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%); z-index: 4;
+  width: max-content; max-width: calc(100% - 32px);
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 12px;
+  font-size: 13px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-left: 3px solid var(--c-conflict);
+  padding: 7px 12px; border-radius: 10px;
+}
+@media (max-width: 760px) { .signed-out-notice { top: auto; bottom: 128px; } }
