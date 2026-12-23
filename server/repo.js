@@ -884,10 +884,11 @@ export class Repo {
       result = { status: 'clean', fastForward: true, files: [] };
     } else {
       const { code, stdout, stderr } = await this.run(
-        ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, sourceSha],
+        ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', targetSha, sourceSha],
         { allowFail: true },
       );
-      const lines = stdout.split('\n').filter(Boolean);
+      // (-z: file names as they are, not quoted with octal escapes as git writes non-ASCII names otherwise.)
+      const lines = stdout.split('\0').filter(Boolean);
       if (code === 0) result = { status: 'clean', tree: lines[0], files: [] };
       else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
       // The two share no history at all (e.g. a branch started from scratch): git won't merge them.
@@ -1142,9 +1143,9 @@ export class Repo {
     const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
     const [{ stdout: count }, { stdout: names }] = await Promise.all([
       this.run(['rev-list', '--count', `${targetSha}..${sourceSha}`]),
-      this.run(['diff', '--name-only', `${targetSha}...${sourceSha}`], { allowFail: true }),
+      this.run(['diff', '--name-only', '-z', `${targetSha}...${sourceSha}`], { allowFail: true }),
     ]);
-    return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\n').filter(Boolean) };
+    return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\0').filter(Boolean) };
   }
 
   /**
@@ -1207,7 +1208,7 @@ export class Repo {
     const [{ stdout: log }, { stdout: count }, { stdout: names }, { stdout: subject }] = await Promise.all([
       this.run(['log', '-n50', `--format=%H${SEP}%an${SEP}%ar${SEP}%s`, `${target}..${head}`]),
       this.run(['rev-list', '--count', `${target}..${head}`]),
-      this.run(['diff', '--name-only', target, head]),
+      this.run(['diff', '--name-only', '-z', target, head]),
       this.run(['show', '-s', '--format=%s', target]),
     ]);
     const total = Number(count.trim()) || 0;
@@ -1228,7 +1229,7 @@ export class Repo {
         const [sha, author, when, subject] = l.split(SEP);
         return { sha, author, when, subject };
       }),
-      changed: names.split('\n').filter(Boolean),
+      changed: names.split('\0').filter(Boolean),
       shared,
       remote,
       folder,

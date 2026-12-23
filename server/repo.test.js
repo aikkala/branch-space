@@ -1163,3 +1163,23 @@ test('a merge in the folder that git stops half way leaves the folder as it was'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('file names with non-ASCII characters are listed as they are in conflicts and previews', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await commit(dir, 'ünï cödé.txt', '1\n');
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'ünï cödé.txt', 'feat\n');
+    await commit(dir, 'nëw.txt', 'n\n');
+    await git(['checkout', '-q', '-b', 'feat2', 'main'], { cwd: dir });
+    await commit(dir, 'ブランチ.md', 'b\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'ünï cödé.txt', 'main\n');
+    assert.deepEqual((await repo.mergeCheck('main', 'feat')).files, ['ünï cödé.txt']);
+    assert.deepEqual((await repo.mergePreview('main', 'feat2')).changed, ['ブランチ.md']);
+    const tip = await repo.resolve('feat');
+    assert.deepEqual((await repo.rollbackPreview('feat', `${tip}~2`)).changed.sort(), ['nëw.txt', 'ünï cödé.txt']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
