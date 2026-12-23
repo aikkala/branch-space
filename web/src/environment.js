@@ -113,20 +113,50 @@ export function changeEnvTitle(state) {
   return 'Pick which Python environment (conda, a virtual environment, uv, Poetry…) this project\'s jobs, terminals and Claude\'s commands run in, and the variables they get';
 }
 
-/**
- * What the jobs run in, in as few words as can say it, for the Console's status line (`state` from GET /api/environment):
- * { text, warn }: "conda environment “fit”" ("conda “fit”" when `short`, on a phone), "none picked", "uv", with ", not
- * found" when the one set isn't on this computer (`warn`) and " (a guess)" when the project's files only suggest it.
- * A project that doesn't look like Python (see notPythonProject) says so instead of "none picked", which would suggest
- * something is missing. The full words (with the environment's folder) are runsInWords.
- */
-export function runsInBrief(state, { short = false } = {}) {
+/** The project's other toolchains in as few words as fit: "Node (npm), Rust (Cargo)", with ` in web/` unless `short` (a phone). */
+function toolsBrief(state, short) {
+  const labels = (state?.tools ?? []).map((t) => t.label).filter(Boolean).map((l) => (short ? l.replace(/ in \S+\/$/, '') : l));
+  return [...new Set(labels)].join(', ');
+}
+
+/** The Python part alone, for a project with Python: "uv", "conda environment “fit”", "none picked", … with `warn`. */
+function pythonBrief(state, short) {
   const eff = state?.effective;
-  if (!eff) return { text: notPythonProject(state) ? (short ? 'none' : 'none (not a Python project)') : 'none picked', warn: false };
+  if (!eff) return { text: 'none picked', warn: false };
   let what;
   if (eff.kind === 'conda') what = short ? `conda “${eff.name}”` : `conda environment “${eff.name}”`;
   else if (eff.kind === 'venv') what = short ? `venv “${eff.folder}”` : `virtual environment “${eff.folder}”`;
   else what = eff.kind === 'poetry' ? 'Poetry' : eff.kind;
   const warn = (eff.kind === 'conda' || eff.kind === 'venv') && !eff.found;
   return { text: `${what}${warn ? ', not found' : ''}${eff.guessed ? ' (a guess)' : ''}`, warn };
+}
+
+/**
+ * What the jobs run with, in as few words as can say it, for the Console's status line (`state` from GET
+ * /api/environment): { label, text, warn }, or null when there is nothing worth a line.
+ * - A Python project (an environment set or guessed, or Python files): "Python for jobs: conda environment “fit”"
+ *   ("Python: conda “fit”" when `short`, on a phone), "uv", "none picked", with ", not found" when the one set isn't on
+ *   this computer (`warn`) and " (a guess)" when the project's files only suggest it.
+ * - Not Python (see notPythonProject): its other toolchains, "Runs with: Node (npm)", never "Python: none"; null when
+ *   none was found either.
+ * - Python plus another toolchain (a `web/` frontend, say): both, "Runs with: Python (uv), Node (npm) in web/".
+ * The full words (with the environment's folder) are runsInWords and runsTitle.
+ */
+export function runsInBrief(state, { short = false } = {}) {
+  const tools = toolsBrief(state, short);
+  const isPython = !!state?.effective || !notPythonProject(state);
+  if (!isPython) return tools ? { label: short ? 'Runs:' : 'Runs with:', text: tools, warn: false } : null;
+  const py = pythonBrief(state, short);
+  if (!tools) return { label: short ? 'Python:' : 'Python for jobs:', ...py };
+  return { label: short ? 'Runs:' : 'Runs with:', text: `Python (${py.text}), ${tools}`, warn: py.warn };
+}
+
+/** The hover text of the Console status line's environment part (see runsInBrief). */
+export function runsTitle(state) {
+  const tools = toolsWords(state);
+  if (state?.effective || !notPythonProject(state)) {
+    const py = `The Python environment this project's jobs, terminals and Claude's commands run in: ${runsInWords(envSummary(state))}`;
+    return tools ? `${py}. Its other tools: ${tools}` : py;
+  }
+  return `This project isn't Python. Its jobs, terminals and Claude's commands run with: ${tools}`;
 }
