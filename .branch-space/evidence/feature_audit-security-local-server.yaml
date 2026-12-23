@@ -1,0 +1,69 @@
+done:
+  - Network exposure, cross-site requests and DNS rebinding are checked, and another web site open in the browser can no longer call /api routes or open /ws, while the app's own page, the branch-space command and a phone through a proxy keep working
+  - Every route that reads or serves files is checked for path traversal, and the holes found are closed
+  - spawn/exec and git calls are checked for command and argument injection, and the ones found are fixed
+  - The web UI is checked for XSS, and the one found is fixed
+  - Prompt injection to action is checked (every run, job, when-done and task-remove needs approval; the card shows command, branch and variables), with what remains reported
+  - Secrets and the permissions of Branch Space's own folder are checked, and the folder is made private
+  - Each fix has a test that fails on the old code, in a commit of its own
+  - docs/security.md describes the threat model and protections, linked from the README
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Every HTTP request and WebSocket is refused (403) unless sent to an address Branch Space answers to (localhost, an IP address, its own hostname, *.ts.net, or a name in ~/.branch-space/allowed-hosts), and every change must come from the app's own page (Origin, or no browser at all)
+    done: [1, 7]
+    files: [server/requestGuard.js, server/requestGuard.test.js, server/crossSiteRequests.test.js, server/index.js, server/pty.js, .branch-space/code/server/requestGuard.js.yaml, .branch-space/code/server/pty.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: "A real server: cross-site text/plain POST, Origin null and Sec-Fetch-Site cross-site refused; a DNS-rebinding Host can neither read /api/hello, run a Console command, load the page nor open /ws; own page, no-Origin CLI, tailscale serve, X-Forwarded-Host proxy and allowed-hosts names still work", test: server/crossSiteRequests.test.js, result: "3 of 3 pass; on the old code all 3 fail (200 instead of 403)" }
+      - { kind: test, what: "Host, Origin and allowed-hosts rules", test: server/requestGuard.test.js, result: 5 of 5 pass }
+      - { kind: test, what: The existing WebSocket origin test still passes, test: server/liveUpdatesOrigin.test.js, result: pass }
+      - { kind: text, what: "Before the fix, on a sealed test server (temp home, demo project, stand-ins for claude and gh, spare port)", text: "GET /api/hello with Host evil.example → 200. A text/plain POST with Origin https://evil.example to /api/p/<id>/close → 200, project closed. POST /api/p/<id>/console/jobs with Host and Origin evil.example and {\"command\":\"touch /tmp/bs-sealed-before/PWNED\"} → 200 and the file was created." }
+      - { kind: text, what: "After the fix, same probes on a fresh sealed server", text: "Host evil.example → 403 with how to allow it; rebinding Console command → 403, no file made; cross-site and Origin null POSTs → 403, project still open; WebSocket with a foreign Host → 403; own page POST, no-Origin POST and tailscale-style Host → 200." }
+      - { kind: picture, what: "In headless Chrome, the app's own page sends a POST and gets 200", file: own-page-post-works.png }
+      - { kind: picture, what: "In headless Chrome, a page at another origin (localhost vs 127.0.0.1) sends a no-cors POST to close the project; the project stays open", file: other-origin-post-refused.png }
+      - { kind: command, what: The guard tests, command: "node --test server/crossSiteRequests.test.js server/requestGuard.test.js server/liveUpdatesOrigin.test.js" }
+  - claim: "An evidence file's url is a link in the review only when it is an http(s) address, so a PR's evidence can't put a javascript: link in Branch Space's page; other addresses stay as text"
+    done: [4, 7]
+    files: [server/evidence.js, server/evidence.test.js, server/markdown.test.js, web/src/markdown.js, web/src/ReviewView.jsx, .branch-space/code/server/evidence.js.yaml, .branch-space/code/web/src/markdown.js.yaml, .branch-space/code/web/src/ReviewView.jsx.yaml]
+    workflow: review-a-change
+    evidence:
+      - { kind: test, what: "javascript:, data: and spaced JavaScript: urls are dropped as links but kept as text; https kept", test: server/evidence.test.js, result: "pass; fails on the old code (the javascript: url was kept)" }
+      - { kind: test, what: safeLink only lets web and mail addresses be links, test: server/markdown.test.js, result: pass }
+      - { kind: picture, what: "The review's Evidence step of a branch whose evidence file has a javascript: url: it shows as text, only the https one is a link", file: review-evidence-javascript-url.png }
+  - claim: A branch called "." or ".." no longer names the project's data folder, so /evidence/file can't serve its files and /outputs, /outputs/move and /outputs/delete can't list, move or delete it
+    done: [2, 7]
+    files: [server/evidence.js, server/evidence.test.js, server/outputs.test.js, .branch-space/code/server/evidence.js.yaml]
+    evidence:
+      - { kind: test, what: "storedFile with branch .. finds nothing outside the evidence folder; manifest paths of real branches unchanged", test: server/evidence.test.js, result: pass; fails on the old code }
+      - { kind: test, what: "dropOutputs with branch .. or . deletes nothing else", test: server/outputs.test.js, result: pass; fails on the old code }
+      - { kind: text, what: Before the fix, text: "GET /api/p/<id>/evidence/file?branch=..&name=run-deps.json served the project's run-deps.json (200); after it → 404." }
+  - claim: Branch Space's own folder is made 0700 when the server starts (made so when new, tightened once when others could enter it), leaving the home folder, folders above it and other people's folders alone
+    done: [6, 7]
+    files: [server/home.js, server/home.test.js, server/index.js, .branch-space/code/server/home.js.yaml]
+    evidence:
+      - { kind: test, what: "New folder 0700; a 0775 one tightened once; ~ and its parents left alone; other owner and Windows untouched", test: server/home.test.js, result: pass; fails on the old code }
+      - { kind: text, what: Sealed server, text: "Before: the test home was 0775 with 0664 files (chat-jobs.json keeps per-job variables). After: 700." }
+  - claim: A release name starting with "-" is refused, so git tag and gh release create never read it as an option
+    done: [3, 7]
+    files: [server/releases.js, server/releases.test.js, .branch-space/code/server/releases.js.yaml]
+    evidence:
+      - { kind: test, what: "-f, --repo=someone/else and -d are refused; only v1.0 is tagged", test: server/releases.test.js, result: "pass; on the old code -f was accepted and `git tag -a -f <commit>` ran" }
+  - claim: The start screen's download never reads the repository address as an option of git clone (-- before it, and git@host:path addresses can't start with a dash)
+    done: [3, 7]
+    files: [server/remote.js, server/remote.test.js, server/projects.js, server/projects.test.js, .branch-space/code/server/remote.js.yaml, .branch-space/code/server/projects.js.yaml]
+    evidence:
+      - { kind: test, what: "-u@host:x is not a remote address", test: server/remote.test.js, result: pass; fails on the old code }
+      - { kind: test, what: "cloneRepo still clones a file:// repository with --, and normaliseRemote refuses -u@host:x", test: server/projects.test.js, result: pass }
+  - claim: docs/security.md describes who can reach Branch Space, the Host and Origin checks, phones and proxies, Claude's tools and approvals, served files, secrets and what is left; README and docs/running.md link to it
+    done: [5, 6, 8]
+    files: [docs/security.md, README.md, docs/running.md, .branch-space/evidence/]
+    evidence:
+      - { kind: file, what: The security page, file: docs/security.md }
+      - { kind: command, what: README links it, command: "grep -q 'docs/security.md' README.md" }
+      - { kind: text, what: "Approvals checked (not changed)", text: "server/chat.js nextRun: a command runs unasked only when always allowed, simple (checkCommand), on the chat's own branch, with no variables Claude set, not restored, no folder mismatch and no dependency warning; every other run, job, later (when-done), files and task-remove block starts as status 'asking'. The run card shows the command, the branch (runOnLine) and the variables (WillEnvLine)." }
+  - claim: The whole suite, lint and build pass with all fixes
+    done: [7]
+    files: []
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2405 tests, 2399 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: clean }
+      - { kind: text, what: Phone tour slice behind the guard, text: "npm run phone-tour -- --only review,console,start --phone-only passed: the sealed copy's own page and the tour's API calls were all answered (no request refused)." }

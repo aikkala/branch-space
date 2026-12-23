@@ -49,6 +49,10 @@ The server only listens on `127.0.0.1`, so a phone needs a private tunnel or pro
 no login: whoever can reach it can run commands on your computer. Once the page opens on your phone, **Add to Home
 Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 
+`tailscale serve`, `ssh -L` and a proxy reached by IP address work as they are. If the phone's page says Branch Space
+doesn't answer requests sent to a name, add that name to `~/.branch-space/allowed-hosts` (one per line) and reload.
+See [Security](security.md#phones-and-proxies).
+
 ## Project environments
 
 Each task works in its own copy of the project, so installed packages have to come from somewhere. What Branch Space
