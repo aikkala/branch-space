@@ -28,7 +28,7 @@ import { routeUpgrade } from './pty.js';
 import { allowedHost, allowedHostsFrom, guardRequests } from './requestGuard.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
-import { isTestCopy, TEST_COPY_NOTE } from './home.js';
+import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
 import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
@@ -56,9 +56,21 @@ import { Resources } from './resources.js';
 //
 //   node server/index.js [folder | git-url]      (or REPO=… ; PORT=… picks the port, 3001 by default)
 
+// Everything the app saves (chats, commands and their variables, logs, Claude's copies of projects) is for the person
+// alone: others using this computer can't look into Branch Space's folder (see keepPrivate and docs/security.md).
+// (Before anything is written there, so a new folder is private from the start.)
+let privateHome = null;
+try {
+  privateHome = keepPrivate(STATE_DIR);
+} catch (err) {
+  privateHome = err;
+}
+
 // Keep what the server prints in the app log (Settings → App → App log), unless the `branch-space` command or
 // scripts/self-host.sh, which started it, write it there already (so a crash while starting is kept too).
 if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1') captureConsole({ source: 'server' });
+if (privateHome === 'tightened') console.log(`branch-space: made ${STATE_DIR} private (only you can open it now)`);
+else if (privateHome instanceof Error) console.error(`branch-space: couldn't make ${STATE_DIR} private: ${privateHome.message}`);
 
 // Started at login, before the desktop was there: take over its settings once it is, so windows can open on it (see
 // desktopEnv.js; a Mac starts it once the desktop is there). Nothing started from here inherits that this one was
