@@ -9,6 +9,9 @@ npm run demo-repo                          # optional: makes ~/branch-space-demo
 REPO=~/branch-space-demo npm run dev       # http://localhost:5173
 ```
 
+If Branch Space is installed and running, it has port 3001: start with `PORT=3002 REPO=~/branch-space-demo npm run dev`
+(the page on port 5173 follows `PORT`).
+
 Before committing:
 
 ```bash

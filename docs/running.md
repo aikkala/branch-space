@@ -2,6 +2,20 @@
 
 `branch-space --help` lists every option. This page covers what needs more explanation.
 
+## First start
+
+The start screen's **This computer** card checks what Branch Space needs and says what to do about anything missing:
+
+- **git**, 2.38 or newer, and **git name**: your name and email for commits (`git config --global user.name` and
+  `user.email`). Without them Claude's work can't be committed.
+- **Claude Code**, installed and signed in. **Claude accounts…** signs it in, or adds another account.
+
+The `branch-space` command itself stops with a message when Node.js is older than 18.17. If npm's global folder isn't
+yours (Node.js installed for the whole system), the installer puts the command in `~/.local/bin`.
+
+GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
+Space says when `gh` is missing, and signs it in for you when it isn't.
+
 ## In the background and at login
 
 - `branch-space --background` starts it without keeping the terminal open.
@@ -114,5 +128,5 @@ These configure Branch Space itself.
 | `CLAUDE_BIN`, `GH_BIN` | `claude`, `gh` | Paths to the Claude Code and GitHub CLIs |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a project opened by its address; `0` turns it off |
 | `PR_CHECK_SECONDS` | `120` | How often to check open PRs; `0` turns it off |
-| `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees |
-| `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone of a project opened by its address goes |
+| `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees of the project given when it starts (other projects keep the default) |
+| `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone goes when the project given when it starts is an address |
