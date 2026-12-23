@@ -1,0 +1,32 @@
+done:
+  - A command, Console job or terminal starting in the project's own folder whose dependencies clearly aren't installed starts with one "Branch Space:" line naming what is missing and the exact install command, then runs as usual; nothing is installed there
+  - Covers Node (npm, pnpm, Yarn classic and Berry, Bun), uv, Poetry, pixi, conda and a venv set in the settings, as a table where another ecosystem is one more entry; Cargo and Go get no line; uncovered ecosystems say nothing
+  - Looks at the top folder and one folder down, by file existence only, with no line for a set-up folder (and none when the configured Python environment is found)
+  - The chat's Claude is told the project folder's packages aren't installed and the install command
+  - Tests per ecosystem case plus a set-up folder; docs/running.md says which ecosystems are covered; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A new missingDeps.js finds, per ecosystem in a table (MISSING_CHECKS), which dependencies of a folder clearly aren't installed, in the top folder and one down, and writes the Branch Space line with the exact install command
+    done: [2, 3]
+    files: [server/missingDeps.js, server/toolchains.js, server/projectEnv.js]
+    evidence:
+      - { kind: test, what: One test per ecosystem (npm, pnpm, Yarn classic/Berry, Bun, uv, Poetry, pixi, conda, venv), subfolder, Cargo/Go silent, set-up folder silent, test: server/missingDeps.test.js }
+      - { kind: command, what: The new tests pass, command: "node --test server/missingDeps.test.js", expect: "fail 0" }
+  - claim: Commands, Console jobs and terminals starting in the project's own folder get the line first in their output (via Chats.copyPrep), and nothing is installed; a branch's copy still installs its own as before
+    done: [1]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: A main-line chat command in a folder without node_modules starts with the line and the folder stays without node_modules, test: server/missingDeps.test.js }
+      - { kind: test, what: Existing install tests still see no prepare step in an installed project folder, test: server/nodeInstall.test.js }
+      - { kind: text, what: Example output line, text: "Branch Space: this folder has no node_modules (package-lock.json says npm), so its packages aren't installed; run `npm ci` here to install them." }
+  - claim: The chat's Claude is told (in its standing instructions and when a builder session continues as the chat) which project-folder dependencies aren't installed and how to install them, when its commands run there
+    done: [4]
+    files: [server/chat.js, server/chatRuns.js]
+    evidence:
+      - { kind: test, what: runHowTo, chatSystemPrompt and turnPrompt carry the note, test: server/missingDeps.test.js }
+  - claim: docs/running.md lists the covered ecosystems and when each is said; Code Space descriptions and system.yaml are updated
+    done: [5]
+    files: [docs/running.md, .branch-space/code/server/*, .branch-space/system.yaml, .branch-space/evidence/feature_say-when-project-folder-lacks.yaml]
+    evidence:
+      - { kind: command, what: No stale descriptions for the changed files, command: "node bin/branch-space.js map status", result: only two unrelated web/src entries listed (pre-existing) }
+      - { kind: command, what: Full suite, command: "npm test", result: "2420 tests, 2414 pass, 0 fail, 6 skipped" }

@@ -284,9 +284,7 @@ function poetryVenvsDir({ home, env }) {
 export function poetryEnvs(projectPath, opts = {}) {
   const home = opts.home ?? os.homedir();
   const env = opts.env ?? process.env;
-  const text = readText(path.join(projectPath, 'pyproject.toml'));
-  const section = tomlSection(text, 'tool.poetry') ?? tomlSection(text, 'project');
-  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(section ?? '')?.[1];
+  const name = poetryProjectName(projectPath);
   if (!name) return [];
   let real;
   try {
@@ -297,6 +295,16 @@ export function poetryEnvs(projectPath, opts = {}) {
   const prefix = `${poetryEnvName(name, real)}-py`;
   const dir = poetryVenvsDir({ home, env });
   return list(dir).filter((e) => e.name.startsWith(prefix)).map((e) => path.join(dir, e.name));
+}
+
+/**
+ * The project's name in the pyproject.toml in `projectPath` (under [tool.poetry], else [project]), which poetry names
+ * its environments for the project after; null when it has none.
+ */
+export function poetryProjectName(projectPath) {
+  const text = projectPath ? readText(path.join(projectPath, 'pyproject.toml')) : null;
+  const section = tomlSection(text, 'tool.poetry') ?? tomlSection(text, 'project');
+  return /^\s*name\s*=\s*["']([^"']+)["']/m.exec(section ?? '')?.[1] ?? null;
 }
 
 /** The start of the name poetry gives the environments of project `name` in the folder `real` (without -py3.x). */
@@ -316,8 +324,7 @@ function poetryChosenMinor(projectPath, opts = {}) {
   const env = opts.env ?? process.env;
   const text = readText(path.join(poetryVenvsDir({ home, env }), 'envs.toml'));
   if (!text) return null;
-  const project = readText(path.join(projectPath, 'pyproject.toml'));
-  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(tomlSection(project, 'tool.poetry') ?? tomlSection(project, 'project') ?? '')?.[1];
+  const name = poetryProjectName(projectPath);
   if (!name) return null;
   let real;
   try {

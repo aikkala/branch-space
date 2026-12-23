@@ -76,6 +76,24 @@ Copies of *other* projects' branches that a command uses (a library beside this 
 install from their own lock file. When a new commit's lock file matches an earlier copy's, that copy's `node_modules`
 is hard-linked in instead, which takes a moment and almost no disk space.
 
+The project's **own folder** (your checkout, where the main line's chat commands and Console jobs run) is never
+installed into. When its dependencies clearly aren't installed, a command there starts with one `Branch Space:` line
+saying what is missing and the exact command to install it from the lock file (the chat's Claude is told too), then
+runs as usual. This looks only at which files exist (no package manager is run), in the top folder and one folder down:
+
+| Ecosystem | Said when | Install command given |
+|---|---|---|
+| npm, pnpm, Yarn (classic and Berry), Bun | a lock file and no `node_modules` (nor Yarn's `.pnp.cjs`) | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile` / `--immutable`, `bun install --frozen-lockfile` |
+| uv | `uv.lock` and no `.venv` (unless `UV_PROJECT_ENVIRONMENT` is set) | `uv sync` |
+| Poetry | `poetry.lock` and no `.venv` nor environment in Poetry's cache (unless Poetry is set not to make one) | `poetry install` |
+| pixi | `pixi.toml` / `pixi.lock` and no `.pixi/envs` (unless environments are detached) | `pixi install` |
+| conda | `environment.yml` names an environment that isn't on this computer | `conda env create -f environment.yml` |
+| venv | a venv folder set in Settings, inside the project, is missing and there is a `requirements.txt` | `python -m venv … && … -m pip install -r requirements.txt` |
+
+At the top folder the Python side goes by **How the code runs**: a conda environment or venv that is found means nothing
+is said. Cargo and Go fetch their dependencies when building, so they get no line; other ecosystems (a plain
+`requirements.txt` without a venv set, Maven, Gradle, …) aren't covered and say nothing rather than guess.
+
 **Settings → Project → How the code runs** picks the Python environment (guessed from the project's files at first) and
 sets environment variables for the project's commands. Files git doesn't track, such as `.env` or data, can be brought
 along into each copy, also from Settings.

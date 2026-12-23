@@ -1,0 +1,5 @@
+description: >
+  Checks the line saying the project folder's dependencies aren't installed: one case per ecosystem (npm, pnpm, Yarn
+  classic and Berry, Bun, uv, Poetry, pixi, conda, a set venv), a frontend one folder down, Cargo and Go saying nothing,
+  a set-up folder giving no line, the line going first into a main-line chat command's output without installing
+  anything, and the chat's Claude being told the install command.

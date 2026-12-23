@@ -428,9 +428,11 @@ export function changedNote(m) {
  * the project's code runs, from effectiveEnv() in projectEnv.js, so the commands run as a task would run them; `tools`:
  * its other toolchains (npm, Cargo, Go, CMake), from projectTools() in toolchains.js; `code`:
  * whether Python loads the branch's own code there, see importNote() in ownImports.js; `vars`: what Claude is told
- * about the person's own environment variables, see varsNote() in projectVars.js: never a secret's value).
+ * about the person's own environment variables, see varsNote() in projectVars.js: never a secret's value; `missing`:
+ * which dependencies of the project folder aren't installed when the commands run there, see missingDepsNote() in
+ * missingDeps.js).
  */
-export function runHowTo({ where = 'the project folder', env = null, tools = [], code = '', vars = '' } = {}) {
+export function runHowTo({ where = 'the project folder', env = null, tools = [], code = '', vars = '', missing = '' } = {}) {
   const howEnv = chatEnvNote(env, tools);
   return [
     `You can also run the project's existing scripts and commands for the person; they run in ${where}. You cannot run`,
@@ -517,6 +519,7 @@ export function runHowTo({ where = 'the project folder', env = null, tools = [],
     'sudo asks for a password, the person types the answer there themselves: never ask for passwords in the chat.',
     jobActionHowTo(),
     ...(howEnv ? [howEnv] : []),
+    ...(missing ? [missing] : []),
     ...(vars ? [vars] : []),
     ...(code ? [code] : []),
   ].join(' ');

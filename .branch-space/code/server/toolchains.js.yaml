@@ -5,7 +5,7 @@ notes: >
 symbols:
   projectTools:
     description: The toolchains found in a project folder (its top and one folder down, a kind found at the top not looked for again below it), with the file each was found by.
-    fingerprint: a3dc1432
+    fingerprint: c9d6397e
   toolLabel:
     description: Short words for a found toolchain and its folder, such as "Node (npm) in web/", for the window and Claude.
     fingerprint: 9a44223e
@@ -27,3 +27,6 @@ symbols:
   toolUpdateHints:
     description: How the person brings their own copy up to date after merging, for each toolchain found (npm install, cargo build, …).
     fingerprint: c35fd66d
+  subfolders:
+    description: The folders one down from a project's top folder that are looked in for its parts (a web/ frontend), leaving out hidden ones, build output, installed packages and environments.
+    fingerprint: ecc36b3b

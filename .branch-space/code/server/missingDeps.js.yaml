@@ -1,0 +1,17 @@
+description: >
+  Says when the project's own folder has its dependencies not installed. Before a command, Console job or terminal starts there (where Branch Space never installs anything), it writes one "Branch Space:" line per missing part into the output, naming what is missing and the exact command that installs it from the lock file, and the chat's Claude is told the same.
+notes: >
+  Each ecosystem is one entry in MISSING_CHECKS (Node with npm, pnpm, Yarn, Bun; uv; Poetry; pixi; conda; a venv set in the project's settings), checked by file existence only, in the top folder and one folder down. It speaks only when the lack is clear: the top folder's Python side goes by the project's setting (a found conda environment or venv means nothing is said), and places it can't see (uv's UV_PROJECT_ENVIRONMENT, pixi's detached environments, Poetry without venvs) keep it quiet. Cargo and Go fetch their own dependencies, so they have no entry.
+symbols:
+  missingDeps:
+    description: The dependencies that clearly aren't installed in a project folder, in its top folder and one folder down, each with what is missing, the file that says so and the install command.
+    fingerprint: 87e56f6b
+  missingDepsLines:
+    description: The "Branch Space:" line for each missing part, as a command's output starts with it.
+    fingerprint: fefff233
+  missingDepsPrep:
+    description: The step that writes those lines first into the output of a command starting in the project's own folder; nothing for a branch's copy (which installs its own) or when nothing is missing.
+    fingerprint: 9c81cf19
+  missingDepsNote:
+    description: What the chat's Claude is told when its commands run in the project folder and its dependencies aren't installed, so it suggests the install command instead of guessing why a command fails.
+    fingerprint: 3bf378d5

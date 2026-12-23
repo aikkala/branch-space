@@ -130,9 +130,11 @@ subsystems:
       are installed from the branch's lock file (npm ci, pnpm, yarn, bun) before a command, Console job or terminal
       starts, as a visible step in its output, and the person's own node_modules is never shared into copies (like .venv);
       the same for the copies of other Node projects' branches a command runs against, whose own node_modules is no
-      longer shared into them.
+      longer shared into them. In the project's own folder nothing is installed: when its dependencies (Node, uv, Poetry,
+      pixi, conda, a set venv) clearly aren't installed, a command there starts with a line saying so and how to install
+      them, and the chat's Claude is told the same.
     files: [server/links.js, server/linkSuggest.js, server/deps.js, server/depLinks.js, server/projectEnv.js, server/ownImports.js, server/mainPaths.js, server/runDeps.js, server/runDepAdapters.js, server/pathDeps.js, server/runDepsNode.cjs, server/runDepsNodeHooks.mjs, web/src/runDeps.js, web/src/RunDeps.jsx, server/projectVars.js, server/hideOutput.js, web/src/runVars.js, web/src/RunVars.jsx, web/src/linked.js, web/src/Linked.jsx, web/src/DepPicker.jsx,
-      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js, server/toolchains.js]
+      web/src/environment.js, web/src/Environment.jsx, server/branchEnvs.js, web/src/BranchPackages.jsx, server/nodeInstall.js, server/toolchains.js, server/missingDeps.js]
   - id: codespace
     name: Code Space
     description: >

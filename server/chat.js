@@ -39,6 +39,7 @@ import { cleanTopic, firstAsked, hasFirstExchange, saidMessages, topicPrompt } f
 import { BROWSER_RULE } from './evidence.js';
 import { jobLogNote } from './jobLogNote.js';
 import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
+import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
@@ -443,7 +444,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false, missing = '' }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -455,7 +456,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     taskHowTo(branch, others, models),
     issueHowTo(),
     projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, tools, code, vars }),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, tools, code, vars, missing }),
     RUN_ASK_RULE,
     BROWSER_RULE.replace(/^- /, '').replace(/\n\s+/g, ' '),
     laterHowTo({ working }),
@@ -906,7 +907,7 @@ export function cutShortNote(messages) {
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [], asked = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [], asked = '', missing = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -921,7 +922,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, tools, code, vars })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, tools, code, vars, missing })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -2006,6 +2007,9 @@ export class Chats extends EventEmitter {
     // (A copy not made yet goes by the project folder.)
     const found = projectTools(mainFolder ?? planned);
     const tools = found.length ? found : projectTools(this.repo?.path);
+    // (When they run in the project's own folder, which dependencies there aren't installed, see missingDeps.js.)
+    const runsIn = mainFolder ?? planned;
+    const missing = runsIn && this.runWhereOf(runsIn) === 'project' ? missingDepsNote(missingDeps(runsIn, { setting: env })) : '';
     // The person's own environment variables: their names, and only the values that aren't secret (see projectVars.js).
     const vars = varsNote(this.varsOf(), { where: 'for the commands you ask to run' });
     // In a branch's copy, whether Python loads the branch's own code or the project folder's (see ownImports.js).
@@ -2097,7 +2101,7 @@ export class Chats extends EventEmitter {
         '--verbose',
         '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob, missing }),
       ];
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
@@ -2109,7 +2113,7 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools, asked });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools, asked, missing });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
@@ -2584,11 +2588,13 @@ export class Chats extends EventEmitter {
   /**
    * What is got ready in `folder` before a command on branch `on` starts there, in its output: the branch's own overlay
    * environment (see branchEnvPrep), then, in a branch's copy of a Node project, its packages installed from its lock
-   * file when it has none or the lock file changed (see nodeInstall.js). Null when there is nothing to do.
+   * file when it has none or the lock file changed (see nodeInstall.js). In the project's own folder, where nothing is
+   * installed, a line saying which of its dependencies aren't installed and how to install them (see missingDeps.js).
+   * Null when there is nothing to do.
    */
   copyPrep(on, folder) {
     const envPrep = this.branchEnvPrep(on, folder);
-    const nodePrep = nodeInstallPrep(folder, this.repo?.path);
+    const nodePrep = nodeInstallPrep(folder, this.repo?.path) ?? missingDepsPrep(folder, this.repo?.path, { setting: () => this.projectEnv() });
     if (!nodePrep) return envPrep;
     return async (write, env, used) => {
       const extra = envPrep ? await envPrep(write, env, used).catch(() => null) : null;
