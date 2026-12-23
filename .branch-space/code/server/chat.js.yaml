@@ -389,7 +389,7 @@ symbols:
     description: The Console's tabs as a request's job is looked for among them, each with its newest run and whether something still runs there.
     fingerprint: 6de50c9a
   Chats.jobActionMessage:
-    description: "The chat message for a request Claude wrote in a ```job block: the job it names, found by the number Claude was told (\"Job 2\", \"Tab 3\"), by its slot and place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1) or by name, waiting for the person's approval (a move also keeps the slot to move it to, a reorder whether it goes up, down or to the front). A name that matches nothing or several jobs is never guessed: the card says so and Claude hears it with the next message."
+    description: "The chat message for a request Claude wrote in a ```job block: the job it names, found by the number Claude was told (\"Command 3\", the number the command goes by in the chat, see commandNumbers; \"Job 2\" in the Console, or \"Tab 3\"), by its slot and place in the queue (\"slot 2, 1st waiting\", or \"queue 1\" for slot 1) or by name, waiting for the person's approval (a move also keeps the slot to move it to, a reorder whether it goes up, down or to the front). A name that matches nothing or several jobs is never guessed: the card says so and Claude hears it with the next message."
     fingerprint: c9501e78
   Chats.actionTarget:
     description: "The job a request names, as it stands now (running, stopped, closed, or where it waits in the queue), or nothing when it has gone."
