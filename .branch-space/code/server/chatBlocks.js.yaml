@@ -7,7 +7,7 @@ symbols:
   splitReply:
     description: Cuts a reply into plain lines and blocks. A block opens only with backticks at the start of a line and closes only with a line holding nothing but at least as many backticks; a named block quoted inside another one stays inside it, and a block left open ends with the reply. A ~~~ code block (with at most a language after its tildes, as the page shows one) is only ever an ordinary one, so a block quoted inside it is never acted on.
     notes: "Action blocks get one repair (issue #37): when the bare fence lines after a block's end, up to the next action block, come to an even number (more than none, leaving out those that close a named block such as ```bash), the end was really a bare inner opener, so the block goes on to the last of them and is marked repaired. Fences alone can't tell this from an action block followed by a bare ordinary code block, which is read the same way; ordinary code blocks are never repaired."
-    fingerprint: "8f918fd3"
+    fingerprint: "b9d55d7b"
   takeBlocks:
     description: Takes the blocks of the given kinds out of a reply, each read by its own reader, in the order they were written, saying which had their end repaired. Blocks of other kinds (such as ordinary code shown to the person), blocks inside other blocks, and blocks a reader can't use stay in the reply as written; those a reader can't use are also listed as unreadable, so the chat can show a card for them.
     fingerprint: c491d163

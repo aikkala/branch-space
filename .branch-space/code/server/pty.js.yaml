@@ -42,7 +42,7 @@ symbols:
     fingerprint: bc9737f4
   plainText:
     description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar or spinner kept as it ended (a line redrawn after a return to its start or to a column, and erased, shows only its last state)."
-    fingerprint: a1925ac6
+    fingerprint: "89660016"
   runsUnder:
     description: "Whether a shell started in a pseudo-terminal has anything running under it, as Linux's /proc says; unknown on other systems."
     fingerprint: b9a0b029
