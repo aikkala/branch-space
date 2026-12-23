@@ -220,6 +220,31 @@ test('cleaning removes only what was picked, inside the logs and evidence folder
   }
 });
 
+test("Clean up also removes the logs of commands Claude handed over (RUN-AFTER), with their branch's other logs", async () => {
+  const dir = tmp();
+  try {
+    // (Jobs.handOver keeps each handed-over command's full log as logs/<branch>-run-after-<n>-<time>.log.)
+    put(path.join(dir, 'logs', 'feature_gone-1.jsonl'), 30);
+    put(path.join(dir, 'logs', 'feature_gone-run-after-1-1700000000000.log'), 500);
+    put(path.join(dir, 'logs', 'feature_open-run-after-2-1700000000000.log'), 70);
+    put(path.join(dir, 'logs', 'feature_kept-run-after-1-1700000000000.log'), 40);
+    const items = await cleanableItems(dir);
+    assert.deepEqual(items.map((i) => `${i.kind}:${i.slug}:${i.bytes}`).sort(), [
+      'log:feature_gone:30', 'log:feature_gone:500', 'log:feature_kept:40', 'log:feature_open:70',
+    ]);
+    const kept = path.join(dir, 'logs', 'feature_kept-run-after-1-1700000000000.log');
+    // (A branch in progress keeps a handed-over command's log its job names, even under another name.)
+    const jobs = [{ branch: 'feature/other', status: 'running', log: path.join(dir, 'logs', 'feature_other-1.jsonl'), handOvers: [{ n: 1, kept }] }];
+    const plan = pickCleanup({ items, defaultBranch: 'main', branches: [{ name: 'feature/open', finished: false }, { name: 'feature/other', finished: false }], jobs });
+    assert.deepEqual(picked(plan), ['log:feature_gone:removed', 'log:feature_gone:removed']);
+    assert.equal(plan.bytes, 530, 'what Disk use says Clean up frees includes them');
+    await applyCleanup(dir, plan);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'logs')).sort(), ['feature_kept-run-after-1-1700000000000.log', 'feature_open-run-after-2-1700000000000.log']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a past job whose log was cleaned up says so instead of failing', () => {
   const dir = tmp();
   try {
