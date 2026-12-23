@@ -367,6 +367,22 @@ export function keepsSampleRunning(job, { env = process.env, homedir = undefined
   return isTestCopy(homeFrom(env, homedir), homedir);
 }
 
+/** Stand-in author for the commit below when git doesn't know who the person is (see commitLeftovers). */
+export const FALLBACK_IDENTITY = { name: 'Branch Space', email: 'branch-space@localhost' };
+
+/**
+ * Commit what is staged in `cwd` with `message` (the safety net for work Claude left uncommitted, which is about to
+ * go with its worktree). When git doesn't know the person's name and email (a new computer, say), it is committed as
+ * FALLBACK_IDENTITY instead of failing, so the work isn't lost. Resolves to the commit's result.
+ */
+export async function commitLeftovers(cwd, message) {
+  const made = await git(['commit', '--no-verify', '-m', message], { cwd, allowFail: true });
+  if (made.code === 0 || !/identity unknown|tell me who you are|unable to auto-detect|empty ident/i.test(made.stderr)) return made;
+  const { name, email } = FALLBACK_IDENTITY;
+  const env = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
+  return git(['commit', '--no-verify', '-m', message], { cwd, allowFail: true, env });
+}
+
 /** Runs one headless Claude Code session per branch, each in its own git worktree. */
 export class Jobs extends EventEmitter {
   // `sampleEnv`: the environment (and home folder) keepsSampleRunning() goes by; the app's own unless a test gives one.
@@ -1791,10 +1807,7 @@ export class Jobs extends EventEmitter {
     const { code: midMerge } = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: job.worktree, allowFail: true });
     if (dirty.trim() || midMerge === 0) {
       await git(['add', '-A', '--', '.', ...notSaved], { cwd: job.worktree });
-      await git(['commit', '--no-verify', '-m', `WIP: uncommitted changes left by Claude\n\nTask: ${job.prompt.slice(0, 500)}`], {
-        cwd: job.worktree,
-        allowFail: true,
-      });
+      await commitLeftovers(job.worktree, `WIP: uncommitted changes left by Claude\n\nTask: ${job.prompt.slice(0, 500)}`);
     }
     // Code Space: fresh fingerprints on the descriptions Claude wrote or changed, as a small follow-up commit.
     // Only after work was committed: a job that changed nothing (skipped, or stopped at once) gets no commit either.

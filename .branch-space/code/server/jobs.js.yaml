@@ -29,6 +29,8 @@ symbols:
     description: >
       Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
     fingerprint: ea8cf42c
+  commitLeftovers:
+    description: The safety-net commit for work Claude left uncommitted before its worktree is removed; when git doesn't know who is committing it commits as FALLBACK_IDENTITY, so the work isn't lost.
     fingerprint: 40debbe0
   Jobs.showSample:
     description: Builds the branch panel's console of the phone tour's sample from its made-up log once, with the command it is on still running and its live output, as no Claude runs for it.

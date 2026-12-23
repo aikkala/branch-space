@@ -200,3 +200,27 @@ test('downloading a project never reads its address as an option of git clone', 
   // `-u@host:x` would be --upload-pack: it isn't taken as an address at all.
   assert.equal(await normaliseRemote('-u@host:x'), null);
 });
+
+test('the git name check: nothing when git knows the email, a note when git makes one up, a problem when it can\'t', async () => {
+  const { gitIdentityCheck } = await import('./projects.js');
+  const config = path.join(tmp, 'gitconfig-identity');
+  const env = { PATH: process.env.PATH, HOME: tmp, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
+  fs.writeFileSync(config, '[user]\n\tname = Ada\n\temail = ada@example.com\n');
+  assert.equal(await gitIdentityCheck({ env, cwd: tmp }), null);
+
+  fs.writeFileSync(config, '');
+  const note = await gitIdentityCheck({ env: { ...env, GIT_COMMITTER_NAME: 'Ada' }, cwd: tmp });
+  if (note) { // (null where this computer's name gives git a usable email of its own, and EMAIL is set)
+    assert.equal(note.ok, true);
+    assert.equal(note.warn, true);
+    assert.match(note.message, /made up from this computer's name/);
+    assert.match(note.message, /git config --global user\.email/);
+  }
+
+  fs.writeFileSync(config, '[user]\n\tuseConfigOnly = true\n');
+  const problem = await gitIdentityCheck({ env, cwd: tmp });
+  assert.equal(problem.ok, false);
+  assert.equal(problem.label, 'git name');
+  assert.match(problem.message, /^git doesn't know your name and email yet/);
+  assert.match(problem.message, /git config --global user\.name "Your Name"/);
+});

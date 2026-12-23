@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Jobs, skipReason, skippable, unfinishedReason, usageOf } from './jobs.js';
+import { Jobs, skipReason, skippable, unfinishedReason, usageOf, FALLBACK_IDENTITY } from './jobs.js';
 import { SIGNED_OUT_TEXT } from './claude.js';
 import { unfinishedWork, canContinue as pageCanContinue } from '../web/src/unfinished.js';
 import { PICK_UP } from './continue.js';
@@ -730,5 +730,35 @@ test('a task when the claude command is missing says Claude Code is not installe
     assert.doesNotMatch(job.summary, /exited with code/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('when git does not know who is committing, the work Claude left uncommitted is still saved on the branch', async () => {
+  // No identity anywhere: no global or system settings, none in the repo, and git told not to make one up.
+  const names = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL'];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  for (const n of names) delete process.env[n];
+  process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
+  let result;
+  try {
+    result = await oneJob({
+      script: `echo hello > hello.txt\necho '{"type":"result","result":"Added hello.txt"}'`,
+      beforeStart: async (repoDir) => {
+        await git(['config', '--unset', 'user.name'], { cwd: repoDir });
+        await git(['config', '--unset', 'user.email'], { cwd: repoDir });
+        await git(['config', 'user.useConfigOnly', 'true'], { cwd: repoDir });
+      },
+    });
+    const { repoDir } = result;
+    assert.ok((await filesOn(repoDir, 'feature/first')).includes('hello.txt'), 'the file is on the branch');
+    const author = (await git(['log', '-1', '--format=%an <%ae>', 'feature/first'], { cwd: repoDir })).stdout.trim();
+    assert.equal(author, `${FALLBACK_IDENTITY.name} <${FALLBACK_IDENTITY.email}>`);
+  } finally {
+    for (const n of names) {
+      if (saved[n] === undefined) delete process.env[n];
+      else process.env[n] = saved[n];
+    }
+    if (result) fs.rmSync(result.dir, { recursive: true, force: true });
   }
 });
