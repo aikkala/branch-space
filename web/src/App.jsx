@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from './Logo.jsx';
+import { SignedOutNotice } from './SignedOutNotice.jsx';
 import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
@@ -2273,6 +2274,8 @@ export default function App() {
             })}
           </g>
         </svg>
+        {/* Claude is signed out: the start screen's check, here too (see SignedOutNotice.jsx). */}
+        <SignedOutNotice />
         {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {/* "Bringing PR #25 into your main line…", and what to do when it can't simply catch up (see prCatchUp.js). */}
