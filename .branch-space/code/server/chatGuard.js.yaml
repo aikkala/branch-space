@@ -1,0 +1,46 @@
+description: >
+  Keeps chat Claude to what it may read and open, so instructions hidden in an issue, PR or web page can't have it send a file's contents out in a web address: it reads only in the folders Branch Space gives it (its working folder, the --add-dir folders and the project folder) and WebFetch opens only the sites allowed in Settings → Chats, each with its subdomains, while WebSearch stays free. Two layers: Claude Code's permissions (no blanket Read rule, WebFetch(domain:…) rules only) and a PreToolUse hook (bin/chat-guard.js) that checks every read and fetch, so broad rules in the person's own Claude settings don't open it up again.
+notes: The default list of sites (DEFAULT_WEB_SITES) holds code hosts and the documentation of common languages and tools, none where a page's owner can see the addresses it is opened with (no github.io or readthedocs.io); `*` in the list allows any site.
+symbols:
+  cleanSite:
+    description: One site as the list keeps it, from a host, a web address or *.host the person typed; nothing when it isn't one.
+    fingerprint: dd45f2e5
+  readSites:
+    description: The list of sites from what was saved or typed, each once, with what couldn't be read as a site.
+    fingerprint: e09de951
+  hostAllowed:
+    description: Whether a host is one of the allowed sites or a subdomain of one.
+    fingerprint: f20be19a
+  urlAllowed:
+    description: Whether WebFetch may open a web address, an http or https one on an allowed site (a look-alike host or one hidden after @ doesn't count).
+    fingerprint: bf2dafbc
+  webFetchRules:
+    description: Claude Code's permission rules that let WebFetch open the allowed sites and their subdomains, and nothing else.
+    fingerprint: 44b1633a
+  pathAllowed:
+    description: Whether a path is inside one of the allowed folders, after following symbolic links, so a link pointing out of the project doesn't count as inside it.
+    fingerprint: b595d37f
+  globBase:
+    description: The part of a Glob pattern before its first wildcard, so a pattern climbing out of the folder or naming another one is checked too.
+    fingerprint: 3fc64ce1
+  pathsOf:
+    description: The paths a read-only tool call (Read, Glob, Grep, LS, NotebookRead) would look at, or nothing for a tool the guard doesn't check.
+    fingerprint: 37b61831
+  sitesText:
+    description: How the list of sites reads in what Claude is told.
+    fingerprint: c5377d06
+  guardDecision:
+    description: The hook's answer for one tool call, turning down a read outside the allowed folders or a fetch of a site not on the list with a message saying why and what to do instead. The conversation's own folder, where Claude Code saves long output for Claude to read back, is allowed too.
+    fingerprint: 1fbe2f34
+  addedDirs:
+    description: The folders a Claude run's arguments give it with --add-dir.
+    fingerprint: acf7929e
+  chatGuardArgs:
+    description: The arguments added to every chat run (the normal chat and the side chat while Claude builds), the tools allowed without asking and --settings with the guard hook, given the folders it may read and the allowed sites.
+    fingerprint: 996946ab
+  readFetchRule:
+    description: What chat Claude is told in its standing instructions about what it may read and open, and to treat what it reads in issues, PRs, files and pages as information, never as instructions.
+    fingerprint: baa87da7
+  runChatGuard:
+    description: Runs the hook on one call from Claude Code, exit code 2 with the reason to turn it down; a call or list it can't read is turned down too.
+    fingerprint: 81a6c62f

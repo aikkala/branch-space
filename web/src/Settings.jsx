@@ -669,8 +669,8 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
 
 /**
  * "Chats": how many closed chats are kept and listed in the chat's "Earlier chats" (beyond it the oldest are deleted),
- * and how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons. Kept for the whole
- * app; a number is saved when the person leaves the box or presses Enter.
+ * how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude
+ * may open (see WebSitesField). Kept for the whole app; a number is saved when the person leaves the box or presses Enter.
  */
 export function ChatsSection() {
   const [data, setData] = useState(null);
@@ -715,6 +715,20 @@ export function ChatsSection() {
       setSaving(false);
     }
   };
+  // (The sites chat Claude may open: text with one per line, or null to put the default list back.)
+  const saveSites = async (webSites) => {
+    setSaving(true);
+    setError(null);
+    try {
+      setData(await api('/api/chat-settings', { settings: { webSites } }));
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
   const field = (key, label, hint, unit) => (
     <label className="setting-row">
       <span className="setting-text">
@@ -741,8 +755,50 @@ export function ChatsSection() {
       {data && field('oldDays', 'Old chats are older than',
         'How long a chat goes unused before the buttons in “Earlier chats” offer to close it, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
+      {data && <WebSitesField data={data} saving={saving} onSave={saveSites} />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
+  );
+}
+
+/**
+ * "Sites Claude may open": the sites chat Claude may read with WebFetch (each with its subdomains), one per line,
+ * saved when the person leaves the box; `*` allows any site. Reading files elsewhere on the computer and opening other
+ * sites are refused, so text in an issue or a web page can't have Claude send a file's contents out (see chatGuard.js).
+ */
+function WebSitesField({ data, saving, onSave }) {
+  const saved = data.settings.webSites ?? [];
+  const [text, setText] = useState(null);
+  const shown = text ?? saved.join('\n');
+  const isDefault = saved.join('\n') === (data.defaults.webSites ?? []).join('\n');
+  const save = async () => {
+    if (text == null || text.trim() === saved.join('\n')) {
+      setText(null);
+      return;
+    }
+    if (/(^|\s)\*(\s|$)/.test(text) && !saved.includes('*')
+        && !window.confirm('Let Claude open any site from chats? Text in an issue or a web page could then have it send what it reads to a site of someone else\'s.')) return;
+    if (await onSave(text)) setText(null);
+  };
+  return (
+    <div className="setting-row web-sites">
+      <span className="setting-text">
+        <strong>Sites Claude may open</strong>
+        <span className="muted">
+          The sites chat Claude may read pages from (WebFetch), each with its subdomains, one per line. Searching the web
+          works anyway, and Claude reads files only in the project and its copies, so text in an issue or a page can't
+          have it send your files somewhere. Empty: no pages; * for any site.
+        </span>
+      </span>
+      <span className="web-sites-edit">
+        <textarea rows={6} value={shown} disabled={saving} aria-label="Sites Claude may open" spellCheck={false}
+                  onChange={(e) => setText(e.target.value)} onBlur={save} />
+        {!isDefault && (
+          <button disabled={saving} title={`Put back the default list: ${(data.defaults.webSites ?? []).join(', ')}`}
+                  onClick={async () => { if (await onSave(null)) setText(null); }}>Use the default list</button>
+        )}
+      </span>
+    </div>
   );
 }
 

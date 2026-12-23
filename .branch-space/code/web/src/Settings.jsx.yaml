@@ -41,8 +41,12 @@ symbols:
     fingerprint: 0f2c92ec
   ChatsSection:
     description: >
-      Settings' "Chats" part, kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats.
-    fingerprint: eefe839f
+      Settings' "Chats" part, kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats, and "Sites Claude may open".
+    fingerprint: 8b1c1e9c
+  WebSitesField:
+    description: >
+      "Sites Claude may open" in Settings → Chats: the sites chat Claude may read pages from with WebFetch, one per line, saved when the person leaves the box, with "Use the default list" once changed. Allowing any site (*) asks first, saying what it risks.
+    fingerprint: 88432c96
   TestCopySection:
     description: Settings' "App updates" part in a test copy (started with --home), greyed out, saying that updating and switching versions are only available in the main Branch Space and that the projects are still the real ones.
     fingerprint: 5e29e9c0

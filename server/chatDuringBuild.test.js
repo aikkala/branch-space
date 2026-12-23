@@ -128,7 +128,9 @@ test('while Claude builds a branch, its chat goes to a separate read-only Claude
     assert.notEqual(cwdOf(first), worktree);
     assert.match(first, new RegExp(`--add-dir ${worktree.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
     assert.match(first, /--disallowedTools \S*Bash\S*Edit\S*Write/);
-    assert.match(first, /--allowedTools Read,Glob,Grep/);
+    assert.match(first, /--allowedTools WebSearch,WebFetch\(domain:/);
+    assert.doesNotMatch(first, /--allowedTools \S*Read/);
+    assert.match(first, /chat-guard\.js/, 'its reads and fetches are checked by the guard hook too');
     // Like every chat, it starts without MCP servers or claude.ai connectors.
     assert.match(first, /--strict-mcp-config\n/);
     assert.match(first, /connectors: false/);

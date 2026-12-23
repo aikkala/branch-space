@@ -54,7 +54,7 @@ Text from GitHub issues and PRs, web pages, files and command output can contain
 
 | Claude | Tools | Runs commands? |
 |---|---|---|
-| Chat | Read, Glob, Grep, WebSearch, WebFetch | No. It writes ```` ```run ````, ```` ```job ```` and other blocks, which become cards |
+| Chat | Read, Glob, Grep (only in its folders), WebSearch, WebFetch (only the allowed sites) | No. It writes ```` ```run ````, ```` ```job ```` and other blocks, which become cards |
 | Task (builds a branch) | Bash, Read, Edit, Write, Glob, Grep | Yes, in the branch's worktree, without asking for each step |
 | PR review, task planning, ideas | Read, Glob, Grep | No |
 | PR descriptions | none | No |
@@ -65,6 +65,15 @@ environment variables Claude set. **Always allow this command** (or **this job**
 written, from then on in any chat of the project (a job is then queued without asking), and nothing else. It applies
 only to a command that simply runs one script of the project, on the chat's own branch, with no variables. Commands that change files, use `sudo` or run inline code are
 asked about every time.
+
+Chat Claude reads files only in the folders Branch Space gives it: its copy of the branch, the project folder,
+attachments, job output and logs, and the files it made. WebFetch opens pages only on the sites listed in
+**Settings → Claude → Chats → Sites Claude may open** (each with its subdomains; by default code hosts and the
+documentation of common languages and tools, none where a page's owner sees the addresses it is opened with). WebSearch
+stays free: it only sends a search query. So text in an issue or a page can't have Claude read `~/.ssh` or a token and
+put it in a web address. Two layers keep it so: Claude Code's own permissions (no blanket `Read` rule, `WebFetch(domain:…)`
+rules only) and a PreToolUse hook (`bin/chat-guard.js`, see `server/chatGuard.js`) that checks every read and fetch, so
+broad rules in your own Claude settings don't open it up again. `*` in the list allows any site.
 
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
@@ -94,7 +103,8 @@ API. Links from Claude, PRs and evidence files become links only when they are `
 
 - **Other users on the same computer** can connect to `127.0.0.1:3001` and use Branch Space as you. The Host and
   Origin checks don't stop programs. On a shared computer, run Branch Space only in a container or VM.
-- **Chat Claude can read files and fetch web pages without asking.** Instructions hidden in an issue or web page could
-  make it read a file and put the contents in a web request.
+- **Chat Claude can still read the project and open the allowed sites without asking.** Instructions hidden in an
+  issue or web page could make it put something from the project into a web address on one of those sites; keep the
+  list to sites whose owners can't see the addresses they are opened with. MCP servers are off in chats.
 - **Tasks that chat Claude adds** go straight onto the task list. While autopilot runs on every task, it builds them
   without asking. Check the task cards in the chat, or pick tasks for autopilot.
