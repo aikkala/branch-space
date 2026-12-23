@@ -1843,9 +1843,16 @@ export class Tasks extends EventEmitter {
               return false;
             }
             if (task.status !== 'waiting') continue; // started or carried on by hand meanwhile
+            // Switched off for autopilot (or removed) while it was starting the tasks before this one.
+            const inScope = this.scope();
+            if (!this.tasks.includes(task) || (inScope && !inScope.has(task.id))) continue;
             try {
-              await this.start(task.id, { startJob, continueJob, workOnJob, isRunning, taken: await taken(), defaultBranch, busyBranch, branchDirty });
+              // (`taken` itself, not awaited here: start() claims the task before its first wait, so a "Build it now"
+              // meanwhile can't start it a second time.)
+              await this.start(task.id, { startJob, continueJob, workOnJob, isRunning, taken, defaultBranch, busyBranch, branchDirty });
             } catch (err) {
+              // Started by hand or removed meanwhile: not autopilot's failure to record.
+              if (task.status !== 'waiting' || !this.tasks.includes(task)) continue;
               log.error(`branch-space: autopilot could not start "${task.title}": ${err.message}`);
               Object.assign(task, { status: 'failed', note: `Couldn't start: ${err.message}`, endedAt: Date.now() });
               this.changed();
