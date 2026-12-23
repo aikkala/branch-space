@@ -1112,3 +1112,32 @@ test("the main line's history shows even when a file in the folder has the branc
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('new untracked files in the folder do not stop a merge into the branch open there', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['checkout', '-q', '-b', 'feat2', 'main'], { cwd: dir });
+    await commit(dir, 'c.txt', 'c\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '2\n');
+    fs.writeFileSync(path.join(dir, 'notes.log'), 'mine\n'); // untracked, not in the way
+    const done = await repo.merge('feat', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+    // Combined into one step too.
+    const squashed = await repo.merge('feat2', 'main', { method: 'squash', message: 'feat2 in one step' });
+    assert.notEqual(squashed.before, squashed.after);
+    assert.ok(fs.existsSync(path.join(dir, 'c.txt')));
+    assert.equal(read(dir, 'notes.log'), 'mine\n');
+    // Edits to tracked files still stop it.
+    await git(['checkout', '-q', '-b', 'feat3', 'feat'], { cwd: dir });
+    await commit(dir, 'd.txt', 'd\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'edited\n');
+    await assert.rejects(repo.merge('feat3', 'main'), /uncommitted changes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

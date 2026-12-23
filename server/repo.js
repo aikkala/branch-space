@@ -976,8 +976,9 @@ export class Repo {
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
 
     if (checkedOut) {
-      // The target is someone's working copy: merge there so files stay in sync.
-      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      // The target is someone's working copy: merge there so files stay in sync. (New untracked files don't count:
+      // git leaves them be, and refuses by itself when one is in the way.)
+      const { stdout: dirty } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: checkedOut.path });
       if (dirty.trim()) {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
@@ -1003,7 +1004,7 @@ export class Repo {
   async squashMerge(source, target, check, before, message) {
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
     if (checkedOut) {
-      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      const { stdout: dirty } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: checkedOut.path });
       if (dirty.trim()) throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
     }
     const text = (typeof message === 'function' ? await message({ before }) : message) || `Combined from branch '${source}'`;
