@@ -4127,6 +4127,9 @@ export async function openProject(repoArg, opts = {}) {
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
     close() {
       closed = true;
+      // Terminals open in the Console aren't work going on, so they may still be open: their shells end too, rather
+      // than keep running with no page to show or stop them.
+      chatJobs.endAll();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       broadcast({ type: 'closed' });
