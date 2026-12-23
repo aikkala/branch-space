@@ -1,5 +1,5 @@
 description: >
-  Ends a process together with everything it started, also commands it left running in the background; used for a Claude run that stays open after its usage limit stopped it.
+  Ends a process together with everything it started, also commands it left running in the background; used for a Claude run that stays open after its usage limit stopped it, and for the commands running in their own process group (Console jobs, handed-over RUN-AFTER commands) when the app is stopped by a signal.
 symbols:
   descendantsIn:
     description: The processes one process started, directly or further down, from a list of processes and their parents.
@@ -13,3 +13,13 @@ symbols:
   killTree:
     description: Ends a process and everything it started (and processes it started earlier that may have outlived it), politely first and for sure a few seconds later; on Windows taskkill ends the whole tree.
     fingerprint: 803133a4
+  trackGroup:
+    description: Notes a command's own process group as running, so it can be ended with the app; returns what forgets it again once the command has ended.
+    fingerprint: b0a14629
+  trackedGroups:
+    description: The process groups noted as running now.
+    fingerprint: bc421f85
+  endTrackedGroups:
+    description: Ends every noted process group and what its processes started when the app is about to exit, with SIGTERM at once and SIGKILL a couple of seconds later from a small reaper process that outlives the app.
+    notes: Returns at once without waiting, so the app doesn't react to the commands ending (start the next queued one, resume Claude); the next start finds them interrupted, as before.
+    fingerprint: e51b7f73

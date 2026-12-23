@@ -1,0 +1,32 @@
+done:
+  - When the app gets SIGINT, SIGTERM or SIGHUP, the Console's plain-pipe jobs and handed-over RUN-AFTER commands (and what they started) are ended before it exits
+  - A command that ignores SIGTERM is still ended (SIGKILL shortly after)
+  - The app still ends by the same signal, and the app log says it ended the commands
+  - Nothing new starts while stopping (no queued command or Claude resumed because a command ended)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Console jobs and RUN-AFTER commands note their own process group while they run, and the signal handler ends every noted group with SIGTERM, then SIGKILL from a small reaper 2 seconds later, before the app exits by the signal.
+    done: [1, 2, 3]
+    files: [server/processTree.js, server/chatRuns.js, server/handOver.js, server/howItEnded.js, server/index.js]
+    evidence:
+      - kind: test
+        what: A stand-in server running a Console job, one that ignores SIGTERM, and a RUN-AFTER command gets SIGINT or SIGHUP; all three groups are gone afterwards, it ended by the signal and the log says so
+        test: server/endCommandsOnSignal.test.js
+        result: 5 tests pass; each real-signal test takes about 2.5 s, i.e. the reaper SIGKILLed the stubborn command
+      - kind: command
+        what: The full suite still passes
+        command: npm test
+        result: 2490 tests, 2484 pass, 0 fail, 6 skipped
+  - claim: The handler doesn't wait for the commands to end, so the app never reacts to their end while stopping (starting the next queued command, resuming Claude after a RUN-AFTER); the next start finds them interrupted as before.
+    done: [4]
+    files: [server/processTree.js, server/howItEnded.js]
+    evidence:
+      - kind: test
+        what: endTrackedGroups returns at once after SIGTERM and hands the SIGKILL to the reaper; stopBySignal ends the app right after
+        test: server/endCommandsOnSignal.test.js
+        result: passes
+  - claim: The Code Space descriptions cover the new functions and the changed behaviour.
+    done: []
+    files: [.branch-space/code/server/*.yaml, .branch-space/evidence/feature_end-running-commands-when-app.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: none of the touched files listed as out of date }

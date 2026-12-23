@@ -7,6 +7,7 @@ import { blankSecrets } from './secrets.js';
 import { takeBlocks } from './chatBlocks.js';
 import { jobActionBlock, jobActionHowTo } from './chatJobActions.js';
 import { MAX_VALUE, MAX_VARS, nameProblem } from './projectVars.js';
+import { trackGroup } from './processTree.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -786,6 +787,8 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
   }
   // (Typing to a program that has stopped reading is no reason to crash.)
   child.stdin?.on('error', () => {});
+  // (Its own process group, out of reach of Ctrl-C: ended by the app's signal handler, see endTrackedGroups.)
+  const untrack = trackGroup(child.pid);
   let ended = false;
   let startError = null;
   child.stdout.on('data', (d) => onOutput?.(d.toString()));
@@ -795,6 +798,7 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
   });
   child.on('close', (code, signal) => {
     ended = true;
+    untrack();
     onDone?.({ exitCode: startError ? null : code, signal, error: startError?.message ?? null });
   });
   const signalAll = (sig) => {

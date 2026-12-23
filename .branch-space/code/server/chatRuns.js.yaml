@@ -65,8 +65,8 @@ symbols:
     fingerprint: 49adde36
   startCommand:
     description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
-    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
-    fingerprint: abea1826
+    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D. The command runs in its own process group, which Ctrl-C to the app doesn't reach, so it is noted to be ended when the app is stopped by a signal.
+    fingerprint: "56065174"
   outputSoFar:
     description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
     fingerprint: d93af4de

@@ -45,8 +45,8 @@ import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
-import { appendLog, captureConsole, logFile, readLog } from './appLog.js';
-import { endBySignal, receivedText } from './howItEnded.js';
+import { captureConsole, logFile, readLog } from './appLog.js';
+import { stopBySignal } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
@@ -290,12 +290,12 @@ async function updateState(project) {
 let stopping = false;
 // Ended from outside (Ctrl-C, the terminal closed, logging out): say so in the app log, unless the `branch-space`
 // command started this server (it says so itself), then end as the signal would have (see howItEnded.js). No update
-// restart starts after this.
+// restart starts after this. The Console's commands and handed-over RUN-AFTER commands run in their own process group,
+// which the signal doesn't reach, so they are ended too (SIGTERM now, SIGKILL 2 seconds later; see endTrackedGroups).
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
     stopping = true;
-    if (process.env.BRANCH_SPACE_SUPERVISED !== '1') appendLog({ source: 'server', ...receivedText(sig) });
-    endBySignal(sig);
+    stopBySignal(sig, { supervised: process.env.BRANCH_SPACE_SUPERVISED === '1' });
   });
 }
 function refuseWhileUpdating() {
