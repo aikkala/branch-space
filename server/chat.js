@@ -895,8 +895,13 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  */
 export function cutShortNote(messages) {
   if (!messages.length) return '';
-  const names = [...new Set(messages.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
-  return (
+  const names = [...new Set(messages.filter((m) => !m.unclosed).map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
+  const open = messages.filter((m) => m.unclosed);
+  const openNote = open.length
+    ? `(About the blocks in your last reply: your ${[...new Set(open.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ')} block was never closed: the reply ended inside it, so the command may be cut off, and the app showed a warning. Send it again, complete, with its closing fence.)\n`
+    : '';
+  if (open.length === messages.length) return openNote;
+  return openNote + (
     `(About the blocks in your last reply: your ${names} block was probably cut short. A longer fence inside it (a line of ` +
     'more backticks than the block opened with) ended it early, so it was acted on without the rest, and the app showed a ' +
     'warning. Send it again with the outer fence longer than any fence inside it, for example five backticks around a ' +
@@ -2222,9 +2227,12 @@ export class Chats extends EventEmitter {
     const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
     // (…and one that probably ended early at a longer fence inside it gets a warning, with the cut-off text, and Claude is told.)
     const cut = new Map(found.filter((f) => f.cutShort != null).map((f) => [f.value, f.cutShort]));
+    // (…and a command block the reply ended inside, never closed, is shown as cut off too, and Claude is told.)
+    const unclosed = new Set(found.filter((f) => f.unclosed).map((f) => f.value));
     const mark = (value, message) => {
       if (!message) return message;
       const marked = repaired.has(value) ? { ...message, repaired: true } : message;
+      if (unclosed.has(value)) return { ...marked, cutShort: true, unclosed: true };
       return cut.has(value) ? { ...marked, cutShort: true, cutOff: cut.get(value) } : marked;
     };
     const laters = of(...Object.keys(LATER_BLOCKS));
@@ -2259,7 +2267,7 @@ export class Chats extends EventEmitter {
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
-      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : {}), branch, at: Date.now() })),
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : u.unclosed ? { cutShort: true, unclosed: true } : {}), branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
