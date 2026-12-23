@@ -82,7 +82,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
 
   // (Whether the person paused the queue: a job added to it then waits until they resume it.)
   const paused = useQueuePaused();
-  // (Its job's Log or Terminal view, see ViewSwitch.)
+  // (Its job's plain log or live screen, see ViewSwitch.)
   const [view] = useJobView(m.jobId);
   const isJob = !!m.jobId;
   // (Claude asked for it as a job: it goes to the Console and the queue once approved.)

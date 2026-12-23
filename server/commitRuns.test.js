@@ -98,7 +98,7 @@ test('the job-level choices (open, close, remove the whole job) belong to its he
   const tab = { id: 't-1', n: 1, runs: ['a'], closed: false };
   const acts = jobActions(tab, { jobs: [j] });
   assert.deepEqual(acts.map((a) => a.id), ['open', 'close', 'remove']);
-  assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close job', 'Remove job…']);
+  assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close tab', 'Remove job…']);
   assert.equal(acts.find((a) => a.id === 'remove').danger, true);
   // (What each does is in its tooltip; removing says it takes every run, on every version.)
   assert.match(acts.find((a) => a.id === 'remove').hint, /all its runs, on every version/);

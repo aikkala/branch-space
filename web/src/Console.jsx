@@ -379,7 +379,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const onDraft = drafting && picked === DRAFT;
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
-  // (Its Log or Terminal view, see ViewSwitch.)
+  // (Its plain log or live screen, see ViewSwitch.)
   const [view] = useJobView(run?.id, usualView(run));
   // (Whether the person paused the queue: a waiting run then says so, and starts only once it is resumed.)
   const paused = useQueuePaused();
@@ -516,7 +516,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                          sameHint={depsWords}
                          onPick={(way) => (way === 'same' ? runAgain(latest.branch) : setUp(way))} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
-                      title="Close this tab. It is kept under Closed, from where you can open it again.">Close tab</button>
+                      title="Close this tab. It is kept under Closed, from where you can open it again; removing it there deletes it for good.">Close tab</button>
               {removable && !onDraft && (
                 <button type="button" className="msg-build danger console-remove-run" disabled={!!busy} onClick={() => setRemovingRun(true)}
                         title="Remove this run and its saved output for good; the job's other runs stay. Files it made stay.">Remove run…</button>
@@ -746,9 +746,9 @@ function TerminalPicker({ branch, branches, defaultBranch, opening = false, onOp
 
 /**
  * A terminal's tab (see Chats.openTerminal in server/chat.js): the person's own shell, in the folder of its branch with the
- * environment a job there gets, shown in its Terminal view unless the person picks Log. Its top bar has "Make a job from
+ * environment a job there gets, shown on its live screen unless the person picks the plain log. Its top bar has "Make a job from
  * a command here" (see TerminalCommands), "Close terminal" (which ends the shell, asking first while something still runs
- * in it), the Log | Terminal switch and Expand; never "Run again" or the other runs, as a terminal has only the one.
+ * in it), the Plain log | Live screen switch and Expand; never "Run again" or the other runs, as a terminal has only the one.
  * `onMakeJob(command, branch)` opens the New job form filled in; the terminal stays open.
  */
 function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
@@ -786,7 +786,7 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
             <span className="console-label-short">Make a job…</span>
           </button>
           <button type="button" className="msg-build" disabled={!!busy} onClick={() => close(false)}
-                  title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again.'}>
+                  title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again; removing it there deletes it for good.'}>
             {busy === 'close' ? 'Closing…' : running ? 'Close terminal' : 'Close tab'}
           </button>
           <span className="console-view-buttons">

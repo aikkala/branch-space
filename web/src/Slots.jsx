@@ -392,7 +392,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
                 <MoveSlot job={j} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={(m) => toast?.(m, 'error')} />
                 <button disabled={!!busy} onClick={() => act(j.id, 'start', 'start-now')}
                         title={paused ? 'Let just this one through: start it right away, while the rest of the queue stays paused.' : 'Skip the queue: start it right away, beside whatever runs now.'}>Start now</button>
-                <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove</button>
+                <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove from queue</button>
               </span>
             </div>
           ))}

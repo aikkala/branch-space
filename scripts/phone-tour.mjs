@@ -550,7 +550,7 @@ export const STACK_OK = [
   // A row of a command's "Other files" list in a narrow window with the Open buttons: its size and buttons go on a line
   // under its name on purpose, so the name isn't cut short (styles.css, .also-made.here).
   '.also-made.here tr',
-  // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close job"
+  // A finished job's buttons in the list of jobs that ran on a version (CommitRuns.jsx): "Open in Console", "Close tab"
   // and "Remove job…" don't fit side by side on the narrowest phones, so "Remove job…" goes under them.
   '.runs-actions',
   // The Console's header on a phone: its text-size and line-wrap controls go under the title on purpose.
