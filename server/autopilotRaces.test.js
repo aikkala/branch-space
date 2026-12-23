@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { git } from './git.js';
+import { Repo } from './repo.js';
 import { Tasks } from './tasks.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-races-'));
@@ -58,6 +60,41 @@ test('a task switched off for autopilot while it starts another one is left alon
     await list.tick(opts);
     assert.deepEqual(started.map((j) => j.prompt), ['First']);
     assert.equal(b.status, 'waiting');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('planning asked for twice at the same moment runs Claude once', async () => {
+  const dir = tmp();
+  try {
+    const repoDir = path.join(dir, 'repo');
+    fs.mkdirSync(repoDir);
+    await git(['init', '-q', '-b', 'main'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'hello');
+    await git(['add', '.'], { cwd: repoDir });
+    await git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'first'], { cwd: repoDir });
+    // A stand-in for `claude` that counts its runs and answers with a plan.
+    const calls = path.join(dir, 'calls.txt');
+    const fake = path.join(dir, 'fake-claude.js');
+    fs.writeFileSync(fake, `#!/usr/bin/env node
+require('fs').readFileSync(0, 'utf8');
+require('fs').appendFileSync(${JSON.stringify(calls)}, 'x\\n');
+console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ summary: 'ok', order: [{ id: '1' }, { id: '2' }] }) }));
+`, { mode: 0o755 });
+    const data = path.join(dir, 'data');
+    fs.mkdirSync(data);
+    const list = new Tasks(new Repo(repoDir), data, { bin: fake });
+    list.add({ prompt: 'One', base: 'main' });
+    list.add({ prompt: 'Two', base: 'main' });
+    const planned = new Promise((resolve) => list.once('planned', resolve));
+    // Autopilot plans and the person presses "✦ Plan tasks" at the same moment.
+    const context = { defaultBranch: 'main', branches: ['main'], running: [] };
+    await Promise.all([list.startPlan(context), list.startPlan(context)]);
+    await planned;
+    await new Promise((r) => setTimeout(r, 300)); // a second run, if any, would have ended by now
+    assert.equal(fs.readFileSync(calls, 'utf8').trim().split('\n').length, 1);
+    assert.equal(list.plan.status, 'done');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1952,6 +1952,11 @@ export class Tasks extends EventEmitter {
    */
   async startPlan(context, { scope = null } = {}) {
     if (this.plan.status === 'thinking') return this.plan;
+    if (this.planStarting) {
+      // Another plan is being started right now: that one covers these tasks.
+      await this.planStarting.catch(() => {});
+      return this.plan;
+    }
     const waiting = this.planScope(scope);
     const held = this.tasks.filter((t) => carriesOn(t) && (!scope || scope.has(t.id)));
     const others = scope ? this.tasks.filter((t) => t.status === 'waiting' && !scope.has(t.id)) : [];
@@ -1980,9 +1985,19 @@ export class Tasks extends EventEmitter {
     const planModels = this.planModels();
     for (const t of waiting) if (ruledOutSuggestion(t.model, planModels)) delete t.model;
 
-    const sha = await this.repo.resolve(context.defaultBranch);
     const worktree = path.join(this.dataDir, 'worktrees', `plan-${Date.now()}`);
-    await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
+    // Until the plan shows as 'thinking' below, a second request (autopilot and "✦ Plan tasks" at the same moment)
+    // waits for this one instead of starting a second Claude.
+    const setup = (async () => {
+      const sha = await this.repo.resolve(context.defaultBranch);
+      await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
+    })();
+    this.planStarting = setup;
+    try {
+      await setup;
+    } finally {
+      this.planStarting = null;
+    }
     // `picked`: how many tasks this plan covers when autopilot works on picked tasks only (null: the whole list).
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
