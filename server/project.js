@@ -3782,30 +3782,32 @@ export async function openProject(repoArg, opts = {}) {
       if (checkEvidenceAfterJobs && (job.status === 'done' || (job.status === 'failed' && job.unfinishedReason))) {
         checkFinishedJob(job).catch((err) => log.error(`branch-space: couldn't start checking the evidence of ${job.branch}: ${err.message}`));
       }
-    }
-    if (job.status !== 'running') {
-      // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
-      if (job.suggestions?.length) {
-        currentDefault()
-          .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
-          .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
+      // Work for an ended job runs once per status change: a late update of the same record must not repeat it
+      // (removing a skipped branch twice, suggestions added twice).
+      if (job.status !== 'running') {
+        // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
+        if (job.suggestions?.length) {
+          currentDefault()
+            .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
+            .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
+        }
+        const task = tasks.jobEnded(job);
+        // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
+        // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
+        // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
+        if (job.status === 'skipped' && removesBranchOnSkip(task, job)) {
+          removeLocal(job.branch)
+            .then(() => broadcast({ type: 'graph' }))
+            .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
+        }
+        // Gather finished work first, so autopilot's next tasks start with it.
+        gatherPending().finally(() => {
+          autopilotTick();
+          // A task waiting to continue this branch (asked for while Claude was working there) starts now.
+          startTurns().catch(() => {});
+          onBusyChange();
+        });
       }
-      const task = tasks.jobEnded(job);
-      // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
-      // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
-      // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
-      if (job.status === 'skipped' && removesBranchOnSkip(task, job)) {
-        removeLocal(job.branch)
-          .then(() => broadcast({ type: 'graph' }))
-          .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
-      }
-      // Gather finished work first, so autopilot's next tasks start with it.
-      gatherPending().finally(() => {
-        autopilotTick();
-        // A task waiting to continue this branch (asked for while Claude was working there) starts now.
-        startTurns().catch(() => {});
-        onBusyChange();
-      });
     }
     // Activity updates can be chatty; status changes always go out immediately.
     const now = Date.now();
