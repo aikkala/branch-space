@@ -428,9 +428,10 @@ export class PtySession extends EventEmitter {
 /**
  * A page asks for a WebSocket: /ws/<project id> for a project's live updates (`wss`). Only Branch Space's own page may
  * open it, sent to an address Branch Space answers to (`hostAllowed`, see allowedHost and sameOrigin in
- * requestGuard.js). `projectOf(id)` finds an open project.
+ * requestGuard.js), with the login token (`loggedIn(req)`, see loginToken.js; refused when not given). `projectOf(id)`
+ * finds an open project.
  */
-export function routeUpgrade(req, socket, head, { projectOf, wss, hostAllowed = (host) => allowedHost(host) }) {
+export function routeUpgrade(req, socket, head, { projectOf, wss, hostAllowed = (host) => allowedHost(host), loggedIn = () => false }) {
   const refuse = (status) => {
     socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
     socket.destroy();
@@ -443,6 +444,7 @@ export function routeUpgrade(req, socket, head, { projectOf, wss, hostAllowed = 
     /* not a project's address */
   }
   if (!hostAllowed(req.headers.host)) return refuse('403 Forbidden');
+  if (!loggedIn(req)) return refuse('401 Unauthorized');
   const project = id ? projectOf(id) : null;
   if (!project) return refuse('404 Not Found');
   if (!sameOrigin(req.headers)) return refuse('403 Forbidden');

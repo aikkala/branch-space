@@ -47,16 +47,30 @@ async function until(check, ms = 20000) {
   throw new Error('timed out');
 }
 
-async function hello(port) {
+/** The headers with the login token of the Branch Space keeping its things in `state` (see loginToken.js). */
+function authOf(state) {
   try {
-    return await (await fetch(`http://127.0.0.1:${port}/api/hello`, { signal: AbortSignal.timeout(2000) })).json();
+    return { authorization: `Bearer ${fs.readFileSync(path.join(state, 'token'), 'utf8').trim()}` };
+  } catch {
+    return {};
+  }
+}
+
+/** What the Branch Space on `port` says about itself; with the login token of `state`, which adds the open projects. */
+async function hello(port, state = null) {
+  try {
+    return await (await fetch(`http://127.0.0.1:${port}/api/hello`, { headers: state ? authOf(state) : {}, signal: AbortSignal.timeout(2000) })).json();
   } catch {
     return null;
   }
 }
 
-const post = (port, url, body, type = 'application/json') =>
-  fetch(`http://127.0.0.1:${port}${url}`, { method: 'POST', headers: { 'Content-Type': type }, body: JSON.stringify(body) });
+/** A POST to the Branch Space on `port`, with the login token of `state` when given. */
+const post = (port, url, body, type = 'application/json', state = null) =>
+  fetch(`http://127.0.0.1:${port}${url}`, { method: 'POST', headers: { 'Content-Type': type, ...(state ? authOf(state) : {}) }, body: JSON.stringify(body) });
+
+/** The address printed for the Branch Space on `port`: with its login token. */
+const printedAt = (port) => `http://127\\.0\\.0\\.1:${port}/\\?token=[\\w-]+`;
 
 /** The environment for a command: a made-up HOME, and nothing from the Branch Space running these tests. */
 function envFor(home, extra = {}) {
@@ -141,8 +155,8 @@ function fakeBranchSpace(port, { home, onStop = () => ({ status: 404, body: {} }
     let text = '';
     req.on('data', (c) => (text += c));
     req.on('end', () => {
-      requests.push(`${req.method} ${req.url}${text ? ` ${text}` : ''}`);
-      const answer = req.url === '/api/hello' ? { status: 200, body: { app: 'branch-space', mode: 'host', home, projects: [] } } : onStop(text ? JSON.parse(text) : {});
+      requests.push(`${req.method} ${req.url.split('?')[0]}${text ? ` ${text}` : ''}`);
+      const answer = req.url.split('?')[0] === '/api/hello' ? { status: 200, body: { app: 'branch-space', mode: 'host', home, projects: [] } } : onStop(text ? JSON.parse(text) : {});
       res.writeHead(answer.status, { 'Content-Type': 'application/json', Connection: 'close' });
       res.end(JSON.stringify(answer.body));
       if (answer.body.stopping) server.close();
@@ -159,9 +173,9 @@ test('started in the background it keeps running, is not started twice, and is s
   const port = await freePorts();
   const first = await command(['--background', '--port', String(port), repo], env);
   assert.equal(first.code, 0, first.out);
-  assert.match(first.out, new RegExp(`is running in the background: http://127\\.0\\.0\\.1:${port}\n`));
+  assert.match(first.out, new RegExp(`is running in the background: ${printedAt(port)}\n`));
   assert.match(first.out, /To stop it, run: branch-space --stop\n/);
-  const said = await hello(port);
+  const said = await hello(port, path.join(home, '.branch-space'));
   assert.equal(said.home, path.join(home, '.branch-space'));
   assert.deepEqual(said.projects.map((p) => p.id), [projectId(repo)]);
 
@@ -230,7 +244,7 @@ test('while Claude works, stopping is refused without a terminal; with --force C
   fs.writeFileSync(claude, `#!/bin/sh\ncase "$*" in *--version*) exit 0;; esac\ntrap '' TERM\necho $$ > '${pidFile}'\nwhile :; do sleep 0.2; done\n`, { mode: 0o755 });
   const env = envFor(home, { CLAUDE_BIN: claude, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@e.x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@e.x' });
   assert.equal((await command(['--background', '--port', String(port), repo], env)).code, 0);
-  const started = await post(port, `/api/p/${projectId(repo)}/branches`, { from: 'main', name: 'work', prompt: 'Do something' });
+  const started = await post(port, `/api/p/${projectId(repo)}/branches`, { from: 'main', name: 'work', prompt: 'Do something' }, undefined, path.join(home, '.branch-space'));
   assert.equal(started.status, 200, await started.clone().text());
   const claudePid = await until(() => fs.existsSync(pidFile) && Number(fs.readFileSync(pidFile, 'utf8')));
 
@@ -261,9 +275,11 @@ test('a test copy and the usual one are each stopped only by their own command',
   assert.equal((await hello(port + 1)).home, testHome);
 
   // The test copy's switch is off limits, and it has no service to turn on.
-  const login = await (await fetch(`http://127.0.0.1:${port + 1}/api/login-start`)).json();
+  const login = await (await fetch(`http://127.0.0.1:${port + 1}/api/login-start`, { headers: authOf(testHome) })).json();
   assert.equal(login.supported, false);
-  assert.equal((await post(port + 1, '/api/login-start', { on: true })).status, 400);
+  assert.equal((await post(port + 1, '/api/login-start', { on: true }, undefined, testHome)).status, 400);
+  // Neither with the usual one's login token: each copy has its own.
+  assert.equal((await post(port + 1, '/api/login-start', { on: true }, undefined, path.join(home, '.branch-space'))).status, 401);
 
   // The usual command, told the test copy's port: no.
   const wrong = await command(['--stop', '--force', '--port', String(port + 1)], env);
@@ -271,8 +287,10 @@ test('a test copy and the usual one are each stopped only by their own command',
   assert.match(wrong.out, /nothing was stopped/);
   assert.ok(await hello(port + 1));
   // Asking the server itself for another copy, or from a web page (which can't send JSON unasked), changes nothing.
-  assert.equal((await post(port + 1, '/api/stop', { home: path.join(home, '.branch-space'), force: true })).status, 400);
-  assert.equal((await post(port + 1, '/api/stop', { home: testHome, force: true }, 'text/plain')).status, 400);
+  assert.equal((await post(port + 1, '/api/stop', { home: path.join(home, '.branch-space'), force: true }, undefined, testHome)).status, 400);
+  assert.equal((await post(port + 1, '/api/stop', { home: testHome, force: true }, 'text/plain', testHome)).status, 400);
+  // And without its login token (another user account on this computer), nothing at all.
+  assert.equal((await post(port + 1, '/api/stop', { home: testHome, force: true })).status, 401);
 
   const testStop = await command(['--stop', '--home', testHome], env);
   assert.equal(testStop.code, 0, testStop.out);
@@ -339,7 +357,7 @@ test('npm run self-host works the same: in the background, through an update, an
 
   const first = await run('bash', [script, '--background'], env);
   assert.equal(first.code, 0, first.out);
-  assert.match(first.out, new RegExp(`is running in the background: http://127\\.0\\.0\\.1:${port}\n`));
+  assert.match(first.out, new RegExp(`is running in the background: ${printedAt(port)}\n`));
   const state = path.join(home, '.branch-space');
   const [note] = runningNotes(state);
   assert.equal(note.way, 'self-host');
@@ -354,7 +372,7 @@ test('npm run self-host works the same: in the background, through an update, an
   fs.writeFileSync(path.join(own, 'new.txt'), 'new');
   await git(['add', 'new.txt'], { cwd: own });
   await git([...ID, 'commit', '-q', '-m', 'the newer version'], { cwd: own });
-  const update = await post(port, '/api/update', {});
+  const update = await post(port, '/api/update', {}, undefined, state);
   assert.equal(update.status, 200, await update.clone().text());
   await until(() => logOf(home).some((e) => /Runner on main at .* the newer version/.test(e.text)));
   await until(() => hello(port));
@@ -368,7 +386,7 @@ test('npm run self-host works the same: in the background, through an update, an
   // Nothing twice in the log, and no errors.
   const log = logOf(home);
   assert.equal(log.filter((e) => /Runner on main at .* first/.test(e.text)).length, 1);
-  assert.equal(log.filter((e) => e.text === `branch-space: http://127.0.0.1:${port}`).length, 2); // once for each start
+  assert.equal(log.filter((e) => new RegExp(`^branch-space: ${printedAt(port)}$`).test(e.text)).length, 2); // once for each start
   assert.deepEqual(log.filter((e) => e.level === 'error' && !/^Preparing worktree/.test(e.text)), []); // (git says that as if it were one)
 });
 
@@ -411,7 +429,7 @@ test('another Branch Space and other programs on the port are never asked to sto
   const port = await freePorts();
   const other = await fakeBranchSpace(port, { home: path.join(tmp, 'theirs') });
   const seen = [];
-  const stranger = http.createServer((req, res) => (seen.push(`${req.method} ${req.url}`), res.end('{"app":"something else"}')));
+  const stranger = http.createServer((req, res) => (seen.push(`${req.method} ${req.url.split('?')[0]}`), res.end('{"app":"something else"}')));
   await new Promise((r) => stranger.listen(port + 1, '127.0.0.1', r));
   try {
     const r = await stopWith({ home, testCopy: true, port, force: true });
@@ -450,7 +468,7 @@ test('a background copy that runs an older version (trying an old branch) can be
   const file = path.join(tmp, 'old server.mjs');
   fs.writeFileSync(file, `import http from 'node:http';
 http.createServer((req, res) => {
-  const hello = req.url === '/api/hello';
+  const hello = req.url.split('?')[0] === '/api/hello';
   res.writeHead(hello ? 200 : 404, { Connection: 'close' });
   res.end(JSON.stringify(hello ? { app: 'branch-space', mode: 'host', home: ${JSON.stringify(home)}, projects: [{ busy: 1 }] } : { error: 'Unknown request' }));
 }).listen(${port}, '127.0.0.1');`);
@@ -507,7 +525,12 @@ test('the command says what does not go together', async () => {
   for (const option of ['--background', '--stop', '--force']) assert.ok(help.out.includes(option), option);
   assert.equal(busyWords({ claude: 1, commands: 0 }), 'Claude is working on 1 thing');
   assert.equal(busyWords({ claude: 0, commands: 2 }), '2 commands are running');
-  assert.match(startedText({ port: 4, home: '/x', testCopy: false }), /http:\/\/127\.0\.0\.1:4\n.*\nTo stop it, run: branch-space --stop$/);
+  assert.match(startedText({ port: 4, home: '/x', testCopy: false }), /http:\/\/127\.0\.0\.1:4\/\n.*\nTo stop it, run: branch-space --stop$/);
+  // With the login token of its folder in the address, so the page opens logged in.
+  const withToken = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-started-'));
+  fs.writeFileSync(path.join(withToken, 'token'), 'abcdefghijklmnopqrstuvwxyz012345\n');
+  assert.match(startedText({ port: 4, home: withToken, testCopy: false }), /http:\/\/127\.0\.0\.1:4\/\?token=abcdefghijklmnopqrstuvwxyz012345\n/);
+  fs.rmSync(withToken, { recursive: true, force: true });
 });
 
 test('a request to stop is only followed for its own folder, and while busy only with force', () => {

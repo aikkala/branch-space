@@ -23,8 +23,8 @@ symbols:
     description: "The end of a terminal's output kept to show again, cut at a line's start when one is near."
     fingerprint: 64a3c693
   routeUpgrade:
-    description: "Sends a page's WebSocket to its project's live updates, refusing pages that aren't Branch Space's own and addresses it doesn't answer to (see requestGuard.js)."
-    fingerprint: aa9cbbb3
+    description: "Sends a page's WebSocket to its project's live updates, refusing pages that aren't Branch Space's own, addresses it doesn't answer to (see requestGuard.js) and connections without the login token (see loginToken.js)."
+    fingerprint: "05463568"
   PtySession.signalForeground:
     description: Sends a signal to the program running in the terminal's foreground, never the shell itself (Force stop).
     fingerprint: 9e9ad0a9

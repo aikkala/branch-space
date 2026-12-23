@@ -70,8 +70,11 @@ Screenshots of a test server: take them only with the shared helper, never with 
 fixed `--remote-debugging-port` (something else may answer there, such as the person's own Chrome, and get driven):
 
 ```bash
-node scripts/screenshot.mjs http://127.0.0.1:<test port>/ out.png [--width 1400 --height 1000] [--click "Console"] [--wait 1000] [--eval "<js>"]
+node scripts/screenshot.mjs "http://127.0.0.1:<test port>/?token=<token>" out.png [--width 1400 --height 1000] [--click "Console"] [--wait 1000] [--eval "<js>"]
 ```
+
+The test server needs its login token (`<its home>/token`, see `server/loginToken.js`): the address it prints has it,
+and requests from scripts send `Authorization: Bearer <token>`.
 
 It starts its own headless Chrome/Chromium with a fresh profile and a port the system picks, opens its own tab, and
 always closes it again. Never open or control the person's own browser.

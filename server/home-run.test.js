@@ -56,9 +56,19 @@ async function until(check, ms = 15000) {
   throw new Error('timed out');
 }
 
-async function hello(port) {
+/** The headers with the login token of the Branch Space keeping its things in `home` (see loginToken.js), if it has one yet. */
+function authFor(home) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/hello`, { signal: AbortSignal.timeout(2000) });
+    return { authorization: `Bearer ${fs.readFileSync(path.join(home, 'token'), 'utf8').trim()}` };
+  } catch {
+    return {};
+  }
+}
+
+/** What the Branch Space on `port` says about itself; with `home`'s login token, which adds the open projects. */
+async function hello(port, home = null) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/hello`, { headers: home ? authFor(home) : {}, signal: AbortSignal.timeout(2000) });
     return await res.json();
   } catch {
     return null;
@@ -123,10 +133,10 @@ function fakeBranchSpace(port, { home = undefined, delay = 0 } = {}) {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      requests.push({ method: req.method, url: req.url, body });
+      requests.push({ method: req.method, url: req.url.split('?')[0], body });
       setTimeout(() => {
         res.setHeader('Content-Type', 'application/json');
-        if (req.url === '/api/hello') {
+        if (req.url.split('?')[0] === '/api/hello') {
           res.end(JSON.stringify({ app: 'branch-space', mode: 'host', projects: [], ...(home ? { home } : {}) }));
         } else if (req.url === '/api/projects/open') {
           res.end(JSON.stringify({ opened: { id: 'fake-1', name: 'fake' } }));
@@ -175,20 +185,20 @@ test("a server with a separate folder keeps a project's records there, writes no
     BRANCH_SPACE_SWITCHES_VERSIONS: '1',
   }));
   try {
-    await until(async () => (await hello(port))?.projects?.length).catch(() => {
+    await until(async () => (await hello(port, testHome))?.projects?.length).catch(() => {
       throw new Error(`server did not start:\n${server.log}`);
     });
     const id = projectId(repo);
-    const said = await hello(port);
+    const said = await hello(port, testHome);
     assert.equal(said.home, testHome);
     assert.equal(said.testCopy, true);
 
     // The page says it is a test copy, and has no updating or switching versions.
-    const state = await (await fetch(`http://127.0.0.1:${port}/api/p/${id}/state`)).json();
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/p/${id}/state`, { headers: authFor(testHome) })).json();
     assert.deepEqual(state.testCopy, { home: testHome });
     assert.equal(state.update, null);
     assert.equal(state.myVersion, null);
-    const launcher = await (await fetch(`http://127.0.0.1:${port}/api/launcher`)).json();
+    const launcher = await (await fetch(`http://127.0.0.1:${port}/api/launcher`, { headers: authFor(testHome) })).json();
     assert.deepEqual(launcher.testCopy, { home: testHome });
     assert.equal(launcher.customisation, null); // no "Customise Branch Space"
 
@@ -196,7 +206,7 @@ test("a server with a separate folder keeps a project's records there, writes no
     for (const url of ['/api/update', '/api/update/check', '/api/update/choice', '/api/update/my-version', '/api/update/official', '/api/update/cancel', `/api/p/${id}/try`]) {
       const res = await fetch(`http://127.0.0.1:${port}${url}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authFor(testHome) },
         body: JSON.stringify({ branch: 'main', confirmed: true }),
       });
       assert.equal(res.status, 400, url);
@@ -211,7 +221,7 @@ test("a server with a separate folder keeps a project's records there, writes no
     const other = await makeRepo(path.join(tmp, 'other-project'));
     const opened = await fetch(`http://127.0.0.1:${port}/api/launcher/open`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authFor(testHome) },
       body: JSON.stringify({ path: other, confirmNoRemote: true }),
     });
     assert.equal(opened.status, 200, await opened.clone().text());
@@ -251,14 +261,14 @@ for (const how of ['--home', 'BRANCH_SPACE_HOME']) {
       envFor(home, how === '--home' ? inherited : { ...inherited, BRANCH_SPACE_HOME: testHome }),
     );
     try {
-      await until(async () => (await hello(port + 1))?.projects?.length).catch(() => {
+      await until(async () => (await hello(port + 1, testHome))?.projects?.length).catch(() => {
         throw new Error(`the test copy did not start:\n${command.log}`);
       });
-      const said = await hello(port + 1);
+      const said = await hello(port + 1, testHome);
       assert.equal(said.home, testHome);
       // Only the project asked for: none of the real one's.
       await new Promise((r) => setTimeout(r, 1000));
-      assert.deepEqual((await hello(port + 1)).projects.map((p) => p.id), [projectId(repo)]);
+      assert.deepEqual((await hello(port + 1, testHome)).projects.map((p) => p.id), [projectId(repo)]);
       assert.ok(fs.existsSync(path.join(testHome, projectId(repo))), "the project's records are in the test folder");
       assert.match(command.log, new RegExp(`test copy of Branch Space: it keeps everything it saves in ${testHome}`));
       assert.match(command.log, new RegExp(`Another Branch Space runs at http://127.0.0.1:${port}.*starting a separate one at http://127.0.0.1:${port + 1}`));
@@ -272,7 +282,9 @@ for (const how of ['--home', 'BRANCH_SPACE_HOME']) {
       fs.symlinkSync(testHome, link);
       const again = run(path.join(appCopy, 'bin', 'branch-space.js'), ['--home', link, ...args], envFor(home));
       assert.equal(await again.done, 0, again.log);
-      assert.match(again.log, new RegExp(`already running at http://127.0.0.1:${port + 1}; opened project there`));
+      // (With the test copy's login token in the address, so the page opens logged in.)
+      const token = fs.readFileSync(path.join(testHome, 'token'), 'utf8').trim();
+      assert.ok(again.log.includes(`already running at http://127.0.0.1:${port + 1}/?token=${token}; opened project there`), again.log);
       assert.deepEqual([...new Set(real.requests.map((r) => `${r.method} ${r.url}`))], ['GET /api/hello']);
     } finally {
       await stop(command);

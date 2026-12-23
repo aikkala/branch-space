@@ -1,0 +1,66 @@
+done:
+  - A random login token is kept in ~/.branch-space/token (or a test copy's home), readable only by the person (0600)
+  - Every request and live-updates WebSocket without the token is refused, so other user accounts on the computer can't use Branch Space through 127.0.0.1
+  - The address the command prints carries the token; opening it stores it as an HttpOnly SameSite=Strict cookie and the page works
+  - The `branch-space` command (opening projects in a running copy, --background, --stop) reads the token from the file and sends it
+  - A browser or phone without the token can still get in (login page), and the docs say how it works and what is left
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server makes a random token in <home>/token (0600), reads it again when the file changes, and refuses every request without it (401; pages get a login page), apart from /api/hello without the project list, the icons and the manifest
+    done: [1, 2]
+    files: [server/loginToken.js, server/index.js, .branch-space/code/server/loginToken.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: "Token file, cookie, middleware, login and one-time codes", test: server/loginToken.test.js }
+      - { kind: test, what: "The real server without the token refuses reads, changes, the page and the WebSocket", test: server/crossSiteRequests.test.js }
+      - kind: text
+        what: Live check against a test copy on port 3917
+        text: |
+          token file mode 600
+          GET /api/projects without token -> 401
+          GET /api/hello without token -> {"app":"branch-space","mode":"host","home":"…","testCopy":true,"login":true} (no projects)
+          GET /api/projects with Authorization: Bearer -> 200
+          GET /?token=… -> 303 Location: /, Set-Cookie: branch_space_token_3917=…; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict
+        result: As expected
+  - claim: The live-updates WebSocket needs the token too (refused by default when no check is given)
+    done: [2]
+    files: [server/pty.js, server/liveUpdatesOrigin.test.js, .branch-space/code/server/pty.js.yaml]
+    evidence:
+      - { kind: test, what: A WebSocket without the token cookie gets 401, test: server/liveUpdatesOrigin.test.js }
+  - claim: The printed address ends in ?token=…, which the server turns into an HttpOnly SameSite=Strict cookie (Secure over https) before going on to the same address without it; a browser without it gets a login page that takes the token or the whole address, and the page goes there when a request gets 401
+    done: [3, 5]
+    files: [server/loginToken.js, web/src/api.js, .branch-space/code/web/src/api.js.yaml]
+    evidence:
+      - { kind: picture, what: The login page a browser without the token gets, file: login-page.png }
+      - { kind: picture, what: The login page at phone size, file: login-page-phone.png }
+      - { kind: picture, what: "The project page after opening the printed address with ?token=", file: logged-in.png }
+      - { kind: picture, what: The project page after pasting the printed address into the login page, file: after-pasting-token.png }
+  - claim: The `branch-space` command prints the address with the token, sends the token (Bearer) when opening a project in a running copy or stopping it, and opens the browser with a one-time code instead of the token (what a browser is started with shows in every account's process list)
+    done: [3, 4]
+    files: [bin/branch-space.js, server/background.js, .branch-space/code/bin/branch-space.js.yaml, .branch-space/code/server/background.js.yaml]
+    evidence:
+      - { kind: test, what: "--background prints the address with the token; --stop works; an API call without the token or with another copy's token is refused", test: server/background.test.js }
+      - { kind: test, what: A second command joins a running test copy and prints its address with the token, test: server/home-run.test.js }
+      - kind: text
+        what: Live check of the command against the test copy
+        text: |
+          $ branch-space --home <test home> --no-open --port 3917
+          Branch Space is already running at http://127.0.0.1:3917/?token=<hidden>.
+          $ branch-space --stop --home <test home> --port 3917
+          Branch Space has stopped.
+        result: The command used the token from the file
+  - claim: The command only sends the token to a copy that first answers a random challenge with proof (tied to its port) that it knows the token, so a program another account runs on a usual port can't collect it
+    done: [2, 4]
+    files: [server/running.js, .branch-space/code/server/running.js.yaml]
+    evidence:
+      - { kind: test, what: "A made-up answer and one relayed from another port are both distrusted and never get the token; our own copy is asked with it only after proving itself", test: server/loginToken.test.js }
+  - claim: Tests that start a real server, and the phone tour's sealed-off test copy, send the token
+    done: [2]
+    files: [server/projects-open.test.js, server/crossSiteRequests.test.js, server/home-run.test.js, server/background.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2525 tests, 0 failed" }
+      - { kind: text, what: "Phone tour of the start screen (npm run phone-tour -- --only launcher --phone-only)", text: "18 screenshots ok; the sample data sent with the token shows on the start screen", result: Phone tour passed }
+  - claim: The docs explain the token, how to log in on a phone or another browser, curl with a Bearer header, and what is still left (cookies shared across 127.0.0.1 ports, the one-time code in the process list)
+    done: [5]
+    files: [docs/security.md, docs/running.md, docs/development.md, README.md, CLAUDE.md, .branch-space/evidence/feature_require-login-token.yaml]
+    evidence:
+      - { kind: file, what: The security page, file: docs/security.md }
