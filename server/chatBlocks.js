@@ -186,7 +186,7 @@ export function strayFenceAfter(lines, end, fence, actions = new Set(ACTION_BLOC
  * The reply cut into its pieces, in order: plain lines (strings) and blocks ({ name: the first word after the fence,
  * lowercased, '' for none; info: the rest of that line; body: the text inside; raw: the block as written; repaired:
  * true when its end was moved, see above; cutShort: the text after it up to the stray fence, when it probably ended
- * early at a longer fence inside it, see strayFenceAfter }). `actions`: more names of action blocks, besides ACTION_BLOCKS.
+ * early at a longer fence inside it, see strayFenceAfter; unclosed: true for a command block the reply ended inside). `actions`: more names of action blocks, besides ACTION_BLOCKS.
  */
 export function splitReply(reply, actions = []) {
   const acts = new Set([...ACTION_BLOCKS, ...[...actions].map((a) => String(a).toLowerCase())]);
@@ -237,7 +237,9 @@ export function splitReply(reply, actions = []) {
       : repairedEnd(lines, end, fence.length, acts);
     const body = lines.slice(i + 1, Math.min(real, lines.length)).map((l) => unindent(l.replace(/\r$/, ''), indent.length));
     pieces.push({ name, info, body: body.join('\n'), raw: lines.slice(i, real + 1).join('\n'), ...(real !== end ? { repaired: true } : {}),
-      ...(stray >= 0 ? { cutShort: lines.slice(end + 1, stray + 1).join('\n').replace(/\r/g, '') } : {}) });
+      ...(stray >= 0 ? { cutShort: lines.slice(end + 1, stray + 1).join('\n').replace(/\r/g, '') } : {}),
+      // (A command block the reply ends inside never closed: the command may be cut off, so its card says so.)
+      ...(!closed && COMMAND_BLOCKS.includes(name) ? { unclosed: true } : {}) });
     i = real;
   }
   return pieces;
@@ -263,10 +265,10 @@ export function takeBlocks(reply, takers) {
     const take = piece.name && Object.hasOwn(takers, piece.name) ? takers[piece.name] : null;
     const value = take ? take(piece) : null;
     if (value == null) {
-      if (take) unreadable.push({ name: piece.name, raw: piece.raw, ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
+      if (take) unreadable.push({ name: piece.name, raw: piece.raw, ...(piece.cutShort ? { cutShort: piece.cutShort } : {}), ...(piece.unclosed ? { unclosed: true } : {}) });
       return piece.raw;
     }
-    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}), ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
+    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}), ...(piece.cutShort ? { cutShort: piece.cutShort } : {}), ...(piece.unclosed ? { unclosed: true } : {}) });
     return '';
   });
   return { text: tidy(kept.join('\n')), found, unreadable };

@@ -1,0 +1,13 @@
+done:
+  - A run/job (command) block the reply ends inside is detected as unclosed
+  - Its chat card shows a cut-off warning
+  - Claude is told to resend it
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A command block left open at the end of a reply is marked, shown as cut off on its card, and Claude is told to resend it
+    done: [1, 2, 3]
+    files: [server/chatBlocks.js, server/chat.js, web/src/RepairedNote.jsx, server/unclosedBlock.test.js, .branch-space/code/server/chatBlocks.js.yaml]
+    evidence:
+      - { kind: test, what: Unclosed block tests, test: server/unclosedBlock.test.js }
+      - { kind: command, what: Full suite, command: npm test, result: 2506 pass, 0 fail }
+text_note: Card text was not checked in a browser; it reuses the existing cut-short warning component.
