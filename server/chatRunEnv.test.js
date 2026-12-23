@@ -71,13 +71,20 @@ test('a run\'s own value that takes the place of the project\'s says so, for the
   assert.equal(ownVarsWords(ran), 'CUDA_VISIBLE_DEVICES= (instead of the project\'s value), DATA=e (instead of the .env file\'s value), NEW=1');
   // The page: the Environment line and the list under "Ran with 3 variables".
   assert.deepEqual(ownEnvList(ran), [
-    { name: 'CUDA_VISIBLE_DEVICES', text: 'CUDA_VISIBLE_DEVICES=', empty: true, secret: false, note: 'instead of the project’s value' },
-    { name: 'DATA', text: 'DATA=e', empty: false, secret: false, note: 'instead of the .env file’s value' },
+    { name: 'CUDA_VISIBLE_DEVICES', text: 'CUDA_VISIBLE_DEVICES=', empty: true, secret: false, note: 'instead of the project’s “0”' },
+    { name: 'DATA', text: 'DATA=e', empty: false, secret: false, note: 'instead of the .env file’s “d”' },
     { name: 'NEW', text: 'NEW=1', empty: false, secret: false, note: '' },
   ]);
-  assert.equal(ownEnvWords(ran), 'CUDA_VISIBLE_DEVICES= (empty) (instead of the project’s value), DATA=e (instead of the .env file’s value), NEW=1');
-  assert.equal(ranWithList(ran)[0].note, 'for this one only, instead of the project’s value');
+  assert.equal(ownEnvWords(ran), 'CUDA_VISIBLE_DEVICES= (empty) (instead of the project’s “0”), DATA=e (instead of the .env file’s “d”), NEW=1');
+  assert.equal(ranWithList(ran)[0].note, 'for this one only', 'the list shows the replaced value itself, struck through');
+  assert.deepEqual(ranWithList(ran)[0].replaces, { value: '0' });
   assert.equal(replacedWords(undefined), '');
+  // With the value it replaced, the note names it (each note is in its own variable's chip, see EnvLine).
+  assert.equal(replacedWords('project', '0'), 'instead of the project’s “0”');
+  assert.equal(replacedWords('project', ''), 'instead of the project’s (empty) value');
+  assert.equal(replacedWords('.env', 'x'), 'instead of the .env file’s “x”');
+  assert.equal(ownEnvList({ vars: [{ name: 'WANDB_MODE', value: 'offline', from: 'job', replaced: 'project', replacedValue: 'online' }] })[0].note, 'instead of the project’s “online”');
+  assert.equal(ownEnvList({ vars: [{ name: 'T', value: 'a', secret: true, from: 'job', replaced: 'project', replacedSecret: true }] })[0].note, 'instead of the project’s value', 'a secret one is never named');
   // Before it runs, from the project's settings as the page has them.
   const before = previewRanWith(null, { vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '0', secret: false }] }, [{ name: 'CUDA_VISIBLE_DEVICES', value: '' }, { name: 'MODE', value: 'x' }]);
   assert.deepEqual(before.vars, [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project', replacedValue: '0' }, { name: 'MODE', value: 'x', from: 'job' }]);
@@ -241,7 +248,7 @@ test('the Variables line shows on the card once, apart from the command, before 
     // Waiting for the person: the line, with the variable, under the command, ending in "Change"; said once, under
     // one name (no "Runs with 1 variable", no "Change the variables for this command only (1)").
     const asking = html({ status: 'asking', canAlways: false, why: ENV_WHY, envAsked: true, jobVars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', secret: false }] });
-    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><\/div><div class="card-vars small"><div class="run-env small"[^>]*><span class="run-env-label">Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty\)<\/span>/);
+    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><\/div><div class="card-vars small"><div class="run-env small"[^>]*><span class="run-env-label">Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="run-env-note muted">\(empty\)<\/span><\/span>/);
     assert.match(asking, /<button type="button" class="link small"[^>]*>Change<\/button><\/div>/);
     assert.doesNotMatch(asking, /Runs with|Change the variables|Environment</);
     assert.equal((asking.match(/CUDA_VISIBLE_DEVICES=/g) ?? []).length, 1, 'the variable once');
@@ -253,7 +260,7 @@ test('the Variables line shows on the card once, apart from the command, before 
     // Once it ran: what it ran with, saying it replaced the project's value.
     const ran = { env: null, vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project' }, { name: 'MODE', value: 'fast', from: 'project' }] };
     const done = html({ status: 'done', jobId: 'j1', ranWith: ran });
-    assert.match(done, /Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty, instead of the project’s value\)/);
+    assert.match(done, /Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="run-env-note muted">\(empty, instead of the project’s value\)<\/span><\/span>/);
     // …and the project's own counted apart, without the run's own again.
     assert.match(done, />Ran with 1 variable from the project</);
     assert.doesNotMatch(done, /<code>MODE=fast<\/code>/, 'only the run\'s own are on the line');

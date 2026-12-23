@@ -1,16 +1,16 @@
 description: >
-  The words and remembered state of the Console's "From the project" fold under a job's output.
+  The words and remembered state of the Console's "What it ran with" fold under a job's output.
 symbols:
   runDetailsWords:
     description: >
-      The short line after "From the project" saying what is inside: how many variables the run got from the project, how many of those the job overrode, and how many other projects it used.
-    fingerprint: 0ec2b31d
+      The short line after "What it ran with" saying what is inside: how many variables the run got, how many of those the job set itself (and how many replace the project's value), and how many other projects it used.
+    fingerprint: 54fc6d18
   runDetailsTitle:
-    description: The fold's hover text - what it holds, and, once the job overrode one, that a struck-through value is one the job replaced with its own (shown above the output).
-    fingerprint: 4c43f909
+    description: The fold's hover text - that it holds every variable the job ran with, its own and the project's, and the other projects it used, and, where the job replaced a project value, that the project's value is struck through with the job's after it.
+    fingerprint: f1a63798
   techOpenAtFirst:
-    description: Whether the person left "From the project" open last time, remembered in this browser for every job's tab.
+    description: Whether the person left "What it ran with" open last time, remembered in this browser for every job's tab.
     fingerprint: 74c0f589
   rememberTechOpen:
-    description: Remembers whether "From the project" is open.
+    description: Remembers whether "What it ran with" is open.
     fingerprint: 8b9cb5fb

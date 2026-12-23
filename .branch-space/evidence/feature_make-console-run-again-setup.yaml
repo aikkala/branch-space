@@ -1,0 +1,37 @@
+done:
+  - With several slots, "Run again on another branch…" says what comes next before a branch is picked (no Run button added; the one-slot case is unchanged)
+  - Cancelling a draft run says the setup was dropped, with Undo
+  - The Variables line puts each note inside its own variable; the "What it ran with" list shows the job's own and the project's variables together, a replaced project value struck through followed by the value used
+  - In a split Console each half is titled with its job and run, and the files heading no longer contradicts "Pictures saved elsewhere"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: With several slots the draft shows a muted "Pick a branch, then the slot to run it in" (and the same in the picker's hover text) until a branch is picked; with one slot nothing changed.
+    done: [1]
+    files: [web/src/Console.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Draft card drawn with one and several slots, test: server/runDraft.test.js }
+      - { kind: picture, what: Draft before and after (several slots), file: after/console-run-again-other-1280x800.png, result: "the hint sits between the Variables line and Cancel" }
+  - claim: Cancel leaves a line "Setup for Run 2 dropped, nothing was started." with Undo, which brings back the draft with what was typed; the line goes by itself after 10 s.
+    done: [2]
+    files: [web/src/Console.jsx, web/src/runDraft.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: dropDraft, undoDraft, openDraft after a drop, and the TabView wiring, test: server/runDraft.test.js }
+      - { kind: picture, what: After Cancel (the tour clicks Cancel, Undo, Cancel and fails if the line or the typed text is missing), file: after/console-run-again-draft-check-1280x800.png }
+  - claim: Each variable on the Variables line is one chip with its own notes inside, naming the project value it replaces; the folded list (now "What it ran with") holds the job's own and the project's variables together, a replaced project value struck through then an arrow then the value used.
+    done: [3]
+    files: [web/src/RunVars.jsx, web/src/runVars.js, web/src/techDetails.js, web/src/Console.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Notes, replaced values and the list, test: [server/chatRunEnv.test.js, server/consolePhoneFirst.test.js, server/clearerChatConsole.test.js, server/runVarsPage.test.js] }
+      - { kind: picture, what: Variables line and the folded list on a computer, file: after/chat-console-details-1920x1080.png }
+  - claim: In a split Console each half starts with a title naming its job and run (or the draft, or the terminal); when a run saved pictures elsewhere the "in the copy of …" moves from the heading to the labels of the files in the copy.
+    done: [4]
+    files: [web/src/Console.jsx, web/src/consoleTabs.js, web/src/otherFiles.js, web/src/ChatRun.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: halfTitle, madeLabels and the card's wiring, test: [server/consolesView.test.js, server/otherFiles.test.js, server/runDraft.test.js] }
+      - { kind: picture, what: Split Console with both halves titled, file: after/console-split-run-again-1920x1080.png }
+  - claim: Code Space descriptions and the tour's checks follow the changes.
+    done: [1, 2, 3, 4]
+    files: [.branch-space/, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: no description out of date for this work, command: "node bin/branch-space.js map status", expect: "PictureHint" }
+      - { kind: table, what: Tour run of the four screens, text: "before: 1 screen not reached (360x740 flake); after: passed, all four screens checked at phone and desktop sizes (pictures in before/ and after/)" }

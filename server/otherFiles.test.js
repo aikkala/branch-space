@@ -536,6 +536,16 @@ test('the files section says where it looked, and labels kinds only when there i
   assert.deepEqual(l({ pictures: [1] }), []);
   assert.deepEqual(madeLabels({ pictures: [1], others: [1] }), { pictures: 'Pictures', pages: null, others: 'Other files' });
   assert.deepEqual(madeLabels({ pages: [1], outside: [1] }), { pictures: null, pages: 'Pages', others: null });
+  // With pictures saved elsewhere too, the labels of the files in the copy say where they are, so the heading's "in the copy of
+  // …" is not read as covering "Pictures saved elsewhere" as well; without any saved elsewhere nothing changes.
+  const where = 'in the copy of feature/x';
+  assert.deepEqual(madeLabels({ pictures: [1], others: [1], outside: [1], where }), { pictures: `Pictures ${where}`, pages: null, others: `Other files ${where}` });
+  assert.deepEqual(madeLabels({ pictures: [1], others: [1], where }), { pictures: 'Pictures', pages: null, others: 'Other files' });
+  assert.deepEqual(madeLabels({ outside: [1], where }), { pictures: null, pages: null, others: null }, 'only pictures elsewhere: nothing in the copy to label');
+  // The card: "in the copy of …" stays beside the heading only when nothing was saved elsewhere.
+  const chatRun = fs.readFileSync(new URL('../web/src/ChatRun.jsx', import.meta.url), 'utf8');
+  assert.match(chatRun, /\{where && !elsewhere && <span className="msg-made-where" title=\{where\.title\}>\{where\.text\}<\/span>\}/);
+  assert.match(chatRun, /madeLabels\(\{ pictures: images, pages, others, outside, where: where\?\.text \?\? null \}\)/);
 });
 
 test('a job keeps where its files were looked for: the project folder or the branch copy', async () => {

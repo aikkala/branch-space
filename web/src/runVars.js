@@ -103,25 +103,29 @@ export function ranWithWords(ran, { will = false, fromProject = false } = {}) {
 
 const FROM = { project: '', job: 'for this one only', '.env': 'from the .env file' };
 
-/** "instead of the project's value" for a run's own variable that took the place of one of that name (`replaced`), or ''. */
-export function replacedWords(replaced) {
-  if (replaced === 'project') return 'instead of the project’s value';
-  if (replaced === '.env') return 'instead of the .env file’s value';
-  return '';
+/**
+ * "instead of the project's value" for a run's own variable that took the place of one of that name (`replaced`), or ''.
+ * With the value it replaced (`was`, when known and not a secret), it names it: instead of the project’s “online”.
+ */
+export function replacedWords(replaced, was = null) {
+  const who = replaced === 'project' ? 'the project’s' : replaced === '.env' ? 'the .env file’s' : '';
+  if (!who) return '';
+  return was == null ? `instead of ${who} value` : `instead of ${who} ${was === '' ? '(empty) value' : `“${was}”`}`;
 }
 
 const DOTS = '••••••';
 
 /**
  * Each variable in `ran`, for the list under that line: { name, value (dots for a secret; null when not known here, as
- * for the .env file's before it runs), note }. One the run set itself in place of this value (`overriddenBy`, see
- * fromProject) also has `overridden`: { by (the value the run used instead, dots for a secret) }, and its note says so.
+ * for the .env file's before it runs), note }. One the run set itself in place of a value of that name (the project's or
+ * the .env file's) also has `replaces`: { value } (the value it replaced: dots for a secret, null when not recorded, as
+ * for runs from before it was), so the list shows both; its note then leaves out the "instead of" the value already says.
  */
 export function ranWithList(ran) {
   return (ran?.vars ?? []).map((v) => {
-    const over = v.overriddenBy ? { by: v.overriddenBy.secret ? DOTS : String(v.overriddenBy.value ?? '') } : null;
-    const note = [FROM[v.from] ?? '', over ? '' : replacedWords(v.replaced), v.secret ? 'secret' : '', over ? 'overridden by this job' : ''].filter(Boolean).join(', ');
-    return { name: v.name, value: v.secret ? DOTS : v.value == null ? null : String(v.value), secret: !!v.secret, note, ...(over ? { overridden: over } : {}) };
+    const replaces = v.from === 'job' && v.replaced ? { value: v.replacedSecret ? DOTS : v.replacedValue == null ? null : String(v.replacedValue) } : null;
+    const note = [FROM[v.from] ?? '', replaces?.value != null ? '' : replacedWords(v.replaced), v.secret ? 'secret' : ''].filter(Boolean).join(', ');
+    return { name: v.name, value: v.secret ? DOTS : v.value == null ? null : String(v.value), secret: !!v.secret, note, ...(replaces ? { replaces } : {}) };
   });
 }
 
@@ -133,7 +137,7 @@ export function ranWithList(ran) {
 export function ownEnvList(ran) {
   return (ran?.vars ?? []).filter((v) => v.from === 'job').map((v) => {
     const value = v.secret ? DOTS : String(v.value ?? '');
-    return { name: v.name, text: `${v.name}=${value}`, empty: !v.secret && value === '', secret: !!v.secret, note: replacedWords(v.replaced) };
+    return { name: v.name, text: `${v.name}=${value}`, empty: !v.secret && value === '', secret: !!v.secret, note: replacedWords(v.replaced, v.replacedSecret ? null : v.replacedValue) };
   });
 }
 
@@ -150,25 +154,3 @@ export function withoutOwn(ran) {
   if (!ran) return ran;
   return { ...ran, vars: (ran.vars ?? []).filter((v) => v.from !== 'job') };
 }
-
-/**
- * What the run got from the project, for the Console's "From the project" fold: `ran` without its own variables (as
- * withoutOwn), except that one set in place of the project's (or the .env file's) value of that name stays, with the
- * value it overrode (`replacedValue`, null when not recorded, as for runs from before it was, or a secret) and
- * `overriddenBy` (the run's own value, or that it is secret), so the project's value is never left out without a trace.
- */
-export function fromProject(ran) {
-  if (!ran) return ran;
-  const vars = [];
-  for (const v of ran.vars ?? []) {
-    if (v.from !== 'job') vars.push(v);
-    else if (v.replaced) {
-      const secret = !!v.replacedSecret;
-      vars.push({ name: v.name, ...(secret ? { secret: true } : { value: v.replacedValue ?? null }), from: v.replaced, overriddenBy: v.secret ? { secret: true } : { value: v.value } });
-    }
-  }
-  return { ...ran, vars };
-}
-
-/** How many of `ran`'s variables (see fromProject) the run overrode with its own. */
-export const overriddenCount = (ran) => (ran?.vars ?? []).filter((v) => v.overriddenBy).length;

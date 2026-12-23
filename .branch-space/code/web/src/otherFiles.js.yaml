@@ -11,8 +11,8 @@ symbols:
     description: "The short line beside that heading saying which folder was looked in (\"in the copy of <branch>\" or \"in the project folder\"), with the full path in hover text only on the computer Branch Space runs on."
     fingerprint: 71f06f61
   madeLabels:
-    description: "Which sub-labels (Pictures, Pages, Other files) the section shows: only when the run made more than one kind of file."
-    fingerprint: f27dce9d
+    description: "Which sub-labels a run's files section shows: only when it has more than one kind of files. When some pictures were saved elsewhere too, the labels of the files in the branch's copy say so (\"Pictures in the copy of feature/x\"), so the heading above is not read as covering the pictures saved elsewhere."
+    fingerprint: 6da70b0f
   outsideHeading:
     description: "What the card says above the pictures a command saved outside the branch's copy: \"Pictures saved elsewhere\", how many, and the folder when they are all in one."
     fingerprint: e28aedbd

@@ -72,6 +72,19 @@ export function tabTitle(t, jobs = []) {
   return `Job ${t.n} · ${t.name || shortCommand(last?.command) || 'command'}`;
 }
 
+/**
+ * What a half of a split Console says it shows, at its top: the tab's title and the run on show ("Job 3 · Long output ·
+ * Run 2 of 3"; `run`: the run on show, `draft`: the draft's name instead, such as "Run 3 (new)"); a terminal's title alone.
+ */
+export function halfTitle(t, jobs = [], { run = null, draft = null } = {}) {
+  const runs = tabRuns(t, jobs);
+  const title = tabTitle(t, jobs);
+  if (runs.at(-1)?.terminal) return title;
+  const at = run ? runs.findIndex((r) => r.id === run.id) : -1;
+  const which = draft ?? (at < 0 ? null : runs.length > 1 ? `Run ${at + 1} of ${runs.length}` : 'Run 1');
+  return which ? `${title} · ${which}` : title;
+}
+
 /** The longest name a tab can be given (the server keeps the same limit). */
 export const TAB_NAME_MAX = 40;
 

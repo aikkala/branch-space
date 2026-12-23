@@ -13,7 +13,7 @@ import { ConsoleTabRow } from './ConsoleTabRow.jsx';
 import { SplitButton, SplitDivider } from './ConsoleSplit.jsx';
 import { RerunMenu } from './RerunMenu.jsx';
 import { AskButton } from './AskClaude.jsx';
-import { DRAFT, draftLabel, draftRunnable, openDraft } from './runDraft.js';
+import { DRAFT, DROPPED_FOR, draftLabel, draftRunnable, dropDraft, droppedWords, openDraft, undoDraft } from './runDraft.js';
 import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
@@ -21,7 +21,7 @@ import { RemoveAllTabsDialog, RemoveRunDialog, RemoveTabDialog } from './RemoveT
 import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
 import { rerunDepsWords } from './runDeps.js';
 import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
-import { fromProject, overriddenCount, ownEnvWords, previewRanWith, rowsBody, rowsFrom } from './runVars.js';
+import { ownEnvWords, previewRanWith, rowsBody, rowsFrom } from './runVars.js';
 import { ConsoleStatus } from './ConsoleStatus.jsx';
 import { rememberTechOpen, runDetailsTitle, runDetailsWords, techOpenAtFirst } from './techDetails.js';
 import {
@@ -29,7 +29,7 @@ import {
   shownHalves, split, unsplit,
 } from './consoleSplit.js';
 import {
-  closedTabs, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, terminalChoices, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
+  closedTabs, halfTitle, isTerminalTab, openTabs, rerunChoices, runChat, runChatTitle, runWho, tabRuns, tabTitle, terminalChoices, versionTitle, versionWords, branchRemoved, BRANCH_REMOVED, BRANCH_REMOVED_TITLE,
   consoleRemoveRun,
 } from './consoleTabs.js';
 
@@ -372,8 +372,10 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const run = runs.find((j) => j.id === picked) ?? latest;
   // (A run waiting in the queue counts as going on: nothing else can start in the tab meanwhile.)
   const running = runs.some((j) => j.status === 'running' || j.status === 'queued');
-  // (The draft tab on show: only its setup, none of an old run's output.)
-  const drafting = !!draft && !running;
+  // (The draft tab on show: only its setup, none of an old run's output. A dropped one, after Cancel, is not a tab any
+  // more: it is only kept hidden for "Undo".)
+  const dropped = !!draft?.dropped && !running;
+  const drafting = !!draft && !draft.dropped && !running;
   const onDraft = drafting && picked === DRAFT;
   const queued = run?.status === 'queued';
   const now = useNow(run?.status === 'running');
@@ -425,11 +427,17 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
     setExpanded(false);
     setError(null);
   };
-  // (Cancel: the draft tab goes, and the run on show before comes back.)
+  // (Cancel: the draft tab goes, and the run on show before comes back, with a line saying the setup was dropped and
+  // "Undo", see DroppedDraft.)
   const cancelDraft = () => {
     setPicked(draft?.back ?? null);
-    setDraft(null);
+    setDraft(dropDraft);
     setError(null);
+  };
+  const undoCancel = () => {
+    setDraft(undoDraft);
+    setPicked(DRAFT);
+    setExpanded(false);
   };
   // (The person's pick of other projects' branches goes with it; without one the server keeps the latest run's.)
   const withPick = (body) => (depPick && body.deps === undefined ? { ...body, deps: depPick } : body);
@@ -466,6 +474,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const removable = running ? null : consoleRemoveRun(tab, run, jobs);
   return (
     <section className={`console-tab${expanded ? ' expanded' : ''}${queued ? ' waiting' : ''}`} aria-label={`Job ${tab.n}`}>
+      {/* (In a split Console each half says which job and run it shows, as the tabs above can't for two at once.) */}
+      {half && <HalfTitle title={halfTitle(tab, jobs, { run, draft: onDraft ? draftLabel(count) : null })} />}
       {/* The top bar: how the run on show stands and everything to do with it, in one place however much it printed. */}
       <div className="console-run-top">
         <span className="msg-run-label">{onDraft ? `${draftLabel(count)}:` : runs.length > 1 ? `Run ${at + 1}${run === latest ? ' (latest)' : ''}:` : card.label}</span>
@@ -555,8 +565,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
         </div>
       )}
-      {/* (Kept while an older run is on show, only hidden, so what was typed or picked in it stays.) */}
-      {drafting && (
+      {dropped && !expanded && <DroppedDraft count={count} onUndo={undoCancel} onGone={() => setDraft(null)} />}
+      {/* (Kept while an older run is on show, only hidden, so what was typed or picked in it stays; also once dropped, for "Undo".) */}
+      {(drafting || dropped) && (
         <RunDraft key={draft.key} draft={draft} shown={onDraft} latest={latest} gone={gone} branches={branches} defaultBranch={defaultBranch}
                   pickSlot={pickSlot} jobs={jobs} slots={slots} tabs={tabs} resources={resources} backTo={backTo}
                   busy={busy} startingIn={startingIn} onStartIn={setStartingIn} label={draftLabel(count)}
@@ -623,19 +634,21 @@ export function RanIn({ run, queued = false }) {
 }
 
 /**
- * "From the project", folded away under a job's or terminal's output (open or folded as the person left it last, in this
- * browser): the variables the run on show got from the project's settings (`run`; `queued`: it hasn't started, so those
- * it will get, from the project's setup now) and which branch of each other project it used. Its own variables and what
- * it ran in are above the output, with the command (see TabView), so each variable shows once; one it set in place of
- * the project's value stays here too, that value struck through and marked "overridden by this job" (see fromProject).
- * Nothing when there is neither.
+ * "What it ran with", folded away under a job's or terminal's output (open or folded as the person left it last, in this
+ * browser): every variable the run on show got (`run`; `queued`: it hasn't started, so those it will get, from the
+ * project's setup now, with its own), its own and the project's together in one list, and which branch of each other
+ * project it used. A variable the job set in place of the project's value shows the project's value struck through and
+ * then the job's. (The run's own are also on their own amber line above the output, so they are not missed.) Nothing
+ * when there is neither.
  */
 function RunDetails({ run, queued = false }) {
   const setup = useRunSetup();
   const [open, setOpen] = useState(techOpenAtFirst);
-  const ran = fromProject(queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith);
-  const vars = ran?.vars?.length ?? 0;
-  const overridden = overriddenCount(ran);
+  const ran = queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith;
+  const all = ran?.vars ?? [];
+  const vars = all.length;
+  const own = all.filter((v) => v.from === 'job').length;
+  const overridden = all.filter((v) => v.from === 'job' && v.replaced).length;
   const deps = run.deps?.length ?? 0;
   if (!vars && !deps) return null;
   return (
@@ -646,8 +659,8 @@ function RunDetails({ run, queued = false }) {
                rememberTechOpen(now);
              }}>
       <summary title={runDetailsTitle({ overridden, will: queued })}>
-        <span className="console-tech-name">From the project</span>
-        <span className="console-tech-what"> · {runDetailsWords({ vars, overridden, deps, will: queued })}</span>
+        <span className="console-tech-name">{queued ? 'What it will run with' : 'What it ran with'}</span>
+        <span className="console-tech-what"> · {runDetailsWords({ vars, own, overridden, deps, will: queued })}</span>
       </summary>
       {open && (
         <div className="console-tech-body">
@@ -761,6 +774,7 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
   };
   return (
     <section className={`console-tab console-terminal${expanded ? ' expanded' : ''}`} aria-label={tabTitle(tab, [run])}>
+      {half && <HalfTitle title={tabTitle(tab, [run])} />}
       <div className="console-run-top">
         <span className="msg-run-label">Terminal</span>
         <span className={`msg-run-state small${running ? ' live' : ''}`}>{running ? `open on ${run.branch}` : jobCard(run, run).state}</span>
@@ -898,6 +912,31 @@ function RunWho({ run, chats, archive, onShowChat }) {
   );
 }
 
+/** The title at the top of a half of a split Console: which tab, and which of its runs, it shows (see halfTitle). */
+function HalfTitle({ title }) {
+  return <h3 className="console-half-title" title={title}>{title}</h3>;
+}
+
+/** What the draft says before a branch is picked when the project has several slots (no Run button: the slot rows start it). */
+const PICK_THEN_SLOT = 'Pick a branch, then the slot to run it in.';
+
+/**
+ * The line that takes the place of the "Run N (new)" tab after Cancel: says the setup was dropped and nothing started, with
+ * "Undo" to bring it back as it was left (see dropDraft). It goes by itself after a few seconds (`onGone`).
+ */
+function DroppedDraft({ count, onUndo, onGone }) {
+  useEffect(() => {
+    const t = setTimeout(onGone, DROPPED_FOR);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="console-dropped small muted" role="status">
+      <span>{droppedWords(count)}</span>
+      <button type="button" className="link small" onClick={onUndo} title="Bring the setup back as you left it, with what you typed or picked">Undo</button>
+    </div>
+  );
+}
+
 /**
  * The next run of a job, set up in its draft "Run N+1 (new)" tab (see TabView and runDraft.js), in a card: its command
  * (from the latest run, `latest`), the branch it will run on, what it will run in (see RanIn) and the variables set for
@@ -956,12 +995,14 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
           <code className="msg-run-command">{latest.command}</code>
           <span className="console-version small">
             {way === 'other'
-              ? <>Will run on <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} value={on ?? ''} onPick={onBranch} /></>
+              ? <>Will run on <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} value={on ?? ''} onPick={onBranch} pickSlot={pickSlot} /></>
               : <>Will run on <b>{on}</b>, on its latest version</>}
             <RanIn run={latest} queued />
           </span>
           <WillEnvLine own={rowsFrom(latest.jobVars)} />
           {on && <ChooseRunDeps branch={on} choice={depChoice} onChoice={onDepChoice} disabled={!!busy} />}
+          {/* (With several slots there is no Run button: the slot rows that start it come once a branch is picked.) */}
+          {pickSlot && way === 'other' && !on && <p className="console-draft-hint muted small">{PICK_THEN_SLOT}</p>}
           {slotRows && (
             <SlotChoice again jobs={jobs} slots={slots} tabs={tabs} suggested={backTo} resources={resources} disabled={!!busy} busySlot={busy === 'rerun' ? startingIn : null}
                         onPick={(slot) => {
@@ -989,14 +1030,15 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
 /**
  * "Run it again on [branch]", in a job's draft tab once "Run again on another branch…" is picked from the Run again
  * menu: the branch picked (`value`, '' for none yet), another than the job's own (`own`), typically where Claude built
- * a fix; `onPick(branch)` when one is picked. It says so when there is no other branch.
+ * a fix; `onPick(branch)` when one is picked. It says so when there is no other branch. `pickSlot`: the project asks for a
+ * slot too, so its hover text says that comes next.
  */
-function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick }) {
+function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick, pickSlot = false }) {
   const choices = rerunChoices(own, branches, defaultBranch).filter((c) => c.name !== own);
   if (!choices.length) return <span className="muted">another branch: there is none yet.</span>;
   return (
     <select className="console-rerun-on" value={value} disabled={disabled} aria-label="Run again on another branch"
-            title="Run it again on the latest version of another branch, for example the one where Claude built a fix"
+            title={`Run it again on the latest version of another branch, for example the one where Claude built a fix${pickSlot ? `. ${PICK_THEN_SLOT}` : ''}`}
             onChange={(e) => e.target.value && onPick(e.target.value)}>
       <option value="">Pick a branch…</option>
       {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
