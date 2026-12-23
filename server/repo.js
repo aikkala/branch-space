@@ -180,7 +180,8 @@ export class Repo {
     const { stdout } = await this.run([
       'for-each-ref',
       'refs/heads',
-      `--format=%(refname:short)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
+      // (lstrip=2, not refname:short, which writes heads/v1 for a branch that has the same name as a tag.)
+      `--format=%(refname:lstrip=2)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
     ]);
     return stdout
       .split('\n')
@@ -339,7 +340,7 @@ export class Repo {
         if (count > 0) behind = { count, of: upRef.replace(/^refs\/remotes\//, ''), shared: true };
       }
     } else {
-      const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short) %(objectname)', 'refs/heads']);
+      const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2) %(objectname)', 'refs/heads']);
       const holders = contains.split('\n').filter(Boolean).map((l) => {
         const [name, tip] = l.split(' ');
         return { name, tip };
@@ -754,7 +755,7 @@ export class Repo {
         if (!this.mergedIntoCache.has(key)) {
           let result = [];
           const { stdout: containing } = await this.run(
-            ['for-each-ref', '--contains', b.sha, '--format=%(refname:short)', 'refs/heads'],
+            ['for-each-ref', '--contains', b.sha, '--format=%(refname:lstrip=2)', 'refs/heads'],
             { allowFail: true },
           );
           const holders = containing.split('\n').filter(Boolean).filter((n) => others.some((o) => o.name === n));
@@ -883,10 +884,11 @@ export class Repo {
       result = { status: 'clean', fastForward: true, files: [] };
     } else {
       const { code, stdout, stderr } = await this.run(
-        ['merge-tree', '--write-tree', '--name-only', '--no-messages', targetSha, sourceSha],
+        ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', targetSha, sourceSha],
         { allowFail: true },
       );
-      const lines = stdout.split('\n').filter(Boolean);
+      // (-z: file names as they are, not quoted with octal escapes as git writes non-ASCII names otherwise.)
+      const lines = stdout.split('\0').filter(Boolean);
       if (code === 0) result = { status: 'clean', tree: lines[0], files: [] };
       else if (code === 1) result = { status: 'conflict', files: [...new Set(lines.slice(1))] };
       // The two share no history at all (e.g. a branch started from scratch): git won't merge them.
@@ -926,7 +928,13 @@ export class Repo {
   }
 
   async resolve(ref) {
-    const { stdout } = await this.run(['rev-parse', '--verify', `${ref}^{commit}`]);
+    // A branch's name means that branch, even when a tag has the same name (git itself would pick the tag).
+    if (!/^(refs\/|[0-9a-f]{40}$|[0-9a-f]{64}$)/.test(ref)) {
+      const own = await this.run(['rev-parse', '--verify', '-q', `refs/heads/${ref}^{commit}`], { allowFail: true });
+      if (own.code === 0) return own.stdout.trim();
+    }
+    // (--end-of-options: a branch whose name starts with a dash is still a branch, not an option.)
+    const { stdout } = await this.run(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
     return stdout.trim();
   }
 
@@ -969,12 +977,21 @@ export class Repo {
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
 
     if (checkedOut) {
-      // The target is someone's working copy: merge there so files stay in sync.
-      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      // The target is someone's working copy: merge there so files stay in sync. (New untracked files don't count:
+      // git leaves them be, and refuses by itself when one is in the way.)
+      const { stdout: dirty } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: checkedOut.path });
       if (dirty.trim()) {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
-      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, source], { cwd: checkedOut.path });
+      // (By commit, so the branch is merged even when a tag has the same name.)
+      const run = await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, await this.resolve(source)], { cwd: checkedOut.path, allowFail: true });
+      if (run.code !== 0) {
+        // Stopped half way (a hook turned the commit down, or a clash git's check didn't foresee): the folder was clean
+        // before, so putting it back loses nothing and doesn't leave it in the middle of a merge.
+        const midway = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: checkedOut.path, allowFail: true });
+        if (midway.code === 0) await git(['merge', '--abort'], { cwd: checkedOut.path, allowFail: true });
+        throw new Error(`Couldn't merge '${source}' into '${target}' in ${checkedOut.path}, so nothing was changed: ${(run.stderr || run.stdout).trim() || 'git stopped'}`);
+      }
     } else {
       // Nobody has it checked out: build the merge commit without touching any files.
       const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
@@ -995,7 +1012,7 @@ export class Repo {
   async squashMerge(source, target, check, before, message) {
     const checkedOut = (await this.worktrees()).find((w) => w.branch === target);
     if (checkedOut) {
-      const { stdout: dirty } = await git(['status', '--porcelain'], { cwd: checkedOut.path });
+      const { stdout: dirty } = await git(['status', '--porcelain', '--untracked-files=no'], { cwd: checkedOut.path });
       if (dirty.trim()) throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
     }
     const text = (typeof message === 'function' ? await message({ before }) : message) || `Combined from branch '${source}'`;
@@ -1095,7 +1112,7 @@ export class Repo {
     const { stdout } = await this.run(['show', '-s', `--format=%H${SEP}%P${SEP}%an${SEP}%ct${SEP}%ar${SEP}%s${SEP}%b`, sha]);
     const [full, parents, author, time, when, subject, ...body] = stdout.replace(/\n$/, '').split(SEP);
     const { stdout: stat } = await this.run(['show', '--format=', '--stat=100', '--first-parent', sha], { allowFail: true });
-    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/heads']);
+    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2)', 'refs/heads']);
     const branches = await Promise.all(
       contains.split('\n').filter(Boolean).map(async (name) => {
         const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..refs/heads/${name}`]);
@@ -1123,11 +1140,12 @@ export class Repo {
   async mergePreview(target, source) {
     const check = await this.mergeCheck(target, source);
     if (check.status === 'merged') return { ...check, commits: 0, changed: [] };
+    const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
     const [{ stdout: count }, { stdout: names }] = await Promise.all([
-      this.run(['rev-list', '--count', `${target}..${source}`]),
-      this.run(['diff', '--name-only', `${target}...${source}`], { allowFail: true }),
+      this.run(['rev-list', '--count', `${targetSha}..${sourceSha}`]),
+      this.run(['diff', '--name-only', '-z', `${targetSha}...${sourceSha}`], { allowFail: true }),
     ]);
-    return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\n').filter(Boolean) };
+    return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\0').filter(Boolean) };
   }
 
   /**
@@ -1190,7 +1208,7 @@ export class Repo {
     const [{ stdout: log }, { stdout: count }, { stdout: names }, { stdout: subject }] = await Promise.all([
       this.run(['log', '-n50', `--format=%H${SEP}%an${SEP}%ar${SEP}%s`, `${target}..${head}`]),
       this.run(['rev-list', '--count', `${target}..${head}`]),
-      this.run(['diff', '--name-only', target, head]),
+      this.run(['diff', '--name-only', '-z', target, head]),
       this.run(['show', '-s', '--format=%s', target]),
     ]);
     const total = Number(count.trim()) || 0;
@@ -1211,7 +1229,7 @@ export class Repo {
         const [sha, author, when, subject] = l.split(SEP);
         return { sha, author, when, subject };
       }),
-      changed: names.split('\n').filter(Boolean),
+      changed: names.split('\0').filter(Boolean),
       shared,
       remote,
       folder,
@@ -1272,7 +1290,8 @@ export class Repo {
   /** Commits on `branch` that are not on `base` (its newest ones when there is no `base`), for the side panel. */
   async details(branch, base) {
     const { stdout: log } = await this.run([
-      'log', base ? `${base}..${branch}` : branch, base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`,
+      'log', base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`, '--end-of-options', base ? `${base}..${branch}` : branch,
+      '--', // (a file or folder with the branch's name is no reason to stop)
     ]);
     return {
       commits: log.split('\n').filter(Boolean).map((l) => {

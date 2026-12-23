@@ -189,8 +189,26 @@ export function definitionAt(defs, line) {
 
 // ---- reading a diff ---------------------------------------------------------------------------------------
 
+const C_ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
+/** The text inside git's "quotes": C-style escapes, with non-ASCII names written as octal UTF-8 bytes (\303\274). */
+function unescapeC(body) {
+  const bytes = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') {
+      bytes.push(...Buffer.from(body[i], 'utf8'));
+    } else if (/[0-7]/.test(body[i + 1] ?? '')) {
+      bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
+      i += 3;
+    } else {
+      bytes.push(C_ESCAPES[body[i + 1]] ?? body.charCodeAt(i + 1));
+      i += 1;
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
 /** Unquote a path git wrote in "quotes" (names with unusual characters). */
-const unquote = (p) => (p.startsWith('"') ? JSON.parse(p) : p);
+const unquote = (p) => (p.length > 1 && p.startsWith('"') && p.endsWith('"') ? unescapeC(p.slice(1, -1)) : p);
 
 /**
  * Files in a `git diff -U0` (with --find-renames): [{ path, oldPath, status, binary, added, removed,
@@ -205,8 +223,8 @@ export function parseDiff(text) {
       f = { path: null, oldPath: null, status: 'changed', binary: false, added: 0, removed: 0, newLines: [], oldLines: [], inHunks: false };
       const m = /^diff --git (?:"?a\/)(.+?)"? (?:"?b\/)(.+?)"?$/.exec(line);
       if (m) {
-        f.oldPath = m[1];
-        f.path = m[2];
+        f.oldPath = line.startsWith('diff --git "a/') ? unescapeC(m[1]) : m[1];
+        f.path = line.endsWith('"') ? unescapeC(m[2]) : m[2];
       }
       files.push(f);
       continue;

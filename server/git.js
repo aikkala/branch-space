@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 /**
  * Run git and resolve with { code, stdout, stderr }.
  * Throws on non-zero exit unless `allowFail` is set. `env`: extra environment variables for git (e.g. GIT_INDEX_FILE).
+ * git runs with its messages in English (LC_ALL=C), so the ones the server matches read the same everywhere.
  */
 export function git(args, { cwd, allowFail = false, input, env = null } = {}) {
   return new Promise((resolve, reject) => {
@@ -12,7 +13,10 @@ export function git(args, { cwd, allowFail = false, input, env = null } = {}) {
       {
         cwd,
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', ...(env ?? {}) },
+        // LC_ALL=C: git's messages in English whatever the person's language, as the server matches some of them
+        // ("unrelated histories", "could not read Username", "tell me who you are"…). Names and commit messages
+        // are bytes to git, so they come through unchanged.
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', LC_ALL: 'C', ...(env ?? {}) },
       },
       (err, stdout, stderr) => {
         const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;

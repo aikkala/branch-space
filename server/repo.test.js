@@ -1045,3 +1045,141 @@ test('the changes window can compare the last commit with a file as it is in the
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** A temporary repository with `main` (a.txt) and identity set, for the audit tests below. */
+async function auditRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-audit-'));
+  await git(['init', '-q', '-b', 'main'], { cwd: dir });
+  await git(['config', 'user.name', 'Test'], { cwd: dir });
+  await git(['config', 'user.email', 'test@example.com'], { cwd: dir });
+  await commit(dir, 'a.txt', '1\n');
+  return { dir, repo: new Repo(dir) };
+}
+
+test('a branch whose name starts with a dash is read, compared and merged like any other', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    // git branch refuses such names, but one can still arrive (update-ref, another tool, a push from elsewhere).
+    await git(['checkout', '-q', '-b', 'work'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['update-ref', 'refs/heads/-x', 'HEAD'], { cwd: dir });
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git(['branch', '-q', '-D', 'work'], { cwd: dir });
+    assert.deepEqual((await repo.branches()).map((b) => b.name).sort(), ['-x', 'main']);
+    // What the picture asks of every branch.
+    assert.equal((await repo.mergeCheck('main', '-x')).status, 'clean');
+    assert.equal((await repo.mergePreview('main', '-x')).commits, 1);
+    // Merged into main, which the project folder has open.
+    const done = await repo.merge('-x', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a branch with the same name as a tag keeps its own name and is the one merged and removed', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['tag', 'v1'], { cwd: dir }); // the tag stays on main's first commit
+    await git(['checkout', '-q', '-b', 'v1'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    const tip = (await git(['rev-parse', 'refs/heads/v1'], { cwd: dir })).stdout.trim();
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    assert.deepEqual((await repo.branches()).map((b) => b.name).sort(), ['main', 'v1']);
+    assert.equal(await repo.resolve('v1'), tip);
+    // Compared and merged as the branch, not the tag (which is already in main).
+    assert.equal((await repo.mergeCheck('main', 'v1')).status, 'clean');
+    const done = await repo.merge('v1', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+    assert.deepEqual(await repo.mergedInto(await repo.branches(), ['v1']), { v1: ['main'] });
+    assert.equal((await repo.commitInfo(tip)).branches.map((b) => b.name).sort().join(), 'main,v1');
+    assert.equal(await repo.removeBranch('v1'), tip);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the main line's history shows even when a file in the folder has the branch's name", async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    fs.writeFileSync(path.join(dir, 'main'), 'a program built from main.c\n'); // e.g. gcc -o main main.c
+    const { commits } = await repo.details('main', null);
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].subject, 'edit a.txt');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('new untracked files in the folder do not stop a merge into the branch open there', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['checkout', '-q', '-b', 'feat2', 'main'], { cwd: dir });
+    await commit(dir, 'c.txt', 'c\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '2\n');
+    fs.writeFileSync(path.join(dir, 'notes.log'), 'mine\n'); // untracked, not in the way
+    const done = await repo.merge('feat', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+    // Combined into one step too.
+    const squashed = await repo.merge('feat2', 'main', { method: 'squash', message: 'feat2 in one step' });
+    assert.notEqual(squashed.before, squashed.after);
+    assert.ok(fs.existsSync(path.join(dir, 'c.txt')));
+    assert.equal(read(dir, 'notes.log'), 'mine\n');
+    // Edits to tracked files still stop it.
+    await git(['checkout', '-q', '-b', 'feat3', 'feat'], { cwd: dir });
+    await commit(dir, 'd.txt', 'd\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'edited\n');
+    await assert.rejects(repo.merge('feat3', 'main'), /uncommitted changes/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a merge in the folder that git stops half way leaves the folder as it was', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '2\n');
+    const before = (await git(['rev-parse', 'main'], { cwd: dir })).stdout.trim();
+    // The project's own hook turns the merge commit down after git has already merged the files.
+    const hook = path.join(dir, '.git', 'hooks', 'pre-merge-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho "not today" >&2\nexit 1\n');
+    fs.chmodSync(hook, 0o755);
+    await assert.rejects(repo.merge('feat', 'main'), /not today/);
+    assert.equal((await git(['rev-parse', 'main'], { cwd: dir })).stdout.trim(), before);
+    assert.equal((await git(['status', '--porcelain'], { cwd: dir })).stdout, '');
+    assert.notEqual((await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: dir, allowFail: true })).code, 0);
+    assert.ok(!fs.existsSync(path.join(dir, 'b.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('file names with non-ASCII characters are listed as they are in conflicts and previews', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await commit(dir, 'ünï cödé.txt', '1\n');
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'ünï cödé.txt', 'feat\n');
+    await commit(dir, 'nëw.txt', 'n\n');
+    await git(['checkout', '-q', '-b', 'feat2', 'main'], { cwd: dir });
+    await commit(dir, 'ブランチ.md', 'b\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'ünï cödé.txt', 'main\n');
+    assert.deepEqual((await repo.mergeCheck('main', 'feat')).files, ['ünï cödé.txt']);
+    assert.deepEqual((await repo.mergePreview('main', 'feat2')).changed, ['ブランチ.md']);
+    const tip = await repo.resolve('feat');
+    assert.deepEqual((await repo.rollbackPreview('feat', `${tip}~2`)).changed.sort(), ['nëw.txt', 'ünï cödé.txt']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

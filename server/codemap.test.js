@@ -211,3 +211,30 @@ test('findDefinitions: methods and arrows whose default argument calls a functio
   assert.ok(names.includes('Jobs.field'));
   assert.ok(names.includes('top'));
 });
+
+test('reads a diff of files whose names git quotes (non-ASCII, quotes, tabs)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-codemap-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'ünï.py'), 'a = 1\n');
+    fs.writeFileSync(path.join(dir, 'old ä.txt'), 'same\nsame\nsame\n');
+    await git(['add', '.'], { cwd: dir });
+    await git([...ID, 'commit', '-q', '-m', 'one'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'ünï.py'), 'a = 2\n');
+    fs.writeFileSync(path.join(dir, 'ブランチ.js'), 'x\n');
+    fs.writeFileSync(path.join(dir, 'empty "q".txt'), '');
+    fs.renameSync(path.join(dir, 'old ä.txt'), path.join(dir, 'new\tö.txt'));
+    await git(['add', '-A'], { cwd: dir });
+    await git([...ID, 'commit', '-q', '-m', 'two'], { cwd: dir });
+    const { stdout } = await git(['diff', '--no-color', '--no-ext-diff', '-U0', '--find-renames', 'HEAD~1', 'HEAD'], { cwd: dir });
+    const files = parseDiff(stdout);
+    assert.deepEqual(files.map((f) => [f.path, f.status, f.oldPath]).sort(), [
+      ['empty "q".txt', 'added', null],
+      ['new\tö.txt', 'renamed', 'old ä.txt'],
+      ['ünï.py', 'changed', null],
+      ['ブランチ.js', 'added', null],
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
