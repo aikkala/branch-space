@@ -7,6 +7,7 @@ import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { onBaseBlockIn, taskStartBranch } from './taskStart.js';
+import { commitName } from './commitName.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
@@ -653,12 +654,12 @@ export default function App() {
     if (before.sha === after.sha && before.branch === after.branch) return;
     const where = after.branch
       ? `Your project folder is now on ${after.branch}`
-      : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+      : `Your project folder now shows ${commit ? commitName(commit.sha, commit.subject, state) : 'that commit'} (detached, not on a branch)`;
     const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
     toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
   };
-  // Clicking the pin's "unsaved changes in N files" (or "N new files never committed") note: the same window, only to
-  // look at the edits and keep or throw them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
+  // Clicking the pin's "uncommitted changes in N files" (or "N untracked files") note: the same window, only to
+  // look at the changes and commit or discard them (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
   // that changed meanwhile comes in as the window's new `info`.
   const openUnsaved = async () => {
     try {
@@ -680,8 +681,8 @@ export default function App() {
     refresh();
     toast(resolvedWords(done.saved, done.here?.branch), 'ok');
   };
-  // Plain words for where a refused move was going, for the "unsaved changes" window.
-  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.commit?.subject ? `to “${m.commit.subject}”` : null);
+  // Where a refused move was going, for the "uncommitted changes" window.
+  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.to.sha ? `to ${commitName(m.to.sha, m.commit?.subject, state)}` : null);
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
   // (not in the customised copy of Branch Space, where merging here is how it's done).
