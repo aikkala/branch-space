@@ -242,8 +242,8 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // Click a branch's name in the picture.
 const branch = (name) => js(`(() => { const el = [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
-// Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has unsaved edits, so this opens
-// the "unsaved changes" window).
+// Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has uncommitted changes, so this opens
+// the "uncommitted changes" window).
 const dragPin = js(`(() => {
   const ring = document.querySelector('g.here-pin circle.ring');
   if (!ring) throw new Error('No project folder pin in the picture');
@@ -259,10 +259,10 @@ const dragPin = js(`(() => {
   send(window, 'pointerup', to);
 })()`);
 
-// Click the pin's "unsaved changes in N files" note (the demo folder has unsaved edits): the window opens to look only.
+// Click the pin's "uncommitted changes in N files" note (the demo folder has uncommitted changes): the window opens to look only.
 const pinNote = js(`(() => {
   const el = document.querySelector('g.here-pin g.note-link');
-  if (!el) throw new Error('No "unsaved changes" note on the project folder pin');
+  if (!el) throw new Error('No "uncommitted changes" note on the project folder pin');
   // A whole click, pointer down and up first: the note must not start a drag of the pin (or select its commit).
   const b = el.getBoundingClientRect();
   const p = { bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, pointerId: 1, pointerType: 'mouse', isPrimary: true };
@@ -420,7 +420,7 @@ export const SCREENS = [
   // directly. (The sizes are taken at the same time, each with a view of its own: the job's terminal has the size of the
   // one that opened last, as with several windows on one terminal, so a big screen may show less drawn for a phone.)
   // (The tab's own Log | Terminal switch: "+ Terminal" and a terminal's tab start with that word too.)
-  { name: 'console-terminal', page: 'project', situation: 'A running program shows a live screen; the person wants to watch it or type to it.', steps: [tap('Console'), tap('Live screen'), js(`(() => { const b = [...document.querySelectorAll('.console-tab .job-view-switch button')].find((x) => x.innerText.trim() === 'Terminal'); if (!b) throw new Error('No Terminal switch on the tab'); b.click(); })()`), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
+  { name: 'console-terminal', page: 'project', situation: 'A running program shows a live screen; the person wants to watch it or type to it.', steps: [tap('Console'), tap('Live screen'), js(`(() => { const b = [...document.querySelectorAll('.console-tab .job-view-switch button')].find((x) => x.innerText.trim() === 'Live screen'); if (!b) throw new Error('No Live screen switch on the tab'); b.click(); })()`), js(`document.querySelector('.job-terminal-wrap')?.scrollIntoView({ block: 'end' })`)], wait: 1500, shows: ['css:.job-terminal .xterm-screen', 'What you type here goes straight to the job'] },
   // "+ Terminal" first asks which branch's folder to open the terminal in, starting on the chat's branch (else the main line).
   { name: 'console-terminal-pick', page: 'project', situation: "The person wants to open a terminal and must pick which branch's folder it opens in.", steps: [tap('Console'), press('.term-add-terminal')], wait: 300, shows: ['New terminal', 'Open a terminal in the folder of', 'css:.terminal-pick select', 'css:.terminal-pick-open'] },
   // A terminal of the person's own (their shell, "+ Terminal"), open on the main line in its Terminal view; then the commands
@@ -514,10 +514,10 @@ export const SCREENS = [
   { name: 'task-unfinished', page: 'project', situation: "The person opened a task from the list that Claude didn't finish (it ran out of usage) to decide how to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited')], shows: ["This task didn't finish", 'css:.split-button'] },
   { name: 'task-unfinished-menu', page: 'project', situation: "In the window of a task Claude didn't finish, the person opened the Continue button's menu to see the other ways to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited'), press('.task-details .split-arrow')], shows: ['css:.choice-menu', 'With another model'] },
   { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
-  { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
-  { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
-  { name: 'unsaved-changes-view', page: 'project', situation: 'The person clicked the project folder pin\'s "unsaved changes" note to see which files have edits nobody committed, and maybe keep or throw them away, without moving anything.', steps: [pinNote], wait: 2000, shows: ['Unsaved changes in your project folder'] },
-  { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an unsaved edit changed before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
+  { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has uncommitted changes, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has uncommitted changes'] },
+  { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to discard uncommitted changes for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
+  { name: 'unsaved-changes-view', page: 'project', situation: 'The person clicked the project folder pin\'s "uncommitted changes" note to see which files have uncommitted changes, and maybe commit or discard them, without moving anything.', steps: [pinNote], wait: 2000, shows: ['Uncommitted changes in your project folder'] },
+  { name: 'unsaved-changes-diff', page: 'project', situation: 'The person wants to see what an uncommitted change did before deciding what to do with it.', steps: [dragPin, tap('README.md')], wait: 2000, shows: ['Changes in README.md'] },
   { name: 'diff', page: 'project', situation: 'The person looks at exactly what changed in one file on a branch.', steps: [branch('feature/farewell'), tap('Review this work'), tap('See changes')], wait: 2500, shows: ['Changes in farewell.js'] },
   // A task Claude suggests removing from the task list: the card with the task, the reason and the button that removes it.
   { name: 'chat-task-files', page: 'project', situation: 'Claude added a task from a chat with attached files; the person checks which files go along with it and unticks the ones it should not get.', steps: [tap('Chat'), js(`document.querySelector('.task-files')?.scrollIntoView({ block: 'center' })`)], shows: ['Greeting card page from the sketch', 'sketch.png', 'notes.txt'] },

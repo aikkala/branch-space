@@ -400,11 +400,11 @@ export class Repo {
    * Returns { here: { sha, branch }, saved } (`saved`: the new branch, or null).
    */
   async resolveUnsaved({ how, stamp, defaultBranch, now = null } = {}) {
-    if (how !== 'discard' && how !== 'keep') throw new Error('Say whether to throw the edits away or keep them');
+    if (how !== 'discard' && how !== 'keep') throw new Error('Say whether to discard the changes or commit them on a new branch');
     const here = await this.checkout(defaultBranch);
-    if (!here) throw new Error('This project has no folder of its own, so there are no unsaved changes to sort out');
+    if (!here) throw new Error('This project has no folder of its own, so there are no uncommitted changes to sort out');
     const files = await this.unsavedFiles();
-    if (!files.length) throw new Error('There are no unsaved edits in your project folder any more, so nothing was changed.');
+    if (!files.length) throw new Error('There are no uncommitted changes in your project folder any more, so nothing was changed.');
     if (!stamp || stamp !== unsavedStamp(files)) {
       throw unsavedError(files, here, 'The files in your project folder have changed since you looked. Here they are as they are now: choose again.');
     }
@@ -413,13 +413,13 @@ export class Repo {
       try {
         saved = await this.saveUnsaved(here, { now, moving: false });
       } catch (err) {
-        throw new Error(`Nothing was thrown away. ${err.message}`);
+        throw new Error(`Nothing was discarded. ${err.message}`);
       }
     }
     try {
       await this.discardUnsaved(files);
     } catch (err) {
-      throw new Error(`Couldn't clear the edits from your project folder${saved ? ` (they are kept on the new branch ${saved})` : ''}: ${err.message}`);
+      throw new Error(`Couldn't clear the changes from your project folder${saved ? ` (they are committed on the new branch ${saved})` : ''}: ${err.message}`);
     }
     return { here: { sha: here.sha, branch: here.branch }, saved };
   }
@@ -458,14 +458,14 @@ export class Repo {
       const made = await this.run(['commit-tree', tree.trim(), '-p', here.sha, '-m', message], { allowFail: true });
       if (made.code !== 0) {
         if (NO_IDENTITY.test(made.stderr)) {
-          throw new Error('Git doesn\'t know your name and email yet, so your edits couldn\'t be saved. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+          throw new Error('Git doesn\'t know your name and email yet, so your changes couldn\'t be committed. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
         }
-        throw new Error(`Your edits couldn't be saved: ${made.stderr.trim() || 'unknown error'}`);
+        throw new Error(`Your changes couldn't be committed: ${made.stderr.trim() || 'unknown error'}`);
       }
       const name = await this.freeSavedName(now);
       // ('' as the old value: only if no branch of that name exists, so nothing is ever overwritten.)
       const ref = await this.run(['update-ref', `refs/heads/${name}`, made.stdout.trim(), ''], { allowFail: true });
-      if (ref.code !== 0) throw new Error(`Your edits couldn't be kept on a new branch ${name}: ${ref.stderr.trim() || 'unknown error'}`);
+      if (ref.code !== 0) throw new Error(`Your changes couldn't be committed on a new branch ${name}: ${ref.stderr.trim() || 'unknown error'}`);
       return name;
     } finally {
       fs.rmSync(tmp, { force: true });
@@ -519,7 +519,7 @@ export class Repo {
     const here = await this.checkout(defaultBranch);
     if (!here) throw new Error("This project has no folder of its own to move, so there is nothing to move here");
     const before = { sha: here.sha, branch: here.branch };
-    if (unsaved && unsaved.how !== 'discard' && unsaved.how !== 'keep') throw new Error('Say whether to throw the edits away or keep them');
+    if (unsaved && unsaved.how !== 'discard' && unsaved.how !== 'keep') throw new Error('Say whether to discard the changes or commit them on a new branch');
     const files = await this.unsavedFiles();
     if (files.length && !unsaved) throw unsavedError(files, here);
     if (files.length && unsaved?.stamp && unsaved.stamp !== unsavedStamp(files)) {
@@ -569,20 +569,20 @@ export class Repo {
         try {
           saved = await this.saveUnsaved(here);
         } catch (err) {
-          throw new Error(`Nothing was moved or thrown away. ${err.message}`);
+          throw new Error(`Nothing was moved or discarded. ${err.message}`);
         }
       }
       try {
         await this.discardUnsaved(files);
       } catch (err) {
-        throw new Error(`Couldn't clear the edits from your project folder, so it wasn't moved${saved ? ` (your edits are kept on the new branch ${saved})` : ''}: ${err.message}`);
+        throw new Error(`Couldn't clear the changes from your project folder, so it wasn't moved${saved ? ` (your changes are committed on the new branch ${saved})` : ''}: ${err.message}`);
       }
     }
 
     const args = target ? ['checkout', '-q', target, '--'] : ['checkout', '-q', '--detach', sha, '--'];
     const { code, stderr } = await this.run(args, { allowFail: true });
     if (code !== 0) {
-      const keptWords = saved ? ` Your edits are kept on the new branch ${saved}.` : '';
+      const keptWords = saved ? ` Your changes are committed on the new branch ${saved}.` : '';
       if (/untracked working tree files would be overwritten/i.test(stderr)) {
         const names = stderr.split('\n').filter((l) => /^\s+\S/.test(l)).map((l) => l.trim());
         throw new Error(inTheWayWords(names) + keptWords);
@@ -1192,7 +1192,7 @@ export class Repo {
     // --keep never throws away changes in that folder; it refuses instead.
     const r = await git(['reset', '--keep', '--quiet', to], { cwd: checkedOut.path, allowFail: true });
     if (r.code !== 0) {
-      throw new Error(`'${branch}' is open in the folder ${checkedOut.path} with unsaved changes in files this would change. Save (commit) or discard them there first.`);
+      throw new Error(`'${branch}' is open in the folder ${checkedOut.path} with uncommitted changes in files this would change. Commit or discard them there first.`);
     }
   }
 

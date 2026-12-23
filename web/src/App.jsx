@@ -12,7 +12,7 @@ import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { RemoveBranchDialog } from './RemoveBranch.jsx';
-import { removedNote } from './removeBranch.js';
+import { ACTION_TOAST_MS, removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
@@ -2872,7 +2872,7 @@ export default function App() {
 function Toast({ toast: t, onClose }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
-  const left = useRef(t.action ? 12000 : 5000); // time still to go before it closes by itself
+  const left = useRef(t.action ? ACTION_TOAST_MS : 5000); // time still to go before it closes by itself
   const timer = useRef(null);
   const since = useRef(0);
   const pause = () => {

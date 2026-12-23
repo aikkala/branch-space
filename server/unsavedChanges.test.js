@@ -186,7 +186,7 @@ test('POST /unsaved discard empties the list and makes no branch; a stale stamp 
     assert.equal(t.read('a.txt'), 'a.txt edited\n', 'nothing thrown away');
     // No stamp at all: refused too, never handled blindly.
     assert.equal((await t.call('/unsaved', { how: 'discard' })).body.code, UNSAVED_CODE);
-    assert.match((await t.call('/unsaved', { how: 'move', stamp: info.stamp })).body.error, /throw the edits away or keep them/);
+    assert.match((await t.call('/unsaved', { how: 'move', stamp: info.stamp })).body.error, /discard the changes or commit them/);
 
     const { status, body } = await t.call('/unsaved', { how: 'discard', stamp: stale.body.unsaved.stamp });
     assert.equal(status, 200);

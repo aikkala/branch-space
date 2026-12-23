@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { FileGroup } from './RemoveTab.jsx';
 import { commandWords, filesAndSize, leftOutWords, notRecorded, offered, othersAtWork, startTicked, ticked } from './jobFiles.js';
-import { branchTabTitle, busyTabsWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, undoWarning } from './removeBranch.js';
+import { branchTabTitle, busyTabsWords, goesWithWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, undoNote, undoWarning, unmergedWords } from './removeBranch.js';
 
 const w = commandWords;
 
@@ -81,18 +81,14 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, claud
       {claudeWorking && (
         <p className="warning remove-branch-working" role="alert">
           <b>Claude is still building {branch}.</b> Removing it stops Claude now, and the work it has in progress is lost.
-          Undo brings the branch back for a short while, but Claude won't carry on by itself.
+          Undo restores the branch, but Claude won't carry on by itself.
         </p>
       )}
       <p>
-        <b>{branch}</b> will disappear from the picture, along with Claude's notes and ideas for it
-        {info?.commands ? `, and its chats with the ${info.commands === 1 ? 'command' : `${info.commands} commands`} run in them and their output` : ''}.
+        <b>{branch}</b> will disappear from the picture, {goesWithWords(info?.commands)}
       </p>
       {unmergedCount > 0 ? (
-        <p className="warning">
-          It has {unmergedCount === 1 ? '1 commit' : `${unmergedCount} commits`} that {unmergedCount === 1 ? 'is' : 'are'} not
-          in <b>{defaultBranch}</b> yet. {unmergedCount === 1 ? 'It' : 'They'} will be thrown away.
-        </p>
+        <p className="warning">{unmergedWords(unmergedCount, defaultBranch)}</p>
       ) : !claudeWorking && (
         <p className="muted">Everything on it is already in <b>{defaultBranch}</b>, so nothing is lost.</p>
       )}
@@ -142,7 +138,7 @@ export function RemoveBranchDialog({ branch, defaultBranch, unmergedCount, claud
       {looking && <p className="muted small">The files its commands made couldn&apos;t be looked up ({looking}), so none can be deleted here.</p>}
       {warning
         ? <p className="warning small">{warning}</p>
-        : <p className="muted small">You can undo this for a short while from the message that appears afterwards.</p>}
+        : <p className="muted small">{undoNote()}</p>}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <button onClick={close} disabled={busy}>Cancel</button>
