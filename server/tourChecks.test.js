@@ -66,6 +66,13 @@ test('the accounts window is toured as cards: the list, an account waiting for i
   assert.ok(screen('launcher-accounts').shows.includes('css:.account-card'));
   assert.ok(screen('launcher-accounts-signin')?.shows.includes('Sign-in not finished'));
   assert.ok(screen('launcher-accounts-signin').situation);
+  // The wording and order: a pointer to where a project's account is chosen, a retry for "Couldn't check", a clear
+  // name for dropping an unfinished account, those buttons after the steps, and what Done does to a half-set-up one.
+  assert.ok(window.includes('Settings → Claude account'), 'it says where a project’s account is chosen');
+  assert.ok(window.includes('signedIn === null') && window.includes('Check again'), 'a account that couldn’t be checked can be checked again');
+  assert.ok(window.includes('Discard this account') && !window.includes('Don’t add'), 'dropping an unfinished account says what it does');
+  assert.ok(window.indexOf('<SignInSteps account={a} />') < window.indexOf('account-after-steps'), 'Check again and Discard come after the steps');
+  assert.ok(window.includes('closing the window drops it'), 'Done says what happens to an account not signed in yet');
   assert.ok(screen('launcher-accounts-add')?.typing, 'the new account\'s name is also taken with the keyboard open');
 });
 
