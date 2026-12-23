@@ -70,6 +70,11 @@ test('marking releases: suggested name and notes, listing, removing', async () =
     assert.equal(made.shared, false);
     await assert.rejects(markRelease(repo, { sha: first, name: 'v1.0' }), /already a release called v1.0/);
     await assert.rejects(markRelease(repo, { sha: first, name: 'v 2' }), /without spaces/);
+    // (git takes "-f" or "--repo=x" as a tag name, but `git tag` and `gh release create` would read them as options.)
+    for (const name of ['-f', '--repo=someone/else', '-d']) {
+      await assert.rejects(markRelease(repo, { sha: first, name }), /can't be used as a release name/, name);
+    }
+    assert.deepEqual((await git(['tag', '--list'], { cwd: dir })).stdout.trim().split('\n'), ['v1.0']);
 
     // More work: the next draft only lists what came after v1.0.
     await commit(dir, 'c.txt', '1', 'Fix the footer');

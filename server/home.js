@@ -103,6 +103,28 @@ export function realFolder(folder) {
   }
 }
 
+/**
+ * Make Branch Space's own folder `home` reachable by the person alone (0700): it holds chats, the commands of jobs with
+ * the variables given to them, logs, and Claude's copies of projects with the files brought along (such as .env). Made
+ * so when it is missing; one there already that others may enter is tightened, unless it is the person's home folder
+ * itself or a folder above it (a `--home` given by mistake) or belongs to someone else. Returns 'made', 'tightened' or
+ * null (nothing to do; always on Windows, whose folders are private to their owner already).
+ */
+export function keepPrivate(home, { homedir = os.homedir(), platform = process.platform, uid = process.getuid?.() } = {}) {
+  if (platform === 'win32') return null;
+  const dir = path.resolve(home);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return 'made';
+  }
+  const rel = path.relative(dir, path.resolve(homedir));
+  if (!rel || (!rel.startsWith('..') && !path.isAbsolute(rel))) return null;
+  const st = fs.statSync(dir);
+  if (!st.isDirectory() || (uid != null && st.uid !== uid) || (st.mode & 0o077) === 0) return null;
+  fs.chmodSync(dir, 0o700);
+  return 'tightened';
+}
+
 /** Whether two homes are the same folder (also when one is reached through a link). */
 export function sameFolder(a, b) {
   return realFolder(a) === realFolder(b);

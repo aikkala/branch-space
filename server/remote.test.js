@@ -24,6 +24,8 @@ test('recognises remote URLs', () => {
     assert.ok(isRemoteUrl(u), u);
   }
   for (const p of ['/home/me/repo', './repo', 'repo', 'C:\\repo', '']) assert.ok(!isRemoteUrl(p), p);
+  // (An address starting with a dash would be read by git clone as an option: -u is --upload-pack.)
+  for (const p of ['-u@host:x', '-uid@h:repo', '--upload-pack=touch@h:x']) assert.ok(!isRemoteUrl(p), p);
   assert.equal(repoNameFromUrl('https://github.com/a/project.git'), 'project');
   assert.equal(repoNameFromUrl('git@github.com:a/project.git'), 'project');
   assert.equal(displayUrl('https://user:secret@github.com/a/b.git'), 'https://github.com/a/b.git');

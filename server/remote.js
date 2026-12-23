@@ -14,7 +14,8 @@ import { git, GH_CREDENTIALS, needsSignIn } from './git.js';
  * as they are.
  */
 
-const SCP_LIKE = /^[\w.-]+@[\w.-]+:(?!\/\/)/; // git@github.com:owner/repo.git
+// git@github.com:owner/repo.git (never starting with a dash: `git clone -u@host:x` would read it as --upload-pack).
+const SCP_LIKE = /^\w[\w.-]*@[\w.-]+:(?!\/\/)/;
 
 /** Does this look like a git remote URL rather than a path on this machine? */
 export function isRemoteUrl(value) {

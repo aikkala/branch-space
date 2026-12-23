@@ -172,3 +172,23 @@ test("when Claude's work finishes, results left in its folder are kept before th
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('the results of a branch called ".." are never the project\'s whole data folder', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'outputs-dots-'));
+  try {
+    fs.writeFileSync(path.join(dataDir, 'tasks.json'), '{}');
+    fs.mkdirSync(path.join(dataDir, 'outputs', 'feature_x'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'outputs', 'feature_x', 'result.csv'), 'a,b\n');
+    for (const branch of ['..', '.']) {
+      assert.equal(path.dirname(outputsDir(dataDir, branch)), path.join(dataDir, 'outputs'), branch);
+      assert.equal(hasOutputs(dataDir, branch), false, branch);
+      assert.equal(keptOutputs(dataDir, branch), null, branch);
+      dropOutputs(dataDir, branch);
+    }
+    // "Delete" with such a name removed nothing that belongs to anything else.
+    assert.ok(fs.existsSync(path.join(dataDir, 'tasks.json')));
+    assert.ok(fs.existsSync(path.join(dataDir, 'outputs', 'feature_x', 'result.csv')));
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

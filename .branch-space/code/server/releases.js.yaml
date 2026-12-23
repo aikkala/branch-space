@@ -6,8 +6,8 @@ symbols:
     notes: Plain tags made outside Branch Space count as releases too, without notes.
     fingerprint: f8e70488
   checkReleaseName:
-    description: Says what is wrong with a proposed release name (spaces, characters git refuses, or a name already used), or nothing when it will do.
-    fingerprint: ff724401
+    description: Says what is wrong with a proposed release name (spaces, characters git refuses, a leading dash that git commands would read as an option, or a name already used), or nothing when it will do.
+    fingerprint: f734b6d9
   previousRelease:
     description: The newest release a commit already contains, used for suggesting the next name and for the notes.
     fingerprint: cce27d1e

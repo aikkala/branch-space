@@ -255,7 +255,8 @@ export function cloneRepo(url, dest, onProgress = () => {}) {
       return;
     }
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    const child = spawn('git', ['clone', '--progress', url, dest], {
+    // (`--`: the address is never read as an option, whatever it starts with.)
+    const child = spawn('git', ['clone', '--progress', '--', url, dest], {
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' },
     });
     let tail = '';
