@@ -25,6 +25,7 @@ import {
 import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { routeUpgrade } from './pty.js';
+import { allowedHost, allowedHostsFrom, guardRequests } from './requestGuard.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, TEST_COPY_NOTE } from './home.js';
@@ -635,6 +636,10 @@ function findRecent(id) {
 
 // ---- routes -------------------------------------------------------------------------------------------------
 const app = express();
+// Only Branch Space's own page, at an address of this computer, is answered (see requestGuard.js and docs/security.md):
+// another web site open in the browser can't make it run anything, also not by pointing a name of its own at 127.0.0.1.
+const hosts = allowedHostsFrom(STATE_DIR);
+app.use(guardRequests(STATE_DIR, { hosts }));
 // (Room for a long list of ticked files, see the Console's "Also delete files".)
 app.use(express.json({ limit: '1mb' }));
 
@@ -940,8 +945,8 @@ if (fs.existsSync(dist)) {
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
-// (Only Branch Space's own page may connect, see routeUpgrade in pty.js.)
-server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss }));
+// (Only Branch Space's own page, at an address it answers to, may connect: see routeUpgrade in pty.js.)
+server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss, hostAllowed: (host) => allowedHost(host, { extra: hosts.names() }) }));
 
 updater?.on('status', () => {
   for (const p of projects.values()) p.broadcast({ type: 'graph' });

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
+import { allowedHost, sameOrigin } from './requestGuard.js';
 
 // A job's pseudo-terminal ("pty"): each command run as a job (see chatJobs.js) runs in a real terminal of its own
 // behind the scenes, so progress bars, colours and programs that ask questions (sudo's password, "continue? y/n") work
@@ -299,24 +300,6 @@ export function readsTerminal(rootPid, { proc = '/proc', arch = process.arch, pl
 }
 
 /**
- * Whether a WebSocket request comes from Branch Space's own page: a browser always says which page opened it
- * (Origin), and that must be this app's address (as the browser reached it, also through a proxy), so another web
- * site open in the browser can't reach a terminal. Requests from outside a browser carry no Origin.
- */
-export function sameOrigin(headers = {}) {
-  const origin = headers.origin;
-  if (!origin) return true;
-  let host;
-  try {
-    host = new URL(origin).host.toLowerCase();
-  } catch {
-    return false;
-  }
-  const own = [headers.host, ...String(headers['x-forwarded-host'] ?? '').split(',')].map((h) => String(h ?? '').trim().toLowerCase()).filter(Boolean);
-  return own.includes(host);
-}
-
-/**
  * One pseudo-terminal: `argv` in a real terminal in `cwd`, with `env`. Emits 'data' (text it
  * shows) and 'exit' ({ code }). Keeps the end of what it showed (`replay`).
  */
@@ -444,9 +427,10 @@ export class PtySession extends EventEmitter {
 
 /**
  * A page asks for a WebSocket: /ws/<project id> for a project's live updates (`wss`). Only Branch Space's own page may
- * open it (see sameOrigin). `projectOf(id)` finds an open project.
+ * open it, sent to an address Branch Space answers to (`hostAllowed`, see allowedHost and sameOrigin in
+ * requestGuard.js). `projectOf(id)` finds an open project.
  */
-export function routeUpgrade(req, socket, head, { projectOf, wss }) {
+export function routeUpgrade(req, socket, head, { projectOf, wss, hostAllowed = (host) => allowedHost(host) }) {
   const refuse = (status) => {
     socket.write(`HTTP/1.1 ${status}\r\n\r\n`);
     socket.destroy();
@@ -458,6 +442,7 @@ export function routeUpgrade(req, socket, head, { projectOf, wss }) {
   } catch {
     /* not a project's address */
   }
+  if (!hostAllowed(req.headers.host)) return refuse('403 Forbidden');
   const project = id ? projectOf(id) : null;
   if (!project) return refuse('404 Not Found');
   if (!sameOrigin(req.headers)) return refuse('403 Forbidden');
