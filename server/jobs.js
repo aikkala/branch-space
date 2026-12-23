@@ -726,11 +726,15 @@ export class Jobs extends EventEmitter {
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: originalPrompt ?? prompt });
+    let made = false;
     try {
       await repo.createBranch(branch, baseSha, (await repo.branchExists(base)) ? base : null);
+      made = true;
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
       await closeCopies(deps, { save: false, dropCreated: true });
+      // (The branch was made just now and nothing is on it yet: it goes again, so the task can be started once more.)
+      if (made) await repo.run(['update-ref', '-d', `refs/heads/${branch}`, baseSha], { allowFail: true });
       throw err;
     }
 
