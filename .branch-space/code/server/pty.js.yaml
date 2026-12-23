@@ -41,7 +41,7 @@ symbols:
     description: "Whether what runs in the terminal waits for something to be typed right now, where the computer can tell."
     fingerprint: bc9737f4
   plainText:
-    description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar kept as it ended."
+    description: "What a command printed as plain text for Claude: full-screen programs' screens left out, colours and cursor movements taken out, and a progress bar or spinner kept as it ended (a line redrawn after a return to its start or to a column, and erased, shows only its last state)."
     fingerprint: a1925ac6
   runsUnder:
     description: "Whether a shell started in a pseudo-terminal has anything running under it, as Linux's /proc says; unknown on other systems."
