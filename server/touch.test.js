@@ -135,3 +135,20 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
   assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One job waits in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 0 }), '');
 });
+
+test('notes in the picture say "tap for details" on a touch screen and "click for details" with a mouse', async () => {
+  const { detailsHint, TOUCH_QUERY } = await import('../web/src/touch.js');
+  assert.equal(detailsHint(true), 'tap for details');
+  assert.equal(detailsHint(false), 'click for details');
+  assert.equal(detailsHint(), 'click for details', 'no page to ask (as here): the mouse wording');
+  const before = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = (q) => ({ matches: q === TOUCH_QUERY });
+    assert.equal(detailsHint(), 'tap for details');
+    const { prClashText, unfinishedSubText } = await import('../web/src/branchLabel.js');
+    assert.equal(prClashText({ number: 3, against: 'main' }), 'PR #3 clashes with main — tap for details');
+    assert.equal(unfinishedSubText({ text: 'Out of usage · resets 9 PM' }), 'Out of usage · resets 9 PM — tap for details');
+  } finally {
+    globalThis.matchMedia = before;
+  }
+});

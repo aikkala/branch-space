@@ -178,3 +178,9 @@ test("a long name's label takes the room of its shortened name, so an open PR's 
   assert.ok(short.link.to.x < full.link.to.x, `${short.link.to.x} < ${full.link.to.x}`);
   assert.ok(short.g.width <= full.g.width);
 });
+
+test('a branch with an open PR has no "PR #N" after its name: the number is on its PR line, shown once', () => {
+  const state = { defaultBranch: 'main', commitCounts: { feature: 1 }, openPrs: { own: [{ number: 6, branch: 'feature' }], forks: [] }, prs: { feature: { number: 6, state: 'open', base: 'main' } } };
+  const without = { ...state, openPrs: { own: [], forks: [] }, prs: {} };
+  assert.equal(labelWidth('feature', false, state, { nameRow: true }), labelWidth('feature', false, without, { nameRow: true }));
+});

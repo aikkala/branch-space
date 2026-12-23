@@ -72,8 +72,11 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `lanes` (optional): the rows the lines had last time (the `lanes` of an earlier result). Each line keeps its row
  * while it is still free there; otherwise, and for new lines, the free row nearest the main line. When that leaves the
  * picture TIDY_ROWS or more rows taller than a fresh packing, it is packed afresh instead (`tidied` in the result).
+ * `forkPrs` (optional): open PRs from someone else's copy of the project (`openPrs.forks`, see forkPrs.js), each drawn
+ * like a branch on a row of its own below all the others (`forkLines` in the result, see placeForkRows).
+ * `forkLabelWidth(pr)` (optional) is how wide the label at such a row's tip is (px).
  */
-export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], remote = 'origin', lanes: remembered = null }) {
+export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], forkPrs = [], forkLabelWidth = null, remote = 'origin', lanes: remembered = null }) {
   commits = orderForCombined(commits, combined);
   const idx = new Map(commits.map((c, i) => [c.sha, i]));
   const bySha = new Map(commits.map((c) => [c.sha, c]));
@@ -266,8 +269,15 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   }));
   const linked = new Set(combinedLinks.map((l) => l.sha));
 
-  const ys = lines.map((l) => l.head?.y ?? 0);
-  const tipXs = lines.map((l) => l.tip?.x ?? 0);
+  // PRs from someone else's copy: a row each, below everything else (see placeForkRows).
+  const forkLines = placeForkRows({
+    forkPrs, commits, idx, from, nodes, lines, placed: [...order.map((ch) => ch.lane)], defaultBranch, remote,
+    labelWidth: forkLabelWidth ?? ((pr) => defaultLabelWidth(pr?.title ?? '')),
+  });
+  for (const f of forkLines) prReach = Math.max(prReach, f.reach / DX + from);
+
+  const ys = [...lines.map((l) => l.head?.y ?? 0), ...forkLines.map((f) => f.tip.y)];
+  const tipXs = [...lines.map((l) => l.tip?.x ?? 0), ...forkLines.map((f) => f.tip.x)];
   // Remote-marker names sit under their commit. Neighbouring markers (or a branch label nearby) would make
   // them run into each other, so each takes the first row below its commit that is still free.
   const taken = lines
@@ -335,12 +345,13 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   return {
     nodes,
     lines,
+    forkLines,
     merges,
     remoteMarks,
     releaseMarks,
     combinedMarks,
     combinedLinks,
-    width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs, X(prReach)),
+    width: Math.max(Math.max(commits.length - 1 - from, 1) * DX, ...tipXs, X(prReach) + (Number.isFinite(prReach) ? PR_LABEL_ROOM : 0)),
     minX: from > 0 ? -HISTORY_FADE * DX : 0,
     minY: Math.min(0, ...ys),
     maxY: Math.max(0, ...ys),
@@ -354,6 +365,64 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     moved,
     tidied,
   };
+}
+
+/**
+ * Rows for open PRs from someone else's copy of the project (`forkPrs`: openPrs.forks, [{ number, title, base, from,
+ * headTime }]). Their branch isn't here, so each is drawn like a branch of its own: out of the commit its work started
+ * from (`from`, where it meets the main line; main's newest commit when that commit isn't here, and in from the faded
+ * past like other lines when it is folded away) to an end-dot placed by when its newest commit was made (`headTime`, in
+ * seconds like the commits' `time`), as other branches' ends are, and at least a column past where it starts. Each gets
+ * a row of its own below all the other lines, so its label never lands on another branch and there is no packing to
+ * redo, however many there are. Each row's dashed PR line lands further right than those of the rows above it (and past
+ * their labels), so those lines nest rather than cross. `placed`: the rows the other lines took. Resolves to [{ number, pr, lane, points,
+ * start, tip, cut, base, labelWidth, reach }]: `base` the drawn name of the line the PR goes into, `reach` how far right
+ * its dashed PR line lands (as prLinks draws it, past the label).
+ */
+/** How far right of the line of the row above a fork row's dashed PR line lands at least (px). */
+const FORK_NEST = 24;
+
+function placeForkRows({ forkPrs, commits, idx, from, nodes, lines, placed, defaultBranch, remote, labelWidth }) {
+  if (!forkPrs?.length) return [];
+  const main = lines.find((l) => l.name === defaultBranch && !l.remote && l.tip);
+  if (!main) return [];
+  const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
+  // The newest commit time up to each column (only ever grows, so it can be searched by halves).
+  const latest = [];
+  let newest = -Infinity;
+  for (const c of commits) latest.push((newest = Math.max(newest, Number.isFinite(c.time) ? c.time : -Infinity)));
+  const firstAfter = (t) => {
+    let lo = 0;
+    let hi = latest.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (latest[mid] > t) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+  let down = 0;
+  for (const lane of placed) if (lane > 0 && lane % 2 === 0) down = Math.max(down, lane / 2);
+  const mainCol = idx.get(main.headSha) ?? from;
+  // Each row's dashed line goes up past the rows above it, so it lands further right than theirs: the lines nest
+  // instead of crossing each other or running up through those rows' labels.
+  let outer = -Infinity;
+  return forkPrs.map((pr, i) => {
+    const lane = 2 * (down + 1 + i);
+    const y = laneY(lane);
+    const known = pr.from != null && idx.has(pr.from);
+    const baseCol = known ? idx.get(pr.from) : mainCol;
+    const cut = baseCol < from;
+    const start = cut ? { x: -HISTORY_FADE * DX, y } : (known ? nodes.get(pr.from) : null) ?? main.head ?? main.tip;
+    let col = Number.isFinite(pr.headTime) ? firstAfter(pr.headTime) - 0.5 : baseCol + 1;
+    col = Math.max(col, (cut ? from : baseCol) + 1);
+    const tip = { x: (col - from) * DX, y };
+    const dst = byName.get(pr.base) ?? byName.get(`${remote}/${pr.base}`) ?? main;
+    const width = labelWidth(pr);
+    const reach = Math.max(dst.tip.x, tip.x + LABEL_DX + width + PR_TURN_GAP + DX, outer + FORK_NEST);
+    outer = Math.max(outer, reach, tip.x + LABEL_DX + width);
+    return { number: pr.number, pr, lane, points: [start, tip], start, tip, cut, base: dst.name, labelWidth: width, reach };
+  });
 }
 
 /**
@@ -637,6 +706,66 @@ export function mergePath(from, to, shape = 'curve') {
 }
 
 /**
+ * Room kept right of where the furthest PR line lands (px), so the picture is fitted with that line's label in view:
+ * the label sits across its last, upright stretch, about half of it to the right (see placePrBadges).
+ */
+const PR_LABEL_ROOM = 130;
+
+/** How long and wide the arrowhead at the end of an open PR's dashed line is (px). */
+export const PR_ARROW = { length: 9, half: 5 };
+
+/**
+ * The shape of an open PR's dashed line, from its branch's end-dot (`from`) to where it would go in (`to`, on the row of
+ * the branch it goes into): straight on along the branch's own row, then one bend, and straight up (or down) into `to`,
+ * so it arrives across that row rather than along it and is never mistaken for that branch's own line. It stops `gap`
+ * px short of `to` (the ring or end-dot drawn there), where an arrowhead points into it. Lines between two points on
+ * the same row just run straight across, arrow pointing on. Resolves to { d, arrow, end, points }: the dashed part
+ * (ending where the arrowhead starts), the arrowhead's outline, the arrowhead's point, and points along the whole line
+ * (for placing its label).
+ */
+export function prPath(from, to, gap = 0) {
+  const { length, half } = PR_ARROW;
+  if (from.y === to.y) {
+    const s = Math.sign(to.x - from.x) || 1;
+    const end = { x: to.x - s * gap, y: to.y };
+    const base = end.x - s * length;
+    const points = [];
+    const step = sampleStep(end.x - from.x);
+    for (let x = from.x; s > 0 ? x <= end.x : x >= end.x; x += step * s) points.push({ x, y: from.y });
+    return { d: `M${from.x},${from.y} L${base},${end.y}`, arrow: `M${base},${end.y - half} L${end.x},${end.y} L${base},${end.y + half} Z`, end, points };
+  }
+  const s = Math.sign(to.y - from.y);
+  const end = { x: to.x, y: to.y - s * gap };
+  const bendX = Math.max(from.x, to.x - DX);
+  const dx = to.x - bendX;
+  const rise = Math.min(Math.max(dx, 1), Math.abs(end.y - from.y));
+  const turnEnd = { x: to.x, y: from.y + s * rise };
+  const c1 = { x: bendX + dx * 0.55, y: from.y };
+  const c2 = { x: to.x, y: from.y + s * rise * 0.45 };
+  const baseY = end.y - s * length;
+  const straight = s * (baseY - turnEnd.y) > 0 ? ` L${to.x},${baseY}` : '';
+  const d = `M${from.x},${from.y} L${bendX},${from.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${turnEnd.x},${turnEnd.y}${straight}`;
+  const arrow = `M${to.x - half},${baseY} L${end.x},${end.y} L${to.x + half},${baseY} Z`;
+  const points = [];
+  for (let x = from.x, step = sampleStep(bendX - from.x); x < bendX; x += step) points.push({ x, y: from.y });
+  const cubic = (t, a, b, c, e) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * e;
+  const steps = Math.max(1, Math.ceil(Math.max(dx, rise) / 4));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    points.push({ x: cubic(t, bendX, c1.x, c2.x, turnEnd.x), y: cubic(t, from.y, c1.y, c2.y, turnEnd.y) });
+  }
+  const step = sampleStep(end.y - turnEnd.y);
+  for (let y = turnEnd.y + s * step; s * (end.y - y) >= 0; y += s * step) points.push({ x: to.x, y });
+  return { d, arrow, end, points };
+}
+
+/** How far apart the points along a straight stretch of a PR line are (px): every 5 px, but at most about 40 in all. */
+const sampleStep = (length) => Math.max(5, Math.abs(length) / 40);
+
+/** How far short of where it lands a PR line's arrow stops: at the ring there, or at the edge of the end-dot it goes into. */
+const prGap = (landing, dst) => (landing ? 7 : dst?.remote ? 11 : 13);
+
+/**
  * Does an open PR clash with the branch it asks to go into? Any one of these is enough:
  * - GitHub's own answer (`githubPr.mergeable === 'CONFLICTING'`), but only while the branch's tip (`tipSha`) is still
  *   the one GitHub checked (`githubPr.headSha`): after a push its answer may lag behind;
@@ -741,12 +870,17 @@ export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
  * goes into, its dashed line runs on past the branch's name (the label's first row only) before it turns, instead of
  * crossing the name.
  * `goingIn` (see openPrList): PRs being brought into their main line right now, drawn with `goingIn` set.
- * Resolves to [{ branch, line, base, number, title, from, to, d, mid, landing, behindHere, goingIn, conflict, githubSays, githubStale }]:
- * `branch` is the PR's branch name, `line` the name of the line actually drawn for it (the one to select when the link
- * is clicked), `behindHere` whether it is drawn from GitHub's copy because the branch here is only behind it, `landing` the point past the base branch's end where the work would come in (null when the line ends at
- * the base branch's end-dot), drawn as a small ring so the two dashed lines meeting there don't end in a bare point.
+ * `forkLines` (layout's): rows for PRs from someone else's copy; each gets its dashed line too, marked `fork`.
+ * Every line has the shape prPath gives: along the branch's row, then one bend and straight into where it would go in,
+ * ending in an arrowhead (`arrow`), so it reads as the branch's proposal and never runs along the other branch's row.
+ * Resolves to [{ key, branch, line, base, number, title, from, to, d, arrow, end, points, mid, landing, behindHere, goingIn, fork, conflict, githubSays, githubStale }]:
+ * `key` tells the links apart (the branch name, or `fork:#N`), `branch` is the PR's branch name, `line` the name of the
+ * line actually drawn for it (the one to select when the link is clicked; null for a fork's row), `behindHere` whether
+ * it is drawn from GitHub's copy because the branch here is only behind it, `landing` the point past the base branch's
+ * end where the work would come in (null when the line ends at the base branch's end-dot), drawn as a small ring the
+ * arrow points into.
  */
-export function prLinks({ lines, prs = {}, githubPrs = [], goingIn = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, defaultBranch = null, labelWidth = null }) {
+export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], goingIn = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, defaultBranch = null, labelWidth = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const onGithub = new Map();
@@ -764,10 +898,8 @@ export function prLinks({ lines, prs = {}, githubPrs = [], goingIn = [], remote 
     // running on beyond the branch's name (the same stretch layout keeps clear on the branch's lane).
     const nameEnd = labelWidth ? from.x + prTurnAfter(src.name, !!src.remote, labelWidth) : from.x;
     const to = { x: Math.max(dst.tip.x, nameEnd + DX), y: dst.tip.y };
-    let d = mergePath(from, to);
     const landing = to.x > dst.tip.x ? to : null;
-    if (landing) d += ` M${dst.tip.x},${dst.tip.y} L${to.x},${to.y}`;
-    const bendX = Math.max(from.x, to.x - DX);
+    const { d, arrow, end, points } = prPath(from, to, prGap(landing, dst));
     const gh = onGithub.get(branch) ?? [...onGithub.values()].find((g) => g.number === pr.number);
     // A PR made or taken in here keeps GitHub's word on it too, asked more often and set aside right after newer
     // changes were sent (when GitHub may still answer about the older ones): that one wins when it has one.
@@ -787,10 +919,30 @@ export function prLinks({ lines, prs = {}, githubPrs = [], goingIn = [], remote 
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, mid: { x: (bendX + to.x) / 2, y: (from.y + to.y) / 2 }, landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
+    links.push({ key: branch, branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, arrow, end, points, mid: prMid(from, to), landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
+  }
+  // PRs from someone else's copy (layout's forkLines): from the end-dot of their own row, drawn the same way. Whether
+  // they clash only GitHub can say (the app has no check of its own for them).
+  for (const f of forkLines ?? []) {
+    const dst = byName.get(f.base) ?? null;
+    if (!dst) continue;
+    const from = f.tip;
+    const to = { x: Math.max(dst.tip.x, f.reach), y: dst.tip.y };
+    const landing = to.x > dst.tip.x ? to : null;
+    const { d, arrow, end, points } = prPath(from, to, prGap(landing, dst));
+    const base = f.pr.base ?? dst.name;
+    const gh = (githubPrs ?? []).find((g) => g?.number === f.number) ?? null;
+    const clash = prClash({ base, githubPr: gh, defaultBranch, tipSha: f.pr.sha ?? null });
+    links.push({
+      key: `fork:#${f.number}`, fork: true, branch: f.pr.branch ?? `#${f.number}`, owner: f.pr.owner ?? null, line: null, base, number: f.number, title: f.pr.title ?? null,
+      from, to, d, arrow, end, points, mid: prMid(from, to), landing, behindHere: false, goingIn: false, ...clash,
+    });
   }
   return links;
 }
+
+/** The middle of a PR's dashed line, where its label goes when nothing is in the way: halfway up its last stretch. */
+const prMid = (from, to) => (from.y === to.y ? { x: (from.x + to.x) / 2, y: to.y } : { x: to.x, y: (from.y + to.y) / 2 });
 
 /**
  * What clicking an open PR's badge on its dashed line opens: that PR's review view (with what is already known of it,

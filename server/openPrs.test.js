@@ -106,7 +106,11 @@ test("downloads PRs from someone else's copy and says where their work started",
       author: 'alice',
       sha: s.tip,
       from: s.start,
+      headTime: forks[0].headTime,
     });
+    // When its newest commit was made, in seconds like the commits' own times, for where its row ends.
+    const tipTime = Number((await git(['log', '-1', '--format=%ct', s.tip], { cwd: s.work })).stdout.trim());
+    assert.equal(forks[0].headTime, tipTime);
     // Its code is kept in the hidden PR ref (not a branch, so the picture doesn't draw it as one).
     assert.equal((await git(['rev-parse', prRef(12)], { cwd: s.work })).stdout.trim(), s.tip);
     assert.equal((await repo.branches()).some((b) => b.name.includes('faster')), false);

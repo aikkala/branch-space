@@ -5,7 +5,7 @@
  */
 import { textWidth, newerRemoteCopy } from './layout.js';
 import { unfinishedWork } from './unfinished.js';
-import { prTagFor } from './forkPrs.js';
+import { detailsHint } from './touch.js';
 import { branchSuggestion, branchTag } from './suggestions.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -146,10 +146,16 @@ export function prOffersClashFix(name, state) {
   return !!state?.repo?.github && state.prs?.[name]?.state === 'open' && !!prClashOf(name, state);
 }
 
-/** The small note under a branch's name saying its PR clashes, e.g. "PR #12 clashes with main — click for details". */
+/**
+ * The small note under a branch's name saying its PR clashes, e.g. "PR #12 clashes with main — click for details"
+ * ("tap" on a touch screen, see detailsHint).
+ */
 export function prClashText(clash) {
-  return `PR #${clash.number} clashes with ${clash.against} — click for details`;
+  return `PR #${clash.number} clashes with ${clash.against} — ${detailsHint()}`;
 }
+
+/** The small note under a branch's name about its unfinished work: "Out of usage · … — click for details" (or "tap"). */
+export const unfinishedSubText = (unfinished) => `${unfinished.text} — ${detailsHint()}`;
 
 /** The room between a branch's name row and its chips (px; see BranchChips in Linked.jsx). */
 export const CHIPS_GAP = 10;
@@ -169,7 +175,7 @@ export function labelSubTexts(name, remote, state) {
   const out = [];
   if (remote) out.push(remoteSubText(name, state));
   if (job?.status === 'running') out.push(WORKING_LONGEST);
-  if (unfinished) out.push(`${unfinished.text} — click for details`);
+  if (unfinished) out.push(unfinishedSubText(unfinished));
   if (job?.status !== 'running' && !unfinished && clash) out.push(prClashText(clash));
   if (job?.status !== 'running' && !unfinished && !clash && state.suggestions?.[name]?.status === 'thinking') out.push('Claude is thinking of ideas…');
   return out;
@@ -190,8 +196,6 @@ export function labelWidth(name, remote, state, { nameRow = false, chips = 0 } =
   if (count != null) main += 8 + textWidth(commitCountText(count, name === state.defaultBranch), 11.5);
   const sync = remote ? null : remoteSyncText(name, state);
   if (sync) main += 8 + textWidth(sync.text, 11.5);
-  const prTag = prTagFor(name, { openPrs: state.openPrs, prs: state.prs });
-  if (prTag != null) main += 8 + textWidth(`PR #${prTag}`, 11);
   const suggestion = !remote && state.customisation?.isCustomisation ? branchTag(branchSuggestion(state.customisation, name)) : null;
   if (suggestion) main += 8 + textWidth(suggestion, 11);
   if (chips > 0) main += CHIPS_GAP + chips;

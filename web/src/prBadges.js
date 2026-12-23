@@ -11,8 +11,11 @@ const OFF_LINE = [16, 28];
 
 export const HIDE_LABEL = '✕ Hide this line';
 
-/** The words on a PR line's badge, or null while the PR has no number yet. */
-export const prBadgeText = (link) => (link.number != null ? `PR #${link.number}${link.conflict ? ' · clashes' : ''}` : null);
+/**
+ * The words on a PR line's badge, its one label: the PR and where it would go in ("PR #6 → main"), saying "clashes"
+ * when it does; null while the PR has no number yet.
+ */
+export const prBadgeText = (link) => (link.number != null ? `PR #${link.number}${link.base ? ` → ${link.base}` : ''}${link.conflict ? ' · clashes' : ''}` : null);
 
 /** How wide the rounded box around a badge's or button's words is (px). */
 export const pillWidth = (text) => textWidth(text, 10.5) + 12;
@@ -40,12 +43,19 @@ const around = (x, y, halfW, halfH = halfW) => box(x - halfW, y - halfH, x + hal
 
 /**
  * The parts of the picture a badge should not sit on: every branch's name and the text under it, the end-dots,
- * commits, remote markers, release flags, the "Your project folder" pin and the rings where PRs would come in.
- * `lines`, `nodes`, `remoteMarks` and `releaseMarks` are layout's; `nameWidth(line)` is how wide the first row of a
- * branch's label is and `subText(line)` the small text under its name (or null); `pin` is { node, width, rows }.
+ * commits, remote markers, release flags, the "Your project folder" pin, the rings where PRs would come in, and the
+ * rows of PRs from someone else's copy (their end-dot, label and tag).
+ * `lines`, `nodes`, `remoteMarks`, `releaseMarks` and `forkLines` are layout's; `nameWidth(line)` is how wide the first
+ * row of a branch's label is and `subText(line)` the small text under its name (or null); `pin` is { node, width, rows }.
  */
-export function pictureObstacles({ lines, nodes = new Map(), remoteMarks = [], releaseMarks = [], links = [], pin = null, nameWidth, subText = () => null }) {
+export function pictureObstacles({ lines, nodes = new Map(), remoteMarks = [], releaseMarks = [], links = [], forkLines = [], pin = null, nameWidth, subText = () => null }) {
   const out = [];
+  for (const f of forkLines) {
+    const x = f.tip.x + LABEL_DX;
+    const y = f.tip.y + labelOffsetY(f.lane);
+    out.push(around(f.tip.x, f.tip.y, 11));
+    out.push(box(x, y - 12, x + f.labelWidth, y + 22));
+  }
   for (const l of lines) {
     if (!l.name || !l.tip) continue;
     const x = l.tip.x + LABEL_DX;
@@ -73,8 +83,12 @@ export function pictureObstacles({ lines, nodes = new Map(), remoteMarks = [], r
   return out;
 }
 
-/** Points along a PR's dashed line, from its branch's end-dot to where it comes in (the shape prLinks draws). */
-function alongLine({ from, to }) {
+/**
+ * Points along a PR's dashed line, from its branch's end-dot to where it comes in: those prLinks gives (see prPath), or
+ * for a link without them an S-bend from `from` to `to`.
+ */
+function alongLine({ from, to, points: given = null }) {
+  if (given?.length) return [...given];
   const bendX = Math.max(from.x, to.x - DX);
   const points = [];
   for (let x = from.x; x < bendX; x += 5) points.push({ x, y: from.y });
