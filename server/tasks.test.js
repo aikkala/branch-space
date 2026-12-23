@@ -176,6 +176,32 @@ test('remembers which GitHub issue a task was made from', () => {
   }
 });
 
+test('a task whose branch name was just taken by another task is started again on the next free name', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'Add dark mode', base: 'main', title: 'Add dark mode' });
+    const tried = [];
+    const startJob = async ({ branch }) => {
+      tried.push(branch);
+      if (tried.length <= 2) throw Object.assign(new Error(`Branch '${branch}' already exists`), { branchTaken: true });
+    };
+    await list.start(t.id, { startJob, taken: [] });
+    assert.deepEqual(tried, ['feature/add-dark-mode', 'feature/add-dark-mode-2', 'feature/add-dark-mode-3']);
+    assert.equal(t.branch, 'feature/add-dark-mode-3');
+    assert.equal(t.status, 'building');
+
+    // Other failures are not retried.
+    const u = list.add({ prompt: 'Other', base: 'main', title: 'Other thing' });
+    let calls = 0;
+    await assert.rejects(list.start(u.id, { startJob: async () => { calls++; throw new Error('boom'); }, taken: [] }), /boom/);
+    assert.equal(calls, 1);
+    assert.equal(u.status, 'waiting');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('knows which GitHub issues the work on a branch resolves, including the tasks it builds on', async () => {
   const dir = tmp();
   try {
