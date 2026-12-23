@@ -79,6 +79,21 @@ export function newestRelease(appDir, ref) {
   return newestReleaseWith((args) => gitSync(appDir, args).stdout, ref);
 }
 
+/**
+ * The version of this copy for `branch-space --version` and its help: the release it is at ("v0.5"), the newest
+ * release in its history and its commit when it has changes since ("v0.5 + later changes (16cb478)"), or `fallback`
+ * (package.json's version, which isn't kept up to date with releases) when it isn't a git checkout.
+ */
+export function versionText(appDir, fallback) {
+  if (!fs.existsSync(path.join(appDir, '.git'))) return fallback;
+  const head = gitSync(appDir, ['rev-parse', '--verify', '-q', 'HEAD']).stdout.trim();
+  if (!head) return fallback;
+  const short = head.slice(0, 7);
+  const release = newestRelease(appDir, 'HEAD');
+  if (!release) return `${fallback} (${short})`;
+  return release.sha === head ? release.name : `${release.name} + later changes (${short})`;
+}
+
 /** The remote-tracking branch this copy follows ("refs/remotes/origin/main") and its remote, or null. */
 export function upstreamOf(appDir) {
   const ref = gitSync(appDir, ['rev-parse', '--symbolic-full-name', '@{u}']).stdout.trim();

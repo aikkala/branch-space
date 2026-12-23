@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
-import { checkCopy, noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice, updateInstalledCopy } from './selfupdate.js';
+import { checkCopy, noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice, updateInstalledCopy, versionText } from './selfupdate.js';
 import { checkForUpdate, fetchUpdates, installedSource, readReopenFile, startedVersion, writeReopenFile } from './update.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
@@ -272,5 +272,26 @@ test('the default is written down for an older `branch-space` command, marked as
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('versionText names the release the copy is at, not package.json\'s version', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-version-'));
+  try {
+    assert.equal(versionText(dir, '0.1.0'), '0.1.0', 'not a git checkout: package.json\'s version');
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a');
+    await git(['add', '.'], { cwd: dir });
+    await git([...ID, 'commit', '-q', '-m', 'first'], { cwd: dir });
+    const sha = async () => (await git(['rev-parse', '--short=7', 'HEAD'], { cwd: dir })).stdout.trim();
+    assert.equal(versionText(dir, '0.1.0'), `0.1.0 (${await sha()})`, 'no release yet');
+    await git(['tag', 'v0.4'], { cwd: dir });
+    await git([...ID, 'commit', '-q', '--allow-empty', '-m', 'second'], { cwd: dir });
+    await git(['tag', 'v0.5'], { cwd: dir });
+    assert.equal(versionText(dir, '0.1.0'), 'v0.5');
+    await git([...ID, 'commit', '-q', '--allow-empty', '-m', 'third'], { cwd: dir });
+    assert.equal(versionText(dir, '0.1.0'), `v0.5 + later changes (${await sha()})`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
