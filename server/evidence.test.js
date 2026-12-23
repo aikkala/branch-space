@@ -63,6 +63,27 @@ claims:
   }
 });
 
+test('a branch called ".." can\'t reach files outside its own evidence folder', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'evidence-dots-'));
+  try {
+    fs.writeFileSync(path.join(dataDir, 'chat.json'), '{"secret":1}');
+    fs.mkdirSync(path.join(dataDir, 'evidence'));
+    fs.writeFileSync(path.join(dataDir, 'evidence', 'tasks.json'), '{}');
+    for (const branch of ['..', '.', '...']) {
+      assert.equal(path.dirname(storeDir(dataDir, branch)), path.join(dataDir, 'evidence'), branch);
+      assert.notEqual(path.basename(storeDir(dataDir, branch)).replace(/\./g, ''), '', branch);
+    }
+    assert.equal(storedFile(dataDir, '..', 'chat.json'), null);
+    assert.equal(storedFile(dataDir, '.', 'tasks.json'), null);
+    assert.equal(manifestPath('..'), '.branch-space/evidence/branch.yaml');
+    // Real branch names are as before.
+    assert.equal(manifestPath('feature/dark-theme'), '.branch-space/evidence/feature_dark-theme.yaml');
+    assert.equal(manifestPath('v1.2-fix'), '.branch-space/evidence/v1.2-fix.yaml');
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('matches done-conditions by their words, and paths by folders and patterns', () => {
   const conds = ['The settings window lists every kind of work', 'Each kind has its own model picker'];
   assert.equal(matchCondition('each kind has its own model picker', conds), 1);

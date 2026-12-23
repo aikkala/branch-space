@@ -45,8 +45,14 @@ const LOCK_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 const VIDEO = /\.(mp4|webm|mov|ogv)$/i;
 
-/** A branch's name as a file name (the same as its job folder's). */
-export const branchSlug = (branch) => String(branch ?? '').replace(/[^\w.-]+/g, '_') || 'branch';
+/**
+ * A branch's name as a file name (the same as its job folder's). Never "." or ".." (no branch is called that, but a
+ * request may say so): those would name the folder itself or the one above it.
+ */
+export const branchSlug = (branch) => {
+  const slug = String(branch ?? '').replace(/[^\w.-]+/g, '_');
+  return slug && !/^\.+$/.test(slug) ? slug : 'branch';
+};
 
 /** Where a branch's evidence file is in the project: `.branch-space/evidence/<branch>.yaml`. */
 export const manifestPath = (branch) => `${EVIDENCE_DIR}/${branchSlug(branch)}.yaml`;

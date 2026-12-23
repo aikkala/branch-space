@@ -1,6 +1,9 @@
 description: >
   Evidence that a branch's work does what was asked: the evidence file Claude keeps in the branch, the review view's Evidence step built from it, Branch Space's own checks of it, and the PR comment. See docs/evidence.md.
 symbols:
+  branchSlug:
+    description: "A branch's name as a file name, for its evidence file, stored pictures and kept results; never \".\" or \"..\", so a name sent in a request can't point at the project's data folder or above it."
+    fingerprint: 95fb6146
   webLink:
     description: "An evidence item's address when it is a web one, else nothing, so a javascript: address in a branch's or PR's evidence file is never a link in the review (it stays as text)."
     fingerprint: dd0b8a4d
