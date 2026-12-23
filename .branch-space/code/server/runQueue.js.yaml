@@ -49,8 +49,8 @@ symbols:
     description: "The slots there are now, each with what runs and what waits there in order and whether it is temporary: those the setting has, and the temporary ones above it, up to the highest slot a job runs or waits in. So a temporary slot goes away only once it and every one above it are empty, and no job ever changes slot by itself."
     fingerprint: f9534ed4
   defaultSlot:
-    description: "The slot a new job goes to unless one is picked: the first empty one of the setting's slots, else the one with the fewest waiting. Temporary slots get jobs only when picked."
-    fingerprint: e62a6631
+    description: "The slot a new job goes to unless one is picked: the first empty one of the setting's slots, else the one with the fewest waiting, then the fewest running, then the lowest. Temporary slots get jobs only when picked."
+    fingerprint: 0899f6ca
   pickSlot:
     description: "The slot a new job goes to: the one the person (or Claude) asked for when there is such a slot now, temporary ones too, else the default. Never a new slot: only the person adds one."
     fingerprint: da6fa789

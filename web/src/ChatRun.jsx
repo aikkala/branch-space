@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { AFTER_ALL_TITLE, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { addWords, newSlotNumber, newSlotShort, newSlotWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
+import { addWords, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
@@ -24,7 +24,7 @@ import { Icon } from './Icons.jsx';
 /**
  * A command Claude asked to run, as a card in the chat. There are two kinds (see server/chatRuns.js):
  * - a command (a ```run block), for quick things: nothing runs until the person presses "Run now" or "Always allow this
- *   one" (that exact command then runs without asking next time); "Skip" doesn't run it. Once approved it runs straight
+ *   command" (that exact command then runs without asking next time, in any chat of the project, see alwaysWords); "Skip" doesn't run it. Once approved it runs straight
  *   away as a job of its own behind the scenes (see server/chatJobs.js), and stays on this card: its live output right
  *   here, not folded, with how it stands (running, finished OK, failed with its exit code), an answer box when it seems
  *   to wait for one (a password too, never shown; see JobInput) and a Stop button above the output. The card is called
@@ -44,7 +44,7 @@ import { Icon } from './Icons.jsx';
  * for them. One line says the branch whose code it runs on, "Runs on [branch]" with a branch picker (`branches`) while
  * it waits, adding that the output comes back to this chat when Claude named another branch than the chat's (`m.runOn`;
  * afterwards "Ran on …" for such a one; see runOnLine); its warnings and choices about the project folder are then about
- * that branch. The buttons come in groups that wrap as wholes: the main choice, then Edit and "Always allow this one",
+ * that branch. The buttons come in groups that wrap as wholes: the main choice, then Edit and "Always allow this command" (or "this job"),
  * then a quieter Skip at the end of the row. One still waiting from before its chat was closed and reopened says so.
  * One left unrun because the person wrote a new message instead says "The chat went on without it" and offers "Run it
  * after all", which puts it back waiting for their approval (see droppedCard); one they skipped doesn't.
@@ -54,7 +54,9 @@ import { Icon } from './Icons.jsx';
  * card shows them, a row each saying what runs and waits there, and a click on one adds the job to that slot, or to a
  * new temporary one with "+ New slot" (see SlotChoice), with the computer's free memory, CPU and graphics card
  * (`resources`) under them. With a single slot that is busy, "+ New slot" is a button beside "Add to queue". `tabs`: the
- * Console's tabs, for the names given there.
+ * Console's tabs, for the names given there. While a job's card offers its slots, the command and Claude's line about it
+ * stay pinned at the top of the chat as the person scrolls down to the slots, so what will run stays in view; while the
+ * queue is paused, the card says once, in the paused notice, when the job would run.
  */
 export function RunMessage({ m, n = null, job = null, jobs = [], branch, defaultBranch, branches = [], onRun, onKeep, tabState = 'open', onShowTab, onPage, slots = 1, resources = null, tabs = [] }) {
   const [busy, setBusy] = useState(null);
@@ -94,6 +96,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // (With a single slot and something running or waiting in it, "+ New slot" is a button of its own: a temporary slot 2.)
   const newSlot = !several && asJob && !queueEmpty(jobs) ? next : null;
   const alwaysSlot = chosen;
+  // ("Always allow this job/command": its label, and exactly what it allows from now on, see alwaysWords.)
+  const always = alwaysWords({ asJob, alwaysSlot: asJob && several ? alwaysSlot : null, next });
   // (With one slot and nothing running or waiting in the queue, "Start now" and "Add to queue" do the same: then "Start
   // now" comes first. Not while the queue is paused: then "Add to queue" waits until it is resumed.)
   const emptyQueue = !paused && !several && queueEmpty(jobs);
@@ -174,7 +178,11 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       <RepairedNote m={m} />
       {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
-      <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
+      {/* What will run (Claude's line about it and the command): pinned to the top of the chat while the person scrolls
+          down the card's slots to pick one, so it stays in view (see .msg-run-what.pinned). */}
+      <div className={`msg-run-what${asking && !editing && asJob && several ? ' pinned' : ''}`}>
+        <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
+      </div>
       {/* "Variables: CUDA_VISIBLE_DEVICES= …": its own variables (Claude's, or the person's), apart from the command, said
           once (while it waits, with "Change", and the project's own only counted under it). */}
       {asking ? <CardVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} />
@@ -210,7 +218,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {m.auto && (
         <span className="muted small">
-          Ran without asking, because you chose “Always allow” for this command.{' '}
+          Ran without asking, because you chose “Always allow this command” for it.{' '}
           {m.allowed && (
             <button className="link small" onClick={() => act('forget', { command: m.command })} disabled={!!busy}>Ask me next time</button>
           )}
@@ -229,8 +237,9 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                     picked={chosen} onSelect={setPick}
                     busySlot={busy?.startsWith('approve-queue-') ? (busy === 'approve-queue-new' ? 'new' : Number(busy.slice('approve-queue-'.length))) : null} />
       )}
-      {/* Paused: that a job added now waits, what "Start now" does instead, and "Resume the queue" right here. */}
-      {asking && !editing && asJob && <QueuePausedNotice card={several ? true : 'queue'} />}
+      {/* Paused: the one place the card says when this job would run (in the slot picked, once the queue is resumed),
+          what "Start now" does instead, and "Resume the queue" right here. */}
+      {asking && !editing && asJob && <QueuePausedNotice card={several ? true : 'queue'} words={pausedJobWords(jobs, slots, several ? chosen : 'queue', next)} />}
       {queued && <QueuePausedNotice />}
       {asking && !editing && (
         // The buttons in groups: the main choice, then what adjusts it, then Skip, quieter, at the end of the row (it
@@ -287,11 +296,9 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
           <span className="run-choice-group rest">
             <button className="msg-build" onClick={() => setEditing(true)} disabled={!!busy} title="Change the command before running it (nothing runs until you choose to)">Edit command</button>
             {m.canAlways && !mismatched && (
-              <button className="msg-build" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true, ...(several ? { slot: alwaysSlot } : {}) } : {}) })} disabled={!!busy}
-                      title={asJob
-                        ? `Add it to ${several ? `${alwaysSlot === 'new' ? 'a new slot' : `slot ${alwaysSlot}`} of ` : ''}the queue as a job, and next time Claude asks for exactly this job, do the same without asking`
-                        : 'Run it now, and next time Claude asks for exactly this command, run it without asking'}>
-                {busy === 'approve-always-queue' ? 'Adding…' : 'Always allow'}
+              <button className="msg-build run-always" onClick={() => act('approve', { always: true, ...(asJob ? { queue: true, ...(several ? { slot: alwaysSlot } : {}) } : {}) })} disabled={!!busy}
+                      title={always.title}>
+                {busy === 'approve-always-queue' ? 'Adding…' : always.label}
               </button>
             )}
             <button className="msg-build run-skip" onClick={() => act('skip')} disabled={!!busy} title={mismatched ? "Don't run it" : "Don't run it. Claude hears that you skipped it with your next message."}>

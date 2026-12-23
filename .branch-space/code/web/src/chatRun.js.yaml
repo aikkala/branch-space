@@ -60,8 +60,11 @@ symbols:
     description: "A card's heading with its number in front, once it has one (\"Command 2 · Ran:\")."
     fingerprint: cfe117eb
   choiceWords:
-    description: "The short sentences under a waiting card's buttons saying what they do: where the job goes in the picked slot and what \"Start now\" does instead (or, with one slot, \"Add to queue\" against \"Start now\" and \"+ New slot\"), that Skip doesn't run it, and exactly what \"Always allow\" allows from now on. It adds that writing a new message instead leaves it unrun too, with the choice to run it after all."
-    fingerprint: 1ea58ebe
+    description: "The short sentences under a waiting card's buttons saying what they do: where the job goes in the picked slot and what \"Start now\" does instead (or, with one slot, \"Add to queue\" against \"Start now\" and \"+ New slot\"), that Skip doesn't run it, and exactly what \"Always allow\" allows from now on. While the queue is paused it leaves when the job would run to the paused notice, so it is said once. It adds that writing a new message instead leaves it unrun too, with the choice to run it after all."
+    fingerprint: 4710dc0a
   droppedCard:
     description: Whether a command card was left unrun because the person wrote a new message instead of approving it, so it offers "Run it after all"; one the person skipped, or skipped for another reason, doesn't.
     fingerprint: 199222d7
+  alwaysWords:
+    description: "The \"Always allow this job\" / \"Always allow this command\" button's label, the sentence under the buttons and its hover text, saying exactly what it allows from now on: this exact command, whenever Claude asks for it again in any chat of the project, queued or run without asking, and nothing else; and when it still asks (another branch, variables of its own, no longer a plain run of a script)."
+    fingerprint: a8b3b2b1

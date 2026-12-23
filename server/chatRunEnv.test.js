@@ -241,7 +241,7 @@ test('the Variables line shows on the card once, apart from the command, before 
     // Waiting for the person: the line, with the variable, under the command, ending in "Change"; said once, under
     // one name (no "Runs with 1 variable", no "Change the variables for this command only (1)").
     const asking = html({ status: 'asking', canAlways: false, why: ENV_WHY, envAsked: true, jobVars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', secret: false }] });
-    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><div class="card-vars small"><div class="run-env small"[^>]*><span class="run-env-label">Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty\)<\/span>/);
+    assert.match(asking, /<code class="msg-run-command">python train\.py<\/code><\/div><div class="card-vars small"><div class="run-env small"[^>]*><span class="run-env-label">Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="muted"> \(empty\)<\/span>/);
     assert.match(asking, /<button type="button" class="link small"[^>]*>Change<\/button><\/div>/);
     assert.doesNotMatch(asking, /Runs with|Change the variables|Environment</);
     assert.equal((asking.match(/CUDA_VISIBLE_DEVICES=/g) ?? []).length, 1, 'the variable once');

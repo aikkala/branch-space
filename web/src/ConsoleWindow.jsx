@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Console } from './Console.jsx';
 import { Window, useWindow, usePhone } from './Window.jsx';
 import { OutputTextControls } from './OutputTextControls.jsx';
-import { queueSummary } from './runQueue.js';
+import { queueSummary, queueSummaryWhy } from './runQueue.js';
 import { SlotStrip, useQueuePaused } from './Slots.jsx';
 import { attachedToChat, besideChatBox, followChatBox, onChatMoving } from './chatPlacement.js';
 
@@ -157,7 +157,7 @@ export function ConsoleWindow({ tabs, order, jobs, made, branches, defaultBranch
 
 /**
  * On a phone or a narrow page, under the jobs: "Queue and settings", folded away at first, with how the queue stands in a
- * few words on its button. Open, it shows the queue's strip (`children`: its slots, each opening that slot in a sheet
+ * few words on its button (its hover text saying why jobs wait, see queueSummaryWhy). Open, it shows the queue's strip (`children`: its slots, each opening that slot in a sheet
  * along the bottom, "Pause the queue" and any free slot to use) and the output's text size. (The computer's load and what jobs run in are in the status line at the top.)
  */
 function QueueAndSettings({ jobs, slots, children }) {
@@ -169,7 +169,7 @@ function QueueAndSettings({ jobs, slots, children }) {
               title={open ? 'Fold the queue and settings away again' : "The queue's slots and the text size"}>
         <span className="console-more-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span className="console-more-name">Queue and settings</span>
-        <span className={`console-more-state${paused ? ' paused' : ''}`}>{queueSummary(jobs, slots, paused)}</span>
+        <span className={`console-more-state${paused ? ' paused' : ''}`} title={queueSummaryWhy(jobs, slots, paused) || undefined}>{queueSummary(jobs, slots, paused)}</span>
       </button>
       {open && (
         <div className="console-more-body">

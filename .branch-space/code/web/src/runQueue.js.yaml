@@ -31,8 +31,8 @@ symbols:
     description: "The slots there are now, each with what runs and what waits there and whether it is temporary (above the setting, there only while it or a temporary slot above it has a job)."
     fingerprint: 5dc87a0a
   defaultSlot:
-    description: "The slot a new job goes to by default: the first empty one of the setting's slots, else the one with the fewest waiting."
-    fingerprint: e62a6631
+    description: "The slot a new job goes to by default: the first empty one of the setting's slots, else the one with the fewest waiting, of those the one with the fewest running, and of those the lowest (the same as the server's)."
+    fingerprint: 0899f6ca
   startSlot:
     description: "The slot a picker starts on: Claude's suggestion when there is that slot now (temporary ones too), else the default."
     fingerprint: 1144aa5e
@@ -43,7 +43,7 @@ symbols:
     description: "A job's name for the slot lists: its own, else its Console tab's, else its command."
     fingerprint: 4a8d888a
   slotState:
-    description: "How a slot stands, in a few words: free, or what runs there and how many wait (\"2 waiting (queue paused)\" while the queue is paused)."
+    description: "How a slot stands, in a few words: free, or what runs there and how many wait (\"2 waiting (queue paused)\" while the queue is paused, where no notice says so already)."
     fingerprint: da3631f3
   slotChoices:
     description: "The choices of a slot picker, every slot there is now, each saying how that slot stands (also whether the queue is paused), temporary ones marked \"(temporary)\"."
@@ -67,8 +67,8 @@ symbols:
     description: "The slot a job's card has picked: the person's pick, else Claude's suggestion when there is that slot, else the first free one (or the one with the fewest waiting)."
     fingerprint: 1055b9e8
   suggestionWords:
-    description: "What a job's card says about Claude's slot: its reason under its pick, or, when its pick is busy while another slot is free and it gave none, that it didn't say why and which slot is free; when there is no such slot, which slot is picked instead and why."
-    fingerprint: f5e75375
+    description: "What a job's card says about Claude's slot: its reason under its pick, or, when its pick is busy while another slot is free and it gave none, that it didn't say why and which slot is free. A slot that doesn't exist is said to be so (never renumbered), with how many slots there are, the number a new one would get, and which slot is picked instead and why."
+    fingerprint: 87d56078
   addWords:
     description: The words of a job card's main button, naming the slot it adds the job to ("Add to slot 3", "Add to new slot 5").
     fingerprint: b574595a
@@ -79,5 +79,17 @@ symbols:
     description: "What picking \"+ New slot\" on a job's card means, in one sentence: it starts right away (or once the queue is resumed), later jobs can wait behind it, and the slot goes away once empty."
     fingerprint: 82d6c16d
   queueSummary:
-    description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it."
-    fingerprint: 00836d9e
+    description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it; when a slot is free while jobs wait, \"1 waiting for its slot\", as they wait for the job before them in their own slot."
+    fingerprint: d6b40577
+  defaultSlotWhy:
+    description: "Why the default slot is the one picked, in words that stay true however the other slots look: \"it is free\", \"it has the fewest jobs waiting\", \"it has as few jobs waiting as any, and nothing running\", or \"it is the first of the least busy slots\"."
+    fingerprint: 0660603e
+  queueSummaryWhy:
+    description: "The hover text of that summary: why jobs wait (the queue is paused, every slot is busy, or they wait for the job before them in their own slot and never move by themselves), and which free slot one could be moved to."
+    fingerprint: 599e65f0
+  slotLegend:
+    description: "What the marks on a slot's chip or row mean, for its hover text: filled dot running, ring waiting (brown while paused), dashed ring free, and on a Console chip the coloured name, the \"free\" outline of a slot a waiting job could move to, and the temporary slot's dashed outline."
+    fingerprint: 67075ee4
+  pausedJobWords:
+    description: "While the queue is paused, the one sentence on a job's card saying when it would run: in the slot picked (or a new one, or the queue), behind how many jobs, only once the person resumes the queue; and that \"Start now\" runs it right away instead."
+    fingerprint: 18b9b8db
