@@ -48,8 +48,8 @@ symbols:
       "Sites Claude may open" in Settings → Chats: the sites chat Claude may read pages from with WebFetch, one per line, saved when the person leaves the box, with "Use the default list" once changed. Allowing any site (*) asks first, saying what it risks.
     fingerprint: 88432c96
   TestCopySection:
-    description: Settings' "App updates" part in a test copy (started with --home), greyed out, saying that updating and switching versions are only available in the main Branch Space and that the projects are still the real ones.
-    fingerprint: 5e29e9c0
+    description: Settings' "App updates" part in a test copy (started with --home), greyed out, saying that updating, running your own version, trying a branch and going back to the official version are only available in the main Branch Space and that the projects are still the real ones.
+    fingerprint: 371d7759
   UpdateSection:
     description: >
       Settings' "App updates" part: says whether a newer version (or release) of the app has been found, with a "Check for updates" button that turns into "Update now" (or "Restart now") once one is found, and for the installed copy the choice to update to releases only (the default and recommended choice) or to every change. Says plainly when there is no release yet. While the app restarts its button stays locked on "Restarting…" with a spinner, also while the server is away, until the page reloads on the new version.

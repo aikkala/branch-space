@@ -13,8 +13,8 @@ import { draggedHeight, fitHeight, heldSpace, keepHeight, keptHeight } from './o
  * fills the space it is given instead (the Console's "Expand"), `big`: the same in the bigger window, without the edge.
  * `half`: it is in one half of a split Console, which has a remembered height of its own (see outputHeight.js).
  * In a Console tab, without a dragged height, it is made no taller than the room left in the tab (see fitHeight), so
- * it opens with its last lines in sight; once scrolled away from its first line, "↑ Earlier lines above" says so (and
- * goes back to the start when pressed).
+ * it opens with its last lines in sight. When it holds more than it shows, a line over it says which way the rest is
+ * ("↑ Earlier lines above", "↓ Later lines below"), and goes there when pressed.
  */
 export function JobOutput({ jobId, running, big = false, fill = false, half = false, fallback = '' }) {
   const screen = useRef(null);
@@ -33,7 +33,12 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
   const setHeight = (h) => setKept({ view, height: h });
   const frame = useRef(0);
   const [fit, setFit] = useState(null); // the most it may be to fit into the Console tab it is in (see fitHeight)
-  const [above, setAbove] = useState(false); // scrolled away from its first line: earlier lines are above
+  // Whether it holds more than it shows (`over`), and whether it is scrolled away from its first line (`above`).
+  const [scroll, setScroll] = useState({ over: false, above: false });
+  const seeScroll = (el) => {
+    const next = { over: el.scrollHeight - el.clientHeight > 2, above: el.scrollTop > 2 };
+    setScroll((old) => (old.over === next.over && old.above === next.above ? old : next));
+  };
 
   useEffect(() => {
     let gone = false;
@@ -89,7 +94,7 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
   useLayoutEffect(() => {
     const el = box.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
-    if (el) setAbove(el.scrollTop > 2);
+    if (el) seeScroll(el);
   });
   const sized = !big && !fill;
   // (In a Console tab: no taller than the room left in it, so its end is in sight; the tab's size changes it again.)
@@ -114,7 +119,7 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure(false));
     watch?.observe(tab);
     return () => watch?.disconnect();
-  }, [jobId, empty, sized, half, height]);
+  }, [jobId, empty, sized, half, height, scroll.over]);
   // (Its size changes, with the window or the Console's divider: new lines stay in sight, unless scrolled up to read.)
   useEffect(() => {
     const el = box.current;
@@ -163,13 +168,21 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
   };
   return (
     <div className={`job-output-wrap${fill ? ' fill' : ''}${big ? ' big' : ''}${sized && height ? ' sized' : ''}`}>
+      {/* (It holds more than it shows: which way the rest is, and a jump there.) */}
+      {scroll.over && !empty && (
+        <div className="job-output-more small">
+          {scroll.above
+            ? <button type="button" className="link" title="Earlier lines are above: go back to the first line" onClick={() => { if (box.current) box.current.scrollTop = 0; }}>↑ Earlier lines above</button>
+            : <button type="button" className="link" title="Later lines are below: go to the last line" onClick={() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }}>↓ Later lines below</button>}
+        </div>
+      )}
       <pre
         ref={box}
         className={`run-output job-output${big ? ' big' : ''}${fill ? ' fill' : ''}`}
         style={sized && height ? { height, maxHeight: 'none' } : sized && fit ? { maxHeight: `min(70vh, 640px, ${fit}px)` } : undefined}
         onScroll={(e) => {
           const el = e.currentTarget;
-          setAbove(el.scrollTop > 2);
+          seeScroll(el);
           // (It just changed size, as when a picture under it came in: that isn't the person scrolling up.)
           if (tall.current != null && tall.current !== el.clientHeight) return;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
@@ -180,12 +193,6 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
           ? (missing && fallback ? fallback : running ? 'Nothing yet…' : missing ? 'Its output isn\'t kept any more.' : 'It printed nothing.')
           : s.lines.map((l, i) => <ScreenLine key={i + s.dropped} line={l} v={l.v} screen={s} last={i === s.lines.length - 1} />)}
       </pre>
-      {above && !empty && (
-        <button type="button" className="job-output-above" title="Earlier lines are above: go back to the first line"
-                onClick={() => {
-                  if (box.current) box.current.scrollTop = 0;
-                }}>↑ Earlier lines above</button>
-      )}
       {sized && (
         <div className="job-output-grip" role="separator" aria-orientation="horizontal" aria-label="Drag to make the output taller or shorter"
              title="Drag to make the output taller or shorter (double-click: back to the usual height)"

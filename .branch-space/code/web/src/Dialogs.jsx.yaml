@@ -39,3 +39,6 @@ symbols:
     description: >
       "↻ Continue this task ▾" in a task's window for a task Claude didn't finish: the split button whose main part is the way to carry on that fits (at the reset time while the account's usage limit is used up, else now), with "Continue now" and "With another model…" in its menu.
     fingerprint: 5f3f1a9b
+  CreatePrDialog:
+    description: "\"Create a PR\": the title and description to send, a first draft from Claude's task while Claude writes a better one from the branch's changes (kept only while the person hasn't edited them). When Claude can't write it, it says the draft came from Claude's task only when there was one; otherwise that the description is for the person to write."
+    fingerprint: 6f7bc60f

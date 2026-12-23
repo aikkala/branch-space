@@ -2,8 +2,8 @@ description: >
   The "How the code runs" window (opened from Settings → Project and the Console's "Runs in" line), where the person says which Python environment the project uses so Claude's tasks run its code that way.
 symbols:
   useEnvSummary:
-    description: Asks the server what the project's code runs in now and gives the one-line summary, asking again when told to.
-    fingerprint: 78236bd2
+    description: Asks the server what the project's code runs in (or with) now and gives Settings' summary of it (see codeRunsSummary), asking again when told to.
+    fingerprint: 61bb6d95
   EnvironmentDialog:
     description: "Starts with one line on what to pick (the recommended tool is the one found in the project's files, shown with the file) and, for a project that isn't Python, says so instead of asking. It names the other toolchains found in the project's files (npm, Cargo, Go, CMake), which Claude is told how to use. Shows the choices by tool name, a name or folder field for a conda environment or venv, how the projects this one uses run, and saves the choice. Below them, the person's own environment variables for the project's commands (NAME = value rows, secret ones as dots with Show), the \".env file\" choice when there is one, and a warning that a script printing its settings can still show a secret."
     fingerprint: e1c767d1

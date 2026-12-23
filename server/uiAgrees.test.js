@@ -103,9 +103,10 @@ test('a job\'s output in a Console tab is made to fit the room left there, so it
   const card = read('JobCard.jsx');
   assert.match(card, /el\.closest\('\.console-tab'\)/);
   assert.match(card, /maxHeight: `min\(70vh, 640px, \$\{fit\}px\)`/);
-  // …and once scrolled away from its first line, it says earlier lines are above.
+  // …and when it holds more than it shows, a line over it (not on top of the output) says which way the rest is.
   assert.match(card, /↑ Earlier lines above/);
-  assert.match(read('styles.css'), /\.job-output-above \{/);
+  assert.match(card, /↓ Later lines below/);
+  assert.match(read('styles.css'), /\.job-output-more \{/);
 });
 
 test('the new job form\'s help names the queue button as it reads', () => {

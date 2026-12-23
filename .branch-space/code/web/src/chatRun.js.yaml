@@ -21,7 +21,7 @@ symbols:
     fingerprint: ce2580bc
   runCard:
     description: "The heading and the state of a command card (waiting for the person, or for a job \"Claude wants to run this as a job\", approved and waiting in the queue with its place in line, or \"waiting (queue paused)\" while the person paused the queue, running, stopping, finished, ended with a problem, stopped or skipped), with a tone for its colour. A command left when the person wrote a new message instead reads \"Not run: The chat went on without it.\""
-    fingerprint: "fb7c767f"
+    fingerprint: "01eb1892"
   outputLines:
     description: How many lines of output a command printed, in words.
     fingerprint: 31f9438f
@@ -30,7 +30,7 @@ symbols:
     fingerprint: 28a50ac9
   laterCard:
     description: The heading and the state of a command set up to run by itself later (suggested, waiting, running, finished, ended with a problem, stopped or not run, with why), with a tone for its colour.
-    fingerprint: 805747ad
+    fingerprint: 0ade846f
   codeWarning:
     description: "The warning on a command card or Console run when it ran in a branch's copy but Python may still have used the project folder's code (the project is installed editable from there in a way Branch Space couldn't redirect), or when a command meant to open a window couldn't find the person's screen."
     fingerprint: ce3122db
@@ -50,8 +50,8 @@ symbols:
     description: "Why Claude wrote by itself, in a sentence, shown when the person points at that note."
     fingerprint: 8cb162f6
   jobCard:
-    description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line, or \"waiting (queue paused)\" while the queue is paused) or taken out of it before its turn, running (or stopping, waiting for a password, or waiting for an answer to be typed, below or, in its Terminal view, in its terminal), finished OK, failed with its exit code, or stopped, with how long it took."
-    fingerprint: 9156bb79
+    description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line, or \"waiting (queue paused)\" while the queue is paused) or taken out of it before its turn, running (or asked to stop and finishing up, waiting for a password, or waiting for an answer to be typed, below or, in its Terminal view, in its terminal), finished OK, failed with its exit code, or stopped, with how long it took."
+    fingerprint: 8e3c447e
 
   commandNumbers:
     description: "The numbers the chat's commands go by (\"Command 2\"), the same way the server numbers them for Claude: commands that ran on their cards in order, jobs left out, a command kept as a job keeping its number."

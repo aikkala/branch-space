@@ -1,0 +1,15 @@
+description: >
+  The first draft of a PR's title and description in "Create a PR", made on the page from Claude's task on the branch, and what the dialog says when Claude couldn't write a better one.
+symbols:
+  prTitle:
+    description: A first guess at a PR's title, from the first line of Claude's task, or the branch's name in words.
+    fingerprint: 1c550eea
+  prBody:
+    description: "A first guess at a PR's description: what Claude was asked and what it said it did, the \"Made with Branch Space\" line, and a \"Closes #N\" line for each issue the work resolves."
+    fingerprint: 5b8aa277
+  draftFromTask:
+    description: Whether the first draft holds anything from Claude's task, or only the signature (a branch made by hand).
+    fingerprint: debdb1fc
+  draftFailedWords:
+    description: "What the dialog says when Claude couldn't write the text: that the draft below came from Claude's task, or, for a branch without one, that the title is the branch's name and the description is for the person to write."
+    fingerprint: 0a25f00b
