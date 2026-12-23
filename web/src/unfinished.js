@@ -1,4 +1,6 @@
 import { usageStopLabel, usageStopText } from './usageStop.js';
+import { planProgress } from './planProgress.js';
+import { firstLinePlain } from './markdown.js';
 
 /**
  * Is the work on a branch unfinished because Claude's job on it failed or was interrupted (e.g. the app was
@@ -55,6 +57,52 @@ export function unfinishedWork(job) {
     };
   }
   return null;
+}
+
+/** Why Claude stopped, in a few words, for unfinishedLine: "ran out of usage", "was stopped by you". */
+const STOP_WORDS = {
+  limit: 'ran out of usage',
+  question: 'stopped to ask you something',
+  flagged: 'says it isn\'t done',
+  failed: 'failed part-way',
+  stopped: 'was stopped by you',
+  interrupted: 'was interrupted',
+};
+
+/**
+ * The chip beside an unfinished branch's name at the top of its panel, in place of "Merges cleanly into main", which
+ * made unfinished work look finished: { text, className, title }, or null when the work isn't unfinished (or is in
+ * the main line already, or Claude works on it). `status`: the branch's status against the main line ('clean',
+ * 'conflict', …); clashes are still said, a clean merge only in the hover text.
+ */
+export function unfinishedChip(job, status, defaultBranch = 'main') {
+  const why = unfinishedWork(job);
+  if (!why || status === 'merged' || status === 'running') return null;
+  const into = defaultBranch ?? 'main';
+  const merge = status === 'conflict'
+    ? ` Its changes so far clash with ${into}.`
+    : status === 'clean' ? ` Its changes so far would merge into ${into} without clashes, but the work isn't done.` : '';
+  const limit = why.reason === 'limit';
+  return {
+    text: `${limit ? 'Out of usage' : 'Unfinished'}${status === 'conflict' ? ' · has clashes' : ''}`,
+    className: limit ? 'unfinished out-of-usage' : 'unfinished',
+    title: `${why.long}${merge}`,
+  };
+}
+
+/**
+ * One line saying what is unfinished, for the branch panel's "Into main" card, where a PR or a merge would take the
+ * work in as it is: "Claude ran out of usage on “Make the greeting excited…”, with 1 of 3 planned steps done." Null
+ * when the work isn't unfinished.
+ */
+export function unfinishedLine(job, max = 60) {
+  const why = unfinishedWork(job);
+  if (!why) return null;
+  const asked = firstLinePlain(job.originalPrompt ?? job.prompt ?? '').trim();
+  const task = asked ? ` on “${asked.length > max ? `${asked.slice(0, max - 1).trimEnd()}…` : asked}”` : '';
+  const p = planProgress(job);
+  const progress = p ? `, with ${p.done} of ${p.total} planned ${p.total === 1 ? 'step' : 'steps'} done` : '';
+  return `Claude ${STOP_WORDS[why.reason] ?? 'stopped'}${task}${progress}.`;
 }
 
 /**

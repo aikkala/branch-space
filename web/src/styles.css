@@ -539,6 +539,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
 .join-switch { margin: 6px 0 0; text-align: right; }
+.join-switch-button { padding: 3px 10px; font-size: 12.5px; margin-left: 4px; }
 .gh-confirm .join-switch, .rv-confirm .join-switch { flex-basis: 100%; text-align: left; margin: 2px 0 0; }
 .join-options { display: flex; flex-direction: column; gap: 8px; }
 .combined-steps { margin: 4px 0 0; }
@@ -819,6 +820,8 @@ p.dep-unsaved { margin: 4px 0 0; }
 .unfinished-summary .unfinished-steps { margin: 2px 0 8px; font-size: 13px; }
 .unfinished-summary .unfinished-steps li.done { text-decoration: none; opacity: 1; color: inherit; }
 .merge-here-question { font-size: 15px; margin: 14px 0 4px; }
+/* "Continue this task" (or "Continue at … by itself") in a merge window for unfinished work: the safest choice. */
+.unfinished-finish { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 4px; }
 .branch-name-inline { word-break: break-all; }
 .remove-branch-working { padding: 8px 12px; border-left: 3px solid var(--c-warning); background: var(--c-danger-bg); border-radius: 0 8px 8px 0; }
 .packages-note { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 8px 8px 0; font-size: 13px; margin: 6px 0; }
@@ -834,6 +837,10 @@ p.dep-unsaved { margin: 4px 0 0; }
    whole row, Continue under Cancel, rather than one beside a gap.) */
 .continue-model .actions > button { flex: 1 1 auto; }
 .continue-model .actions > .spacer { display: none; }
+/* The branch panel's "Into main" card, for work Claude didn't finish: what a PR or a merge would take in. */
+.unfinished-into { color: var(--text); }
+.unfinished-into > b:first-child { color: var(--c-unfinished); }
+.continue-model.start-over .restart-row select { min-height: 36px; }
 .restart-row { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
 .restart-row button { flex: 0 0 auto; }
 .restart-row select { flex: 1 1 auto; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -1035,6 +1042,8 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .chip.merged { color: var(--c-merged); }
 .chip.running { color: var(--c-running); }
 .chip.remote { color: var(--c-remote); }
+.chip.unfinished { color: var(--c-unfinished); }
+.chip.unfinished.out-of-usage { color: var(--c-out-of-usage); }
 .job-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--c-job-status-bg); text-transform: none; letter-spacing: 0; }
 .job-status.done { color: var(--c-clean); }
 .job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
@@ -2302,6 +2311,16 @@ h3.question-head { color: var(--c-question); }
 }
 .choice-menu .menu-action:hover, .choice-menu .menu-action:focus-visible { background: var(--c-menu-hover); }
 .choice-menu .menu-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+/* A split button, [↻ Continue this task | ▾] (SplitButton.jsx): the main action and the ▾ joined into one, with the
+   same menu. `.wide` takes the whole row, as the branch panel's main buttons do. */
+.split-button > .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-button > .split-arrow { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; padding-left: 10px; padding-right: 10px; flex: none; }
+.split-button > .split-arrow .choice-arrow { margin: 0; }
+/* (Kept narrow also where a window's buttons share out a phone's row, see .modal .actions > .choice-button.) */
+.modal .actions .split-button > button.split-arrow { flex: none; }
+.split-button > .split-arrow.primary { box-shadow: inset 1px 0 0 var(--c-primary-ink); }
+.split-button.wide { display: flex; width: 100%; }
+.split-button.wide > .split-main { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 700px) {
   .tasks, .tasks.beside-chat { left: 16px; right: 16px; width: auto; }
   .tasks-dock.beside-chat { left: 16px; }

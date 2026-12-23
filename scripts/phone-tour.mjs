@@ -334,7 +334,7 @@ export const SCREENS = [
   { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
   { name: 'branch-kept-files', page: 'project', situation: "Claude's run on this finished branch left files git doesn't track; the person wants to see which, and move them into the project or delete them.", steps: [branch('feature/farewell'), js(`document.querySelector('.kept-outputs')?.scrollIntoView({ block: 'center' })`)], shows: ["Untracked files from Claude's copy", 'Move into project folder', 'Delete…'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), scrollEnd], shows: ['Running tests', 'Slowest commands'] },
-  { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on Default'] },
+  { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on the account Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what changed so far and what they can do with it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Changes since main'] },
   // The branch Claude is still building (the tour's sample, see seedWorkingJob): its plan's progress bar, what it is
   // doing now, Chat and "Stop Claude" side by side, and its steps; further down, its task and "Remove branch…".
@@ -498,7 +498,7 @@ export const SCREENS = [
   // …and "Remove job…" on Unit tests says how many runs go in all, and how many ran on this version.
   { name: 'commit-runs-remove-job', page: 'project', situation: 'The person wants to delete a whole job from a version\'s list and checks how much goes.', steps: [press('svg g.runs-badge[aria-label^="2 jobs ran on this version, 3 runs in all"]'), press('.runs-menu .runs-job:nth-of-type(2) .runs-actions .runs-action.danger')], shows: ['Remove this job?', 'and its 5 runs (2 on this version)'] },
   { name: 'new-branch', page: 'project', situation: 'The person wants Claude to build something new, starting from this branch.', steps: [branch('feature/formal'), tap('New branch from here')], shows: ['What should this branch do?'], typing: DIALOG_BOX },
-  { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('Continue work on this branch')], shows: ['What should Claude do on this branch now?'] },
+  { name: 'add-more-work', page: 'project', situation: 'The person wants Claude to do more work on this branch.', steps: [branch('feature/formal'), tap('New task on this branch')], shows: ['What should Claude do on this branch now?'] },
   // On a desktop a branch is merged by dragging it, so there is no button for it in the panel.
   { name: 'merge-unfinished', page: 'project', situation: "The person wants to merge a branch Claude didn't finish, and must decide whether that is wise.", steps: [branch('feature/excited'), tap('Merge into main locally')], shows: ["Claude didn't finish", 'Not done yet', 'create a PR instead?'], only: 'phone' },
   { name: 'remove-branch', page: 'project', situation: 'The person wants to remove a branch and needs to know what goes with it, and whether it can be undone.', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
@@ -508,7 +508,10 @@ export const SCREENS = [
   // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
   { name: 'remove-branch-with-jobs', page: 'project', situation: 'The person removes a branch that has jobs in the Console, and picks which of them go too.', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
   { name: 'create-pr', page: 'project', situation: 'The person wants to send this branch to the project on GitHub as a proposed change (a PR).', steps: [branch('feature/formal'), tap('Create a PR')], shows: ['This sends feature/formal to the project on GitHub'] },
-  { name: 'continue-other-model', page: 'project', situation: 'Claude stopped on this branch; the person wants another model to carry on.', steps: [branch('feature/excited'), tap('Continue with another model')], shows: ['css:.model-pick'] },
+  { name: 'continue-other-model', page: 'project', situation: 'Claude stopped on this branch; the person wants another model to carry on.', steps: [branch('feature/excited'), press('.panel .split-arrow'), tap('With another model')], shows: ['css:.model-pick'] },
+  { name: 'continue-menu', page: 'project', situation: "Claude ran out of usage on this branch; the person opened the Continue button's menu to see the other ways to carry on and which fits.", steps: [branch('feature/excited'), press('.panel .split-arrow')], shows: ['css:.choice-menu', 'With another model'] },
+  { name: 'task-unfinished', page: 'project', situation: "The person opened a task from the list that Claude didn't finish (it ran out of usage) to decide how to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited')], shows: ["This task didn't finish", 'css:.split-button'] },
+  { name: 'task-unfinished-menu', page: 'project', situation: "In the window of a task Claude didn't finish, the person opened the Continue button's menu to see the other ways to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited'), press('.task-details .split-arrow')], shows: ['css:.choice-menu', 'With another model'] },
   { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
   { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has unsaved edits, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has unsaved changes'] },
   { name: 'unsaved-changes-discard', page: 'project', situation: 'The person is about to throw unsaved edits away for good, and must be sure.', steps: [dragPin, tap('Discard changes')], wait: 1000, shows: ['Discard for good'] },
@@ -937,8 +940,13 @@ function seedProject(dataDir) {
   const tasks = [
     { ...taskBase, id: '1', title: 'Add a goodbye message', prompt: 'Print a goodbye message when the program ends.', status: 'done', branch: 'feature/old-greeting' },
     { ...taskBase, id: '2', title: 'Make it better', prompt: 'Make it better.', status: 'skipped', branch: null, note: 'This is too vague to build: it does not say what should be better.' },
+    // The task of feature/excited's job, which the usage limit stopped: as Tasks.jobEnded leaves it (with autopilot off),
+    // back on the list, waiting, to carry on from its branch. (Its window is "This task didn't finish".)
+    { ...taskBase, id: '3', title: 'Make the greeting excited', prompt: 'Make the greeting excited, with three exclamation marks.', status: 'waiting', branch: null, resumeFrom: 'feature/excited',
+      model: { model: 'opus', effort: 'high', by: 'person' }, createdAt: at(95),
+      note: 'Claude ran out of usage while working on this. Continue it from its branch, or start autopilot, and it carries on from where it stopped.' },
   ];
-  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 3 }, null, 2));
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 4 }, null, 2));
   // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
   const titles = ['Add a farewell function', 'Dark mode and the settings window, with a very long title that goes on', 'Faster tests', 'Greeting for people who come back',
     'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];

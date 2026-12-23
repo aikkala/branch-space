@@ -23,10 +23,14 @@ test("it says first, plainly, that Claude didn't finish the branch; the PR-or-he
 });
 
 test("it helps decide: what is done and what isn't, from Claude's plan", () => {
-  assert.match(summary, /<b>Done<\/b> · \{p\.done\} of \{p\.total\} steps of Claude's plan/);
+  // Claude's plan is in "to-dos" here: the merge button's "steps" are the branch's commits.
+  assert.match(summary, /<b>Done<\/b> · \{p\.done\} of \{p\.total\} to-dos on Claude's plan/);
   assert.match(summary, /<b>Not done yet<\/b>/);
   assert.match(summary, /Claude didn't write down a plan/);
-  assert.match(summary, /Continue this task/);
+  // Letting Claude finish it, the safest choice, is a button there (the main one), with a pointer to the panel without one.
+  assert.match(summary, /\{finish \? \(\s*<div className="unfinished-finish">\s*<button className="primary" onClick=\{finish\.run\}/);
+  assert.match(summary, /use the Continue button in the branch's panel/);
+  assert.match(mergeHere, /<UnfinishedSummary unfinished=\{unfinished\} job=\{job\} finish=\{finish\} \/>/);
   // The tour's sample: out of usage with one step of three done.
   const job = { status: 'limit', summary: "You've hit your 5-hour limit", plan: { steps: [{ text: 'Change the greeting', done: true }, { text: 'Update the test', done: false }, { text: 'Run the tests and commit', done: false }] } };
   assert.ok(unfinishedWork(job));

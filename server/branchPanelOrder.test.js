@@ -65,8 +65,8 @@ test('each part holds what the task asks for', () => {
   assert.match(p.now, /<StopTask /);
   assert.match(p.now, /\{running && <h3>Claude is working<\/h3>\}/);
   assert.match(p.now, /unfinished-note/);
-  for (const piece of ['<FixesIssues ', '<TaskText ', 'packages-note', 'className="summary md-box"', '<SinceThen ', '<ContinueTask ',
-    '<RestartTask ', '<HeldByAutopilot ', '<EarlierQuestions ', '<EarlierAttempts ', '<EarlierTasks ', 'Continues an earlier attempt', 'at API prices']) {
+  for (const piece of ['<FixesIssues ', '<TaskText ', 'packages-note', 'className="summary md-box"', '<SinceThen ', '<ContinueStopped ',
+    '<HeldByAutopilot ', '<EarlierQuestions ', '<EarlierAttempts ', '<EarlierTasks ', 'Continues an earlier attempt', 'at API prices']) {
     assert.ok(p.task.includes(piece), piece);
   }
   assert.match(p.check, /<TryButton /);
@@ -85,7 +85,7 @@ test('each part holds what the task asks for', () => {
   assert.doesNotMatch(p.sendIn, /<PrLineChoice /);
   assert.match(p.details, /Recent changes[\s\S]*<PrLineChoice link=\{prLink\} prLine=\{prLine\} \/>\s*<\/>/);
   assert.match(p.buildMore, /\{job && newBranchButton\(false\)\}/);
-  assert.match(p.buildMore, /Continue work on this branch/);
+  assert.match(p.buildMore, /New task on this branch/);
   assert.doesNotMatch(source, /Add more work/);
   assert.match(p.buildMore, /<SuggestBranch /);
   assert.match(p.buildMore, /View in Code Space/);
@@ -225,7 +225,7 @@ test('"Into main" is one card: "⇪ Create a PR…" and "Merge into main locally
   assert.match(into, /\{askAgain\}\s*\{copy\}\s*<\/section>/);
   // The real information stays, as one-line state notes.
   assert.match(into, /This project takes changes in through PRs on GitHub\./);
-  assert.match(into, /Claude hasn't finished this branch: a PR asks for it to go into/);
+  assert.match(into, /<b>Unfinished\.<\/b> \{unfinishedText \?\? "Claude didn't finish this branch\."\} A PR or a merge takes it into <b>\{def\}<\/b> as it is\./);
   assert.match(into, /Everything here is already in/);
   assert.match(into, /as one combined step/);
   // No separate "Propose this change" section any more.
@@ -250,12 +250,14 @@ test('no explanatory notes under buttons: what a button does is in its hover tex
   assert.doesNotMatch(css, /button-note|after-work/);
   assert.doesNotMatch(source, /MORE_WORK_NOTE|CODE_SPACE_NOTE|NEW_BRANCH_NOTE/);
   assert.match(source, /const NEW_BRANCH_TITLE = 'Give Claude something new to build on a separate branch that starts with everything on this one; this branch stays as it is\.';/);
-  assert.match(source, /const MORE_WORK_TITLE = 'Give Claude more to do on this same branch: [^']*';/);
+  assert.match(source, /const MORE_WORK_TITLE = 'Give Claude a new task on this same branch: [^']*';/);
   const p = panelParts().buildMore;
-  // "＋ New branch from here" and "Continue work on this branch" always side by side (labels may take two lines).
+  // "＋ New branch from here" and "New task on this branch" always side by side (labels may take two lines).
   assert.match(p, /<div className="card-row two-up" data-tour-wrap-ok>\s*\{job && newBranchButton\(false\)\}\s*\{canKeepWorking/);
   assert.match(css, /\.panel \.card-row\.two-up \{ flex-wrap: nowrap; \}/);
-  assert.match(p, /<button onClick=\{\(\) => onKeepWorking\(branch\)\} title=\{MORE_WORK_TITLE\}>\s*Continue work on this branch/);
+  // On a branch Claude didn't finish, its hover text says it starts new work, not the stopped task.
+  assert.match(p, /<button onClick=\{\(\) => onKeepWorking\(branch\)\} title=\{canContinue\(job\) \? MORE_WORK_UNFINISHED_TITLE : MORE_WORK_TITLE\}>\s*New task on this branch/);
+  assert.match(source, /const MORE_WORK_UNFINISHED_TITLE = `\$\{MORE_WORK_TITLE\} This starts new work; to let Claude finish the task it stopped, use the Continue button/);
   assert.match(p, /title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
 });
 

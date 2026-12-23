@@ -7,19 +7,31 @@ import { shortModel } from './taskModel.js';
 /** Whether Claude's usage limit stopped the work on a branch (`job`: its latest job). */
 export const stoppedByLimit = (job) => job?.status === 'limit';
 
-/** The account's name to say ("Personal"), or "your Claude account" when it isn't known. */
-const accountWords = (account) => (account?.name ? account.name : 'your Claude account');
+/**
+ * The account to say: "the account Personal" (so a name such as "Default" isn't read as a model's), or "your Claude
+ * account" when it isn't known.
+ */
+export const accountWords = (account) => (account?.name ? `the account ${account.name}` : 'your Claude account');
 
 /** "13:10" (today) or "Fri 18 Dec 13:10", for when Claude's allowance starts over; null when not known. */
 export function resetWords(resetsAt) {
   return resetsAt ? resetText(new Date(resetsAt)) : null;
 }
 
-/** "Claude ran out of usage on Personal · resets at 13:10": the whole line, for the branch panel and the tooltip. */
+/** "Claude ran out of usage on the account Personal · resets at 13:10": the whole line, for the branch panel and the tooltip. */
 export function usageStopText(job) {
   const limit = job?.usageLimit ?? {};
   const at = resetWords(limit.resetsAt);
   return `Claude ran out of usage on ${accountWords(limit.account ?? job?.account)}${at ? ` · resets at ${at}` : ''}`;
+}
+
+/**
+ * Whether a job's summary is only Claude's short stop message at the usage limit ("You've hit your 5-hour limit"), which
+ * the out-of-usage box already says in its own words, rather than a summary of the work.
+ */
+export function limitMessageOnly(summary) {
+  const text = String(summary ?? '').trim();
+  return !!text && text.length <= 200 && !text.includes('\n');
 }
 
 /** The short label next to the branch in the picture: "Out of usage · resets 13:10". */
@@ -54,6 +66,50 @@ export function anotherModelNote(job, choice) {
   return only
     ? `Only ${only}'s own limit ran out, so another model can carry on now.`
     : 'Another model uses the same account\'s limit, so it would stop again at once.';
+}
+
+/**
+ * The main way to carry on work Claude stopped (`job`: the branch's latest job), with `account` the account the project
+ * uses now: the main part of the Continue split button, and the merge window's "Continue" button. When the usage limit
+ * stopped it on the account still chosen and that limit hasn't reset (nor is carrying on at a time set already), carrying
+ * on now would stop again at once, so the main way is to carry on by itself at the reset time:
+ * { kind: 'later', at, label, title }. Otherwise { kind: 'now', label, title }, "↻ Continue this task" (or, for work
+ * the limit stopped, "↻ Continue on Work" when another account is chosen now, "↻ Continue now" when a time is set).
+ */
+export function continueMain(job, account, now = Date.now()) {
+  if (stoppedByLimit(job)) {
+    const choice = continueChoice(job, account, now);
+    if (choice.waitUntil && !job.continueAt) {
+      return {
+        kind: 'later',
+        at: choice.waitUntil,
+        label: `Continue at ${resetWords(choice.waitUntil)} by itself`,
+        title: `${accountWords(account ?? job.usageLimit?.account ?? job.account)} is out of usage until then. Claude picks up the same conversation at that time and carries on where it stopped; nothing needs to stay open.`,
+      };
+    }
+    if (job.continueAt) {
+      return { kind: 'now', label: '↻ Continue now', title: 'Start Claude at once instead of at the time set; if the limit hasn\'t reset yet, it stops again straight away' };
+    }
+    if (!choice.sameAccount) {
+      return { kind: 'now', label: `↻ Continue on ${account?.name ?? 'this account'}`, title: carryOverText(account?.name ?? 'the account this project uses now') };
+    }
+  }
+  return {
+    kind: 'now',
+    label: '↻ Continue this task',
+    title: 'Claude carries on right here, on this branch: it picks up its earlier conversation if it can, otherwise it gets the same task and finishes what\'s already done. The work so far is kept.',
+  };
+}
+
+/**
+ * The hint under "With another model…" in the Continue split button's menu (`choice`: what continueChoice gives): when
+ * the account's limit is still used up, that another model shares it (or, when only one model's own limit ran out,
+ * that another model can carry on now); otherwise what it does.
+ */
+export function anotherModelHint(job, choice) {
+  const note = anotherModelNote(job, choice);
+  if (note && !job?.limitedModel) return `Every model uses the same account's limit, so it would most likely stop again until ${resetWords(choice.waitUntil)}.`;
+  return note ?? 'Pick another Claude model or reasoning level; Claude carries on with it on this branch now, and the task keeps it.';
 }
 
 /**

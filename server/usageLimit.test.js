@@ -187,7 +187,7 @@ test('a run turned away by the usage limit that stays open is ended with what it
 
     // What the page says about it.
     assert.equal(unfinishedWork(job).reason, 'limit');
-    assert.match(usageStopText(job), /^Claude ran out of usage on Work · resets at \S/);
+    assert.match(usageStopText(job), /^Claude ran out of usage on the account Work · resets at \S/);
     assert.equal(canContinue(job), true);
     assert.equal(outcomeOf(job).kind, 'unfinished');
     assert.match(outcomeOf(job).what, /ran out of usage/);
