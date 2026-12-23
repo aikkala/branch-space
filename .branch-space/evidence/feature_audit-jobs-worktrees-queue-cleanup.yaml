@@ -1,0 +1,53 @@
+done:
+  - The scoped code (jobs, hand-overs, the hook, the queue and slots, cleanup, branch removal, background waits, Disk use, worktree and copy handling) is read for the listed risks, and every finding is reported as Fixed, Not fixed or Checked, fine
+  - Each clear bug is fixed in a small commit of its own, with a test in server/*.test.js that fails before the fix
+  - Ambiguous or design-level problems are not fixed but reported with severity, steps to reproduce and a suggested fix
+  - Fixes are checked on a sealed test server (spare port, no BRANCH_SPACE_* variables, temporary home, demo project)
+  - The CLAUDE.md checks pass and the Code Space descriptions of changed functions are up to date
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A task whose working folder can't be made (for example fix/ä and fix/ö both map to worktrees/fix_) no longer leaves its new, empty branch behind, so it can be started again
+    done: [1, 2]
+    files: [server/jobs.js, server/jobEdgeCases.test.js]
+    evidence:
+      - { kind: test, what: Start fails on an occupied folder, the branch goes again and a retry works, test: server/jobEdgeCases.test.js }
+      - kind: text
+        what: Reproduction before the fix (script against Jobs with a stand-in claude)
+        text: |
+          worktree a: …/data/worktrees/fix_  b: …/data/worktrees/fix_
+          second failed: git worktree add --force …/worktrees/fix_ fix/ö failed (128): fatal: '…/worktrees/fix_' already exists
+          branch fix/ö exists after failure: true
+          retry: Branch 'fix/ö' already exists
+  - claim: Work interrupted by an app restart gets an end time (when Claude last wrote to its log), so the branch panel's time stops counting
+    done: [1, 2, 4]
+    files: [server/jobs.js, server/jobEdgeCases.test.js]
+    evidence:
+      - { kind: test, what: A job saved as running is loaded as interrupted with endedAt from its log, test: server/jobEdgeCases.test.js }
+      - { kind: picture, what: Branch panel of a job interrupted 3 h ago shows "from main · 20 min 0 s" on the sealed test server, file: interrupted-job-panel.png }
+  - claim: Clean up now removes the full logs of commands Claude handed over (logs/<branch>-run-after-<n>-<time>.log) with their branch's other logs, and a kept job's hand-over logs stay
+    done: [1, 2, 4]
+    files: [server/diskUse.js, server/diskUse.test.js, .branch-space/code/server/diskUse.js.yaml]
+    evidence:
+      - { kind: test, what: Hand-over logs are listed, picked for a removed branch, kept for a job that names them, and removed, test: server/diskUse.test.js }
+      - { kind: picture, what: Disk use on the sealed test server offers the 2.5 MB hand-over log of a removed branch ("Free 2.6 MB"), file: disk-use-cleanup.png }
+      - { kind: text, what: Clean up on the test server, result: 'POST /disk-use/clean freed 2550003 bytes, removed 2 files; only the interrupted job''s own log was left in logs/' }
+  - claim: When Claude's turn resumed after a hand-over fails without a result, the job shows why (Claude's error) instead of the earlier turn's message with its RUN-AFTER line
+    done: [1, 2]
+    files: [server/jobs.js, server/jobHandOver.test.js, .branch-space/code/server/jobs.js.yaml]
+    evidence:
+      - { kind: test, what: A resumed turn that crashes ends failed with its stderr as the summary, test: server/jobHandOver.test.js }
+  - claim: The rest of the scope was checked and the problems that are design-level were reported, not fixed (see the final message's findings list)
+    done: [1, 3, 4]
+    files: [.branch-space/evidence/feature_audit-jobs-worktrees-queue-cleanup.yaml]
+    evidence:
+      - kind: text
+        what: Handed-over commands outlive a server ended by a signal (reproduced)
+        text: runCommand('sleep 20; …') in a Node process that then got SIGTERM; one second later `pgrep` still listed `/bin/sh -c sleep 20; echo still-ran …` (detached process group, never killed on shutdown).
+      - { kind: text, what: The sealed test server stayed sealed, result: 'Started with every BRANCH_SPACE_* variable removed, BRANCH_SPACE_HOME and DATA_DIR in /tmp, PORT=3477; only the demo project opened; ~/.branch-space had no new or changed folders afterwards.' }
+  - claim: The CLAUDE.md checks pass with the changes
+    done: [5]
+    files: [server/jobs.js, server/diskUse.js]
+    evidence:
+      - { kind: command, what: Syntax check of the server files, command: "node --check server/index.js server/repo.js server/jobs.js server/git.js server/remote.js server/diskUse.js" }
+      - { kind: command, what: The changed tests, command: "node --test server/jobEdgeCases.test.js server/jobHandOver.test.js server/diskUse.test.js server/jobs.test.js", expect: "fail 0" }
+      - { kind: text, what: Full suite, lint and build, result: 'npm test: 2424 tests, 2418 pass, 0 fail, 6 skipped; npm run lint and npx vite build exit 0' }

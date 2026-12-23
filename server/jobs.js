@@ -418,6 +418,8 @@ export class Jobs extends EventEmitter {
         if (keepsSampleRunning(job, this.sampleEnv)) this.showSample(job);
         else if (job.status === 'running') {
           job.status = 'interrupted';
+          // (It ended when Claude last wrote to its log, or else now: without an end its time would go on counting.)
+          job.endedAt ??= lastWritten(job.log, job.startedAt) ?? Date.now();
           this.interruptedAtStart.push(job);
         }
         this.jobs.set(job.branch, job);
@@ -726,11 +728,15 @@ export class Jobs extends EventEmitter {
     // Its own copy of each project this one uses, on the branch picked for the task (see deps.js).
     const deps = choices?.length ? await openCopies({ choices, branch, dataDir: this.dataDir, bringAlongFor: this.linkedItems }) : [];
     await markMadeFor(deps, { from: repo.path, fromName: this.projectName(), branch, prompt: originalPrompt ?? prompt });
+    let made = false;
     try {
       await repo.createBranch(branch, baseSha, (await repo.branchExists(base)) ? base : null);
+      made = true;
       await repo.run(['worktree', 'add', '--force', worktree, branch]);
     } catch (err) {
       await closeCopies(deps, { save: false, dropCreated: true });
+      // (The branch was made just now and nothing is on it yet: it goes again, so the task can be started once more.)
+      if (made) await repo.run(['update-ref', '-d', `refs/heads/${branch}`, baseSha], { allowFail: true });
       throw err;
     }
 
@@ -1494,7 +1500,8 @@ export class Jobs extends EventEmitter {
     const text = handOverMessage({ command, n, max, ran: { ...ran, timeoutMs: this.handOverTimeoutMs }, output: ran.output, log });
     job.handOverResume = { session: job.sessionId ?? null, text };
     job.timer?.pause('setup'); // starting Claude again is getting ready, not work
-    this.update(job, { activity: `Resuming Claude with the result of \`${short}\`…` });
+    // (The resumed turn has the last word: if it fails without one, the job says why, not the turn that handed this over.)
+    this.update(job, { summary: null, claudeError: undefined, activity: `Resuming Claude with the result of \`${short}\`…` });
     return this.spawnClaude(job);
   }
 
@@ -1893,6 +1900,16 @@ export class Jobs extends EventEmitter {
       ...(limited ? { limitedModel: limited } : {}),
     });
     this.save();
+  }
+}
+
+/** When the file `file` was last written to (ms), if it is there and that was after `since`; else null. */
+function lastWritten(file, since = null) {
+  try {
+    const at = Math.round(fs.statSync(file).mtimeMs);
+    return since == null || at >= since ? at : null;
+  } catch {
+    return null;
   }
 }
 

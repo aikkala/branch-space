@@ -76,7 +76,7 @@ symbols:
     description: >
       Runs the command Claude handed over at the end of its turn in the job's folder, with the environment its own commands get, as a step of the job - running in the branch panel's console with its live output, and ended with all it started by "Stop Claude". Then Claude's own conversation is resumed with the exit code, the last fifty lines and the full log's path, so it can fix what it shows and finish.
     notes: The job stays running, for autopilot, merging and notifications, until the last command and Claude's turn after it ended. Each one is kept on the job (handOvers) with its full log, which outlasts the job's folder. A usage limit in the resumed turn ends the job as out of usage, as any other.
-    fingerprint: ce1de5c9
+    fingerprint: 40874eaf
   Jobs.commandEnv:
     description: The environment a handed-over command runs with - the one Claude's own commands get, on the same Claude account, without the output filter only Claude Code uses.
     fingerprint: 7531a4d7

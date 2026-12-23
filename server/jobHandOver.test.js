@@ -20,8 +20,8 @@ const HOOK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'b
 /**
  * A stand-in for the claude CLI (a Node script). Each run appends { args, stdin, cwd } to runs.jsonl, commits a file
  * and says something. A fresh run hands over the command in the file `command` (a RUN-AFTER line). Resumed with a
- * command's result, it finishes ("All checked"), unless the file `mode` says `always` (hands it over again) or
- * `limit` (Claude's usage limit stops it).
+ * command's result, it finishes ("All checked"), unless the file `mode` says `always` (hands it over again),
+ * `limit` (Claude's usage limit stops it) or `crash` (it fails without a result, saying why on stderr).
  */
 function fakeClaude(dir) {
   const fake = path.join(dir, 'fake-claude.cjs');
@@ -46,6 +46,7 @@ process.stdin.on('end', () => {
   const resumed = stdin.includes('Branch Space ran the command you handed over');
   const mode = read('mode');
   if (resumed && mode === 'limit') return say({ type: 'result', is_error: true, result: 'Claude AI usage limit reached' });
+  if (resumed && mode === 'crash') { process.stderr.write('API Error: Connection error.\\n'); process.exitCode = 1; return; }
   if (resumed && mode !== 'always') return say({ type: 'result', result: 'All checked' });
   say({ type: 'result', result: 'Committed my work.\\n\\n**RUN-AFTER:** \`' + read('command') + '\`' });
 });
@@ -215,6 +216,24 @@ test('a usage limit in the turn resumed after a hand-over ends the job as out of
     assert.ok(job.usageLimit);
     assert.equal(job.handOvers[0].exitCode, 0);
     assert.equal(jobs.stoppedByLimit().includes('feature/limit'), true, 'it can be carried on later');
+  } finally {
+    cleanup();
+  }
+});
+
+test('a turn resumed after a hand-over that fails says why, not the earlier turn\'s message with its RUN-AFTER line', async () => {
+  const { dir, jobs, runs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'command'), 'echo checked');
+    fs.writeFileSync(path.join(dir, 'mode'), 'crash');
+    const done = ended(jobs, 'feature/crash');
+    await jobs.start({ branch: 'feature/crash', base: 'main', prompt: 'Do it and check' });
+    const job = await done;
+    assert.equal(runs().length, 2, 'the command was handed over once, and Claude resumed');
+    assert.equal(job.status, 'failed');
+    assert.equal(job.handOvers.length, 1);
+    assert.doesNotMatch(job.summary ?? '', /RUN-AFTER/, "the earlier turn's hand-over isn't shown as how it ended");
+    assert.match(job.summary ?? '', /API Error: Connection error/, 'what went wrong is');
   } finally {
     cleanup();
   }
