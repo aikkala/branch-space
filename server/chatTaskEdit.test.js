@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Tasks } from './tasks.js';
-import { Chats, chatSystemPrompt, duringBuildPrompt, takeTaskEdits, takeTasks, taskListNote, turnPrompt } from './chat.js';
+import { Chats, chatSystemPrompt, duringBuildPrompt, takeTaskEdits, takeTasks, taskEditHowTo, taskListNote, turnPrompt } from './chat.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -161,4 +161,21 @@ test('asked in the chat, Claude changes a waiting task on the list but not one a
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a task description cut at 2,000 characters says so, with the task and where its full text is', () => {
+  const file = '/home/me/.branch-space/proj-1/tasks.json';
+  const long = 'x'.repeat(2500);
+  const note = taskListNote([{ id: '7', title: 'Long', status: 'waiting', prompt: long }, { id: '8', title: 'Short', status: 'waiting', prompt: 'brief text' }], { tasksFile: file });
+  assert.match(note, new RegExp(`\\(cut at 2,000 characters: the full text is task 7 in ${file.replace(/[.]/g, '\\.')}`));
+  assert.equal(note.match(/cut at/g).length, 1, 'only the long one is marked');
+  assert.ok(!note.includes('x'.repeat(2001)));
+  assert.match(note, /brief text\)?\n?$|brief text\n/);
+  assert.ok(!/Task 8[\s\S]*cut at/.test(note));
+  const exact = taskListNote([{ id: '9', title: 'Exact', status: 'waiting', prompt: 'y'.repeat(2000) }], { tasksFile: file });
+  assert.ok(!exact.includes('cut at'), 'a description of exactly 2,000 characters is not cut');
+});
+
+test('the task-edit rules tell Claude to read a cut description in full before rewriting it', () => {
+  assert.match(taskEditHowTo(), /cut[\s\S]*tasks\.json[\s\S]*keep everything in it that still holds/);
 });

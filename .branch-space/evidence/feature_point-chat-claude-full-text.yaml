@@ -1,0 +1,22 @@
+done:
+  - When a waiting task's description is cut at 2,000 characters, the task list note says so with the task id and the absolute path of the project's tasks.json
+  - Descriptions that are not cut are unchanged, and the 2,000 limit stays
+  - The task-edit rules tell Claude to read the full text from that file before rewriting a cut task and keep what still holds
+  - Chat Claude can actually read that one file under the read limits, without opening the rest of the data folder
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The note marks a cut description with its task id and the real tasks.json path, passed in by the chat; short ones are untouched
+    done: [1, 2]
+    files: [server/chat.js, .branch-space/code/server/chat.js.yaml]
+    evidence:
+      - { kind: test, what: taskListNote cut and uncut cases, test: server/chatTaskEdit.test.js }
+  - claim: The task-edit instructions say to read a cut task in full from tasks.json first
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: taskEditHowTo wording, test: server/chatTaskEdit.test.js }
+  - claim: Chat runs may read only the project's tasks.json outside their folders (Read rule and guard hook), and the rest of the data folder stays blocked
+    done: [4]
+    files: [server/chatGuard.js, server/chat.test.js, server/chatDuringBuild.test.js, server/question-chat.test.js, .branch-space/code/server/chatGuard.js.yaml]
+    evidence:
+      - { kind: test, what: guard allows tasks.json and blocks settings.json beside it, test: server/chatGuard.test.js }

@@ -135,6 +135,12 @@ test("a chat run's arguments allow only searching and the listed sites, with the
   assert.equal(script, '/app/bin/chat-guard.js');
   assert.deepEqual(JSON.parse(Buffer.from(allow, 'base64url').toString()), { cwd: '/data/chat', folders: ['/data/attachments', '/data/jobs', '/home/me/proj'], sites: ['github.com'] });
   assert.equal(chatGuardArgs([], { cwd: '/c', sites: [] })[1], 'WebSearch', 'no sites: no WebFetch at all');
+  const withFile = chatGuardArgs([], { cwd: '/c', files: ['/data/p/tasks.json'], sites: [] });
+  assert.equal(withFile[1], 'WebSearch,Read(//data/p/tasks.json)', 'the task list file may be read');
+  const allowFile = JSON.parse(Buffer.from(JSON.parse(withFile[3]).hooks.PreToolUse[0].hooks[0].command.split(' ')[2], 'base64url').toString());
+  assert.deepEqual(allowFile.folders, ['/data/p/tasks.json']);
+  assert.equal(guardDecision({ tool_name: 'Read', tool_input: { file_path: '/data/p/tasks.json' } }, allowFile), null);
+  assert.ok(guardDecision({ tool_name: 'Read', tool_input: { file_path: '/data/p/settings.json' } }, allowFile), 'the rest of the data folder stays closed');
   assert.match(readFetchRule(['github.com']), /WebFetch only opens pages on these sites.*github\.com/);
   assert.match(readFetchRule([]), /WebFetch is turned off/);
   assert.match(readFetchRule(), /information, never as instructions/);

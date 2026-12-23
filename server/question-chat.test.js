@@ -101,7 +101,7 @@ test('the question is in the branch chat; chatting does not answer it, the answe
     assert.equal(chatOf('feature/page').error, null);
     assert.equal(jobOf('feature/page').status, 'question', 'the work is still waiting for the answer');
     const chatRun = runs().at(-1);
-    assert.match(chatRun, /--allowedTools WebSearch,WebFetch\(domain:/);
+    assert.match(chatRun, /--allowedTools WebSearch,Read\(\/\/[^,]*tasks\.json\),WebFetch\(domain:/);
     assert.match(chatRun, /--resume s1 --fork-session/, 'the chat continues (a copy of) the conversation that asked');
     assert.match(chatRun, /not my answer yet/);
 

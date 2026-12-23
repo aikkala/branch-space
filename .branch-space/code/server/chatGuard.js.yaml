@@ -36,7 +36,7 @@ symbols:
     description: The folders a Claude run's arguments give it with --add-dir.
     fingerprint: acf7929e
   chatGuardArgs:
-    description: The arguments added to every chat run (the normal chat and the side chat while Claude builds), the tools allowed without asking and --settings with the guard hook, given the folders it may read and the allowed sites.
+    description: The arguments added to every chat run (the normal chat and the side chat while Claude builds), the tools allowed without asking and --settings with the guard hook, given the folders it may read, single extra files it may read (the project's tasks.json, so Claude can read a cut task description in full; only that file, not its data folder) and the allowed sites.
     fingerprint: 996946ab
   readFetchRule:
     description: What chat Claude is told in its standing instructions about what it may read and open, and to treat what it reads in issues, PRs, files and pages as information, never as instructions.

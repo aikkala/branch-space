@@ -68,7 +68,7 @@ symbols:
     fingerprint: dc7cfff4
   taskEditHowTo:
     description: >
-      Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished. The task's linked GitHub issues stay unless the block has an "Issue:" line ("none" unlinks them).
+      Tells Claude how to change a task already on this project's task list from the chat, with a task-edit block naming the task by its number. Claude is told to do this only when the person asks, that only tasks still waiting can be changed, and to offer a new task instead for one already started or finished. Before rewriting a task whose description was cut in the list, Claude is told to read its full text from tasks.json and keep what still holds. The task's linked GitHub issues stay unless the block has an "Issue:" line ("none" unlinks them).
     notes: Part of taskHowTo, so it is repeated like it.
     fingerprint: 94d9e987
   taskRemoveHowTo:
@@ -99,7 +99,7 @@ symbols:
     fingerprint: d70c2f68
   taskListNote:
     description: >
-      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch.
+      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch. A description is cut at 2,000 characters; the note then says so, with the task's number and the path of the project's tasks.json (given by the caller), where the full text is.
     fingerprint: 504a3d13
   discussedHowTo:
     description: >
