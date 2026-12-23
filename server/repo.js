@@ -1281,7 +1281,8 @@ export class Repo {
   /** Commits on `branch` that are not on `base` (its newest ones when there is no `base`), for the side panel. */
   async details(branch, base) {
     const { stdout: log } = await this.run([
-      'log', base ? `${base}..${branch}` : branch, base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`,
+      'log', base ? '-n50' : '-n15', `--format=%h${SEP}%an${SEP}%ar${SEP}%s`, '--end-of-options', base ? `${base}..${branch}` : branch,
+      '--', // (a file or folder with the branch's name is no reason to stop)
     ]);
     return {
       commits: log.split('\n').filter(Boolean).map((l) => {

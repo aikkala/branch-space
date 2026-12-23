@@ -1100,3 +1100,15 @@ test('a branch with the same name as a tag keeps its own name and is the one mer
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the main line's history shows even when a file in the folder has the branch's name", async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    fs.writeFileSync(path.join(dir, 'main'), 'a program built from main.c\n'); // e.g. gcc -o main main.c
+    const { commits } = await repo.details('main', null);
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0].subject, 'edit a.txt');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
