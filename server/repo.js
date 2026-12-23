@@ -983,7 +983,14 @@ export class Repo {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
       // (By commit, so the branch is merged even when a tag has the same name.)
-      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, await this.resolve(source)], { cwd: checkedOut.path });
+      const run = await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, await this.resolve(source)], { cwd: checkedOut.path, allowFail: true });
+      if (run.code !== 0) {
+        // Stopped half way (a hook turned the commit down, or a clash git's check didn't foresee): the folder was clean
+        // before, so putting it back loses nothing and doesn't leave it in the middle of a merge.
+        const midway = await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: checkedOut.path, allowFail: true });
+        if (midway.code === 0) await git(['merge', '--abort'], { cwd: checkedOut.path, allowFail: true });
+        throw new Error(`Couldn't merge '${source}' into '${target}' in ${checkedOut.path}, so nothing was changed: ${(run.stderr || run.stdout).trim() || 'git stopped'}`);
+      }
     } else {
       // Nobody has it checked out: build the merge commit without touching any files.
       const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);

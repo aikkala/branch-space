@@ -1141,3 +1141,25 @@ test('new untracked files in the folder do not stop a merge into the branch open
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a merge in the folder that git stops half way leaves the folder as it was', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['checkout', '-q', '-b', 'feat'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '2\n');
+    const before = (await git(['rev-parse', 'main'], { cwd: dir })).stdout.trim();
+    // The project's own hook turns the merge commit down after git has already merged the files.
+    const hook = path.join(dir, '.git', 'hooks', 'pre-merge-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho "not today" >&2\nexit 1\n');
+    fs.chmodSync(hook, 0o755);
+    await assert.rejects(repo.merge('feat', 'main'), /not today/);
+    assert.equal((await git(['rev-parse', 'main'], { cwd: dir })).stdout.trim(), before);
+    assert.equal((await git(['status', '--porcelain'], { cwd: dir })).stdout, '');
+    assert.notEqual((await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: dir, allowFail: true })).code, 0);
+    assert.ok(!fs.existsSync(path.join(dir, 'b.txt')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
