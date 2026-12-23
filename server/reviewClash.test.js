@@ -1,7 +1,7 @@
 // What the review view says about a PR that clashes. Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewClash, prBranchHere, cantSendTo } from '../web/src/reviewClash.js';
+import { reviewClash, acceptHold, prBranchHere, cantSendTo } from '../web/src/reviewClash.js';
 
 const pr = { state: 'open', base: 'main', mergeable: 'MERGEABLE', headSha: 'aaa' };
 
@@ -48,4 +48,12 @@ test('finds the branch here a PR is followed on, and whether changes can be sent
   assert.equal(cantSendTo({ remote: null, fromFork: true }), true);
   assert.equal(cantSendTo({ remote: 'origin', sendError: 'protected branch' }), true);
   assert.equal(cantSendTo(null), false);
+});
+
+test('Accept is held while the clash box says the PR cannot go in, each way with its own reason', () => {
+  assert.equal(acceptHold(null), null);
+  assert.match(acceptHold({ kind: 'clash' }), /clashes/);
+  assert.match(acceptHold({ kind: 'clash', unrelated: true }), /no history/);
+  assert.match(acceptHold({ kind: 'working' }), /sorting out/);
+  assert.match(acceptHold({ kind: 'fixed' }), /Send the newest changes/);
 });

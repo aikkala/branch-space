@@ -11,3 +11,5 @@ symbols:
   cantSendTo:
     description: Whether nothing can be sent to a PR from here, because it comes from someone else's copy or GitHub refused the last try.
     fingerprint: acdb42e9
+  acceptHold:
+    description: Why "Accept" is switched off while the clash box says the PR can't go in as it is (for hover text), or nothing when it may be pressed.

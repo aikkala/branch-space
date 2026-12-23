@@ -49,3 +49,15 @@ export function reviewClash({ pr, check, here, lineClash = false } = {}) {
   }
   return githubSays || checkSays || lineClash ? { ...out, kind: 'clash' } : null;
 }
+
+/**
+ * Why "Accept" is off while the clash box says the PR can't go in as it is, or null when it may be pressed. `clash` is
+ * what reviewClash() gave (null when the PR fits).
+ */
+export function acceptHold(clash) {
+  if (!clash) return null;
+  if (clash.kind === 'working') return 'Claude is sorting out the clash; Accept is off until it is done and sent.';
+  if (clash.kind === 'fixed') return 'The clash is only sorted out here, not on GitHub yet. Send the newest changes first, then accept.';
+  if (clash.unrelated) return "This PR and the branch it goes into have no history in common, so GitHub can't put them together.";
+  return "This PR can't be accepted as it is: it clashes with where it goes in. Sort out the clash first (see the box at the top).";
+}
