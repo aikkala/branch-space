@@ -53,6 +53,7 @@ claims:
     files: [scripts/phone-tour.mjs]
     evidence:
       - { kind: command, what: Phone tour on the changed screens, command: "npm run phone-tour -- --out /tmp/tour-check --only branch-failed,continue-other-model,continue-menu,merge-unfinished,task-unfinished --no-compare", expect: "Phone tour passed" }
+      - { kind: text, what: Full phone tour after the change (styles.css changed), text: "578 screenshots of 146 screens at 390x844, 360x740, 1280x800 and 1920x1080: no failing checks, and no findings on any screen this change touches; the other findings are text shortened with … on Console and chat screens this change doesn't touch. Report: outputs/feature_clarify-stopped-unfinished-branches/tour-full/report.md", result: "Phone tour passed" }
   - claim: Code Space descriptions are updated for the changed and new functions and files
     done: [1, 2, 3, 4, 5, 6, 7]
     files: [.branch-space/]
