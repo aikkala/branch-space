@@ -1,13 +1,15 @@
-// Settings → Chats: how many closed chats are kept and listed, how many closed Console tabs are kept, and how many days unused make a chat "old" (for the
-// "Close … older than …" and "Delete … older than …" buttons in the chat's "Earlier chats" list). Kept for the whole
+// Settings → Chats: how many closed chats are kept and listed, how many closed Console tabs are kept, how many days unused make a chat "old" (for the
+// "Close … older than …" and "Delete … older than …" buttons in the chat's "Earlier chats" list), and the sites chat Claude may open with WebFetch. Kept for the whole
 // app, in every project, in chat-settings.json in the app's state folder (like models.json, see models.js).
 
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
+import { DEFAULT_WEB_SITES, MAX_WEB_SITES, readSites } from './chatGuard.js';
 
-export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1 };
+// (`webSites`: the sites chat Claude may open with WebFetch, each with its subdomains; see chatGuard.js.)
+export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: [...DEFAULT_WEB_SITES] };
 export const CHAT_SETTINGS_LIMITS = { keepClosed: { min: 5, max: 1000 }, keepClosedTabs: { min: 5, max: 1000 }, oldDays: { min: 1, max: 365 } };
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -26,6 +28,9 @@ export function cleanChatSettings(raw) {
   for (const [key, limits] of Object.entries(CHAT_SETTINGS_LIMITS)) {
     out[key] = wholeIn(raw && typeof raw === 'object' ? raw[key] : null, limits) ?? CHAT_SETTINGS_DEFAULTS[key];
   }
+  // (A list saved once is kept as it is, even empty: then chat Claude opens no web pages.)
+  const sites = raw && typeof raw === 'object' && Array.isArray(raw.webSites) ? readSites(raw.webSites).sites : null;
+  out.webSites = sites ?? [...DEFAULT_WEB_SITES];
   return out;
 }
 
@@ -42,6 +47,18 @@ export function readChatSettings(stateDir = STATE_DIR) {
 export function saveChatSettings(stateDir = STATE_DIR, changes = {}) {
   const current = readChatSettings(stateDir);
   for (const [key, value] of Object.entries(changes ?? {})) {
+    if (key === 'webSites') {
+      // (An array or text with one site per line; null puts the default list back.)
+      if (value == null) {
+        current.webSites = [...DEFAULT_WEB_SITES];
+        continue;
+      }
+      const { sites, problems } = readSites(value);
+      if (problems.length) throw new Error(`Not a site: ${problems.slice(0, 3).join(', ')}. Give hosts such as github.com, one per line, or * for any site.`);
+      if ((Array.isArray(value) ? value.length : String(value).split(/[\s,]+/).filter(Boolean).length) > MAX_WEB_SITES) throw new Error(`At most ${MAX_WEB_SITES} sites can be allowed.`);
+      current.webSites = sites;
+      continue;
+    }
     const limits = CHAT_SETTINGS_LIMITS[key];
     if (!limits) continue;
     const n = wholeIn(value, limits);
@@ -66,13 +83,13 @@ export function daysText(days) {
 
 /**
  * The app-wide routes for Settings → Chats: GET gives the settings, their limits and defaults; POST
- * { settings: { keepClosed, keepClosedTabs, oldDays } } changes some of them, after which `onChange(settings)` is called (to trim
+ * { settings: { keepClosed, keepClosedTabs, oldDays, webSites } } changes some of them, after which `onChange(settings)` is called (to trim
  * every open project's closed chats and Console tabs and tell their pages).
  */
 export function chatSettingsRouter(stateDir = STATE_DIR, { onChange = () => {} } = {}) {
   const router = express.Router();
   router.use(express.json());
-  const state = (settings = readChatSettings(stateDir)) => ({ settings, limits: CHAT_SETTINGS_LIMITS, defaults: CHAT_SETTINGS_DEFAULTS });
+  const state = (settings = readChatSettings(stateDir)) => ({ settings, limits: { ...CHAT_SETTINGS_LIMITS, webSites: { max: MAX_WEB_SITES } }, defaults: CHAT_SETTINGS_DEFAULTS });
   router.get('/', (_req, res) => res.json(state()));
   router.post('/', (req, res) => {
     let settings;

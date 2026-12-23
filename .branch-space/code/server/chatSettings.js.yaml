@@ -1,18 +1,18 @@
 description: >
-  Settings → Chats, kept for the whole app: how many closed chats are kept and listed in the chat's "Earlier chats", how many closed Console tabs are kept (40 unless changed, 5 to 1000), and how many days unused make a chat old for its "Close …" and "Delete … older than …" buttons.
+  Settings → Chats, kept for the whole app: how many closed chats are kept and listed in the chat's "Earlier chats", how many closed Console tabs are kept (40 unless changed, 5 to 1000), how many days unused make a chat old for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude may open with WebFetch (a default list until changed; see chatGuard.js).
 symbols:
   cleanChatSettings:
-    description: The settings with anything missing or out of range replaced by its default (50 closed chats, 40 closed Console tabs, a day).
-    fingerprint: 44cd5cfb
+    description: The settings with anything missing or out of range replaced by its default (50 closed chats, 40 closed Console tabs, a day, the default sites); a list of sites saved once is kept even when empty.
+    fingerprint: fb386ced
   readChatSettings:
     description: The settings saved for the whole app, or the defaults where nothing was chosen.
     fingerprint: 0bbadb88
   saveChatSettings:
-    description: Changes some of the settings, refusing numbers out of range (fewer than 5 closed chats or Console tabs, or less than a day).
-    fingerprint: 0cfe74d7
+    description: Changes some of the settings, refusing numbers out of range (fewer than 5 closed chats or Console tabs, or less than a day) and lists with something that isn't a site; no list puts the default sites back.
+    fingerprint: 96123b8f
   daysText:
     description: Says the age that makes a chat old as the buttons word it, "a day" or "3 days".
     fingerprint: b7a582e8
   chatSettingsRouter:
     description: The app-wide routes Settings uses to read and change these settings; after a change, every open project trims its closed chats and closed Console tabs to the new numbers and its page hears about it.
-    fingerprint: fd18001c
+    fingerprint: 2eeba277
