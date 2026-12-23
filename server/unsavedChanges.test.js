@@ -198,7 +198,7 @@ test('POST /unsaved discard empties the list and makes no branch; a stale stamp 
     assert.equal((await t.call('/unsaved')).body.total, 0);
     assert.deepEqual(t.g('branch', '--format=%(refname:short)').trim().split('\n'), ['main'], 'no branch made');
     // Nothing left to throw away: said plainly.
-    assert.match((await t.call('/unsaved', { how: 'discard', stamp: body.stamp ?? 'x' })).body.error, /no unsaved edits/);
+    assert.match((await t.call('/unsaved', { how: 'discard', stamp: body.stamp ?? 'x' })).body.error, /no uncommitted changes/);
   } finally {
     t.done();
   }
