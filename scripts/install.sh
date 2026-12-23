@@ -11,10 +11,10 @@ need() {
   command -v "$1" >/dev/null 2>&1 || { echo "Branch Space needs $1. $2" >&2; exit 1; }
 }
 need git "Install it from https://git-scm.com and run this again."
-need node "Install Node.js 18 or newer from https://nodejs.org and run this again."
+need node "Install Node.js 18.17 or newer from https://nodejs.org and run this again."
 need npm "It comes with Node.js: reinstall Node.js from https://nodejs.org."
-if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)'; then
-  echo "Branch Space needs Node.js 18 or newer; this computer has $(node --version)." >&2
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 18 || (a === 18 && b >= 17) ? 0 : 1)'; then
+  echo "Branch Space needs Node.js 18.17 or newer; this computer has $(node --version)." >&2
   exit 1
 fi
 

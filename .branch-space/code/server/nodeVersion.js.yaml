@@ -1,0 +1,6 @@
+description: >
+  The Node.js version check the branch-space command and the server start with: with a Node.js older than Branch Space needs, they stop at once with a plain message instead of failing later in some part of the app.
+symbols:
+  nodeVersionProblem:
+    description: What to tell the person when a Node.js version is older than the oldest Branch Space runs on (MIN_NODE, the same as package.json's engines), or nothing when it is new enough.
+    fingerprint: "83520986"

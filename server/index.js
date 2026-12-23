@@ -1,3 +1,4 @@
+import './nodeVersion.js'; // first: a Node.js too old for Branch Space stops at once with a plain message
 import { noteDefaultUpdateChoice, readUpdateChoice, saveUpdateChoice } from './selfupdate.js';
 import express from 'express';
 import { createServer } from 'node:http';

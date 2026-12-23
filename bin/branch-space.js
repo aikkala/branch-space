@@ -11,6 +11,8 @@
 // ones already open) instead of starting a second copy, unless that one keeps its things in another folder (--home):
 // then this one starts apart from it, on the next free port.
 
+// First: a Node.js too old for Branch Space stops here with a plain message (see server/nodeVersion.js).
+import '../server/nodeVersion.js';
 // First: --home must be in BRANCH_SPACE_HOME before the modules below work out where Branch Space keeps its things.
 import './useHome.js';
 import { spawn } from 'node:child_process';
