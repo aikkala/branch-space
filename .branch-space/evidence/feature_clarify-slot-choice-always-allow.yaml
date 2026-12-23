@@ -1,0 +1,53 @@
+done:
+  - The slot a job card picks by default is really the least busy one when slots tie on jobs waiting, and the reason it gives is true (tested for the tie)
+  - A suggestion for a slot that doesn't exist is said to be so, next to the number a new slot would get, never renumbered
+  - The "Always allow" button says exactly what it allows from now on (label and hover text)
+  - With the queue paused, a job card says once when this job would run
+  - The command stays in view while the person picks a slot
+  - Queue settings explain the slot dots and rings, the "temporary" tag, and why a job waits while a slot is free
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: On a tie in jobs waiting, the default slot is the one with fewer running jobs (then the lowest), on the server and the page alike, and the card's reason says what really decided it ("it has as few jobs waiting as any, and nothing running", "it is the first of the least busy slots").
+    done: [1]
+    files: [server/runQueue.js, web/src/runQueue.js, server/clearJobCards.test.js]
+    evidence:
+      - { kind: test, what: Tie-break and its reason words, test: server/clearJobCards.test.js }
+      - { kind: test, what: Server and page pick the same default slot, test: server/runQueue.test.js }
+      - { kind: picture, what: "Before: slot 1 picked as having 'the fewest jobs waiting' though slot 2 ties and runs nothing", file: before-chat-job-card-paused-390.png }
+      - { kind: picture, what: "After: slot 2 picked, 'it has as few jobs waiting as any, and nothing running'", file: after-chat-job-card-paused-390.png }
+  - claim: The "slot 5" against "slot 3" mismatch was the tour's sample data on purpose (Claude suggests slot 5 in a 2-slot project); the app was right not to renumber it, and the card now says the suggested slot doesn't exist, how many there are and what a new one would be numbered.
+    done: [2]
+    files: [web/src/runQueue.js, server/chatCommandsJobs.test.js]
+    evidence:
+      - { kind: test, what: Missing-slot wording, test: [server/clearJobCards.test.js, server/chatCommandsJobs.test.js] }
+      - { kind: text, what: Where the sample data sets it, text: "scripts/phone-tour.mjs seeds the notes chat's job with slotAsked: 5 (\"a job Claude suggested for slot 5, which isn't there\")" }
+  - claim: The button reads "Always allow this job" / "Always allow this command", and its hover text and the line under the buttons say it allows exactly this command from then on, in any chat of the project (a job queued without asking), nothing else, and when it still asks.
+    done: [3]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx, docs/security.md, server/chatCommandsJobs.test.js, server/clearJobCards.test.js, server/chatRunEnv.test.js]
+    evidence:
+      - { kind: test, what: alwaysWords and the rendered card, test: [server/clearJobCards.test.js, server/chatCommandsJobs.test.js] }
+  - claim: While the queue is paused, a job card says when it would run once, in the paused notice, for the slot picked ("added to slot 2, this job starts only once you resume the queue and the job before it there has ended"); slot rows, the new-slot row and the words under the buttons no longer repeat it.
+    done: [4]
+    files: [web/src/Slots.jsx, web/src/runQueue.js, web/src/chatRun.js, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: pausedJobWords and said only once on the card, test: [server/clearJobCards.test.js, server/chatCommandsJobs.test.js] }
+      - { kind: picture, what: The paused card on a desktop, file: after-chat-job-card-paused-1280.png }
+  - claim: On a job card offering slots, the command (and Claude's line about it) is pinned to the top of the chat while the person scrolls down to the slots.
+    done: [5]
+    files: [web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The card marks the command pinned when slots are offered, test: server/chatCommandsJobs.test.js }
+      - { kind: picture, what: Command stays at the top of the chat above the slot rows, file: after-chat-job-card-paused-390.png }
+  - claim: In the Console, slot chips and rows explain their dots, rings and outlines in hover text, the "temporary" tag says it goes away once empty, and "3 running, 1 waiting" reads "1 waiting for its slot" with hover text saying it waits for the job before it in its own slot and never moves to a free slot by itself.
+    done: [6]
+    files: [web/src/Slots.jsx, web/src/runQueue.js, web/src/ConsoleWindow.jsx, server/consolePhoneFirst.test.js]
+    evidence:
+      - { kind: test, what: queueSummary, queueSummaryWhy, slotLegend and the temporary title, test: server/consolePhoneFirst.test.js }
+      - { kind: picture, what: "Before: '3 running, 1 waiting' beside a free slot", file: before-console-queue-settings-390.png }
+      - { kind: picture, what: "After: '3 running, 1 waiting for its slot'", file: after-console-queue-settings-390.png }
+  - claim: The tour screens pass with the new wording, and Code Space descriptions match the code.
+    done: [1, 2, 3, 4, 5, 6]
+    files: [scripts/phone-tour.mjs, .branch-space/code/, .branch-space/evidence/feature_clarify-slot-choice-always-allow.yaml]
+    evidence:
+      - { kind: command, what: The two screens (and the other job-card screens) in the phone tour, command: "npm run phone-tour -- --out /tmp/tour-slot-check --only chat-job-card-paused,console-queue-settings,chat-job-card,chat-job-card-one-slot,chat-command-other-branch", expect: "Phone tour passed", result: "passed; 24 screenshots" }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2468 pass, 0 fail" }

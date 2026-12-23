@@ -286,7 +286,7 @@ test('slots: each slot runs one job at a time, in order, and the slots run side 
   assert.deepEqual(queueOrder(jobs, 2).map((j) => j.id), ['c', 'd']);
 });
 
-test('slots: a new job goes to the first empty slot, else the one with the fewest waiting; a pick or a suggestion wins if it is a slot', async () => {
+test('slots: a new job goes to the first empty slot, else the one with the fewest waiting (then the fewest running); a pick or a suggestion wins if it is a slot', async () => {
   const { defaultSlot, pickSlot } = await import('./runQueue.js');
   const page = await import('../web/src/runQueue.js');
   const cases = [
@@ -297,6 +297,9 @@ test('slots: a new job goes to the first empty slot, else the one with the fewes
     [[inSlot('a', 1, { status: 'running' }), inSlot('c', 2, { status: 'running' })], 2, 1],
     [[inSlot('a', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 2, { status: 'running' }), inSlot('d', 2)], 2, 1],
     [[inSlot('a', 1, { status: 'running' })], 1, 1],
+    // A tie on jobs waiting: the slot with nothing (or less) running wins, as with a paused queue.
+    [[inSlot('a', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 2)], 2, 2],
+    [[inSlot('a', 1, { status: 'running' }), inSlot('x', 1, { status: 'running' }), inSlot('b', 1), inSlot('c', 2, { status: 'running' }), inSlot('d', 2)], 2, 2],
   ];
   for (const [jobs, count, want] of cases) {
     assert.equal(defaultSlot(jobs, count), want, JSON.stringify([jobs.map((j) => [j.id, j.slot, j.status]), count]));

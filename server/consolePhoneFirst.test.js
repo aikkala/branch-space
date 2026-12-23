@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { queueSummary, slotOffers } from '../web/src/runQueue.js';
+import { queueSummary, queueSummaryWhy, slotLegend, slotLines, slotOffers } from '../web/src/runQueue.js';
 import { fromProject, overriddenCount, previewRanWith, ranWithList, ranWithWords, withoutOwn } from '../web/src/runVars.js';
 import { envSummary, runsInBrief, runsInWords, runsTitle } from '../web/src/environment.js';
 
@@ -31,6 +31,33 @@ test('the queue in a few words, for the folded section\'s button', () => {
   assert.equal(queueSummary(jobs, 2), '1 running, 2 waiting');
   assert.equal(queueSummary(jobs, 2, true), '1 running, 2 waiting (paused)');
   assert.equal(queueSummary([job('b', 'queued', 1)], 1), '1 waiting');
+});
+
+test('a waiting job while a slot is free: the few words say it waits for its slot, and the hover text says why', () => {
+  // As in the tour: slots 1, 2 and 4 (temporary) run, one waits in slot 1 behind its running job, slot 3 is free.
+  const jobs = [job('a', 'running', 1), job('w', 'queued', 1, { queuedAt: 2 }), job('b', 'running', 2), job('t', 'running', 4)];
+  assert.equal(queueSummary(jobs, 3), '3 running, 1 waiting for its slot');
+  assert.equal(queueSummaryWhy(jobs, 3), 'A job waiting in slot 1 waits for the job before it in its own slot to end, so it can use its results: it never moves to a free slot by itself. Slot 3 is free: press its chip to move a waiting job there.');
+  assert.equal(queueSummary(jobs, 3, true), '3 running, 1 waiting (paused)', 'paused is reason enough');
+  assert.match(queueSummaryWhy(jobs, 3, true), /^The queue is paused/);
+  // Every slot busy: nothing to puzzle over in the few words.
+  const full = [job('a', 'running', 1), job('w', 'queued', 1, { queuedAt: 2 }), job('b', 'running', 2)];
+  assert.equal(queueSummary(full, 2), '2 running, 1 waiting');
+  assert.match(queueSummaryWhy(full, 2), /^Every slot is busy/);
+  assert.equal(queueSummaryWhy([job('a', 'running', 1)], 2), '');
+});
+
+test('the dots and rings on slot chips and rows are explained in their hover text, and "temporary" says it goes away once empty', () => {
+  const lines = slotLines([job('a', 'running', 1), job('w', 'queued', 1, { queuedAt: 2 }), job('t', 'running', 3)], 2);
+  assert.equal(slotLegend(lines[0]), 'Filled dot: a job running here. Ring: a job waiting here.');
+  assert.equal(slotLegend(lines[0], { paused: true, chip: true }), "Filled dot: a job running here (the slot's name is in colour while one runs). Ring: a job waiting here, brown while the queue is paused.");
+  assert.equal(slotLegend(lines[1], { offer: true, chip: true }), 'Dashed ring: free, nothing runs or waits here. Outlined and marked “free”: a job waiting in another slot could move here.');
+  assert.match(slotLegend(lines[2], { chip: true }), /“temporary” and a dashed outline: a slot added just for now, which goes away by itself once it is empty\./);
+  const slotsJsx = read('Slots.jsx');
+  assert.match(slotsJsx, /className="slot-row-dots" aria-hidden="true" title=\{slotLegend\(line/);
+  assert.match(slotsJsx, /slotLegend\(l, \{ paused, offer, chip: true \}\)/, "the Console's chips");
+  assert.match(slotsJsx, /const TEMP_TITLE = '[^']*goes away by itself once it is empty/);
+  assert.match(slotsJsx, /className="slot-temp" title=\{TEMP_TITLE\}/);
 });
 
 test('on a phone the jobs come first, and the queue and settings are folded away at the bottom', () => {

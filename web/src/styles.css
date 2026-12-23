@@ -245,6 +245,7 @@
   --c-chat-handoff: rgba(255, 255, 255, 0.03); /* the note a branch's chat starts with, carried over from the chat where its task was added */
   --c-chat-handoff-accent: var(--muted); /* …its edge and label */
   --c-chat-run: rgba(125, 211, 252, 0.08); /* a command Claude asked to run */
+  --c-run-pinned-shadow: rgba(0, 0, 0, 0.45); /* under a job card's command pinned while its slots are picked */
   --c-chat-run-accent: #7dd3fc;
   --c-made-file: rgba(255, 255, 255, 0.04); /* …behind a finished file Claude made for the person */
   --c-made-preview-bg: rgba(0, 0, 0, 0.25); /* …behind the start of a table or text file a command made ("Other files") */
@@ -1738,6 +1739,12 @@ button.link:hover { background: none; }
 .console-run-pick.queued { border-style: dashed; color: var(--c-chat-run-queued); }
 .msg-run-label { font-size: 12px; color: var(--c-chat-run-accent); }
 .msg.run.failed .msg-run-label, .msg.run.failed .msg-run-state { color: var(--c-chat-task-failed); }
+/* What will run (Claude's line about it and the command, see RunMessage): while a job's card offers its slots, pinned to
+   the top of the chat as the person scrolls down to them, on an opaque band of the card's own colour. */
+.msg-run-what { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.msg-run-what.pinned { position: sticky; top: 0; z-index: 2; margin: -9px -12px 0; padding: 9px 12px 6px; border-radius: 12px 12px 0 0;
+  background: linear-gradient(var(--c-chat-run), var(--c-chat-run)), linear-gradient(var(--panel), var(--panel)), var(--bg);
+  box-shadow: 0 6px 6px -6px var(--c-run-pinned-shadow); }
 .msg-run-command { display: block; white-space: pre-wrap; word-break: break-all; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-code); }
 .msg-run-state { display: flex; align-items: center; gap: 6px; }
 /* changing a command before it runs (see CommandText in ChatRun.jsx) */
@@ -3721,6 +3728,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-chat-task-failed: #b91c1c;
   --c-chat-handoff: rgba(var(--c-ink-rgb), 0.027);
   --c-chat-run: rgba(3, 105, 161, 0.08);
+  --c-run-pinned-shadow: rgba(var(--c-ink-rgb), 0.22);
   --c-chat-run-accent: #0369a1;
   --c-made-file: rgba(var(--c-ink-rgb), 0.036);
   --c-made-preview-bg: rgba(var(--c-ink-rgb), 0.063);
