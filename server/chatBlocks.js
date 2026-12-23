@@ -9,7 +9,8 @@
 // the quoted block, not the outer one. A block left open at the end of the reply ends there.
 //
 // Everything inside a block is that block's own text: a block written inside another one is never acted on by itself.
-// Ordinary code blocks (```js, or no name) are found too, so blocks inside them are left alone, and stay in the reply.
+// Ordinary code blocks (```js, or no name, and ~~~ ones) are found too, so blocks inside them are left alone, and stay
+// in the reply.
 //
 // One repair, for action blocks only (ACTION_BLOCKS, and any others given to takeBlocks): Claude sometimes puts a code
 // block with a bare opening fence (``` then a traceback) inside a ```task or ```issue opened with three backticks, so
@@ -22,6 +23,11 @@
 
 const OPEN = /^( {0,3})(`{3,})[ \t]*([^`]*)$/;
 const CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
+/**
+ * A ~~~ fence opening an ordinary code block (Markdown's other kind), with at most a language after it, as the page shows
+ * one (see FENCE in web/src/markdown.js): what is inside it is never a block of its own.
+ */
+const TILDE_OPEN = /^( {0,3})(~{3,})[ \t]*([\w+#.-]*)[ \t]*$/;
 /** An opening fence with its name right after the backticks, as in ```run: a line like "``` and so on" is not one. */
 const NAMED = /^ {0,3}`+[\w.+#-]/;
 
@@ -115,6 +121,17 @@ export function splitReply(reply, actions = []) {
   const lines = String(reply ?? '').split('\n');
   const pieces = [];
   for (let i = 0; i < lines.length; i++) {
+    // (A ~~~ code block, as Markdown also has, is only ever an ordinary one: everything in it is text.)
+    const tilde = TILDE_OPEN.exec(lines[i].replace(/\r$/, ''));
+    if (tilde) {
+      const close = new RegExp(`^ {0,3}~{${tilde[2].length},}[ \\t]*$`);
+      let end = i + 1;
+      while (end < lines.length && !close.test(lines[end].replace(/\r$/, ''))) end++;
+      const body = lines.slice(i + 1, end).map((l) => unindent(l.replace(/\r$/, ''), tilde[1].length));
+      pieces.push({ name: '', info: tilde[3].trim(), body: body.join('\n'), raw: lines.slice(i, end + 1).join('\n') });
+      i = end;
+      continue;
+    }
     const open = OPEN.exec(lines[i].replace(/\r$/, ''));
     if (!open) {
       pieces.push(lines[i]);
