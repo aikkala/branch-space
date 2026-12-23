@@ -16,8 +16,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import crypto from 'node:crypto';
 import { runningHome, sameHome } from './home.js';
 import { reportLeftBehind } from './howItEnded.js';
+import { proofFor, readToken } from './loginToken.js';
 import { STATE_DIR } from './projects.js';
 
 /** How many ports from the preferred one on are tried (also when starting, see findPort in bin/branch-space.js). */
@@ -27,16 +29,37 @@ export const ALREADY_RUNNING = 10;
 
 export const urlFor = (port) => `http://127.0.0.1:${port}`;
 
+/** The headers carrying the login token of the home folder `home` (see loginToken.js), for a copy that proved it is ours. */
+export function tokenHeaders(home = STATE_DIR) {
+  const token = readToken(home);
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 /**
  * What the Branch Space on `port` says about itself, or null when there is none. Generous with time: on a slow
  * computer (a Raspberry Pi) the first answer alone can take over a second, and a Branch Space that isn't recognised
  * in time is passed over, starting a second one next to it.
+ *
+ * `trusted`: whether it is one this command may send the login token of `home` to. It must first answer a random
+ * challenge with proof that it knows that token (see proofFor), so a program of another user account on a port
+ * Branch Space usually takes never gets it; only then is it asked again with the token, which adds the open projects.
+ * One too old to need a token is trusted as before.
  */
-export async function hello(port) {
-  try {
-    const res = await fetch(`${urlFor(port)}/api/hello`, { signal: AbortSignal.timeout(4000) });
+export async function hello(port, { home = STATE_DIR } = {}) {
+  const ask = async (query = '', headers = {}) => {
+    const res = await fetch(`${urlFor(port)}/api/hello${query}`, { headers, signal: AbortSignal.timeout(4000) });
     const data = await res.json();
     return data?.app === 'branch-space' ? data : null;
+  };
+  try {
+    const challenge = crypto.randomBytes(16).toString('hex');
+    const said = await ask(`?challenge=${challenge}`);
+    if (!said) return null;
+    if (!said.login) return { ...said, trusted: true };
+    const token = home ? readToken(home) : null;
+    const proven = !!token && typeof said.proof === 'string' && said.proof === proofFor(token, challenge, port);
+    if (!proven) return { ...said, trusted: false };
+    return { ...((await ask('', { authorization: `Bearer ${token}` })) ?? said), trusted: true };
   } catch {
     return null;
   }
@@ -142,20 +165,21 @@ function throwAway(file, note, home) {
  * Every running copy there is to find, from the notes and by asking the ports from `port` on:
  * - `copies`: those keeping their things in `home`: [{ port, said, note }] (`said`: the hello answer; `note` may be null)
  * - `starting`: notes of ones that don't answer yet, because they are starting or updating themselves
- * - `others`: copies with another folder (a test copy, or the usual one when `home` is a test copy's): [{ port, home }]
+ * - `others`: copies with another folder (a test copy, or the usual one when `home` is a test copy's): [{ port, home }];
+ *   `unproven` when it says it has this folder but couldn't prove it knows its login token (not ours, so left alone)
  * `except`: a process id to leave out (the one asking).
  */
 export async function findRunning({ home = STATE_DIR, port = 3001, span = PORT_SPAN, except = null } = {}) {
   const notes = runningNotes(home).filter((n) => n.pid !== except);
   const ports = new Set(notes.map((n) => n.port).filter(Boolean));
   for (let p = port; p < port + span && p < 65536; p++) ports.add(p);
-  const answers = await Promise.all([...ports].map(async (p) => ({ port: p, said: await hello(p) })));
+  const answers = await Promise.all([...ports].map(async (p) => ({ port: p, said: await hello(p, { home }) })));
   const copies = [];
   const others = [];
   for (const { port: p, said } of answers) {
     if (!said) continue;
-    if (sameHome(said, home)) copies.push({ port: p, said, note: notes.find((n) => n.port === p) ?? null });
-    else others.push({ port: p, home: runningHome(said) });
+    if (sameHome(said, home) && said.trusted) copies.push({ port: p, said, note: notes.find((n) => n.port === p) ?? null });
+    else others.push({ port: p, home: runningHome(said), ...(sameHome(said, home) ? { unproven: true } : {}) });
   }
   const starting = notes.filter((n) => !copies.some((c) => c.note === n));
   return { copies, starting, others };

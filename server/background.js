@@ -14,7 +14,8 @@ import readline from 'node:readline';
 import { appendLog, logFile, readLog } from './appLog.js';
 import { sameHome } from './home.js';
 import { allUnder, listProcesses } from './stopApp.js';
-import { findRunning, hello, readNote, STARTING_NOTE, stillRuns, urlFor } from './running.js';
+import { readToken, withToken } from './loginToken.js';
+import { findRunning, hello, readNote, STARTING_NOTE, stillRuns, tokenHeaders, urlFor } from './running.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -85,8 +86,8 @@ export async function startApart(cmd, args, { env = process.env, home, log = log
     const until = Date.now() + waitMs;
     while (!ended && Date.now() < until) {
       const port = readNote(child.pid, home)?.port;
-      const said = port ? await hello(port) : null;
-      if (said?.mode === 'host' && sameHome(said, home) && !ended) {
+      const said = port ? await hello(port, { home }) : null;
+      if (said?.mode === 'host' && sameHome(said, home) && said.trusted && !ended) {
         child.unref();
         return { ok: true, port };
       }
@@ -113,10 +114,10 @@ export async function startApart(cmd, args, { env = process.env, home, log = log
   }
 }
 
-/** What to say once Branch Space runs in the background. */
+/** What to say once Branch Space runs in the background: its address with the login token of `home` (see loginToken.js). */
 export function startedText({ name = 'Branch Space', port, home, testCopy }) {
   return [
-    `${name} is running in the background: ${urlFor(port)}`,
+    `${name} is running in the background: ${withToken(`${urlFor(port)}/`, home ? readToken(home) : null)}`,
     'You can close this terminal.',
     `To stop it, run: ${stopHint({ home, testCopy })}`,
   ].join('\n');
@@ -142,7 +143,7 @@ async function requestStop(port, home, force) {
   try {
     res = await fetch(`${urlFor(port)}/api/stop`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...tokenHeaders(home) },
       body: JSON.stringify({ home, force }),
       signal: AbortSignal.timeout(15000),
     });
@@ -186,7 +187,11 @@ export async function stopRunning({
   }
   if (!copies.length) {
     say(onlyPort ? `No Branch Space ${testCopy ? `that keeps its things in ${home} ` : 'of yours '}runs at ${urlFor(port)}, so nothing was stopped.` : 'Branch Space is not running, so there is nothing to stop.');
-    for (const o of others) say(`(Another one runs at ${urlFor(o.port)}, keeping its things in ${o.home}. It was left alone.)`);
+    for (const o of others) {
+      say(o.unproven
+        ? `(Something at ${urlFor(o.port)} says it is Branch Space keeping its things in ${o.home}, but it doesn't know that folder's login token, so it isn't yours. It was left alone.)`
+        : `(Another one runs at ${urlFor(o.port)}, keeping its things in ${o.home}. It was left alone.)`);
+    }
     return onlyPort ? 1 : 0;
   }
 
@@ -212,7 +217,7 @@ export async function stopRunning({
     complain(`Branch Space at ${urlFor(copy.port)} could not be stopped. ${answer.error ?? ''}`.trim());
     return 1;
   }
-  const gone = await waitFor(async () => !stillRuns(copy.note) && !(await hello(copy.port)), waitMs);
+  const gone = await waitFor(async () => !stillRuns(copy.note) && !(await hello(copy.port, { home })), waitMs);
   if (gone) say('Branch Space has stopped.');
   else complain(`Branch Space at ${urlFor(copy.port)} was asked to stop, but it still runs. What it did is in ${logFile()}.`);
   return gone ? 0 : 1;

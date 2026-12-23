@@ -1,0 +1,32 @@
+description: >-
+  The login token that keeps other user accounts on the computer out: a random token in the home folder's `token` file (readable only by the person) that every request and live-updates connection must carry, as an HttpOnly SameSite=Strict cookie from the page or a Bearer header from programs. Also the small login page for a browser without it, and the one-time codes the `branch-space` command opens the browser with.
+notes: See docs/security.md (The login token) for the threat model.
+symbols:
+  ensureToken:
+    description: "The home folder's token, made the first time; the file is kept readable by its owner only, and two programs making it at once end up with the same one."
+    fingerprint: df97021b
+  readToken:
+    description: "The token in a home folder's token file, or nothing when there is none."
+    fingerprint: a4c0ca1a
+  tokenFrom:
+    description: "The server's reader of the token file: made when missing and read again whenever the file changes, so writing a new token logs every browser out at once."
+    fingerprint: bfa699bb
+  proofFor:
+    description: "What a server answers to a random challenge to show it knows the token without giving it away; tied to its port, so another program can't pass on the real server's answer as its own."
+    fingerprint: 00508a49
+  presentedToken:
+    description: "The token a request carries: a Bearer header, or the cookie of the server on that port (cookies aren't kept apart by port, so each port has its own name)."
+    fingerprint: 1d29f577
+  requireToken:
+    description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests."
+    notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered.
+    fingerprint: 103895ac
+  loginPage:
+    description: "The page a browser without the token gets: says where the token is and takes it, or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
+    fingerprint: 1adb0dce
+  withToken:
+    description: "A page's address with the token in it, as the `branch-space` command prints it."
+    fingerprint: 7dd8fdb7
+  upgradeLoggedIn:
+    description: "Whether a live-updates connection carries the token."
+    fingerprint: "45346536"

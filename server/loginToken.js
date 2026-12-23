@@ -1,0 +1,349 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// Branch Space's login token. The server listens on 127.0.0.1, which every user account on the computer can reach, so
+// the Host and Origin checks (requestGuard.js) alone would let another account's programs use it as the person. Every
+// request (and live-updates WebSocket) must therefore carry a random token kept in <home>/token, which only the person
+// can read (0600, in a 0700 folder; see docs/security.md):
+//
+// - The page: the address the `branch-space` command prints (and opens) ends in ?token=…. The server keeps it in an
+//   HttpOnly, SameSite=Strict cookie and sends the browser on to the same address without it. A page opened without
+//   the cookie (another browser, a phone) gets a small login page where the token, or that whole address, can be pasted.
+// - Programs (the `branch-space` command, --stop, the phone tour): `Authorization: Bearer <token>`, read from the file.
+//   The command only sends it to a copy that first proved it knows the token (see proofFor), so another account
+//   listening on a port Branch Space usually takes can't collect it.
+//
+// The token is read again whenever the file changes: writing a new one there (or deleting it, and restarting) logs every
+// browser out at once.
+
+/** The file in Branch Space's home folder holding the token. */
+export const TOKEN_FILE = 'token';
+
+/** The name of the cookie holding the token for the server on `port`. (Cookies aren't kept apart by port, so a test copy on another port needs its own.) */
+export const cookieName = (port) => `branch_space_token_${Number(port) || 0}`;
+
+// (Chrome keeps a cookie for at most 400 days.)
+const COOKIE_DAYS = 400;
+const VALID = /^[A-Za-z0-9_-]{20,200}$/;
+
+/** A new random token: 32 random bytes, URL-safe. */
+export const newToken = () => crypto.randomBytes(32).toString('base64url');
+
+/** The token in `<home>/token`, or null when there is none (or the file holds no token). */
+export function readToken(home) {
+  try {
+    const t = fs.readFileSync(path.join(home, TOKEN_FILE), 'utf8').trim();
+    return VALID.test(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The token in `<home>/token`, made first when there is none. The file is made readable by its owner only (0600), also
+ * when it was looser; two programs making it at once end up with the same one.
+ */
+export function ensureToken(home, { platform = process.platform } = {}) {
+  const file = path.join(home, TOKEN_FILE);
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+  const found = readToken(home);
+  if (found) {
+    if (platform !== 'win32') {
+      try {
+        if ((fs.statSync(file).mode & 0o077) !== 0) fs.chmodSync(file, 0o600);
+      } catch {
+        /* read it anyway */
+      }
+    }
+    return found;
+  }
+  const token = newToken();
+  const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
+  fs.writeFileSync(temp, `${token}\n`, { mode: 0o600 });
+  try {
+    if (fs.existsSync(file)) {
+      // (A file that holds no token: replaced.)
+      fs.renameSync(temp, file);
+      return token;
+    }
+    try {
+      fs.linkSync(temp, file); // (fails when another program made one a moment earlier: then that one counts)
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+  return readToken(home) ?? token;
+}
+
+/** The token of the home folder `home`, made when missing and read again whenever the file changes. */
+export function tokenFrom(home) {
+  const file = path.join(home, TOKEN_FILE);
+  let seen = null;
+  let token = null;
+  return {
+    file,
+    current() {
+      let stamp = null;
+      try {
+        const st = fs.statSync(file);
+        stamp = `${st.mtimeMs}:${st.size}:${st.ino}`;
+      } catch {
+        /* made below */
+      }
+      if (!stamp || stamp !== seen || !token) {
+        token = ensureToken(home);
+        try {
+          const st = fs.statSync(file);
+          seen = `${st.mtimeMs}:${st.size}:${st.ino}`;
+        } catch {
+          seen = null;
+        }
+      }
+      return token;
+    },
+  };
+}
+
+/** Whether `given` is `token`, compared in constant time. */
+export function sameToken(given, token) {
+  if (!given || !token) return false;
+  const a = crypto.createHash('sha256').update(String(given)).digest();
+  const b = crypto.createHash('sha256').update(String(token)).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * What the server on `port` answers to the challenge `challenge` to show it knows `token`, without giving it away. The
+ * port is part of it, so a program on another port can't pass on the real server's answer as its own.
+ */
+export function proofFor(token, challenge, port) {
+  return crypto.createHmac('sha256', String(token)).update(`branch-space:${Number(port) || 0}:${challenge}`).digest('hex');
+}
+
+/** The cookies in a Cookie header, by name. */
+export function parseCookies(header) {
+  const out = {};
+  for (const part of String(header ?? '').split(';')) {
+    const at = part.indexOf('=');
+    if (at < 1) continue;
+    const name = part.slice(0, at).trim();
+    if (!(name in out)) out[name] = part.slice(at + 1).trim();
+  }
+  return out;
+}
+
+/** The token request headers `headers` carry, for the server on `port`: `Authorization: Bearer …`, or its cookie. */
+export function presentedToken(headers = {}, port) {
+  const auth = /^Bearer\s+(\S+)\s*$/i.exec(String(headers.authorization ?? ''));
+  if (auth) return auth[1];
+  return parseCookies(headers.cookie)[cookieName(port)] ?? null;
+}
+
+/** `url` with the token in it (?token=…), as the `branch-space` command prints and opens it. */
+export function withToken(url, token) {
+  if (!token) return url;
+  const u = new URL(url);
+  u.searchParams.set('token', token);
+  return u.href;
+}
+
+/** The Set-Cookie value keeping `token` for the server on `port`; `secure` when the page was reached over https. */
+export function tokenCookie(token, port, { secure = false } = {}) {
+  return `${cookieName(port)}=${token}; Path=/; Max-Age=${COOKIE_DAYS * 86400}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+}
+
+/** Whether request `req` reached the server over https (through a proxy, such as `tailscale serve`). */
+const overHttps = (req) => req.secure || /^https\b/i.test(String(req.headers['x-forwarded-proto'] ?? '')) || /^https:/i.test(String(req.headers.origin ?? ''));
+
+/** `back` when it is an address on this server (a path, not another site's), else '/'. */
+export function safeBack(back) {
+  const s = String(back ?? '');
+  return s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\') && !/[\r\n]/.test(s) ? s : '/';
+}
+
+/** `originalUrl` (a path with its query) without its token (or one-time code). */
+export function withoutToken(originalUrl) {
+  const u = new URL(String(originalUrl ?? '/'), 'http://x');
+  u.searchParams.delete('token');
+  u.searchParams.delete('once');
+  return `${u.pathname}${u.search}`;
+}
+
+/** How long a one-time code for opening the browser stays good. */
+export const ONCE_MS = 60000;
+
+/** The token in pasted text: a bare token, or an address with ?token=… in it. */
+export function tokenIn(text) {
+  const s = String(text ?? '').trim();
+  const m = /[?&]token=([A-Za-z0-9_-]+)/.exec(s);
+  return m ? m[1] : s;
+}
+
+// Answered without the token: whether Branch Space runs here (the command looks for it before it has proved anything),
+// the login itself, and what the browser fetches without its cookies (the icons, and the home-screen manifest).
+const OPEN = [/^\/api\/hello$/, /^\/api\/login(\/check)?$/, /^\/api\/manifest$/, /^\/icons\/[\w.-]+$/, /^\/favicon\.ico$/];
+
+/** Where the token file is, for the person: with ~ for their home folder. */
+const shownFile = (file) => {
+  const home = os.homedir();
+  return home && file.startsWith(`${home}${path.sep}`) ? `~${file.slice(home.length)}` : file;
+};
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/**
+ * The login page: where the token goes when the page was opened without it. `wrong`: a token was given but isn't this
+ * one; `used`: a one-time code was given that was used already or is too old.
+ */
+export function loginPage({ file, wrong = false, used = false }) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Branch Space: log in</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: dark light; font-family: system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1020; color: #e6e9f2; }
+  main { max-width: 30rem; margin: 1.5rem; padding: 1.5rem; border-radius: 12px; background: rgba(255,255,255,0.05); }
+  h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
+  p { line-height: 1.45; margin: 0 0 0.75rem; }
+  code { font-size: 0.95em; word-break: break-all; }
+  form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  input { flex: 1 1 14rem; padding: 0.5rem; font: inherit; border-radius: 6px; border: 1px solid #4a5270; background: #121933; color: inherit; }
+  button { padding: 0.5rem 1rem; font: inherit; border-radius: 6px; border: 0; background: #5b7cfa; color: #fff; cursor: pointer; }
+  .wrong { color: #ffb4a8; }
+  @media (prefers-color-scheme: light) {
+    body { background: #f3f5fb; color: #1b2033; }
+    main { background: #fff; }
+    input { background: #fff; border-color: #b8bfd6; }
+    .wrong { color: #b3261e; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Branch Space needs its login token</h1>
+  <p>Open the address the <code>branch-space</code> command printed (it ends in <code>?token=…</code>), or paste the token from <code>${escapeHtml(shownFile(file))}</code> on the computer Branch Space runs on.</p>
+  <p class="wrong" id="wrong"${wrong ? '' : ' hidden'}>That isn't this Branch Space's token (it may have been changed). Try the address it printed last.</p>
+  <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, within a minute of being opened, and was used already or is too old.</p>
+  <form id="login">
+    <input type="text" name="username" value="branch-space" autocomplete="username" hidden>
+    <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required autofocus>
+    <button type="submit">Log in</button>
+  </form>
+</main>
+<script>
+  const given = new URLSearchParams(location.search).get('back');
+  const here = location.pathname.startsWith('/api/') ? '/' : location.pathname + location.search + location.hash;
+  const raw = given ?? here;
+  const back = raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\\\') ? raw : '/';
+  // (A link from another site doesn't bring the SameSite=Strict cookie along; a request from this page does.)
+  fetch('/api/login/check').then((r) => r.json()).then((s) => { if (s.loggedIn) location.replace(back); }).catch(() => {});
+  document.getElementById('login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: document.getElementById('token').value }) }).catch(() => null);
+    if (res && res.ok) location.replace(back);
+    else document.getElementById('wrong').hidden = false;
+  });
+</script>
+</body>
+</html>
+`;
+}
+
+const NEEDS_TOKEN = 'Branch Space needs its login token. Open the address the branch-space command printed, or log in at /api/login.';
+
+/**
+ * Express middleware letting through only requests that carry the login token (see the top of this file); `tokens`:
+ * see tokenFrom, `port`: the port this server listens on (which cookie is its). A page address with ?token=… keeps the
+ * token in the cookie and goes on to the same address without it; so does one with ?once=…, a one-time code. Sets
+ * `req.loggedIn`. Also answers the login itself: GET /api/login (the login page), GET /api/login/check, POST /api/login
+ * { token }, and POST /api/login/once (with the token): { code }, good for one login within ONCE_MS.
+ *
+ * (The `branch-space` command opens the browser with a one-time code rather than the token: what a program is started
+ * with, such as a browser and the address it opens, can be seen by every user account on the computer.)
+ */
+export function requireToken(tokens, { port, now = Date.now }) {
+  const codes = new Map(); // one-time code -> when it stops being good
+  return (req, res, next) => {
+    const token = tokens.current();
+    const method = String(req.method ?? 'GET').toUpperCase();
+    const reads = method === 'GET' || method === 'HEAD';
+    const query = reads ? new URL(String(req.originalUrl ?? req.url ?? '/'), 'http://x').searchParams : null;
+    const inAddress = query?.get('token') ?? null;
+    const code = query?.get('once') ?? null;
+    if (inAddress != null || code != null) {
+      res.set('Cache-Control', 'no-store');
+      res.set('Referrer-Policy', 'no-referrer');
+      for (const [c, until] of codes) if (until <= now()) codes.delete(c);
+      if (inAddress != null ? !sameToken(inAddress, token) : !codes.has(code)) {
+        return res.status(401).type('html').send(loginPage({ file: tokens.file, wrong: inAddress != null, used: inAddress == null }));
+      }
+      codes.delete(code);
+      res.append('Set-Cookie', tokenCookie(token, port, { secure: overHttps(req) }));
+      return res.redirect(303, req.path === '/api/login' ? safeBack(query.get('back')) : withoutToken(req.originalUrl));
+    }
+    req.loggedIn = sameToken(presentedToken(req.headers, port), token);
+    if (req.path === '/api/login' || req.path === '/api/login/check' || req.path === '/api/login/once') {
+      res.set('Cache-Control', 'no-store');
+      if (req.path === '/api/login/check') return reads ? res.json({ loggedIn: req.loggedIn }) : res.status(405).end();
+      if (req.path === '/api/login/once') {
+        if (method !== 'POST') return res.status(405).end();
+        if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
+        if (codes.size > 100) codes.clear();
+        const made = crypto.randomBytes(24).toString('base64url');
+        codes.set(made, now() + ONCE_MS);
+        return res.json({ code: made });
+      }
+      if (reads) {
+        if (req.loggedIn) return res.redirect(303, safeBack(req.query?.back));
+        return res.type('html').send(loginPage({ file: tokens.file }));
+      }
+      if (method !== 'POST') return res.status(405).end();
+      return readBody(req, (body) => {
+        if (!sameToken(tokenIn(body?.token), token)) return res.status(401).json({ error: "That isn't this Branch Space's login token." });
+        res.append('Set-Cookie', tokenCookie(token, port, { secure: overHttps(req) }));
+        return res.json({ loggedIn: true });
+      });
+    }
+    if (req.loggedIn || OPEN.some((re) => re.test(req.path))) return next();
+    res.status(401);
+    res.set('Cache-Control', 'no-store');
+    if (String(req.path).startsWith('/api/')) return res.json({ error: NEEDS_TOKEN, login: true });
+    if (reads && req.accepts(['html', 'text']) === 'html') return res.type('html').send(loginPage({ file: tokens.file }));
+    return res.type('text/plain').send(NEEDS_TOKEN);
+  };
+}
+
+/** The JSON body of a small request (the login form), or {} when there is none or it isn't JSON. */
+function readBody(req, done) {
+  if (req.body && typeof req.body === 'object') return done(req.body);
+  let text = '';
+  let tooLong = false;
+  req.setEncoding('utf8');
+  req.on('data', (chunk) => {
+    text += chunk;
+    if (text.length > 4096) {
+      tooLong = true;
+      req.destroy();
+    }
+  });
+  req.on('end', () => {
+    if (tooLong) return;
+    try {
+      done(JSON.parse(text || '{}'));
+    } catch {
+      done({});
+    }
+  });
+}
+
+/** Whether the upgrade request `req` (the live-updates WebSocket) carries the token of `tokens` for the server on `port`. */
+export const upgradeLoggedIn = (req, tokens, port) => sameToken(presentedToken(req.headers, port), tokens.current());

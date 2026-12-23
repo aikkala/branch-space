@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject, STATE_DIR } from '../server/projects.js';
 import { homeOption, isTestCopy, runningHome, sameHome, TEST_COPY_NOTE } from '../server/home.js';
 import { askInTerminal, startApart, startedText, stopHint, stopRunning } from '../server/background.js';
-import { alreadyRunning, findRunning, hello, noteRunning, PORT_SPAN, STARTING_NOTE, urlFor } from '../server/running.js';
+import { alreadyRunning, findRunning, hello, noteRunning, PORT_SPAN, STARTING_NOTE, tokenHeaders, urlFor } from '../server/running.js';
+import { ensureToken, withToken } from '../server/loginToken.js';
 import { isRemoteUrl } from '../server/remote.js';
 import {
   TRYING_UPDATE_NOTE,
@@ -246,6 +247,9 @@ function refuseInTestCopy() {
 
 // ---- helpers ----------------------------------------------------------------------------------------------------
 const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}/` : `${urlFor(port)}/`);
+// The page's address with the login token (see server/loginToken.js), as printed for the person. (Made here when it is
+// the first start, so it can be printed before the server is up; the server then uses the same one.)
+const loginUrl = (url) => withToken(url, ensureToken(STATE_DIR));
 
 function portIsFree(port) {
   return new Promise((resolve) => {
@@ -263,12 +267,35 @@ function portIsFree(port) {
 async function findPort(preferred) {
   const others = [];
   for (let port = preferred; port < preferred + PORT_SPAN; port++) {
-    const running = await hello(port);
-    if (running && sameHome(running, STATE_DIR)) return { port, running, others };
-    if (running) others.push({ port, home: runningHome(running) });
+    const running = await hello(port, { home: STATE_DIR });
+    if (running && sameHome(running, STATE_DIR) && running.trusted) return { port, running, others };
+    // (One that says it has this folder but doesn't know its login token isn't ours: see hello in server/running.js.)
+    if (running) others.push({ port, home: runningHome(running), unproven: sameHome(running, STATE_DIR) });
     else if (await portIsFree(port)) return { port, running: null, others };
   }
   throw new Error(`No free port between ${preferred} and ${preferred + PORT_SPAN - 1}. Choose one with --port.`);
+}
+
+/**
+ * Open the page `url` of the Branch Space on `port` in the browser. It is logged in with a one-time code rather than
+ * the token itself, since every user account on the computer can see the address a browser is started with (see
+ * requireToken in server/loginToken.js). A copy too old for a login (`plain`) gets the plain address.
+ */
+async function openPage(port, url, { plain = false } = {}) {
+  if (!openBrowser) return;
+  if (plain) return open(url);
+  try {
+    const res = await fetch(`${urlFor(port)}/api/login/once`, { method: 'POST', headers: tokenHeaders(STATE_DIR), signal: AbortSignal.timeout(4000) });
+    const { code } = await res.json();
+    if (res.ok && code) {
+      const u = new URL(url);
+      u.searchParams.set('once', code);
+      return open(u.href);
+    }
+  } catch {
+    /* opened without it: the page then asks for the token, which is in the address printed above */
+  }
+  open(url);
 }
 
 function open(url) {
@@ -290,8 +317,8 @@ function open(url) {
 async function waitUntilUp(port, wantProject, timeoutMs = 120000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    const h = await hello(port);
-    if (h?.mode === 'host' && (!wantProject || h.projects?.length)) return { up: true, id: h.projects?.[0]?.id ?? null };
+    const h = await hello(port, { home: STATE_DIR });
+    if (h?.mode === 'host' && h.trusted && (!wantProject || h.projects?.length)) return { up: true, id: h.projects?.[0]?.id ?? null };
     await new Promise((r) => setTimeout(r, 300));
   }
   return { up: false };
@@ -309,7 +336,7 @@ async function resolveProject(arg) {
 async function openThere(port, target) {
   const res = await fetch(`${urlFor(port)}/api/projects/open`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...tokenHeaders(STATE_DIR) },
     body: JSON.stringify({ target }),
   });
   const data = await res.json().catch(() => ({}));
@@ -483,8 +510,8 @@ async function startInBackground(target) {
   const result = await startApart(cmd, args, { env, home: STATE_DIR, waitMs });
   if (result.ok) {
     console.log(startedText({ name: `Branch Space ${version}`, port: result.port, home: STATE_DIR, testCopy }));
-    const said = await hello(result.port);
-    open(pageFor(result.port, target ? said?.projects?.[0]?.id : null));
+    const said = await hello(result.port, { home: STATE_DIR });
+    await openPage(result.port, pageFor(result.port, target ? said?.projects?.[0]?.id : null));
     return 0;
   }
   // Another start was a moment quicker.
@@ -524,7 +551,9 @@ try {
   const url = urlFor(port);
   if (testCopy) console.log(`This is a test copy of Branch Space: it keeps everything it saves in ${STATE_DIR}.`);
   for (const other of others) {
-    console.log(`Another Branch Space runs at ${urlFor(other.port)}, keeping its things in ${other.home}; ${running ? 'not using it' : `starting a separate one at ${url}`}.`);
+    console.log(other.unproven
+      ? `Something at ${urlFor(other.port)} says it is Branch Space keeping its things in ${other.home}, but it doesn't know that folder's login token, so it isn't yours; ${running ? 'not using it' : `starting a separate one at ${url}`}.`
+      : `Another Branch Space runs at ${urlFor(other.port)}, keeping its things in ${other.home}; ${running ? 'not using it' : `starting a separate one at ${url}`}.`);
   }
 
   if (running && running.mode !== 'host') {
@@ -536,18 +565,20 @@ try {
   }
   if (running) {
     const howToStop = () => background && console.log(`To stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
+    // (A copy too old to need the login token doesn't say `login`.)
+    const page = running.login ? loginUrl(`${url}/`) : url;
     if (!target) {
-      console.log(`Branch Space is already running at ${url}${openBrowser ? '; opening its start screen' : ''}.`);
+      console.log(`Branch Space is already running at ${page}${openBrowser ? '; opening its start screen' : ''}.`);
       console.log('To open a project there, run: branch-space <folder>  (branch-space . for the folder you are in)');
       howToStop();
-      open(pageFor(port, null));
+      await openPage(port, pageFor(port, null), { plain: !running.login });
       process.exit(0);
     }
     if (!isRemoteUrl(target)) rememberProject(target);
     const opened = await openThere(port, target);
-    console.log(`Branch Space is already running at ${url}; opened ${opened.name} there.`);
+    console.log(`Branch Space is already running at ${page}; opened ${opened.name} there.`);
     howToStop();
-    open(pageFor(port, opened.id));
+    await openPage(port, pageFor(port, opened.id), { plain: !running.login });
     process.exit(0);
   }
 
@@ -559,12 +590,12 @@ try {
   // left behind tells the next start that this run ended unexpectedly (see server/running.js).
   process.on('exit', noteRunning({ port }));
   serving = true;
-  console.log(`Branch Space ${version}: ${url}`);
+  console.log(`Branch Space ${version}: ${loginUrl(`${url}/`)}`);
   const exit = serve(target, port);
-  waitUntilUp(port, !!target).then(({ up, id }) => {
+  waitUntilUp(port, !!target).then(async ({ up, id }) => {
     if (!up) return;
     if (!target) console.log('Choose a project in the browser.');
-    open(pageFor(port, id));
+    await openPage(port, pageFor(port, id));
   });
   process.exit(await exit);
 } catch (err) {

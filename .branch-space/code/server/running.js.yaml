@@ -3,8 +3,8 @@ description: >
 notes: scripts/self-host.sh runs this file by itself to leave its note, and to learn that Branch Space runs already when it was started at login.
 symbols:
   hello:
-    description: Asks the program on a port whether it is Branch Space, and which folder it keeps its things in.
-    fingerprint: 1bd8f8b9
+    description: "Asks the program on a port whether it is Branch Space and which folder it keeps its things in, and whether it is one the login token may be sent to: it must first answer a random challenge with proof it knows the token; only then is it asked again with the token, which adds the open projects."
+    fingerprint: adfc26f2
   bornOf:
     description: Something that tells a running process from a later one with the same number, so old notes are recognised.
     fingerprint: e60a95c8
@@ -21,8 +21,11 @@ symbols:
     description: The notes of everything running with a folder now. A note left behind means that run ended all at once without a word (out of memory, power off), so the app log says it ended unexpectedly before the note is thrown away.
     fingerprint: e22704de
   findRunning:
-    description: Lists the running copies with the same folder, those starting or updating, and the ones that belong to another folder.
-    fingerprint: fa904b5d
+    description: "Lists the running copies with the same folder, those starting or updating, and the ones that belong to another folder; one that claims the same folder but can't prove it knows its login token counts as another's and is left alone."
+    fingerprint: b4885608
   alreadyRunning:
     description: For a start nobody watches, says whether Branch Space runs already, so no second one starts.
     fingerprint: 99141aba
+  tokenHeaders:
+    description: "The header carrying a home folder's login token, for requests to a copy that proved it is ours."
+    fingerprint: 1f35c901

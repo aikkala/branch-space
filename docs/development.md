@@ -12,6 +12,10 @@ REPO=~/branch-space-demo npm run dev       # http://localhost:5173
 If Branch Space is installed and running, it has port 3001: start with `PORT=3002 REPO=~/branch-space-demo npm run dev`
 (the page on port 5173 follows `PORT`).
 
+The page on port 5173 asks for the login token the first time (see [Security](security.md#the-login-token)). Paste the
+address the server printed (`branch-space: http://127.0.0.1:…/?token=…`), or the token from `~/.branch-space/token`
+(or from `$BRANCH_SPACE_HOME/token` for a test copy). Scripts and `curl` send it as `Authorization: Bearer <token>`.
+
 Before committing:
 
 ```bash

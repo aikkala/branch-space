@@ -16,6 +16,14 @@ yours (Node.js installed for the whole system), the installer puts the command i
 GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
 Space says when `gh` is missing, and signs it in for you when it isn't.
 
+## The login token
+
+Branch Space only answers requests that carry the random token in `~/.branch-space/token` (only you can read it), so
+other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
+the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
+doesn't have the token yet shows a login page where you paste it. For `curl` and scripts, send
+`Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
+
 ## In the background and at login
 
 - `branch-space --background` starts it without keeping the terminal open.
@@ -59,9 +67,10 @@ their own are left alone. Nothing is pushed until you create a PR or press a **S
 
 ## On a phone
 
-The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. Branch Space has
-no login: whoever can reach it can run commands on your computer. Once the page opens on your phone, **Add to Home
-Screen** gives it an icon. On Android it opens full-screen only over `https://`.
+The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. The phone's page
+asks for the login token once: paste the token from `~/.branch-space/token`, or the whole address `branch-space`
+printed. Whoever has the token and can reach the proxy can run commands on your computer. Once the page opens on your
+phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 
 `tailscale serve`, `ssh -L` and a proxy reached by IP address work as they are. If the phone's page says Branch Space
 doesn't answer requests sent to a name, add that name to `~/.branch-space/allowed-hosts` (one per line) and reload.

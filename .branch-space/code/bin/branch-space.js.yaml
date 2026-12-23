@@ -18,7 +18,10 @@ symbols:
     fingerprint: 16a6956e
   startInBackground:
     description: "`--background`: starts this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host), waits until Branch Space answers and says its address, or why it could not start."
-    fingerprint: 34cc180b
+    fingerprint: b4078cf7
   portToStartFrom:
     description: Finds a Branch Space with the same folder wherever it runs, so no second one starts, also while it is busy updating (then it says so and stops, for a plain start as for `--background`).
     fingerprint: 2aeab6ff
+  openPage:
+    description: "Opens a page of the running Branch Space in the browser, logged in with a one-time code instead of the login token, since every account on the computer can see what a browser is started with."
+    fingerprint: 55e5d450

@@ -72,6 +72,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { overlayDir } from '../server/branchEnvs.js';
+import { ensureToken, withToken } from '../server/loginToken.js';
 import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
 import { compareRuns, describeChange } from './tour-images.mjs';
@@ -1010,8 +1011,12 @@ function realRecords(realHome = REAL_HOME) {
   return out;
 }
 
+// The test copy's login token (see server/loginToken.js): made in its home before it starts, sent with every request.
+let tourToken = null;
+
 async function api(base, route, body) {
-  const res = await fetch(`${base}${route}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const auth = tourToken ? { authorization: `Bearer ${tourToken}` } : {};
+  const res = await fetch(`${base}${route}`, body === undefined ? { headers: auth } : { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${route}: ${data.error ?? res.status}`);
   return data;
@@ -1026,6 +1031,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   const demoPath = path.join(root, 'demo');
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(fakeHome, { recursive: true });
+  tourToken = ensureToken(home);
   // Folders in the test copy's home for "Copy to…" to suggest, with a summary.csv already in ~/results (so copying the
   // job's summary.csv there offers "Replace").
   for (const dir of ['results/paper-figures', 'results/week-51', 'Documents', 'datasets']) fs.mkdirSync(path.join(fakeHome, dir), { recursive: true });
@@ -1231,7 +1237,10 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     if (!stuckId) throw new Error('Could not start the stuck job.');
     await api(sp, `/chat-jobs/${encodeURIComponent(stuckId)}/stop`, {});
     await sleep(500);
-    return { url: `${base}/`, projectUrl: `${base}/p/${id}/`, notesUrl: `${base}/p/${opened[1]?.id}/`, soloUrl: `${base}/p/${solo.id}/`, stuckUrl: `${base}/p/${stuck.id}/`, base, root, stop };
+    // (Each page's address with the login token: every screenshot is taken in a browser of its own, which keeps it as
+    // a cookie and goes on to the address without it.)
+    const page = (u) => withToken(u, tourToken);
+    return { url: page(`${base}/`), projectUrl: page(`${base}/p/${id}/`), notesUrl: page(`${base}/p/${opened[1]?.id}/`), soloUrl: page(`${base}/p/${solo.id}/`), stuckUrl: page(`${base}/p/${stuck.id}/`), base, root, stop };
   } catch (err) {
     await stop();
     throw err;

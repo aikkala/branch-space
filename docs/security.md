@@ -1,18 +1,40 @@
 # Security
 
-Branch Space is a local web server that runs shell commands, Claude Code and git on your computer. It has no login:
-whatever can talk to it can do what you can. This page says who that is, what stops everyone else, and what is left.
+Branch Space is a local web server that runs shell commands, Claude Code and git on your computer: whatever can use
+it can do what you can. This page says who that is, what stops everyone else, and what is left.
 
 ## Who can reach it
 
 | Who | Can they use it? |
 |---|---|
-| Your browser, at `http://127.0.0.1:3001` or `http://localhost:3001` | Yes |
-| Programs on your computer, such as the `branch-space` command or `curl` | Yes |
-| Other user accounts on the same computer | Yes, through `127.0.0.1` (see [What is left](#what-is-left)) |
+| Your browser, at the address `branch-space` prints (`http://127.0.0.1:3001/?token=…`) | Yes |
+| Programs you run, such as the `branch-space` command, or `curl` with the token | Yes |
+| Other user accounts on the same computer | No: they can't read the login token (see [The login token](#the-login-token)) |
 | Other computers on the network | No: the server only listens on `127.0.0.1` |
-| A phone, through a tunnel or proxy you set up | Yes (see [Phones and proxies](#phones-and-proxies)) |
+| A phone, through a tunnel or proxy you set up, once logged in with the token | Yes (see [Phones and proxies](#phones-and-proxies)) |
 | Another web site open in your browser | No (see below) |
+
+## The login token
+
+Every user account on the computer can connect to `127.0.0.1`, so every request and WebSocket must carry a random
+token (`server/loginToken.js`). It is kept in `~/.branch-space/token`, readable only by you (`0600`, in a `0700`
+folder), and made the first time Branch Space starts.
+
+- **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
+  `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
+  cookie (another browser, a phone) gets a login page: paste the token, or that whole address.
+- **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
+  command line a browser is started with, and the code works only once, within a minute.
+- **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it
+  from the file. Before sending it to a port, the command checks that the server there knows the token: it sends a
+  random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
+  Branch Space isn't running there) therefore never gets the token.
+- **Without the token** the server answers only `/api/hello` (that Branch Space runs here and which folder it uses, but
+  not the projects), the icons and the home-screen manifest (without a project name), and the login page. Everything
+  else gets `401`.
+
+To log every browser out, write a new token into the file (or delete it and restart Branch Space). The server reads the
+file again when it changes. A test copy (`--home`) has its own token in its own folder.
 
 ## What stops other web sites
 
@@ -36,6 +58,9 @@ request and WebSocket before anything else runs:
 The server only listens on `127.0.0.1`, so a phone needs a tunnel or reverse proxy on your computer. Whoever can reach
 that proxy can run commands on your computer, so only use one that is private to you, such as a Tailscale tailnet or an
 SSH tunnel.
+
+The phone logs in once: open the login page and paste the token, or the whole address `branch-space` printed (a
+password manager can keep it). The cookie lasts 400 days.
 
 These work without any setup:
 
@@ -101,8 +126,13 @@ API. Links from Claude, PRs and evidence files become links only when they are `
 
 ## What is left
 
-- **Other users on the same computer** can connect to `127.0.0.1:3001` and use Branch Space as you. The Host and
-  Origin checks don't stop programs. On a shared computer, run Branch Space only in a container or VM.
+- **Other users on the same computer** can still connect to `127.0.0.1:3001`. Without the token they get only the
+  login page and `/api/hello`, but anything that can read your files (root, or a program running as you) can read the
+  token. Browsers send a cookie for `127.0.0.1` to every port. So if you open a page another account serves on
+  `127.0.0.1` at some other port, your browser sends it your token cookie. Only open Branch Space's own address.
+- **The one-time code** in the address the command opens can be seen in the process list. Another account that watches
+  for it and uses it before your browser does gets logged in. Your browser then shows the login page, which is the sign
+  that this happened. Use `--no-open` and the printed address if that worries you.
 - **Chat Claude can still read the project and open the allowed sites without asking.** Instructions hidden in an
   issue or web page could make it put something from the project into a web address on one of those sites; keep the
   list to sites whose owners can't see the addresses they are opened with. MCP servers are off in chats.
