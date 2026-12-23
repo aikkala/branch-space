@@ -800,40 +800,43 @@ function ContinueStopped({ job, branch, branches, defaultBranch, account, curren
       : { label: continuedOn ? '↻ Continue this task again' : main.label, title: main.title, onClick: continueNow };
   // Claude's own stop message ("You've hit your 5-hour limit") is said on hover rather than once more in the card.
   const said = limit && job.summary ? `Claude's message: ${job.summary}` : undefined;
+  // (The model picker and the start-over box open under the box, at the card's full width.)
   return (
-    <div className={`continue-task${limit ? ' out-of-usage-box' : ''}`} data-tour-stack>
-      {limit && <p className="out-of-usage-text" title={said}><b>{usageStopText(job)}</b></p>}
-      {later && (
-        <p className="small">
-          Claude carries on here by itself at <b>{later}</b>{on}.{' · '}
-          <button type="button" className="link" disabled={busy} onClick={doing(() => onContinueLater(null))}>Don't</button>
-        </p>
-      )}
-      {main.kind === 'later' && (
-        <p className="small">
-          {modelLeads ? anotherModelNote(job, choice) : 'Other models share this limit.'}
-          {onOpenSettings && <>{' '}To carry on now, <button type="button" className="link" onClick={onOpenSettings}>use another account (Settings)</button>.</>}
-        </p>
-      )}
-      {continuedOn && (
-        <p className="small">
-          Already continued on{' '}
-          <button type="button" className="link" onClick={() => onSelectBranch(continuedOn)}>{continuedOn}</button>
-        </p>
-      )}
-      <SplitButton wide primary={!open} disabled={busy} label={busy ? 'Starting…' : lead.label} title={lead.title} onClick={lead.onClick}
-                   items={items} menuLabel="Other ways to carry on" />
-      {open === 'model' && (
-        <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy}
-                           warning={main.kind === 'later' && !job.limitedModel ? anotherModelHint(job, choice) : null}
-                           onClose={() => setOpen(null)}
-                           onContinue={async (m) => { setBusy(true); try { await onContinue(m); } finally { setBusy(false); } }} />
-      )}
-      {open === 'restart' && (
-        <StartOver job={job} branch={branch} branches={branches} defaultBranch={defaultBranch} onRestart={onRestart} onClose={() => setOpen(null)} />
-      )}
-      {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
-    </div>
+    <>
+      <div className={`continue-task${limit ? ' out-of-usage-box' : ''}`} data-tour-stack>
+        {limit && <p className="out-of-usage-text" title={said}><b>{usageStopText(job)}</b></p>}
+        {later && (
+          <p className="small">
+            Claude carries on here by itself at <b>{later}</b>{on}.{' · '}
+            <button type="button" className="link" disabled={busy} onClick={doing(() => onContinueLater(null))}>Don't</button>
+          </p>
+        )}
+        {main.kind === 'later' && (
+          <p className="small">
+            {modelLeads ? anotherModelNote(job, choice) : 'Other models share this limit.'}
+            {onOpenSettings && <>{' '}To carry on now, <button type="button" className="link" onClick={onOpenSettings}>use another account (Settings)</button>.</>}
+          </p>
+        )}
+        {continuedOn && (
+          <p className="small">
+            Already continued on{' '}
+            <button type="button" className="link" onClick={() => onSelectBranch(continuedOn)}>{continuedOn}</button>
+          </p>
+        )}
+        <SplitButton wide primary={!open} disabled={busy} label={busy ? 'Starting…' : lead.label} title={lead.title} onClick={lead.onClick}
+                     items={items} menuLabel="Other ways to carry on" />
+        {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
+      </div>
+        {open === 'model' && (
+          <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy}
+                             warning={main.kind === 'later' && !job.limitedModel ? anotherModelHint(job, choice) : null}
+                             onClose={() => setOpen(null)}
+                             onContinue={async (m) => { setBusy(true); try { await onContinue(m); } finally { setBusy(false); } }} />
+        )}
+        {open === 'restart' && (
+          <StartOver job={job} branch={branch} branches={branches} defaultBranch={defaultBranch} onRestart={onRestart} onClose={() => setOpen(null)} />
+        )}
+    </>
   );
 }
 

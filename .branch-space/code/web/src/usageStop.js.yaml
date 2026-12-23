@@ -25,3 +25,19 @@ symbols:
   switchNote:
     description: "After another account was chosen, what to tell the person - one short sentence that work already going keeps the old account, the line and branches the usage limit stopped, and the texts for the Continue button, its hover explanation and Not now."
     fingerprint: a457ed39
+  accountWords:
+    description: >
+      The account to name in a sentence, as "the account Default", so an account's name isn't read as a model's.
+    fingerprint: 87b87a80
+  continueMain:
+    description: >
+      The main way to carry on work Claude stopped, for the main part of the Continue split button and the merge window's button: "Continue at 20:24 by itself" while the usage limit stopped it on the account still chosen and it hasn't reset, otherwise carry on now ("↻ Continue this task", or "↻ Continue on Work" after switching accounts), with its hover text.
+    fingerprint: 3e605bd8
+  anotherModelHint:
+    description: >
+      The hint under "With another model…" in the Continue menu: that every model shares the account's used-up limit, that only one model's own limit ran out, or simply what it does.
+    fingerprint: e1638072
+  limitMessageOnly:
+    description: >
+      Whether a job's summary is only Claude's short stop message at the usage limit, which the branch panel then shows as hover text instead of repeating it.
+    fingerprint: d2304f71

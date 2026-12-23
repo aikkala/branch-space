@@ -98,7 +98,8 @@ export function unfinishedChip(job, status, defaultBranch = 'main') {
 export function unfinishedLine(job, max = 60) {
   const why = unfinishedWork(job);
   if (!why) return null;
-  const asked = firstLinePlain(job.originalPrompt ?? job.prompt ?? '').trim();
+  // (Without its closing full stop: the sentence has its own.)
+  const asked = firstLinePlain(job.originalPrompt ?? job.prompt ?? '').trim().replace(/[.\s]+$/, '');
   const task = asked ? ` on “${asked.length > max ? `${asked.slice(0, max - 1).trimEnd()}…` : asked}”` : '';
   const p = planProgress(job);
   const progress = p ? `, with ${p.done} of ${p.total} planned ${p.total === 1 ? 'step' : 'steps'} done` : '';

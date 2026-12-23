@@ -2320,6 +2320,10 @@ h3.question-head { color: var(--c-question); }
 .modal .actions .split-button > button.split-arrow { flex: none; }
 .split-button > .split-arrow.primary { box-shadow: inset 1px 0 0 var(--c-primary-ink); }
 .split-button.wide { display: flex; width: 100%; }
+/* (Its menu's hints wrap, also inside a window's button row, where buttons keep their labels on one line.) */
+.split-button .choice-menu .menu-action { white-space: normal; }
+.split-button > .split-arrow { min-width: 36px; }
+@media (pointer: coarse), (max-width: 700px) { .split-button > .split-arrow { min-width: 44px; } }
 .split-button.wide > .split-main { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 700px) {
   .tasks, .tasks.beside-chat { left: 16px; right: 16px; width: auto; }
