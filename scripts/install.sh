@@ -29,12 +29,25 @@ fi
 
 echo "Installing Branch Space from $(pwd)…"
 npm install --no-audit --no-fund --loglevel=error
-npm link --no-audit --no-fund --loglevel=error >/dev/null
 
-BIN_DIR="$(npm prefix -g)/bin"
+# The `branch-space` command goes in npm's global folder. With Node.js installed for the whole system (apt, dnf, …)
+# that folder belongs to root: then it goes in ~/.local instead (its bin folder is usually on the PATH), never sudo.
+writable() { mkdir -p "$1" 2>/dev/null && [ -w "$1" ]; }
+PREFIX="$(npm prefix -g)"
+if ! writable "$PREFIX/lib/node_modules" || ! writable "$PREFIX/bin"; then
+  echo "npm's global folder ($PREFIX) isn't yours, so the branch-space command goes in $HOME/.local/bin instead."
+  PREFIX="$HOME/.local"
+fi
+npm_config_prefix="$PREFIX" npm link --no-audit --no-fund --loglevel=error >/dev/null
+
+BIN_DIR="$PREFIX/bin"
 echo
-if command -v branch-space >/dev/null 2>&1; then
+FOUND="$(command -v branch-space 2>/dev/null || true)"
+if [ "$FOUND" = "$BIN_DIR/branch-space" ]; then
   echo "Done. Start it with:  branch-space"
+elif [ -n "$FOUND" ]; then
+  echo "Done, but another branch-space command comes first on your PATH ($FOUND). Start this one with:"
+  echo "  $BIN_DIR/branch-space"
 else
   echo "Done, but $BIN_DIR isn't on your PATH yet. Add it, or start Branch Space with:"
   echo "  $BIN_DIR/branch-space"
