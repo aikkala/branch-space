@@ -1,0 +1,7 @@
+description: >
+  The split button, [main action | ▾], used for "↻ Continue this task ▾" wherever Claude's stopped work can be carried on (branch panel, a task's window).
+symbols:
+  SplitButton:
+    description: >
+      One main action joined to a ▾ that opens a small menu of the other ways to do it, each with a short hint (the menu styles of "Add and build ▾"). Without other ways it is a plain button; Escape or a click elsewhere closes the menu.
+    fingerprint: 359b7a8b

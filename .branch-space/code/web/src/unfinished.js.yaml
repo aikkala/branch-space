@@ -1,1 +1,10 @@
 description: Rules for branches whose work Claude didn't finish, shared by the picture, the side panel and the merge question. Work Claude's usage limit stopped is its own kind ("out of usage"), with the account and reset time, drawn in its own colour rather than as a failure.
+symbols:
+  unfinishedChip:
+    description: >
+      The chip beside an unfinished branch's name at the top of its panel ("Out of usage", "Unfinished", "Unfinished · has clashes"), in place of "Merges cleanly into main", which made unfinished work look finished.
+    fingerprint: 7b5d3a07
+  unfinishedLine:
+    description: >
+      One line for the "Into main" card saying why Claude stopped, on which task and how many planned steps were done.
+    fingerprint: 6313f648

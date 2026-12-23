@@ -3,5 +3,5 @@ description: >
 symbols:
   JoinSwitch:
     description: >
-      Says how the branch joins now, explaining that the "steps" in the button's words are its commits (kept with a merge commit, or squashed into one), and offers the other way just for this merge.
-    fingerprint: "06371965"
+      Says how the branch joins now, explaining that the "steps" in the button's words are its commits (kept with a merge commit, or squashed into one), and offers the other way just for this merge as a small button, so it isn't missed.
+    fingerprint: "a98fe7aa"

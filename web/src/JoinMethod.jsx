@@ -14,7 +14,8 @@ export function JoinSwitch({ method, onChange, disabled = false }) {
       {now === 'squash'
         ? 'As one step: its commits are squashed into a single new commit on the main line.'
         : 'All steps: each of its commits is kept in the main line\'s history, joined by a merge commit.'}{' '}
-      <button type="button" className="link" disabled={disabled} onClick={() => onChange(other)}
+      {/* A small button rather than a link, so the other way isn't missed. */}
+      <button type="button" className="join-switch-button" disabled={disabled} onClick={() => onChange(other)}
               title={`${JOIN_WORDS[other].hint} Just for this one; Settings → Project sets the usual way.`}>
         {other === 'squash' ? 'Combine into one step instead' : 'Keep all steps instead'}
       </button>

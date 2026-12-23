@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { builtWith } from './taskModel.js';
 import { ContinueWithModel } from './ModelPick.jsx';
+import { SplitButton } from './SplitButton.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
-import { unfinishedWork, canContinue, canRestart } from './unfinished.js';
-import { anotherModelNote, carryOverText, continueChoice, resetWords, stoppedByLimit, usageStopText } from './usageStop.js';
+import { unfinishedWork, canContinue, canRestart, unfinishedChip, unfinishedLine } from './unfinished.js';
+import { accountWords, anotherModelHint, anotherModelNote, continueChoice, continueMain, limitMessageOnly, resetWords, stoppedByLimit, usageStopText } from './usageStop.js';
 import { newPackages } from './newPackages.js';
 import { EarlierQuestions } from './Question.jsx';
 import { Markdown } from './Markdown.jsx';
@@ -41,7 +42,9 @@ const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing.
 const NEW_BRANCH_WAIT = 'Wait for Claude to finish: a new branch now would start from half-done work.';
 // What tells the ways of building more apart: on hover over each button in the branch panel's "Build more" card.
 const NEW_BRANCH_TITLE = 'Give Claude something new to build on a separate branch that starts with everything on this one; this branch stays as it is.';
-const MORE_WORK_TITLE = 'Give Claude more to do on this same branch: it carries on on top of the work already here, with no new branch.';
+const MORE_WORK_TITLE = 'Give Claude a new task on this same branch: it works on top of what is already here, with no new branch.';
+// The same, for a branch whose task Claude didn't finish: it says this isn't how to finish that task.
+const MORE_WORK_UNFINISHED_TITLE = `${MORE_WORK_TITLE} This starts new work; to let Claude finish the task it stopped, use the Continue button in "Claude's task" above.`;
 const CODE_SPACE_TITLE = "See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what";
 
 const STATUS_TEXT = {
@@ -224,6 +227,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const justBrought = broughtIn?.branch === branch && broughtIn.after === head && shared?.local === branch && !shared.ahead && shared.behind > 0 ? broughtIn : null;
   const running = working;
   const unfinished = !!unfinishedWork(job) || job?.status === 'failed';
+  const unfinishedTag = unfinishedChip(job, status, state.defaultBranch);
+  // The task last built on this branch (not one waiting to be built), for the model it chose.
+  const lastTask = state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting');
   // An open PR is how this branch stands on GitHub: its card moves up, right under what needs the person now, with
   // merging here (without the PR) as its quieter second way in.
   const openPr = !isDefault && pr?.state === 'open';
@@ -284,7 +290,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   const parts = {
     header: (
       <>
-        <PanelHead title={branch} chip={(
+        {/* Unfinished work says so here, rather than "Merges cleanly into main", which made it look finished. */}
+        <PanelHead title={branch} chip={unfinishedTag ? (
+          <div className={`chip ${unfinishedTag.className}`} title={unfinishedTag.title}>{unfinishedTag.text}</div>
+        ) : (
           <div className={`chip ${status}`} title={STATUS_HINT[status]}>
             {status === 'running' && <span className="spinner chip-spinner" aria-hidden="true" />}
             {statusText(status, state.defaultBranch)}
@@ -342,9 +351,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         )}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
         {stepsIn === 'now' && steps}
-        {unfinishedWork(job) && (
-          <p className={`unfinished-note${stoppedByLimit(job) ? ' out-of-usage' : ''}`}>{unfinishedWork(job).long} You'll be asked to confirm before it is merged.</p>
-        )}
+        {/* (Work the usage limit stopped says so once, in its box in Claude's task, next to the ways to carry on.) */}
+        {unfinishedWork(job) && !stoppedByLimit(job) && <p className="unfinished-note">{unfinishedWork(job).long}</p>}
       </div>
     ),
 
@@ -372,23 +380,20 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         )}
         {/* With a conda environment or venv, those are installed in the branch's own environment (see BranchPackages). */}
         {!isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} running={running} />}
-        {job.summary && <div className="summary md-box"><Markdown text={job.summary} /></div>}
+        {/* Claude's stop message at the usage limit ("You've hit your 5-hour limit") is the box's hover text instead. */}
+        {job.summary && !(stoppedByLimit(job) && limitMessageOnly(job.summary)) && <div className="summary md-box"><Markdown text={job.summary} /></div>}
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
         {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
-        {stoppedByLimit(job) && !held && (
-          <StoppedByLimit key={`out-of-usage-${job.id}`} job={job} account={state.account} canPick={canContinue(job)}
-                          current={state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null}
-                          onContinue={(model) => onContinue(branch, model ? { model } : undefined)}
-                          onContinueLater={(at) => onContinueLater(branch, at)} onOpenSettings={onOpenSettings} />
-        )}
-        {canContinue(job) && !held && !stoppedByLimit(job) && (
-          <ContinueTask job={job} branches={state.branches} onContinue={(model) => onContinue(branch, model ? { model } : undefined)} onSelectBranch={onSelectBranch}
-                        current={state.tasks?.tasks?.findLast((t) => t.branch === branch && t.status !== 'waiting')?.model ?? job.model ?? null} />
-        )}
-        {/* (Not for a task that continued an existing branch: starting over would throw away that branch's earlier work.) */}
-        {canRestart(job) && !held && !continuedHere && (
-          <RestartTask key={`start-over-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch} onRestart={onRestart} />
+        {/* "Start over from scratch…" is not offered for a task that continued an existing branch: that would throw
+            away the branch's earlier work. */}
+        {(stoppedByLimit(job) || canContinue(job)) && !held && (
+          <ContinueStopped key={`continue-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch}
+                           account={state.account} canPick={canContinue(job)} canStartOver={canRestart(job) && !continuedHere}
+                           current={lastTask?.model ?? job.model ?? null}
+                           onContinue={(model) => onContinue(branch, model ? { model } : undefined)}
+                           onContinueLater={(at) => onContinueLater(branch, at)} onRestart={onRestart}
+                           onOpenSettings={onOpenSettings} onSelectBranch={onSelectBranch} />
         )}
         <EarlierQuestions questions={job.questions} branch={branch} />
         {job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
@@ -454,7 +459,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     // (clashes) or says it is in already, and sending the branch to GitHub as a small extra.
     sendIn: !isDefault && !running && (
       <IntoMain branch={branch} state={state} vs={vs} pr={pr} viaPr={viaPr} canCreate={canCreatePr} openPr={openPr}
-                unfinished={unfinished} mergeHere={openPr ? null : mergeHere} askAgain={openPr ? null : askAgain}
+                unfinished={unfinished} unfinishedText={unfinishedLine(job)} mergeHere={openPr ? null : mergeHere} askAgain={openPr ? null : askAgain}
                 onCreatePr={() => onCreatePr(branch)} onResolve={onResolve}
                 copy={local && onSendBranch && (
                   <BranchCopy branch={branch} cmp={details?.branch === branch ? details.shared : null} state={state}
@@ -474,8 +479,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         <div className="card-row two-up" data-tour-wrap-ok>
           {job && newBranchButton(false)}
           {canKeepWorking(branch, state) && (
-            <button onClick={() => onKeepWorking(branch)} title={MORE_WORK_TITLE}>
-              Continue work on this branch
+            <button onClick={() => onKeepWorking(branch)} title={canContinue(job) ? MORE_WORK_UNFINISHED_TITLE : MORE_WORK_TITLE}>
+              New task on this branch
             </button>
           )}
         </div>
@@ -711,42 +716,6 @@ function StopTask({ branch, onStop, autopilotBuilds = false }) {
 }
 
 /**
- * "Start over from another branch": throw away this unfinished work and start the same task afresh from the branch
- * picked (the main line to begin with), e.g. when it was started from the wrong branch by mistake.
- */
-function RestartTask({ job, branch, branches, defaultBranch, onRestart }) {
-  const choices = [...new Set([defaultBranch, ...(branches ?? []).map((b) => b.name)].filter((n) => n && n !== branch))];
-  const [from, setFrom] = useState(choices.includes(defaultBranch) ? defaultBranch : choices[0]);
-  const [busy, setBusy] = useState(false);
-  const start = async () => {
-    if (!window.confirm(`Throw away the work on ${branch} so far and start this task again from ${from}?`)) return;
-    setBusy(true);
-    try {
-      await onRestart(branch, from);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (!choices.length) return null;
-  return (
-    <div className="continue-task restart-task">
-      <div className="restart-row">
-        <button disabled={busy || !from} onClick={start}>
-          {busy ? 'Starting…' : '⟲ Start over from'}
-        </button>
-        <select value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} aria-label="Branch to start the task from">
-          {choices.map((n) => <option key={n} value={n}>{n}{n === job.base ? ' (where it started)' : ''}</option>)}
-        </select>
-      </div>
-      <p className="muted small">
-        Throws away the work on this branch so far and gives Claude the same task again, starting from the branch you pick.
-        Handy when the task was started from the wrong branch.
-      </p>
-    </div>
-  );
-}
-
-/**
  * In place of "Continue this task" while autopilot holds the task Claude's usage limit stopped on this branch: autopilot
  * carries it on here by itself when the limit resets, and "Carry on now" does what the same button in the task list's
  * paused note does (so the task is never started twice, see autopilotHolds).
@@ -783,34 +752,20 @@ function HeldByAutopilot({ autopilot, onCarryOn }) {
 }
 
 /**
- * Work Claude's usage limit stopped: the box saying on which account and when it resets, with "Continue" (the same
- * conversation carries on, on the account the project uses now) and, below it, "Continue with another model…". The
- * button the person opened it for is the one big button: "Continue" while the model choice is folded, the model's own
- * button once it is open (then the model choice comes first and the box below it, and "Continue" is a plain button).
+ * The ways to carry on work Claude didn't finish, in Claude's task card: one split button, [main way | ▾], whose main
+ * part is the way that fits (see continueMain in usageStop.js), the others in its menu, each with a hint. For work
+ * Claude's usage limit stopped it is a box that says once, first, on which account and when the limit resets: while
+ * that account is still used up the main way is "Continue at 20:24 by itself" (another model shares the limit, so it
+ * is only in the menu, said so), and another account is a link to Settings; when only one model's own limit ran out,
+ * "Continue with another model…" leads. "With another model…" opens the model picker under the button, "Start over
+ * from scratch…" (`canStartOver`) a small box that says what is thrown away and from which branch it starts again.
  */
-function StoppedByLimit({ job, account, current, canPick, onContinue, onContinueLater, onOpenSettings }) {
-  const [pickingModel, setPickingModel] = useState(false);
+function ContinueStopped({ job, branch, branches, defaultBranch, account, current, canPick, canStartOver, onContinue, onContinueLater, onRestart, onOpenSettings, onSelectBranch }) {
+  const [open, setOpen] = useState(null); // null, 'model' or 'restart'
   const [busy, setBusy] = useState(false);
-  const box = <ContinueAfterLimit job={job} account={account} onContinue={() => onContinue()} onContinueLater={onContinueLater}
-                                  onOpenSettings={onOpenSettings} secondary={pickingModel} busy={busy} />;
-  const model = canPick && (
-    <div className="continue-task">
-      <ContinueWithModel current={current} limited={job.limitedModel ?? null} disabled={busy} open={pickingModel} onOpenChange={setPickingModel}
-                         onContinue={async (m) => { setBusy(true); try { await onContinue(m); } finally { setBusy(false); } }} />
-    </div>
-  );
-  return pickingModel ? <>{model}{box}</> : <>{box}{model}</>;
-}
-
-/**
- * The box of StoppedByLimit. When the account now chosen is the one that ran out and its limit hasn't reset yet, it says
- * so, says that another model would stop again too (they share the account's limit), points to Settings for another
- * account and offers to carry on by itself at the reset time; once that is set, it says when, with a way to cancel it.
- * `secondary`: another button is the main one now, so "Continue" is plain.
- */
-function ContinueAfterLimit({ job, account, onContinue, onContinueLater, onOpenSettings, secondary = false, busy: otherBusy = false }) {
-  const [busy, setBusy] = useState(false);
-  const choice = continueChoice(job, account);
+  const limit = stoppedByLimit(job);
+  const choice = limit ? continueChoice(job, account) : null;
+  const main = continueMain(job, account);
   const doing = (fn) => async () => {
     setBusy(true);
     try {
@@ -819,77 +774,108 @@ function ContinueAfterLimit({ job, account, onContinue, onContinueLater, onOpenS
       setBusy(false);
     }
   };
-  const off = busy || otherBusy;
-  const later = job.continueAt ? resetWords(job.continueAt) : null;
-  const on = account?.name ? ` on ${account.name}` : '';
-  const main = secondary ? 'wide' : 'primary wide';
+  const continueNow = doing(() => onContinue());
+  const continueAtReset = doing(() => onContinueLater(main.at));
+  const later = limit && job.continueAt ? resetWords(job.continueAt) : null;
+  const on = account?.name ? ` on ${accountWords(account)}` : '';
+  const continuedOn = !limit && job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
+  // Only one model's own limit ran out (Claude's stop message named it): another model can carry on now, so it leads.
+  const modelLeads = main.kind === 'later' && !!job.limitedModel && canPick;
+  const pickModel = () => setOpen('model');
+  const items = [];
+  if (modelLeads) {
+    items.push({ key: 'later', label: main.label, hint: 'Claude picks up the same conversation then, with the same model.', title: main.title, onClick: continueAtReset });
+  }
+  if (main.kind === 'later') {
+    items.push({ key: 'now', label: '↻ Continue now', hint: 'Only if you raised your limit just now; otherwise Claude stops again at once.', onClick: continueNow });
+  }
+  if (canPick && !modelLeads) items.push({ key: 'model', label: 'With another model…', hint: anotherModelHint(job, choice), onClick: pickModel });
+  if (canStartOver) {
+    items.push({ key: 'restart', label: '⟲ Start over from scratch…', hint: 'Throws away the work on this branch so far and gives Claude the same task again, from a branch you pick.', onClick: () => setOpen('restart') });
+  }
+  const lead = modelLeads
+    ? { label: '↻ Continue with another model…', title: anotherModelHint(job, choice), onClick: pickModel }
+    : main.kind === 'later'
+      ? { label: main.label, title: main.title, onClick: continueAtReset }
+      : { label: continuedOn ? '↻ Continue this task again' : main.label, title: main.title, onClick: continueNow };
+  // Claude's own stop message ("You've hit your 5-hour limit") is said on hover rather than once more in the card.
+  const said = limit && job.summary ? `Claude's message: ${job.summary}` : undefined;
+  // (The model picker and the start-over box open under the box, at the card's full width.)
   return (
-    <div className="continue-task out-of-usage-box" data-tour-stack>
-      <p className="out-of-usage-text"><b>{usageStopText(job)}</b></p>
-      {later ? (
-        <p className="small">
-          Claude carries on here by itself at <b>{later}</b>{on}.{' · '}
-          <button type="button" className="link" disabled={off} onClick={doing(() => onContinueLater(null))}>Don't</button>
-          {' · '}
-          <button type="button" className="link" disabled={off} onClick={doing(onContinue)}>Continue now</button>
-        </p>
-      ) : choice.waitUntil ? (
-        <>
+    <>
+      <div className={`continue-task${limit ? ' out-of-usage-box' : ''}`} data-tour-stack>
+        {limit && <p className="out-of-usage-text" title={said}><b>{usageStopText(job)}</b></p>}
+        {later && (
           <p className="small">
-            {account?.name ?? 'This account'} is out of usage until <b>{resetWords(choice.waitUntil)}</b>. {anotherModelNote(job, choice)}
-            {onOpenSettings && <>{' '}<button type="button" className="link" onClick={onOpenSettings}>Pick another account in Settings</button> to carry on now.</>}
+            Claude carries on here by itself at <b>{later}</b>{on}.{' · '}
+            <button type="button" className="link" disabled={busy} onClick={doing(() => onContinueLater(null))}>Don't</button>
           </p>
-          <button className={main} disabled={off} onClick={doing(() => onContinueLater(choice.waitUntil))}
-                  title="Claude picks up the same conversation then and carries on where it stopped">
-            Continue at {resetWords(choice.waitUntil)} by itself
-          </button>
-          <p className="muted small">
-            Raised your limit just now?{' '}
-            <button type="button" className="link" disabled={off} onClick={doing(onContinue)}
-                    title="Starts Claude at once; if the limit hasn't really changed it stops again straight away">Continue now</button>
+        )}
+        {main.kind === 'later' && (
+          <p className="small">
+            {modelLeads ? anotherModelNote(job, choice) : 'Other models share this limit.'}
+            {onOpenSettings && <>{' '}To carry on now, <button type="button" className="link" onClick={onOpenSettings}>use another account (Settings)</button>.</>}
           </p>
-        </>
-      ) : (
-        <button className={main} disabled={off} onClick={doing(onContinue)}
-                title="Claude picks up the same conversation, with what it did so far, and carries on where it stopped">
-          {busy ? 'Starting…' : `↻ Continue${on}`}
-        </button>
-      )}
-      {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
-      {!choice.sameAccount && <p className="muted small">{carryOverText(account?.name ?? 'the account this project uses now')}</p>}
-    </div>
+        )}
+        {continuedOn && (
+          <p className="small">
+            Already continued on{' '}
+            <button type="button" className="link" onClick={() => onSelectBranch(continuedOn)}>{continuedOn}</button>
+          </p>
+        )}
+        <SplitButton wide primary={!open} disabled={busy} label={busy ? 'Starting…' : lead.label} title={lead.title} onClick={lead.onClick}
+                     items={items} menuLabel="Other ways to carry on" />
+        {job.continueError && <p className="problem small">It couldn't carry on by itself: {job.continueError}</p>}
+      </div>
+        {open === 'model' && (
+          <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy}
+                             warning={main.kind === 'later' && !job.limitedModel ? anotherModelHint(job, choice) : null}
+                             onClose={() => setOpen(null)}
+                             onContinue={async (m) => { setBusy(true); try { await onContinue(m); } finally { setBusy(false); } }} />
+        )}
+        {open === 'restart' && (
+          <StartOver job={job} branch={branch} branches={branches} defaultBranch={defaultBranch} onRestart={onRestart} onClose={() => setOpen(null)} />
+        )}
+    </>
   );
 }
 
-/** "Continue this task": Claude carries on with this unfinished work on the same branch, from where it stopped. */
-function ContinueTask({ job, branches, onContinue, onSelectBranch, current }) {
+/**
+ * "Start over from scratch…" from the Continue menu: throw away this unfinished work and give Claude the same task
+ * again on this branch, starting from the branch picked (the main line to begin with), e.g. when it was started from
+ * the wrong branch by mistake. Says plainly what goes before the button that does it.
+ */
+function StartOver({ job, branch, branches, defaultBranch, onRestart, onClose }) {
+  const choices = [...new Set([defaultBranch, ...(branches ?? []).map((b) => b.name)].filter((n) => n && n !== branch))];
+  const [from, setFrom] = useState(choices.includes(defaultBranch) ? defaultBranch : choices[0]);
   const [busy, setBusy] = useState(false);
-  const continuedOn = job.continuedOn && (!branches || branches.some((b) => b.name === job.continuedOn)) ? job.continuedOn : null;
   const start = async () => {
     setBusy(true);
     try {
-      await onContinue();
+      await onRestart(branch, from);
     } finally {
       setBusy(false);
     }
   };
+  if (!choices.length) return null;
   return (
-    <div className="continue-task">
-      {continuedOn && (
-        <p className="small">
-          Already continued on{' '}
-          <button type="button" className="link" onClick={() => onSelectBranch(continuedOn)}>{continuedOn}</button>
-        </p>
-      )}
-      <button className={continuedOn ? 'wide' : 'primary wide'} disabled={busy} onClick={start}>
-        {busy ? 'Starting…' : continuedOn ? '↻ Continue this task again' : '↻ Continue this task'}
-      </button>
-      <ContinueWithModel key={job.id} current={current} limited={job.limitedModel ?? null} disabled={busy} onContinue={(model) => onContinue(model)} />
-      <p className="muted small">
-        Claude carries on right here, on this branch: it picks up its earlier conversation if it can, otherwise it gets the
-        same task and finishes what's already done. To start over from scratch instead, open the task on the task list and
-        choose “Put back in the list”.
+    <div className="continue-model start-over">
+      <p className="small">
+        The work on <b>{branch}</b> so far is thrown away, and Claude gets the same task again from scratch, starting from:
       </p>
+      <div className="restart-row">
+        <select value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} aria-label="Branch to start the task from">
+          {choices.map((n) => <option key={n} value={n}>{n}{n === job.base ? ' (where it started)' : ''}</option>)}
+        </select>
+      </div>
+      <div className="actions">
+        <span className="spacer" />
+        <button type="button" onClick={onClose} disabled={busy}>Keep this work</button>
+        <button type="button" className="danger" onClick={start} disabled={busy || !from}
+                title={`Throws away the commits Claude made on ${branch} and starts the task again from ${from}`}>
+          {busy ? 'Starting…' : `⟲ Start over from ${from}`}
+        </button>
+      </div>
     </div>
   );
 }
@@ -1359,7 +1345,7 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
           ? `Sending to ${where}…`
           : !asked
             ? `Checking ${where}…`
-            : fresh.missing ? `⇪ Send this branch to ${where}` : `⇪ Send ${plural(fresh.ahead, 'new commit', 'new commits')} to ${where}`}
+            : fresh.missing ? `⇪ Send to ${where} without a PR` : `⇪ Send ${plural(fresh.ahead, 'new commit', 'new commits')} to ${where}`}
       </button>
     </div>
   );
@@ -1631,7 +1617,7 @@ function AskAgain({ onAskBeforeMerging }) {
  * open PR offers it, a pointer there), and sending the branch to GitHub (`copy`, see BranchCopy) is a small extra at
  * the end. Nothing when there is nothing to say or do.
  */
-export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfinished, mergeHere, askAgain, onCreatePr, onResolve, copy }) {
+export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfinished, unfinishedText = null, mergeHere, askAgain, onCreatePr, onResolve, copy }) {
   const def = state.defaultBranch;
   const mergedInto = state.mergedInto?.[branch] ?? [];
   const offerPr = canCreate && !openPr && pr?.state !== 'merged' && vs?.status !== 'merged';
@@ -1676,15 +1662,16 @@ export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfi
     viaPr && offerPr && (
       <p key="via-pr" className="muted small">This project takes changes in through PRs on GitHub.</p>
     ),
-    offerPr && unfinished && (
-      <p key="unfinished" className="muted small" title={`A PR asks for it to be added to ${def}; to only keep a copy on GitHub, use "Send this branch to GitHub" instead.`}>
-        Claude hasn't finished this branch: a PR asks for it to go into <b>{def}</b>.
+    unfinished && (offerPr || mergeHere) && (
+      <p key="unfinished" className="unfinished-into small"
+         title={`Finishing it first is safer: use the Continue button in "Claude's task" above.${offerPr ? ` To only keep a copy on GitHub, without asking for it to go into ${def}, send the branch without a PR instead.` : ''}`}>
+        <b>Unfinished.</b> {unfinishedText ?? "Claude didn't finish this branch."} A PR or a merge takes it into <b>{def}</b> as it is.
       </p>
     ),
   ].filter(Boolean);
   const create = offerPr && (
     <button className={viaPr && !unfinished ? 'primary' : ''} onClick={onCreatePr}
-            title={`Send this branch to the project on GitHub and ask for it to be added to ${def}${state.update?.canSwitch ? '. You can try it in the app until it is accepted.' : '.'}`}>
+            title={`Send this branch to the project on GitHub and ask for it to be merged into ${def} there${state.update?.canSwitch ? '. You can try it in the app until it is accepted.' : '.'}`}>
       ⇪ Create a PR…
     </button>
   );

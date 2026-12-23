@@ -17,8 +17,8 @@ import { newPackages } from './newPackages.js';
 import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { githubPrFor } from './prStatus.js';
 import { reviewNext } from './reviewSteps.js';
-import { resetWords } from './usageStop.js';
-import { autopilotHolds, canEditTask, canContinueTask, sendTargets } from './taskActions.js';
+import { continueMain, resetWords } from './usageStop.js';
+import { autopilotHolds, canEditTask, canContinueTask, sendTargets, unfinishedBranch } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
 import { Backdrop } from './Backdrop.jsx';
@@ -848,7 +848,7 @@ export default function App() {
     }
   };
 
-  // A branch other than main, sent to GitHub without a PR (the side panel's "Send this branch to GitHub").
+  // A branch other than main, sent to GitHub without a PR (the side panel's "Send to GitHub without a PR").
   // Resolves to the branch's new comparison with its copy there, or null when it was refused.
   const sendBranch = async (branch) => {
     try {
@@ -1190,6 +1190,24 @@ export default function App() {
     } catch (err) {
       toast(err.message, 'error');
     }
+  };
+
+  // A merge window for work Claude didn't finish offers to let Claude finish it first (the safest choice): the way to
+  // carry on that fits (at the reset time while the account's usage limit is used up, else now), closing the window
+  // (`close`). Null when the work can't be carried on from here (autopilot holds it, or it is a question to answer).
+  const finishAction = (source, close) => {
+    const job = state?.jobs?.[source];
+    if (!canContinue(job) || autopilotHolds(state.tasks, source)) return null;
+    const main = continueMain(job, state.account);
+    return {
+      label: main.label,
+      title: main.title,
+      run: async () => {
+        close();
+        if (main.kind === 'later') await continueLater(source, main.at);
+        else await continueTask(source);
+      },
+    };
   };
 
   // "Stop": Claude ends its work on `branch` now; the work so far is kept (it can be continued or started over).
@@ -2641,7 +2659,7 @@ export default function App() {
             key={task.id}
             task={task}
             dependsOn={task.dependsOn ? state.tasks.tasks.find((t) => t.id === task.dependsOn) : null}
-            hasBranch={!!task.branch && state.branches.some((b) => b.name === task.branch)}
+            hasBranch={!!(task.branch ?? task.resumeFrom) && state.branches.some((b) => b.name === (task.branch ?? task.resumeFrom))}
             branches={state.branches.map((b) => b.name)}
             defaultBranch={state.defaultBranch}
             editing={editTask}
@@ -2665,11 +2683,17 @@ export default function App() {
             }}
             onContinue={canContinueTask(task, { branches: state.branches.map((b) => b.name), jobs: state.jobs, canContinueJob: canContinue })
               ? async (model) => {
-                  await continueTask(task.branch, { rethrow: true, model: model ?? null });
+                  await continueTask(unfinishedBranch(task), { rethrow: true, model: model ?? null });
                   setOpenTask(null);
                 }
               : null}
-            limitedModel={state.jobs?.[task.branch]?.limitedModel ?? null}
+            onContinueLater={async (branch, at) => {
+              await continueLater(branch, at);
+              setOpenTask(null);
+            }}
+            job={state.jobs?.[unfinishedBranch(task) ?? task.branch] ?? null}
+            account={state.account}
+            limitedModel={state.jobs?.[unfinishedBranch(task) ?? task.branch]?.limitedModel ?? null}
             heldBy={task.resumeFrom && autopilotHolds(state.tasks, task.resumeFrom)?.id === task.id ? state.tasks.autopilot : null}
             onRemove={async () => {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
@@ -2681,7 +2705,7 @@ export default function App() {
             }}
             onShowBranch={() => {
               setOpenTask(null);
-              setSelected(task.branch);
+              setSelected(task.branch ?? task.resumeFrom);
             }}
             onOpenChat={() => {
               setOpenTask(null);
@@ -2762,6 +2786,7 @@ export default function App() {
       {askMerge && (
         <MergeHereDialog
           {...askMerge}
+          finish={askMerge.unfinished ? finishAction(askMerge.source, () => setAskMerge(null)) : null}
           onCancel={() => setAskMerge(null)}
           onCreatePr={() => {
             setAskMerge(null);
@@ -2781,6 +2806,7 @@ export default function App() {
       {confirmMerge && (
         <MergeConfirmDialog
           {...confirmMerge}
+          finish={confirmMerge.unfinished ? finishAction(confirmMerge.source, () => setConfirmMerge(null)) : null}
           onCancel={() => setConfirmMerge(null)}
           onMerge={async ({ method } = {}) => {
             setConfirmMerge(null);

@@ -17,6 +17,8 @@ import { isSendKey } from './sendKey.js';
 import { SendKeyHint } from './SendKeyHint.jsx';
 import { planProgress } from './planProgress.js';
 import { ErrorOrSignIn } from './GithubSignIn.jsx';
+import { SplitButton } from './SplitButton.jsx';
+import { anotherModelHint, continueChoice, continueMain, stoppedByLimit, usageStopText } from './usageStop.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -320,7 +322,7 @@ export function RemoveOldAttemptDialog({ oldBranch, newBranch, onKeep, onRemove 
  * a console of `target` (a server, say): the person is asked to merge anyway or wait until it finishes (not blocked,
  * since a server may run for a long time).
  */
-export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, running = null, join = null, onCancel, onMerge }) {
+export function MergeConfirmDialog({ source, target, preview, warnings = [], unfinished = null, running = null, join = null, finish = null, onCancel, onMerge }) {
   const [busy, setBusy] = useState(false);
   // How it joins the main line (see joinMethod.js): the project's usual way, switched just for this merge if wanted.
   const [method, setMethod] = useState(join);
@@ -345,10 +347,17 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
         </div>
       )}
       {unfinished && (
-        <p className="unfinished-warning">
-          <b>{source}</b> is marked unfinished. {unfinished.long} Look at it in the side panel first, or ask Claude to
-          finish it, if you aren't sure.
-        </p>
+        <>
+          <p className="unfinished-warning">
+            <b>{source}</b> is marked unfinished. {unfinished.long} Look at it in the side panel first, or let Claude
+            finish it, if you aren't sure.
+          </p>
+          {finish && (
+            <div className="unfinished-finish">
+              <button onClick={finish.run} title={`${finish.title}. Nothing is merged.`}>{finish.label}</button>
+            </div>
+          )}
+        </>
       )}
       <p>
         This brings the changes from <b>{source}</b> into <b>{target}</b>
@@ -434,9 +443,11 @@ const PLAN_LIST_MAX = 6;
 /**
  * Work Claude didn't finish, said plainly before anything else in a merge window, to help decide whether it should go
  * in at all: why it is unfinished, then what is done and what isn't, from the plan Claude kept while it worked (see
- * planProgress.js), or, without a plan, where to look instead. `unfinished` from unfinishedWork(), `job` the branch's job.
+ * planProgress.js; called "to-dos" here, as the merge button's "steps" are the branch's commits), or, without a plan,
+ * where to look instead. `unfinished` from unfinishedWork(), `job` the branch's job. `finish` ({ label, title, run }, see
+ * finishAction in App.jsx): letting Claude finish it, the safest choice, as the window's main button.
  */
-export function UnfinishedSummary({ unfinished, job }) {
+export function UnfinishedSummary({ unfinished, job, finish = null }) {
   const p = planProgress(job);
   const done = p ? p.steps.filter((s) => s.done) : [];
   const left = p ? p.steps.filter((s) => !s.done) : [];
@@ -451,10 +462,10 @@ export function UnfinishedSummary({ unfinished, job }) {
       <p className="unfinished-warning">{unfinished.long}</p>
       {p ? (
         <>
-          <p className="small"><b>Done</b> · {p.done} of {p.total} steps of Claude's plan</p>
+          <p className="small"><b>Done</b> · {p.done} of {p.total} to-dos on Claude's plan</p>
           {done.length > 0 ? list(done, '✓') : <p className="muted small">None of them yet.</p>}
           <p className="small"><b>Not done yet</b></p>
-          {left.length > 0 ? list(left, '○') : <p className="muted small">Nothing: every step was ticked off, but Claude didn't get to finish.</p>}
+          {left.length > 0 ? list(left, '○') : <p className="muted small">Nothing: every to-do was ticked off, but Claude didn't get to finish.</p>}
         </>
       ) : (
         <p className="muted small">
@@ -462,9 +473,16 @@ export function UnfinishedSummary({ unfinished, job }) {
           last words in its panel first.
         </p>
       )}
-      <p className="muted small">
-        Not ready? Cancel, and use <b>Continue this task</b> in the branch's panel so Claude finishes it.
-      </p>
+      {finish ? (
+        <div className="unfinished-finish">
+          <button className="primary" onClick={finish.run} title={`${finish.title}. Nothing is merged.`}>{finish.label}</button>
+          <span className="muted small">Safest: let Claude finish it first.</span>
+        </div>
+      ) : (
+        <p className="muted small">
+          Not ready? Cancel, and use the Continue button in the branch's panel so Claude finishes it.
+        </p>
+      )}
     </div>
   );
 }
@@ -473,8 +491,9 @@ export function UnfinishedSummary({ unfinished, job }) {
  * Asked before merging a branch into the main line here when the project is on GitHub (see mergeAdvice.js).
  * `advice.kind`: 'create' (no PR yet), 'open' (a PR is waiting) or 'accepted' (the PR was accepted already).
  * `unfinished` (from unfinishedWork(), with the branch's `job`): Claude didn't finish it. That comes first, plainly,
- * with what is done and what isn't (UnfinishedSummary); only then the question of a PR or merging here, and no button
- * is the main one.
+ * with what is done and what isn't (UnfinishedSummary) and letting Claude finish it (`finish`, the main button); only
+ * then the question of a PR or merging here, where no button is the main one. "Stop suggesting a PR" turns off only
+ * this question about GitHub (see mergeHereOk), never the question about unfinished work.
  */
 function mergeHereTitle(kind, target, method) {
   const why = kind === 'create'
@@ -483,7 +502,7 @@ function mergeHereTitle(kind, target, method) {
   return method ? `${why}\n\n${JOIN_WORDS[method].hint}` : why;
 }
 
-export function MergeHereDialog({ source, target, advice, join = null, unfinished = null, job = null, onCancel, onCreatePr, onMergeHere }) {
+export function MergeHereDialog({ source, target, advice, join = null, unfinished = null, job = null, finish = null, onCancel, onCreatePr, onMergeHere }) {
   const [dontAsk, setDontAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState(join); // how it joins the main line, if it is merged here (see joinMethod.js)
@@ -497,7 +516,7 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
   return (
     <Modal onCancel={onCancel} className={unfinished ? 'merge-unfinished' : undefined}>
       <h2>{unfinished ? <>Claude didn't finish <span className="branch-name-inline">{source}</span></> : question}</h2>
-      {unfinished && <UnfinishedSummary unfinished={unfinished} job={job} />}
+      {unfinished && <UnfinishedSummary unfinished={unfinished} job={job} finish={finish} />}
       {unfinished && <h3 className="merge-here-question">If it should go in anyway: {question[0].toLowerCase()}{question.slice(1)}</h3>}
       {kind === 'create' && (
         <p>
@@ -532,9 +551,9 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
           </>
         )}
       </p>
-      <label className="check">
+      <label className="check" title={`Turns off only this question about GitHub, in this project.${unfinished ? " Merging work Claude didn't finish is still asked about every time." : ''}`}>
         <input type="checkbox" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
-        <span>Don't ask again in this project when I merge here</span>
+        <span>{kind === 'create' ? 'Stop suggesting a PR' : 'Stop pointing to GitHub'} when I merge into {target} here (this project)</span>
       </label>
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
@@ -1012,7 +1031,7 @@ function IssueLinks({ numbers, known, disabled, initiallyOpen, onChange }) {
   );
 }
 
-export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onBaseBlock = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
+export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onBaseBlock = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, onContinueLater = null, job = null, account = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   // "Plan and build": Claude picks the model and reasoning level first (not when Settings has Claude choose none).
@@ -1036,6 +1055,10 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // …unless autopilot holds it: then autopilot carries it on, and the button does what "Carry on now" does.
   const heldUntil = resuming && heldBy?.pausedUntil ? new Date(heldBy.pausedUntil) : null;
   const held = resuming && !!heldBy;
+  // Claude stopped part-way: failed, or put back on the list by the usage limit (and not carried on by autopilot).
+  // Both are "This task didn't finish", with the ways to carry on in one split button (see ContinueTaskButton).
+  const stopped = failed || (resuming && !held);
+  const [pickingModel, setPickingModel] = useState(false);
   const canEdit = canEditTask(task);
   // A skipped task can be made clearer before it goes back on the list; a waiting one after "Edit". Once Claude has
   // started on a task it can't be changed any more.
@@ -1230,9 +1253,18 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     );
   }
 
+  // Where the work so far is, as a link to its branch in the picture (no separate "Show its branch" button).
+  const workBranch = failed ? task.branch : task.resumeFrom;
+  const branchLink = hasBranch && workBranch && (
+    <button type="button" className="link branch-link" onClick={onShowBranch} title="Show this branch in the picture, with its panel">{workBranch}</button>
+  );
+  // A failed task goes back on the list to start over; one the usage limit put back is on it already.
+  const retryTitle = task.onBase
+    ? `Runs the task again right on ${task.base}, on top of what is there now (it continued that branch)`
+    : 'Starts the task over, fresh, on a new branch, when its turn comes; the work on its old branch stays there until you remove that branch';
   return (
     <Modal onCancel={onCancel} className="task-details">
-      <h2>{skipped ? 'Claude skipped this task' : failed ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+      <h2>{skipped ? 'Claude skipped this task' : stopped ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
       {skipped && (
         <>
           <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
@@ -1255,21 +1287,16 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
         </>
       )}
       {!skipped && <p className="muted">
-        {failed
+        {stopped
           ? <>
-              {task.note || 'Claude stopped before finishing.'}{hasBranch && !task.onBase && <> What it did so far is on <b>{task.branch}</b>.</>}{' '}
-              {onContinue && <>“Continue this task” lets Claude carry on there from where it stopped. </>}
-              {task.onBase
-                ? <>Putting it back in the list runs it again right on <b>{task.base}</b>, on top of what is there now.</>
-                : 'Putting it back in the list starts it over, fresh, on a new branch.'}
+              {stoppedByLimit(job) ? `${usageStopText(job)}.` : task.note || 'Claude stopped before finishing.'}
+              {branchLink && <> {task.onBase && failed ? 'Its branch:' : 'What it did so far is on'} {branchLink}.</>}
             </>
           : resuming
-            ? held
-              ? <>
-                  {task.note || 'Claude stopped before finishing.'} Autopilot carries on the work on <b>{task.resumeFrom}</b> by itself
-                  {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : ' as soon as it has room for it.'}
-                </>
-              : <>{task.note || 'Claude stopped before finishing.'} Continuing now picks up the work on <b>{task.resumeFrom}</b> right away.</>
+            ? <>
+                {task.note || 'Claude stopped before finishing.'} Autopilot carries on the work on <b>{task.resumeFrom}</b> by itself
+                {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : ' as soon as it has room for it.'}
+              </>
           : depReady && !task.onBase
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
             : whereWords}
@@ -1301,27 +1328,37 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {!failed && !skipped && task.why && <p className="muted small">Why it is at this place in the list: {task.why}</p>}
       {task.sentFrom && <p className="muted small">Sent here from <b>{task.sentFrom}</b>.</p>}
-      {onModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()} busy={!!busy} />}
+      {onModel && !pickingModel && <TaskModel task={task} onModel={(choice) => run('model', async () => { await onModel(choice); setBusy(null); })()} busy={!!busy} />}
       {sendable && !suggested && <SendElsewhere targets={sendTargets} busy={busy} onSend={send} />}
-      {failed && onContinue && <ContinueWithModel current={task.model ?? null} limited={limitedModel} disabled={!!busy} onContinue={(model) => onContinue(model)} />}
+      {stopped && onContinue && pickingModel && (
+        <ContinueWithModel current={task.model ?? null} limited={limitedModel} disabled={!!busy} onClose={() => setPickingModel(false)}
+                           warning={continueMain(job, account).kind === 'later' && !limitedModel ? anotherModelHint(job, continueChoice(job, account)) : null}
+                           onContinue={(model) => onContinue(model)} />
+      )}
       {error && <div className="error">{error}</div>}
-      <div className="actions">
-        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}>{busy === 'remove' ? 'Removing…' : 'Remove task'}</button>
+      <div className="actions task-actions">
+        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
+                title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
+          {busy === 'remove' ? 'Removing…' : 'Remove task'}
+        </button>
         <span className="spacer" />
-        <button onClick={onCancel}>Cancel</button>
+        <button onClick={onCancel} title="Close this window; nothing changes">Cancel</button>
         {canEdit && (
           <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
         )}
-        {failed && hasBranch && <button onClick={onShowBranch}>Show its branch</button>}
         {failed || skipped ? (
           <>
-            <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? (task.onBase ? `Run it again right on ${task.base}, on top of what is there now` : 'Start the task over, fresh, on a new branch') : undefined}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
+            <button className={failed && onContinue ? '' : 'primary'} onClick={run('retry', () => onRetry(skipped ? prompt : undefined))} disabled={!!busy || (skipped && !prompt.trim())} title={failed ? retryTitle : 'Put it back on the list, with the description above, for Claude to build when its turn comes'}>{busy === 'retry' ? '…' : 'Put back in the list'}</button>
             {failed && onContinue && (
-              <button className="primary" onClick={run('continue', () => onContinue())} disabled={!!busy} autoFocus title="Claude carries on with the work on its branch, from where it stopped">
-                {busy === 'continue' ? 'Starting…' : '↻ Continue this task'}
-              </button>
+              <ContinueTaskButton job={job} account={account} busy={busy} picking={pickingModel} autoFocus
+                                  onContinue={run('continue', () => onContinue())} onLater={(at) => run('continue', () => onContinueLater(workBranch, at))()}
+                                  onPickModel={() => setPickingModel(true)} canLater={!!onContinueLater} />
             )}
           </>
+        ) : stopped ? (
+          <ContinueTaskButton job={job} account={account} busy={busy} picking={pickingModel} autoFocus
+                              onContinue={run('build', onBuild)} onLater={(at) => run('continue', () => onContinueLater(workBranch, at))()}
+                              onPickModel={onContinue ? () => setPickingModel(true) : null} canLater={!!onContinueLater} />
         ) : (
           <>
             {planBuild && (
@@ -1329,11 +1366,31 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                 {busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
               </button>
             )}
-            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : resuming ? undefined : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : resuming ? '↻ Continue this task' : 'Build it now'}</button>
+            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}</button>
           </>
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * "↻ Continue this task ▾" in a task's window, for a task Claude didn't finish: the split button whose main part is the
+ * way to carry on that fits (see continueMain in usageStop.js: at the reset time when the usage limit stopped it and
+ * the account is still used up, else now), with the other ways in its menu: "Continue now", and "With another model…"
+ * (`onPickModel`, null when it can't), which opens the model picker above the window's buttons.
+ */
+export function ContinueTaskButton({ job, account, busy, picking = false, onContinue, onLater, onPickModel = null, canLater = true, autoFocus = false }) {
+  const main = continueMain(job, account);
+  const later = main.kind === 'later' && canLater;
+  const items = [];
+  if (later) items.push({ key: 'now', label: '↻ Continue now', hint: 'Only if you raised your limit just now; otherwise Claude stops again at once.', onClick: onContinue });
+  if (onPickModel) items.push({ key: 'model', label: 'With another model…', hint: anotherModelHint(job, continueChoice(job, account)), onClick: onPickModel });
+  const label = busy === 'continue' || busy === 'build' ? 'Starting…' : later ? main.label : '↻ Continue this task';
+  return (
+    <SplitButton primary={!picking} disabled={!!busy} autoFocus={autoFocus} label={label} items={items} menuLabel="Other ways to carry on"
+                 title={later ? main.title : 'Claude carries on with the work on its branch, from where it stopped; the work so far is kept'}
+                 onClick={later ? () => onLater(main.at) : onContinue} />
   );
 }
 

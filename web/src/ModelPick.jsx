@@ -146,22 +146,16 @@ export function ModelPick({ value, onChange, disabled = false, open: startOpen =
 }
 
 /**
- * "Continue with another model…" next to "Continue this task" (branch panel and task details): opens the model and
- * reasoning-level picker, saying which model's usage limit ran out when Claude's stop message named one (`limited`,
+ * The model picker opened by "With another model…" in the Continue split button's menu (branch panel and task window):
+ * a model and reasoning level, saying which model's usage limit ran out when Claude's stop message named one (`limited`,
  * see limitedModel in server/continue.js, or when the latest usage report says the task's model is used up) and not
  * starting on it (nor on another used-up model while one is left). `current`: the task's own choice ({ model, effort }
- * or null). `onContinue({ model, effort })` starts Claude on the same branch with that choice.
+ * or null). `onContinue({ model, effort })` starts Claude on the same branch with that choice; `onClose` folds it away
+ * again. `warning`: said first, when carrying on now would most likely stop again (the account's limit is used up).
  */
-export function ContinueWithModel({ current, limited, onContinue, disabled = false, open: openProp, onOpenChange }) {
+export function ContinueWithModel({ current, limited, onContinue, onClose, warning = null, disabled = false }) {
   const options = useModelOptions();
   const usedUp = useUsedUpModels();
-  // Opened by itself, or from outside (`open` / `onOpenChange`) when something next to it depends on that.
-  const [openOwn, setOpenOwn] = useState(false);
-  const open = openProp ?? openOwn;
-  const setOpen = (on) => {
-    setOpenOwn(on);
-    onOpenChange?.(on);
-  };
   const [picked, setPicked] = useState(undefined); // undefined: not changed yet, so the suggested starting choice
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -171,14 +165,6 @@ export function ContinueWithModel({ current, limited, onContinue, disabled = fal
   const value = picked === undefined ? continueChoice(current, out, options, Object.keys(usedUp)) : picked ?? { model: '', effort: '' };
   const hint = limitHint(out);
   const sameAsLimited = !!out && effective(value, options).model === out;
-  if (!open) {
-    return (
-      <button type="button" className="wide" disabled={disabled} onClick={() => setOpen(true)}
-              title="Pick another Claude model or reasoning level, then carry on with it right away">
-        Continue with another model…
-      </button>
-    );
-  }
   const start = async () => {
     setBusy(true);
     setError(null);
@@ -192,14 +178,15 @@ export function ContinueWithModel({ current, limited, onContinue, disabled = fal
   };
   return (
     <div className="continue-model">
+      {warning && <p className="warning small">{warning}</p>}
       {hint && <p className="warning small">{hint}</p>}
       <ModelPick value={value} onChange={setPicked} open disabled={busy || disabled}
-                 note="Claude carries on right away on this branch with this model, and the task keeps it for later." />
+                 note={warning ? 'The task keeps this model for later.' : 'Claude carries on on this branch with this model when you press Continue, and the task keeps it for later.'} />
       {sameAsLimited && <p className="muted small">This is the model whose limit is used up.</p>}
       {error && <div className="error">{error}</div>}
       <div className="actions">
         <span className="spacer" />
-        <button type="button" onClick={() => { setOpen(false); setPicked(undefined); setError(null); }} disabled={busy}>Cancel</button>
+        <button type="button" onClick={onClose} disabled={busy} title="Fold the model choice away; nothing starts and the task keeps its model">Cancel model change</button>
         <button type="button" className="primary" onClick={start} disabled={busy || disabled || !options}>
           {busy ? 'Starting…' : `↻ Continue with ${describeModel(effective(value, options), options)}`}
         </button>
