@@ -535,7 +535,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
             <ul className="commits">
               {details.commits.map((c) => (
-                <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
+                <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
               ))}
             </ul>
           </section>
@@ -1058,7 +1058,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
           {details.commits.length === 0 && <p className="muted">None.</p>}
           <ul className="commits">
             {details.commits.map((c) => (
-              <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
+              <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
         </section>
@@ -1218,28 +1218,28 @@ function CombinedStep({ sha, state, onSelectBranch }) {
   const elsewhere = r.branch.includes(':');
   return (
     <section className="combined-step">
-      <h3>Combined from a branch</h3>
+      <h3>Squashed from a branch</h3>
       <p>
-        This step holds the work of <b>{r.branch}</b>
-        {r.steps > 1 ? `, combined from its ${r.steps} steps` : ''}
+        This commit holds the work of <b>{r.branch}</b>
+        {r.steps > 1 ? `, squashed from its ${r.steps} commits` : ''}
         {r.pr ? ` (accepted on GitHub as PR #${r.pr})` : ''}.
       </p>
       {data?.branchHere === 'same' && (
-        <button className="wide" onClick={() => onSelectBranch(r.branch)} title="Open the branch, with its own steps, as they were before they were combined">
-          Show {r.branch} and its steps
+        <button className="wide" onClick={() => onSelectBranch(r.branch)} title="Open the branch, with its own commits, as they were before they were squashed">
+          Show {r.branch} and its commits
         </button>
       )}
       {data?.branchHere === 'moved' && (
         <p className="muted small">
-          <button className="link" onClick={() => onSelectBranch(r.branch)}>{r.branch}</button> has new work since it was combined.
+          <button className="link" onClick={() => onSelectBranch(r.branch)}>{r.branch}</button> has new work since it was squashed.
         </p>
       )}
       {steps?.length > 0 && (
         <>
-          <p className="muted small combined-steps">Its original steps{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s copy of the project)' : ' (the branch itself has been removed)'}:</p>
+          <p className="muted small combined-steps">Its original commits{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s copy of the project)' : ' (the branch itself has been removed)'}:</p>
           <ul className="commits">
             {steps.map((c) => (
-              <li key={c.sha} title={`Version ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
+              <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
             ))}
           </ul>
         </>
@@ -1637,8 +1637,8 @@ export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfi
     ),
     vs?.status === 'merged' && !vs.combined && <p key="merged">Everything here is already in <b>{def}</b>.</p>,
     vs?.status === 'merged' && vs.combined && (
-      <p key="combined" title="Marked with this branch's name. Its own steps below stay as they were.">
-        Already in <b>{def}</b> as one combined step (<code>{vs.combined.slice(0, 7)}</code>).
+      <p key="combined" title="Marked with this branch's name. Its own commits below stay as they were.">
+        Already in <b>{def}</b> as one squash commit (<code>{vs.combined.slice(0, 7)}</code>).
       </p>
     ),
     vs?.status === 'conflict' && vs.unrelated && <p key="unrelated">Can't be merged into <b>{def}</b>: the two have no history in common.</p>,

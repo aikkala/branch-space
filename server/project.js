@@ -581,7 +581,7 @@ export async function openProject(repoArg, opts = {}) {
       log.error(`branch-space: couldn't clear away branches' own environments: ${err.message}`);
     }
     res.json({
-      // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one).
+      // Settings → "How finished branches join the main line": 'merge' (keep all commits) or 'squash' (squash into one commit).
       mergeMethod: await repo.mergeMethod(),
       // The combined steps among the commits drawn, to mark them with their branch's name (see squash.js).
       combined: combinedMarks(squashes.list(), commits),
@@ -739,7 +739,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ok: true, branchSpaceTags: jobs.tagsOn });
   }));
 
-  // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one step).
+  // Settings → "How finished branches join the main line": 'merge' (keep all commits) or 'squash' (squash into one commit).
   router.post('/merge-method', wrap(async (req, res) => {
     await repo.setMergeMethod(String(req.body?.method ?? ''));
     broadcast({ type: 'graph' });

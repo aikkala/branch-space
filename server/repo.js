@@ -654,7 +654,7 @@ export class Repo {
 
   /** Choose how finished branches join the main line: 'merge' or 'squash'. */
   async setMergeMethod(method) {
-    if (method !== 'merge' && method !== 'squash') throw new Error('Choose "Keep all steps" or "Combine into one step"');
+    if (method !== 'merge' && method !== 'squash') throw new Error('Choose "Keep all commits" or "Squash into one commit"');
     if (method === 'squash') await this.run(['config', MERGE_METHOD_KEY, 'squash']);
     else await this.run(['config', '--unset', MERGE_METHOD_KEY], { allowFail: true });
     this.mergeMethodCache = method;
@@ -1025,9 +1025,9 @@ export class Repo {
     const made = await this.run(['commit-tree', tree, '-p', before, '-m', text], { allowFail: true });
     if (made.code !== 0) {
       if (/identity unknown|tell me who you are|unable to auto-detect/i.test(made.stderr)) {
-        throw new Error('Git doesn\'t know your name and email yet, so no step can be made. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+        throw new Error('Git doesn\'t know your name and email yet, so no commit can be made. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
       }
-      throw new Error(`Couldn't make the combined step: ${made.stderr.trim()}`);
+      throw new Error(`Couldn't make the squash commit: ${made.stderr.trim()}`);
     }
     const commit = made.stdout.trim();
     if (checkedOut) {

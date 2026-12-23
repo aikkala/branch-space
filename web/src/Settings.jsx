@@ -251,8 +251,8 @@ function HowCodeRunsSection({ onChange }) {
 }
 
 /**
- * "How finished branches join the main line": keep all of a branch's steps (a normal merge, the default) or combine
- * them into one step (see joinMethod.js and server/squash.js). Each merge can still switch just for itself.
+ * "How finished branches join the main line": keep all of a branch's commits (a merge commit, the default) or squash
+ * them into one commit (see joinMethod.js and server/squash.js). Each merge can still switch just for itself.
  */
 export function JoinMethodSection({ project, onChanged }) {
   const [saving, setSaving] = useState(false);
@@ -287,7 +287,7 @@ export function JoinMethodSection({ project, onChanged }) {
       <p className="muted setting-note">
         Used when you bring a branch into the main line here and when you accept a PR into it; each time, you can switch
         to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always
-        keeps its steps when it joins the main line, so separate pieces of work are never combined together.
+        keeps its commits when it joins the main line, so separate pieces of work are never squashed together.
       </p>
       {error && <p className="error">{error}</p>}
     </SettingsSection>

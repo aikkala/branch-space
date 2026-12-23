@@ -566,23 +566,23 @@ function rowsTall(placed) {
 }
 
 /**
- * The words under a combined step: the branch's name, and how many of its steps it holds. While a line leads from the
+ * The words under a squash commit: the branch's name, and how many of its commits it holds. While a line leads from the
  * branch to it (`linked`) the name isn't needed.
  */
 export function combinedLabel({ branch, steps = null, linked = false }) {
-  if (linked) return steps > 1 ? `${steps} steps in one` : 'joined as one step';
-  return steps > 1 ? `${branch} · ${steps} steps in one` : String(branch ?? '');
+  if (linked) return steps > 1 ? `${steps} commits squashed` : 'squashed';
+  return steps > 1 ? `${branch} · ${steps} commits squashed` : String(branch ?? '');
 }
 
-/** What pointing at a combined step says, always with the branch's name. */
+/** What pointing at a squash commit says, always with the branch's name. */
 export function combinedMarkTitle({ branch, steps = null, into = null }) {
-  return `${branch} joined ${into ?? 'the main line'} here as one step${steps > 1 ? `, combining its ${steps} steps` : ''}. Click to see it and the branch's original steps.`;
+  return `${branch} was squashed into ${into ?? 'the main line'} here as one commit${steps > 1 ? ` (its ${steps} commits)` : ''}. Click to see it and the branch's original commits.`;
 }
 
-/** What pointing at the line from a branch to its combined step says. */
+/** What pointing at the line from a branch to its squash commit says. */
 export function combinedLinkTitle({ branch, steps = null, into = null, carriesOn = false }) {
-  return `The changes of ${branch} went into ${into ?? 'the main line'} here as one combined step${steps > 1 ? ` (its ${steps} steps in one)` : ''}.` +
-    `${carriesOn ? ' The dotted ring marks the last step that went in.' : ''} Click to see that step.`;
+  return `The changes of ${branch} were squashed into ${into ?? 'the main line'} here as one commit${steps > 1 ? ` (its ${steps} commits)` : ''}.` +
+    `${carriesOn ? ' The dotted ring marks the last commit that went in.' : ''} Click to see that commit.`;
 }
 
 /**

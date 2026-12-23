@@ -165,5 +165,5 @@ test('rendered: the split button, the "This task didn\'t finish" window and the 
   assert.match(text(merge), /Done · 1 of 3 to-dos on Claude's plan/);
   assert.match(text(merge), /Stop suggesting a PR when I merge into main here \(this project\)/);
   assert.match(merge, /title="Turns off only this question about GitHub, in this project\. Merging work Claude didn(?:'|&#x27;)t finish is still asked about every time\."/);
-  assert.match(merge, /<button type="button" class="join-switch-button"[^>]*>Combine into one step instead<\/button>/);
+  assert.match(merge, /<button type="button" class="join-switch-button"[^>]*>Squash into one commit instead<\/button>/);
 });

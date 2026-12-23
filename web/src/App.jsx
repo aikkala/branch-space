@@ -737,11 +737,11 @@ export default function App() {
       return;
     }
     try {
-      if (method === 'squash') toast(`Combining ${source} into one step… (Claude writes a short summary for it)`);
+      if (method === 'squash') toast(`Squashing ${source} into one commit… (Claude writes its message)`);
       const res = await api('/api/merge', { source, target, unfinishedOk, ...(method ? { method } : {}) });
       if (res.status === 'clean') {
         const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
-        const how = res.method === 'squash' ? `Combined ${source} into one step on ${target}` : `Merged ${source} → ${target}`;
+        const how = res.method === 'squash' ? `Squashed ${source} into one commit on ${target}` : `Merged ${source} → ${target}`;
         // Linked GitHub issues: closed now, or closing by themselves once the main line is sent there (see taskIssues.js).
         const { closedNote, notes } = mergeIssueNotes(res, target);
         toast(`${how}${closedNote}`, 'ok', undo);
@@ -786,9 +786,9 @@ export default function App() {
 
   const acceptedNote = (res) => {
     if (res?.wanted === 'squash' && res.how !== 'squash') {
-      toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
+      toast(`GitHub doesn't allow squash merging in this project, so PR #${res.number} went in keeping all its commits.`, 'warn');
     } else if (res?.wanted === 'merge' && res.how === 'squash') {
-      toast(`GitHub only allows combining steps in this project, so PR #${res.number} went in as one step.`, 'info');
+      toast(`GitHub only allows squash merging in this project, so PR #${res.number} was squashed into one commit.`, 'info');
     }
   };
 
@@ -3021,8 +3021,8 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasCombined && (
-        <span title="A dotted line leads from a branch to the one step its changes went in as, all combined. Click it to look at that step.">
-          <i className="combined-swatch" />joined as one step
+        <span title="A dotted line leads from a branch to the one commit its changes were squashed into. Click it to look at that commit.">
+          <i className="combined-swatch" />squashed
         </span>
       )}
       {hasProposed && (

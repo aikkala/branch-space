@@ -90,7 +90,7 @@ test('the project setting is kept in the project and defaults to keeping all ste
     assert.equal(await new Repo(dir).mergeMethod(), 'squash'); // read back afresh
     await repo.setMergeMethod('merge');
     assert.equal(await new Repo(dir).mergeMethod(), 'merge');
-    await assert.rejects(repo.setMergeMethod('rebase'), /Keep all steps/);
+    await assert.rejects(repo.setMergeMethod('rebase'), /Keep all commits/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -122,10 +122,10 @@ test("Claude's summary is used when it answers; otherwise the fallback, always n
     });
     assert.match(asked, /Add the toggle/);
     assert.equal(written.steps, 3);
-    assert.equal(written.message, "Dark look you can switch on\n\nAdds a switch for a dark look and remembers it.\n\nCombined from branch 'feature' (3 steps).\n\nRelease-note: You can switch to a dark look.");
+    assert.equal(written.message, "Dark look you can switch on\n\nAdds a switch for a dark look and remembers it.\n\nSquashed from branch 'feature' (3 commits).\n\nRelease-note: You can switch to a dark look.");
 
     const fallback = await writeSquashMessage(repo, { source: 'feature', target: 'main', before, ask: async () => { throw new Error('limit'); } });
-    assert.match(fallback.message, /^Feature\n\nWhat it did:\n- Add the toggle\n- Style the toggle\n- Remember the choice\n\nCombined from branch 'feature' \(3 steps\)\./);
+    assert.match(fallback.message, /^Feature\n\nWhat it did:\n- Add the toggle\n- Style the toggle\n- Remember the choice\n\nSquashed from branch 'feature' \(3 commits\)\./);
     assert.match(fallback.message, /Release-note: You can switch to a dark look\.$/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -308,7 +308,7 @@ test('the project routes: setting, combining on merge, finished in the state, ma
     assert.equal(merged.method, 'squash');
     const { stdout: msg } = await git(['log', '-1', '--format=%B', 'main'], { cwd: dir });
     assert.match(msg, /^Feature\n\nWhat it did:/);
-    assert.match(msg, /Combined from branch 'feature' \(3 steps\)\./);
+    assert.match(msg, /Squashed from branch 'feature' \(3 commits\)\./);
 
     state = await call('/state');
     // Finished everywhere the page asks: the comparison with the main line, and "Clear merged branches".
@@ -330,7 +330,7 @@ test('the project routes: setting, combining on merge, finished in the state, ma
     assert.equal(state.vsDefault.feature.status, 'clean');
     assert.deepEqual(state.combined, []);
 
-    // Picked "Keep all steps" just for this merge, over the setting.
+    // Picked "Keep all commits" just for this merge, over the setting.
     const kept = await call('/merge', { source: 'feature', target: 'main', method: 'merge' });
     assert.equal(kept.method, 'merge');
     assert.equal(await project.repo.isAncestor(head, 'main'), true);

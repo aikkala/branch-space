@@ -39,13 +39,13 @@ test("GitHub's own copy of the main line brought into it offers no choice: it al
   assert.equal(joinChoice({ source: 'origin/feature/main', target: 'main', state: state({ mergeMethod: 'squash' }) }), 'squash');
 });
 
-test('the words: plain, with the current way on the button', () => {
-  assert.equal(joinButtonText('Merge', 'main', 'merge'), 'Merge into main · all steps');
-  assert.equal(joinButtonText('Merge', 'main', 'squash', { anyway: true }), 'Merge into main anyway · as one step');
+test('the words: commits and squash, with the current way on the button', () => {
+  assert.equal(joinButtonText('Merge', 'main', 'merge'), 'Merge into main · merge commit');
+  assert.equal(joinButtonText('Merge', 'main', 'squash', { anyway: true }), 'Merge into main anyway · squash');
   assert.equal(joinButtonText('Merge', 'feature', null), 'Merge into feature');
   assert.equal(otherJoin('merge'), 'squash');
   assert.equal(otherJoin('squash'), 'merge');
-  for (const w of Object.values(JOIN_WORDS)) assert.doesNotMatch(`${w.name} ${w.short} ${w.hint}`, /squash|rebase|commit/i);
+  for (const w of Object.values(JOIN_WORDS)) assert.doesNotMatch(`${w.name} ${w.short} ${w.hint}`, /\bsteps?\b/i); // commits are called commits ("step" is a step of Claude's plan)
 });
 
 test('the page and the server agree on which branches are autopilot rounds', () => {
@@ -63,7 +63,7 @@ test('the picture marks a combined step on the main line with the branch name', 
   const [m] = g.combinedMarks;
   assert.equal(m.sha, 'c');
   assert.equal(m.node.y, 0); // on the main line
-  assert.deepEqual(m.names, ['feature/dark · 3 steps in one']);
+  assert.deepEqual(m.names, ['feature/dark · 3 commits squashed']);
   assert.ok(m.labelY > 0); // under the step
   assert.equal(combinedLabel({ branch: 'b', steps: 1 }), 'b');
   // Without any, nothing is marked.
