@@ -1077,3 +1077,26 @@ test('a branch whose name starts with a dash is read, compared and merged like a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a branch with the same name as a tag keeps its own name and is the one merged and removed', async () => {
+  const { dir, repo } = await auditRepo();
+  try {
+    await git(['tag', 'v1'], { cwd: dir }); // the tag stays on main's first commit
+    await git(['checkout', '-q', '-b', 'v1'], { cwd: dir });
+    await commit(dir, 'b.txt', 'b\n');
+    const tip = (await git(['rev-parse', 'refs/heads/v1'], { cwd: dir })).stdout.trim();
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    assert.deepEqual((await repo.branches()).map((b) => b.name).sort(), ['main', 'v1']);
+    assert.equal(await repo.resolve('v1'), tip);
+    // Compared and merged as the branch, not the tag (which is already in main).
+    assert.equal((await repo.mergeCheck('main', 'v1')).status, 'clean');
+    const done = await repo.merge('v1', 'main');
+    assert.notEqual(done.before, done.after);
+    assert.ok(fs.existsSync(path.join(dir, 'b.txt')));
+    assert.deepEqual(await repo.mergedInto(await repo.branches(), ['v1']), { v1: ['main'] });
+    assert.equal((await repo.commitInfo(tip)).branches.map((b) => b.name).sort().join(), 'main,v1');
+    assert.equal(await repo.removeBranch('v1'), tip);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

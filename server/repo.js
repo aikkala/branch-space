@@ -180,7 +180,8 @@ export class Repo {
     const { stdout } = await this.run([
       'for-each-ref',
       'refs/heads',
-      `--format=%(refname:short)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
+      // (lstrip=2, not refname:short, which writes heads/v1 for a branch that has the same name as a tag.)
+      `--format=%(refname:lstrip=2)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
     ]);
     return stdout
       .split('\n')
@@ -339,7 +340,7 @@ export class Repo {
         if (count > 0) behind = { count, of: upRef.replace(/^refs\/remotes\//, ''), shared: true };
       }
     } else {
-      const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short) %(objectname)', 'refs/heads']);
+      const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2) %(objectname)', 'refs/heads']);
       const holders = contains.split('\n').filter(Boolean).map((l) => {
         const [name, tip] = l.split(' ');
         return { name, tip };
@@ -754,7 +755,7 @@ export class Repo {
         if (!this.mergedIntoCache.has(key)) {
           let result = [];
           const { stdout: containing } = await this.run(
-            ['for-each-ref', '--contains', b.sha, '--format=%(refname:short)', 'refs/heads'],
+            ['for-each-ref', '--contains', b.sha, '--format=%(refname:lstrip=2)', 'refs/heads'],
             { allowFail: true },
           );
           const holders = containing.split('\n').filter(Boolean).filter((n) => others.some((o) => o.name === n));
@@ -926,6 +927,11 @@ export class Repo {
   }
 
   async resolve(ref) {
+    // A branch's name means that branch, even when a tag has the same name (git itself would pick the tag).
+    if (!/^(refs\/|[0-9a-f]{40}$|[0-9a-f]{64}$)/.test(ref)) {
+      const own = await this.run(['rev-parse', '--verify', '-q', `refs/heads/${ref}^{commit}`], { allowFail: true });
+      if (own.code === 0) return own.stdout.trim();
+    }
     // (--end-of-options: a branch whose name starts with a dash is still a branch, not an option.)
     const { stdout } = await this.run(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
     return stdout.trim();
@@ -975,7 +981,8 @@ export class Repo {
       if (dirty.trim()) {
         throw new Error(`'${target}' is checked out at ${checkedOut.path} with uncommitted changes`);
       }
-      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, '--end-of-options', source], { cwd: checkedOut.path });
+      // (By commit, so the branch is merged even when a tag has the same name.)
+      await git(['merge', '--no-ff', '--no-edit', '-m', mergeMessage, await this.resolve(source)], { cwd: checkedOut.path });
     } else {
       // Nobody has it checked out: build the merge commit without touching any files.
       const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
@@ -1096,7 +1103,7 @@ export class Repo {
     const { stdout } = await this.run(['show', '-s', `--format=%H${SEP}%P${SEP}%an${SEP}%ct${SEP}%ar${SEP}%s${SEP}%b`, sha]);
     const [full, parents, author, time, when, subject, ...body] = stdout.replace(/\n$/, '').split(SEP);
     const { stdout: stat } = await this.run(['show', '--format=', '--stat=100', '--first-parent', sha], { allowFail: true });
-    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/heads']);
+    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2)', 'refs/heads']);
     const branches = await Promise.all(
       contains.split('\n').filter(Boolean).map(async (name) => {
         const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..refs/heads/${name}`]);
@@ -1124,9 +1131,10 @@ export class Repo {
   async mergePreview(target, source) {
     const check = await this.mergeCheck(target, source);
     if (check.status === 'merged') return { ...check, commits: 0, changed: [] };
+    const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
     const [{ stdout: count }, { stdout: names }] = await Promise.all([
-      this.run(['rev-list', '--count', '--end-of-options', `${target}..${source}`]),
-      this.run(['diff', '--name-only', '--end-of-options', `${target}...${source}`], { allowFail: true }),
+      this.run(['rev-list', '--count', `${targetSha}..${sourceSha}`]),
+      this.run(['diff', '--name-only', `${targetSha}...${sourceSha}`], { allowFail: true }),
     ]);
     return { ...check, commits: Number(count.trim()) || 0, changed: names.split('\n').filter(Boolean) };
   }
