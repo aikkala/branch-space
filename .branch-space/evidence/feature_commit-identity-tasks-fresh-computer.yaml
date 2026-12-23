@@ -1,0 +1,11 @@
+done:
+  - Decided: tasks run with the fallback identity rather than refusing to start
+  - Claude's own commits in a task work when git has no name and email
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Every Claude run gets the "Branch Space" commit author when git has no identity, and the person's own settings win otherwise.
+    done: [1, 2]
+    files: [server/claude.js, server/jobs.js, docs/running.md, .branch-space/code/server/claude.js.yaml]
+    evidence:
+      - { kind: test, what: identityEnv gives the fallback only without an identity, test: server/claude.test.js }
+      - { kind: test, what: leftover-work commit still falls back, test: server/jobs.test.js }

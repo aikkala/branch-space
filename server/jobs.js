@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError, FALLBACK_IDENTITY } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
@@ -368,7 +368,7 @@ export function keepsSampleRunning(job, { env = process.env, homedir = undefined
 }
 
 /** Stand-in author for the commit below when git doesn't know who the person is (see commitLeftovers). */
-export const FALLBACK_IDENTITY = { name: 'Branch Space', email: 'branch-space@localhost' };
+export { FALLBACK_IDENTITY };
 
 /**
  * Commit what is staged in `cwd` with `message` (the safety net for work Claude left uncommitted, which is about to
