@@ -1,6 +1,9 @@
 description: >
   Lets Branch Space work on a project given by its web address: keeps a local copy of it, brings in new work from there safely, and keeps passwords and tokens out of anything shown or logged. Also downloads GitHub's branches for a project opened from a folder, without changing anything of the person's.
 symbols:
+  isRemoteUrl:
+    description: "Whether something given as a project is a repository's address (a web, ssh, git or file address, or git@host:path) rather than a folder; never one starting with a dash, which git would read as an option."
+    fingerprint: 54d4c8b6
   hasOrigin:
     description: Whether the project has a shared copy (its `origin`, usually on GitHub) to download from.
     fingerprint: 4def8918

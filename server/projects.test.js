@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-projects-'));
 process.env.BRANCH_SPACE_HOME = path.join(tmp, 'state');
-const { browse, inspectFolder, rememberProject, readRecent, forgetRecentProject, defaultCloneParent } = await import('./projects.js');
+const { browse, inspectFolder, rememberProject, readRecent, forgetRecentProject, defaultCloneParent, cloneRepo, normaliseRemote } = await import('./projects.js');
 
 const gitInit = (dir) => {
   fs.mkdirSync(dir, { recursive: true });
@@ -186,4 +186,17 @@ test('defaultCloneParent starts next to the newest project whose folder still ex
   fs.rmSync(older, { recursive: true });
   assert.equal(defaultCloneParent(), os.homedir(), 'nothing left: the home folder');
   assert.equal(readRecent().filter((e) => e.path === gone || e.path === older).length, 2, 'the list itself is left alone');
+});
+
+test('downloading a project never reads its address as an option of git clone', async () => {
+  const source = path.join(tmp, 'clone-source');
+  gitInit(source);
+  fs.writeFileSync(path.join(source, 'a.txt'), 'hi');
+  execFileSync('git', ['-C', source, 'add', 'a.txt']);
+  execFileSync('git', ['-C', source, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'first']);
+  const dest = path.join(tmp, 'downloads', 'clone-source');
+  assert.equal(await cloneRepo(`file://${source}`, dest), dest);
+  assert.equal(fs.readFileSync(path.join(dest, 'a.txt'), 'utf8'), 'hi');
+  // `-u@host:x` would be --upload-pack: it isn't taken as an address at all.
+  assert.equal(await normaliseRemote('-u@host:x'), null);
 });
