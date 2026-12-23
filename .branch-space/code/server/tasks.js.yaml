@@ -15,6 +15,7 @@ symbols:
       - When autopilot works on picked tasks, plan only those (and what they build on), leaving the other tasks' order, models and suggestions alone; a single picked task only gets its model picked before it starts
       - Keep drafts the person saved to finish later out of planning and autopilot; adding one to the list, or picking it when starting autopilot, makes it a waiting task
       - Keep the tasks Claude suggested while working on other tasks as suggestions, never built or planned until the person accepts them
+      - Keep a task Claude added from the chat out of an autopilot run that is already going until the person switches it on, like an accepted suggestion
       - Start waiting tasks, a few at a time, on the right starting branch, never two side by side that change the same files (from Claude's plan)
       - Build a task right on an existing branch when the person (or Claude in the chat, with a Branch line) chose that - it commits there, waits while the branch is busy, falls back to a new branch from the main line if the branch was merged meanwhile, refuses while the branch's folder has uncommitted changes, never removes or resets that branch, and its work is never gathered on autopilot's branch
       - Let the person switch a waiting task on or off for autopilot while it runs, without stopping it
@@ -113,8 +114,8 @@ symbols:
     fingerprint: 452c0080
   Tasks.add:
     description: >
-      Puts a new task at the end of the list (built on a new branch from its branch, or right on it when asked), waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). It can keep a choice of other projects' branches for its commands for this task only (see server/runDeps.js). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
-    fingerprint: 695d4c6b
+      Puts a new task at the end of the list (built on a new branch from its branch, or right on it when asked), waiting for Claude (or, saved as a draft, set apart: never planned or built, not even by autopilot, until it is added to the list or picked for autopilot by hand), with the model the person picked for it if any, or the one Claude suggested in the chat when it added the task (otherwise Settings, until planning suggests one). It can keep a choice of other projects' branches for its commands for this task only (see server/runDeps.js). A task can be linked to one or more of the project's GitHub issues (number, title and address), kept on it for the task list, its branch and the merge. A task Claude added from the chat, while autopilot runs on every task, stays out of that run until the person switches it on. While autopilot is off, a new task also clears its note saying the tasks are done (all of them, or the ones picked for it), since that is no longer true.
+    fingerprint: bff40074
   Tasks.hideNote:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.

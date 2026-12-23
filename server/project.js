@@ -236,7 +236,7 @@ export async function openProject(repoArg, opts = {}) {
     // "Branch: this" (onBase): built right on the chat's branch, which the chat checked with onBaseRefusal first.
     addTask: async ({ title, prompt, base, attachments, model, issues, onBase = false }) => {
       const linked = issues?.length ? await githubOverview.issueBasics(issues) : null;
-      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, onBase: onBase === true, ...(linked?.length ? { issue: linked } : {}) });
+      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, onBase: onBase === true, fromChat: true, ...(linked?.length ? { issue: linked } : {}) });
       autopilotTick();
       return task;
     },
@@ -266,7 +266,7 @@ export async function openProject(repoArg, opts = {}) {
     sendTask: async ({ to, title, prompt, attachments }) => {
       const target = projectById(to.id);
       if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
-      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
+      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name, fromChat: true });
     },
     // The person unticked (or ticked again) a file on a chat's task card: on this list, or on the open project it went to.
     setTaskAttachment: async ({ project, taskId, file, keep }) => {
@@ -4011,11 +4011,11 @@ export async function openProject(repoArg, opts = {}) {
    * it goes on this list, starting from the main line, with copies of its attached files. Also a task for an issue
    * just posted on this project's GitHub page from another project's "New issue" window (`issue`: linked to it).
    */
-  async function receiveTask({ title, prompt, attachments, fromDir, fromName, issue = null }) {
+  async function receiveTask({ title, prompt, attachments, fromDir, fromName, issue = null, fromChat = false }) {
     const base = await currentDefault();
     if (!base) throw new Error(`${name} has no main line yet for the task to start from`);
     const files = fromDir ? copyAttachments(fromDir, dataDir, attachments) : [];
-    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName, ...(issue ? { issue } : {}) });
+    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName, fromChat, ...(issue ? { issue } : {}) });
     autopilotTick();
     return task;
   }

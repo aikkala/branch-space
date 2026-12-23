@@ -106,5 +106,7 @@ API. Links from Claude, PRs and evidence files become links only when they are `
 - **Chat Claude can still read the project and open the allowed sites without asking.** Instructions hidden in an
   issue or web page could make it put something from the project into a web address on one of those sites; keep the
   list to sites whose owners can't see the addresses they are opened with. MCP servers are off in chats.
-- **Tasks that chat Claude adds** go straight onto the task list. While autopilot runs on every task, it builds them
-  without asking. Check the task cards in the chat, or pick tasks for autopilot.
+- **Tasks that chat Claude adds** go straight onto the task list, and are built like any other task once autopilot
+  picks them. A run that is already going on every task leaves them out until you switch them on on their cards
+  (as for an accepted suggestion); a run started afterwards on every task includes them, so check the task cards in
+  the chat, or pick tasks for autopilot.
