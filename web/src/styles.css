@@ -2657,6 +2657,8 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-fix { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-primary-border); background: var(--c-rl-card); }
 .rv-fix p { margin: 4px 0; line-height: 1.5; }
 .rv-fix .row { align-items: center; gap: 12px; flex-wrap: wrap; }
+.rv-fix-list ul { margin: 2px 0 0; padding-left: 18px; }
+.rv-fix-list li { margin: 1px 0; }
 .rv-fix.working { border-left-color: var(--c-warning); background: var(--c-warning-bg); }
 .rv-fix.fixed { border-left-color: var(--c-rv-ok); background: var(--c-rv-ok-bg); }
 .rv-fix-activity { font-style: italic; }

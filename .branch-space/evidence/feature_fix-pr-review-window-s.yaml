@@ -1,0 +1,13 @@
+done:
+  - The clash-first note points at something real in the window and says the fix button does not wait for it
+  - Accept is off, with a reason on hover, while the clash box says the PR can't go in
+  - The fix box names the findings it will fix
+  - "Ask" and the draft-comment button say they only fill the comment box
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Review window wording and Accept state are consistent with the clash box
+    done: [1, 2, 3, 4]
+    files: [web/src/ReviewPanel.jsx, web/src/reviewClash.js, web/src/styles.css, server/reviewClash.test.js, .branch-space/code/web/src/reviewClash.js.yaml]
+    evidence:
+      - { kind: test, what: acceptHold reasons, test: server/reviewClash.test.js }
+      - { kind: command, what: Phone tour of the four review screens passes, command: "npm run phone-tour -- --out /tmp/tour --only pr-review,pr-review-claude,pr-review-said,pr-review-claude-end" }
