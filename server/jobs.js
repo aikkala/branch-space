@@ -1500,7 +1500,8 @@ export class Jobs extends EventEmitter {
     const text = handOverMessage({ command, n, max, ran: { ...ran, timeoutMs: this.handOverTimeoutMs }, output: ran.output, log });
     job.handOverResume = { session: job.sessionId ?? null, text };
     job.timer?.pause('setup'); // starting Claude again is getting ready, not work
-    this.update(job, { activity: `Resuming Claude with the result of \`${short}\`…` });
+    // (The resumed turn has the last word: if it fails without one, the job says why, not the turn that handed this over.)
+    this.update(job, { summary: null, claudeError: undefined, activity: `Resuming Claude with the result of \`${short}\`…` });
     return this.spawnClaude(job);
   }
 
