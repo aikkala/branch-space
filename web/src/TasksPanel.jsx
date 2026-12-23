@@ -76,6 +76,9 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   // Started by itself (Settings → Use leftover Claude allowance): says why, with Stop right there.
   const leftover = autopilot.on ? autopilot.leftover : null;
   const stopAutopilot = () => onAutopilot({ on: false });
+  // Also ends the jobs of the tasks autopilot is building now (they end as "You stopped this task").
+  const stopAutopilotAndTasks = () => onAutopilot({ on: false, stopRunning: true });
+  const buildingNow = all.filter((t) => t.status === 'building' && t.branch);
 
   if (!open) {
     const bits = [];
@@ -256,9 +259,17 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {thinking ? 'Planning…' : '✦ Plan tasks'}
         </button>
         {autopilot.on ? (
-          <button className="autopilot-toggle on" onClick={stopAutopilot} title="Stop autopilot (tasks Claude is working on now carry on to the end)">
-            ■ Stop autopilot
-          </button>
+          <>
+            <button className="autopilot-toggle on" onClick={stopAutopilot} title="Stop autopilot. Tasks Claude is working on now carry on to the end">
+              ■ Stop autopilot
+            </button>
+            {buildingNow.length > 0 && (
+              <button className="autopilot-toggle on" onClick={stopAutopilotAndTasks}
+                      title={`Switch autopilot off, then stop ${buildingNow.length === 1 ? 'the task it is building' : `the ${buildingNow.length} tasks it is building`}. They count as stopped and keep their commits`}>
+                ■ Stop autopilot and {buildingNow.length === 1 ? 'the task' : 'the tasks'}
+              </button>
+            )}
+          </>
         ) : (
           <button className={`autopilot-toggle${choosing ? ' choosing' : ''}`} onClick={() => setChoosing((c) => !c)} aria-expanded={choosing}
                   title="Claude first plans the tasks: their order, and a model for each (and plans again when you add more), then builds them by itself, from the top of the list down. You choose which tasks first.">

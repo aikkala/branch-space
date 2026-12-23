@@ -337,7 +337,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {running && (
           <div className="card-row" data-tour-stack>
             {chatButton}
-            <StopTask key={job.id} branch={branch} onStop={onStop} />
+            <StopTask key={job.id} branch={branch} onStop={onStop} autopilotBuilds={!!state.tasks?.autopilot?.on && !!state.tasks.tasks?.some((t) => t.branch === branch && t.status === 'building')} />
           </div>
         )}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
@@ -676,25 +676,37 @@ function PlanProgress({ job }) {
  * "Stop": end Claude's work on this branch now; what it did so far is kept, and it can be continued or started over.
  * Beside the chat in the "Claude is working" card, as the quieter of the two.
  */
-function StopTask({ branch, onStop }) {
+function StopTask({ branch, onStop, autopilotBuilds = false }) {
   const [busy, setBusy] = useState(false);
-  const stop = async () => {
+  const stop = async (andAutopilot = false) => {
     setBusy(true);
     try {
-      await onStop(branch);
+      await onStop(branch, andAutopilot);
     } catch {
       setBusy(false);
     }
   };
   return (
-    <button
-      className="stop-task"
-      disabled={busy}
-      onClick={stop}
-      title="Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch"
-    >
-      {busy ? 'Stopping…' : '■ Stop Claude'}
-    </button>
+    <>
+      <button
+        className="stop-task"
+        disabled={busy}
+        onClick={() => stop(false)}
+        title={`Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch${autopilotBuilds ? '. Autopilot stays on and moves on to the next task' : ''}`}
+      >
+        {busy ? 'Stopping…' : '■ Stop Claude'}
+      </button>
+      {autopilotBuilds && (
+        <button
+          className="stop-task"
+          disabled={busy}
+          onClick={() => stop(true)}
+          title="Autopilot is switched off first, then Claude stops now, so no other task starts. The work done so far is kept"
+        >
+          ■ Stop Claude and autopilot
+        </button>
+      )}
+    </>
   );
 }
 

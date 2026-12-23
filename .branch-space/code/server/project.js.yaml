@@ -22,6 +22,7 @@ symbols:
       - Close the GitHub issues behind a branch when it is merged into the main line here (reopened by Undo), and write "Fixes #N" for them in every merge of that work; when they can't be closed now, say they close once the main line is sent to GitHub
       - Link a task Claude adds or changes in the chat to the project's GitHub issues it names, with their titles and addresses
       - Merge branches, and accept PRs, the way the project's setting or the person's choice for that merge says (keep all steps or combine into one), remember each combined step, and count such branches as finished and in their autopilot round
+      - Stop Claude's task together with autopilot in one request (autopilot off first, then the jobs), from a branch ("Stop Claude and autopilot") or from the task list (stopping every task autopilot builds, no chats, commands or reviews)
       - Switch autopilot on by itself when Claude allowance would otherwise go unused (Settings → Use leftover Claude allowance), telling the person
       - Post a new issue on this project's GitHub page or on another open project's, with its linked task on that project's list
       - Follow the open PRs on GitHub, including ones from someone else's copy of the project
@@ -42,4 +43,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "143137e5"
+    fingerprint: "41411dd9"

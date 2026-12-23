@@ -1,0 +1,22 @@
+done:
+  - Branch panel offers "Stop Claude and autopilot" only where autopilot builds that branch's task; plain "Stop Claude" says autopilot moves on
+  - Task list offers "Stop autopilot and the task(s)" while autopilot builds tasks; plain "Stop autopilot" says the current task finishes
+  - Server does autopilot-off first, then stops only task jobs, in one request
+  - Tests and phone tour pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: One request switches autopilot off and then stops the job(s), so no new task starts in between
+    done: [3]
+    files: [server/project.js]
+    evidence:
+      - { kind: test, what: Route-level tests with a stand-in claude, test: server/stop-autopilot.test.js }
+  - claim: The two buttons appear in the branch panel and the task list's autopilot box
+    done: [1, 2]
+    files: [web/src/SidePanel.jsx, web/src/TasksPanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: command, what: Phone tour of the two screens, command: "npm run lint", result: "tour passed with no layout problems; lint clean" }
+  - claim: Code Space descriptions updated
+    done: [4]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: full test suite, command: "npm test", result: "2455 pass, 0 fail" }

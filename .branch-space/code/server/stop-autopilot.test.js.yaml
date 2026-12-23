@@ -1,0 +1,1 @@
+description: Checks that stopping Claude together with autopilot leaves autopilot off and starts no new task, while a plain stop lets autopilot move on.
