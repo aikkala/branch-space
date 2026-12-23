@@ -253,3 +253,14 @@ test('release draft: old merges without notes still get the branch-name line; pl
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a release with the same name as a branch keeps its own name', async () => {
+  const dir = await project();
+  try {
+    await git(['tag', 'v1'], { cwd: dir });
+    await git(['branch', 'v1'], { cwd: dir }); // e.g. a branch for fixes to that release
+    assert.deepEqual((await listReleases(new Repo(dir))).map((r) => r.name), ['v1']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

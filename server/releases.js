@@ -22,7 +22,7 @@ export async function listReleases(repo) {
     'refs/tags',
     '--sort=-creatordate',
     `--count=${MAX}`,
-    `--format=%(refname:short)${SEP}%(objecttype)${SEP}%(objectname)${SEP}%(*objectname)${SEP}%(*objecttype)${SEP}%(creatordate:unix)${SEP}%(contents)${REC}`,
+    `--format=%(refname:lstrip=2)${SEP}%(objecttype)${SEP}%(objectname)${SEP}%(*objectname)${SEP}%(*objecttype)${SEP}%(creatordate:unix)${SEP}%(contents)${REC}`,
   ]);
   return stdout
     .split(REC)
