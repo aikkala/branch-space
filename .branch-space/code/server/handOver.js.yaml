@@ -18,5 +18,5 @@ symbols:
     fingerprint: ce9e911f
   runCommand:
     description: Runs a handed-over command in a shell in the job's folder, writing what it prints (with the person's secret values hidden) to its log file, and stops it with all it started after a time limit of a few hours.
-    notes: Doesn't wait long for output held open by a program the command left running.
-    fingerprint: fd15414a
+    notes: Doesn't wait long for output held open by a program the command left running. Runs in its own process group, noted to be ended when the app is stopped by a signal.
+    fingerprint: 8937ee70

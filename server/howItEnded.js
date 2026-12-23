@@ -10,6 +10,7 @@
 
 import os from 'node:os';
 import { appendLog, logFile, readLog } from './appLog.js';
+import { endTrackedGroups } from './processTree.js';
 
 export const HANGUP_TEXT = 'Branch Space stopped because the terminal it ran in was closed.';
 
@@ -56,6 +57,28 @@ export function endedUnexpectedlyText(lastSeen) {
 export function reportLeftBehind(note, home) {
   const file = logFile(home);
   appendLog({ source: 'command', level: 'error', text: endedUnexpectedlyText(lastSignOfLife(note, file)) }, file);
+}
+
+/** The app log's line for the `n` commands ended with the app (see stopBySignal). */
+export function endedCommandsText(n) {
+  return `Ended ${n === 1 ? '1 command' : `${n} commands`} Branch Space was running (Console jobs or handed-over RUN-AFTER commands).`;
+}
+
+/**
+ * The server got `signal` (Ctrl-C, the terminal closed, logging out): say so in the app log (unless `supervised`: the
+ * `branch-space` command says so itself), end the commands it runs in their own process group, which the signal
+ * doesn't reach (Console jobs, handed-over RUN-AFTER commands: see endTrackedGroups), and end as the signal would have.
+ */
+export function stopBySignal(signal, { supervised = false, proc = process, endCommands = endTrackedGroups } = {}) {
+  if (!supervised) appendLog({ source: 'server', ...receivedText(signal) });
+  let ended = 0;
+  try {
+    ended = endCommands();
+  } catch {
+    /* end all the same */
+  }
+  if (ended) appendLog({ source: 'server', level: 'info', text: endedCommandsText(ended) });
+  endBySignal(signal, proc);
 }
 
 /**
