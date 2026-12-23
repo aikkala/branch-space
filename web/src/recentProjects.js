@@ -8,7 +8,7 @@ export const RECENT_SHOWN = 5;
 
 /**
  * `info`: the start screen's data ({ open, recent }). Returns { rows, hidden }: the rows to show (everything when
- * `showAll`) and how many more "Show all" would reveal. A row is { key, path, name, open, id, busy, remote, exists,
+ * `showAll`) and how many more "Show all" would reveal. A row is { key, path, name, open, id, busy, commands, remote, exists,
  * account, recent } — `open`: open right now (`id` is its page), `recent`: it is on the recent list (so it has a ×).
  */
 export function recentRows(info, showAll = false, limit = RECENT_SHOWN) {
@@ -18,7 +18,7 @@ export function recentRows(info, showAll = false, limit = RECENT_SHOWN) {
   const openRows = open.map((p) => {
     const r = byPath.get(p.path);
     return {
-      key: p.path, path: p.path, name: p.name, open: true, id: p.id, busy: p.busy ?? 0,
+      key: p.path, path: p.path, name: p.name, open: true, id: p.id, busy: p.busy ?? 0, commands: p.commands ?? 0,
       remote: p.remote ?? r?.remote ?? null, exists: true, account: p.account ?? r?.account, recent: !!r,
     };
   });
@@ -35,9 +35,20 @@ export function recentRows(info, showAll = false, limit = RECENT_SHOWN) {
   return { rows, hidden: all.length - rows.length };
 }
 
-/** The line under a project's name: Claude's work if busy, else its remote (or folder), or that the folder is gone. */
+/**
+ * What goes on in an open project, from its summary (`busy`: everything; `commands`: how many of those are jobs and
+ * commands, see summary() in server/project.js): "Claude is working (1) · 4 jobs running", "1 job running", or '' when
+ * nothing does. The jobs are never counted as Claude's work.
+ */
+export function busyWords({ busy = 0, commands = 0 } = {}) {
+  const jobs = Math.min(Math.max(0, commands || 0), Math.max(0, busy || 0));
+  const claude = Math.max(0, (busy || 0) - jobs);
+  return [claude > 0 && `Claude is working (${claude})`, jobs > 0 && `${jobs} ${jobs === 1 ? 'job' : 'jobs'} running`].filter(Boolean).join(' · ');
+}
+
+/** The line under a project's name: what goes on there if busy, else its remote (or folder), or that the folder is gone. */
 export function recentLine(row) {
   if (!row.exists) return 'folder no longer there';
-  if (row.busy > 0) return `Claude is working (${row.busy})`;
+  if (row.busy > 0) return busyWords(row);
   return row.remote ?? (row.open ? row.path : 'no remote repository');
 }

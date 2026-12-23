@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, JOB_OUTPUT_EVENT } from './api.js';
 import { JobScreen, outputFits, styleLook } from './jobScreen.js';
 import { canTerminal } from './jobView.js';
-import { draggedHeight, heldSpace, keepHeight, keptHeight } from './outputHeight.js';
+import { draggedHeight, fitHeight, heldSpace, keepHeight, keptHeight } from './outputHeight.js';
 
 /**
  * The output of job `jobId` (a command approved in the chat, see server/chatJobs.js), as its terminal showed it: with
@@ -12,6 +12,9 @@ import { draggedHeight, heldSpace, keepHeight, keptHeight } from './outputHeight
  * and the person can drag its bottom edge to make it taller or shorter (remembered for every job's output); `fill`: it
  * fills the space it is given instead (the Console's "Expand"), `big`: the same in the bigger window, without the edge.
  * `half`: it is in one half of a split Console, which has a remembered height of its own (see outputHeight.js).
+ * In a Console tab, without a dragged height, it is made no taller than the room left in the tab (see fitHeight), so
+ * it opens with its last lines in sight; once scrolled away from its first line, "↑ Earlier lines above" says so (and
+ * goes back to the start when pressed).
  */
 export function JobOutput({ jobId, running, big = false, fill = false, half = false, fallback = '' }) {
   const screen = useRef(null);
@@ -29,6 +32,8 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
   const { height } = kept;
   const setHeight = (h) => setKept({ view, height: h });
   const frame = useRef(0);
+  const [fit, setFit] = useState(null); // the most it may be to fit into the Console tab it is in (see fitHeight)
+  const [above, setAbove] = useState(false); // scrolled away from its first line: earlier lines are above
 
   useEffect(() => {
     let gone = false;
@@ -84,7 +89,32 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
   useLayoutEffect(() => {
     const el = box.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (el) setAbove(el.scrollTop > 2);
   });
+  const sized = !big && !fill;
+  // (In a Console tab: no taller than the room left in it, so its end is in sight; the tab's size changes it again.)
+  useLayoutEffect(() => {
+    const el = box.current;
+    const tab = el && sized && !half && !height ? el.closest('.console-tab') : null;
+    if (!tab) {
+      setFit(null);
+      return undefined;
+    }
+    const measure = (first) => {
+      const wrap = el.parentElement;
+      const st = getComputedStyle(tab);
+      let below = (parseFloat(st.paddingBottom) || 0) + (parseFloat(st.borderBottomWidth) || 0) + (wrap.querySelector('.job-output-grip')?.offsetHeight ?? 0);
+      // (What comes right under it, such as the answer box, stays in sight too; the files it made may run on below.)
+      for (let n = wrap.nextElementSibling; n; n = n.nextElementSibling) if (!n.matches('.msg-made')) below += n.offsetHeight;
+      const f = fitHeight({ top: el.getBoundingClientRect().top, bottom: tab.getBoundingClientRect().bottom, below });
+      setFit(f.height);
+      if (first && f.scrollBy) tab.scrollTop += f.scrollBy;
+    };
+    measure(true);
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure(false));
+    watch?.observe(tab);
+    return () => watch?.disconnect();
+  }, [jobId, empty, sized, half, height]);
   // (Its size changes, with the window or the Console's divider: new lines stay in sight, unless scrolled up to read.)
   useEffect(() => {
     const el = box.current;
@@ -96,7 +126,6 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const sized = !big && !fill;
   // (Dragging the bottom edge: the output follows the pointer, and keeps that height. A press without moving keeps nothing.)
   const drag = (e) => {
     const el = box.current;
@@ -137,9 +166,10 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
       <pre
         ref={box}
         className={`run-output job-output${big ? ' big' : ''}${fill ? ' fill' : ''}`}
-        style={sized && height ? { height, maxHeight: 'none' } : undefined}
+        style={sized && height ? { height, maxHeight: 'none' } : sized && fit ? { maxHeight: `min(70vh, 640px, ${fit}px)` } : undefined}
         onScroll={(e) => {
           const el = e.currentTarget;
+          setAbove(el.scrollTop > 2);
           // (It just changed size, as when a picture under it came in: that isn't the person scrolling up.)
           if (tall.current != null && tall.current !== el.clientHeight) return;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
@@ -150,6 +180,12 @@ export function JobOutput({ jobId, running, big = false, fill = false, half = fa
           ? (missing && fallback ? fallback : running ? 'Nothing yet…' : missing ? 'Its output isn\'t kept any more.' : 'It printed nothing.')
           : s.lines.map((l, i) => <ScreenLine key={i + s.dropped} line={l} v={l.v} screen={s} last={i === s.lines.length - 1} />)}
       </pre>
+      {above && !empty && (
+        <button type="button" className="job-output-above" title="Earlier lines are above: go back to the first line"
+                onClick={() => {
+                  if (box.current) box.current.scrollTop = 0;
+                }}>↑ Earlier lines above</button>
+      )}
       {sized && (
         <div className="job-output-grip" role="separator" aria-orientation="horizontal" aria-label="Drag to make the output taller or shorter"
              title="Drag to make the output taller or shorter (double-click: back to the usual height)"

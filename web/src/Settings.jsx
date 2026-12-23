@@ -238,11 +238,9 @@ function HowCodeRunsSection({ onChange }) {
       <div className="setting-row">
         <div className="setting-summary">
           <p className={`muted${summary?.warn ? ' warn' : ''}`}>
-            {summary ? <>Runs in: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
+            {summary ? <>{summary.label}: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
           </p>
-          <p className="muted small">
-            {summary?.notPython ? 'This doesn’t look like a Python project, so there is nothing to pick. Other languages (Node, Rust, Go, …) have no setting here: Claude uses the project’s own tools. Change… also holds the variables for the project’s commands.' : 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.'}
-          </p>
+          {summary?.note && <p className="muted small">{summary.note}</p>}
         </div>
         <button onClick={onChange}>Change…</button>
       </div>
@@ -816,8 +814,8 @@ function TestCopySection({ testCopy }) {
       </p>
       <div className="setting-row test-copy-off">
         <p className="muted">
-          Update app, Use my version, Try this branch and Go back to the official version are only available in your main
-          Branch Space, because this copy runs from the same installed app.
+          Updating the app, running your own version of it, trying a branch in it and going back to the official version
+          are only available in your main Branch Space, because this copy runs from the same installed app.
         </p>
         <button disabled title="Only available in your main Branch Space">Check for updates now</button>
       </div>

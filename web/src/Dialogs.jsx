@@ -19,6 +19,7 @@ import { planProgress } from './planProgress.js';
 import { ErrorOrSignIn } from './GithubSignIn.jsx';
 import { SplitButton } from './SplitButton.jsx';
 import { anotherModelHint, continueChoice, continueMain, stoppedByLimit, usageStopText } from './usageStop.js';
+import { draftFailedWords } from './prDraft.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -575,9 +576,10 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
  * `canRunApp`: the app can switch to the branch (started with npm run self-host).
  * `onWrite()`: resolves to { title, body } written by Claude from the branch's changes. Asked as soon as the dialog
  * opens; until it answers (or if it fails) the fields hold `initialTitle` / `initialBody`. Claude's text replaces
- * them only while the person hasn't edited them yet; otherwise it is offered with "Use Claude's version".
+ * them only while the person hasn't edited them yet; otherwise it is offered with "Use Claude's version". `fromTask`: the
+ * first draft holds Claude's task (see prDraft.js), so a failed write says the draft below comes from it.
  */
-export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBody, canRunApp, runningFrom, onCancel, onSubmit, onWrite }) {
+export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBody, fromTask = true, canRunApp, runningFrom, onCancel, onSubmit, onWrite }) {
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [runApp, setRunApp] = useState(canRunApp);
@@ -659,7 +661,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
       )}
       {written.status === 'failed' && (
         <>
-          <span>Claude couldn't write the text ({written.error}). Below is a first draft made from Claude's task instead.</span>
+          <span>{draftFailedWords(written.error, fromTask)}</span>
           <button type="button" className="link" onClick={write} disabled={busy}>Try again</button>
         </>
       )}

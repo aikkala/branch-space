@@ -94,6 +94,31 @@ export function envSummary(state) {
 }
 
 /**
+ * Settings → Project → "How the code runs" (`state` from GET /api/environment): { label, text, warn, note }, saying what
+ * the window behind Change… says. A Python project: "Runs in: uv" (and its other toolchains: "uv · also Node (npm) in
+ * web/"). Not a Python project: the toolchains Branch Space found in its files, "Runs with: Node (npm)", which Claude is
+ * told how to use, never "Not set" with nothing to pick; or that none it knows was found.
+ */
+export function codeRunsSummary(state) {
+  const tools = toolsWords(state);
+  const vars = 'Change… also holds the variables for the project’s commands.';
+  if (!state?.effective && notPythonProject(state)) {
+    if (tools) {
+      const many = (state?.tools ?? []).length > 1;
+      return { label: 'Runs with', text: tools, warn: false, notPython: true, note: `Branch Space found ${many ? 'these' : 'this'} in the project’s files and tells Claude how to build, test and add packages with ${many ? 'them' : 'it'} in each task. It doesn’t look like a Python project, so there is no Python environment to pick. ${vars}` };
+    }
+    return { label: 'Runs with', text: 'nothing Branch Space recognises', warn: false, notPython: true, note: `It doesn’t look like a Python project, and none of the toolchains Branch Space knows (${KNOWN_TOOLS}) is in its files, so Claude works out from them how to run things. ${vars}` };
+  }
+  const env = envSummary(state);
+  return {
+    label: 'Runs in',
+    text: tools ? `${env.text} · also ${tools}` : env.text,
+    warn: env.warn,
+    note: 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.',
+  };
+}
+
+/**
  * What the jobs run in, in full (`summary` from envSummary), for the tooltip of the Console's status line (ConsoleStatus.jsx):
  * "none picked (the computer's usual Python)" rather than a bare "Not set", else the summary's own words.
  */

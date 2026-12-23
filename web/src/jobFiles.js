@@ -107,7 +107,8 @@ export function nothingToDelete(offer) {
   }
   const why = notRecorded(offer);
   if (why.length) return why.join(' ');
-  return leftOutWords(offer) ?? `No new files were found from ${runs.length === 1 ? 'this job' : 'these runs'}, so there is nothing else to delete.`;
+  // (Said as what happens to the project's files, as "Remove run…" says it: they stay, nothing is deleted from them.)
+  return leftOutWords(offer) ?? `Files in the project stay as they are: Branch Space found no new files from ${runs.length === 1 ? 'this job' : 'these runs'} to offer for deleting.`;
 }
 
 /** What the button that removes the tab says, with `n` files ticked. */

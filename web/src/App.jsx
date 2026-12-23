@@ -47,6 +47,7 @@ import { githubButtonInfo, githubCheckResult, describeSync, ago } from './github
 import { BranchChips, DepChipsMenu, DepLineMenu, LinkSuggestion, useShowDepChips } from './Linked.jsx';
 import { LinkedProjects, OtherBranches } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
+import { draftFromTask, prBody, prTitle } from './prDraft.js';
 import { queueLabel } from './runQueue.js';
 import { QueuePaused } from './Slots.jsx';
 import { PrLineMenu } from './PrLineMenu.jsx';
@@ -1812,7 +1813,7 @@ export default function App() {
             aria-pressed={consoleOpen}
             title={consoleOpen
               ? `Close the Console (what runs there goes on)${phone && standTitle ? `. ${standTitle}` : ''}`
-              : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
+              : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now${consoleStand.outside > 0 && consoleStand.outside < consoleRunningNow ? `, ${consoleStand.outside} of them outside the queue` : ''})` : ''}`}
           >
             {phone ? <PhoneLines text={consoleWorkLabel(consoleStand)} /> : consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
           </button>
@@ -2797,6 +2798,7 @@ export default function App() {
           defaultBranch={state.defaultBranch}
           initialTitle={prTitle(prFor, state.jobs[prFor])}
           initialBody={prBody(state.jobs[prFor], issuesFor(prFor, state.tasks?.tasks))}
+          fromTask={draftFromTask(state.jobs[prFor])}
           canRunApp={!!update?.canSwitch}
           runningFrom={update?.branch}
           onCancel={() => setPrFor(null)}
@@ -3111,26 +3113,6 @@ function syncTitle(remote) {
 
 function remoteTitle(name) {
   return `${name} is a branch on GitHub. It is shown as it was last downloaded and is never changed from here.`;
-}
-
-// A first guess at a PR's title: the first line of Claude's task, or the branch name in words.
-function prTitle(branch, job) {
-  const line = job?.kind !== 'resolve' && job?.prompt?.split('\n').find((l) => l.trim())?.trim();
-  if (line) return line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
-  const words = branch.replace(/^(feature|fix|resolve)\//, '').replace(/[-_/]+/g, ' ').trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-// A first guess at a PR's description: what Claude was asked to do and what it said it did. `issues`: the GitHub
-// issues the branch's work resolves, each on its own "Closes #N" line so GitHub closes them when the PR is accepted
-// (the server adds any that are missing, too).
-function prBody(job, issues = []) {
-  const parts = [];
-  if (job?.prompt) parts.push(`## What was asked\n\n${job.prompt.trim()}`);
-  if (job?.summary) parts.push(`## What changed\n\n${job.summary.trim()}`);
-  parts.push('_Made with Branch Space._');
-  if (issues.length) parts.push(issues.map((n) => `Closes #${n}`).join('\n'));
-  return parts.join('\n\n');
 }
 
 // The end of a merge message about issues that changed on GitHub because of it: "; issue #3 closed on GitHub".

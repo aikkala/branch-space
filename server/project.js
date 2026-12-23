@@ -4135,9 +4135,13 @@ export async function openProject(repoArg, opts = {}) {
     },
     /** How many browser tabs show this project now (the computer's resources are read only while some do). */
     clientCount: () => clients.size,
-    /** Short description for the project switcher. */
+    /**
+     * Short description for the project switcher and the start screen. `busy`: everything going on (closing the project
+     * waits for it); `commands`: how many of those are jobs and commands running, not Claude's own work, so the page
+     * says "Claude is working (1) · 4 jobs running" rather than counting jobs as Claude's work (see busyWords).
+     */
     summary() {
-      return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
+      return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount(), commands: chats.commandCount };
     },
     /**
      * Stop all of Claude's work here (before the project is thrown away, see "Discard this customisation"): autopilot

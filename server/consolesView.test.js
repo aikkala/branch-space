@@ -324,7 +324,7 @@ test('a terminal\'s tab is called "Terminal · <branch>", and an open one doesn\
   assert.equal(isTerminalTab(tabs[0], jobs), true);
   assert.equal(isTerminalTab(tabs[1], jobs), false);
   assert.equal(consoleRunning(tabs, jobs), 1, 'only the job');
-  assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0 });
+  assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0, outside: 1 });
 });
 
 test('newTabName: what is typed as a tab name, as the server keeps it, or null when nothing changes', async () => {

@@ -397,6 +397,10 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const oldBranchChats = oldChats(history.branchGroups.map((g) => g.chat).filter(Boolean), { jobs, olderThan });
   const oldBranchEarlier = oldClosedChats(history.branchGroups.flatMap((g) => g.earlier), { olderThan });
   const earlierCount = history.open.length + history.closed.length;
+  // (The chats those buttons act on are marked in the list, as they sit further down, under newer ones.)
+  const oldIds = new Set([...oldMain, ...oldBranchEarlier].map((c) => c.id));
+  const oldBranches = new Set(oldBranchChats.map((c) => c.branch));
+  const oldMark = (title) => <span className="chat-history-old" title={title}>older than {ageText}</span>;
   // The list's "New chat": a fresh chat on the main line, as the footer's "New chat" does there (the main line's chat,
   // when it has anything, is set aside first), and the list makes way for it.
   const mainChat = defaultBranch ? chats?.[defaultBranch] : null;
@@ -493,6 +497,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
             {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
           </span>
+          {oldIds.has(c.id) && oldMark(`“Delete … older than ${ageText}” above deletes this chat`)}
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
         <span className="chat-history-title" title={c.title}>{c.title}</span>
@@ -508,6 +513,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       <button className="chat-history-open" onClick={() => onChangeBranch(c.branch)} title={c.branch === defaultBranch ? 'Switch to the main line\'s chat' : `Switch to the chat about ${c.branch}`}>
         <span className="chat-history-meta">
           <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
+          {oldBranches.has(c.branch) && c.branch !== defaultBranch && oldMark(`“Close … branch chats older than ${ageText}” above closes this chat`)}
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
         <span className="chat-history-title" title={c.title}>{c.title}</span>
@@ -614,7 +620,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                       className="link"
                       disabled={deletingOld}
                       onClick={() => deleteOldEarlier(oldMain)}
-                      title={`Delete for good the main line's earlier chats whose last message was sent more than ${ageText} ago`}
+                      title={`Delete for good the main line's earlier chats whose last message was sent more than ${ageText} ago; they are marked “older than ${ageText}” below`}
                     >
                       Delete {oldMain.length} earlier chat{oldMain.length === 1 ? '' : 's'} older than {ageText}
                     </button>
@@ -644,9 +650,9 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                         className="link"
                         disabled={deletingOld}
                         onClick={() => deleteOldEarlier(oldBranchEarlier)}
-                        title={`Delete for good the branches' set-aside chats whose last message was sent more than ${ageText} ago`}
+                        title={`Delete for good the branches' earlier chats (set aside with “New chat”) whose last message was sent more than ${ageText} ago; they are marked “older than ${ageText}” below`}
                       >
-                        Delete {oldBranchEarlier.length} set-aside chat{oldBranchEarlier.length === 1 ? '' : 's'} older than {ageText}
+                        Delete {oldBranchEarlier.length} earlier chat{oldBranchEarlier.length === 1 ? '' : 's'} older than {ageText}
                       </button>
                     )}
                   </span>

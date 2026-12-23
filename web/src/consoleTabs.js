@@ -169,15 +169,34 @@ export function consoleRunning(tabs = [], jobs = []) {
 }
 
 /**
- * How the work stands for the phone's Console button: { running, queued }. `running` counts the jobs running in the
- * Console plus the command the queue runs now, each job once (a queued command that runs in the Console is both);
- * `queued` counts the commands still waiting in the queue.
+ * How the work stands for the phone's Console button: { running, queued, outside }. `running` counts the jobs running in
+ * the Console plus the command the queue runs now, each job once (a queued command that runs in the Console is both);
+ * `queued` counts the commands still waiting in the queue; `outside` how many of those running didn't come through the
+ * queue (started with Run or "Start now"), which the queue's own count leaves out (see outsideQueue).
  */
 export function consoleWork(tabs = [], jobs = []) {
   const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
   const running = new Set();
   for (const j of jobs) if (j?.status === 'running' && !j.terminal && (ids.has(j.id) || j.queue)) running.add(j.id);
-  return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length };
+  return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length, outside: outsideQueue(tabs, jobs).length };
+}
+
+/**
+ * The jobs running in the Console that didn't come through the queue (started with Run, or "Start now"): the queue's
+ * list leaves them out, so it names them under its slots, and the Console's count says how many of its jobs they are.
+ * Open terminals are no jobs running.
+ */
+export function outsideQueue(tabs = [], jobs = []) {
+  const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
+  return jobs.filter((j) => j?.status === 'running' && !j.terminal && !j.queue && ids.has(j.id));
+}
+
+/** The line under the queue's slots naming the jobs that run outside it (`outside`, see outsideQueue), or ''. */
+export function outsideQueueWords(outside = []) {
+  if (!outside.length) return '';
+  return outside.length === 1
+    ? 'Also running in the Console, outside the queue:'
+    : `Also running in the Console, outside the queue (${outside.length}):`;
 }
 
 /** The phone's Console button: "Console · 1 running · 2 queued", each part left out when it is zero. */
@@ -186,9 +205,11 @@ export function consoleWorkLabel({ running = 0, queued = 0 } = {}) {
 }
 
 /** The same in full sentences, for the phone Console button's hover text ('' when nothing runs or waits). */
-export function consoleWorkTitle({ running = 0, queued = 0 } = {}) {
+export function consoleWorkTitle({ running = 0, queued = 0, outside = 0 } = {}) {
   const parts = [];
-  if (running > 0) parts.push(running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`);
+  // (Some started outside the queue: the queue's own count leaves them out, so say how many of them there are.)
+  const apart = outside > 0 && outside < running ? ` (${outside} of them outside the queue)` : outside > 0 && outside === running && queued > 0 ? ' (outside the queue)' : '';
+  if (running > 0) parts.push(`${running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`}${apart}`);
   if (queued > 0) parts.push(queued === 1 ? 'one job waits in the queue' : `${queued} jobs wait in the queue`);
   return parts.length ? `${parts.join(', and ')}.`.replace(/^./, (c) => c.toUpperCase()) : '';
 }
@@ -226,12 +247,13 @@ export function runChat(j, chats = {}, archive = []) {
 }
 
 /**
- * Who started a run, in a few words: "you ran it here", or for one that came from a chat which chat it was ("approved
+ * Who started a run, in a few words: "you ran it here" ("you queued it here" while it waits in the queue), or for one that came from a chat which chat it was ("approved
  * in the chat about feature/x", "set up in an earlier chat about main to run by itself"), or that the chat was removed.
  * Without `chats` (not known), just "approved in a chat" or "set up in a chat to run by itself".
  */
 export function runWho(j, chats = null, archive = []) {
-  if (j?.source === 'person') return 'you ran it here';
+  // (One still waiting in the queue hasn't run yet.)
+  if (j?.source === 'person') return j.status === 'queued' && j.startedAt == null ? 'you queued it here' : 'you ran it here';
   const later = !!j?.laterId && !j?.runId;
   const at = chats ? runChat(j, chats, archive) : null;
   if (!at) return later ? 'set up in a chat to run by itself' : 'approved in a chat';

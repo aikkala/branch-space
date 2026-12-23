@@ -258,7 +258,7 @@ export default function Launcher() {
                     <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
                             aria-label={`Close ${r.name}`}
                             title={r.busy > 0
-                              ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
+                              ? `${r.busy > (r.commands ?? 0) ? 'Claude is still working in this project' : 'Jobs still run in this project'}. Wait until that has finished (or stop it) before closing the project.`
                               : 'Close this project. Nothing is deleted; you can open it again from this list.'}
                             onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
                   ) : r.recent && (
