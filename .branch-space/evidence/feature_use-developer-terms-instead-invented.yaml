@@ -8,6 +8,7 @@ done:
   - Hints don't say "click" on touch screens (Code Space, review help, uncommitted-changes window)
   - Settings → Chats is renamed to cover the Console setting, and the age setting says what it controls
   - Tests and Code Space descriptions follow the new wording
+  - The full phone tour's failing checks are fixed
 tests: { run: "node --test {files}", setup: "npm ci" }
 claims:
   - claim: Merge, squash and PR-accept texts say commits, merge commit and squash instead of steps, on the page and in the server's messages (including the squash commit message's "Squashed from branch 'x' (3 commits)")
@@ -74,3 +75,10 @@ claims:
         what: Phone tour of the touched screens (--phone-only)
         text: 58 screenshots of 29 screens. All ok apart from merge-unfinished, where the "Continue at Thu, Dec 24 01:00 AM by itself" button wraps. That label depends on the clock (the sample reset time crossed midnight) and this change doesn't touch it.
         result: 2 failing checks, both that clock-dependent button
+  - claim: The "Continue … by itself" button gives the reset time short (just the time while it is less than a day away), so it stays on one line when the reset falls after midnight; the full date stays in the hover text
+    done: [10]
+    files: [web/src/usageStop.js, server/stoppedWork.test.js, .branch-space/code/web/src/usageStop.js.yaml]
+    evidence:
+      - { kind: test, what: buttonWhen and the button label, test: server/stoppedWork.test.js }
+      - { kind: text, what: Tour of the 5 screens that failed in the full run (phone and desktop), text: "npm run phone-tour -- --only branch-failed,branch-failed-end,merge-unfinished,continue-other-model,continue-menu", result: "Phone tour passed (before: 17 failing checks, all this button wrapping)" }
+      - { kind: picture, what: '"Continue at 01:13 AM by itself" on one line', file: merge-unfinished-continue-390x844.png }
