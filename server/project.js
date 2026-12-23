@@ -514,6 +514,14 @@ export async function openProject(repoArg, opts = {}) {
   const rerunDeps = (raw) => (raw == null ? null : runDeps.clean(raw) ?? {});
   const wrap = (fn) => (req, res) =>
     fn(req, res).catch((err) => {
+      // The project's folder was moved, renamed or deleted while open: git's own error ("spawn git ENOENT") would
+      // read as if git were missing, so say what really happened.
+      if (!fs.existsSync(repoPath)) {
+        return res.status(400).json({
+          error: `The project folder ${repoPath} isn't there any more: it was moved, renamed or deleted. Close this project and open it again from where it is now.`,
+          folderGone: true,
+        });
+      }
       log.error(err);
       // A move refused for unsaved changes carries the changed files, so the page opens a window to resolve it.
       res.status(400).json({ error: err.message, ...(err.unsaved ? { code: UNSAVED_CODE, unsaved: err.unsaved } : {}) });
