@@ -1,0 +1,88 @@
+done:
+  - The git reads, merges, remote sync, diff parsing, graph data and branch removal were tried against throwaway repos covering the cases asked for (empty, other main lines, detached, dirty, odd branch names, thousands of commits and branches, huge files, LFS pointers, submodules, shallow clone, conflicts, merges into an open folder and ones failing half way, REPO as a URL failing in each way, force pushes, old git, non-English locale)
+  - Each clear bug found is fixed in its own small commit, with a test that builds its own temporary repo and fails before the fix
+  - Ambiguous findings and ones not fixed are reported with severity, steps to reproduce and a suggested fix; the cases that held up are listed
+  - The CLAUDE.md checks pass and the Code Space descriptions of the changed functions are up to date
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A branch whose name starts with a dash (-x) no longer makes the whole picture fail to load, and can be compared and merged
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Dash-named branch read, compared and merged, test: server/repo.test.js }
+      - { kind: picture, what: The picture of the odd-names repo on a sealed test server, with -x, v1, user@host, a 200-character and a non-ASCII branch, file: odd-branch-names.png, result: "Before the fix /state answered 'git rev-parse --verify -x^{commit} failed'; now every branch is drawn" }
+  - claim: A branch with the same name as a tag shows under its own name (not heads/v1) and is the one compared, merged and removed, and a release with the same name as a branch shows as v1 (not tags/v1)
+    done: [2]
+    files: [server/repo.js, server/repo.test.js, server/releases.js, server/releases.test.js]
+    evidence:
+      - { kind: test, what: Branch named like a tag, test: server/repo.test.js }
+      - { kind: test, what: Release named like a branch, test: server/releases.test.js }
+      - { kind: picture, what: Release label reads v1 beside the v1 branch, file: odd-branch-names.png }
+  - claim: The main line's side panel works when the project folder holds a file or folder with the branch's name (a built program called main)
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: History of main with a file called main in the folder, test: server/repo.test.js }
+  - claim: New untracked files in the folder no longer block a merge or combined step into the branch open there; edits to tracked files still do
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Merge and squash with an untracked file present, test: server/repo.test.js }
+  - claim: A merge in the person's folder that git stops half way (a hook refuses the commit) is taken back, so the folder isn't left mid-merge with staged files
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: pre-merge-commit hook refusing the merge, test: server/repo.test.js }
+  - claim: One remote branch git won't make a local branch of (-x) no longer stops every sync of a project opened from a URL
+    done: [2]
+    files: [server/remote.js, server/remote.test.js]
+    evidence:
+      - { kind: test, what: Sync with a -x branch on the remote, test: server/remote.test.js }
+  - claim: Non-ASCII file names show as they are (not as "\303\274…") in conflict lists and the merge and roll back previews
+    done: [2]
+    files: [server/repo.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Conflict, merge preview and roll back preview with non-ASCII names, test: server/repo.test.js }
+  - claim: Code Space's comparison and the review view no longer fail for a branch that touches a file with a non-ASCII (or otherwise quoted) name
+    done: [2]
+    files: [server/codemap.js, server/codemap.test.js]
+    evidence:
+      - { kind: test, what: parseDiff of a real diff with quoted names, test: server/codemap.test.js }
+  - claim: git runs with its messages in English (LC_ALL=C), so the messages the server matches (sign-in needed, unrelated histories, unknown identity, files in the way) are recognised in every locale
+    done: [2]
+    files: [server/git.js, server/git.test.js]
+    evidence:
+      - { kind: test, what: git's environment under a German locale, test: server/git.test.js }
+  - claim: The Code Space descriptions of the changed functions are updated and confirmed
+    done: [4]
+    files: [.branch-space/code/server/*.yaml]
+    evidence:
+      - { kind: command, what: No changed function's description is out of date, command: "node bin/branch-space.js map status | grep -E 'server/(repo|git|remote|codemap|releases)\\.js#' ; test $? -eq 1" }
+  - claim: The findings of the audit are recorded (fixed, not fixed, checked and fine)
+    done: [1, 3]
+    files: [.branch-space/evidence/feature_audit-git-reads-merges-remote.yaml]
+    evidence:
+      - kind: table
+        what: Timing of the picture's git reads (a harness running /state's calls on fast-imported repos)
+        table: |
+          repo                              | first load | cached reload | memory
+          10 000 commits, 50 branches       | 1.0 s      | -             | 72 MB
+          3 000 commits, 2 000 branches     | 38.4 s     | 8.4 s         | 708 MB
+          150 MB text file + 50 MB untracked | 0.6 s      | -             | -
+      - kind: text
+        what: Checked and fine
+        text: |
+          Empty repo (no commits); main line called master or production; detached HEAD (pin shows how far behind);
+          dirty folder (unsaved and untracked counted apart); branch names with slashes, dots, @, non-ASCII, 200 chars;
+          huge files; LFS pointer files (a clash in a pointer is reported as a conflict); submodules (picture and pin);
+          merge conflicts (reported, nothing touched); REPO as an unreachable or refusing host (clean error, no folder
+          left behind); failed sign-in (no hang: terminal prompts are off); a fetch failing mid-way (no ref changed);
+          git older than 2.38 (the start screen says it is too old); removing and putting back odd-named branches;
+          removing a branch open in the person's folder is refused.
+  - claim: All the project's checks pass
+    done: [4]
+    files: []
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2442 tests, 2436 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Build, command: npx vite build }

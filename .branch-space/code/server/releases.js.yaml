@@ -4,7 +4,7 @@ symbols:
   listReleases:
     description: The project's releases, newest first, each with the commit it marks and its release notes.
     notes: Plain tags made outside Branch Space count as releases too, without notes.
-    fingerprint: f8e70488
+    fingerprint: 8fa5bc1a
   checkReleaseName:
     description: Says what is wrong with a proposed release name (spaces, characters git refuses, a leading dash that git commands would read as an option, or a name already used), or nothing when it will do.
     fingerprint: f734b6d9
