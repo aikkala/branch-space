@@ -39,7 +39,7 @@ test('full screen, the built-in place and a phone', () => {
 
 test('the closed chat keeps the frame of the open one, and a moved or full-screen one only fades', () => {
   const chat = read('../web/src/ChatPanel.jsx');
-  const closed = chat.split('\n').find((l) => l.includes('if (!open || !branch) return'));
+  const closed = chat.split('\n').find((l) => l.includes('if (!branch) return'));
   assert.ok(closed, 'the closed chat returns early');
   assert.match(closed, /className=\{`chat\$\{frame\.className\} closed`\}/, 'it keeps the placement\'s classes');
   assert.match(closed, /style=\{frameStyle\}/, 'and its box');
@@ -48,4 +48,12 @@ test('the closed chat keeps the frame of the open one, and a moved or full-scree
   assert.match(css, /\.chat\.closed\.floating, \.chat\.closed\.full \{ transform: none; \}/, 'no slide to the left away from the built-in place');
   assert.match(css, /\.chat\.closed \{ transform: translateX\(-30px\); opacity: 0;/, 'the built-in place still slides and fades');
   assert.match(css, /\.app:has\(\.chat\.full:not\(\.closed\)\) \.console-win/, 'a closed full-screen chat does not lift the Console');
+});
+
+test('a closing chat keeps its last contents for the fade, then lets them go', () => {
+  const chat = read('../web/src/ChatPanel.jsx');
+  assert.match(chat, /export function ChatPanel\(props\)/, 'a wrapper holds the last open props');
+  assert.match(chat, /<ChatPanelBody \{\.\.\.last\.current\} \{\.\.\.\{ open: false/, 'it renders them closed while fading');
+  assert.match(chat, /setTimeout\(\(\) => setFading\(false\), FADE_MS\)/, 'and stops after the fade');
+  assert.match(chat, /\$\{open \? '' : ' closed'\}/, 'the full chat takes the closed class');
 });
