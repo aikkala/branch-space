@@ -225,6 +225,8 @@ const pressText = (selector, label) => js(`(() => { const el = [...document.quer
 const press = (selector) => js(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getClientRects().length); if (!el) throw new Error('Nothing matches ${selector.replace(/'/g, '')}'); if (el.click) { el.scrollIntoView({ block: 'center' }); el.click(); } else el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 // Press the first visible button whose text contains `text` (for labels with icons or counts around them).
 const tap = (text) => js(`(async () => { const want = ${JSON.stringify(text.toLowerCase())}; const text = (e) => (e.innerText || e.getAttribute('aria-label') || '').replace(/^[^a-z0-9]+/i, '').toLowerCase(); const find = () => { const all = [...document.querySelectorAll('button, a, summary, [role=button], [role=tab], [role=menuitem], label')].filter((e) => e.getClientRects().length); return all.find((e) => text(e).startsWith(want)) || all.find((e) => text(e).includes(want)); }; let el = find(); for (let i = 0; !el && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); el = find(); } if (!el) throw new Error('Nothing to press with ' + want); el.scrollIntoView({ block: 'center' }); el.click(); })()`);
+// Pick one of the start screen's three ways to start (its tile shows a short title on a phone, the full one elsewhere).
+const chooseStart = (id) => js(`(() => { const b = document.querySelector('button.choice-tile.choice-${id}'); if (!b) throw new Error('No ${id} tile on the start screen'); b.scrollIntoView({ block: 'center' }); b.click(); })()`);
 // Open the Console's folded "Queue and settings" section, on a phone or narrow page (elsewhere its contents are always shown).
 const openQueue = js(`(() => { const b = document.querySelector('.console-more-toggle[aria-expanded="false"]'); if (b) b.click(); })()`);
 // Open the "More ▾" menu of the top bar, when there is one (on a wide screen everything may fit in the bar itself).
@@ -558,9 +560,9 @@ export const SCREENS = [
     steps: [tap('Claude accounts'), tap('Add account')], shows: ['css:.account-add input'],
     typing: { input: 'css:.account-add input', button: 'css:.account-add button[type=submit]' } },
   // (Scrolled to the folder it shows, with ↑ and ⌂ beside it: with three projects open, the list above it is long.)
-  { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [tap('Open a project on this computer'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
-  { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [tap('Download a project')], shows: ['Repository address'] },
-  { name: 'launcher-new', page: 'launcher', situation: 'The person wants to start a brand new, empty project.', steps: [tap('Start a new project')], shows: ['on this computer for Claude to build, and open it'] },
+  { name: 'launcher-open', page: 'launcher', situation: 'The person wants to open a project folder that is already on this computer.', steps: [chooseStart('open'), js(`document.querySelector('.browser-path')?.scrollIntoView({ block: 'center' })`)], shows: ['Pick a folder with a git project', 'css:.browser-path input'] },
+  { name: 'launcher-download', page: 'launcher', situation: 'The person wants to download a project, for example from GitHub.', steps: [chooseStart('download')], shows: ['Repository address'] },
+  { name: 'launcher-new', page: 'launcher', situation: 'The person wants to start a brand new, empty project.', steps: [chooseStart('new')], shows: ['on this computer for Claude to build, and open it'] },
 ];
 
 // Rows of buttons that are meant to wrap onto more rows when there is no room (CSS selectors; see tour-measure.mjs).

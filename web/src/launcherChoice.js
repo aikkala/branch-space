@@ -6,7 +6,7 @@ export const CHOICES = [
     id: 'open',
     icon: '◆',
     title: 'Open a project on this computer',
-    short: 'Open a folder', // (on a phone, where the three sit side by side)
+    short: 'Open', // (on a phone, where the three sit side by side)
     blurb: 'Pick a project folder that isn\'t on the recent list.',
   },
   {
