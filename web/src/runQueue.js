@@ -196,7 +196,18 @@ export function slotState(line, tabs = [], paused = false) {
   return parts.join(', ');
 }
 
-/** A slot's name: "Slot 2", or "Slot 4 (temporary)" for a temporary one. */
+/**
+ * What a project with a single slot has in it, for a waiting job's card, so "Add to queue" against "Start now" can be
+ * chosen: "Slot busy: running “train”, 2 waiting" (`tabs`: the Console's tabs, for names). '' with several slots (the
+ * card lists them) or when nothing runs or waits in the queue.
+ */
+export function busySlotLine(jobs = [], count = 1, tabs = [], paused = false) {
+  const lines = slotLines(jobs, count);
+  if (lines.length !== 1 || queueEmpty(jobs)) return '';
+  return `Slot busy: ${slotState(lines[0], tabs, paused)}`;
+}
+
+/** A slot's name: "Slot 2",or "Slot 4 (temporary)" for a temporary one. */
 export const slotName = (line) => `Slot ${line.slot}${line.temporary ? ' (temporary)' : ''}`;
 
 /**

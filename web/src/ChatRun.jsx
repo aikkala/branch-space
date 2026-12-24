@@ -5,7 +5,7 @@ import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { addWords, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle, startNowWords } from './runQueue.js';
+import { addWords, busySlotLine, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
@@ -95,6 +95,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   const next = newSlotNumber(jobs, slots);
   // (With a single slot and something running or waiting in it, "+ New slot" is a button of its own: a temporary slot 2.)
   const newSlot = !several && asJob && !queueEmpty(jobs) ? next : null;
+  const busyLine = busySlotLine(jobs, slots, tabs, paused);
   const alwaysSlot = chosen;
   // ("Always allow this job/command": its label, and exactly what it allows from now on, see alwaysWords.)
   const always = alwaysWords({ asJob, alwaysSlot: asJob && several ? alwaysSlot : null, next });
@@ -241,6 +242,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
           what "Start now" does instead, and "Resume the queue" right here. */}
       {asking && !editing && asJob && <QueuePausedNotice card={several ? true : 'queue'} words={pausedJobWords(jobs, slots, several ? chosen : 'queue', next)} />}
       {queued && <QueuePausedNotice />}
+      {/* With one slot that is busy: what runs there and how many wait, to choose "Add to queue" or "Start now". */}
+      {asking && !editing && asJob && !several && busyLine && <span className="msg-run-slot muted small">{busyLine}</span>}
       {asking && !editing && (
         // The buttons in groups: the main choice, then what adjusts it, then Skip, quieter, at the end of the row (it
         // wraps along with the adjusting buttons, never on a row of its own).

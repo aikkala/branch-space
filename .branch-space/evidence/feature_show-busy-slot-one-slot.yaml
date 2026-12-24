@@ -1,0 +1,10 @@
+done:
+  - A waiting job card on a project with one busy slot shows what runs and how many jobs wait
+  - Nothing extra shows with an empty queue or with several slots
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The waiting job card shows "Slot busy: running “train”, 2 waiting" when the single slot is busy
+    done: [1, 2]
+    files: [web/src/runQueue.js, web/src/ChatRun.jsx, server/runQueue.test.js]
+    evidence:
+      - { kind: test, what: busySlotLine tests, test: server/runQueue.test.js }
