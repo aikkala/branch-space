@@ -59,7 +59,7 @@ test('the chat\'s intro is one short line that opens to the rest, and only "Abou
 });
 
 test('one "Run again" whose menu lists each way with a hint saying how it differs', () => {
-  assert.match(menu, /label: 'Run again', hint: `The same command, on the latest version of \$\{branch\}\.\$\{sameHint \? ` \$\{sameHint\}` : ''\}`/);
+  assert.match(menu, /label: 'Run again', hint: `The same command, on the latest commit of \$\{branch\}\.\$\{sameHint \? ` \$\{sameHint\}` : ''\}`/);
   assert.match(menu, /label: 'Run again on another branch…', hint: 'Pick a branch/);
   assert.match(menu, /label: 'Edit and run again…', hint: 'Change the command/);
   assert.match(menu, /<span className="menu-hint">\{c\.hint\}<\/span>/);

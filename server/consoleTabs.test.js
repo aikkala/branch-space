@@ -77,7 +77,7 @@ test(`closed tabs are kept to reopen, the newest ${MAX_CLOSED} unless Settings s
   }
 });
 
-test('Claude is told each tab with its runs, the version each ran on, and the end of the latest one\'s output', () => {
+test('Claude is told each tab with its runs, the commit each ran on, and the end of the latest one\'s output', () => {
   const now = Date.parse('2026-12-08T15:00:00');
   const run = (over) => ({ command: 'npm test', branch: 'main', sha: 'abc1234def', dirty: false, status: 'done', exitCode: 0, startedAt: now - 60_000, endedAt: now - 30_000, file: '/d/x.txt', ...over });
   const note = consoleNote([

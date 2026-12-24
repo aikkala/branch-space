@@ -1,9 +1,9 @@
 description: >
-  The badge on a version in the picture that jobs ran on, and the small menu that clicking it opens, styled like the menus of the chips in the picture (a bottom sheet on a phone). The words and lists come from commitRuns.js.
+  The badge on a commit in the picture that jobs ran on, and the small menu that clicking it opens, styled like the menus of the chips in the picture (a bottom sheet on a phone). The words and lists come from commitRuns.js.
 symbols:
   RunsBadge:
-    description: The small "▶ 3" pill by a version's dot, solid, or hollow when one of its runs had changes not saved yet; it opens the menu on a click or tap, with a bigger spot to tap on touch screens.
+    description: The small "▶ 3" pill by a commit's dot, solid, or hollow when one of its runs had changes not saved yet; it opens the menu on a click or tap, with a bigger spot to tap on touch screens.
     fingerprint: 7fb774ae
   RunsMenu:
-    description: "Lists the runs on a version under a title naming the version, grouped by job: each job (a Console tab) is a header with its name, where it is in the Console (closed or not), how many runs it has on other versions, and the buttons for the whole job only there (Open in Console, Close tab, Remove job…, which hands it to the \"Remove this job?\" window). Its runs on this version sit indented under it, newest first, with their number, how they ended and when, and the uncommitted-changes mark; clicking one shows that very run in its Console tab, and a finished one has \"Remove run…\", and under each run the other projects it used (UsedTags). What each button does is in its tooltip, not repeated under every row."
-    fingerprint: dbff32b2
+    description: "Lists the runs on a commit under a title naming the commit, grouped by job: each job (a Console tab) is a header with its name, where it is in the Console (closed or not), how many runs it has on other commits, and the buttons for the whole job only there (Open in Console, Close tab, Remove job…, which hands it to the \"Remove this job?\" window). Its runs on this commit sit indented under it, newest first, with their number, how they ended and when, and the uncommitted-changes mark; clicking one shows that very run in its Console tab, and a finished one has \"Remove run…\", and under each run the other projects it used (UsedTags). What each button does is in its tooltip, not repeated under every row."
+    fingerprint: c4a1030e

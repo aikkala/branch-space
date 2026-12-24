@@ -35,8 +35,8 @@ import {
 
 // The shared Console (see server/consoleTabs.js): one for the whole project, shown in a window of its own (ConsoleWindow.jsx),
 // made of jobs from all branches and chats. Each tab is one job: its command, its live output and how it ended, as on a chat's
-// card, with the version of the code it ran on ("main, latest", "fix-parser, version abc1234, plus unsaved changes").
-// "Run again" runs it again on the latest version of its own branch, "Run again on…" on another branch's (where Claude
+// card, with the commit of the code it ran on ("main, latest", "fix-parser, commit abc1234, plus unsaved changes").
+// "Run again" runs it again on the latest commit of its own branch, "Run again on…" on another branch's (where Claude
 // built a fix, say), and "Edit and run again" changes the command first (these sit in the tab's top bar, with Stop); the runs stay in the tab as a history the person can
 // switch between. "+ New job" runs a command of the person's own. A job can also go in the project's queue instead
 // ("Add to queue", see server/runQueue.js; a ```job block Claude wrote goes there once approved), into the slot the person
@@ -138,10 +138,10 @@ function useSplit(tabs) {
  * closed list open there, and the other half stays as it is.
  * `made`: the files Claude made for the person, some of which are tabs (see MadeCard.jsx).
  * `tabs`: every tab (see server/consoleTabs.js); `order`: the ids of the open ones in the order they are shown; `jobs`: every job the page has; `branches`, `defaultBranch`: to say
- * which version each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
+ * which commit each run was on and to pick a branch; `branch`: the chat's branch, where a new job runs by default.
  * `branch` may be null (no chat open): a new job then runs on the main line by default.
  * `look`: a tab the Console is asked to show, if any (its id, or { tab, run } to show one of its runs rather than its latest,
- * as from a version's list of runs in the picture; `onLook(null)` says it has been taken up); `page` (`onPage(page)`): a
+ * as from a commit's list of runs in the picture; `onLook(null)` says it has been taken up); `page` (`onPage(page)`): a
  * web page a job made, shown over the Console's view, both halves. `one`: no room for two halves (a phone, or a page so
  * narrow that the Console fills it): only the active half shows, and a split is kept for when there is room again.
  * `chats` (the open chats by branch) and `archive` (the closed ones): to say which chat each run came from; clicking that
@@ -263,7 +263,7 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
             <p>
               It is one for the whole project, with jobs from every branch and chat. Keep a finished command from a chat
               here (“Keep as a job” on its card), ask Claude for a job, or start one of your own with “+ New job”.
-              Here you can run a job again, on the latest version of its branch or of another one, and compare the runs.
+              Here you can run a job again, on the latest commit of its branch or of another one, and compare the runs.
             </p>
           </div>
         )}
@@ -334,10 +334,10 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
- * version it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), what it ran
+ * commit it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), what it ran
  * in (see RanIn) and the variables set for it only (the amber "Variables" line, as on a chat's card), its live
  * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
- * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a version's
+ * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a commit's
  * list in the picture): it is put on show, and `onAsked(null)` says so.
  */
 function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, chats, archive, onShowChat, onAsk = null, slots = 1, resources = null, tabs = [], halfKey = null, onMakeJob = null, ask = null, onAsked = null }) {
@@ -511,8 +511,8 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
                          label={busy === 'rerun' && !pickSlot ? 'Starting…' : 'Run again'}
                          expanded={pickSlot ? onDraft && draft.way === 'slots' && draft.branch === latest.branch : undefined}
                          title={`${pickSlot
-                           ? `Run ${latest.command} again, on the latest version of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
-                           : `Run ${latest.command} again, on the latest version of ${latest.branch}.`}${depsWords ? ` ${depsWords}` : ''}`}
+                           ? `Run ${latest.command} again, on the latest commit of ${latest.branch}: pick the slot it goes into${backTo ? `, usually slot ${backTo}, where it ran` : ''}.`
+                           : `Run ${latest.command} again, on the latest commit of ${latest.branch}.`}${depsWords ? ` ${depsWords}` : ''}`}
                          sameHint={depsWords}
                          onPick={(way) => (way === 'same' ? runAgain(latest.branch) : setUp(way))} />
               <button className="msg-build" disabled={!!busy} onClick={() => act('close', `/api/console/tabs/${encodeURIComponent(tab.id)}/close`)}
@@ -578,7 +578,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         <div className="console-run-head">
           <code className="msg-run-command">{run.command}</code>
           <span className="console-version small" title={versionTitle(run, branches)}>
-            {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown version'}</b></>}
+            {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown commit'}</b></>}
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
             {' · '}<RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
             <RanIn run={run} queued={queued} />
@@ -596,12 +596,12 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {paused
             ? <>It hasn't started yet: it waits (queue paused) in {slotLines(jobs, slots).length > 1 ? `slot ${slotOf(run)} of ` : ''}the project's
               queue, which you paused, so nothing new starts from it. Once you resume the queue it starts by itself, on the
-              latest version of {run.branch}, when its turn comes. “Start now” lets just this one through.</>
+              latest commit of {run.branch}, when its turn comes. “Start now” lets just this one through.</>
             : slotLines(jobs, slots).length > 1
             ? <>It hasn't started yet: it waits in slot {slotOf(run)} of the project's queue, where jobs run one at a time.
-              It starts by itself, on the latest version of {run.branch}, once the jobs before it in slot {slotOf(run)} have ended.</>
+              It starts by itself, on the latest commit of {run.branch}, once the jobs before it in slot {slotOf(run)} have ended.</>
             : <>It hasn't started yet: it waits in the project's queue, where heavy commands run one at a time. It starts by
-              itself, on the latest version of {run.branch}, once the queued jobs before it have ended.</>}
+              itself, on the latest commit of {run.branch}, once the queued jobs before it have ended.</>}
         </p>
       ) : (
         <div className={`job-card console-job${run.status === 'running' ? ' live' : ''}${showTerm ? ' terminal' : ''}`}>
@@ -620,7 +620,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
 
 /**
  * What the run on show (`run`; `queued`: it hasn't started, so what it will run in, from the project's setup now) ran
- * in, such as conda environment “fit”, as a small label at the end of its version line; nothing when the project has
+ * in, such as conda environment “fit”, as a small label at the end of its commit line; nothing when the project has
  * none set.
  */
 export function RanIn({ run, queued = false }) {
@@ -978,7 +978,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
           branches={branches}
           defaultBranch={defaultBranch}
           submit="Run"
-          hint="It runs on the latest version of the branch you pick, as the next run of this job."
+          hint="It runs on the latest commit of the branch you pick, as the next run of this job."
           onCancel={onCancel}
           queueable
           slotRows
@@ -996,7 +996,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
           <span className="console-version small">
             {way === 'other'
               ? <>Will run on <RerunOn own={latest.branch} branches={branches} defaultBranch={defaultBranch} disabled={!!busy} value={on ?? ''} onPick={onBranch} pickSlot={pickSlot} /></>
-              : <>Will run on <b>{on}</b>, on its latest version</>}
+              : <>Will run on <b>{on}</b>, on its latest commit</>}
             <RanIn run={latest} queued />
           </span>
           <WillEnvLine own={rowsFrom(latest.jobVars)} />
@@ -1014,7 +1014,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
           <div className="msg-task-buttons console-draft-buttons">
             {!pickSlot && way === 'other' && (
               <button type="button" className="msg-build primary" disabled={!!busy || !draftRunnable(draft, pickSlot)} onClick={() => onStart({ branch: on })}
-                      title={on ? `Run ${latest.command} on the latest version of ${on}` : 'Pick the branch to run it on first'}>
+                      title={on ? `Run ${latest.command} on the latest commit of ${on}` : 'Pick the branch to run it on first'}>
                 {busy === 'rerun' ? 'Starting…' : 'Run'}
               </button>
             )}
@@ -1038,7 +1038,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick, p
   if (!choices.length) return <span className="muted">another branch: there is none yet.</span>;
   return (
     <select className="console-rerun-on" value={value} disabled={disabled} aria-label="Run again on another branch"
-            title={`Run it again on the latest version of another branch, for example the one where Claude built a fix${pickSlot ? `. ${PICK_THEN_SLOT}` : ''}`}
+            title={`Run it again on the latest commit of another branch, for example the one where Claude built a fix${pickSlot ? `. ${PICK_THEN_SLOT}` : ''}`}
             onChange={(e) => e.target.value && onPick(e.target.value)}>
       <option value="">Pick a branch…</option>
       {choices.map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
@@ -1179,7 +1179,7 @@ function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCa
         defaultBranch={defaultBranch}
         ownWord={command ? "the terminal's" : "this chat's"}
         submit="Run"
-        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a job of its own. Claude can see it, and you can run it again later."
+        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest commit, as a job of its own. Claude can see it, and you can run it again later."
         onCancel={onCancel}
         queueable
         jobs={jobs}
@@ -1204,7 +1204,7 @@ function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCa
 }
 
 /**
- * The closed tabs, latest closed first, each with its command, how many runs and the last one's version, "Open again" and
+ * The closed tabs, latest closed first, each with its command, how many runs and the last one's commit, "Open again" and
  * "Remove" (for good, with its output: `onRemove(tab)` opens the window that asks, where files its runs made can go too,
  * see RemoveTab.jsx); "Remove all" at the top opens a window listing the tabs and removes them all once confirmed, never any files. The list
  * itself updates as the server tells the page a tab is gone.

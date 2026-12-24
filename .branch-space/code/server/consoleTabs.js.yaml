@@ -1,4 +1,4 @@
-description: "The shared Console: one for the whole project, shown beside every chat, made of jobs from all branches and chats. Each tab is one job with its runs as a history (run 1, run 2, …), each run tied to the version of the code it ran on; finished tabs can be closed, opened again from a history of closed tabs, or removed from it for good, optionally with the files their runs made. Also what Claude in any chat is told about the Console with each message."
+description: "The shared Console: one for the whole project, shown beside every chat, made of jobs from all branches and chats. Each tab is one job with its runs as a history (run 1, run 2, …), each run tied to the commit of the code it ran on; finished tabs can be closed, opened again from a history of closed tabs, or removed from it for good, optionally with the files their runs made. Also what Claude in any chat is told about the Console with each message."
 symbols:
   tidyOrder:
     description: "The order the open tabs are shown in: the saved one without tabs that are gone or closed, then the open tabs it doesn't mention, in the order they were opened."
@@ -50,8 +50,8 @@ symbols:
     description: "A job was forgotten: it leaves its tab, and a tab left without runs goes."
     fingerprint: a8e5f3a6
   consoleNote:
-    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and version each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. A terminal is said to be the person's own shell where they type commands themselves. Nothing when the Console is empty. Each run also names the variables it was given for itself only, never a secret's value."
-    fingerprint: "866b6fb7"
+    description: "What Claude is told about the Console with every message: each open job (\"Job 3\") with its command and runs, the branch and commit each ran on (and whether that is still the branch's latest), who started it (which chat, or that the chat was removed, or Claude through a job block) and how it went (or that it waits in the queue, with its place), the end of the latest run's output, the latest closed jobs in a line each, and where every run's whole output is, so it can compare runs. A terminal is said to be the person's own shell where they type commands themselves. Nothing when the Console is empty. Each run also names the variables it was given for itself only, never a secret's value."
+    fingerprint: "dba95edc"
   runChatWhere:
     description: "Where the chat a Console run came from is now (the server's side of runChat in web/src/consoleTabs.js): open, closed with \"New chat\", or removed; nothing for a run the person started in the Console."
     fingerprint: "08496692"

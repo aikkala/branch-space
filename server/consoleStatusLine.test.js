@@ -178,7 +178,7 @@ test('drawn: the status line, full and short, warning when low, with the Python 
     assert.match(vars, /WANDB_MODE=offline/);
     assert.doesNotMatch(vars, /DATA=/, 'only its own');
 
-    // What it ran in, as a small label beside its version; nothing when the project has none set.
+    // What it ran in, as a small label beside its commit; nothing when the project has none set.
     const { RanIn } = await server.ssrLoadModule('/web/src/Console.jsx');
     const ranIn = renderToStaticMarkup(createElement(RanIn, { run: { ranWith: { env: 'conda environment “fit”', vars: [] } } }));
     assert.equal(ranIn, '<span class="console-ran-in" title="It ran in the project&#x27;s Python environment: conda environment “fit”">conda environment “fit”</span>');
