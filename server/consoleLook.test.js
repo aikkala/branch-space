@@ -66,8 +66,8 @@ test('a tab offers Run again (with another branch and Edit and run again in its 
 test('the Console speaks of commits, never versions', () => {
   for (const text of [panel, read('consoleTabs.js')]) {
     const words = [...text.matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</g)].map((m) => m[1] ?? m[2] ?? m[3]).join('\n');
-    // (Another project's version is named as its picker names it: "which version to use".)
-    assert.doesNotMatch(words.replace(/which version to use/g, ''), /(?<![\w-])version(?![\w-])/i);
+    // (Another project is named as its picker names it: "which commit to use".)
+    assert.doesNotMatch(words.replace(/which commit to use/g, ''), /(?<![\w-])version(?![\w-])/i);
   }
 });
 

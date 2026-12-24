@@ -3745,7 +3745,7 @@ export class Chats extends EventEmitter {
     const choice = this.rerunChoice(last, depChoice);
     const missing = await this.missingDeps(choice);
     if (missing.length) {
-      const err = new Error(`${missing.map((d) => `${d.name} has no branch called ${d.use} any more`).join('; ')}, and the last run used ${missing.length > 1 ? 'them' : 'it'}. Pick which version of ${missing.map((d) => d.name).join(' and ')} to use, then run it again.`);
+      const err = new Error(`${missing.map((d) => `${d.name} has no branch called ${d.use} any more`).join('; ')}, and the last run used ${missing.length > 1 ? 'them' : 'it'}. Pick which commit of ${missing.map((d) => d.name).join(' and ')} to use, then run it again.`);
       err.missing = missing;
       throw err;
     }
