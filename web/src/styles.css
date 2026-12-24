@@ -1808,7 +1808,7 @@ button.link:hover { background: none; }
 .run-dep-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .side-run-deps { margin: 14px 0; }
 .side-run-deps h3 { margin-bottom: 6px; }
-/* (A Console job whose next run would use a branch of another project that is gone: which versions, to pick others.) */
+/* (A Console job whose next run would use a branch of another project that is gone: which commits, to pick others.) */
 .console-rerun-deps { margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
 /* "Runs on [branch]": the branch whose code a command runs on, with the picker while it waits (see runOnLine in
    chatRun.js), and the note on a card still waiting from before its chat was closed. The picker is as tall as the

@@ -175,5 +175,5 @@ test('the Run again hover text names the branches of other projects it uses, or 
   assert.equal(rerunDepsWords([{ path: '/p/cyc', name: 'mujoco-cyclist', use: 'feature/x' }, { path: '/p/lib', name: 'lib', use: null, on: 'main' }]),
     'It uses mujoco-cyclist on branch feature/x and lib\'s own folder (on main).');
   assert.equal(rerunDepsWords([{ path: '/p/cyc', name: 'mujoco-cyclist', use: 'feature/x', missing: true }, { path: '/p/lib', name: 'lib', use: null }]),
-    'mujoco-cyclist has no branch feature/x any more: pick which version to use first.');
+    'mujoco-cyclist has no branch feature/x any more: pick which commit to use first.');
 });

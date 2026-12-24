@@ -87,7 +87,7 @@ function IgnoredDep({ d, disabled, onIgnored }) {
     <div className="run-dep run-dep-ignored">
       <span className="run-dep-what muted" title={ignoreWords(d.name, d.eco)}>Ignored: <b>{d.name}</b></span>
       <button type="button" className="link small run-dep-change" disabled={disabled || busy} onClick={stop}
-              title={`Track ${d.name} again: commands here show and record which version of it they use. This doesn't add it to the projects this one uses.`}>
+              title={`Track ${d.name} again: commands here show and record which commit of it they use. This doesn't add it to the projects this one uses.`}>
         {busy ? 'Saving…' : 'Stop ignoring'}
       </button>
       {error && <span className="error small">{error}</span>}
@@ -107,7 +107,7 @@ function RunDepItem({ d, ran, what, branch, onChoose, disabled, onIgnored }) {
       </span>
       {onChoose && !open && (
         <button type="button" className="link small run-dep-change" disabled={disabled} onClick={() => setOpen(true)}
-                title={d.fixed ? `Only ${d.name}'s own folder can be used for commands here: ${d.fixed} You can still ignore it.` : `Pick which version of ${d.name} this uses`}>Change</button>
+                title={d.fixed ? `Only ${d.name}'s own folder can be used for commands here: ${d.fixed} You can still ignore it.` : `Pick which commit of ${d.name} this uses`}>Change</button>
       )}
       {d.warning && <span className="msg-run-warning small" role={ran ? undefined : 'alert'}>{d.warning}</span>}
       {open && <DepChooser d={d} what={what} branch={branch} onChoose={onChoose} onIgnored={onIgnored} onClose={() => setOpen(false)} />}
@@ -116,7 +116,7 @@ function RunDepItem({ d, ran, what, branch, onChoose, disabled, onIgnored }) {
 }
 
 /**
- * The picker for one project: which version of it, for this command (or task) only or for every command on the branch,
+ * The picker for one project: which commit of it, for this command (or task) only or for every command on the branch,
  * or ignoring it for every branch.
  */
 function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
@@ -161,7 +161,7 @@ function DepChooser({ d, what, branch, onChoose, onIgnored, onClose }) {
   return (
     <div className="run-dep-choose">
       <label>
-        <span>Which version of <b>{d.name}</b>?</span>
+        <span>Which commit of <b>{d.name}</b>?</span>
         <select className="plain-select" value={pick} disabled={!info || !!busy} onChange={(e) => setPick(e.target.value)}>
           {depOptions(info, d.name, { fixed: d.fixed }).map((o) => <option key={o.value || '-own'} value={o.value}>{o.label}</option>)}
         </select>

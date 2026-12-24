@@ -450,7 +450,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
   const runAgain = (branch) => {
     if (missing) {
       setFixing(true);
-      setError(rerunDepsWords(plan.deps) || 'A branch of another project it used is gone: pick which version to use first.');
+      setError(rerunDepsWords(plan.deps) || 'A branch of another project it used is gone: pick which commit to use first.');
       return null;
     }
     return pickSlot ? setUp('slots', branch) : rerunPicked({ branch });
@@ -541,7 +541,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
         </span>
       </div>
       {error && <span className="error small">{error}</span>}
-      {/* (A branch of another project the next run would use is gone: which versions it uses, to pick another first.) */}
+      {/* (A branch of another project the next run would use is gone: which commits it uses, to pick another first.) */}
       {!running && fixing && !onDraft && latest && !gone && (
         <ChooseRunDeps branch={latest.branch} choice={depPick ?? plan?.choice ?? null} onChoice={(c) => { setDepPick(c ?? {}); setError(null); }}
                        disabled={!!busy} className="console-rerun-deps" heading={<span className="small muted">Run again uses:</span>} />

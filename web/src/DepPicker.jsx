@@ -87,7 +87,7 @@ export function DepPicker({ onChange, branch = null, disabled = false }) {
             )}
             {c.used && (<>
             <label>
-              Which version of <b>{p.name}</b> should it use?
+              Which commit of <b>{p.name}</b> should it use?
               <select className="plain-select" value={c.pick} disabled={disabled} onChange={(e) => set(p.path, { pick: e.target.value })}>
                 {p.branches.map((b) => <option key={b} value={b}>{b}{b === p.defaultBranch ? ' (main line)' : ''}</option>)}
                 <option value={NEW}>A new branch, to change {p.name} too…</option>

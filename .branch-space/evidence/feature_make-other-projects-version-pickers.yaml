@@ -1,0 +1,10 @@
+done:
+  - The other-project picker, its Change hover text and the Console "pick which … to use first" error say commit, not version
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The dependency picker and the matching Console/server error now say "commit"
+    done: [1]
+    files: [web/src, server/chat.js, server/*.test.js, .branch-space/code]
+    evidence:
+      - { kind: test, what: Console wording and rerun error tests, test: [server/consoleLook.test.js, server/rerunKeepsDeps.test.js] }
+      - { kind: command, what: Full suite passes, command: npm test }
