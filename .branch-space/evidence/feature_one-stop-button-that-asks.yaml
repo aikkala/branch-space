@@ -1,0 +1,35 @@
+done:
+  - The task list has one "Stop autopilot" button; it stops at once when autopilot builds nothing, and otherwise asks (stop autopilot and the task(s) / only stop autopilot / Cancel)
+  - The branch panel has one "Stop Claude" button; it stops at once unless autopilot builds this branch's task, and then asks (stop Claude and autopilot / only stop Claude on this branch / Cancel)
+  - Each answer sends the right request and Cancel sends nothing; the server side (stopRunning, andAutopilot) is unchanged
+  - The old second buttons are gone, tests and Code Space descriptions are updated, and the screens were checked at phone and desktop sizes
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The question's wording, when it is asked, and the request each answer sends are decided in one small tested module
+    done: [1, 2, 3]
+    files: [web/src/stopAsk.js, server/stopAsk.test.js]
+    evidence:
+      - { kind: test, what: Helpers, dialog buttons pressed without a page (order, primary, Cancel sends nothing) and source checks that the old buttons are gone, test: server/stopAsk.test.js }
+  - claim: The task list and the branch panel each keep one stop button and open the question only while autopilot is building
+    done: [1, 2, 4]
+    files: [web/src/TasksPanel.jsx, web/src/SidePanel.jsx, web/src/StopAsk.jsx]
+    evidence:
+      - { kind: picture, what: Task list question on a phone, file: tasks-stop-autopilot-phone.png }
+      - { kind: picture, what: Branch panel question on a phone, file: branch-stop-autopilot-phone.png }
+      - { kind: picture, what: Task list question on a desktop, file: tasks-stop-autopilot-desktop.png }
+      - { kind: picture, what: Branch panel question on a desktop, file: branch-stop-autopilot-desktop.png }
+  - claim: The server still switches autopilot off before it stops any job
+    done: [3]
+    files: [server/stop-autopilot.test.js, server/project.js]
+    evidence:
+      - { kind: test, what: Route-level tests unchanged apart from a comment, test: server/stop-autopilot.test.js }
+  - claim: The tour has a project where autopilot is building a task, with three new screens for the buttons and the two questions
+    done: [4]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone sizes of the affected screens, command: "npm run phone-tour -- --out /tmp/tour-ev --only branch-working,tasks-autopilot,tasks-autopilot-building,tasks-stop-autopilot,branch-stop-autopilot --phone-only", expect: "Phone tour passed" }
+  - claim: Code Space descriptions cover the new files and the changed ones
+    done: [4]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2554 pass, 0 fail, 6 skipped" }

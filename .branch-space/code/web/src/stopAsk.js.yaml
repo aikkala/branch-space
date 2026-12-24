@@ -1,0 +1,20 @@
+description: "What \"Stop autopilot\" in the task list and \"Stop Claude\" in the branch panel do, and when they ask first: only while autopilot is building the task(s). Kept apart from the page so it is tested without one."
+symbols:
+  tasksBuilding:
+    description: "The tasks on the list that are being built now and have a branch to stop."
+    fingerprint: c104597d
+  autopilotBuilds:
+    description: "Whether autopilot is on and is building the task of one branch."
+    fingerprint: 1e26cca2
+  stopAutopilotAsk:
+    description: "Whether the task list's Stop autopilot asks (only when it builds tasks) and what the question says, naming the task or how many, with the labels and hover texts of its answers."
+    fingerprint: 71b29b16
+  stopAutopilotRequest:
+    description: "The request each answer to the task list's question sends to /api/tasks/autopilot (autopilot off, and also the tasks stopped for \"both\")."
+    fingerprint: fdce4905
+  stopClaudeAsk:
+    description: "Whether the branch panel's Stop Claude asks (only when autopilot builds this branch's task) and what the question and its answers say."
+    fingerprint: 7a349bad
+  stopClaudeArgs:
+    description: "What each answer to the branch panel's question passes on to stop the job (the branch, and whether autopilot is switched off first)."
+    fingerprint: 2f3f7779

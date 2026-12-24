@@ -10,6 +10,8 @@ import { taskIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { taskDepWords } from './runDeps.js';
 import { fellBackWords } from './taskStart.js';
+import { StopAsk } from './StopAsk.jsx';
+import { stopAutopilotAsk, stopAutopilotRequest, tasksBuilding } from './stopAsk.js';
 
 // Hover text on "continues X": a task built right on that branch, not on a new one.
 const CONTINUES_TITLE = 'Built right on this branch, committing there: no new branch, and the branch is never removed with the task';
@@ -26,6 +28,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const [choosing, setChoosing] = useState(false);
   const [pickMode, setPickMode] = useState('all');
   const [picked, setPicked] = useState([]);
+  // "Stop autopilot" while it builds tasks asks first: stop them too, or only autopilot (see stopAsk.js).
+  const [stopping, setStopping] = useState(false);
   const all = view?.tasks ?? [];
   const plan = view?.plan ?? {};
   const autopilot = view?.autopilot ?? {};
@@ -75,10 +79,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   const noteLink = noteBranch(autopilot.note, branches);
   // Started by itself (Settings → Use leftover Claude allowance): says why, with Stop right there.
   const leftover = autopilot.on ? autopilot.leftover : null;
-  const stopAutopilot = () => onAutopilot({ on: false });
-  // Also ends the jobs of the tasks autopilot is building now (they end as "You stopped this task").
-  const stopAutopilotAndTasks = () => onAutopilot({ on: false, stopRunning: true });
-  const buildingNow = all.filter((t) => t.status === 'building' && t.branch);
+  const buildingNow = tasksBuilding(all);
+  const stopAsk = stopAutopilotAsk(buildingNow);
+  // Stops at once when autopilot builds nothing; otherwise asks (the answer ends the jobs of the tasks it builds, or not).
+  const stopAutopilot = () => (stopAsk.ask ? setStopping(true) : onAutopilot(stopAutopilotRequest('only')));
+  const stopAsking = stopping && stopAsk.ask && (
+    <StopAsk ask={stopAsk} onCancel={() => setStopping(false)}
+             onChoose={async (choice) => { await onAutopilot(stopAutopilotRequest(choice)); setStopping(false); }} />
+  );
 
   if (!open) {
     const bits = [];
@@ -89,6 +97,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     if (building.length) bits.push(`${building.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
     if (waiting.length) bits.push(`${waiting.length} to build`);
     return (
+      <>
       <div className={`tasks-dock${side}`}>
         <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
           {building.length > 0 && <span className="spinner" />}
@@ -104,6 +113,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         )}
         <button className="tasks-new" onClick={onNew} title="Put a new task on the list">＋ New task</button>
       </div>
+      {stopAsking}
+      </>
     );
   }
 
@@ -244,6 +255,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   };
 
   return (
+    <>
     <Window as="aside" className={`tasks${side}`} id="tasks" layer="tasks" onMinimise={onMinimize} onClose={onMinimize} flexBody>
       <div className="tasks-head">
         <h2>Tasks</h2>
@@ -260,15 +272,10 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         </button>
         {autopilot.on ? (
           <>
-            <button className="autopilot-toggle on" onClick={stopAutopilot} title="Stop autopilot. Tasks Claude is working on now carry on to the end">
+            <button className="autopilot-toggle on" onClick={stopAutopilot}
+                    title={`Stop autopilot${buildingNow.length ? '. You choose whether the task it is building goes on' : '. Tasks Claude is working on now carry on to the end'}`}>
               ■ Stop autopilot
             </button>
-            {buildingNow.length > 0 && (
-              <button className="autopilot-toggle on" onClick={stopAutopilotAndTasks}
-                      title={`Switch autopilot off, then stop ${buildingNow.length === 1 ? 'the task it is building' : `the ${buildingNow.length} tasks it is building`}. They count as stopped and keep their commits`}>
-                ■ Stop autopilot and {buildingNow.length === 1 ? 'the task' : 'the tasks'}
-              </button>
-            )}
           </>
         ) : (
           <button className={`autopilot-toggle${choosing ? ' choosing' : ''}`} onClick={() => setChoosing((c) => !c)} aria-expanded={choosing}
@@ -493,5 +500,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       </div>
       {picking && startActions}
     </Window>
+    {stopAsking}
+    </>
   );
 }
