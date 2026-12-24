@@ -873,8 +873,8 @@ export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
  * `forkLines` (layout's): rows for PRs from someone else's copy; each gets its dashed line too, marked `fork`.
  * Every line has the shape prPath gives: along the branch's row, then one bend and straight into where it would go in,
  * ending in an arrowhead (`arrow`), so it reads as the branch's proposal and never runs along the other branch's row.
- * Resolves to [{ key, branch, line, base, number, title, from, to, d, arrow, end, points, mid, landing, behindHere, goingIn, fork, conflict, githubSays, githubStale }]:
- * `key` tells the links apart (the branch name, or `fork:#N`), `branch` is the PR's branch name, `line` the name of the
+ * Resolves to [{ key, branch, line, target, base, number, title, from, to, d, arrow, end, points, mid, landing, behindHere, goingIn, fork, conflict, githubSays, githubStale }]:
+ * `key` tells the links apart (the branch name, or `fork:#N`), `target` the name of the line it goes into (see prStubs), `branch` is the PR's branch name, `line` the name of the
  * line actually drawn for it (the one to select when the link is clicked; null for a fork's row), `behindHere` whether
  * it is drawn from GitHub's copy because the branch here is only behind it, `landing` the point past the base branch's
  * end where the work would come in (null when the line ends at the base branch's end-dot), drawn as a small ring the
@@ -919,7 +919,7 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ key: branch, branch, line: src.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, arrow, end, points, mid: prMid(from, to), landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
+    links.push({ key: branch, branch, line: src.name, target: dst.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, arrow, end, points, mid: prMid(from, to), landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
   }
   // PRs from someone else's copy (layout's forkLines): from the end-dot of their own row, drawn the same way. Whether
   // they clash only GitHub can say (the app has no check of its own for them).
@@ -934,11 +934,33 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
     const gh = (githubPrs ?? []).find((g) => g?.number === f.number) ?? null;
     const clash = prClash({ base, githubPr: gh, defaultBranch, tipSha: f.pr.sha ?? null });
     links.push({
-      key: `fork:#${f.number}`, fork: true, branch: f.pr.branch ?? `#${f.number}`, owner: f.pr.owner ?? null, line: null, base, number: f.number, title: f.pr.title ?? null,
+      key: `fork:#${f.number}`, fork: true, branch: f.pr.branch ?? `#${f.number}`, owner: f.pr.owner ?? null, line: null, target: dst.name, base, number: f.number, title: f.pr.title ?? null,
       from, to, d, arrow, end, points, mid: prMid(from, to), landing, behindHere: false, goingIn: false, ...clash,
     });
   }
   return links;
+}
+
+/**
+ * The short solid stub from the latest commit of each branch that PRs go into out to the landing ring(s) past it, in
+ * that branch's own colour and style (the caller draws it with the branch's colour), so the rings sit on the branch
+ * ("its next commit would be here") and not in empty space. One stub per target branch, however many PRs land there:
+ * it runs to the farthest ring and the others sit along it. Only the links given count, so pass the ones drawn (a
+ * hidden PR line takes its stub along unless another shown PR lands there too).
+ * Resolves to [{ key, line, from, to, d }]: `line` the target's drawn name, `from` its latest commit's dot, `to` the
+ * farthest ring.
+ */
+export function prStubs(links = [], lines = []) {
+  const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
+  const reach = new Map();
+  for (const l of links) {
+    if (!l.landing || !l.target || !byName.has(l.target)) continue;
+    reach.set(l.target, Math.max(reach.get(l.target) ?? -Infinity, l.landing.x));
+  }
+  return [...reach].map(([name, x]) => {
+    const from = byName.get(name).tip;
+    return { key: name, line: name, from: { x: from.x, y: from.y }, to: { x, y: from.y }, d: `M${from.x},${from.y} L${x},${from.y}` };
+  });
 }
 
 /** The middle of a PR's dashed line, where its label goes when nothing is in the way: halfway up its last stretch. */

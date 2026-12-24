@@ -1,0 +1,26 @@
+done:
+  - A short solid stub in the target branch's own colour joins the target's latest commit dot to the PR landing ring(s), never dashed or purple, styled by CSS variables
+  - The PR line's arrowhead still lands on the ring and the single "PR #N → main" label stays
+  - Fork-row PRs and PRs into a branch other than main get the same stub, from that branch's latest commit
+  - Several PRs into one branch share one stub (rings along it), never overlapping stubs
+  - Hiding a PR line (or all PR lines) hides its stub unless another shown PR lands there
+  - The legend's PR entry describes the landing
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: prStubs works out one stub per target branch from its latest commit to the farthest landing ring, from the shown links only; links now name their target line
+    done: [1, 3, 4, 5]
+    files: [web/src/layout.js, server/prStubs.test.js]
+    evidence:
+      - { kind: test, what: Stub drawn from target's tip, shared by several PRs, other targets, fork rows, hidden with the lines, test: server/prStubs.test.js }
+  - claim: The picture draws the stub under the PR lines in the target's colour, thinner and fainter than the line, with look set by --pr-stub-* variables; the legend explains it
+    done: [1, 2, 6]
+    files: [web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Phone tour screens (phone and desktop) with the stub on main to both rings, file: tour/pr-line-picture-1280x800.png }
+      - { kind: picture, what: Same at phone size, file: tour/pr-line-picture-390x844.png }
+      - { kind: command, what: Phone tour passes for the three screens, command: "npm run phone-tour -- --out /tmp/tour --only pr-line-picture,pr-line-badge,main", result: passed (only the known label-ellipsis notes on phones) }
+  - claim: Code Space descriptions cover prStubs and the new target field
+    done: [1]
+    files: [.branch-space/code/web/src/layout.js.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: text, what: map confirm/describe done, text: prStubs described; prLinks and Legend confirmed }
