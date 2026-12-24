@@ -62,7 +62,8 @@ copy of the project.
 ## A project by its address
 
 `branch-space https://github.com/owner/project.git` keeps its own clone of the project in `~/.branch-space/clones/`
-and fetches from the remote every two minutes. Local branches that are only behind move forward; ones with commits of
+and fetches from the remote every two minutes. The first time it waits for the clone; after that the project opens at
+once from the clone it has, and the first fetch runs in the background (so an unreachable host doesn't hold it up). Local branches that are only behind move forward; ones with commits of
 their own are left alone. Nothing is pushed until you create a PR or press a **Send … to GitHub** button.
 
 ## On a phone

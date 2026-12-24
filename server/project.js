@@ -130,6 +130,9 @@ export async function openProject(repoArg, opts = {}) {
   const remoteUrl = isRemoteUrl(repoArg) ? repoArg : null;
   const repoPath = projectPath(repoArg, opts);
   const name = remoteUrl ? repoNameFromUrl(remoteUrl) : path.basename(repoPath);
+  // Whether there is a copy from an earlier time: then the project opens from it at once and the first download runs
+  // in the background (an unreachable host can take minutes to give up). The first time, the clone is waited for.
+  const hadClone = Boolean(remoteUrl) && fs.existsSync(path.join(repoPath, '.git'));
   if (remoteUrl) await ensureClone(remoteUrl, repoPath);
 
   const repo = new Repo(repoPath);
@@ -448,11 +451,15 @@ export async function openProject(repoArg, opts = {}) {
     return syncing;
   }
   if (remote) {
-    try {
-      const s = await syncRemote();
-      log.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
-    } catch (err) {
-      log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+    // Just cloned: bring in its other branches before showing it (the host was reachable a moment ago, so this is
+    // quick). Opened from an earlier copy: that copy is shown at once and the download runs in the background (below).
+    if (!hadClone) {
+      try {
+        const s = await syncRemote();
+        log.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
+      } catch (err) {
+        log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+      }
     }
     if (syncSeconds > 0) {
       timers.push(setInterval(() => syncRemote().then(() => recordGithubSquashes({ online: false })).catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
@@ -496,6 +503,16 @@ export async function openProject(repoArg, opts = {}) {
       downloading = null;
     });
     return downloading;
+  }
+  if (remote && hadClone) {
+    // Opened from the copy downloaded before: get the latest in the background, then redraw if anything came in.
+    timers.push(setTimeout(() => {
+      if (closed) return;
+      downloadFromGithub().then((r) => {
+        if (r.error) log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${r.error}`);
+        else if (r.summary) log.log(`branch-space: fetched from ${remote.url} (${r.summary.created.length} new, ${r.summary.updated.length} updated)`);
+      });
+    }, 0));
   }
   if (!remote) {
     // In the background: opening the project doesn't wait for GitHub.
