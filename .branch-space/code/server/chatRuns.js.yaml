@@ -15,9 +15,12 @@ symbols:
   mayRunUnasked:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
+  tidyCommand:
+    description: Tidies a command block's text, trimming each line and dropping blank ones except inside here-document bodies, which stay exactly as written (indentation, blank lines, tabs before a <<- end word).
+    fingerprint: 23e54b70
   runBlock:
     description: "Reads one run block Claude wrote into the command, the name it gave it, where it said the command runs, the other branch it should run on, if it named one, and Claude's plain line on what it does (about=\"…\", see textAsked). A command always runs straight away on its card, so the words older blocks used to send one to the Console or the queue are no longer heeded; an empty or far too long command stays in the reply. It also reads the environment variables Claude set for that run on the block's first line (env=\"NAME=value\", see envAsked); Claude's own words and the variables' values are taken out first, so they are never taken for the other words."
-    fingerprint: "7696b547"
+    fingerprint: "ed12e7a6"
   envAsked:
     description: "The environment variables a run or job block sets for that one run (env=\"CUDA_VISIBLE_DEVICES=\", repeated for several), in order, the last value of a name winning; a name that can't be one is left out. None is secret, as Claude wrote them and the person sees them before approving."
     fingerprint: b81517a9

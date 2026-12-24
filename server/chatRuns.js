@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
 import { blankSecrets } from './secrets.js';
-import { takeBlocks } from './chatBlocks.js';
+import { heredocsOpened, takeBlocks } from './chatBlocks.js';
 import { jobActionBlock, jobActionHowTo } from './chatJobActions.js';
 import { MAX_VALUE, MAX_VARS, nameProblem } from './projectVars.js';
 import { trackGroup } from './processTree.js';
@@ -206,6 +206,30 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
+ * A command block's text with the lines outside here-documents trimmed and blank ones dropped. A here-document's body
+ * and its end word are kept exactly as written (indentation, blank lines, the tabs a `<<-` end word may have), since
+ * they are file contents (YAML, Python).
+ */
+export function tidyCommand(body) {
+  const out = [];
+  let waiting = []; // the here-documents whose bodies come next, the first one being read
+  for (const raw of String(body ?? '').split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (waiting.length) {
+      out.push(line);
+      const h = waiting[0];
+      if ((h.dash ? line.replace(/^\t+/, '') : line) === h.end) waiting.shift();
+      continue;
+    }
+    const t = line.trim();
+    if (!t) continue;
+    out.push(t);
+    waiting = heredocsOpened(t);
+  }
+  return out.join('\n').replace(/^\$\s+/, '');
+}
+
+/**
  * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch?, env?, about? } (its
  * name, where it runs, the branch whose code it runs on when that isn't the chat's own, the environment variables it sets
  * for this run only (see envAsked), and Claude's one plain line on what it does (see textAsked), from the block's first
@@ -215,7 +239,7 @@ export function mayRunUnasked(allowed, command, folder) {
  * block is for that (see jobBlock).
  */
 export function runBlock({ info, body }) {
-  const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
+  const command = tidyCommand(body);
   if (!command || command.length > MAX_COMMAND) return null;
   // (Claude's own words go first, then the environment variables, so a value such as "name=x" is never read as the
   // block's other words.)
