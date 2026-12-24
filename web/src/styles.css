@@ -2061,6 +2061,12 @@ button.run-from.tried-done { border-color: var(--c-my-version-accepted); color: 
   background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
 }
 .card input:focus { outline: 2px solid var(--c-focus); outline-offset: 0; }
+/* A placeholder is an example, not a value: fainter and in italics, so an empty field never looks filled in. */
+.card input::placeholder, .put-on-github input::placeholder { color: var(--muted); opacity: 0.6; font-style: italic; }
+.card .field-note { margin: 6px 0 0; line-height: 1.4; }
+.card .field-note code { word-break: break-all; }
+.card label .muted.small { font-size: 12px; }
+.browser-foot .link { margin-left: 4px; }
 .card form .primary, .card .new-project > .primary { margin-top: 16px; }
 .card label.tick { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--text); cursor: pointer; }
 .card label.tick input { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
@@ -2120,8 +2126,8 @@ button.choice-tile.choice-new { --accent: var(--c-choice-new); }
 .choice-icon { font-size: 26px; line-height: 1; color: var(--accent); margin-bottom: 6px; }
 .choice-title { font-size: 17px; font-weight: 600; }
 .choice-blurb { font-size: 14px; color: var(--muted); line-height: 1.4; }
-/* On a phone the start screen starts higher and the three choices are compact (icon beside the title), so the
-   recent projects and the ways to start a new one come first. */
+/* On a phone the start screen starts higher and the three choices are compact and come first (above the recent
+   projects), so every way to start is in sight without scrolling. */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
   .launcher { padding-top: 20px; }
   .launcher-head { margin-bottom: 14px; }
@@ -2131,6 +2137,12 @@ button.choice-tile.choice-new { --accent: var(--c-choice-new); }
   .choice-tiles { gap: 10px; }
   button.choice-tile { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: center; padding: 12px 14px; }
   .choice-icon { grid-row: 1 / span 2; margin: 0; font-size: 22px; }
+  /* Above the recent projects: the three side by side, icon over a short title, so all three are in sight at once. */
+  .launcher-choices.compact { margin-bottom: 14px; }
+  .launcher-choices.compact .choice-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .launcher-choices.compact button.choice-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 6px; text-align: center; border-radius: 12px; }
+  .launcher-choices.compact .choice-icon { margin: 0; font-size: 20px; }
+  .launcher-choices.compact .choice-title { font-size: 14px; line-height: 1.2; }
 }
 .launcher-detail { max-width: 920px; margin: 0 auto; }
 .launcher-detail > .card { max-width: 640px; border-top: 3px solid var(--accent, var(--border)); }
@@ -2175,6 +2187,9 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
 }
+.project-menu .menu-note { margin: 4px 10px 0; font-size: 12px; color: var(--muted); }
+/* Why a greyed-out action is off, in sight under its label (hover text doesn't show on a disabled button or a phone). */
+.project-menu .menu-action-note { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); white-space: normal; }
 
 /* ---- the task list -------------------------------------------------------- */
 .tasks-dock { position: absolute; left: 16px; bottom: 16px; z-index: 8; display: flex; gap: 8px; transition: left 0.25s; }

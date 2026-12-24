@@ -1,0 +1,49 @@
+done:
+  - "New project: the GitHub sign-in shows only when \"Also put it on GitHub\" is ticked; \"Make and open\" says why it is off; the placeholder looks empty; the full folder is shown; the subtitle is only on the first view"
+  - "Download: blank folder name means the repository's, a reason on the greyed-out button, a Choose… folder button, and what private repositories need"
+  - "Open: opening a project is the main action, and the unclear Close beside the legend is gone"
+  - "Put on GitHub says plainly it will be private unless public is picked; the sign-in says whether Close leaves it waiting"
+  - "Project menu: Close this project says why it is off, the ↗ rows say they open a new tab (a name switches this tab), and the list's relation to Recent projects is clear"
+  - "On phones the three ways to start are visible without scrolling"
+  - "The phone tour of the start-screen screens passes; tests and Code Space descriptions are updated"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The New project and Download forms show the full target folder, explain greyed-out buttons in hover text, use faint example placeholders, and hide the GitHub sign-in until it is wanted
+    done: [1, 2]
+    files: [web/src/Launcher.jsx, web/src/launcherChoice.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Start screen form tests, test: server/startScreenForms.test.js }
+      - { kind: picture, what: New project on a phone, file: launcher-new-390x844.png, result: "Faint italic e.g. my-project, the folder it goes into, no sign-in box while unticked" }
+      - { kind: picture, what: Download on a phone, file: launcher-download-390x844.png, result: "Private repository note, Choose… button, folder name left blank is the repository's" }
+  - claim: The Open view makes opening the main action, with "Make this folder a project…" as a quieter link and no second Close
+    done: [3]
+    files: [web/src/Launcher.jsx]
+    evidence:
+      - { kind: test, what: Open view test, test: server/startScreenForms.test.js }
+      - { kind: picture, what: Open on a phone, file: launcher-open-390x844.png }
+  - claim: Put on GitHub says it is private by default even before signing in, and the sign-in and Close say that closing leaves the sign-in waiting
+    done: [4]
+    files: [web/src/PutOnGithub.jsx, web/src/GithubSignIn.jsx]
+    evidence:
+      - { kind: test, what: Wording tests, test: server/startScreenForms.test.js }
+      - { kind: picture, what: Put on GitHub before signing in, file: project-put-on-github-1280x800.png }
+      - { kind: picture, what: Sign-in waiting for its code, file: github-sign-in-390x844.png }
+  - claim: The project menu says why Close is off, what a name and ↗ do, and heads its list "Open now" with hover text tying it to the start screen's Recent projects
+    done: [5]
+    files: [web/src/Projects.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Project menu test, test: server/startScreenForms.test.js }
+      - { kind: picture, what: Project menu on a phone, file: project-menu-390x844.png }
+  - claim: On phones the three ways to start sit side by side above the recent projects
+    done: [6]
+    files: [web/src/Launcher.jsx, web/src/launcherChoice.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Phone order test, test: server/startScreenForms.test.js }
+      - { kind: picture, what: Start screen on a phone, file: launcher-390x844.png }
+  - claim: The phone tour picks the start screen's choices by their tile (phones show short titles), and the existing tests follow the new order and wording
+    done: [7]
+    files: [scripts/phone-tour.mjs, server/clearerMenus.test.js, server/launcherChoice.test.js, server/startScreenForms.test.js, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: test, what: Updated start screen tests, test: [server/clearerMenus.test.js, server/launcherChoice.test.js] }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2586 passed, 0 failed, 6 skipped" }
+      - { kind: text, what: Phone tour of the eight screens, text: "npm run phone-tour -- --out <folder> --only launcher,launcher-end,launcher-new,launcher-download,launcher-open,project-put-on-github,github-sign-in,project-menu", result: "Phone tour passed: no failing checks" }

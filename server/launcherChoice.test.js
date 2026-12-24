@@ -47,8 +47,8 @@ test('a download still running shows the download view when the start screen loa
 
 test('the start screen shows the choices under "Recent projects", and each choice\'s own view with a way back', () => {
   const src = fs.readFileSync(path.join(root, 'web', 'src', 'Launcher.jsx'), 'utf8');
-  const recent = src.indexOf('<h2>Recent projects</h2>');
-  const tiles = src.indexOf('className="choice-tiles"');
+  const recent = src.indexOf('>Recent projects</h2>');
+  const tiles = src.indexOf('!phone && choiceTiles'); // (on a phone they come first: see startScreenForms.test.js)
   assert.ok(recent > 0 && tiles > recent, '"Recent projects" comes before the choices');
   assert.doesNotMatch(src, /Open now/);
   assert.match(src, /Or work on another project/);

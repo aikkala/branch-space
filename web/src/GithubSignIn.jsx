@@ -101,7 +101,9 @@ export function GithubSignIn({ problem, onCheck, checking = false, lead = null, 
         </p>
         <p className="activity"><span className="spinner" />Waiting for GitHub. This goes on by itself once you’ve entered the code.</p>
         <div className="github-sign-in-buttons">
-          <button type="button" className="link" onClick={cancel}>Cancel sign-in</button>
+          <button type="button" className="link" onClick={cancel}
+                  title="Stop this sign-in: the code above stops working, and you can start again later.">Cancel sign-in</button>
+          <span className="muted small">Closing the window leaves the sign-in waiting for the code; Cancel sign-in stops it.</span>
         </div>
       </div>
     );

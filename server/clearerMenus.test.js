@@ -74,6 +74,7 @@ test('start screen: a "This computer" card with the Status and the accounts butt
   assert.match(src, /className="recent-close"/);
   assert.match(src, /\/api\/p\/\$\{encodeURIComponent\(r\.id\)\}\/close/);
   assert.match(src, /title="Remove from this list\. Nothing is deleted or stopped[^"]*" onClick=\{\(\) => forgetRecent\(r\)\}>Remove from list<\/button>/);
-  // The recent projects come before the choices, which come before everything else.
-  assert.ok(src.indexOf('recent-projects') < src.indexOf('launcher-choices'));
+  // The recent projects come before the choices, which come before everything else (on a phone the choices come
+  // first, compact: see startScreenForms.test.js).
+  assert.ok(src.indexOf('recent-projects"') < src.indexOf('!phone && choiceTiles'));
 });
