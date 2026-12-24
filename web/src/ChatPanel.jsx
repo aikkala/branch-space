@@ -428,7 +428,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const closeOld = async () => {
     const n = oldBranchChats.length;
     const busy = runningManyQuestion(oldBranchChats.filter((c) => runningIn(c.id)).length);
-    if (!window.confirm(`Delete ${n} branch chat${n === 1 ? '' : 's'} for good? ${n === 1 ? 'It is' : 'They are'} not set aside as earlier chats.${busy ? `\n\n${busy}` : ''}`)) return;
+    if (!window.confirm(`Delete ${n} branch chat${n === 1 ? '' : 's'} for good? ${n === 1 ? 'It is' : 'They are'} not set aside as earlier chats, and this can't be undone.\n\n${titleList(oldBranchChats, 8)}${busy ? '\n' : ''}${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setClosingOld(true);
     try {
@@ -457,7 +457,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const deleteOldEarlier = async (list) => {
     const n = list.length;
     const busy = runningManyQuestion(list.filter((c) => runningIn(c.id)).length);
-    if (!window.confirm(`Delete ${n} earlier chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.${busy ? `\n\n${busy}` : ''}`)) return;
+    if (!window.confirm(`Delete ${n} earlier chat${n === 1 ? '' : 's'} for good? You can't get ${n === 1 ? 'it' : 'them'} back.\n\n${titleList(list, 8)}${busy ? '\n' : ''}${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setDeletingOld(true);
     try {
@@ -655,7 +655,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             ))}
             {!filtering && (oldMain.length > 0 || oldBranchEarlier.length > 0 || oldBranchChats.length > 0) && (
               <section className="chat-history-section chat-history-tidy">
-                <p className="chat-history-group muted small" title="Deletes old chats for good, after asking. The chats each button deletes are marked “older than …” in the list above.">Tidy up</p>
+                <p className="chat-history-group muted small" title="Deletes old chats for good, after asking (it can't be undone). The chats each button deletes are marked “older than …” in the list above.">Tidy up</p>
                 <div className="chat-history-tidy-buttons">
                   {oldMain.length > 0 && onForgetOldClosed && (
                     <button
