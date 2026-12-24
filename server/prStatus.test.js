@@ -21,6 +21,15 @@ test("the PR's status reads like GitHub's list: what it waits for, its checks, w
   assert.equal(prStatus({}), null);
 });
 
+test('"no clashes" is left out when the panel\'s header already says the branch merges cleanly; a clash is still said', () => {
+  assert.deepEqual(prStatus({ stage: 'review', checks: 'passing', mergeable: 'MERGEABLE' }, 'main', { cleanHere: true }).parts,
+    [{ key: 'checks', text: 'checks passed', tone: 'good' }]);
+  assert.deepEqual(prStatus({ stage: 'review', checks: 'passing', mergeable: 'CONFLICTING' }, 'main', { cleanHere: true }).parts,
+    [{ key: 'checks', text: 'checks passed', tone: 'good' }, { key: 'clash', text: 'clashes with main', tone: 'bad' }]);
+  assert.deepEqual(prStatus({ stage: 'review', mergeable: 'UNKNOWN' }, 'main', { cleanHere: true }).parts,
+    [{ key: 'clash', text: 'clashes not checked yet', tone: 'wait' }]);
+});
+
 test("the branch's open PR is found in GitHub's list by its number", () => {
   const list = [{ number: 7, branch: 'feature/farewell', fromFork: true }, { number: 6, branch: 'feature/farewell' }];
   assert.equal(githubPrFor({ number: 6, state: 'open' }, list), list[1]);

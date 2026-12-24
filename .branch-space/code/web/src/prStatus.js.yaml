@@ -3,8 +3,8 @@ description: >
 symbols:
   prStatus:
     description: >
-      Turns GitHub's view of the PR into one headline (what it waits for) and its other parts (checks, clashes), each said once with whether it is good, bad or still pending.
-    fingerprint: 8d0f26f9
+      Turns GitHub's view of the PR into one headline (what it waits for) and its other parts (checks, clashes), each said once with whether it is good, bad or still pending. When the branch panel's header already says the branch merges cleanly, "no clashes" is left out; a clash on GitHub is still said.
+    fingerprint: ac9bc589
   githubPrFor:
     description: >
       Finds the branch's open PR in GitHub's list of PRs by its number.

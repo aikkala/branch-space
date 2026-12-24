@@ -895,7 +895,7 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel .side-card > p:first-of-type { margin-top: 0; }
 .panel .side-card > :last-child { margin-bottom: 0; }
 .panel .side-card .side-consoles { margin-top: 12px; }
-/* (Claude's steps in the "Claude is working" card keep the panel's width: their box reaches out to the card's edges.) */
+/* (Claude's steps in the card Claude works on keep the panel's width: their box reaches out to the card's edges.) */
 .panel .side-card .build-steps { margin-left: -6px; margin-right: -6px; }
 .panel .side-card.hide-empty:not(:has(button, p, li, a)) { display: none; }
 .panel .card-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
@@ -928,6 +928,11 @@ p.dep-unsaved { margin: 4px 0 0; }
 .task-text.folded { max-height: calc(var(--task-lines, 4) * 1.45em + 16px); overflow: hidden; }
 .task-text.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent); }
 .task-text-more { margin-top: 2px; }
+/* While Claude works: its task as one line in the card with its progress, cut short with "…" until "Show all". */
+.task-line { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--c-default); background: var(--c-quote-bg); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+.task-line-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.task-line > button.link { flex: none; }
+.panel .working-card > .task-text + .task-text-more { display: block; margin-bottom: 8px; }
 blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--c-default); background: var(--c-quote-bg); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; }
 .console-command { display: block; padding: 6px 8px; border-radius: 6px; background: var(--c-chat-run-output); white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
 .consoles-toggle.busy { border-color: var(--c-console-win-running); }

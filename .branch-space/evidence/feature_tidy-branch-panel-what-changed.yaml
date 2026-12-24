@@ -1,0 +1,73 @@
+done:
+  - Each status is said once in the branch panel ("Claude is working" only in the header's chip; an open PR's state once, without "waiting to be accepted" and a second "no clashes")
+  - What changed is easy to reach - "Changes since main" sits right after Claude's task with a way to the diff (the review at its line-by-line step), and no list of changed files comes back into the panel
+  - On a finished branch Claude's summary sits right under the task, and Own packages is out of the task card
+  - While Claude works, its task is shown near the progress bar as a one-liner that unfolds
+  - '"Remove branch…" is the last of the actions, not between informational sections'
+  - '"New branch from here" is in the same place ("Build more") on every kind of branch'
+  - The hover texts of "Create a PR…" and "Send to GitHub without a PR" say how they differ
+  - The PR line controls ("Hide this line", "Hide all PR lines") are out of "Changes since main"
+  - Main's "commands or jobs" line says it counts what runs now, unlike the ▶ badge
+  - Tests, the phone tour screens and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The branch panel has a new order - task, then what changed, the actions with "Remove branch…" last, then the details, an "In the picture" card and "Where the time went"; "New branch from here" is always in "Build more" (the main button there only on the main line)
+    done: [2, 5, 6, 8]
+    files: [web/src/branchPanelOrder.js, web/src/SidePanel.jsx, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Panel order and where each part sits, test: server/branchPanelOrder.test.js, result: 34 tests pass }
+      - { kind: picture, what: End of a finished branch's panel before (Remove right above Where the time went; PR line controls under the commits), file: before-branch-done-end-1920x1080.png }
+      - { kind: picture, what: The same after (Remove after Build more; In the picture card; packages in the details), file: after-branch-done-end-1920x1080.png }
+      - { kind: picture, what: Plain branch before (big blue New branch from here at the top), file: before-branch-plain-390x844.png }
+      - { kind: picture, what: Plain branch after (Changes since main first, New branch in Build more), file: after-branch-plain-390x844.png }
+      - { kind: picture, what: Main line after (New branch from here primary in Build more), file: after-branch-main-390x844.png }
+  - claim: '"Changes since main" is its own card right after the task, listing the commits with "± See the diff", which opens the review view scrolled to "The changes, line by line"; the changed files stay out of the panel'
+    done: [2]
+    files: [web/src/SidePanel.jsx, web/src/ReviewView.jsx, web/src/App.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: ChangesCard, the diff link and the review's step, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: The changes card on a phone, file: after-branch-changes-390x844.png }
+      - { kind: picture, what: '"See the diff" pressed - the review at step 5', file: after-branch-diff-1280x800.png }
+      - { kind: command, what: New tour screens branch-changes and branch-diff reach what they should show, command: "npm run phone-tour -- --out /tmp/bs-tour-check --only branch-changes,branch-diff --phone-only", expect: "Phone tour passed" }
+  - claim: Statuses are said once - the working card is headed by Claude's task (not "Claude is working"), the steps heading drops "· Claude is working", the task card while working is "Task details" with no "running" chip, and the PR card shows GitHub's state without "waiting to be accepted" and without "no clashes" when the header says it merges cleanly
+    done: [1]
+    files: [web/src/SidePanel.jsx, web/src/prStatus.js, server/prStatus.test.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: '"no clashes" left out when the header says merges cleanly', test: server/prStatus.test.js }
+      - { kind: test, what: '"Claude is working" only in the header chip; PR state once', test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Finished branch with an open PR before (three PR states), file: before-branch-done-1920x1080.png }
+      - { kind: picture, what: The same after (one PR state line; summary right under the task; Changes since main next), file: after-branch-done-1920x1080.png }
+  - claim: While Claude works, its task shows as one line (cut with "…", "Show all" unfolds it) at the top of the card with the progress bar
+    done: [4, 1]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: TaskLine in the working card, not repeated below, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Working branch before (task only at the bottom; Claude is working three times), file: before-branch-working-1920x1080.png }
+      - { kind: picture, what: Working branch after, file: after-branch-working-1920x1080.png }
+      - { kind: picture, what: Working branch after, on a phone, file: after-branch-working-360x740.png }
+  - claim: Claude's summary comes right after the task text and the branch's own packages moved to the details
+    done: [3]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Summary before the packages note and SinceThen; BranchPackages only in details, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Finished branch after, file: after-branch-done-1920x1080.png }
+  - claim: '"Create a PR…" and "Send to GitHub without a PR" each say on hover how they differ from the other'
+    done: [7]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Both hover texts, test: server/branchPanelOrder.test.js }
+  - claim: The "commands or jobs are running on this branch now" line says on hover that it counts something else than the ▶ badge on a commit
+    done: [9]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Wording and hover text, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Main's panel before ("5 commands or jobs run on this branch"), file: before-branch-main-390x844.png }
+      - { kind: picture, what: Main's panel after, file: after-branch-main-390x844.png }
+  - claim: The phone tour's panel screens expect the new layout (and two new screens), and the Code Space descriptions match the code
+    done: [10]
+    files: [scripts/phone-tour.mjs, .branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/code/web/src/branchPanelOrder.js.yaml, .branch-space/code/web/src/prStatus.js.yaml, .branch-space/code/web/src/ReviewView.jsx.yaml, .branch-space/evidence/feature_tidy-branch-panel-what-changed.yaml]
+    evidence:
+      - { kind: command, what: Panel screens of the tour, command: "npm run phone-tour -- --out /tmp/bs-tour-panel --only branch-done,branch-done-end,branch-working,branch-working-end,branch-plain,branch-main,branch-own-packages,branch-done-time,pr-line-badge,chat-branch,branch-changes,branch-diff,branch-failed,branch-failed-end,branch-kept-files", expect: "Phone tour passed", result: "58 screenshots, passed; only new finding is the intended … on the one-line task" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2576 tests, 2570 pass, 0 fail (6 skipped without a toolchain)" }
+      - { kind: command, what: No stale descriptions for the changed files, command: "node bin/branch-space.js map status", result: "none of SidePanel.jsx, branchPanelOrder.js, prStatus.js, ReviewView.jsx listed" }
+      - { kind: command, what: Full phone tour (all screens), command: "npm run phone-tour -- --out /tmp/bs-tour-full", expect: "Phone tour passed", result: "Passed in 8 min 37 s with no failing checks and every screen reached; pictures changed only where the branch panel shows (the panel screens, and the windows opened over it)" }

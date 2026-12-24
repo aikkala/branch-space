@@ -1,47 +1,53 @@
 // The order of the parts of a branch's panel (SidePanel in SidePanel.jsx), top to bottom.
 //
-// A branch Claude worked on reads as a story: what needs the person now, what was asked and what Claude did, checking
-// the work, sending it in, building more on it, then the details and "Remove branch…" at the bottom, with only the
-// quiet, folded "Where the time went" below it. Each section is a card (a faint background, a small heading and its
-// buttons side by side where they fit). The main line and branches without a Claude task have nothing to tell for the
-// first parts, so "＋ New branch from here" stays first (and primary) right under the name, followed by the main
-// line's own pieces (its copy on GitHub, releases, a fix branch's steps) and then the rest in the same order. A branch with an open PR has its PR card, and how it stands on
-// GitHub, high up: right under what needs the person now (or under "New branch from here").
+// A branch Claude worked on reads as a story: what needs the person now, what was asked and what Claude did (its
+// summary right under the task), what changed (the commits, with a way to the diff), checking the work, sending it in,
+// building more, removing it as the last of those actions, and then only what is there to look at: the details, the
+// picture's own controls and the quiet, folded "Where the time went". Each section is a card (a faint background, a
+// small heading and its buttons side by side where they fit). The main line and branches without a Claude task have
+// nothing to tell for the first parts, so they start with the main line's own pieces (its copy on GitHub, releases, a
+// fix branch's steps) and what changed; "＋ New branch from here" is in "Build more" on every kind of branch, the same
+// place each time. A branch with an open PR has its PR card, and how it stands on GitHub, high up: right under what
+// needs the person now.
 //
 // While Claude works on the branch (its job's status is "running"), most of that can't be used yet: the panel then has
-// a "working" layout of the same parts, with only what the person can follow or do now: the "Claude is working" card
-// (progress, the chat about the work beside Stop, Claude's live steps), the task and removing the branch.
+// a "working" layout of the same parts, with only what the person can follow or do now: the card with Claude's task (as
+// one line that unfolds), its progress, the chat about the work beside Stop and Claude's live steps; the task's details
+// and removing the branch.
 
 /**
  * The panel's parts, top to bottom:
- * - `header`: the branch's name and its status (kept in view while the panel scrolls)
+ * - `header`: the branch's name and its status (kept in view while the panel scrolls; the one place that says
+ *   "Claude is working")
  * - `remoteCopy`: the "newer copy on GitHub" notice, or GitHub's changes to bring in (their buttons wait for Claude)
- * - `newBranch`: "＋ New branch from here" as the primary button (only without a Claude task)
- * - `now`: what needs the person or is happening now: Claude's question; while it works, the "Claude is working" card
- *   with its progress, "Chat about this work" beside Stop, then Claude's steps (see claudeStepsPart); the "unfinished" note
+ * - `now`: what needs the person or is happening now: Claude's question; while it works, the card with Claude's task as
+ *   one line, its progress, "Chat about this work" beside Stop, then Claude's steps (see claudeStepsPart); the
+ *   "unfinished" note
  * - `pr`: its open PR's card, how it stands on GitHub, with merging here as a second way in (only with `openPr`)
- * - `task`: what was asked and what Claude did
+ * - `task`: what was asked and what Claude did (its summary right under the task); while Claude works, only the task's
+ *   details, as the task itself is in the `now` card
+ * - `changes`: the commits since the main line, with "See the diff" (the review view at its line-by-line step)
  * - `check`: Try it, Review, and the chat about the work
  * - `mainLine`: the main line's copy on GitHub and releases, and a fix branch's steps
  * - `sendIn`: the "Into main" card: creating a PR and merging here side by side, clashes, "already in main", sending
  *   the branch to GitHub
- * - `buildMore`: a new branch from here (only when there is a task) and "Continue work on this branch" side by side,
- *   Code Space, suggesting it
- * - `details`: Claude's steps once it has finished (or stopped, or waits for an answer), the untracked files from Claude's
- *   copy, what the branch was made for, what it uses, recent changes, and the choice of drawing its PR's dashed line
- * - `remove`: "Remove branch…"
+ * - `buildMore`: "＋ New branch from here" and "New task on this branch" side by side, Code Space, suggesting it
+ * - `remove`: "Remove branch…", the last of the actions, before anything that is only there to look at
+ * - `details`: Claude's steps once it has finished (or stopped, or waits for an answer), the branch's own packages, the
+ *   untracked files from Claude's copy, what the branch was made for, what it uses
+ * - `picture`: how the picture draws the branch's PR (hide its dashed line, or all PR lines)
  * - `time`: where the time went while Claude built it, folded (only with a task)
  *
  * `working`: Claude's job on the branch is running (see isWorking); only with a task. Then the panel shows just the
- * header, what is happening now (with the chat), its open PR (if any, without actions that would clash with the run),
- * the task and "Remove branch…" (whose window says it stops Claude first).
+ * header, what is happening now (with the task and the chat), its open PR (if any, without actions that would clash
+ * with the run), the task's details and "Remove branch…" (whose window says it stops Claude first).
  */
 export function branchPanelOrder({ task = false, openPr = false, working = false } = {}) {
   const pr = openPr ? ['pr'] : [];
   if (task && working) return ['header', 'now', ...pr, 'task', 'remove'];
   return task
-    ? ['header', 'remoteCopy', 'now', ...pr, 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'details', 'remove', 'time']
-    : ['header', 'remoteCopy', 'newBranch', ...pr, 'mainLine', 'check', 'sendIn', 'buildMore', 'details', 'remove'];
+    ? ['header', 'remoteCopy', 'now', ...pr, 'task', 'changes', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture', 'time']
+    : ['header', 'remoteCopy', ...pr, 'mainLine', 'changes', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture'];
 }
 
 /** Whether the branch panel uses its working layout: only while Claude's job on the branch is running (not while it waits for an answer, or once it has stopped, failed or finished). */
@@ -64,7 +70,7 @@ export function anchoredScroll({ scrollTop, nowBefore, nowAt, headHeight = 0 }) 
 }
 
 /**
- * Which part of the panel shows "Claude's steps": `now`, in the "Claude is working" card under its progress, Chat and
+ * Which part of the panel shows "Claude's steps": `now`, in the card with Claude's task, under its progress, Chat and
  * Stop, while Claude works on the branch, so what it does is in sight; `details` otherwise (finished, stopped, waiting for an answer, or no task), so
  * the summary and what to do next come first. It shows in only one of them.
  */
