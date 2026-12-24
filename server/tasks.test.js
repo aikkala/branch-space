@@ -120,6 +120,39 @@ test('adds, orders, removes and remembers tasks', () => {
   }
 });
 
+test('autopilot switching off clears the plan note and keeps the order; a plain plan keeps its note', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Do A', base: 'main' });
+    const b = list.add({ prompt: 'Do B', base: 'main' });
+    list.applyPlan({ summary: 'B, then A', order: [{ id: b.id }, { id: a.id }] });
+    list.plan.status = 'done';
+    list.changed();
+    const order = list.tasks.map((t) => t.id);
+
+    // A plan without autopilot keeps its note.
+    assert.equal(list.plan.summary, 'B, then A');
+
+    list.setAutopilot({ on: true });
+    assert.equal(list.plan.summary, 'B, then A', 'kept while autopilot runs');
+    list.setAutopilot({ on: false });
+    assert.equal(list.plan.summary, null, 'stopped by the person');
+    assert.deepEqual(list.tasks.map((t) => t.id), order, 'the order stays');
+    assert.equal(a.status, 'waiting');
+    assert.equal(new Tasks(null, dir).plan.summary, null, 'remembered after a reload');
+
+    // Stopping by itself (usage limit).
+    Object.assign(list.plan, { status: 'done', summary: 'again' });
+    list.setAutopilot({ on: true });
+    list.stopForLimit(null);
+    assert.equal(list.plan.summary, null);
+    assert.deepEqual(list.tasks.map((t) => t.id), order);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the plan summary goes away once every task is done, or when dismissed', () => {
   const dir = tmp();
   try {
