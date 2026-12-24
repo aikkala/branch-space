@@ -352,7 +352,7 @@ export default function App() {
     if (!W || !H) return;
     // On a phone: readable names, the newest work in sight (see phoneFitView); the sheets cover the picture anyway.
     if (phone) {
-      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines) }));
+      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines), main: measureHeads(svg, graph.lines, state?.defaultBranch) }));
       return;
     }
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;

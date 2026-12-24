@@ -110,6 +110,8 @@ export function phoneCodeArea({ width, height }, top, withPanel) {
 export const PHONE_MIN_FIT = 0.8;
 /** The smallest zoom the picture opens at on a phone, when even its newest part is wide: names about 8px. */
 export const PHONE_SMALLEST_FIT = 0.6;
+/** The least zoom the fit goes down to, and only when that is what keeps main's own name in view (names about 6px). */
+export const PHONE_MAIN_FIT = 0.45;
 /**
  * Room kept right of the branch tips for their names and the line under them ("Unfinished · Claude failed — click
  * for details"), in the picture's own units (it scales with the zoom); used when the names weren't measured.
@@ -125,9 +127,11 @@ export const PHONE_LABEL_ROOM = 280;
  * `screen`: the picture's size in pixels; `graph`: layout.js's { width, minX, minY, maxY }; `heads`: where the branch
  * ends and their names are drawn, in the picture's units ({ left, right }: the leftmost branch end and the right end of
  * the longest name), or null to assume PHONE_LABEL_ROOM after the tips; `top`/`bottom`: the part of the screen the top
- * bar and the task buttons cover.
+ * bar and the task buttons cover. `main` (same shape as `heads`, for the main line's own end and name): when the
+ * picture is wider than the screen even at PHONE_SMALLEST_FIT, main's name is kept in view: by zooming out further
+ * (down to PHONE_MAIN_FIT), and if that is not enough, by moving the picture so main's name starts at the left edge.
  */
-export function phoneFitView(screen, graph, { heads = null, top = 130, bottom = 70, margin = 12 } = {}) {
+export function phoneFitView(screen, graph, { heads = null, main = null, top = 130, bottom = 70, margin = 12 } = {}) {
   const W = Math.max(screen.width, 1);
   const H = Math.max(screen.height, 1);
   const room = Math.max(W - 2 * margin, 1);
@@ -142,21 +146,28 @@ export function phoneFitView(screen, graph, { heads = null, top = 130, bottom = 
     k = Math.max(PHONE_SMALLEST_FIT, Math.min(PHONE_MIN_FIT, room / Math.max(to - from, 1), byHeight));
   }
   const shown = (to - from) * k;
-  const x = shown <= room ? (W - shown) / 2 - from * k : W - margin - to * k;
+  let x = shown <= room ? (W - shown) / 2 - from * k : W - margin - to * k;
+  if (shown > room && main && main.left * k + x < margin) {
+    // Right-aligned, main's name would be cut off on the left: zoom out a little more, or at least bring it into view.
+    k = Math.max(PHONE_MAIN_FIT, Math.min(k, room / Math.max(to - main.left, 1)));
+    x = W - margin - to * k;
+    if (main.left * k + x < margin) x = margin - main.left * k;
+  }
   const middle = top + (H - top - bottom) / 2;
   return { k, x, y: middle - (((graph.minY ?? 0) + (graph.maxY ?? 0)) / 2) * k };
 }
 
 /**
  * Where the branch ends and their names are drawn in the picture `svg` (each `g.head` of App.jsx, placed at its
- * line's tip), in the picture's own units: { left, right }, or null when there are none.
+ * line's tip), in the picture's own units: { left, right }, or null when there are none. `only`: the name of the one
+ * local branch to measure (the main line), instead of all of them.
  */
-export function measureHeads(svg, lines = []) {
+export function measureHeads(svg, lines = [], only = null) {
   let left = Infinity;
   let right = -Infinity;
   for (const g of svg?.querySelectorAll?.('g.head') ?? []) {
     const line = lines.find((l) => l.name === g.dataset.branch && !!l.remote === (g.dataset.remote !== undefined));
-    if (!line?.tip) continue;
+    if (!line?.tip || (only != null && (line.remote || line.name !== only))) continue;
     let box;
     try {
       box = g.getBBox();
