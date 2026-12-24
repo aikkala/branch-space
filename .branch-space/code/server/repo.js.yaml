@@ -10,12 +10,12 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
-    fingerprint: "c58e06e2"
+    fingerprint: "aefdd0fe"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
-    notes: Compares by the commit ids already read, all of them with the main line in one go where git can (compareAllWith).
-    fingerprint: 5426c866
+    notes: Compares by the commit ids already read, all of them with the main line in one go where git can (compareAllWith), and after a merge into the main line keeps the checks it can't change (carryMergeChecks).
+    fingerprint: 8d1742bc
   Repo.validate:
     description: Refuses to go on when the folder is not a git repository.
     fingerprint: d60ffc9f
@@ -48,7 +48,7 @@ symbols:
     description: Merges one branch into another, either keeping all its steps with a merge commit or, when asked, combining them into one new step (see server/squash.js), and returns where the target was and is now so the merge can be undone.
     notes: >
       The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history. When the branch's work was made for GitHub issues, the message (also that of a combined step) ends with "Fixes #N" for each (see withFixesLines). Into a branch open in a folder, only edits to tracked files block the merge (new untracked files don't), and a merge git stops half way there (a hook says no) is taken back, so the folder is never left mid-merge.
-    fingerprint: 517e995b
+    fingerprint: f54b7880
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
@@ -86,18 +86,28 @@ symbols:
     fingerprint: 98145ca6
   Repo.answersToKeep:
     description: The remembered git answers worth keeping across restarts, each cache as its entries oldest first.
-    notes: Only answers about commit ids, which never change, and the ones worked out from them by branch and tip (mergedInto, holdersOf); entries that don't look right are left out.
-    fingerprint: 0731befd
+    notes: Only answers about commit ids, which never change, and the ones worked out from them by branch and tip (mergedInto, holdersOf), plus where the main line was (for carryMergeChecks); entries that don't look right are left out.
+    fingerprint: afdfe076
   Repo.takeAnswers:
     description: Takes back answers kept from an earlier run, so the first picture after a restart needn't ask git again.
     notes: Every key and value is checked first and anything that doesn't look right is ignored; answers known already win.
-    fingerprint: 76c611c5
+    fingerprint: cbdb35f6
   remember:
     description: Keeps a value in a cache, forgetting the oldest entries beyond its size.
     fingerprint: 845c848b
   Repo.knowCommits:
     description: Notes the commit ids read with the branches, so resolve() can answer for them without running git.
     fingerprint: d1902bc7
+  Repo.mergeCheck:
+    description: >
+      Says what merging one commit into another would do (already merged, clean, or which files clash), with git merge-tree and without a checkout; a branch still holding unsorted clash marks counts as clashing.
+    notes: Answers are remembered by commit ids. One carried over from where the main line was before (carryMergeChecks) is used without running merge-tree and has no merged tree; merge() asks for one with withTree, which runs merge-tree for real.
+    fingerprint: bb102da3
+  Repo.carryMergeChecks:
+    description: >
+      After the main line moved forward (a merge or a fast-forward), carries each branch's merge check over to the new main commit when the move can't change it, so the picture after a merge doesn't run merge-tree for every branch again.
+    notes: A handful of git calls for all branches together (see server/mergeCarry.js); a branch holding commits the main line gained, sharing changed files with it, or caught up in renames is left for mergeCheck to ask git. Remembers the main line's last commit, also across restarts (answersToKeep).
+    fingerprint: c610c330
   Repo.compareAllWith:
     description: >
       Compares every branch and remote branch with one commit (the main line) in a single git call when several haven't been yet: whether each is in its history or the other way round, and how many commits of its own each has.

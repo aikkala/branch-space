@@ -55,8 +55,9 @@ subsystems:
       notices them), so such branches still count as finished and a dotted line in the picture joins them to that commit.
       The picture's git answers that never change (merge checks, branch ancestry, commit counts) are kept in the project's
       data folder, so reopening a project with thousands of branches after a restart doesn't ask git about each again.
+      After a merge into the main line, only branches the merge could affect get a new merge check; the others keep theirs.
     files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js,
-      server/releases.js, server/releaseNotes.js, server/squash.js, server/githubSquashes.js, server/gitAnswers.js]
+      server/releases.js, server/releaseNotes.js, server/squash.js, server/githubSquashes.js, server/gitAnswers.js, server/mergeCarry.js]
   - id: claude
     name: Claude's work
     description: >

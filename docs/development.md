@@ -38,8 +38,11 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
   The picture asks several things of every branch, so it reuses the commit ids it read, remembers answers that can't
   change, and `server/git.js` runs only a few git processes at a time. Those answers are also kept in the project's
   data folder (`git-answers.json`, see `server/gitAnswers.js`), so the first picture after a restart is quick too.
+  After a merge into the main line, only the branches the merge could affect are checked with `git merge-tree` again;
+  the others keep their answer (`server/mergeCarry.js`, `Repo.carryMergeChecks`).
   `node scripts/bench-picture.mjs` times the picture for a project with 2,000 branches (`--branches <n>`) in a
-  sealed-off test copy; `--restart` also times the first picture after stopping and starting the server again.
+  sealed-off test copy; `--restart` also times the first picture after stopping and starting the server again, and
+  `--max-merge <s>` fails when the picture after a merge into the main line takes longer.
 - `server/jobs.js` makes a branch and a worktree, runs Claude Code in it, streams what it does to the page, commits
   what is left and removes the worktree.
 - `web/src/layout.js` works out where each branch is drawn.
