@@ -89,9 +89,14 @@ before(async () => {
   });
 });
 
-after(() => {
-  server?.kill();
-  fs.rmSync(tmp, { recursive: true, force: true });
+after(async () => {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    // Wait for the exit (it may still be writing its exit log) before deleting its folder.
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 10000))]);
+  }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 test('requests from a project page go to that project; app-wide ones do not', () => {

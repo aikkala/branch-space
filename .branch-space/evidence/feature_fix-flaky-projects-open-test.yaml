@@ -1,0 +1,9 @@
+done:
+  - The test waits for the server process to exit before deleting its temp folder
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The projects-open test no longer deletes its temp folder while the server is still exiting
+    done: [1]
+    files: [server/projects-open.test.js]
+    evidence:
+      - { kind: test, what: projects-open test passes (5/5), test: server/projects-open.test.js }
