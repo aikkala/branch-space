@@ -12,10 +12,10 @@ symbols:
     fingerprint: "17202823"
   phoneFitView:
     description: Where the branch picture opens on a phone. The whole picture when its names stay readable, otherwise its newest part (every branch end and the longest name) a little smaller, with older history off the left edge to pan to. When that is still too wide, main's own name is kept in view by zooming out a little further (or moving the picture); the computer's own fit would shrink the names to a few pixels there.
-    fingerprint: 0da687de
+    fingerprint: a7adf1b3
   measureHeads:
     description: Where the branch ends and their names are drawn in the picture, from the drawn labels, so the phone fit keeps every one of them in sight (or only the main line's, to keep its name in view).
-    fingerprint: 58391fe6
+    fingerprint: 980d5e5f
   phoneButtonLines:
     description: Splits a phone top-bar button's words into what it is and how it stands ("Console" and "1 running · 1 queued"), so the second part can go on a small line of its own instead of being cut off.
     fingerprint: 4450ba00
