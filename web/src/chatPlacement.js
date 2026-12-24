@@ -43,6 +43,22 @@ export function resizeBox(box, dir, dx, dy, W, H, min = CHAT_MIN) {
 }
 
 /**
+ * How the chat panel (ChatPanel.jsx) is drawn for its placement: the classes after `chat` (' phone', ' full',
+ * ' floating' or none for its built-in place), its inline style, and the box it is drawn in (`shown`, null when not
+ * floating). The open and the closed chat share it, so a closed chat fades out where it was rather than at the
+ * built-in place, and opens there again. `box`/`full` are its placement, `liveBox` where it is while dragged, `area`
+ * the page it is in ({ W, H }, null before it was measured: the saved box is used as it is) and `belowBar` how far down
+ * the top bar reaches (the built-in place starts below it).
+ */
+export function chatFrame({ box = null, full = false, liveBox = null, phone = false, area = null, belowBar = null } = {}) {
+  if (phone) return { className: ' phone', style: undefined, shown: null };
+  const shown = liveBox ?? (box && !full ? (area ? clampBox(box, area.W, area.H) : box) : null);
+  if (shown) return { className: ' floating', style: { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }, shown };
+  if (full) return { className: ' full', style: undefined, shown: null };
+  return { className: '', style: belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined, shown: null };
+}
+
+/**
  * The Console window (ConsoleWindow.jsx): how wide it is put beside the chat, the gap between the two, and the narrowest
  * it is put there (with less room on both sides it takes its usual place instead).
  */
