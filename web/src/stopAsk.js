@@ -14,7 +14,7 @@ export function autopilotBuilds(autopilot, tasks, branch) {
 
 /**
  * "Stop autopilot" in the task list: stops it at once when it builds nothing; otherwise asks, naming what it builds.
- * Returns { ask: false } or { ask: true, title, text, both, only } (the dialog's sentence and its two buttons' labels).
+ * Returns { ask: false } or { ask: true, title, text, both, only } (the dialog's question and its two buttons' short labels; the longer explanations are their hover texts).
  */
 export function stopAutopilotAsk(building) {
   if (!building.length) return { ask: false };
@@ -22,10 +22,10 @@ export function stopAutopilotAsk(building) {
   return {
     ask: true,
     title: 'Stop autopilot?',
-    text: `Autopilot is building ${one ? building[0].title : `${building.length} tasks`}.`,
-    both: one ? 'Stop autopilot and the task' : 'Stop autopilot and the tasks',
+    text: `Autopilot is building ${one ? building[0].title : `${building.length} tasks`}. Stop ${one ? 'it' : 'them'} too?`,
+    both: 'Stop both',
     bothTitle: `Switch autopilot off, then stop ${one ? 'the task it is building' : `the ${building.length} tasks it is building`}. ${one ? 'It counts' : 'They count'} as stopped and keep their commits`,
-    only: 'Only stop autopilot',
+    only: 'Only autopilot',
     onlyTitle: `${one ? 'The current task finishes' : 'The current tasks finish'}, and nothing new starts`,
   };
 }
@@ -44,10 +44,10 @@ export function stopClaudeAsk(building) {
   return {
     ask: true,
     title: 'Stop Claude?',
-    text: 'Autopilot is building this task.',
-    both: 'Stop Claude and autopilot',
+    text: 'Autopilot is building this task. Stop autopilot too?',
+    both: 'Stop both',
     bothTitle: 'Autopilot is switched off first, then Claude stops now, so no other task starts. The work done so far is kept',
-    only: 'Only stop Claude on this branch',
+    only: 'Only this branch',
     onlyTitle: 'Claude stops now and the work done so far is kept. Autopilot stays on and moves on to the next task',
   };
 }

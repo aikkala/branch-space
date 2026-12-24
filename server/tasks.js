@@ -888,6 +888,14 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'idle', summary: null, error: null });
   }
 
+  /**
+   * Autopilot switched off (done, stopped by the person, or on its own): its plan's note no longer applies, so clear it
+   * like the "×" does (the caller saves). A plan still being made is left alone.
+   */
+  dropPlanNote() {
+    if (this.plan.status !== 'thinking') this.clearPlanNote();
+  }
+
   /** The "×" on the plan's summary: hide it. */
   dismissPlan() {
     if (this.plan.status === 'thinking') return;
@@ -1153,7 +1161,9 @@ export class Tasks extends EventEmitter {
     } else if (on !== undefined) {
       a.only = null;
     }
+    const wasOn = a.on;
     if (on !== undefined) a.on = !!on;
+    if (wasOn && !a.on) this.dropPlanNote();
     if (on !== undefined) a.leftover = null; // switched on or off by hand
     if (on) a.since = Date.now(); // when this run started: its closing note only counts tasks that failed since
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
@@ -1226,6 +1236,7 @@ export class Tasks extends EventEmitter {
    */
   stopForLimit(until) {
     const a = this.autopilot;
+    this.dropPlanNote();
     const at = until ? ` It resets at ${new Date(until).toLocaleString()}.` : '';
     Object.assign(a, {
       on: false,
@@ -1846,6 +1857,7 @@ export class Tasks extends EventEmitter {
             return true;
           } catch (err) {
             Object.assign(this.autopilot, { on: false, leftover: null, note: `Stopped: ${err.message}.` });
+            this.dropPlanNote();
             this.changed();
             this.emit('autopilotStopped', { reason: 'error' });
             return false;
@@ -1947,6 +1959,7 @@ export class Tasks extends EventEmitter {
           const clashNote = clashed ? `, except ${count(clashed)} that couldn't be added to it (the list says why)` : '';
           const done = scope ? CHOSEN_DONE : ALL_DONE;
           this.autopilot.on = false;
+          this.dropPlanNote();
           this.autopilot.only = null;
           this.autopilot.leftover = null;
           this.autopilot.note = waiting.length

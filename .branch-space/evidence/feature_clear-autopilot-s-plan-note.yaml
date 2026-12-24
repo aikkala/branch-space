@@ -1,0 +1,11 @@
+done:
+  - Switching autopilot off (by the person, finishing, or stopping on its own) clears the plan summary on the server
+  - The task order is kept; a plain "Plan tasks" run keeps its note
+  - A test covers it
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: When autopilot switches off, the plan's note is cleared and saved, with the task order untouched.
+    done: [1, 2, 3]
+    files: [server/tasks.js, server/tasks.test.js, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: test, what: Note gone after autopilot off and after a limit stop, order kept, survives reload, test: server/tasks.test.js }

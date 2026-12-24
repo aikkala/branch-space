@@ -1,0 +1,12 @@
+done:
+  - Earlier-chat cards no longer carry the per-chat "set aside" mark; the older-than and running marks stay
+  - The "Set aside with “New chat”" sub-heading and indentation stay when a branch also has a chat now; no heading with only earlier chats
+  - The mark's CSS and the comments about it are gone; the test and the phone tour no longer expect the mark
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Earlier chats show no per-chat set-aside mark, while the heading, indentation, older-than and running marks remain
+    done: [1, 2, 3]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css, server/uiAgrees.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: UI agreement test now forbids the mark and keeps the heading, test: server/uiAgrees.test.js }
+      - { kind: command, what: Phone tour earlier-chats screen passes at phone sizes, command: "npm run phone-tour -- --out /tmp/pt --only chat-earlier --phone-only", expect: "Phone tour passed" }

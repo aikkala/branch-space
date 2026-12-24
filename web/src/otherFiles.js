@@ -46,6 +46,15 @@ export function folderOf(p) {
 /** The heading of the section of a run's files (also its aria-label): it lists files the run changed as well. */
 export const MADE_HEADING = 'Files made or changed by this run';
 
+// A file a run made that is no longer there (the server marks it `removed`, see withRemoved in server/consoles.js): it
+// stays on its list with this tag, in the style of "its branch was removed" in the Console, and nothing to open it with.
+export const FILE_REMOVED = 'removed';
+export const FILE_REMOVED_TITLE = 'This file is gone: most likely it was removed with its branch\'s folder (Tidy up, or a deleted branch). The run still lists it.';
+/** Whether every file listed in folder `f` of a folderTree is gone, so the folder itself has nothing to open. */
+export function folderGone(f) {
+  return (f?.count ?? 0) > 0 && !f.own && f.gone >= f.count;
+}
+
 /**
  * Where a run's files were looked for, for the muted line beside the section heading: `madeIn` is { project: true,
  * folder } for a run in the project's own folder, { branch, folder } for one in a branch's copy, null when not known
@@ -159,12 +168,12 @@ const byName = (a, b) => a.path.localeCompare(b.path, undefined, { numeric: true
  * one ("results/run1"). `name` is a folder's path from the folder it is shown in (at the top: from where the job ran).
  */
 export function folderTree(files = [], summaries = []) {
-  const root = { path: '', name: '', folders: [], files: [], count: 0, size: 0, own: 0 };
+  const root = { path: '', name: '', folders: [], files: [], count: 0, size: 0, own: 0, gone: 0 };
   const nodes = new Map([['', root]]);
   const node = (dir) => {
     if (nodes.has(dir)) return nodes.get(dir);
     const parent = node(dirOf(dir));
-    const n = { path: dir, name: dir.slice(parent.path ? parent.path.length + 1 : 0), folders: [], files: [], count: 0, size: 0, own: 0 };
+    const n = { path: dir, name: dir.slice(parent.path ? parent.path.length + 1 : 0), folders: [], files: [], count: 0, size: 0, own: 0, gone: 0 };
     parent.folders.push(n);
     nodes.set(dir, n);
     return n;
@@ -177,6 +186,7 @@ export function folderTree(files = [], summaries = []) {
       const n = nodes.get(d);
       n.count += 1;
       n.size += Number(f.size) || 0;
+      if (f.removed) n.gone += 1;
       if (!d) break;
     }
   }

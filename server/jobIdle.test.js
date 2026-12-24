@@ -148,9 +148,11 @@ test('a job that gave its final result with nothing running but never exits is e
     assert.equal(job().summary, 'All done');
     const log = fs.readFileSync(project.jobs.jobs.get('feature/stuck').log, 'utf8');
     assert.match(log, /Claude was left waiting on a background command after its final message, with nothing running that would wake it, so Branch Space ended it/);
-    // The timer it set is named, on the job for the branch panel and in the app log.
+    // The timer it set is named, in the short reason on the "unfinished" note and in the app log; the panel shows no
+    // separate note about waits.
     assert.deepEqual(job().backgroundWaits?.timers, ['ScheduleWakeup']);
-    assert.match(job().backgroundWaits.note, /timer to wake itself later \(ScheduleWakeup\)/);
+    assert.equal(job().backgroundWaits.note, undefined);
+    assert.match(job().unfinishedReason, /set a timer to wake itself later \(ScheduleWakeup\)/);
     const warns = (readLog({ file: logFile }) ?? []).filter((e) => e.level === 'warn' && /feature\/stuck/.test(e.text));
     assert.equal(warns.length, 2, 'the timer, and being left waiting');
     assert.match(warns[0].text, /ScheduleWakeup/);

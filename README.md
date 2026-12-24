@@ -58,6 +58,8 @@ branch-space --stop          # stop it
 
 Your browser opens on the start screen, where you can open a folder, download a repository or start a new project.
 Several projects can be open at once.
+The address `branch-space` prints (and opens) carries a login token. If the browser ever asks for it (an old tab, a
+bookmark, the home-screen app, another browser), open that address again or paste the contents of `~/.branch-space/token`.
 
 To build something, press **+ New task**, or select a branch and press **New branch from here**. The branch pulses
 while Claude works on it. Click it to follow along, chat about it, review it or merge it.

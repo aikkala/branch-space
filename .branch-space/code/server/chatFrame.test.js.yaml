@@ -1,0 +1,3 @@
+description: >
+  Checks that the open and the closed chat are drawn at the same place (chatFrame), so closing a moved or full-screen
+  chat fades it out where it was, and that only the chat in its built-in place still slides left as it fades.

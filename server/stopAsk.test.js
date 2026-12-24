@@ -19,13 +19,14 @@ test('the task list asks only while autopilot builds a task, and names it (or ho
   const one = stopAutopilotAsk(tasksBuilding([t('1', 'Add a farewell', 'building', 'feature/farewell')]));
   assert.equal(one.ask, true);
   assert.equal(one.title, 'Stop autopilot?');
-  assert.equal(one.text, 'Autopilot is building Add a farewell.');
-  assert.equal(one.both, 'Stop autopilot and the task');
-  assert.equal(one.only, 'Only stop autopilot');
+  assert.equal(one.text, 'Autopilot is building Add a farewell. Stop it too?');
+  assert.equal(one.both, 'Stop both');
+  assert.equal(one.only, 'Only autopilot');
   assert.match(one.onlyTitle, /current task finishes.*nothing new starts/);
   const two = stopAutopilotAsk(tasksBuilding([t('1', 'A', 'building', 'a'), t('2', 'B', 'building', 'b'), t('3', 'C', 'waiting')]));
-  assert.equal(two.text, 'Autopilot is building 2 tasks.');
-  assert.equal(two.both, 'Stop autopilot and the tasks');
+  assert.equal(two.text, 'Autopilot is building 2 tasks. Stop them too?');
+  assert.equal(two.both, 'Stop both');
+  assert.match(two.bothTitle, /stop the 2 tasks it is building/);
   assert.match(two.onlyTitle, /current tasks finish.*nothing new starts/);
 });
 
@@ -44,9 +45,9 @@ test('the branch panel asks only while autopilot is on and builds this branch\'s
   assert.deepEqual(stopClaudeAsk(false), { ask: false });
   const ask = stopClaudeAsk(true);
   assert.equal(ask.title, 'Stop Claude?');
-  assert.equal(ask.text, 'Autopilot is building this task.');
-  assert.equal(ask.both, 'Stop Claude and autopilot');
-  assert.equal(ask.only, 'Only stop Claude on this branch');
+  assert.equal(ask.text, 'Autopilot is building this task. Stop autopilot too?');
+  assert.equal(ask.both, 'Stop both');
+  assert.equal(ask.only, 'Only this branch');
   assert.match(ask.onlyTitle, /moves on to the next task/);
 });
 
@@ -89,7 +90,7 @@ async function dialogButtons(ask, handlers) {
   }
 }
 
-test('the dialog has the two answers (first is primary) and Cancel, in that order; each does its own thing', async (t) => {
+test('the dialog has Cancel first, then the two answers (the last is primary); each does its own thing', async (t) => {
   const calls = [];
   let buttons;
   try {
@@ -100,14 +101,15 @@ test('the dialog has the two answers (first is primary) and Cancel, in that orde
     if (err.code === 'ERR_MODULE_NOT_FOUND') return t.skip('needs the development packages (npm install)');
     throw err;
   }
-  assert.deepEqual(buttons.map((b) => b.children), ['Stop autopilot and the task', 'Only stop autopilot', 'Cancel']);
-  assert.equal(buttons[0].className, 'primary');
+  assert.deepEqual(buttons.map((b) => b.children), ['Cancel', 'Only autopilot', 'Stop both']);
+  assert.equal(buttons[2].className, 'primary');
   assert.equal(buttons[1].className, undefined);
   assert.match(buttons[1].title, /nothing new starts/);
-  buttons[0].onClick();
+  assert.match(buttons[2].title, /Switch autopilot off/, 'the long explanation is the hover text');
+  buttons[2].onClick();
   buttons[1].onClick();
   assert.deepEqual(calls, ['choose both', 'choose only']);
-  buttons[2].onClick();
+  buttons[0].onClick();
   assert.deepEqual(calls, ['choose both', 'choose only', 'cancel'], 'Cancel sends nothing');
 });
 

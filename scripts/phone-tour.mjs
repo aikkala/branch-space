@@ -340,6 +340,8 @@ export const SCREENS = [
   // gives up after 20 seconds and never signs in, so the other screens still show the button).
   { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
+  // Claude's steps on the finished branch: folded under its summary, here unfolded.
+  { name: 'branch-done-steps', page: 'project', situation: "The person wants to see the steps Claude took to build this finished branch: the commands it ran and what it changed.", steps: [branch('feature/farewell'), tap("Claude's steps"), js(`document.querySelector('.side-task .summary')?.scrollIntoView({ block: 'start' })`)], shows: ["Claude's steps", 'npm test'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what else they can do with it, or to remove it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Remove branch', 'Where the time went'] },
   // What the finished branch changed: its commits since main, with "See the diff" (the review at its line-by-line step).
   { name: 'branch-changes', page: 'project', situation: 'The person wants to see what this finished branch changed, commit by commit, and open its diff.', steps: [branch('feature/farewell'), js(`document.querySelector('.side-changes')?.scrollIntoView({ block: 'center' })`)], shows: ['Changes since main', 'See the diff'] },
@@ -373,7 +375,7 @@ export const SCREENS = [
   { name: 'chat-middle', page: 'project', situation: 'The person is reading back through a longer chat with Claude.', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
   // "Earlier chats": "New chat" and the chat on show at the top, then the main line's set-aside chats, and further down
   // one entry per branch with its chat and its set-aside ones dimmer under it.
-  { name: 'chat-earlier', page: 'project', situation: "The person wants to go back to an earlier chat, or start a new one. The list scrolls, so this screenshot shows only its first screenful (the current chat and the first groups); the groups of chats further down, the older ones and the end of the list are on other screens (chat-earlier-branches, chat-earlier-end), so don't judge counts or what's missing below the fold.", steps: [tap('Chat'), tap('Earlier')], shows: ['Current chat', 'main (main line)', 'Chats about main (main line)', 'set aside', 'css:.chat-history-new'] },
+  { name: 'chat-earlier', page: 'project', situation: "The person wants to go back to an earlier chat, or start a new one. The list scrolls, so this screenshot shows only its first screenful (the current chat and the first groups); the groups of chats further down, the older ones and the end of the list are on other screens (chat-earlier-branches, chat-earlier-end), so don't judge counts or what's missing below the fold.", steps: [tap('Chat'), tap('Earlier')], shows: ['Current chat', 'main (main line)', 'Chats about main (main line)', 'css:.chat-history-new'] },
   { name: 'chat-earlier-branches', page: 'project', situation: 'The person looks for a chat they had about a particular branch.', steps: [tap('Chat'), tap('Earlier'), js(`[...document.querySelectorAll('.chat-history-group-block')].find((s) => /^Chats about feature\\//.test(s.innerText))?.scrollIntoView({ block: 'start' })`)], shows: ['Chats about feature/', 'css:.chat-history-earlier'] },
   { name: 'chat-earlier-end', page: 'project', situation: 'The person scrolled to the bottom of the list of earlier chats, perhaps to tidy up old ones.', steps: [tap('Chat'), tap('Earlier'), scrollEnd], shows: ['Tidy up', 'End of the list'] },
   // On a branch's chat (picked from the list), that chat is the current one and the main line's chat heads its group.
@@ -421,6 +423,8 @@ export const SCREENS = [
   { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Files made or changed by this run', 'in the project folder', 'results/', 'summary.csv'] },
   { name: 'console-made-pictures', page: 'project', situation: 'A job made several plots with long paths; the person wants to see them side by side and open, show or download one.', steps: [tap('Console'), tap('Many pictures'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'validation-loss'] },
   { name: 'console-made-picture-single', page: 'project', situation: 'A job made one plot; the person wants to see it large, not shrunk.', steps: [tap('Console'), tap('One picture'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'loss-curve'] },
+  { name: 'console-made-removed', page: 'project', situation: 'Some files a job made were deleted since (its branch\'s folder was tidied up); the person wants to see which are gone rather than broken pictures and dead links.', steps: [tap('Console'), tap('Removed files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile.gone'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile.gone'); } if (!n) throw new Error('No removed picture tile'); n.scrollIntoView({ block: 'start' }); })()`)], shows: ['css:.msg-made-tile.gone', '(removed)'] },
+  { name: 'console-made-removed-list', page: 'project', situation: 'Some files a job made were deleted since; the person wants to see that its page and other files are gone, and which are still there.', steps: [tap('Console'), tap('Removed files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-gone-page'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-gone-page'); } if (!n) throw new Error('No removed page'); n.scrollIntoView({ block: 'start' }); })()`)], shows: ['css:.msg-made-gone-page', 'css:.also-made-folder.gone', 'notes.txt'] },
   { name: 'console-made-files-stopped', page: 'project', situation: 'A job made files in a folder too deep to look through whole; the person wants to know whether the list is complete.', steps: [tap('Console'), tap('Made files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-stopped'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-stopped'); } if (!n) throw new Error('No stopped-early note'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Stopped looking early, so this list may be incomplete'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
@@ -462,12 +466,12 @@ export const SCREENS = [
   { name: 'chat-branch', page: 'project', situation: 'On a computer, the person talks with Claude while looking at a finished branch beside the chat.', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
   { name: 'tasks', page: 'project', situation: 'The person wants to see what is planned for Claude to build next.', steps: [tap('Tasks')], shows: ['Up next', 'In progress', 'Greet people by the time of day'] },
   { name: 'tasks-end', page: 'project', situation: 'The person scrolled to the end of the task list to see whether anything else is on it and what they can do next.', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks', 'css:.task.skipped .task-row-actions', 'Retry'] },
-  { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?', 'css:.task-head-title', 'css:.task-remove-row'] },
+  { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?', 'css:.task-head-title', 'Remove task'] },
   // (Checked by its own parts, not its heading: with the keyboard open on a small phone the heading scrolls up out of
   // view, as "Claude builds it" and the title come before the text box, as in New task.)
   { name: 'task-edit', page: 'project', situation: 'The person wants to change what a task asks for before it is built.', steps: [tap('Tasks'), tap('Add a farewell function'), pressText('.task-details .task-actions button', 'Edit')], shows: ['css:input.task-title-edit', 'Save changes', 'Model:'],
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
-  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['Claude builds it'], typing: DIALOG_BOX },
+  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['New branch from', 'Not ready?', 'css:.new-task-actions'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
   // A job that ignores Ctrl+C (on "stuck"): Stop was pressed, it is still running, so "Force stop" is offered.
   { name: 'console-stuck', page: 'stuck', situation: "A job was asked to stop but ignores it; the person wants to see that it is still stopping and end it with Force stop.", steps: [tap('Console'), tap('Stuck job')], shows: ['Stuck job', 'Force stop'] },
@@ -540,7 +544,8 @@ export const SCREENS = [
   { name: 'chat-task-remove', page: 'project', situation: 'Claude suggests removing a task from the task list; the person decides whether to remove it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-task-remove-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['suggests removing task 2', 'Task 2: Add a goodbye message', 'folded into task 1', 'Remove task', 'No thanks'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
   // "Send to GitHub" pressed while not signed in (the tour's gh is signed out): the sign-in, and GitHub's website instead.
-  { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub')], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
+  // (The sign-in box is scrolled into view: on a short phone the issue window's other fields push it below the fold.)
+  { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.report-signin .report-web'); i++) await new Promise((r) => setTimeout(r, 100)); document.querySelector('.report-signin .report-web')?.scrollIntoView({ block: 'end' }); })()`)], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
   { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger output')], shows: ['Output of npm test'] },
   { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?', 'When Claude reaches its usage limit'] },
   // Picking in the list itself: a click on a waiting task picks it (marked as picked, and counted on the start button).
@@ -548,8 +553,8 @@ export const SCREENS = [
   // Autopilot is on and building one task (the "autopilot" project, see seedAutopilotProject): the one "Stop autopilot" and
   // "Stop Claude" buttons, and the question each asks: stop the task too, or only autopilot / only Claude.
   { name: 'tasks-autopilot-building', page: 'autopilot', situation: 'Autopilot is building a task and the person looks at the task list, to see what it is doing and how to stop it.', steps: [tap('Tasks')], shows: ['Stop autopilot', 'Greet people by the time of day'] },
-  { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day.', 'Stop autopilot and the task', 'Only stop autopilot', 'Cancel'] },
-  { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task.', 'Stop Claude and autopilot', 'Only stop Claude on this branch', 'Cancel'] },
+  { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day. Stop it too?', 'Cancel', 'Only autopilot', 'Stop both'] },
+  { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task. Stop autopilot too?', 'Cancel', 'Only this branch', 'Stop both'] },
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
@@ -593,9 +598,8 @@ export const STACK_OK = [
   // The Console's tab bar on a narrow Console: its tabs scroll sideways on a row of their own, "+ New job", "+ Terminal"
   // (and "Split") under them, so the tabs keep the whole width (styles.css: .term-bar at a container under 460px).
   '.term-bar',
-  // "Claude builds it [on a new branch from] [branch]" in the task windows: a sentence with two pickers that wraps
-  // onto a second line on a phone on purpose (styles.css, .task-from). The option text sits inside a picker, so the
-  // tour waits for the sentence's own words.
+  // "Branch [New branch from | Continue] [branch ▾]" in the task windows: on a phone the label and toggle share a line
+  // and the branch picker goes full width under them on purpose (styles.css, .task-from).
   '.task-from',
 ];
 
@@ -796,6 +800,30 @@ function addStoppedBranch(demoPath, env) {
 }
 
 /**
+ * A short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, for
+ * "Claude's steps" under its summary. Returns the log's path.
+ */
+function seedDoneLog(dataDir) {
+  const log = path.join(dataDir, 'logs', `${branchSlug('feature/farewell')}-tour.jsonl`);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const said = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+  const tool = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (id, content) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+  const events = [
+    said("I'll add farewell() next to greet() and test it the same way."),
+    tool('tour-d1', 'Read', { file_path: 'greet.js' }), result('tour-d1', '1\texport function greet(name) {\n2\t  return `Hello, ${name}`;\n3\t}'),
+    tool('tour-d2', 'Write', { file_path: 'farewell.js', content: '…' }), result('tour-d2', 'File created successfully at: farewell.js'),
+    tool('tour-d3', 'Bash', { command: 'npm test', description: 'Run the tests' }),
+    result('tour-d3', '> demo@ test\n> node --test\n\n✔ greets by name (0.6ms)\n✔ says goodbye (0.2ms)\nℹ tests 2\nℹ pass 2\nℹ fail 0'),
+    tool('tour-d4', 'Bash', { command: 'git add -A && git commit -m "Say goodbye as well as hello"', description: 'Commit' }),
+    result('tour-d4', '[feature/farewell 8c1d2e4] Say goodbye as well as hello\n 2 files changed, 12 insertions(+)'),
+    { type: 'result', subtype: 'success', result: 'Added `farewell(name)` in farewell.js. The tests pass. Nothing is left open.' },
+  ];
+  fs.writeFileSync(log, `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+  return log;
+}
+
+/**
  * The job of the branch Claude is still building (WORKING_BRANCH), seeded like the finished and failed ones but saved
  * as running: marked as the tour's sample, so the test copy (started with BRANCH_SPACE_SAMPLE_JOBS=1) keeps it showing
  * as running instead of interrupted (see keepsSampleRunning in server/jobs.js). No Claude runs for it, and it has no
@@ -965,6 +993,8 @@ function seedProject(dataDir) {
       costUsd: 0.42, usage: { input: 10, cacheWrite: 10000, cacheRead: 200000, output: 4000, turns: 12 },
       // Where its 20 minutes went (see server/buildTime.js), for "Where the time went" at the end of its panel.
       time: tourTime(1),
+      // Its steps, folded under its summary in its panel (see claudeStepsPart in branchPanelOrder.js).
+      log: seedDoneLog(dataDir),
     },
     {
       id: 'tour-job-2', branch: 'feature/excited', base: 'main', kind: 'task', prompt: 'Make the greeting excited, with three exclamation marks.',
@@ -1223,6 +1253,20 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'echo "Saved 1 plot"',
       ].join('; '),
     });
+    // …and a finished job whose files were deleted since (as Tidy up or a deleted branch does with a branch's folder): one
+    // picture, its page and a folder of its other files go once it has finished (below), one picture and one file stay,
+    // for the "removed" tiles and tags.
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'Removed files', command: [
+        "printf 'tidied/\\n' >> .git/info/exclude",
+        'mkdir -p tidied/out',
+        `${plot(500, 250, '#9c6644')} > tidied/accuracy-by-epoch.svg`,
+        `${plot(500, 250, '#3a5a40')} > tidied/still-here.svg`,
+        "echo '<h1>Report</h1>' > tidied/report.html",
+        "printf 'a,b\\n1,2\\n' > tidied/out/scores.csv; echo 'kept' > tidied/notes.txt",
+        'echo "Saved 2 plots, a report and 2 files"',
+      ].join('; '),
+    });
     // …and a job run several times, on main and on feature/farewell ("Unit tests"), beside one run only there ("Lint"), so
     // a version's list of runs groups them by job, with runs on other versions counted (see CommitRuns.jsx).
     const tests = await api(p, '/console/jobs', { branch: 'main', command: 'echo "12 tests passed"', name: 'Unit tests' }).catch((err) => log(`Couldn't start the Unit tests job: ${err.message}`));
@@ -1242,6 +1286,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'feature/farewell', command: 'echo "lint: no problems"', name: 'Lint' }).catch((err) => log(`Couldn't start the Lint job: ${err.message}`));
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
+    for (const rel of ['tidied/accuracy-by-epoch.svg', 'tidied/report.html', 'tidied/out']) fs.rmSync(path.join(demoPath, rel), { recursive: true, force: true });
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');

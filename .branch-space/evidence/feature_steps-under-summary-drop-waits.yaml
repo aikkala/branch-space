@@ -1,0 +1,43 @@
+done:
+  - Once Claude's job is not running (finished, stopped, failed, out of usage, waiting for an answer), "Claude's steps" show in the task card right under Claude's summary, folded by default with the existing fold toggle
+  - While Claude works, the steps stay open in the "now" card, as before; they show in only one place, and the scroll anchoring on the switch still works
+  - The "Claude started N background waits here" note is gone from the branch panel; the app-log warning and the counting (used to end idle jobs) stay
+  - If a job is ended as unfinished because it was left waiting, the unfinished note names a timer Claude set; waitsFlag no longer makes a note
+  - Doc comments, tests and Code Space descriptions are updated; npm test, lint, vite build and the phone tour of the branch panel screens pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: claudeStepsPart puts Claude's steps in the task part once the job is not running, in the now part while it runs, and in the details only without a job
+    done: [1, 2, 5]
+    files: [web/src/branchPanelOrder.js, server/branchPanelOrder.test.js, .branch-space/code/web/src/branchPanelOrder.js.yaml]
+    evidence:
+      - { kind: test, what: Branch panel order and steps placement, test: server/branchPanelOrder.test.js }
+  - claim: The branch panel shows the steps folded right under Claude's summary once it has finished (unfolding there is not remembered), and open under its progress while it works; a fresh section per place and job, so the switch folds them
+    done: [1, 2]
+    files: [web/src/SidePanel.jsx, .branch-space/code/web/src/SidePanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Source checks of where the steps render and that they start folded there, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Finished branch with "▸ Claude's steps" folded under the summary (phone), file: steps-folded-390x844.png }
+      - { kind: picture, what: The same steps unfolded in place, file: steps-unfolded-390x844.png }
+      - { kind: picture, what: Working branch, steps still open under the progress, file: working-390x844.png }
+      - { kind: text, what: Scroll anchoring, text: "usePanelAnchor and anchoredScroll are unchanged; they anchor on the now part, which still exists in both layouts. Moving the steps out of the details only makes the full layout shorter below the anchor." }
+  - claim: The background-waits note is no longer shown or made; waitsFlag keeps only the counts and timers, the app-log warning and the counting stay, and an idle-ended job's unfinished reason names a timer Claude set
+    done: [3, 4]
+    files: [server/backgroundWaits.js, server/jobs.js, web/src/styles.css, server/backgroundWaits.test.js, server/jobIdle.test.js, .branch-space/code/server/backgroundWaits.js.yaml, .branch-space/code/server/jobs.js.yaml]
+    evidence:
+      - { kind: test, what: Background waits counting, flag and app-log warning, test: server/backgroundWaits.test.js }
+      - { kind: test, what: Idle job ended as unfinished names the timer, test: server/jobIdle.test.js }
+      - { kind: command, what: No panel code reads the note any more, command: "! grep -rn 'backgroundWaits\\|waits-note' web/src" }
+  - claim: The phone tour's finished sample job has a step log, a new branch-done-steps screen shows the steps unfolded under the summary, and the issue sign-in screen scrolls its sign-in box into view
+    done: [5]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/evidence/feature_steps-under-summary-drop-waits.yaml]
+    evidence:
+      - { kind: command, what: The issue sign-in screen reaches both its lines at every size (it scrolls the sign-in box into view), command: "npm run phone-tour -- --out /tmp/signin-tour --only chat-issue-signin", expect: "Phone tour passed", result: "Passed; it failed at 360x740 in the full run because a checkbox already on the base branch pushed the box below the fold" }
+      - { kind: text, what: Full tour, text: "Full run (618 screenshots) failed only on chat-issue-signin 360x740, fixed above; branch-done-steps and the other branch panel screens were ok" }
+      - { kind: command, what: Tour of the branch panel screens at phone sizes, command: "npm run phone-tour -- --out /tmp/steps-tour --only branch-done,branch-done-steps,branch-done-end,branch-failed,branch-failed-end,branch-working,branch-working-end,branch-plain,task-unfinished --phone-only", expect: "Phone tour passed", result: "Passed (exit 0); screenshots looked at" }
+  - claim: Whole suite, lint and build pass
+    done: [5]
+    files: []
+    evidence:
+      - { kind: command, what: npm test, command: "npm test", result: "2656 tests, 2650 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: lint, command: "npm run lint" }
+      - { kind: command, what: build, command: "npx vite build" }

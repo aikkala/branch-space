@@ -1,0 +1,10 @@
+done:
+  - A closing chat keeps its last contents during the fade instead of showing an empty frame
+  - After the fade the contents are released
+claims:
+  - claim: ChatPanel wraps the body and re-renders the last open props with the closed class for 300 ms after closing.
+    done: [1, 2]
+    files: [web/src/ChatPanel.jsx, .branch-space/code/web/src/ChatPanel.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build", result: passes }
+      - { kind: text, what: Not checked visually in a browser; logic reviewed only }

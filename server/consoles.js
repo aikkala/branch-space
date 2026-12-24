@@ -345,6 +345,44 @@ export function madeFile(c, rel) {
   return consoleFile(c, rel);
 }
 
+// Whether a path is there, remembered for a moment so a chat with many runs, sent again on every change, doesn't look
+// at each file every time (see withRemoved).
+const THERE_FOR_MS = 2000;
+const there = new Map();
+function exists(full, now) {
+  const seen = there.get(full);
+  if (seen && now - seen.at < THERE_FOR_MS) return seen.yes;
+  if (there.size > 5000) there.clear();
+  const yes = fs.existsSync(full);
+  there.set(full, { at: now, yes });
+  return yes;
+}
+
+/**
+ * The lists of files run `r` made, as the page gets them, with each file that is no longer there marked `removed: true`
+ * (kept on the list, so the page can say it went; most likely removed with its branch's copy by Tidy up or a deleted
+ * branch): `pictures` (pictures and pages) and `otherFiles` inside its folder (`folder`, or the one in `madeIn`), and
+ * `outsidePictures` (full paths). Looked at when asked for, never watched. Only the lists `r` has are returned; one
+ * without a known folder keeps its own files as they are. `now`: for tests.
+ */
+export function withRemoved(r, { folder = r?.folder ?? r?.madeIn?.folder ?? null, now = Date.now() } = {}) {
+  const out = {};
+  if (!r) return out;
+  const root = folder ? path.resolve(folder) : null;
+  const rootThere = root ? exists(root, now) : false;
+  const mark = (list, full) => list.map((p) => {
+    const { removed, ...rest } = p ?? {};
+    const at = p?.path ? full(p.path) : null;
+    return at && !exists(at, now) ? { ...rest, removed: true } : rest;
+  });
+  const inside = (rel) => (rootThere ? path.resolve(root, rel) : root ? root : null);
+  for (const key of ['pictures', 'otherFiles']) {
+    if (Array.isArray(r[key])) out[key] = root ? mark(r[key], inside) : r[key];
+  }
+  if (Array.isArray(r.outsidePictures)) out.outsidePictures = mark(r.outsidePictures, (p) => (path.isAbsolute(p) ? p : null));
+  return out;
+}
+
 /** Whether a file (its `fs.Stats`) can be run: an execute bit is set (never the case on Windows). */
 export function isExecutable(st) {
   return process.platform !== 'win32' && (st.mode & 0o111) !== 0;

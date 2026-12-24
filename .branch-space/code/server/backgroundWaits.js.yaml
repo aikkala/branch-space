@@ -12,8 +12,8 @@ symbols:
     description: The counts of a whole stream of events at once.
     fingerprint: df974313
   waitsFlag:
-    description: What a job keeps when a run piled up waits or set a timer, with the short plain-language note the branch panel shows (naming the timer tools); nothing when the counts are within the limits.
-    fingerprint: a285cb4a
+    description: What a job keeps when a run piled up waits or set a timer (the counts and the timer tools), for the app log's one warning and to name the timer when the job is ended as unfinished; nothing when the counts are within the limits. The branch panel doesn't show it.
+    fingerprint: bfdedbf9
   waitsWarning:
     description: The line the app log gets when a run piled up waits or set a timer, naming the branch and the counts or the timer tools.
     fingerprint: d6292ca5

@@ -1,0 +1,9 @@
+done:
+  - "Next problem ›" in the app log is no longer cut off at 390x844 and 360x740
+claims:
+  - claim: On phones the app log's step row drops the counter (already in the text above) and the two buttons share the row.
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Phone tour of the app-log screen reports no clipped text, command: "npm run phone-tour -- --out /tmp/tour --only app-log --phone-only", expect: "Phone tour passed" }
+      - { kind: picture, what: App log at 360x740, file: app-log-360x740.png }

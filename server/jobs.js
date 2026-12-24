@@ -1645,8 +1645,9 @@ export class Jobs extends EventEmitter {
 
   /**
    * Count the background commands Claude starts and how often it is woken after its first result (see
-   * backgroundWaits.js). Past the limits, the app log gets one warning and the job a flag (`backgroundWaits`) for the
-   * branch panel; the flag's counts keep up while it goes on.
+   * backgroundWaits.js). Past the limits, the app log gets one warning and the job a flag (`backgroundWaits`: the
+   * counts and any timer Claude set, named in the unfinished reason if it is ended idle, see unfinishedByBranchSpace);
+   * the flag's counts keep up while it goes on.
    */
   noteWaits(job, ev) {
     let waits = this.waitCounters.get(job);
@@ -1771,7 +1772,7 @@ export class Jobs extends EventEmitter {
 
   /**
    * Why Branch Space itself counts `job`'s work as unfinished, or null: Claude was left waiting on a background command
-   * after its final message and had to be ended (see noteIdle), or it handed over a command past the limit, which was
+   * after its final message and had to be ended (see noteIdle; a timer it set is named), or it handed over a command past the limit, which was
    * not run (see afterClaude). Said once in the app log; the passing flags are cleared.
    */
   unfinishedByBranchSpace(job) {
@@ -1785,7 +1786,9 @@ export class Jobs extends EventEmitter {
     }
     if (leftWaiting) {
       appendLog({ source: 'jobs', level: 'warn', text: `Claude on ${job.branch} was left waiting on a background command after its final message, with nothing running that would wake it; Branch Space ended it after ${took(this.idleAfterResultMs)} and marked the work unfinished.` });
-      return `Claude was left waiting on a background command after its final message (nothing would wake it again), so Branch Space ended it after ${took(this.idleAfterResultMs)}. Check what it did, or continue the task.`;
+      const timers = job.backgroundWaits?.timers ?? [];
+      const timer = timers.length ? ` It had set a timer to wake itself later (${timers.join(' and ')}).` : '';
+      return `Claude was left waiting on a background command after its final message (nothing would wake it again), so Branch Space ended it after ${took(this.idleAfterResultMs)}.${timer} Check what it did, or continue the task.`;
     }
     return null;
   }

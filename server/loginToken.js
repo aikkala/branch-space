@@ -214,7 +214,12 @@ export function loginPage({ file, wrong = false, used = false }) {
   main { max-width: 30rem; margin: 1.5rem; padding: 1.5rem; border-radius: 12px; background: rgba(255,255,255,0.05); }
   h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
   p { line-height: 1.45; margin: 0 0 0.75rem; }
+  ol { line-height: 1.45; margin: 0 0 1rem; padding-left: 1.4rem; }
+  li { margin: 0 0 0.6rem; }
   code { font-size: 0.95em; word-break: break-all; }
+  .cmd { display: flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0; padding: 0.35rem 0.35rem 0.35rem 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.07); }
+  .cmd code { flex: 1 1 auto; min-width: 0; }
+  .cmd button { flex: none; padding: 0.2rem 0.6rem; font-size: 0.85rem; background: #3a4470; }
   form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   input { flex: 1 1 14rem; padding: 0.5rem; font: inherit; border-radius: 6px; border: 1px solid #4a5270; background: #121933; color: inherit; }
   button { padding: 0.5rem 1rem; font: inherit; border-radius: 6px; border: 0; background: #5b7cfa; color: #fff; cursor: pointer; }
@@ -222,6 +227,8 @@ export function loginPage({ file, wrong = false, used = false }) {
   @media (prefers-color-scheme: light) {
     body { background: #f3f5fb; color: #1b2033; }
     main { background: #fff; }
+    .cmd { background: #eef0f8; }
+    .cmd button { background: #5b6896; }
     input { background: #fff; border-color: #b8bfd6; }
     .wrong { color: #b3261e; }
   }
@@ -229,8 +236,14 @@ export function loginPage({ file, wrong = false, used = false }) {
 </head>
 <body>
 <main>
-  <h1>Branch Space needs its login token</h1>
-  <p>Open the address the <code>branch-space</code> command printed (it ends in <code>?token=…</code>), or paste the token from <code>${escapeHtml(shownFile(file))}</code> on the computer Branch Space runs on.</p>
+  <h1>Log in to Branch Space</h1>
+  <p>Only browsers that know this computer's Branch Space token can use it, so other programs and other accounts on the computer can't drive Claude through it.</p>
+  <ol>
+    <li>Open the link the <code>branch-space</code> command printed in the terminal (it ends in <code>?token=…</code>).</li>
+    <li>Or paste the token. Run this on the computer Branch Space runs on, and paste what it prints:
+      <span class="cmd"><code id="cmd">${escapeHtml(`cat ${shownFile(file)}`)}</code><button type="button" id="copy" hidden>Copy</button></span>
+    </li>
+  </ol>
   <p class="wrong" id="wrong"${wrong ? '' : ' hidden'}>That isn't this Branch Space's token (it may have been changed). Try the address it printed last.</p>
   <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, within a minute of being opened, and was used already or is too old.</p>
   <form id="login">
@@ -240,6 +253,16 @@ export function loginPage({ file, wrong = false, used = false }) {
   </form>
 </main>
 <script>
+  const copy = document.getElementById('copy');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    copy.hidden = false;
+    copy.addEventListener('click', () => {
+      navigator.clipboard.writeText(document.getElementById('cmd').textContent).then(
+        () => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1500); },
+        () => { copy.hidden = true; }
+      );
+    });
+  }
   const given = new URLSearchParams(location.search).get('back');
   const here = location.pathname.startsWith('/api/') ? '/' : location.pathname + location.search + location.hash;
   const raw = given ?? here;
@@ -258,7 +281,7 @@ export function loginPage({ file, wrong = false, used = false }) {
 `;
 }
 
-const NEEDS_TOKEN = 'Branch Space needs its login token. Open the address the branch-space command printed, or log in at /api/login.';
+const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space command printed (it ends in ?token=), or log in at /api/login.';
 
 /**
  * Express middleware letting through only requests that carry the login token (see the top of this file); `tokens`:

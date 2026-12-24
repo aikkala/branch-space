@@ -7,8 +7,8 @@ symbols:
     fingerprint: ec50c990
   claudeStepsPart:
     description: >
-      Where "Claude's steps" show in the panel: in the "Claude is working" card, under Claude's progress, Chat and Stop, while it works, so what it does is in sight, and back in the details once it has finished, stopped or waits for an answer, so the summary and next actions come first.
-    fingerprint: 72096cf1
+      Where "Claude's steps" show in the panel: in the "Claude is working" card, under Claude's progress, Chat and Stop, open, while it works, so what it does is in sight; once it has finished, stopped, failed or waits for an answer, folded in the task's card right under Claude's summary, which they belong to. In the details only without a task of Claude's.
+    fingerprint: bc4d77ac
   isWorking:
     description: >
       Whether the branch panel uses its working layout: only while Claude's job on the branch is running. Waiting for an answer, stopped, failed and finished keep the full panel.

@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FixesIssues } from './FixesIssues.jsx';
 import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
+import { chatFrame, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { UsualPlaceButton } from './UsualPlace.jsx';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
 import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
@@ -60,7 +60,8 @@ const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 /** The size of the area the panel is placed in (the page under the top bar's level: the whole app), kept up to date. */
 function useArea(ref, open) {
   const [area, setArea] = useState(null);
-  useEffect(() => {
+  // (Measured before the page is painted, so a chat opening into its saved box is drawn there from the start.)
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const measure = () => {
       const parent = ref.current?.offsetParent;
@@ -99,7 +100,7 @@ function useTopBarBottom() {
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the ones set aside with "New chat" ("closed" in the
  * code; "Earlier chats" lists both, to go back to: a "New chat" button for the main line and the chat on show, then
- * one group per branch (the main line's too; the branch on show first) with its chat now and its set-aside ones, marked "set aside", then a "Tidy up" card and the end of the list;
+ * one group per branch (the main line's too; the branch on show first) with its chat now and its set-aside ones (under a "Set aside" heading when the branch has a chat now), then a "Tidy up" card and the end of the list;
  * each by its short topic title, or the first thing asked until it has one, with the last thing said fainter under it,
  * see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete branches' chats for good, `onForgetClosed(id)` and
  * `onForgetOldClosed({ ids })` set-aside ones). While the list is shown the message box is hidden. `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
@@ -134,7 +135,33 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
+// How long the closed chat keeps its last contents while it fades out (the .chat transition in styles.css is 0.25 s).
+const FADE_MS = 300;
+
+/**
+ * The chat, which keeps showing its last contents while it fades out after closing (instead of an empty frame),
+ * then lets them go.
+ */
+export function ChatPanel(props) {
+  const shown = !!(props.open && props.branch);
+  const last = useRef(props);
+  if (shown) last.current = props;
+  const [fading, setFading] = useState(false);
+  useLayoutEffect(() => {
+    if (shown) {
+      setFading(false);
+      return undefined;
+    }
+    if (!last.current.open) return undefined; // never was open: nothing to fade
+    setFading(true);
+    const t = setTimeout(() => setFading(false), FADE_MS);
+    return () => clearTimeout(t);
+  }, [shown]);
+  if (!shown && fading) return <ChatPanelBody {...last.current} {...{ open: false, placement: props.placement }} />;
+  return <ChatPanelBody {...props} />;
+}
+
+function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -291,7 +318,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const sendNow = useRef(null);
   const keys = useSendKeys((e) => sendNow.current?.(e));
 
-  if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
+  // Where it is drawn (its placement's classes and box), the same open or closed: closed, it fades out where it was
+  // (a moved or full-screen chat only fades; in its built-in place it also slides left, see styles.css), and it opens
+  // there again rather than sliding in from the built-in place.
+  const frame = chatFrame({ box, full, liveBox, phone, area, belowBar });
+  const frameStyle = stack.style ? { ...frame.style, ...stack.style } : frame.style;
+
+  if (!branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" />;
 
   // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
   const numbers = commandNumbers(messages);
@@ -350,10 +383,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     window.addEventListener('pointercancel', up);
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
-  const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
-    : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
-  const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
+  const { shown } = frame;
 
   const send = async (e) => {
     e?.preventDefault();
@@ -495,12 +525,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     }
   };
-  // A set-aside chat in "Earlier chats" (marked "set aside"): picking it reopens it as its branch's chat; its × deletes it.
+  // A set-aside chat in "Earlier chats" (no mark of its own: the list says it): picking it reopens it as its branch's chat; its × deletes it.
   const earlierCard = (c) => (
     <div key={c.id} className="chat-history-item has-close chat-history-earlier">
       <button className="chat-history-open" onClick={() => reopen(c.id)} title="Go back to this set-aside chat and carry on where you left off (it becomes this branch's chat again)">
         <span className="chat-history-meta">
-          <span className="chat-history-aside-mark" title={SET_ASIDE}>set aside</span>
           <span className="muted">
             last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
             {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
@@ -540,7 +569,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   );
 
   return (
-    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={stack.style ? { ...style, ...stack.style } : style} {...stack.handlers}>
+    <aside className={`chat${frame.className}${open ? '' : ' closed'}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} aria-hidden={open ? undefined : 'true'} {...stack.handlers}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}

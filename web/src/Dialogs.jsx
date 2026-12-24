@@ -710,30 +710,37 @@ const TALK_TITLE = 'Not sure yet? Discuss it with Claude in the chat first. Noth
 const PLAN_BUILD_TITLE = 'Build it, but only after Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
 
 /**
- * Where Claude builds a task, as one sentence: "Claude builds it [on a new branch from ▾ / right on ▾] [branch ▾]".
- * `onBase`: right on the branch (committing there, no new branch). `blockFor(branch)`: why "right on" can't be picked
- * for a branch (the main line, merged, Claude working there; see onBaseBlock), or null; it is then greyed out with that
- * as its hover text, and picking such a branch switches back to "on a new branch from". `onChange({ base, onBase })`.
+ * Where Claude builds a task, as a labelled row: "Branch  [ New branch from | Continue ]  [ main (main line) ▾ ]".
+ * "Continue" is building right on the branch (`onBase`: committing there, no new branch). `blockFor(branch)`: why that
+ * can't be picked for a branch (the main line, merged, Claude working there; see onBaseBlock), or null; "Continue" is
+ * then greyed out with that as its hover text, and picking such a branch switches back to "New branch from".
+ * `onChange({ base, onBase })`.
  */
-export function TaskFrom({ base, onBase = false, choices, defaultBranch, blockFor = null, onChange, disabled = false, lead = 'Claude builds it' }) {
+export function TaskFrom({ base, onBase = false, choices, defaultBranch, blockFor = null, onChange, disabled = false }) {
   const blocked = blockFor?.(base) ?? null;
   const pickBranch = (b) => onChange({ base: b, onBase: onBase && !blockFor?.(b) });
+  const baseName = `${base}${base === defaultBranch ? ' (main line)' : ''}`;
+  const ways = [
+    { on: false, label: 'New branch from', off: false, title: 'Claude makes a new branch for it from the branch picked here and works there.' },
+    { on: true, label: 'Continue', off: !!blocked && !onBase,
+      title: blocked ? `Continuing isn't available: ${blocked}.` : `Claude commits on ${base} itself, on top of its work so far, instead of making a new branch.` },
+  ];
   return (
-    <p className="task-from">
-      <span>{lead}</span>
-      <select className="plain-select" value={onBase ? 'on' : 'new'} disabled={disabled} aria-label="How Claude builds it"
-              onChange={(e) => onChange({ base, onBase: e.target.value === 'on' })}
-              title={onBase
-                ? `Claude commits on ${base} itself, on top of its work so far, instead of making a new branch.`
-                : blocked ? `“right on” isn't available: ${blocked}.` : 'Claude makes a new branch for it from this one and works there. Or pick “right on” to continue this branch itself.'}>
-        <option value="new">on a new branch from</option>
-        <option value="on" disabled={!!blocked && !onBase} title={blocked ?? 'Continue this branch: Claude commits on it directly'}>right on</option>
+    <div className="task-from">
+      <span className="task-from-label" id="task-from-label">Branch</span>
+      <div className="task-from-toggle" role="radiogroup" aria-labelledby="task-from-label">
+        {ways.map((w) => (
+          <button key={w.label} type="button" role="radio" aria-checked={onBase === w.on} className={onBase === w.on ? 'on' : ''}
+                  disabled={disabled || w.off} title={w.title} onClick={() => onBase !== w.on && onChange({ base, onBase: w.on })}>
+            {w.label}
+          </button>
+        ))}
+      </div>
+      <select className="plain-select task-from-branch" value={base} disabled={disabled} onChange={(e) => pickBranch(e.target.value)} aria-label="Branch"
+              title={`${baseName}: ${onBase ? 'the branch Claude continues' : 'when it is built, Claude makes a new branch for it from this one and works there'}`}>
+        {choices.map((b) => <option key={b} value={b} title={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
       </select>
-      <select className="plain-select" value={base} disabled={disabled} onChange={(e) => pickBranch(e.target.value)} aria-label="Start from"
-              title={onBase ? 'The branch Claude continues' : 'When it is built, Claude makes a new branch for it from this one and works there.'}>
-        {choices.map((b) => <option key={b} value={b}>{b}{b === defaultBranch ? ' (main line)' : ''}</option>)}
-      </select>
-    </p>
+    </div>
   );
 }
 
@@ -809,7 +816,7 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
   };
 
   return (
-    <Modal onCancel={onCancel} name="new-task">
+    <Modal onCancel={onCancel} name="new-task" className="new-task-window">
       <form onSubmit={submit}>
         <h2>{issue ? 'New task from an issue' : focus ? 'New task here' : 'New task'}</h2>
         {focus && (
@@ -865,11 +872,13 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         {/* Footer: quiet links on the left (talk it over, keep as a draft); Cancel, "Add and build" (building now folded
             into one button with a small menu) and "Add to the list" on the right. */}
         <div className="actions new-task-actions keep-in-reach">
-          <span className="new-task-later">
+          <span className="new-task-later muted small">
+            Not ready?
             {onTalk && (
-              <button type="button" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+              <button type="button" className="link" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
             )}
-            <button type="button" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Keep what you wrote as a draft, not built. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
+            {onTalk && <span aria-hidden="true">·</span>}
+            <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Keep what you wrote as a draft, not built. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
           </span>
           <span className="new-task-main">
             <button type="button" onClick={onCancel}>Cancel</button>
@@ -1114,7 +1123,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     setBusy(null);
     setEditing(false);
   });
-  // "Claude builds it [on a new branch from / right on] [branch]", for the edit view and Claude's suggestions.
+  // "Branch [New branch from | Continue] [branch]", for the edit view and Claude's suggestions.
   const where = (
     <TaskFrom base={base} onBase={onBase} choices={branches.includes(task.base) ? branches : [task.base, ...branches]} defaultBranch={defaultBranch}
               blockFor={onBaseBlock} disabled={!!busy} onChange={(next) => { setBase(next.base); setOnBase(next.onBase); }} />
@@ -1360,6 +1369,10 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {error && <div className="error">{error}</div>}
       <div className="actions task-actions">
+        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
+                title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
+          {busy === 'remove' ? 'Removing…' : 'Remove task'}
+        </button>
         <span className="spacer" />
         <button onClick={onCancel} title="Close this window; nothing changes">Cancel</button>
         {canEdit && (
@@ -1388,13 +1401,6 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}</button>
           </>
         )}
-      </div>
-      {/* Apart from the buttons that build it, so it isn't pressed by mistake for one of them. */}
-      <div className="actions task-remove-row">
-        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
-                title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
-          {busy === 'remove' ? 'Removing…' : 'Remove task'}
-        </button>
       </div>
     </Modal>
   );

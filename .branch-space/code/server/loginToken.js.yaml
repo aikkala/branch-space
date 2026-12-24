@@ -22,7 +22,7 @@ symbols:
     notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered.
     fingerprint: 103895ac
   loginPage:
-    description: "The page a browser without the token gets: says where the token is and takes it, or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
+    description: "The page a browser without the token gets: says why a token is needed and the two ways in (the printed address, or `cat` of the token file with a copy button), and takes the token or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
     fingerprint: 1adb0dce
   withToken:
     description: "A page's address with the token in it, as the `branch-space` command prints it."

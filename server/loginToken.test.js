@@ -117,7 +117,11 @@ test('without the token nothing is answered: requests get 401, pages the login p
     res = await go('/p/x/', { headers: { accept: 'text/html' } });
     assert.equal(res.status, 401);
     const page = await res.text();
-    assert.match(page, /needs its login token/);
+    assert.match(page, /<h1>Log in to Branch Space<\/h1>/);
+    assert.match(page, /<code id="cmd">cat [^<]*token<\/code>/);
+    assert.match(page, /id="copy"/);
+    const script = page.match(/<script>([\s\S]*)<\/script>/)[1];
+    assert.doesNotThrow(() => new Function(script), 'the inline script parses');
     assert.match(page, /token/);
     assert.ok(!page.includes(token), 'the login page never shows the token');
     // A wrong token, in the header or the cookie, is no better.

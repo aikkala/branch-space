@@ -196,7 +196,7 @@ test('another user account on this computer, without the login token, can neithe
   assert.equal(fs.existsSync(marker), false);
   const page = await request(`/p/${projectId}/`, { token: false, headers: { accept: 'text/html' } });
   assert.equal(page.status, 401);
-  assert.match(page.body, /needs its login token/);
+  assert.match(page.body, /Log in to Branch Space/);
   assert.ok(!page.body.includes(token));
   // Nor the live updates.
   const socket = await new Promise((resolve, reject) => {

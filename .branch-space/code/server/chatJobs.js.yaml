@@ -141,8 +141,8 @@ symbols:
     description: "The variables a job was given for itself only, with their values, to run it again with them."
     fingerprint: 28b2b705
   ChatJobs.view:
-    description: "A job as the page and the chat see it, with the secret values of its own variables left out."
-    fingerprint: 605191ee
+    description: "A job as the page and the chat see it, with the secret values of its own variables left out and the files it made that are gone since marked removed (see withRemoved in consoles.js)."
+    fingerprint: bcec53d5
   ChatJobs.keys:
     description: "Keys pressed in a running job's Terminal view go straight to its program, exactly as a terminal sends them, so full-screen programs, tab completion and prompts that redraw work. Nothing of it is kept; a password typed there is still kept out of what the job prints back."
     fingerprint: 2503e6f5

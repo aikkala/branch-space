@@ -956,7 +956,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
   padding: 28px 16px 14px; backdrop-filter: blur(8px); box-shadow: 0 12px 40px var(--c-chat-shadow);
 }
 .console-win.floating { z-index: var(--win-z, 10); }
-.app:has(.chat.full) .console-win { z-index: 16; }
+.app:has(.chat.full:not(.closed)) .console-win { z-index: 16; }
 .console-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .console-win-head h2 { margin: 0; font-size: 17px; }
 .console-win-intro { margin: 2px 0 8px; }
@@ -1073,7 +1073,6 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
-.waits-note { color: var(--c-task-skipped); }
 .job-status.question { color: var(--c-question); }
 .job-status.limit { color: var(--c-out-of-usage); }
 .question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
@@ -1130,6 +1129,8 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
    "darker" a see-through black; the light theme turns these around (its block is at the end of this file). */
 :root, [data-theme] {
   --c-primary-ink: var(--text); /* the words on a main button */
+  --c-toggle-on-bg: var(--c-primary); /* the picked half of a two-way toggle (where a task is built) */
+  --c-toggle-on-text: var(--c-primary-ink);
   --c-button-on: rgba(255, 255, 255, 0.1); /* the chosen one of a pair of buttons (a package's "use") */
   --c-soft-bg: rgba(255, 255, 255, 0.04); /* a slightly raised box: summaries, ideas, a commit's message */
   --c-job-status-bg: rgba(255, 255, 255, 0.08); /* a job's small status pill */
@@ -1195,6 +1196,8 @@ button.wide { width: 100%; margin-top: 4px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .actions button { white-space: nowrap; }
 .modal.task-details { width: min(680px, 100%); }
+/* The New task window is as wide as a task's, so its footer (quiet links, three buttons) fits on one row. */
+.modal.new-task-window { width: min(680px, 100%); }
 .error { margin-top: 12px; color: var(--c-conflict); font-size: 14px; }
 .pr-writing { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: var(--c-pr-writing-bg); color: var(--muted); font-size: 13px; }
 .pr-writing > span:not(.spinner) { flex: 1 1 260px; }
@@ -1240,6 +1243,9 @@ button.link:hover { background: none; }
   transition: transform 0.25s, opacity 0.25s;
 }
 .chat.closed { transform: translateX(-30px); opacity: 0; pointer-events: none; }
+/* Closed after being moved or made full screen, it keeps that place (see chatFrame in chatPlacement.js) and only fades:
+   the slide to the left suits only the built-in place at the left edge. */
+.chat.closed.floating, .chat.closed.full { transform: none; }
 .chat.floating { z-index: var(--win-z, 9); transition: opacity 0.25s; box-shadow: 0 12px 40px var(--c-chat-shadow); }
 .chat.full {
   position: fixed; inset: 12px; width: auto; height: auto; z-index: 15;
@@ -1291,6 +1297,14 @@ button.link:hover { background: none; }
 .msg-made-icons .icon-btn:hover, .msg-made-icons .icon-btn:focus-visible { color: var(--c-icon-hover); background: var(--c-made-file); }
 @media (pointer: coarse), (max-width: 700px) { .msg-made-icons .icon-btn { min-width: 36px; min-height: 36px; font-size: 18px; } }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* A file a run made that is gone since (removed with its branch's folder): a muted tile of the same size, and the tag
+   "(removed)" in the style of "(its branch was removed)" in the Console (see PictureTile in ChatRun.jsx). */
+.msg-made-pic-gone { flex-direction: column; gap: 6px; padding: 12px; border-style: dashed; background: var(--c-card-bg); color: var(--muted); text-align: center; }
+.msg-made-gone-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-made-removed { color: var(--muted); font-style: italic; white-space: nowrap; }
+.msg-made-gone-page { display: inline-flex; align-items: baseline; gap: 4px; }
+.msg-made-gone-page button.link:disabled { color: var(--muted); text-decoration: none; cursor: default; opacity: 1; }
+.also-made-file.gone .also-made-text { color: var(--muted); }
 /* Pictures a command saved outside the branch's copy (OutsidePictures in ChatRun.jsx): set apart from its own files. */
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; }
 /* "Other files": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */
@@ -2003,13 +2017,10 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .chat-history-branch { display: flex; flex-direction: column; gap: 4px; }
 .chat-history-branch + .chat-history-branch { margin-top: 6px; }
 .chat-history-branch-name { margin: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A set-aside chat carries a "set aside" mark; under its branch's chat now they sit indented behind a line, below a label. */
+/* Set-aside chats under their branch's chat now sit indented behind a line, below a "Set aside" label (no label or mark when the branch has no chat now). */
 .chat-history-aside { display: flex; flex-direction: column; gap: 6px; }
 .chat-history-aside.under-chat { margin-left: 8px; padding-left: 8px; border-left: 2px solid var(--border); }
 .chat-history-aside-head { margin: 4px 0 0; font-weight: 600; }
-.chat-history-aside-mark { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
-.chat-history-meta:has(.chat-history-aside-mark) { flex-wrap: wrap; justify-content: flex-start; row-gap: 2px; align-items: baseline; }
-.chat-history-meta:has(.chat-history-aside-mark) .muted { white-space: normal; }
 .chat-history-group-note { font-weight: normal; }
 .chat-history-filter { width: 100%; box-sizing: border-box; margin-top: 8px; }
 /* The tidy-up buttons and the end of the list, last in the list where someone clearing out old chats looks. */
@@ -2368,15 +2379,14 @@ h3.question-head { color: var(--c-question); }
 .task-head { display: flex; flex-direction: column; gap: 2px; }
 .task-head-ask { font-size: 13px; font-weight: 500; color: var(--muted); }
 .task-head-title { word-break: break-word; }
-/* "Remove task", on a row of its own under the buttons that build the task. */
-.actions.task-remove-row { justify-content: flex-start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.modal .actions.task-remove-row > button { flex: none; } /* (not stretched across a phone's row like the others) */
-/* The New task window's "Not ready yet? Talk it over first · Save as draft", just above its buttons. */
+/* The New task window's footer: "Not ready? Talk it over first · Save as draft" (quiet links) on the left, the buttons on the right. */
 .new-task-actions { align-items: center; justify-content: space-between; }
 .new-task-later, .new-task-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .new-task-main { justify-content: flex-end; gap: 10px; margin-left: auto; }
-/* "Talk it over first" and "Save as draft" are ordinary buttons (not faint links), so they read as things to press. */
-.new-task-later { gap: 6px 8px; }
+/* "Talk it over first" and "Save as draft" are quiet links in muted text (they are not what the person is mostly here to press). */
+.new-task-later { gap: 4px 8px; }
+.new-task-later button.link { font-size: inherit; }
+.new-task-later button.link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 /* On a phone the links get a line of their own and the three buttons share the next one, never broken in two. */
 @media (max-width: 480px) {
   .new-task-later { flex: 1 1 100%; }
@@ -3204,9 +3214,21 @@ button.cs-review-button { margin-top: 6px; }
 .task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
 .task-focus .link { margin-left: auto; }
 .task-start-note { margin: 4px 0 0; }
-/* "Claude builds it on a new branch from [branch]": the branch picker sits inside the sentence. */
-.modal .task-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 0; font-size: 14px; }
-.modal .task-from .plain-select { display: inline-block; width: auto; max-width: 100%; margin: 0; }
+/* Where a task is built: "Branch [New branch from | Continue] [branch ▾]". The select takes the rest of the row (names are
+   cut with an ellipsis, the full name is its hover text); on a phone it goes under the label and toggle, full width. */
+.modal .task-from { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; margin: 12px 0 0; font-size: 14px; }
+.task-from-label { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+.task-from-toggle { flex: none; display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--c-card-bg); }
+.modal .task-from-toggle button { margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 13.5px; white-space: nowrap; box-shadow: none; }
+.modal .task-from-toggle button + button { border-left: 1px solid var(--border); }
+.modal .task-from-toggle button:hover:not(:disabled):not(.on) { color: var(--text); }
+.modal .task-from-toggle button.on { background: var(--c-toggle-on-bg); color: var(--c-toggle-on-text); font-weight: 600; }
+.modal .task-from-toggle button:disabled:not(.on) { opacity: 0.45; cursor: not-allowed; }
+.modal .task-from .plain-select.task-from-branch { display: block; flex: 1; min-width: 0; width: auto; margin: 0; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .modal .task-from { flex-wrap: wrap; }
+  .modal .task-from .plain-select.task-from-branch { flex: 1 1 100%; }
+}
 /* "continues X" on a task built right on an existing branch. */
 .task-continues { font-weight: 600; }
 /* The New task options (dependency pickers, Code Space summary, model): one card, a row for each, same text size and left edge. */
@@ -4924,6 +4946,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 @media (max-width: 600px) {
   .app-log-entry { grid-template-columns: auto 1fr; }
   .app-log-text { grid-column: 1 / -1; }
+  /* The two step buttons plus "Problem 2 of 3" don't fit one row on a phone: the counter is also in the text above,
+     so drop it here and let the buttons share the row. */
+  .app-log-steps > span { display: none; }
+  .app-log-steps button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
 }
 
 .pr-preview { max-height: 20em; overflow: auto; padding: 8px 12px; margin: 4px 0; border: 1px solid var(--border, currentColor); border-radius: 6px; }
