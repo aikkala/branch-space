@@ -135,7 +135,33 @@ function useTopBarBottom() {
  * its header, and the explanation at the top is folded behind "About this chat" (and, with the branch picker, hidden
  * while typing, when the phone's keyboard leaves little room for the earlier messages).
  */
-export function ChatPanel({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
+// How long the closed chat keeps its last contents while it fades out (the .chat transition in styles.css is 0.25 s).
+const FADE_MS = 300;
+
+/**
+ * The chat, which keeps showing its last contents while it fades out after closing (instead of an empty frame),
+ * then lets them go.
+ */
+export function ChatPanel(props) {
+  const shown = !!(props.open && props.branch);
+  const last = useRef(props);
+  if (shown) last.current = props;
+  const [fading, setFading] = useState(false);
+  useLayoutEffect(() => {
+    if (shown) {
+      setFading(false);
+      return undefined;
+    }
+    if (!last.current.open) return undefined; // never was open: nothing to fade
+    setFading(true);
+    const t = setTimeout(() => setFading(false), FADE_MS);
+    return () => clearTimeout(t);
+  }, [shown]);
+  if (!shown && fading) return <ChatPanelBody {...last.current} {...{ open: false, placement: props.placement }} />;
+  return <ChatPanelBody {...props} />;
+}
+
+function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -298,7 +324,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const frame = chatFrame({ box, full, liveBox, phone, area, belowBar });
   const frameStyle = stack.style ? { ...frame.style, ...stack.style } : frame.style;
 
-  if (!open || !branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" />;
+  if (!branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" />;
 
   // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
   const numbers = commandNumbers(messages);
@@ -543,7 +569,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   );
 
   return (
-    <aside className={`chat${frame.className}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} {...stack.handlers}>
+    <aside className={`chat${frame.className}${open ? '' : ' closed'}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} aria-hidden={open ? undefined : 'true'} {...stack.handlers}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}
