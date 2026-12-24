@@ -1,0 +1,19 @@
+done:
+  - A project opened from its address that already has a local clone opens without waiting for the first fetch
+  - The fetch then runs in the background and brings in new branches (the picture is redrawn when it does)
+  - The very first open still waits for the clone and brings in its branches
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Opening a URL project with an earlier clone no longer waits for the remote; the first fetch runs in the background, redraws the graph when branches came in, and logs a failure instead of blocking.
+    done: [1, 2, 3]
+    files: [server/project.js, server/urlProjectOpen.test.js]
+    evidence:
+      - kind: test
+        what: Opening against a host that doesn't answer returns at once, then the new branch arrives once it answers; the first open still has the remote's branches
+        test: server/urlProjectOpen.test.js
+        result: Passes on the new code; on the old code it fails with "opening did not wait for the download" (opening blocked until the host answered after 8 s)
+  - claim: The docs and the Code Space description say how a URL project opens.
+    done: [1]
+    files: [docs/running.md, .branch-space/code/server/project.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: file, what: Docs section "A project by its address", file: docs/running.md }

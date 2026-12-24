@@ -26,7 +26,7 @@ symbols:
       - Switch autopilot on by itself when Claude allowance would otherwise go unused (Settings → Use leftover Claude allowance), telling the person
       - Post a new issue on this project's GitHub page or on another open project's, with its linked task on that project's list
       - Follow the open PRs on GitHub, including ones from someone else's copy of the project
-      - Notice changes made outside the app, and keep a downloaded project in step with GitHub
+      - Notice changes made outside the app, and keep a downloaded project in step with GitHub (opened again later, it opens at once from its earlier clone and the first download runs in the background)
       - Check GitHub on request in one go (download the latest branches, which for a downloaded project is its full "get latest", and ask about the PRs), saying separately which part failed
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed
       - '"Check GitHub now": download, check the PRs and refresh the open PRs together'
@@ -43,4 +43,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "fac581ed"
+    fingerprint: "78c874b0"
