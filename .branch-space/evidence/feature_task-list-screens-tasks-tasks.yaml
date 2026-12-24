@@ -64,3 +64,8 @@ claims:
     evidence:
       - { kind: command, what: The task screens of the tour, command: "npm run phone-tour -- --out /tmp/tour-tasks --only tasks,tasks-end,tasks-autopilot,tasks-autopilot-pick,task-open,task-edit,new-task-end", expect: "Phone tour passed", result: 'Passed (after one run where task-edit failed: its heading scrolls out of view with the keyboard open on a 360 px phone, so that screen is now checked by its title box, Save changes and Model)' }
       - { kind: command, what: Whole test suite, command: "npm test", result: 2561 pass, 0 fail }
+  - claim: The tour's runs-list and run-again screens look for the Console's current words ("commit" instead of "version", changed on the base branch by ba76146 without updating the tour), so the full tour passes again
+    done: [8]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: The screens that failed in the full tour, command: "npm run phone-tour -- --out /tmp/tour-runs --only console-run-again,commit-runs,commit-runs-jobs,commit-runs-open-run,console-remove-run,commit-runs-remove-run,commit-runs-remove-job", expect: "Phone tour passed", result: 'Passed; before the fix the full tour failed only these 7 screens (28 shots), every task screen passed' }
