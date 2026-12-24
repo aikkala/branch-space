@@ -4,4 +4,4 @@ symbols:
   UsualPlaceButton:
     description: >
       The put-back button and its menu - "Make this its usual place" saves the window's box now, and "Back to the built-in place" (only shown when one is set) forgets it and moves the window there. Its hover text says a right-click changes the usual place (a long press does the same on touch screens); the click that ends a long press doesn't also put the window back.
-    fingerprint: c07017af
+    fingerprint: 52d764af
