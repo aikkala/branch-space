@@ -1,5 +1,5 @@
 description: >
-  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat, and how the chat tells the Console where it is while being dragged.
+  Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat, and how the chat tells the Console where it is while being dragged. Also each window's usual place set by the person (one per window, in this browser, for every project), which its put-back button returns it to instead of its built-in one.
 symbols:
   resizeBox:
     description: Works out the panel's new size when an edge or corner is dragged, keeping the opposite edge still and the panel no smaller than its minimum.
@@ -28,3 +28,18 @@ symbols:
   onChatMoving:
     description: Lets the Console window hear where the chat is while it is being dragged, so it can stay beside it; gives back the way to stop listening.
     fingerprint: 4bb3e47a
+  loadUsual:
+    description: Reads the usual place the person set for a window (the chat, the Console, the task list, the branch panel), or none when its built-in place is its usual one.
+    fingerprint: 050743f5
+  saveUsual:
+    description: Makes a box a window's usual place ("Make this its usual place" on its put-back button), kept in this browser for every project.
+    fingerprint: 0ace5352
+  clearUsual:
+    description: Forgets a window's usual place, so its built-in place is its usual one again ("Back to the built-in place").
+    fingerprint: 61adac3b
+  usualBox:
+    description: Where a window's put-back button sends it - the usual place the person set, fitted into the page now (so one set on a big monitor still fits a laptop), or none for its built-in place.
+    fingerprint: ccccef2f
+  builtInChatWidth:
+    description: The chat's built-in width on a desktop page (32% of it, between 380 and 560 pixels, as --chat-w in styles.css), so the branch picture leaves that much room on the left.
+    fingerprint: a46a886a

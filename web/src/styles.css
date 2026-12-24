@@ -438,15 +438,15 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   transition: left 0.25s, bottom 0.25s;
 }
 .legend-key .legend-caption { flex-basis: 100%; display: block; } /* plain text, so no gap before the colon */
-.legend-key.beside-chat { left: 412px; }
+.legend-key.beside-chat { left: var(--beside-chat-left); }
 /* While the task list is open in its usual corner it would half cover the key, so the key moves to the list's right
-   (380px wide, 16px gaps) and down so their bottom edges line up (16px up, however tall the list is), when the
+   (380px wide, 16px gaps; beside the chat in its built-in place, past the chat too) and down so their bottom edges line up (16px up, however tall the list is), when the
    window has room for both, and is hidden while the list is open when it hasn't.
    A task list moved elsewhere (.floating) or filling the page leaves the key where it is. */
 .app:has(.tasks.win:not(.floating):not(.full)) .legend-key { left: 412px; bottom: 16px; }
-.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: 808px; bottom: 16px; }
+.app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { left: calc(var(--beside-chat-left) + 396px); bottom: 16px; }
 @media (max-width: 1100px) { .app:has(.tasks.win:not(.floating):not(.full)) .legend-key { display: none; } }
-@media (max-width: 1300px) { .app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { display: none; } }
+@media (max-width: 1400px) { .app:has(.tasks.win.beside-chat:not(.floating):not(.full)) .legend-key { display: none; } }
 
 /* ---- stage ------------------------------------------------------------ */
 .stage { position: absolute; inset: 0; }
@@ -1228,8 +1228,12 @@ button.link:hover { background: none; }
 @keyframes slidein { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---- chat with Claude ---------------------------------------------------- */
+/* The chat's built-in width on a desktop (builtInChatWidth in chatPlacement.js does the same sum for the branch
+   picture), and where what sits beside it on the left starts (the task list, its buttons, the key): past the chat and
+   a 16px gap. Phone layouts set their own widths. */
+:root { --chat-w: clamp(380px, 32vw, 560px); --beside-chat-left: calc(16px + var(--chat-w) + 16px); }
 .chat {
-  position: absolute; top: 56px; left: 16px; bottom: 16px; width: 380px; z-index: var(--win-z, 7);
+  position: absolute; top: 56px; left: 16px; bottom: 16px; width: var(--chat-w); z-index: var(--win-z, 7);
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
   padding: 18px 16px 16px; backdrop-filter: blur(8px);
@@ -1524,6 +1528,10 @@ button.link:hover { background: none; }
 }
 .console-run-top .console-buttons > .rerun-group > .rerun-main { flex: 1 1 auto; min-width: 0; }
 .dep-menu.console-rerun-menu { background: var(--c-modal-bg); width: 300px; transform: none; }
+/* The put-back button's menu (right-click or long-press it, see UsualPlace.jsx), right under the button. A long press
+   on it opens the menu rather than selecting text or the system's own menu. */
+.dep-menu.usual-place-menu { background: var(--c-modal-bg); width: 280px; transform: none; }
+.usual-place-button { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .console-form { display: flex; flex-direction: column; gap: 6px; }
 .console-form-branch select { font: inherit; padding: 2px 6px; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 6px; }
 .console-new h3, .console-closed h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
@@ -1721,7 +1729,7 @@ button.link:hover { background: none; }
   .chat-actions-left .attach-button { order: -1; }
   .chat-actions button.chat-send { flex: 0 0 auto; min-width: 5.5em; padding-left: 16px; padding-right: 16px; }
 }
-/* The same on a desktop chat that is narrow (the default width is 380px): the row stays on one line rather than
+/* The same on a desktop chat that is narrow (the built-in width is 380px to 560px): the row stays on one line rather than
    breaking in two. The chat's message area is the container, so it follows however wide the person drags the chat. */
 .chat-input { container-type: inline-size; }
 @container (max-width: 460px) {
@@ -1738,8 +1746,8 @@ button.link:hover { background: none; }
 .send-key-hint kbd { display: inline-block; padding: 0 3px; font: inherit; line-height: 1.3; color: inherit; background: none; border: 1px solid var(--c-kbd-border); border-radius: 3px; }
 .chat-actions .send-key-hint { margin-left: auto; align-self: center; }
 .chat-actions .send-key-hint + button[type="submit"] { margin-left: 0; }
-/* Too narrow for the hint beside the buttons (the default chat is 380px): it takes a small row of its own above them rather than squeezing them. */
-@container (max-width: 520px) {
+/* Too narrow for the hint beside the buttons (the built-in chat is 380px to 560px, so always): it takes a small row of its own above them rather than squeezing them. */
+@container (max-width: 620px) {
   .chat-actions { flex-wrap: wrap; }
   .chat-actions .send-key-hint { order: -1; flex: 1 0 100%; margin: 0 0 -2px; text-align: right; }
 }
@@ -2210,7 +2218,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 
 /* ---- the task list -------------------------------------------------------- */
 .tasks-dock { position: absolute; left: 16px; bottom: 16px; z-index: 8; display: flex; gap: 8px; transition: left 0.25s; }
-.tasks-dock.beside-chat, .tasks.beside-chat { left: 412px; }
+.tasks-dock.beside-chat, .tasks.beside-chat { left: var(--beside-chat-left); }
 .tasks-pill, .tasks-new { background: var(--panel); backdrop-filter: blur(8px); border-radius: 999px; font-size: 13px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px; }
 .tasks-pill.autopilot { border-color: var(--c-autopilot); }
 .tasks-pill.asking { border-color: var(--c-question); }
