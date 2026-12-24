@@ -99,7 +99,7 @@ test('the data folder is measured in plain groups, without following links', asy
     assert.equal(use.total, 2925);
     // "Other" says what it holds, and which of its entries take the most room.
     const other = use.groups.at(-1);
-    assert.match(other.about, /tasks, chats, jobs/);
+    assert.match(other.about, /tasks, chats and the files attached to them, jobs/);
     assert.deepEqual(other.biggest, [{ name: 'jobs.json', bytes: 40 }, { name: 'tasks.json', bytes: 5 }]);
     assert.ok(use.groups.every((g) => g.about));
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);

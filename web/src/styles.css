@@ -4883,6 +4883,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .app-log { display: flex; flex-direction: column; min-height: 0; }
 .app-log > p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
 .app-log-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+/* "Previous problem" · "Problem 2 of 3" · "Next problem": a row of their own under the tools. */
+.app-log-steps { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.app-log-steps > span { white-space: nowrap; }
+.app-log-steps button, .app-log-tools button { white-space: nowrap; }
 .modal label.app-log-filter { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
 .app-log-buttons { display: inline-flex; gap: 8px; }
 .app-log-list {

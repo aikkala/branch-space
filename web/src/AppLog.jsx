@@ -81,18 +81,19 @@ export function AppLogDialog({ onClose, onReport = null }) {
             Only problems
           </label>
           <span className="app-log-buttons">
-            {problemsAt.length > 0 && (
-              <>
-                <button onClick={() => setAt(stepProblem(problemsAt, current, -1))} disabled={pos <= 0}
-                        title="Go to the problem before this one">‹ Previous problem</button>
-                <button onClick={() => setAt(stepProblem(problemsAt, current, 1))} disabled={pos >= problemsAt.length - 1}
-                        title="Go to the problem after this one">Next problem ›</button>
-              </>
-            )}
             <button onClick={load}>Refresh</button>
             <button onClick={copy} disabled={!shown.length}>{copied ? 'Copied' : 'Copy'}</button>
           </span>
         </div>
+        {problemsAt.length > 0 && (
+          <div className="app-log-steps">
+            <button onClick={() => setAt(stepProblem(problemsAt, current, -1))} disabled={pos <= 0}
+                    title="Go to the problem before this one">‹ Previous problem</button>
+            <span className="muted small">Problem {pos + 1} of {problemsAt.length}</span>
+            <button onClick={() => setAt(stepProblem(problemsAt, current, 1))} disabled={pos >= problemsAt.length - 1}
+                    title="Go to the problem after this one">Next problem ›</button>
+          </div>
+        )}
         {error && <p className="error">{error}</p>}
         <div className="app-log-list" ref={listRef} role="log" aria-label="App log">
           {entries === null && !error && <p className="muted">Loading…</p>}
