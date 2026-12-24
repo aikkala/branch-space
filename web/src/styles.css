@@ -2011,13 +2011,10 @@ html[data-output-wrap='off'] .run-output { white-space: pre; word-break: normal;
 .chat-history-branch { display: flex; flex-direction: column; gap: 4px; }
 .chat-history-branch + .chat-history-branch { margin-top: 6px; }
 .chat-history-branch-name { margin: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A set-aside chat carries a "set aside" mark; under its branch's chat now they sit indented behind a line, below a label. */
+/* Set-aside chats under their branch's chat now sit indented behind a line, below a "Set aside" label (no label or mark when the branch has no chat now). */
 .chat-history-aside { display: flex; flex-direction: column; gap: 6px; }
 .chat-history-aside.under-chat { margin-left: 8px; padding-left: 8px; border-left: 2px solid var(--border); }
 .chat-history-aside-head { margin: 4px 0 0; font-weight: 600; }
-.chat-history-aside-mark { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
-.chat-history-meta:has(.chat-history-aside-mark) { flex-wrap: wrap; justify-content: flex-start; row-gap: 2px; align-items: baseline; }
-.chat-history-meta:has(.chat-history-aside-mark) .muted { white-space: normal; }
 .chat-history-group-note { font-weight: normal; }
 .chat-history-filter { width: 100%; box-sizing: border-box; margin-top: 8px; }
 /* The tidy-up buttons and the end of the list, last in the list where someone clearing out old chats looks. */
