@@ -1,0 +1,11 @@
+done:
+  - A test fails when a text the phone tour expects (a screen's `shows`, or the words its tap/click steps press) is no longer in the app's code
+  - It passes on the current code
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A quick unit test checks every exact text the tour expects against web/src and the server code, with a small list for sentences the app builds from parts.
+    done: [1, 2]
+    files: [server/tourWording.test.js]
+    evidence:
+      - { kind: test, what: Wording test, test: server/tourWording.test.js }
+      - { kind: text, what: Negative check, text: "Rewording 'Mark the newest {branch} as release' in web/src made the test fail naming 'release: tap ...'; reverted." }
