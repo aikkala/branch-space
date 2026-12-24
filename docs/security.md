@@ -22,7 +22,7 @@ folder), and made the first time Branch Space starts.
 
 - **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
   `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
-  cookie (another browser, a phone) gets a login page: paste the token, or that whole address.
+  cookie (another browser, a phone) gets a login page that explains why and offers two ways in: open the printed address, or paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address.
 - **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
   command line a browser is started with, and the code works only once, within a minute.
 - **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it

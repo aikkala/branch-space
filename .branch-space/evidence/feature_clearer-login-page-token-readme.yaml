@@ -1,0 +1,15 @@
+done:
+  - Login page has heading, one-line why, two numbered options with a copy button for the cat command, and keeps its other behaviour
+  - Tests match the new wording; README and docs/security.md and descriptions are consistent
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The login page is reworded with numbered options and a copy button that degrades gracefully
+    done: [1]
+    files: [server/loginToken.js]
+    evidence:
+      - { kind: test, what: Login page tests (heading, command, copy button, script parses), test: server/loginToken.test.js }
+  - claim: README, security doc and code description tell the same story
+    done: [2]
+    files: [README.md, docs/security.md, .branch-space/code/server/loginToken.js.yaml, server/crossSiteRequests.test.js]
+    evidence:
+      - { kind: command, what: Full test suite passes, command: "npm test", result: 2644 pass, 0 fail }
