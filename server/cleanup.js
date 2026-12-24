@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sharedCopyName } from './publish.js';
 import { scrubCredentials } from './remote.js';
+import { remember } from './repo.js';
 
 /**
  * Clearing away branches whose work is already in the main line (the default branch), both the ones here and the
@@ -49,10 +50,7 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
   const inMain = async (sha) => {
     for (const main of new Set(mainTips.values())) {
       const key = `${sha}:${main}`;
-      if (!cache.has(key)) {
-        cache.set(key, await repo.isAncestor(sha, main));
-        if (cache.size > 5000) cache.delete(cache.keys().next().value);
-      }
+      if (!cache.has(key)) remember(cache, key, await repo.isAncestor(sha, main), repo.cacheCap ?? undefined);
       if (cache.get(key)) return true;
     }
     return false;
@@ -69,10 +67,17 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
   };
   const openPr = (branch) => prs[branch]?.state === 'open';
 
+  // Each main line compared with every branch in one go, where git can (see Repo.compareAllWith).
+  const tips = [...branches, ...remoteBranches].map((b) => b.sha);
+  for (const main of new Set(mainTips.values())) await repo.compareAllWith?.(main, tips).catch(() => false);
   const own = ownWorktrees ? real(ownWorktrees) + path.sep : null;
-  for (const b of branches) {
-    if (b.name === defaultBranch) continue;
-    const reason = await why(b.name, b.sha);
+  // Asked of every branch at once (git itself limits how many run at a time), then gone through in order.
+  const reasons = await Promise.all(branches.map((b) => (b.name === defaultBranch ? null : why(b.name, b.sha))));
+  const remoteReasons = await Promise.all(
+    remoteBranches.map((r) => (r.branch === defaultBranch || r.branch === 'HEAD' ? null : why(r.branch, r.sha))),
+  );
+  for (const [i, b] of branches.entries()) {
+    const reason = reasons[i];
     if (!reason) continue;
     const elsewhere = worktrees.find((w) => w.branch === b.name && !(own && real(w.path).startsWith(own)));
     const blocked =
@@ -83,9 +88,8 @@ export async function findMerged(repo, { defaultBranch, prs = {}, busy = () => n
     else out.local.push({ name: b.name, sha: b.sha, reason });
   }
 
-  for (const r of remoteBranches) {
-    if (r.branch === defaultBranch || r.branch === 'HEAD') continue;
-    const reason = await why(r.branch, r.sha);
+  for (const [i, r] of remoteBranches.entries()) {
+    const reason = remoteReasons[i];
     if (!reason) continue;
     // Removing the branch on GitHub would close its PR.
     if (openPr(r.branch)) out.skipped.push({ name: r.name, why: 'its PR is still open' });

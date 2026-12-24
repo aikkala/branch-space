@@ -554,13 +554,17 @@ export async function openProject(repoArg, opts = {}) {
     // user's, so it gets no pin.
     const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
     const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
-    // Idle colouring: can each branch merge into the default branch?
+    // Idle colouring: can each branch merge into the default branch? (Compared by the commit ids just read, so
+    // nothing is looked up again for each of possibly thousands of branches.)
     const vsDefault = {};
+    const mainTip = branches.find((b) => b.name === defaultBranch)?.sha ?? defaultBranch;
+    // Every branch here and on GitHub compared with the main line in one go when the main line moved (or at first).
+    await repo.compareAllWith(mainTip, [...branches, ...remoteBranches].map((b) => b.sha)).catch(() => false);
     await Promise.all(
       branches
         .filter((b) => b.name !== defaultBranch)
         .map(async (b) => {
-          vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
+          vsDefault[b.name] = await repo.mergeCheck(mainTip, b.sha);
         }),
     );
     // Remote branches (including ones only on GitHub, e.g. a PR opened there): can each be brought into the default

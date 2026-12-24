@@ -21,4 +21,5 @@ symbols:
   prConflicts:
     description: >
       Works out which open PRs made or followed here can't go into their branch as they are, from the app's own check against GitHub's copy of that branch and GitHub's answer, which only counts while it is about the branch's newest changes.
-    fingerprint: 2a8f07e5
+    notes: Looks each base branch up once and compares by the branches' commit ids already read.
+    fingerprint: 2fef390d
