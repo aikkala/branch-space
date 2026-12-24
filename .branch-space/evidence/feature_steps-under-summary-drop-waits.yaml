@@ -27,10 +27,12 @@ claims:
       - { kind: test, what: Background waits counting, flag and app-log warning, test: server/backgroundWaits.test.js }
       - { kind: test, what: Idle job ended as unfinished names the timer, test: server/jobIdle.test.js }
       - { kind: command, what: No panel code reads the note any more, command: "! grep -rn 'backgroundWaits\\|waits-note' web/src" }
-  - claim: The phone tour's finished sample job has a step log, and a new branch-done-steps screen shows the steps unfolded under the summary
+  - claim: The phone tour's finished sample job has a step log, a new branch-done-steps screen shows the steps unfolded under the summary, and the issue sign-in screen scrolls its sign-in box into view
     done: [5]
     files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/evidence/feature_steps-under-summary-drop-waits.yaml]
     evidence:
+      - { kind: command, what: The issue sign-in screen reaches both its lines at every size (it scrolls the sign-in box into view), command: "npm run phone-tour -- --out /tmp/signin-tour --only chat-issue-signin", expect: "Phone tour passed", result: "Passed; it failed at 360x740 in the full run because a checkbox already on the base branch pushed the box below the fold" }
+      - { kind: text, what: Full tour, text: "Full run (618 screenshots) failed only on chat-issue-signin 360x740, fixed above; branch-done-steps and the other branch panel screens were ok" }
       - { kind: command, what: Tour of the branch panel screens at phone sizes, command: "npm run phone-tour -- --out /tmp/steps-tour --only branch-done,branch-done-steps,branch-done-end,branch-failed,branch-failed-end,branch-working,branch-working-end,branch-plain,task-unfinished --phone-only", expect: "Phone tour passed", result: "Passed (exit 0); screenshots looked at" }
   - claim: Whole suite, lint and build pass
     done: [5]
