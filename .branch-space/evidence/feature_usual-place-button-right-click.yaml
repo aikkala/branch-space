@@ -1,0 +1,22 @@
+done:
+  - Hover text says only "right-click to change where that is"
+  - Long-press on touch is not broken by the window/chat drag (checked in code, guarded by a test)
+  - docs/customising.md describes the put-back button and its menu
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The put-back button's hover text no longer mentions long-press
+    done: [1]
+    files: [web/src/UsualPlace.jsx, .branch-space/code/web/src/UsualPlace.jsx.yaml]
+    evidence:
+      - { kind: test, what: Source test for the hover text, test: server/usualPlacePress.test.js }
+  - claim: Long-press still opens the menu; the bar's drag skips buttons and never captures the pointer, so no pointerleave/cancel ends the press (no code change needed)
+    done: [2]
+    files: [server/usualPlacePress.test.js]
+    evidence:
+      - { kind: test, what: Drag in Window.jsx and ChatPanel.jsx skips buttons, no setPointerCapture, test: server/usualPlacePress.test.js }
+      - { kind: text, what: Not checked in a real touch browser, result: "Reasoned from code only; the drag also returns early on phones" }
+  - claim: Docs describe the put-back button and its menu
+    done: [3]
+    files: [docs/customising.md]
+    evidence:
+      - { kind: command, what: Docs line present, command: "grep -n 'put-back button' docs/customising.md", expect: put-back }

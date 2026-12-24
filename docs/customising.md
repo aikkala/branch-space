@@ -14,6 +14,12 @@ You can change Branch Space with Branch Space. The app you are using stays as it
 Work on one customisation at a time, and keep it to a single idea: suggestions that mix unrelated changes are likely
 to be turned down. If you only have an idea, use **Settings → App → Report an issue…** instead.
 
+## Window places
+
+Each window's put-back button returns it to its usual place. Right-click it (long-press on a touch screen) to make the
+window's current place and size its usual place, or to go back to the built-in one. This is saved per browser, for
+every project.
+
 ## Updates
 
 While you run your version, **Update app** merges official updates into it and keeps your changes. If the two clash,
