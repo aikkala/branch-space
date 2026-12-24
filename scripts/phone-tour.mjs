@@ -325,7 +325,7 @@ function tourTime(scale = 1) {
 const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab .also-made tr')]; const wait = async (t, sel) => { let r; for (let i = 0; i < 50; i++) { r = rows().find((x) => x.querySelector(sel)?.innerText.includes(t)); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error('No row ' + t); };";
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
-  { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['Make a new, empty project'] },
+  { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['css:.choice-new'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
   { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', 'GitHub: 2 PRs', 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },

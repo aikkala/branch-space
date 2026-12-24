@@ -7,7 +7,7 @@ import { AccountPicker, AccountsDialog, usableAccounts } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
 import { GithubVisibility } from './PutOnGithub.jsx';
 import { GithubSignIn } from './GithubSignIn.jsx';
-import { CHOICES, choiceFromHash, hashFor, initialChoice } from './launcherChoice.js';
+import { CHOICES, choiceFromHash, downloadBlocked, hashFor, initialChoice, joinFolder, newProjectBlocked } from './launcherChoice.js';
 import { recentLine, recentRows } from './recentProjects.js';
 
 // The start screen: recent projects (the open ones first) are listed at the top, one click opens one; below them are
@@ -37,6 +37,7 @@ export default function Launcher() {
   const [askMake, setAskMake] = useState(null); // a chosen folder that isn't a project yet: { path, name, message }
   const [madeNote, setMadeNote] = useState(null); // made, but GitHub didn't work: { opened, message }
   const [choice, setChoice] = useState(() => choiceFromHash(window.location.hash)); // 'open' | 'download' | 'new' | null
+  const phone = usePhone();
 
   // The chosen view is kept in the address after "#", so the browser's Back button returns to the three choices.
   const choose = useCallback((next) => {
@@ -151,6 +152,22 @@ export default function Launcher() {
   if (!info) return <div className="splash">{error ? `Can't reach Branch Space: ${error}` : 'Starting Branch Space…'}</div>;
 
   const shown = recentRows(info, showAll);
+  // The three ways to start (below the recent projects; on a phone above them, compact: icon and short title).
+  const choiceTiles = (
+    <section className={`launcher-choices${phone ? ' compact' : ''}`} aria-label="What would you like to do?">
+      <h2>{phone ? 'Open, download or start a project' : shown.rows.length > 0 ? 'Or work on another project' : 'What would you like to do?'}</h2>
+      <div className="choice-tiles">
+        {CHOICES.map((c) => (
+          <button key={c.id} className={`choice-tile choice-${c.id}`} onClick={() => choose(c.id)} title={phone ? `${c.title}: ${c.blurb}` : undefined}>
+            <span className="choice-icon" aria-hidden="true">{c.icon}</span>
+            <span className="choice-title">{phone ? c.short : c.title}</span>
+            {!phone && <span className="choice-blurb">{c.blurb}</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
   const problems = info.checks.filter((c) => !c.ok || c.warn);
   const blocked = info.checks.some((c) => !c.ok);
   // Beside "Claude accounts…": how many there are to pick from, or that none is signed in (Claude can't work then).
@@ -170,7 +187,8 @@ export default function Launcher() {
     <div className="launcher">
       <header className="launcher-head">
         <h1><Logo /> Branch Space</h1>
-        <p className="muted">Choose a project to work on.</p>
+        {/* (Only on the first view: a chosen view says what it is for in its own card.) */}
+        {choice === null && <p className="muted">Choose a project to work on.</p>}
         {/* What the app found out about this computer and the Claude accounts, in one card. The accounts come first in
             the markup and float to the right, so opening the status's details never moves the button. */}
         <section className="launcher-computer" aria-label="This computer">
@@ -232,9 +250,12 @@ export default function Launcher() {
       </header>
       {managingAccounts && <AccountsDialog onClose={closeAccounts} onChanged={accountsChanged} />}
 
+      {/* On a phone the three ways to start come first, compact, so none is below the fold. */}
+      {choice === null && phone && choiceTiles}
+
       {choice === null && shown.rows.length > 0 && (
         <section className="card open-now recent-projects">
-          <h2>Recent projects</h2>
+          <h2 title="The projects open now come first, marked open (the same ones a project's menu lists at its top), then the ones you opened before.">Recent projects</h2>
           <ul className="recent">
             {/* One card per project: its name and place open it; its own buttons (account, Close or Remove from list)
                 share a row beside it (under it on a phone). */}
@@ -292,18 +313,7 @@ export default function Launcher() {
       )}
 
       {choice === null ? (
-        <section className="launcher-choices" aria-label="What would you like to do?">
-          <h2>{shown.rows.length > 0 ? 'Or work on another project' : 'What would you like to do?'}</h2>
-          <div className="choice-tiles">
-            {CHOICES.map((c) => (
-              <button key={c.id} className={`choice-tile choice-${c.id}`} onClick={() => choose(c.id)}>
-                <span className="choice-icon" aria-hidden="true">{c.icon}</span>
-                <span className="choice-title">{c.title}</span>
-                <span className="choice-blurb">{c.blurb}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        !phone && choiceTiles
       ) : (
         <div className={`launcher-detail choice-${choice}`}>
           <button className="link choice-back" onClick={() => choose(null)}>← All choices</button>
@@ -311,8 +321,7 @@ export default function Launcher() {
             <section className="card">
               <h2>Open a project on this computer</h2>
               <p className="muted">Pick a folder with a git project in it, ideally connected to GitHub.</p>
-              <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder}
-                             onClose={() => choose(null)} />
+              <FolderBrowser start={info.recent[0]?.path ? info.recent[0].path.replace(/\/[^/]+$/, '') : null} onOpen={openFolder} />
             </section>
           )}
           {choice === 'download' && (
@@ -338,8 +347,8 @@ export default function Launcher() {
   );
 }
 
-// Walks this computer's folders. With `onOpen`, opens a project (or offers to make a plain folder one); with `onPick`,
-// chooses a folder (for where a new project goes) instead.
+// Walks this computer's folders. With `onOpen`, opens a project (or offers, more quietly, to make a plain folder one);
+// with `onPick`, chooses a folder (for where a project goes) instead, and `onClose` cancels that.
 function FolderBrowser({ start, onOpen, onPick, onClose }) {
   const [dir, setDir] = useState(null);
   const [typed, setTyped] = useState('');
@@ -377,12 +386,8 @@ function FolderBrowser({ start, onOpen, onPick, onClose }) {
       {error && <p className="problem small">{error}</p>}
       {onPick ? (
         <button className="primary wide" onClick={() => onPick(dir.path)}>Put it in this folder</button>
-      ) : dir.isRepo ? (
+      ) : dir.isRepo && (
         <button className="primary wide" onClick={() => onOpen(dir.path)}>Open this project</button>
-      ) : dir.path !== dir.home && dir.parent && (
-        <button className="wide" onClick={() => onOpen(dir.path)} title="Branch Space asks before changing anything">
-          Make this folder a project…
-        </button>
       )}
       <ul className="folders">
         {dir.folders.length === 0 && <li className="muted small">No folders here.</li>}
@@ -395,7 +400,15 @@ function FolderBrowser({ start, onOpen, onPick, onClose }) {
           </li>
         ))}
       </ul>
-      <p className="muted small">◆ marks git projects. <button className="link" onClick={onClose}>{onPick ? 'Cancel' : 'Close'}</button></p>
+      <p className="muted small browser-foot">
+        {onPick ? '◆ marks git projects.' : '◆ marks git projects: press Open beside one, or go into it.'}
+        {onPick && onClose && <> <button className="link" onClick={onClose}>Cancel</button></>}
+        {/* Opening a project is the main action here; making a plain folder one is the less usual way in. */}
+        {!onPick && !dir.isRepo && dir.path !== dir.home && dir.parent && (
+          <> <button className="link" onClick={() => onOpen(dir.path)}
+                     title={`Make ${dir.path} a git project and open it. Branch Space asks before changing anything.`}>Make this folder a project…</button></>
+        )}
+      </p>
     </div>
   );
 }
@@ -414,8 +427,12 @@ function CloneCard({ defaultParent, initialClone, onOpened, onClone }) {
   const [error, setError] = useState(null);
   const timer = useRef(null);
 
-  const effectiveName = nameTouched ? name : nameFromUrl(url);
+  const fromUrl = nameFromUrl(url);
+  // Left blank, the folder is named after the repository (the server does the same).
+  const effectiveName = (nameTouched && name.trim()) || fromUrl;
   const busy = clone?.status === 'cloning';
+  const [picking, setPicking] = useState(false);
+  const why = downloadBlocked({ busy, url, name: effectiveName, parent });
 
   const poll = useCallback(() => {
     clearTimeout(timer.current);
@@ -436,8 +453,8 @@ function CloneCard({ defaultParent, initialClone, onOpened, onClone }) {
     return () => clearTimeout(timer.current);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const submit = async () => {
+    if (why) return;
     setError(null);
     try {
       const res = await api('/api/launcher/clone', { url, parent, name: effectiveName });
@@ -453,41 +470,54 @@ function CloneCard({ defaultParent, initialClone, onOpened, onClone }) {
     <section className="card">
       <h2>Download a project</h2>
       <p className="muted">Make a copy of a repository from GitHub (or another git server) on this computer, and open it.</p>
-      <form onSubmit={submit}>
+      {/* No <form> here: the folder browser has one of its own, and forms can't hold forms. */}
+      <div className="new-project" onKeyDown={(e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.browser') && submit()}>
         <label>
           Repository address
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://github.com/owner/project  or  owner/project"
+            placeholder="e.g. https://github.com/owner/project  or  owner/project"
             spellCheck={false}
             disabled={busy}
             autoFocus={!phone} // on a phone, focusing it opens the keyboard over the start screen
           />
         </label>
+        <p className="muted small field-note">
+          A private repository needs git on this computer to be allowed to read it: sign in with <code>gh auth login</code>,
+          or use its SSH address (<code>git@github.com:owner/project</code>) with an SSH key GitHub knows.
+        </p>
         <label>
           Save it in
-          <input value={parent} onChange={(e) => setParent(e.target.value)} spellCheck={false} disabled={busy} />
+          <span className="pick-folder">
+            <input value={parent} onChange={(e) => setParent(e.target.value)} spellCheck={false} disabled={busy} />
+            <button type="button" onClick={() => setPicking((p) => !p)} disabled={busy}>Choose…</button>
+          </span>
         </label>
+        {picking && (
+          <FolderBrowser start={parent} onPick={(p) => { setParent(p); setPicking(false); }} onClose={() => setPicking(false)} />
+        )}
         <label>
-          Folder name
+          Folder name <span className="muted small">· left blank, it is named after the repository</span>
           <input
-            value={effectiveName}
+            value={nameTouched ? name : fromUrl}
             onChange={(e) => {
               setNameTouched(true);
               setName(e.target.value);
             }}
+            placeholder={fromUrl || 'the repository’s name'}
             spellCheck={false}
             disabled={busy}
           />
         </label>
+        {effectiveName && parent.trim() && <p className="muted small field-note">It goes into <code>{joinFolder(parent, effectiveName)}</code>.</p>}
         {busy && <p className="activity"><span className="spinner" />{clone.progress}</p>}
         {clone?.status === 'failed' && <p className="problem">{clone.error}</p>}
         {error && <p className="problem">{error}</p>}
-        <button type="submit" className="primary wide" disabled={busy || !url.trim() || !effectiveName.trim()}>
+        <button type="button" className="primary wide" onClick={submit} disabled={!!why} title={why ?? `Download ${url.trim()} into ${joinFolder(parent, effectiveName)} and open it`}>
           {busy ? 'Downloading…' : 'Download and open'}
         </button>
-      </form>
+      </div>
     </section>
   );
 }
@@ -517,7 +547,8 @@ function GithubOption({ github, choice, disabled, onCheck, checking }) {
         Also put it on GitHub
       </label>
       {choice.on && <GithubVisibility visibility={choice.visibility} onChange={choice.setVisibility} disabled={disabled} />}
-      {github && !github.ready && (github.problem
+      {/* How to get GitHub ready only matters once the person wants it there. */}
+      {choice.on && github && !github.ready && (github.problem
         ? <GithubSignIn problem={github.problem} onCheck={onCheck} checking={checking}
                         lead={github.problem === 'signed-out' ? 'To put it on GitHub, sign in to GitHub on this computer first.' : null} />
         : github.help && <p className="check-note small">{github.help}</p>)}
@@ -534,9 +565,9 @@ function NewProjectCard({ defaultParent, github, onCheckGithub, checkingGithub, 
   const [error, setError] = useState(null);
   const choice = useGithubChoice(github);
 
-  const ready = !busy && name.trim() && parent.trim();
+  const why = newProjectBlocked({ busy, name, parent });
   const submit = async () => {
-    if (!ready) return;
+    if (why) return;
     setError(null);
     setBusy(true);
     try {
@@ -558,7 +589,7 @@ function NewProjectCard({ defaultParent, github, onCheckGithub, checkingGithub, 
       <div className="new-project">
         <label>
           Project name
-          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter} placeholder="my-project" spellCheck={false} disabled={busy} />
+          <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter} placeholder="e.g. my-project" spellCheck={false} disabled={busy} />
         </label>
         <label>
           Save it in
@@ -570,10 +601,16 @@ function NewProjectCard({ defaultParent, github, onCheckGithub, checkingGithub, 
         {picking && (
           <FolderBrowser start={parent} onPick={(p) => { setParent(p); setPicking(false); }} onClose={() => setPicking(false)} />
         )}
+        {parent.trim() && (
+          <p className="muted small field-note">
+            {name.trim() ? <>It goes into <code>{joinFolder(parent, name.trim())}</code>.</> : <>It goes into a new folder in <code>{parent.trim()}</code>, named after the project.</>}
+          </p>
+        )}
         <GithubOption github={github} choice={choice} disabled={busy} onCheck={onCheckGithub} checking={checkingGithub} />
         {busy && <p className="activity"><span className="spinner" />{choice.on ? 'Making the project and putting it on GitHub…' : 'Making the project…'}</p>}
         {error && <p className="problem">{error}</p>}
-        <button className="primary wide" onClick={submit} disabled={!ready}>
+        <button className="primary wide" onClick={submit} disabled={!!why}
+                title={why ?? `Make ${joinFolder(parent, name.trim())}${choice.on ? ` and put it on GitHub (${choice.visibility})` : ''}, then open it`}>
           {busy ? 'Making it…' : 'Make and open'}
         </button>
       </div>

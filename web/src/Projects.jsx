@@ -95,7 +95,10 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
       </button>
       {open && (
         <div className="project-menu" role="menu" ref={menuRef}>
-          <p className="menu-heading">Open projects</p>
+          <p className="menu-heading"
+             title="The projects open in Branch Space now. The start screen lists the same ones first under Recent projects (marked open), followed by projects you opened before.">
+            Open now
+          </p>
           <ul>
             <li className="here">
               <span className="project-name">{current.name}</span>
@@ -105,14 +108,16 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
             </li>
             {others.map((p) => (
               <li key={p.id}>
-                <a className="project-link" href={projectPage(p.id)} title={p.remote ?? p.path} role="menuitem">
+                <a className="project-link" href={projectPage(p.id)} title={`${p.remote ?? p.path}\nSwitch this tab to ${p.name}`} role="menuitem">
                   <span className="project-name">{p.name}</span>
                   <span className="project-note">{busyWords(p) || 'idle'}</span>
                 </a>
-                <a className="new-tab" href={projectPage(p.id)} target="_blank" rel="noreferrer" title="Open in a new tab">↗</a>
+                <a className="new-tab" href={projectPage(p.id)} target="_blank" rel="noreferrer"
+                   title={`Open ${p.name} in a new tab (this tab stays on ${current.name})`} aria-label={`Open ${p.name} in a new tab`}>↗</a>
               </li>
             ))}
           </ul>
+          {others.length > 0 && <p className="menu-note">A name switches this tab; ↗ opens it in a new tab.</p>}
           <div className="menu-actions">
             <a className="menu-action" href={projectPage(null)} role="menuitem"
                title="Go to the start screen to open another project. This project stays open: you can come back to it from the project menu or the start screen.">
@@ -162,6 +167,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
               }
             >
               Close this project
+              {busyHere > 0 && <span className="menu-action-note">Off while Claude works here: close it once that has finished, or stop it.</span>}
             </button>
           </div>
         </div>

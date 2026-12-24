@@ -1,24 +1,24 @@
 description: The start screen, shown before a project is open.
 symbols:
   Launcher:
-    description: The start screen. At the top a "This computer" card holds the Status chips (git, Claude Code, test copy; opened, the detailed list takes their place) and, on the right, the "Claude accounts…" button with how many accounts there are or that none is signed in. Below it, recent projects as compact cards (the open ones first, about five, "Show all" for the rest), each with its name opening it or going to its page and its own buttons in one row (the account picker when there is more than one account, then Close for an open one, disabled while Claude works in it, or "Remove from list"), with the explanations in hover text; then three choices (open a project folder that isn't on the list, download one, start a new one), each opening its own view with a way back. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work.
+    description: The start screen. At the top a "This computer" card holds the Status chips (git, Claude Code, test copy; opened, the detailed list takes their place) and, on the right, the "Claude accounts…" button with how many accounts there are or that none is signed in. Below it, recent projects as compact cards (the open ones first, about five, "Show all" for the rest), each with its name opening it or going to its page and its own buttons in one row (the account picker when there is more than one account, then Close for an open one, disabled while Claude works in it, or "Remove from list"), with the explanations in hover text; then three choices (open a project folder that isn't on the list, download one, start a new one), each opening its own view with a way back; on a phone the three come first, side by side with short titles, so none is below the fold. The subtitle shows only on this first view. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work.
     notes: The Status starts open when a check fails, and a failed check's message stays in sight in the card (a Claude sign-in one offers to open the Claude accounts window; the check runs again when that window closes). A test copy (--home) shows a tag, and which folder it keeps its things in inside the opened Status. After the customised copy is discarded from its card, the card and the list of projects are shown afresh.
-    fingerprint: "73d6ed58"
+    fingerprint: "2afb01ef"
   FolderBrowser:
-    description: A simple folder picker that walks this computer's folders, for choosing a project to open (or a plain folder to make a project), or for choosing where a new project goes.
-    fingerprint: 395a882b
+    description: A simple folder picker that walks this computer's folders, for choosing a project to open, or for choosing where a new or downloaded project goes. Opening a project is its main action; making a plain folder a project is a quieter link beside the legend.
+    fingerprint: 6f862e99
   CloneCard:
-    description: Downloads a project from a web address (for example GitHub) into a chosen folder, then opens it. Its progress is passed up to the start screen, so leaving the view and returning still shows it.
-    fingerprint: 97dc2239
+    description: Downloads a project from a web address (for example GitHub) into a chosen folder (typed or picked with Choose…), then opens it. Says what a private repository needs, names the folder after the repository when its name is left blank, shows the full folder it goes into, and says in hover text why the button is off. Its progress is passed up to the start screen, so leaving the view and returning still shows it.
+    fingerprint: 2fd56065
   NewProjectCard:
-    description: Starts a new project from a name and the folder to put it in, optionally also on GitHub, then opens it.
-    fingerprint: "42517459"
+    description: Starts a new project from a name and the folder to put it in, optionally also on GitHub, then opens it. Shows the full folder it will be made in, and says in hover text why "Make and open" is off.
+    fingerprint: "9af15450"
   MakeProjectAsk:
     description: Asks before a chosen folder that isn't a project is made one (saying what will be saved), with the same GitHub option.
     fingerprint: a62c4575
   GithubOption:
-    description: The "Also put it on GitHub" choice, with the private or public choice shared with the project menu (see PutOnGithub.jsx), and "Sign in to GitHub" (or how to install gh) when GitHub's command-line tool isn't ready.
-    fingerprint: 762d20b4
+    description: The "Also put it on GitHub" choice, with the private or public choice shared with the project menu (see PutOnGithub.jsx), and "Sign in to GitHub" (or how to install gh) when GitHub's command-line tool isn't ready, shown only once the choice is ticked.
+    fingerprint: 8831551d
   useGithubChoice:
     description: Keeps the GitHub choice, ticked by default only when GitHub's command-line tool is installed and signed in, until the person changes it.
     fingerprint: c163fbd1
