@@ -4,6 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { releaseBroughtAlong } from './bringAlong.js';
 import { notesBetween, withNotes } from './releaseNotes.js';
+import { carryVerdict, forkPoints, parseNameStatus, rawMergeOutcome } from './mergeCarry.js';
 
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
@@ -17,6 +18,9 @@ const FULL_SHA = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 const STARTS_AT_ONCE = 500;
 // From how many branches not yet compared with the main line all of them are compared in one call (compareAllWith).
 const COMPARE_ALL_FROM = 8;
+// From how many branches with a merge check against where the main line was before, those checks are carried over to
+// where it is now in one go (carryMergeChecks).
+const CARRY_FROM = 8;
 
 // The Repo's caches kept across restarts (Repo.answersToKeep, gitAnswers.js): the name each has in the saved file, the
 // Repo field it lives in, and how a key and a value read back are checked. All keyed by commit ids (whose answers never
@@ -236,6 +240,8 @@ export class Repo {
     }
     const memo = this.holdersMemo;
     out.holders = memo ? { tips: [...memo.tips], holders: [...memo.holders] } : null;
+    // Where the main line was at the last picture, so merge checks can be carried over from there after a restart too.
+    out.mainLine = this.mergeLine?.target ?? null;
     return out;
   }
 
@@ -258,6 +264,7 @@ export class Repo {
       const holders = h.holders.filter((p) => Array.isArray(p) && typeof p[0] === 'string' && isNames(p[1]));
       if (tips.length) this.holdersMemo = { tips: new Map(tips), holders: new Map(holders) };
     }
+    if (!this.mergeLine && isSha(kept.mainLine)) this.mergeLine = { target: kept.mainLine, from: null };
   }
 
   run(args, opts = {}) {
@@ -340,6 +347,7 @@ export class Repo {
     if (!target) return out;
     // (The commit ids already read, so nothing is looked up again for each branch, and all compared in one go.)
     await this.compareAllWith(targetSha, remoteBranches.map((r) => r.sha)).catch(() => false);
+    await this.carryMergeChecks(targetSha, remoteBranches.map((r) => r.sha)).catch(() => 0);
     await Promise.all(
       remoteBranches
         .filter((r) => r.name !== target)
@@ -1132,20 +1140,102 @@ export class Repo {
   }
 
   /**
+   * The main line is now at commit `target`: when it was at an earlier commit at the last call (a merge or a
+   * fast-forward since), carry the merge checks of the branches at `shas` (their tips) over to `target` wherever the
+   * move can't change them (see mergeCarry.js), so mergeCheck needn't run `git merge-tree` for each of thousands of
+   * branches again. A handful of git calls in all; anything unclear is simply left for mergeCheck to ask git.
+   * Answers how many were carried over.
+   */
+  async carryMergeChecks(target, shas = []) {
+    if (!FULL_SHA.test(target ?? '')) return 0;
+    if (this.mergeLine?.target !== target) this.mergeLine = { target, from: this.mergeLine?.target ?? null };
+    const from = this.mergeLine.from;
+    if (!from) return 0;
+    this.carriedMerges ??= new Map(); // `${target}:${source}` -> what merge-tree would answer
+    const earlier = new Map();
+    for (const sha of new Set(shas)) {
+      if (!FULL_SHA.test(sha ?? '') || sha === target || sha === from) continue;
+      const key = `${target}:${sha}`;
+      if (this.mergeCache.has(key) || this.carriedMerges.has(key)) continue;
+      const raw = rawMergeOutcome(this.mergeCache.get(`${from}:${sha}`));
+      if (raw) earlier.set(sha, raw);
+    }
+    // (For a few branches, asking git about each is as quick.)
+    if (earlier.size < CARRY_FROM || !(await this.isAncestor(from, target))) return 0;
+    const ok = (r) => r.code === 0;
+    // The commits the main line gained, and every commit of the branches that isn't in the main line's old history.
+    const gainedRun = await this.run(['rev-list', `^${from}`, target], { allowFail: true });
+    const tips = [...earlier.keys()];
+    const ownRun = await this.run(['rev-list', '--parents', '--stdin'], { allowFail: true, input: `^${from}\n${tips.join('\n')}\n` });
+    if (!ok(gainedRun) || !ok(ownRun)) return 0;
+    const gained = new Set(gainedRun.stdout.split('\n').filter(Boolean));
+    const forks = forkPoints(ownRun.stdout.split('\n').filter(Boolean), tips, gained);
+    const based = tips.filter((t) => forks.get(t)?.base && !forks.get(t).gained);
+    if (!based.length) return 0;
+    // What the main line changed, and what each branch changed since its base, in one git call.
+    const diffRun = await this.run(['diff-tree', '-r', '--no-renames', '--name-status', '-z', '--stdin'], {
+      allowFail: true,
+      input: [`${target} ${from}`, ...based.map((t) => `${t} ${forks.get(t).base}`)].join('\n') + '\n',
+    });
+    if (!ok(diffRun)) return 0;
+    const changes = parseNameStatus(diffRun.stdout, { byCommit: true });
+    const mainChanges = changes.get(target) ?? [];
+    const verdicts = new Map();
+    for (const t of based) {
+      const v = carryVerdict(mainChanges, changes.get(t) ?? []);
+      if (v.ok) verdicts.set(t, v.lookups);
+    }
+    // Which files and folders are there, at the base, `from` and `target`, in one more git call.
+    const asks = new Map();
+    const ask = (sha, p) => asks.set(`${sha}:${p}`, null);
+    for (const [t, lookups] of verdicts) {
+      for (const { at, path: p } of lookups) {
+        if (at === 'target') ask(target, p);
+        else for (const sha of [forks.get(t).base, from, target]) ask(sha, p);
+      }
+    }
+    if (asks.size) {
+      const lines = [...asks.keys()];
+      const typeRun = await this.run(['cat-file', '--batch-check=%(objecttype)'], { allowFail: true, input: lines.join('\n') + '\n' });
+      const types = typeRun.stdout.split('\n');
+      if (!ok(typeRun) || types.length < lines.length) return 0;
+      lines.forEach((l, i) => asks.set(l, /^(blob|tree|commit)$/.test(types[i]) ? types[i] : null));
+    }
+    let carried = 0;
+    for (const [t, lookups] of verdicts) {
+      const base = forks.get(t).base;
+      const holds = lookups.every(({ at, path: p, want }) => {
+        if (at === 'target') return Boolean(asks.get(`${target}:${p}`)) === want;
+        return asks.get(`${base}:${p}`) !== 'tree' || (asks.get(`${from}:${p}`) === 'tree' && asks.get(`${target}:${p}`) === 'tree');
+      });
+      if (!holds) continue;
+      remember(this.carriedMerges, `${target}:${t}`, earlier.get(t), this.cacheCap);
+      carried++;
+    }
+    return carried;
+  }
+
+  /**
    * What would happen if `source` were merged into `target`?
    * status: 'merged' (nothing to do) | 'clean' | 'conflict'; a conflict has `unrelated: true` when the two share no history.
+   * A clean result has `tree` (the merged files) when merge-tree itself was run; one carried over from where the main
+   * line was before (see carryMergeChecks) has none. `withTree`: make sure a clean result has it (merge() needs it).
    */
-  async mergeCheck(target, source) {
+  async mergeCheck(target, source, { withTree = false } = {}) {
     const [targetSha, sourceSha] = await Promise.all([this.resolve(target), this.resolve(source)]);
     const key = `${targetSha}:${sourceSha}`;
-    if (this.mergeCache.has(key)) return this.mergeCache.get(key);
+    const known = this.mergeCache.get(key);
+    if (known && !(withTree && known.status === 'clean' && !known.fastForward && !known.tree)) return known;
 
     let result;
     const how = await this.relation(sourceSha, targetSha);
+    const carried = withTree ? null : this.carriedMerges?.get(key);
     if (how === 'same' || how === 'behind') {
       result = { status: 'merged', files: [] };
     } else if (how === 'ahead') {
       result = { status: 'clean', fastForward: true, files: [] };
+    } else if (carried) {
+      result = { status: carried.status, files: [...carried.files] };
     } else {
       const { code, stdout, stderr } = await this.run(
         ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', targetSha, sourceSha],
@@ -1166,6 +1256,7 @@ export class Repo {
       const leftover = await this.leftoverConflicts(targetSha, sourceSha);
       if (leftover.length) result = { status: 'conflict', unresolved: true, files: leftover };
     }
+    this.carriedMerges?.delete(key);
     return remember(this.mergeCache, key, result, this.cacheCap);
   }
 
@@ -1234,7 +1325,8 @@ export class Repo {
    * "Fixes #N" for each (see withFixesLines).
    */
   async merge(source, target, { method = 'merge', message = null, issues = [] } = {}) {
-    const check = await this.mergeCheck(target, source);
+    // (withTree: a check carried over from an earlier main line has no merged files to commit.)
+    const check = await this.mergeCheck(target, source, { withTree: true });
     if (check.status !== 'clean') return check;
     const before = await this.resolve(`refs/heads/${target}`);
     if (method === 'squash') {

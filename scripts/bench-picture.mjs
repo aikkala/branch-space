@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Times the branch picture (`GET /api/p/<id>/state`) for a project with many branches, in a sealed-off test copy.
 //
-//   node scripts/bench-picture.mjs [--branches 2000] [--refreshes 3] [--json out.json] [--max-refresh <s>] [--restart] [--max-reopen <s>] [--keep]
+//   node scripts/bench-picture.mjs [--branches 2000] [--refreshes 3] [--json out.json] [--max-refresh <s>] [--max-merge <s>] [--restart] [--max-reopen <s>] [--keep]
 //
 // Makes a test repository in a temporary folder (a main line, N branches each with commits of its own, some of them
 // merged, some clashing with the main line, every second one also on a stand-in remote), starts this copy's server on
@@ -10,7 +10,9 @@
 // running at once, and the most memory used by the server and its git processes together (Linux only). Then shuts it
 // all down and removes the folder (unless --keep). With --max-refresh, it ends with exit code 1 when a refresh (with
 // nothing changed, or after a commit on one branch) took longer than that many seconds. Refreshes are timed both with nothing changed and right after a
-// new commit on one branch (as while Claude works), and once after a merge into the main line. With --restart (or
+// new commit on one branch (as while Claude works), and once after a merge into the main line (bringing the branch's
+// files in, as merging from the picture does); with --max-merge, it ends with exit code 1 when that took longer than
+// that many seconds (branches the merge can't affect keep their merge check, see server/mergeCarry.js). With --restart (or
 // --max-reopen), the server is then stopped and started again on the same home, and the first picture after that
 // restart is timed too (the git answers kept from the first run, see server/gitAnswers.js); with --max-reopen, it ends
 // with exit code 1 when that took longer than that many seconds.
@@ -31,6 +33,7 @@ const REFRESHES = Number(arg('refreshes', 3));
 const jsonOut = arg('json', null);
 const maxRefresh = arg('max-refresh', null) === null ? null : Number(arg('max-refresh', null));
 const keep = process.argv.includes('--keep');
+const maxMerge = arg('max-merge', null) === null ? null : Number(arg('max-merge', null));
 const maxReopen = arg('max-reopen', null) === null ? null : Number(arg('max-reopen', null));
 const restart = process.argv.includes('--restart') || maxReopen !== null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -219,10 +222,10 @@ async function main() {
       moved.push(r.seconds);
       console.log(`After a commit on ${branch}: ${r.seconds.toFixed(2)} s`);
     }
-    // A branch merged into the main line: every branch's comparison with it is new.
+    // A branch merged into the main line (its files brought in): every branch's comparison with it is new.
     const mergedBranch = `feature/b${(REFRESHES * 37 + 5) % N}`;
     const mainTip = execFileSync('git', ['rev-parse', 'main'], { cwd: repoDir, env, encoding: 'utf8' }).trim();
-    const mainTree = execFileSync('git', ['rev-parse', 'main^{tree}'], { cwd: repoDir, env, encoding: 'utf8' }).trim();
+    const mainTree = execFileSync('git', ['merge-tree', '--write-tree', 'main', mergedBranch], { cwd: repoDir, env, encoding: 'utf8' }).split('\n')[0].trim();
     const mergeCommit = execFileSync('git', ['commit-tree', mainTree, '-p', mainTip, '-p', mergedBranch, '-m', `Merge ${mergedBranch}`], { cwd: repoDir, env, encoding: 'utf8' }).trim();
     execFileSync('git', ['update-ref', 'refs/heads/main', mergeCommit], { cwd: repoDir, env });
     const afterMerge = await timeState();
@@ -254,6 +257,12 @@ async function main() {
         console.log(`Too slow: a refresh took ${slowest.toFixed(2)} s (at most ${maxRefresh} s wanted)`);
         process.exitCode = 1;
       } else console.log(`Every refresh within ${maxRefresh} s (slowest ${slowest.toFixed(2)} s)`);
+    }
+    if (maxMerge !== null) {
+      if (afterMerge.seconds > maxMerge) {
+        console.log(`Too slow: the picture after a merge into main took ${afterMerge.seconds.toFixed(2)} s (at most ${maxMerge} s wanted)`);
+        process.exitCode = 1;
+      } else console.log(`The picture after a merge into main came within ${maxMerge} s (${afterMerge.seconds.toFixed(2)} s)`);
     }
     if (maxReopen !== null) {
       if (reopen.seconds > maxReopen) {

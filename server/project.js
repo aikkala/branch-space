@@ -574,6 +574,8 @@ export async function openProject(repoArg, opts = {}) {
     const mainTip = branches.find((b) => b.name === defaultBranch)?.sha ?? defaultBranch;
     // Every branch here and on GitHub compared with the main line in one go when the main line moved (or at first).
     await repo.compareAllWith(mainTip, [...branches, ...remoteBranches].map((b) => b.sha)).catch(() => false);
+    // After a merge into the main line, only the branches whose answer could change are checked with git again.
+    await repo.carryMergeChecks(mainTip, branches.map((b) => b.sha)).catch(() => 0);
     await Promise.all(
       branches
         .filter((b) => b.name !== defaultBranch)

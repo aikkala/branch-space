@@ -1,0 +1,2 @@
+description: >
+  Checks that after a merge into the main line only the branches it can't affect keep their merge check (the same answers a fresh git merge-tree gives, including for renamed files, moved folders and left-over clash marks), that merging such a branch still commits git's own merged files, and that it also works after a restart but not when the main line went back.

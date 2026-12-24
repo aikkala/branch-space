@@ -84,14 +84,16 @@ export class GitAnswers {
 
 /**
  * A short stamp of what would be written, to skip writing when nothing changed: each cache's size and newest key
- * (caches only grow at their end, forgetting from their start), and the tips holdersOf last worked from.
+ * (caches only grow at their end, forgetting from their start), the tips holdersOf last worked from, and where the
+ * main line was (see Repo.carryMergeChecks).
  */
 function stampOf(answers) {
   const hash = crypto.createHash('sha1');
   for (const [name, list] of Object.entries(answers)) {
-    if (name === 'holders') continue;
+    if (!Array.isArray(list)) continue;
     hash.update(`${name}:${list.length}:${list.length ? list[list.length - 1][0] : ''}\n`);
   }
   for (const [name, sha] of answers.holders?.tips ?? []) hash.update(`${name}:${sha}\n`);
+  hash.update(`mainLine:${answers.mainLine ?? ''}\n`);
   return hash.digest('hex');
 }
