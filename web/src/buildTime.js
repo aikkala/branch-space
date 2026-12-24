@@ -2,17 +2,17 @@
 // it): the categories' names, how long each took and its share, for the bar and list in TimeBreakdown.jsx.
 
 /**
- * The categories, in the order the bar shows them, with their names (and `approx` for the one worked out from the gaps
+ * The categories (the bar and list show them biggest first, see partsByTime), with their names (and `approx` for the one worked out from the gaps
  * between Claude's steps); colours are `--c-time-<id>` in styles.css.
  */
 export const TIME_CATEGORIES = [
-  { id: 'tests', label: 'Running tests' },
-  { id: 'build', label: 'Building and checking' },
-  { id: 'install', label: 'Installing packages' },
-  { id: 'screens', label: 'Phone tour and screenshots' },
-  { id: 'commands', label: 'Other commands' },
-  { id: 'reading', label: 'Reading and searching files' },
-  { id: 'editing', label: 'Editing files' },
+  { id: 'tests', label: 'Running tests', hint: 'Commands that run the test suite: npm test, node --test, pytest, cargo test, go test and the like. Counted here, never under building and checking.' },
+  { id: 'build', label: 'Building and checking', hint: 'Commands that build or check the code without running its tests: vite build, npm run build or lint, tsc, cargo build or clippy, make, eslint, ruff, mypy, node --check and the like.' },
+  { id: 'install', label: 'Installing packages', hint: 'npm install or ci, pip install, uv sync, conda install, cargo fetch and the like.' },
+  { id: 'screens', label: 'Phone tour and screenshots', hint: 'Taking screenshots of the app, and the phone tour.' },
+  { id: 'commands', label: 'Other commands', hint: 'Every other command Claude ran (git, ls, running a script, …).' },
+  { id: 'reading', label: 'Reading and searching files', hint: 'Claude reading files, searching them and reading web pages.' },
+  { id: 'editing', label: 'Editing files', hint: 'Claude writing and changing files.' },
   { id: 'thinking', label: 'Claude thinking', approx: true, hint: 'The time between Claude\'s steps when nothing else was running: reading what came back, deciding and writing. Approximate.' },
   { id: 'setup', label: 'Getting ready and wrapping up', hint: 'Before Claude starts (getting the folder and other projects ready) and after it ends (saving the work, tidying up).' },
   { id: 'retry', label: 'Waiting/retrying', hint: 'Claude waiting to try again after an error from Claude\'s servers.' },
@@ -57,7 +57,7 @@ export function timeParts(totals) {
   return TIME_CATEGORIES.filter((c) => sums[c.id]).map((c) => ({ ...c, ms: sums[c.id], pct: (sums[c.id] / total) * 100 }));
 }
 
-/** The same parts, biggest first, for the list under the bar. */
+/** The same parts, biggest first, for the bar and the list under it (so both are in the same order). */
 export function partsByTime(parts) {
   return [...parts].sort((a, b) => b.ms - a.ms);
 }

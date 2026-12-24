@@ -131,7 +131,7 @@ test('"How the code runs" in Settings says what Branch Space found, as its Chang
   assert.equal(none.text, 'nothing Branch Space recognises');
   const py = codeRunsSummary({ effective: { kind: 'uv' }, tools: [{ label: 'Node (npm) in web/' }] });
   assert.equal(`${py.label}: ${py.text}`, 'Runs in: uv · also Node (npm) in web/');
-  assert.match(read('Settings.jsx'), /\{summary\.label\}: /);
+  assert.match(read('Settings.jsx'), /\{summary\.label\}:</);
   assert.match(read('Environment.jsx'), /codeRunsSummary\(res\)/);
 });
 

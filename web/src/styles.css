@@ -660,6 +660,12 @@ p.dep-unsaved { margin: 4px 0 0; }
 .modal .env-hint { display: block; color: var(--muted); font-size: 12px; }
 .modal .env-guess { color: var(--c-env-guess); font-size: 12px; font-weight: normal; }
 .modal .env-why { color: var(--muted); }
+.modal .env-saved { color: var(--muted); font-size: 12px; font-weight: normal; }
+.modal .env-pending, .modal .env-unsaved { color: var(--c-warning); font-size: 12px; font-weight: normal; }
+.modal .env-unsaved { flex: 1 1 auto; align-self: center; }
+.modal .env-tools-lead { margin: 8px 0 4px; }
+.modal .env-vars-none { margin: 6px 0 0; }
+.modal .env-no-python { margin-top: 16px; }
 .modal .env-field { margin: 6px 0 0 26px; width: calc(100% - 26px); }
 .modal .env-linked { margin: 4px 0 0; padding-left: 20px; }
 /* Environment variables (RunVars.jsx): NAME = value rows, "for this job only", and the "Runs in: … · 3 variables" line */
@@ -4172,6 +4178,7 @@ button.cs-review-button { margin-top: 6px; }
 .disk-use-bar > span { display: block; height: 100%; background: var(--c-disk-bar); }
 .disk-use-size { text-align: right; font-variant-numeric: tabular-nums; }
 .disk-use-done { margin: 6px 0; font-size: 13px; }
+.disk-use-other { margin: -4px 0 10px; }
 .disk-use-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); }
 .disk-use-confirm p { margin: 0 0 6px; }
 .disk-use-which { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; }
@@ -4212,6 +4219,15 @@ button.cs-review-button { margin-top: 6px; }
 .bring-along-linked { border-left: 2px solid var(--c-link-line); padding-left: 10px; margin-top: 12px; }
 .bring-along-linked h4 { margin: 0 0 2px; font-size: 14px; }
 /* Adding one: the list of found files on a line of its own, typing a place and "Add" under it, so neither is cut off. */
+/* Adding a folder name to skip: its own labelled box, so it doesn't read as the bring-along path box. */
+.settings .settings-crosslink { margin: 0 0 10px; }
+.settings .settings-section .settings-crosslink { margin: 8px 0 0; }
+.settings .skip-add { display: block; margin-top: 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.settings .skip-add-label { display: block; margin-bottom: 6px; }
+.settings .skip-add-row { gap: 8px; margin: 0; }
+.settings .skip-add-row input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
+.settings .skip-reset { margin-top: 8px; flex-wrap: wrap; }
+.settings .skip-reset-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
 .settings .bring-along-add .plain-select { flex: 1 1 100%; width: auto; }
 .settings .bring-along-add input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
@@ -4271,8 +4287,9 @@ button.cs-review-button { margin-top: 6px; }
 .report-signin .github-sign-in { margin-top: 0; }
 .report-signin p.small { margin: 6px 0 0; font-size: 12.5px; }
 /* The windows that send to GitHub (Report an issue, Put it on GitHub): their buttons stay pinned to the bottom of the
-   window while it scrolls, at every size, so "Send to GitHub" is never out of sight below a long issue. */
-.modal.report-window .actions.keep-in-reach, .modal.put-on-github .actions.keep-in-reach {
+   window while it scrolls, at every size, so "Send to GitHub" is never out of sight below a long issue. "How the code
+   runs" too, so Save (and whether the choice is saved yet) stays in sight below the variables. */
+.modal.report-window .actions.keep-in-reach, .modal.put-on-github .actions.keep-in-reach, .modal.environment-window .actions.keep-in-reach {
   position: sticky; bottom: 0; z-index: 1; margin: 12px -6px 0; padding: 10px 6px 2px;
   background: var(--c-modal-bg); border-top: 1px solid var(--border);
 }
@@ -4291,6 +4308,7 @@ button.cs-review-button { margin-top: 6px; }
 .report-details { margin-top: 10px; }
 .report-details p { margin: 6px 0; font-size: 12.5px; }
 .report-details button { font-size: 12.5px; padding: 4px 10px; }
+.report-attach { margin-top: 10px; }
 .report-shared { margin-top: 6px; font-size: 12.5px; }
 .report-shared summary { cursor: pointer; }
 .report-shared pre { max-height: 22vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 8px; border-radius: 8px; background: var(--c-cs-source-bg); }
@@ -4865,6 +4883,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .app-log { display: flex; flex-direction: column; min-height: 0; }
 .app-log > p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
 .app-log-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+/* "Previous problem" · "Problem 2 of 3" · "Next problem": a row of their own under the tools. */
+.app-log-steps { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.app-log-steps > span { white-space: nowrap; }
+.app-log-steps button, .app-log-tools button { white-space: nowrap; }
 .modal label.app-log-filter { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
 .app-log-buttons { display: inline-flex; gap: 8px; }
 .app-log-list {
@@ -4876,6 +4898,7 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .app-log-entry { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; padding: 2px 4px; border-radius: 4px; align-items: baseline; }
 .app-log-entry.error { background: var(--c-danger-bg); color: var(--c-danger); }
 .app-log-entry.warn { background: var(--c-warning-bg); color: var(--c-warning); }
+.app-log-entry.picked { outline: 2px solid currentColor; outline-offset: -1px; }
 .app-log-when { color: var(--muted); white-space: nowrap; }
 .app-log-source { color: var(--muted); white-space: nowrap; }
 .app-log-text { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }

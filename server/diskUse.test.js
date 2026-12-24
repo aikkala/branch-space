@@ -91,10 +91,17 @@ test('the data folder is measured in plain groups, without following links', asy
     const big = path.join(tmp(), 'data');
     put(path.join(big, 'huge.bin'), 50000);
     fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
+    put(path.join(dir, 'evidence-checks', 'new-abc', 'x.py'), 70);
+    put(path.join(dir, 'tasks.json'), 5);
     const use = await measureDataDir(dir);
-    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['deps', 700], ['other', 50]]);
-    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Working copies', "Other projects' copies and setups", 'Other']);
-    assert.equal(use.total, 2850);
+    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['checks', 70], ['outputs', 200], ['made', 0], ['consoleOutput', 10], ['worktrees', 100], ['deps', 700], ['other', 45]]);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Copies for evidence checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Console output', 'Working copies', "Other projects' copies and setups", 'Other']);
+    assert.equal(use.total, 2925);
+    // "Other" says what it holds, and which of its entries take the most room.
+    const other = use.groups.at(-1);
+    assert.match(other.about, /tasks, chats and the files attached to them, jobs/);
+    assert.deepEqual(other.biggest, [{ name: 'jobs.json', bytes: 40 }, { name: 'tasks.json', bytes: 5 }]);
+    assert.ok(use.groups.every((g) => g.about));
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
     fs.rmSync(path.dirname(big), { recursive: true, force: true });
   } finally {

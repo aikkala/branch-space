@@ -1,0 +1,72 @@
+done:
+  - Claude models' "Default model" / "Default reasoning" (and New task's "As in Settings") say which model and level are really used where Claude Code's settings tell, else "Claude Code's default"
+  - In a non-Python project, "How the code runs" leads with the toolchain found and the variables; the variables (or "none yet") show above "+ Add a variable" with the secrets note beside them
+  - The Python tool choice makes clear whether it is saved, and Save stays in view
+  - Skip folders - removed defaults can be restored, .git/ says why it stays, the trailing slash is explained, and the add box is set apart from the bring-along box
+  - Disk use says what "Other" holds; a greyed Clean up has one short line
+  - Build time's bar is in the same order as its list, and "Running tests" vs "Building and checking" are defined in hover text
+  - The Claude tab and Project → Claude account link to each other
+  - The app log opens at the latest problem, with previous/next problem and a link to Report an issue
+  - Report an issue no longer names a button that isn't on the screen, and offers to attach the app log and version
+  - The listed Settings screens pass the phone tour; tests and Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: '"Default" in Settings and "As in Settings" in New task name Claude Code''s own default model and reasoning level when its environment or settings.json say them, and otherwise say "Claude Code''s default"'
+    done: [1]
+    files: [server/models.js, web/src/taskModel.js, web/src/ModelPick.jsx, web/src/Settings.jsx, server/taskModelPage.test.js]
+    evidence:
+      - { kind: test, what: claudeCodeDefaults, the /api/models defaults and the option words, test: server/settingsRealValues.test.js }
+      - { kind: test, what: describeModel names the default, test: server/taskModelPage.test.js }
+      - { kind: picture, what: Claude tab on a phone (the test copy has no model set, so "Claude Code's default"), file: tour/settings-claude-390x844.png }
+  - claim: '"How the code runs" leads with what the project runs with, lists its variables or "none yet" (in Settings and in the window, above "+ Add a variable" with the secrets note under them), and a Python choice says "saved" or "picked, not saved yet" with Save pinned to the bottom'
+    done: [2, 3]
+    files: [web/src/Environment.jsx, web/src/environment.js, web/src/Settings.jsx, web/src/styles.css, server/uiAgrees.test.js]
+    evidence:
+      - { kind: test, what: varsWords, codeRunsSummary, the window's order and the pinned Save, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: Node project's window, file: tour/project-code-runs-390x844.png }
+      - { kind: picture, what: Python project's window with the guess not saved yet and Save in view, file: tour/project-code-runs-python-390x844.png }
+  - claim: Skip folders gains "Restore defaults" (keeping the added names), a visible "always" mark and reason for .git/, a note that a trailing slash is fine, and its own labelled add box
+    done: [4]
+    files: [server/skipFolders.js, server/project.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: restore step and the section's text, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: the section on a phone, file: tour/settings-project-skip-folders-390x844.png }
+  - claim: Disk use shows evidence-check copies and Console output as their own rows, says under the bars what "Other" holds and its biggest entries, puts each row's meaning in hover text, and shortens the "nothing to clean up" line (the reasons move to hover text)
+    done: [5]
+    files: [server/diskUse.js, server/diskUse.test.js, web/src/DiskUse.jsx, web/src/diskUse.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: the groups, Other's description and biggest entries, test: server/diskUse.test.js }
+      - { kind: test, what: otherLine and the short line, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: Disk use on a phone, file: tour/settings-project-end-390x844.png }
+  - claim: The build-time bar is drawn biggest first like the list under it, and every category (tests vs building and checking above all) says what it counts on hover
+    done: [6]
+    files: [web/src/buildTime.js, web/src/TimeBreakdown.jsx]
+    evidence:
+      - { kind: test, what: hints and one order, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: Where build time goes, file: tour/settings-project-time-390x844.png }
+  - claim: The Claude tab links to Project → Claude account, and that card links back to the Claude models
+    done: [7]
+    files: [web/src/Settings.jsx, web/src/Accounts.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: the two links, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: the link at the top of the Claude tab, file: tour/settings-claude-390x844.png }
+  - claim: The app log opens at the latest problem (outlined), with "‹ Previous problem", "Problem n of m" and "Next problem ›", and "Report an issue…" opens that window with the log attached
+    done: [8]
+    files: [web/src/AppLog.jsx, web/src/appLog.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: problemIndexes, stepProblem and the window's wiring, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: the app log on a phone at problem 3 of 3, file: tour/app-log-390x844.png }
+  - claim: Report an issue's intro no longer names "Send to GitHub" on a screen without it, and a tick box attaches the version, the system and the app log's latest problems, cleaned of the home folder, emails and tokens and shown before sending
+    done: [9]
+    files: [web/src/ReportIssue.jsx, web/src/reportShare.js, server/report.js, server/githubDialogs.test.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: appLogSection and withAppLog, test: server/settingsRealValues.test.js }
+      - { kind: test, what: the first screen's text and the tick box, test: server/githubDialogs.test.js }
+      - { kind: picture, what: Report an issue on a phone, file: tour/report-issue-390x844.png }
+  - claim: The listed Settings screens pass the phone tour at phone and desktop sizes, the full test suite passes, and Code Space descriptions are updated and confirmed
+    done: [10]
+    files: [.branch-space/code/, server/settingsRealValues.test.js, .branch-space/evidence/feature_settings-name-real-values-drop.yaml]
+    evidence:
+      - { kind: command, what: phone tour of the Settings screens, command: "npm run phone-tour -- --out .branch-space-run/tour-check --only settings-claude,settings-project,settings-project-end,settings-project-time,settings-project-skip-folders,settings-project-skip-folders-add,project-code-runs,project-code-runs-python,project-uses,app-log,report-issue", expect: "Phone tour passed", result: "Phone tour passed (report in tour/report.md)" }
+      - { kind: command, what: full test suite, command: "npm test", result: "2603 tests, 0 failed, 6 skipped" }
+      - { kind: command, what: Code Space descriptions, command: "node bin/branch-space.js map status", result: "no entry of a changed file listed as out of date" }

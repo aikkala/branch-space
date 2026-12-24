@@ -11,8 +11,8 @@ symbols:
     description: Sets every size in a cleanup (branches' logs, evidence and results, Console job outputs, leftover test copies, other projects' idle copies and setups) to what it frees when all of it goes together, so the "frees" figure and "freed" after Clean up are exact for hard-linked copies.
     fingerprint: c9922b89
   measureDataDir:
-    description: The data folder's total and its size in each group, everything not in a named folder counting as "Other"; a file hard-linked into two groups counts once, in the first.
-    fingerprint: 21ba24ee
+    description: "The data folder's total and its size in each group, everything not in a named folder counting as \"Other\", with what each group holds and Other's biggest entries so the page can say what takes the room; a file hard-linked into two groups counts once, in the first."
+    fingerprint: 6d27d076
   cleanableItems:
     description: >
       Every job log (also the kept logs of commands Claude handed over with RUN-AFTER), every branch's evidence folder and every branch's results folder, with the branch its name belongs to and its size: what Clean up could remove.
