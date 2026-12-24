@@ -1,19 +1,21 @@
 // The order of the parts of a branch's panel (SidePanel in SidePanel.jsx), top to bottom.
 //
 // A branch Claude worked on reads as a story: what needs the person now, what was asked and what Claude did (its
-// summary right under the task), what changed (the commits, with a way to the diff), checking the work, sending it in,
-// building more, removing it as the last of those actions, and then only what is there to look at: the details, the
-// picture's own controls and the quiet, folded "Where the time went". Each section is a card (a faint background, a
-// small heading and its buttons side by side where they fit). The main line and branches without a Claude task have
-// nothing to tell for the first parts, so they start with the main line's own pieces (its copy on GitHub, releases, a
-// fix branch's steps) and what changed; "＋ New branch from here" is in "Build more" on every kind of branch, the same
-// place each time. A branch with an open PR has its PR card, and how it stands on GitHub, high up: right under what
-// needs the person now.
+// summary right under the task, then its steps and "Where the time went", both folded), checking the work (the
+// commits since the main line with a way to the diff, then Try it, Review and the chat, then Code Space), sending it
+// in (left out once everything on it is in the main line already), building more, removing it as the last of those
+// actions, and then only what is there to look at: the details and the picture's own controls. Each section is a card
+// (a faint background, a small heading and its buttons side by side where they fit). The main line and branches
+// without a Claude task have nothing to tell for the first parts, so they start with the main line's own pieces (its
+// copy on GitHub, releases, a fix branch's steps) and checking the work; the main line keeps its recent commits as a
+// card of their own ("Try it" is only about trying it there). "＋ New branch from here" is in "Build more" on every
+// kind of branch, the same place each time. A branch with an open PR has its PR card, and how it stands on GitHub,
+// high up: right under what needs the person now.
 //
 // While Claude works on the branch (its job's status is "running"), most of that can't be used yet: the panel then has
 // a "working" layout of the same parts, with only what the person can follow or do now: the card with Claude's task (as
-// one line that unfolds), its progress, the chat about the work beside Stop and Claude's live steps; the task's details
-// and removing the branch.
+// one line that unfolds), its progress, the task's details as a small line, the chat about the work beside Stop and
+// Claude's live steps; and removing the branch.
 
 /**
  * The panel's parts, top to bottom:
@@ -21,34 +23,58 @@
  *   "Claude is working")
  * - `remoteCopy`: the "newer copy on GitHub" notice, or GitHub's changes to bring in (their buttons wait for Claude)
  * - `now`: what needs the person or is happening now: Claude's question; while it works, the card with Claude's task as
- *   one line, its progress, "Chat about this work" beside Stop, then Claude's steps (see claudeStepsPart); the
- *   "unfinished" note
+ *   one line, its progress, the task's details as a small muted line ("from main · 12 min · model", with the issues it
+ *   fixes and what other projects its commands used), "Chat about this work" beside Stop, then Claude's steps (see
+ *   claudeStepsPart); the "unfinished" note
  * - `pr`: its open PR's card, how it stands on GitHub, with merging here as a second way in (only with `openPr`)
- * - `task`: what was asked and what Claude did (its summary right under the task), then Claude's steps under it, folded,
- *   once it has finished (or stopped, or waits for an answer; see claudeStepsPart); while Claude works, only the task's
- *   details, as the task itself is in the `now` card
- * - `changes`: the commits since the main line, with "See the diff" (the review view at its line-by-line step)
- * - `check`: Try it, Review, and the chat about the work
+ * - `task`: what was asked and what Claude did (its summary right under the task), then Claude's steps under it, folded
+ *   (see claudeStepsPart), the task's details line and "Where the time went" right under it, folded; only once Claude
+ *   is not running (finished, stopped, waiting for an answer)
+ * - `changes`: only on the main line (`main`): its recent commits, with Code Space
+ * - `check`: "Check the work": the commits since the main line (the first COMMITS_SHOWN, the rest folded) with "See the
+ *   diff" (the review view at its line-by-line step), then Try it, Review and the chat side by side, then "View in Code
+ *   Space"; on the main line only "Try it"
  * - `mainLine`: the main line's copy on GitHub and releases, and a fix branch's steps
- * - `sendIn`: the "Into main" card: creating a PR and merging here side by side, clashes, "already in main", sending
- *   the branch to GitHub
- * - `buildMore`: "＋ New branch from here" and "New task on this branch" side by side, Code Space, suggesting it
+ * - `sendIn`: the "Into main" card: creating a PR and merging here side by side, clashes, sending the branch to GitHub;
+ *   left out when everything on the branch is in the main line already and it has no open PR (`inMain`, see
+ *   alreadyInMain)
+ * - `buildMore`: "＋ New branch from here" and "New task on this branch" side by side, suggesting it
  * - `remove`: "Remove branch…", the last of the actions, before anything that is only there to look at
  * - `details`: on a branch without a Claude task, what runs on it from a chat or the Console; the branch's own packages,
  *   the untracked files from Claude's copy, what the branch was made for, what it uses
  * - `picture`: how the picture draws the branch's PR (hide its dashed line, or all PR lines)
- * - `time`: where the time went while Claude built it, folded (only with a task)
  *
  * `working`: Claude's job on the branch is running (see isWorking); only with a task. Then the panel shows just the
- * header, what is happening now (with the task and the chat), its open PR (if any, without actions that would clash
- * with the run), the task's details and "Remove branch…" (whose window says it stops Claude first).
+ * header, what is happening now (with the task, its details and the chat), its open PR (if any, without actions that
+ * would clash with the run) and "Remove branch…" (whose window says it stops Claude first).
  */
-export function branchPanelOrder({ task = false, openPr = false, working = false } = {}) {
+export function branchPanelOrder({ task = false, openPr = false, working = false, inMain = false, main = false } = {}) {
   const pr = openPr ? ['pr'] : [];
-  if (task && working) return ['header', 'now', ...pr, 'task', 'remove'];
+  if (task && working) return ['header', 'now', ...pr, 'remove'];
+  const changes = main ? ['changes'] : [];
+  const sendIn = inMain && !openPr ? [] : ['sendIn'];
   return task
-    ? ['header', 'remoteCopy', 'now', ...pr, 'task', 'changes', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture', 'time']
-    : ['header', 'remoteCopy', ...pr, 'mainLine', 'changes', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture'];
+    ? ['header', 'remoteCopy', 'now', ...pr, 'task', ...changes, 'check', 'mainLine', ...sendIn, 'buildMore', 'remove', 'details', 'picture']
+    : ['header', 'remoteCopy', ...pr, 'mainLine', ...changes, 'check', ...sendIn, 'buildMore', 'remove', 'details', 'picture'];
+}
+
+/**
+ * Whether everything on the branch is in the main line already, so the panel has no "Into main" card: compared with the
+ * main line itself (`vs`, the branch's entry in `state.vsDefault`: nothing on the branch newer than main, or its work
+ * went in as one squash commit), not "merged into some branch" as the picture's grey dot means. Not with an open PR
+ * (`openPr`), whose state is still worth seeing. Once the branch has commits after the merge, it isn't.
+ */
+export function alreadyInMain({ vs, openPr = false } = {}) {
+  return vs?.status === 'merged' && !openPr;
+}
+
+/** How many of the branch's commits "Check the work" shows before the rest are folded away. */
+export const COMMITS_SHOWN = 5;
+
+/** The branch's commits split into the ones shown at first and the folded rest (`shown`: COMMITS_SHOWN); never folds just one. */
+export function foldCommits(commits = [], shown = COMMITS_SHOWN) {
+  const list = commits ?? [];
+  return list.length > shown + 1 ? { first: list.slice(0, shown), rest: list.slice(shown) } : { first: list, rest: [] };
 }
 
 /** Whether the branch panel uses its working layout: only while Claude's job on the branch is running (not while it waits for an answer, or once it has stopped, failed or finished). */

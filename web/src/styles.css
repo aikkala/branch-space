@@ -907,6 +907,12 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel .side-card > p:first-of-type { margin-top: 0; }
 .panel .side-card > :last-child { margin-bottom: 0; }
 .panel .side-card .side-consoles { margin-top: 12px; }
+/* What changed, at the top of "Check the work": the commits since main (the rest folded), then its buttons. */
+.panel .side-check .side-changes { margin: 0 0 10px; }
+.panel .side-changes h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.panel .side-changes .commits-more { display: block; margin-top: 4px; }
+/* "Where the time went", folded, right under the task's details line at the end of Claude's task. */
+.panel .side-card .side-time { margin-top: 4px; }
 /* (Claude's steps in the card Claude works on keep the panel's width: their box reaches out to the card's edges.) */
 .panel .side-card .build-steps { margin-left: -6px; margin-right: -6px; }
 .panel .side-card.hide-empty:not(:has(button, p, li, a)) { display: none; }
