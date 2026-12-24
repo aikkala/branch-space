@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { popoverPlace, samePlace } from './slotPopover.js';
-import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, pausedSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
+import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, pausedSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowTitle, startNowWords, suggestionWords } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -36,7 +36,7 @@ export const useQueuePaused = () => useContext(QueuePaused);
  * what runs goes on to the end, new jobs still join their slot's line and wait, and "Start now" still starts a single
  * one. Resuming starts the first waiting job in each free slot. Kept for the project, also across a restart.
  */
-export function QueuePause({ toast, small = false }) {
+export function QueuePause({ toast, small = false, all = false }) {
   const paused = useQueuePaused();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -56,9 +56,9 @@ export function QueuePause({ toast, small = false }) {
     <>
     <button type="button" className={`queue-pause${paused ? ' paused primary' : ''}${small ? ' small' : ''}`} disabled={busy} onClick={flip} aria-pressed={paused}
             title={paused
-              ? 'Let the queue carry on: each slot starts its first waiting job if nothing runs there, then goes on in order'
-              : 'Hold the queue: nothing new starts from it until you resume it. Jobs running now go on to the end; new ones wait in their slot.'}>
-      {busy ? (paused ? 'Resuming…' : 'Pausing…') : paused ? '▶ Resume the queue' : '❚❚ Pause the queue'}
+              ? `${all ? 'Resumes every slot, not just this one: ' : ''}Let the queue carry on: each slot starts its first waiting job if nothing runs there, then goes on in order`
+              : `${all ? 'Pauses every slot, not just this one: ' : ''}Hold the queue: nothing new starts from it until you resume it. Jobs running now go on to the end; new ones wait in their slot.`}>
+      {busy ? (paused ? 'Resuming…' : 'Pausing…') : paused ? `▶ Resume ${all ? 'all slots' : 'the queue'}` : `❚❚ Pause ${all ? 'all slots' : 'the queue'}`}
     </button>
     {problem && <span className="error small">{problem}</span>}
     </>
@@ -360,7 +360,7 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
       {!bare && (
         <>
           <div className="queue-pause-row">
-            <QueuePause toast={toast} />
+            <QueuePause toast={toast} all={several} />
           </div>
           <QueuePausedNotice />
         </>
@@ -384,14 +384,14 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
               {nameOf(j)}
               <span className="queue-buttons">
                 <button disabled={!!busy || !canMove(jobs, j.id, 'up')} onClick={() => act(j.id, 'first', 'move', { to: 'first' })}
-                        title={several ? `Put it first in slot ${l.slot}` : 'Put it first in line'} aria-label="Put first">⤒</button>
+                        title={several ? `Move it to the front of slot ${l.slot}` : 'Move it to the front of the queue'} aria-label={several ? `Move it to the front of slot ${l.slot}` : 'Move it to the front of the queue'}>⤒</button>
                 <button disabled={!!busy || !canMove(jobs, j.id, 'up')} onClick={() => act(j.id, 'up', 'move', { to: 'up' })}
-                        title="Move it one place up" aria-label="Move up">↑</button>
+                        title="Move it one place up in line" aria-label="Move it one place up in line">↑</button>
                 <button disabled={!!busy || !canMove(jobs, j.id, 'down')} onClick={() => act(j.id, 'down', 'move', { to: 'down' })}
-                        title="Move it one place down" aria-label="Move down">↓</button>
+                        title="Move it one place down in line" aria-label="Move it one place down in line">↓</button>
                 <MoveSlot job={j} jobs={jobs} slots={slots} tabs={tabs} disabled={!!busy} onError={(m) => toast?.(m, 'error')} />
                 <button disabled={!!busy} onClick={() => act(j.id, 'start', 'start-now')}
-                        title={paused ? 'Let just this one through: start it right away, while the rest of the queue stays paused.' : 'Skip the queue: start it right away, beside whatever runs now.'}>Start now</button>
+                        title={startNowTitle(paused)}>Start now</button>
                 <button disabled={!!busy} onClick={() => act(j.id, 'remove', 'unqueue')} title="Take it out of the queue. It won't run.">Remove from queue</button>
               </span>
             </div>
@@ -485,7 +485,7 @@ export function SlotPopover({ line, jobs = [], slots = 1, tabs = [], toast, anch
            style={sheet ? undefined : place ?? { visibility: 'hidden' }}>
         <div className="slot-pop-head">
           <h3 className="slot-pop-title small"><SlotHeading line={line} several={several} paused={paused} /></h3>
-          <QueuePause toast={toast} small />
+          <QueuePause toast={toast} small all={several} />
           <button type="button" className="slot-pop-close" onClick={() => onClose({ focusChip: true })} aria-label={`Close ${name.toLowerCase()}`} title="Close (Esc)">×</button>
         </div>
         <div className="slot-pop-body">
@@ -566,7 +566,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, sheet = fals
           })}
         </span>
         <span className="slot-strip-actions">
-          <QueuePause toast={toast} small />
+          <QueuePause toast={toast} small all={several} />
         </span>
       </div>
       <QueuePausedNotice />

@@ -267,12 +267,12 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
         {!look && switches?.has(t.id) && autopilotSwitch(t, switches.get(t.id))}
         {/* Only a task Claude hasn't started on yet can be changed. */}
         {!look && canEditTask(t) && (
-          <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label="Edit" title="Change what this task asks for">✎</button>
+          <button className="task-edit" onClick={() => onClickTask(t, { edit: true })} aria-label={`Edit task: ${t.title}`} title="Edit this task: change what it asks for (only possible until Claude starts on it)">✎</button>
         )}
         {t.status === 'waiting' && waiting.length > 1 && (
           <span className="task-move">
-            <button onClick={() => onMove(t.id, -1)} disabled={!canMoveTask(waiting, i, -1)} aria-label="Move up" title="Do this one earlier">↑</button>
-            <button onClick={() => onMove(t.id, 1)} disabled={!canMoveTask(waiting, i, 1)} aria-label="Move down" title="Do this one later">↓</button>
+            <button onClick={() => onMove(t.id, -1)} disabled={!canMoveTask(waiting, i, -1)} aria-label={`Move task up: ${t.title}`} title="Move this task up the list: Claude does it earlier">↑</button>
+            <button onClick={() => onMove(t.id, 1)} disabled={!canMoveTask(waiting, i, 1)} aria-label={`Move task down: ${t.title}`} title="Move this task down the list: Claude does it later">↓</button>
           </span>
         )}
       </li>
@@ -521,7 +521,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               <button className="link" onClick={() => setShowFinished((s) => !s)}>
                 {showFinished ? '▾' : '▸'} Done ({finished.length})
               </button>
-              <button className="link" onClick={onClearFinished} title="Take the finished tasks off the list (their branches stay)">Clear</button>
+              <button className="link" onClick={onClearFinished} title="Delete the finished tasks from this list for good; there is no undo. Their branches are not touched." aria-label={`Delete the ${finished.length} finished tasks from the list`}>Delete done</button>
             </h3>
             {showFinished && <ul>{finished.map((t) => row(t))}</ul>}
           </>

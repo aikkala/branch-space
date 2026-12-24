@@ -256,10 +256,10 @@ export default function Launcher() {
                   {r.exists && picker(r)}
                   {r.open ? (
                     <button className="recent-close" disabled={closingId === r.id || r.busy > 0}
-                            aria-label={`Close ${r.name}`}
+                            aria-label={r.busy > 0 ? `Close ${r.name} (off: work is still running there)` : `Close ${r.name}`}
                             title={r.busy > 0
-                              ? `${r.busy > (r.commands ?? 0) ? 'Claude is still working in this project' : 'Jobs still run in this project'}. Wait until that has finished (or stop it) before closing the project.`
-                              : 'Close this project. Nothing is deleted; you can open it again from this list.'}
+                              ? `${r.busy > (r.commands ?? 0) ? 'Claude is still working in this project' : 'Jobs still run in this project'}. Close doesn't stop it, so it is off until that has finished (or you stop it in the project).`
+                              : 'Close this project here. Nothing is running in it, so nothing is stopped, and nothing is deleted; you can open it again from this list.'}
                             onClick={() => closeOpen(r)}>{closingId === r.id ? 'Closing…' : 'Close'}</button>
                   ) : r.recent && (
                     <button className="recent-forget" aria-label={`Remove ${r.name} from this list`}
@@ -370,9 +370,9 @@ function FolderBrowser({ start, onOpen, onPick, onClose }) {
           go(typed);
         }}
       >
-        <button type="button" onClick={() => dir.parent && go(dir.parent)} disabled={!dir.parent} title="Up one folder">↑</button>
+        <button type="button" onClick={() => dir.parent && go(dir.parent)} disabled={!dir.parent} title="Go up to the parent folder" aria-label="Go up to the parent folder">↑</button>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} aria-label="Folder" />
-        <button type="button" onClick={() => go(dir.home)} title="Home folder">⌂</button>
+        <button type="button" onClick={() => go(dir.home)} title="Go to your home folder" aria-label="Go to your home folder">⌂</button>
       </form>
       {error && <p className="problem small">{error}</p>}
       {onPick ? (

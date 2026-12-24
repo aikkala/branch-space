@@ -42,8 +42,8 @@ export function BranchPackages({ branch, info, running = false }) {
       {building && <p className="small"><span className="spinner" /> Building it…</p>}
       {(error || (!building && info.error)) && <p className="error small">{error ?? info.error}</p>}
       <button disabled={building || running} onClick={rebuild}
-              title={running ? 'Something runs on this branch now: rebuild once it has finished.' : "Make this branch's environment afresh from its dependency list and install its packages again"}>
-        Rebuild
+              title={running ? 'Something runs on this branch now: rebuild once it has finished.' : "Rebuilds this branch's package environment only: it is made afresh from the dependency list and the packages are installed again. Claude's work on the branch and your own environment are not touched."}>
+        Rebuild environment
       </button>
     </section>
   );

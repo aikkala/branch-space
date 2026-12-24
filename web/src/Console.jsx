@@ -4,7 +4,7 @@ import { api, apiUrl, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotChoice, SlotOffers, SlotPicker, useQueuePaused } from './Slots.jsx';
-import { newSlotOffer, queueHint, slotLines, slotOf, startSlot } from './runQueue.js';
+import { newSlotOffer, queueHint, slotLines, slotOf, startNowTitle, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal, usualView } from './jobView.js';
@@ -502,7 +502,7 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           )}
           {stopping && (
             <button className="msg-build force-stop-btn" disabled={!!busy} onClick={() => act('force', `/api/chat-jobs/${encodeURIComponent(run.id)}/force`)}
-                    title="End it right away, without letting it finish up">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
+                    title="End the process at once, without letting it finish up (like kill -9). What it printed so far is kept in its log.">{busy === 'force' ? 'Ending…' : 'Force stop'}</button>
           )}
           {!running && (
             <>
@@ -690,7 +690,7 @@ function RunLogDownload({ tab, run, n }) {
   }, [url, run.id]);
   return (
     <a className={`link small console-download${kept ? '' : ' disabled'}`} href={kept ? url : undefined} download role="button"
-       aria-disabled={!kept} aria-label="Download this run's log"
+       aria-disabled={!kept} aria-label={kept ? 'Download this run\'s log as a text file' : 'No log to download: this run\'s output isn\'t kept any more'}
        title={kept ? (run.status === 'running' ? 'Download this run\'s log as a text file (the output so far)' : 'Download this run\'s log as a text file')
          : 'The output of this run isn\'t kept any more, so there is no log to download'}>
       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -780,10 +780,10 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
         <span className={`msg-run-state small${running ? ' live' : ''}`}>{running ? `open on ${run.branch}` : jobCard(run, run).state}</span>
         <span className="msg-task-buttons console-buttons">
           <button type="button" className={`msg-build${picking ? ' active' : ''}`} onClick={() => setPicking((p) => !p)} aria-expanded={picking}
-                  aria-label="Make a job from a command here"
-                  title="Pick a command you typed in this terminal: it opens the New job form filled in with it, to name it, put it in the queue or start it. The terminal stays open.">
-            <span className="console-label-long">Make a job from a command here</span>
-            <span className="console-label-short">Make a job…</span>
+                  aria-label="Pick one of the commands typed in this terminal and make a job of it"
+                  title="Pick one of the commands typed in this terminal: it opens the New job form filled in with it, to name it, put it in the queue or start it. The terminal stays open.">
+            <span className="console-label-long">Pick a command to make a job from</span>
+            <span className="console-label-short">Pick a command…</span>
           </button>
           <button type="button" className="msg-build" disabled={!!busy} onClick={() => close(false)}
                   title={running ? 'End this terminal and close its tab (it asks first if something still runs in it). It is kept under Closed.' : 'Close this tab. It is kept under Closed, from where you can open it again; removing it there deletes it for good.'}>
@@ -1056,6 +1056,7 @@ function RerunOn({ own, branches, defaultBranch, disabled, value = '', onPick, p
  * with (for "Edit and run again", the latest run's); once given, it always sends its whole choice (`{}` for none).
  */
 function CommandForm({ command = '', vars = null, varsOf = null, deps = null, branch, branches, defaultBranch, ownWord = 'its own', submit, hint, onRun, onCancel, queueable = false, slotRows = false, ranIn = false, jobs = [], slots = 1, slot = null, resources = null, tabs = [], named = false }) {
+  const paused = useQueuePaused();
   const [text, setText] = useState(command);
   // (With `named`: a name for the new job's tab, if the person gives one; else it is called by its command.)
   const [name, setName] = useState('');
@@ -1149,7 +1150,8 @@ function CommandForm({ command = '', vars = null, varsOf = null, deps = null, br
       {queueable && <QueuePausedNotice />}
       <span className="muted small">{hint}{queueable && ` ${queueHint(queueLabel, { rows })}`}</span>
       <div className="msg-task-buttons keep-in-reach">
-        <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
+        <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}
+                title={queueable ? startNowTitle(paused) : 'Run it now, this one time, on the branch above'}>{sending === 'run' ? 'Starting…' : submit}</button>
         {queueable && !rows && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
                   title="Put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">

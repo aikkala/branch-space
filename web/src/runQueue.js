@@ -359,6 +359,15 @@ export function startNowWords(paused = false) {
 }
 
 /**
+ * The hover text of a "Start now" button on a job in the queue or on a job's card (the same everywhere): it runs it at once,
+ * outside the queue and its slots, beside whatever a slot is running now; it takes no slot, and the queue goes on
+ * (stays paused, with `paused`) without it.
+ */
+export function startNowTitle(paused = false) {
+  return `Start it right now, outside the queue: it runs beside whatever the slots are running, takes no slot, and nothing can be lined up behind it. ${paused ? 'The queue stays paused.' : 'The queue goes on without it.'}`;
+}
+
+/**
  * When a job on a card would run while the person paused the queue, said once, for the slot picked on the card (`pick`:
  * a slot number, 'new' for a new temporary slot `next`, or 'queue' with a single slot): where it waits, behind how many
  * jobs, and that it starts only once they resume the queue (and those have ended); then what "Start now" does instead.

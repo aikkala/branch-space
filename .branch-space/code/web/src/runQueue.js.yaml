@@ -75,6 +75,9 @@ symbols:
   queueHint:
     description: "What the Console's job form says about its queue button, naming it as it reads (\"Add to queue\", \"Add to slot 3\"), or the slot rows' \"Run here\" when those are the buttons."
     fingerprint: aca50550
+  startNowTitle:
+    description: "The hover text of every \"Start now\" button: it runs the job at once, outside the queue, beside whatever the slots are running, takes no slot, and the queue goes on (or stays paused) without it."
+    fingerprint: "58e08528"
   startNowWords:
     description: "What \"Start now\" does on a job's card: it takes no slot and runs at once, so nothing can be lined up behind it; while the queue is paused it still starts, and the jobs waiting keep waiting."
     fingerprint: 4b821a4b

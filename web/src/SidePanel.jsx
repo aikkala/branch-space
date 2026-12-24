@@ -286,7 +286,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       onClick={() => onChat(branch)}
       title={running
         ? 'Ask about the work in progress: a separate Claude answers without changing anything, and the build carries on undisturbed'
-        : 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'}
+        : 'Continue the conversation about this branch: ask Claude about the work. Nothing on the branch changes; to have Claude add more work here, use “New task on this branch”.'}
     >
       {state.chats?.[branch]?.messages?.length ? 'Continue the chat' : 'Chat about this work'}
     </button>
@@ -569,9 +569,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         <button
           className="danger wide"
           onClick={() => onRemove(branch)}
-          title={running ? 'Stops Claude and removes this branch, with the work Claude has in progress (asks first)' : 'Remove this branch (asks first; it can be undone for a short while)'}
+          title={running ? 'Stops Claude first, then removes this branch with the work Claude has in progress (asks first)' : 'Remove this branch (asks first; it can be undone for a short while)'}
         >
-          Remove branch…
+          {running ? 'Stop Claude and remove branch…' : 'Remove branch…'}
         </button>
       </section>
     ),
@@ -1654,8 +1654,8 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
             Send the newest changes
           </button>
         )}
-        <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now whether the PR has been accepted (this also happens every few minutes)">
-          {working ? 'Asking GitHub…' : 'Check now'}
+        <button onClick={run(onCheck)} disabled={working} title="Ask GitHub now for this PR's state (open, merged or closed), its review and its checks, and show it here. Changes nothing on GitHub; this also happens by itself every few minutes.">
+          {working ? 'Asking GitHub…' : 'Check PR status'}
         </button>
         <button onClick={onReview} title="See what the PR changes, have Claude review how it fits the project, read and write comments, approve or accept it">
           Review the PR

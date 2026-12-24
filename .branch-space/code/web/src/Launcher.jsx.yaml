@@ -3,10 +3,10 @@ symbols:
   Launcher:
     description: The start screen. At the top a "This computer" card holds the Status chips (git, Claude Code, test copy; opened, the detailed list takes their place) and, on the right, the "Claude accounts…" button with how many accounts there are or that none is signed in. Below it, recent projects as compact cards (the open ones first, about five, "Show all" for the rest), each with its name opening it or going to its page and its own buttons in one row (the account picker when there is more than one account, then Close for an open one, disabled while Claude works in it, or "Remove from list"), with the explanations in hover text; then three choices (open a project folder that isn't on the list, download one, start a new one), each opening its own view with a way back. Asks before making a plain folder a project, and says so when a project was made but putting it on GitHub didn't work.
     notes: The Status starts open when a check fails, and a failed check's message stays in sight in the card (a Claude sign-in one offers to open the Claude accounts window; the check runs again when that window closes). A test copy (--home) shows a tag, and which folder it keeps its things in inside the opened Status. After the customised copy is discarded from its card, the card and the list of projects are shown afresh.
-    fingerprint: "20642e1f"
+    fingerprint: "73d6ed58"
   FolderBrowser:
     description: A simple folder picker that walks this computer's folders, for choosing a project to open (or a plain folder to make a project), or for choosing where a new project goes.
-    fingerprint: c87c0422
+    fingerprint: 395a882b
   CloneCard:
     description: Downloads a project from a web address (for example GitHub) into a chosen folder, then opens it. Its progress is passed up to the start screen, so leaving the view and returning still shows it.
     fingerprint: 97dc2239

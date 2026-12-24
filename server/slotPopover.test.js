@@ -55,7 +55,7 @@ test('the popover closes with ×, Esc, a press outside it, and when a job\'s nam
   assert.match(popover, /if \(box\.current\?\.contains\(e\.target\) \|\| e\.target\.closest\?\.\('\.slot-chips'\)\) return;\n\s+close\.current\(\);/);
   assert.match(popover, /onShowTab=\{\(id\) => \{\n\s+onClose\(\);\n\s+onShowTab\?\.\(id\);/);
   // "Pause the queue" in its header, "All slots…" (with more than one slot) opening the top bar's list of every slot.
-  assert.match(popover, /<QueuePause toast=\{toast\} small \/>/);
+  assert.match(popover, /<QueuePause toast=\{toast\} small all=\{several\} \/>/);
   assert.match(popover, /\{several && onAllSlots && \(/);
   assert.match(popover, /All slots…/);
   assert.match(window_, /onAllSlots=\{onAllSlots\}/);
@@ -109,7 +109,7 @@ test('drawn: a slot\'s list shows only that slot, with only the offer to move a 
     assert.match(free, /Slot 3 is free\. Move “run b”, next in slot 1, there\?/);
     assert.match(free, /Nothing runs or waits in this slot\./);
     const all = text(createElement(SlotList, { jobs, slots: 3 }));
-    assert.match(all, /Pause the queue/);
+    assert.match(all, /Pause all slots/);
     assert.match(all, /run a.*run b.*run c/);
     // Its heading: "Slot 3 · free"; with a single slot, "The queue".
     assert.equal(text(createElement(SlotHeading, { line: { slot: 3, running: [], waiting: [], temporary: false } })).trim(), 'Slot 3 · free');
