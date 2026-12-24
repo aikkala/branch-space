@@ -99,7 +99,7 @@ function useTopBarBottom() {
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the ones set aside with "New chat" ("closed" in the
  * code; "Earlier chats" lists both, to go back to: a "New chat" button for the main line and the chat on show, then
- * one group per branch (the main line's too; the branch on show first) with its chat now and its set-aside ones, marked "set aside", then a "Tidy up" card and the end of the list;
+ * one group per branch (the main line's too; the branch on show first) with its chat now and its set-aside ones (under a "Set aside" heading when the branch has a chat now), then a "Tidy up" card and the end of the list;
  * each by its short topic title, or the first thing asked until it has one, with the last thing said fainter under it,
  * see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete branches' chats for good, `onForgetClosed(id)` and
  * `onForgetOldClosed({ ids })` set-aside ones). While the list is shown the message box is hidden. `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
@@ -495,12 +495,11 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     }
   };
-  // A set-aside chat in "Earlier chats" (marked "set aside"): picking it reopens it as its branch's chat; its × deletes it.
+  // A set-aside chat in "Earlier chats" (no mark of its own: the list says it): picking it reopens it as its branch's chat; its × deletes it.
   const earlierCard = (c) => (
     <div key={c.id} className="chat-history-item has-close chat-history-earlier">
       <button className="chat-history-open" onClick={() => reopen(c.id)} title="Go back to this set-aside chat and carry on where you left off (it becomes this branch's chat again)">
         <span className="chat-history-meta">
-          <span className="chat-history-aside-mark" title={SET_ASIDE}>set aside</span>
           <span className="muted">
             last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
             {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
