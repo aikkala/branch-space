@@ -12,7 +12,7 @@ symbols:
     fingerprint: 9f8255e0
   DepChooser:
     description: "Picks which commit of the other project to use - its own folder as installed (no switch) or one of its branches - for this command or task only, or for every command on the branch, or ignores that project for every branch. Where no branch of it can be used for commands there, it offers only its own folder and says why."
-    fingerprint: 80eb747c
+    fingerprint: 53b61350
   ChooseRunDeps:
     description: "For the Console's forms, the new-task and new-branch windows and the branch panel, what a command on the picked branch would run with and the projects ignored here, keeping a choice for that one only, or saving one for the whole branch at once. It also lists the relative paths in the branch's copy that are pointed to the project folder (see RedirectedPaths)."
     fingerprint: f853f1ac
