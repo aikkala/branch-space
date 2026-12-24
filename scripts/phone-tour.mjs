@@ -466,12 +466,12 @@ export const SCREENS = [
   { name: 'chat-branch', page: 'project', situation: 'On a computer, the person talks with Claude while looking at a finished branch beside the chat.', steps: [tap('Chat'), branch('feature/farewell')], shows: ['css:.chat-input textarea', 'Add farewell(name) next to greet(name)'], only: 'desktop' },
   { name: 'tasks', page: 'project', situation: 'The person wants to see what is planned for Claude to build next.', steps: [tap('Tasks')], shows: ['Up next', 'In progress', 'Greet people by the time of day'] },
   { name: 'tasks-end', page: 'project', situation: 'The person scrolled to the end of the task list to see whether anything else is on it and what they can do next.', steps: [tap('Tasks'), scrollEnd], shows: ['css:.win.tasks', 'css:.task.skipped .task-row-actions', 'Retry'] },
-  { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?', 'css:.task-head-title', 'css:.task-remove-row'] },
+  { name: 'task-open', page: 'project', situation: 'The person opened a task to decide whether to have Claude build it now.', steps: [tap('Tasks'), tap('Add a farewell function')], shows: ['Build this task?', 'css:.task-head-title', 'Remove task'] },
   // (Checked by its own parts, not its heading: with the keyboard open on a small phone the heading scrolls up out of
   // view, as "Claude builds it" and the title come before the text box, as in New task.)
   { name: 'task-edit', page: 'project', situation: 'The person wants to change what a task asks for before it is built.', steps: [tap('Tasks'), tap('Add a farewell function'), pressText('.task-details .task-actions button', 'Edit')], shows: ['css:input.task-title-edit', 'Save changes', 'Model:'],
     typing: { input: 'css:textarea.task-prompt-edit, .task-prompt-edit textarea', button: 'css:.backdrop form button[type=submit]' } },
-  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['Claude builds it'], typing: DIALOG_BOX },
+  { name: 'new-task', page: 'project', situation: 'The person wants to add something new for Claude to build later.', steps: [tap('New task')], shows: ['New branch from', 'Not ready?', 'css:.new-task-actions'], typing: DIALOG_BOX },
   { name: 'new-task-end', page: 'project', situation: 'The person writing a new task scrolled down to see its options before adding it.', steps: [tap('New task'), scrollEnd], shows: ['css:.backdrop'] },
   // A job that ignores Ctrl+C (on "stuck"): Stop was pressed, it is still running, so "Force stop" is offered.
   { name: 'console-stuck', page: 'stuck', situation: "A job was asked to stop but ignores it; the person wants to see that it is still stopping and end it with Force stop.", steps: [tap('Console'), tap('Stuck job')], shows: ['Stuck job', 'Force stop'] },
@@ -553,8 +553,8 @@ export const SCREENS = [
   // Autopilot is on and building one task (the "autopilot" project, see seedAutopilotProject): the one "Stop autopilot" and
   // "Stop Claude" buttons, and the question each asks: stop the task too, or only autopilot / only Claude.
   { name: 'tasks-autopilot-building', page: 'autopilot', situation: 'Autopilot is building a task and the person looks at the task list, to see what it is doing and how to stop it.', steps: [tap('Tasks')], shows: ['Stop autopilot', 'Greet people by the time of day'] },
-  { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day.', 'Stop autopilot and the task', 'Only stop autopilot', 'Cancel'] },
-  { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task.', 'Stop Claude and autopilot', 'Only stop Claude on this branch', 'Cancel'] },
+  { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day. Stop it too?', 'Cancel', 'Only autopilot', 'Stop both'] },
+  { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task. Stop autopilot too?', 'Cancel', 'Only this branch', 'Stop both'] },
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
@@ -598,9 +598,8 @@ export const STACK_OK = [
   // The Console's tab bar on a narrow Console: its tabs scroll sideways on a row of their own, "+ New job", "+ Terminal"
   // (and "Split") under them, so the tabs keep the whole width (styles.css: .term-bar at a container under 460px).
   '.term-bar',
-  // "Claude builds it [on a new branch from] [branch]" in the task windows: a sentence with two pickers that wraps
-  // onto a second line on a phone on purpose (styles.css, .task-from). The option text sits inside a picker, so the
-  // tour waits for the sentence's own words.
+  // "Branch [New branch from | Continue] [branch ▾]" in the task windows: on a phone the label and toggle share a line
+  // and the branch picker goes full width under them on purpose (styles.css, .task-from).
   '.task-from',
 ];
 

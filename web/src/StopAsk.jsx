@@ -4,7 +4,7 @@ import { Modal } from './Dialogs.jsx';
 
 /**
  * The question behind "Stop autopilot" and "Stop Claude" while autopilot is building (see stopAsk.js for the wording):
- * the first button (primary) stops autopilot too, the second only what was pressed, Cancel sends nothing.
+ * Cancel sends nothing, the second button stops only what was pressed, the last (primary) stops autopilot too. Short labels keep the three on one row; the explanations are the hover texts.
  * `ask`: what stopAutopilotAsk / stopClaudeAsk returned. `onChoose('both' | 'only')` does the stopping; the dialog
  * stays open and shows the error if it fails. Drawn on the page itself (a portal): the panels it is asked from have a
  * blurred background, which would keep a dialog inside them from covering the page.
@@ -33,9 +33,9 @@ export function StopAskDialog({ ask, onChoose, onCancel }) {
       <p>{ask.text}</p>
       {error && <div className="error">{error}</div>}
       <div className="actions">
-        <button className="primary" disabled={busy} onClick={() => choose('both')} title={ask.bothTitle}>{ask.both}</button>
+        <button disabled={busy} onClick={onCancel} title="Close this question; nothing is stopped">Cancel</button>
         <button disabled={busy} onClick={() => choose('only')} title={ask.onlyTitle}>{ask.only}</button>
-        <button disabled={busy} onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={busy} onClick={() => choose('both')} title={ask.bothTitle}>{ask.both}</button>
       </div>
     </Modal>
   );

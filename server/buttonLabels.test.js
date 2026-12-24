@@ -62,10 +62,11 @@ test('the ambiguous buttons name what they do', () => {
   assert.match(src('Console.jsx'), /Pick a command to make a job from/);
 });
 
-test('in the New task window "Talk it over first" and "Save as draft" are buttons, not faint links', () => {
+test('in the New task window "Talk it over first" and "Save as draft" are quiet links in muted text, not buttons', () => {
   const d = src('Dialogs.jsx');
-  assert.doesNotMatch(tag(d, '>Save as draft'), /className="link"/);
-  assert.doesNotMatch(tag(d, "'Talk it over first'"), /className="link"/);
+  assert.match(tag(d, '>Save as draft'), /className="link"/);
+  assert.match(tag(d, "'Talk it over first'"), /className="link"/);
+  assert.match(d, /className="new-task-later muted small">\s*Not ready\?/);
   assert.match(d, /Nothing is built now/);
   assert.match(d, /Build it, but only after Claude first picks/);
   assert.match(d, /without Claude picking a model first/);

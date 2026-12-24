@@ -1,4 +1,4 @@
-// Run with: npm test — the answers "Stop Claude and autopilot" and "Stop autopilot and the task" (asked in web/src/StopAsk.jsx)
+// Run with: npm test — the answers "Stop both" (asked in web/src/StopAsk.jsx) of the branch panel and the task list
 // switch autopilot off first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
