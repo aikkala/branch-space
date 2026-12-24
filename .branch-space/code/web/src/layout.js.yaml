@@ -29,10 +29,16 @@ symbols:
     fingerprint: 76be0ff7
   prLinks:
     description: >
-      Works out the dashed line from each branch with an open PR (made here or on GitHub), and from each row of a PR from someone else's copy, to the branch it would go into, and whether that PR clashes with it. Each line runs on along its branch's row just past the branch's name and the notes after it (not past the small text under the name), then bends once and goes straight into the point past that branch's end where the work would come in, marked with a small ring, ending in an arrowhead; nothing of it runs along the other branch's own row, so it reads as the branch's proposal. Lines of PRs going into their main line right now are marked so they can be drawn fading and pulsing.
+      Works out the dashed line from each branch with an open PR (made here or on GitHub), and from each row of a PR from someone else's copy, to the branch it would go into, and whether that PR clashes with it. Each line runs on along its branch's row just past the branch's name and the notes after it (not past the small text under the name), then bends once and goes straight into the point past that branch's end where the work would come in, marked with a small ring, ending in an arrowhead (each link names the line it goes into, `target`, for its landing stub); nothing of it runs along the other branch's own row, so it reads as the branch's proposal. Lines of PRs going into their main line right now are marked so they can be drawn fading and pulsing.
     notes: >
       A PR whose branch is here only as GitHub's copy, or whose branch here is only behind GitHub's copy (newer changes, such as a fixed clash, were sent from another copy of the project), is drawn from its origin/… line, and then coloured by what is known of that copy, not of the older version here; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
-    fingerprint: eb575b40
+    fingerprint: 34ada829
+  prStubs:
+    description: >
+      Works out the short solid stub drawn from the latest commit of each branch that open PRs go into, out to the landing ring(s) past it, so the rings sit on that branch instead of floating in empty space. One stub per branch however many PRs land there (it reaches the farthest ring); it is worked out from the PR lines actually shown, so a hidden PR line takes its stub along unless another shown PR lands there.
+    notes: >
+      The picture draws it in the target branch's own colour and style, plain (not dashed, not purple), thinner and fainter than the branch's line (`--pr-stub-*` in styles.css).
+    fingerprint: 03c210dc
   bothChangedRemote:
     description: >
       Says whether a branch here and its copy on GitHub have both changed, each with changes the other lacks, so the panels offer "Bring in GitHub's changes". Gives that copy's name in the picture (origin/…), or nothing.
