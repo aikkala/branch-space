@@ -4,6 +4,18 @@ symbols:
   chatHistory:
     description: The conversations to go back to, newest first by their last message, grouped as "Earlier chats" shows them - the chat on show, the main line's set-aside chats (and its chat when another is on show), and one entry per branch with its chat and its set-aside ones - each with its main line (its title) and the last thing said as a fainter second line, left out when it would repeat the title. Also the flat lists of other branches' chats and set-aside ones, for the counts and the "older than" buttons.
     fingerprint: 94ffbbb8
+  historyGroups:
+    description: Puts the groups "Earlier chats" lists in the order it shows them, the branch on show first (its set-aside chats come before the whole main-line group), then the main line, then the other branches, newest first.
+    fingerprint: d787384c
+  branchChatName:
+    description: How "Earlier chats" names a branch, with "(main line)" added for the main branch so "main" alone is not mistaken for a heading of its own.
+    fingerprint: 963ee95e
+  filterGroups:
+    description: Narrows the list's groups to the chats matching every word typed in the filter box (in a chat's title, last words or branch name); a group whose branch name matches keeps all its chats. Only changes what is shown, never which chats the tidy-up buttons act on.
+    fingerprint: ec95a1ed
+  titleList:
+    description: Names some chats for a hover text, such as “A”, “B” and 2 more, so a tidy-up button says which chats it deletes.
+    fingerprint: 195d3aff
   chatTitle:
     description: The main line of an entry in "Earlier chats", the chat's short topic title Claude wrote, else the first thing the person asked, else the last thing said.
     fingerprint: ecc9449c

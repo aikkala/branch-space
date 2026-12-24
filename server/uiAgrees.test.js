@@ -186,3 +186,14 @@ test('the list of earlier chats marks the chats its "Delete … older than" butt
   assert.match(src, /Delete \{oldBranchEarlier\.length\} earlier chat/);
   assert.match(src, /Delete \{oldMain\.length\} earlier chat/);
 });
+
+test('the list of earlier chats marks set-aside chats, says what × does, and keeps the tidy-up buttons and the end marker last', () => {
+  const src = read('ChatPanel.jsx');
+  assert.match(src, /className="chat-history-aside-mark" title=\{SET_ASIDE\}/, 'each set-aside chat is marked, with the term explained on hover');
+  assert.match(src, /Delete this chat for good: it is not set aside/, 'the × on a set-aside chat says it deletes');
+  assert.match(src, /aria-label="Delete this chat"/);
+  assert.doesNotMatch(src, /aria-label="Close this chat"/);
+  const at = (needle) => src.indexOf(needle);
+  assert.ok(at('shownGroups.map(') < at('chat-history-tidy"'), 'the tidy-up buttons come after the groups');
+  assert.ok(at('chat-history-tidy"') < at('chat-history-end'), 'and the end marker after them');
+});
