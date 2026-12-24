@@ -1,0 +1,10 @@
+done:
+  - Overlay environments name their folder with the shared rule in server/branchFolder.js; the duplicate branchSlug export is gone
+  - Overlays built under the old name are still removed with their branch
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Environments use the shared branch folder-name rule instead of their own copy
+    done: [1, 2]
+    files: [server/branchEnvs.js, server/branchEnvs.test.js, .branch-space/code/server/branchEnvs.js.yaml]
+    evidence:
+      - { kind: test, what: Overlay folder name and old-name removal, test: server/branchEnvs.test.js }
