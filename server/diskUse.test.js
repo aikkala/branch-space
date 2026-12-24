@@ -377,3 +377,35 @@ test('idle copies and setups of other projects count in the plan and in the sent
   assert.equal(plan.bytes, 500);
   assert.match(cleanupSentence(plan), /1 copy and 1 setup of other projects nothing runs with now/);
 });
+
+test('check copies: listed with sizes and removed by Clean up, but not while a check runs', async () => {
+  const { leftoverCheckCopies, removeCheckCopies } = await import('./diskUse.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-du-checks-'));
+  fs.mkdirSync(path.join(root, 'new-1'));
+  fs.writeFileSync(path.join(root, 'new-1', 'f'), 'x'.repeat(5000));
+  let busy = false;
+  const checks = {
+    leftoverCopies: () => (busy ? [] : fs.readdirSync(root).map((n) => ({ path: path.join(root, n), name: n }))),
+    sweep: async () => { let n = 0; for (const c of checks.leftoverCopies()) { fs.rmSync(c.path, { recursive: true }); n += 1; } return n; },
+  };
+  try {
+    busy = true;
+    assert.deepEqual(await leftoverCheckCopies(checks), []);
+    assert.deepEqual(await removeCheckCopies(checks), { removed: 0, bytes: 0 });
+    busy = false;
+    const list = await leftoverCheckCopies(checks);
+    assert.equal(list.length, 1);
+    assert.ok(list[0].bytes >= 5000);
+    const r = await removeCheckCopies(checks);
+    assert.equal(r.removed, 1);
+    assert.ok(r.bytes >= 5000);
+    assert.equal(fs.readdirSync(root).length, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the Clean up sentence names leftover evidence-check copies', () => {
+  const plan = { bytes: 545e6, checkCopies: { count: 12, bytes: 545e6 }, branches: [], logs: 0, evidence: 0 };
+  assert.match(cleanupSentence(plan), /12 copies that evidence checks left behind/);
+});

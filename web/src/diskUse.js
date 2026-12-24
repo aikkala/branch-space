@@ -26,8 +26,9 @@ export function cleanupSentence(plan) {
   const results = plan?.results?.branches ?? 0;
   const tabs = plan?.jobOutputs?.tabs ?? 0;
   const copies = plan?.testCopies?.count ?? 0;
+  const checks = plan?.checkCopies?.count ?? 0;
   const deps = (plan?.deps?.copies ?? 0) + (plan?.deps?.setups ?? 0);
-  if (!branches && !results && !tabs && !copies && !deps) return null;
+  if (!branches && !results && !tabs && !copies && !checks && !deps) return null;
   const parts = [];
   if (branches) {
     const what = plan.logs && plan.evidence ? 'logs and evidence' : plan.logs ? 'logs' : 'evidence';
@@ -37,6 +38,7 @@ export function cleanupSentence(plan) {
   if (results) parts.push(`the untracked files from Claude's copies of ${count(results, 'removed branch', 'removed branches')} (${formatBytes(plan.results.bytes)})`);
   if (tabs) parts.push(`the saved output of ${count(plan.jobOutputs.runs, 'job', 'jobs')} from ${count(tabs, 'Console tab', 'Console tabs')} closed long ago`);
   if (copies) parts.push(`${count(copies, 'leftover test copy folder', 'leftover test copy folders')} (settings and working copies from "Try in a test copy", which nothing uses now)`);
+  if (checks) parts.push(`${count(checks, 'copy', 'copies')} that evidence checks left behind (${formatBytes(plan.checkCopies.bytes)})`);
   if (deps) parts.push(`${count(plan.deps.copies, 'copy', 'copies')} and ${count(plan.deps.setups, 'setup', 'setups')} of other projects nothing runs with now (${formatBytes(plan.deps.bytes)})`);
   return `Free ${formatBytes(plan.bytes)}: ${parts.join(', and ')}`;
 }

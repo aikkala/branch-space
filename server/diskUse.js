@@ -144,11 +144,12 @@ export async function freedBytes(paths) {
  * that stays no longer claims its full size; a plan's totals and per-branch sizes are worked out again. Changes them in
  * place and returns them.
  */
-export async function exactCleanupSizes({ plan = null, outputs = [], testCopies = [], depParts = [] } = {}) {
+export async function exactCleanupSizes({ plan = null, outputs = [], testCopies = [], depParts = [], checkCopies = [] } = {}) {
   const paths = [
     ...(plan?.remove ?? []).map((r) => r.path),
     ...outputs.flatMap((o) => o.files ?? []),
     ...testCopies.map((c) => c.path),
+    ...checkCopies.map((c) => c.path),
     ...depParts.map((d) => d.path),
   ];
   const per = await freedBytes(paths);
@@ -159,8 +160,9 @@ export async function exactCleanupSizes({ plan = null, outputs = [], testCopies 
   }
   for (const o of outputs) if (o.files) o.bytes = o.files.reduce((sum, f) => sum + sizeOfPath(f), 0);
   for (const c of testCopies) c.bytes = sizeOfPath(c.path);
+  for (const c of checkCopies) c.bytes = sizeOfPath(c.path);
   for (const d of depParts) d.bytes = sizeOfPath(d.path);
-  return { plan, outputs, testCopies, depParts };
+  return { plan, outputs, testCopies, depParts, checkCopies };
 }
 
 /**
@@ -370,14 +372,35 @@ export async function removeTestCopies(home, sizes = null) {
   return { removed, bytes };
 }
 
+/**
+ * The folders evidence checks left in their copies folder (`checks`: an EvidenceChecks, which lists none while a check
+ * runs or waits): [{ path, name, bytes }], the biggest first.
+ */
+export async function leftoverCheckCopies(checks) {
+  const found = [];
+  for (const c of checks?.leftoverCopies() ?? []) found.push({ ...c, bytes: await sizeOf(c.path) });
+  return found.sort((a, b) => b.bytes - a.bytes);
+}
+
+/** Removes what `leftoverCheckCopies` found (looked up again; none if a check started meanwhile). Returns `{ removed, bytes }`. */
+export async function removeCheckCopies(checks, sizes = null) {
+  const sized = new Map((await leftoverCheckCopies(checks)).map((c) => [c.path, c.bytes]));
+  const before = checks.leftoverCopies().length;
+  const removed = await checks.sweep();
+  const bytes = [...sized].reduce((sum, [p, b]) => sum + (sizes?.get(p) ?? b), 0);
+  return { removed: Math.min(removed, before), bytes: removed ? bytes : 0 };
+}
+
 /** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs; `testCopies`: from leftoverTestCopies; `depParts`: from RunDeps.idleParts (other projects' copies and setups nothing runs with). */
-export function planView(plan, outputs = [], testCopies = [], depParts = []) {
+export function planView(plan, outputs = [], testCopies = [], depParts = [], checkCopies = []) {
   const depBytes = depParts.reduce((sum, d) => sum + d.bytes, 0);
   const copiesBytes = testCopies.reduce((sum, c) => sum + c.bytes, 0);
+  const checkBytes = checkCopies.reduce((sum, c) => sum + c.bytes, 0);
   return {
-    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes + depBytes,
+    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes + depBytes + checkBytes,
     deps: { copies: depParts.filter((d) => d.kind === 'copy').length, setups: depParts.filter((d) => d.kind === 'setup').length, bytes: depBytes },
     testCopies: { count: testCopies.length, bytes: copiesBytes },
+    checkCopies: { count: checkCopies.length, bytes: checkBytes },
     jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,
     evidence: plan.remove.filter((r) => r.kind === 'evidence').length,

@@ -1,0 +1,15 @@
+done:
+  - Copies a check leaves in evidence-checks/ are removed when a check ends (and at start)
+  - Clean up lists and removes any copies still left, never while a check runs
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Leftover evidence-check copies are swept when a check ends and when the project opens, never during a check
+    done: [1]
+    files: [server/evidence.js]
+    evidence:
+      - { kind: test, what: Sweep tests, test: server/evidence-checks.test.js }
+  - claim: Clean up shows and removes leftover check copies, with sizes, in the project's data folder
+    done: [2]
+    files: [server/diskUse.js, server/project.js, web/src/diskUse.js, web/src/DiskUse.jsx, .branch-space]
+    evidence:
+      - { kind: test, what: Clean up tests, test: server/diskUse.test.js }

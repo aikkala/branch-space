@@ -319,3 +319,44 @@ test('a branch\'s new code is checked with its own extra packages (its overlay e
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('copies a check left behind are removed when the next check ends, and at start', async () => {
+  const p = project({ 'src/a.js': 'export const a = 1;\n' });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-checks-data-'));
+  const leftover = path.join(dataDir, 'evidence-checks', 'new-abc123');
+  fs.mkdirSync(path.join(leftover, 'node_modules'), { recursive: true });
+  fs.writeFileSync(path.join(leftover, 'node_modules', 'x.js'), 'x');
+  try {
+    const checks = new EvidenceChecks(new Repo(p.dir), dataDir, { run: async () => ({ code: 0, output: 'ok', timedOut: false }) });
+    await new Promise((r) => setTimeout(r, 200)); // the sweep at start
+    assert.equal(fs.existsSync(leftover), false);
+    // one made while nothing runs is removed when a check ends
+    fs.mkdirSync(leftover, { recursive: true });
+    checks.start({ from: p.from, to: p.to, manifests: [] });
+    await checks.idle();
+    assert.equal(fs.existsSync(leftover), false);
+  } finally {
+    fs.rmSync(p.dir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('leftover copies are never listed or removed while a check runs', async () => {
+  const p = project({ 'src/a.js': 'export const a = 1;\n' });
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-checks-data-'));
+  try {
+    const checks = new EvidenceChecks(new Repo(p.dir), dataDir, {});
+    await new Promise((r) => setTimeout(r, 100));
+    fs.mkdirSync(path.join(dataDir, 'evidence-checks', 'old-1'), { recursive: true });
+    assert.equal(checks.leftoverCopies().length, 1);
+    checks.current = {};
+    assert.equal(checks.leftoverCopies().length, 0);
+    assert.equal(await checks.sweep(), 0);
+    assert.equal(fs.existsSync(path.join(dataDir, 'evidence-checks', 'old-1')), true);
+    checks.current = null;
+    assert.equal(await checks.sweep(), 1);
+  } finally {
+    fs.rmSync(p.dir, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

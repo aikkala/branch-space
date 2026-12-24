@@ -66,13 +66,17 @@ symbols:
       - Get each copy ready like a command in the branch's own copy - the other projects on the branches chosen for it, relative path dependencies pointed where they lead from the project folder, Node packages installed with the lock file's package manager (also when only commands are rerun)
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: 3b335897
+    fingerprint: a6442380
   EvidenceChecks.start:
     description: "Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on. Given the local branch it is about, the new code runs with that branch's own extra packages."
     fingerprint: 0608663d
   EvidenceChecks.next:
     description: Starts the next check that is waiting, once none is running, and writes down how the finished one went.
-    fingerprint: db6dbb9c
+    fingerprint: 7f61b78f
+  EvidenceChecks.sweep:
+    description: Removes the copies a check left in the evidence-checks folder (after a restart or crash), when one check ends and at start; never while a check runs or waits.
+  EvidenceChecks.leftoverCopies:
+    description: The folders in the evidence-checks folder no check uses, none while a check runs or waits (Clean up lists them).
   EvidenceChecks.idle:
     description: Waits until no check is running or waiting.
     fingerprint: 2e8dff4b
