@@ -2589,6 +2589,8 @@ export default function App() {
         onCloseChat={closeOtherChat}
         onShowTasks={() => showTasks(true)}
         onStartTask={(id) => startTask(id, { rethrow: true })}
+        autopilot={state.tasks?.autopilot}
+        onAutopilotTask={(id, on) => taskApi('/api/tasks/autopilot/task', { id, on })}
         onShowBranch={(b) => {
           if (!state.branches.some((x) => x.name === b)) return toast(`The branch ${b} isn't there any more`);
           setSelected(b);

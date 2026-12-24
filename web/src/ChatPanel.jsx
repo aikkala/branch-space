@@ -7,6 +7,7 @@ import { Markdown } from './Markdown.jsx';
 import { chatFrame, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { UsualPlaceButton } from './UsualPlace.jsx';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
+import { taskSwitch, switchTitle } from './autopilotScope.js';
 import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
@@ -161,7 +162,7 @@ export function ChatPanel(props) {
   return <ChatPanelBody {...props} />;
 }
 
-function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
+function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null, jobs, tasks = [], branches, defaultBranch, onChangeBranch, placement = { box: null, full: false }, onPlacement, onClose, onSend, onStop, onResend, onRun, chatJobs = [], jobSlots = 1, resources = null, made = [], consoleTabs = [], consoleLast = null, consoleGone = [], onShowConsole, onPage, onClear, onReopen, onForgetClosed, onForgetOldClosed, onCloseOld, onCloseChat, onShowTasks, onStartTask, onShowBranch, onOpenTaskChat, onAnswer, autopilot = null, onAutopilotTask, github = null, onIssueCreated, ping = 0, draft = null, find = null, projectSwitcher = null, checkout = null }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -850,6 +851,8 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
                           suggested={m.model ?? null}
                           starting={starting === m.taskId}
                           onStart={onStartTask && m.taskId ? () => startTask(m.taskId) : null}
+                          autoSwitch={onAutopilotTask ? taskSwitch(tasks, autopilot, m.taskId) : null}
+                          onAutopilot={onAutopilotTask ? (on) => onAutopilotTask(m.taskId, on) : null}
                           onShowTasks={onShowTasks}
                           onShowBranch={onShowBranch}
                         />
@@ -1008,21 +1011,42 @@ function HandoffMessage({ m }) {
   );
 }
 
-/** Under a task Claude added: start it now and see the task list, or, once started, where it is. */
-function ChatTaskButtons({ state, task = null, suggested = null, starting, onStart, onShowTasks, onShowBranch }) {
+/**
+ * Under a task Claude added: start it now and see the task list, or, once started, where it is. While autopilot runs
+ * and the task waits (`autoSwitch`: { on, neededBy } from taskSwitch, the task list's own switch), "Let autopilot
+ * build it" comes first, and once autopilot builds it, "Leave it out".
+ */
+function ChatTaskButtons({ state, task = null, suggested = null, starting, onStart, autoSwitch = null, onAutopilot, onShowTasks, onShowBranch }) {
   const options = useModelOptions();
   // The model the task is built with when it has one of its own (usually Claude's suggestion from this chat).
   const model = state.canStart ? chatTaskModel(task, suggested, options) : null;
   const startTitle = model
     ? `Claude starts building this task now with ${model.text} (${model.title.charAt(0).toLowerCase()}${model.title.slice(1)}), without waiting for its turn on the list`
     : 'Claude starts building this task now, without waiting for its turn on the list';
+  // (With autopilot's button there are three, which can't share a narrow card's line without cutting the words short:
+  // the third goes under them, which the phone tour allows with data-tour-stack.)
+  const auto = state.canStart && onAutopilot ? autoSwitch : null;
   return (
     <>
       {state.note && <span className="msg-task-note muted small">{state.note}</span>}
+      {auto?.on && <span className="msg-task-note muted small">Autopilot will build it</span>}
       {model && <span className="msg-task-model muted small" title={model.title}>{model.text}</span>}
-      <div className="msg-task-buttons">
+      <div className="msg-task-buttons" data-tour-stack={auto ? true : undefined}>
+        {auto && (
+          auto.on ? (
+            <button className="msg-build primary" onClick={() => onAutopilot(false)} disabled={!!auto.neededBy}
+                    title={auto.neededBy ? switchTitle(auto) : 'Autopilot leaves this task alone (it keeps going with the others)'}>
+              Leave it out
+            </button>
+          ) : (
+            <button className="msg-build primary" onClick={() => onAutopilot(true)}
+                    title="Autopilot builds this task when its turn comes, along with the others it's building">
+              Let autopilot build it
+            </button>
+          )
+        )}
         {state.canStart && onStart && (
-          <button className="msg-build primary" onClick={onStart} disabled={starting} title={startTitle}>
+          <button className={`msg-build${auto ? '' : ' primary'}`} onClick={onStart} disabled={starting} title={startTitle}>
             {starting ? <><span className="spinner" />Starting…</> : 'Start work on this now'}
           </button>
         )}

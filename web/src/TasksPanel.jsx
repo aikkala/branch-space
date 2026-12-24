@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useModelOptions } from './ModelPick.jsx';
 import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
-import { autopilotScope, autopilotSwitches, overlapWaits, overlapWords, pickedLine } from './autopilotScope.js';
+import { autopilotScope, autopilotSwitches, switchTitle, overlapWaits, overlapWords, pickedLine } from './autopilotScope.js';
 import { pickLooks, togglePicked } from './autopilotPick.js';
 import { canEditTask, canMoveTask, canPlanOneTask, continuingText, resetText } from './taskActions.js';
 import { noteBranch } from './autopilotNote.js';
@@ -162,9 +162,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     <span className="task-autopilot">
       <button className={`task-autopilot-switch${on ? ' on' : ''}`} role="switch" aria-checked={on} aria-label="Autopilot builds this task" disabled={!!neededBy}
               onClick={() => onAutopilotTask(t.id, !on)}
-              title={neededBy ? `Task #${neededBy} builds on this one, so autopilot builds this one too`
-                : on ? 'Autopilot builds this task. Click to leave it out (autopilot keeps going with the others)'
-                  : 'Autopilot leaves this task alone. Click to have autopilot build it too'}>
+              title={switchTitle({ on, neededBy })}>
         <span className="task-autopilot-knob" aria-hidden="true" />
         Auto
       </button>

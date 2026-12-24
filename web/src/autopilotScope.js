@@ -41,6 +41,23 @@ export function autopilotSwitches(tasks, only) {
 }
 
 /**
+ * The autopilot switch of one task, for anywhere that shows it (the task list's "Auto" switch, the chat's task card):
+ * { on, neededBy } as autopilotSwitches gives it, or null while autopilot isn't running or the task isn't waiting
+ * (or isn't on the list). `autopilot`: the task list's autopilot state ({ on, only }).
+ */
+export function taskSwitch(tasks, autopilot, taskId) {
+  if (!autopilot?.on || !taskId) return null;
+  return autopilotSwitches(tasks ?? [], autopilot.only).get(taskId) ?? null;
+}
+
+/** The hover text of a task's autopilot switch (the same wherever it is shown); { on, neededBy } as in autopilotSwitches. */
+export function switchTitle({ on, neededBy }) {
+  if (neededBy) return `Task #${neededBy} builds on this one, so autopilot builds this one too`;
+  return on ? 'Autopilot builds this task. Click to leave it out (autopilot keeps going with the others)'
+    : 'Autopilot leaves this task alone. Click to have autopilot build it too';
+}
+
+/**
  * The start of the line under the autopilot controls in a picked run: how many waiting tasks it still builds, so it
  * stays right after tasks are switched on or off. `scope`: autopilotScope's set.
  */

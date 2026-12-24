@@ -9,6 +9,14 @@ symbols:
     description: >
       For each waiting task while autopilot runs: whether autopilot builds it, and which task autopilot builds needs it (so its switch stays on and can't be flipped). Same rule as the server's neededBy.
     fingerprint: d146b598
+  taskSwitch:
+    description: >
+      The autopilot switch of one task (on or off, and which task needs it), or nothing while autopilot is off or the task isn't waiting. Lets the chat's task card read the same state as the task list.
+    fingerprint: 6dcd2825
+  switchTitle:
+    description: >
+      The hover text of a task's autopilot switch, shared by the task list and the chat's task card.
+    fingerprint: bede89a2
   pickedLine:
     description: >
       The start of the line under the autopilot controls in a picked run: how many waiting tasks are still switched on, or that autopilot stops once the work in progress is done when none are.
