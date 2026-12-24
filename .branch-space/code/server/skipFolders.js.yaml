@@ -20,8 +20,11 @@ symbols:
     description: "The list as Settings shows it: the defaults still on it, then the project's own names, each saying whether it was added, is skipped only beside a Cargo.toml, or can't be taken off."
     fingerprint: 47385c2f
   changeSkipFolders:
-    description: "The setting changed by one step (add a name, remove one, or reset), with plain words for the page when the name isn't a folder name, is already there or can't be taken off. A default taken off and added again is the default once more."
-    fingerprint: 9c96fed3
+    description: "The setting changed by one step (add a name, remove one, restore the defaults taken off while keeping the names added, or reset everything), with plain words for the page when the name isn't a folder name, is already there or can't be taken off. A default taken off and added again is the default once more; a trailing slash is fine."
+    fingerprint: ffe1ac84
   skipRule:
     description: "The setting as the question the scans ask of each folder: is a folder with this name, in this parent folder, skipped (target only beside a Cargo.toml, unless added by the person)."
     fingerprint: a6cbfd8e
+  removedDefaults:
+    description: "The default folder names taken off the list (and not written again by the person), which \"Restore defaults\" puts back."
+    fingerprint: caacdc7c

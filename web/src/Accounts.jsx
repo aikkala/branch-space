@@ -391,8 +391,9 @@ function SignInSteps({ account }) {
 /**
  * Settings → Claude account: which account this project uses (the project in the folder `path`, using `current`).
  * `onChanged()` once another one is chosen; `onManage()` opens the accounts window. `Section`: Settings' section frame.
+ * `onModels()` (optional): a link to the Claude tab's models, so the two places about Claude find each other.
  */
-export function AccountSection({ path, current, onChanged, onManage, Section }) {
+export function AccountSection({ path, current, onChanged, onManage, Section, onModels = null }) {
   const [accounts, setAccounts] = useState(null);
   const [value, setValue] = useState(current ?? 'default');
   useEffect(() => setValue(current ?? 'default'), [current]);
@@ -413,6 +414,12 @@ export function AccountSection({ path, current, onChanged, onManage, Section }) 
           {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
         </span>
       </div>
+      {onModels && (
+        <p className="muted small settings-crosslink">
+          Which model and reasoning level Claude uses (for all projects):{' '}
+          <button className="link" onClick={onModels} title="Opens the Claude tab at “Claude models”">Claude → Claude models</button>
+        </p>
+      )}
     </Section>
   );
 }

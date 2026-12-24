@@ -4,7 +4,7 @@ import { api, projectIdFromPath } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { Markdown } from './Markdown.jsx';
 import { GithubSignIn } from './GithubSignIn.jsx';
-import { chatRequest, detailsRequest, fullIssueBody, needsPlace } from './reportShare.js';
+import { chatRequest, detailsRequest, fullIssueBody, needsPlace, withAppLog } from './reportShare.js';
 import { SendKeyHint, useSendKeys } from './SendKeyHint.jsx';
 
 // "Report an issue" (opened from Settings): tell the people who make Branch Space about a problem or an idea. The
@@ -30,13 +30,17 @@ const NO_PLACES = { branches: [], defaultBranch: null, branch: null, commits: []
 // `draft` ({ title, body }): an issue Claude already wrote in a project's chat; the window opens on it, ready to check
 // (mode 'check': no "Tell Claude / Write it myself" tabs, and the text shown rendered, with a link to edit it).
 // `onSent(issue)` hears the issue ({ url, number }) once it is on GitHub.
-export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent = null }) {
+// `withLog`: start with "Attach the app log and version" ticked (opened from the app log window).
+export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent = null, withLog = false }) {
   const [status, setStatus] = useState(null); // where issues go and whether they can be sent from here
   const [mode, setMode] = useState(draft ? 'check' : 'claude'); // 'claude' | 'write' | 'check' (Claude's issue from the chat)
   const [title, setTitle] = useState(draft?.title ?? '');
   const [body, setBody] = useState(draft?.body ?? '');
   const [details, setDetails] = useState(''); // the extra information in the issue, from what was shared
   const [cause, setCause] = useState(''); // Claude's guess at what in Branch Space caused a problem
+  // "Attach the app log and version": whether to, and the cleaned section the server made (see appLogSection in server/report.js).
+  const [attachLog, setAttachLog] = useState(withLog);
+  const [logText, setLogText] = useState(null);
   const [kind, setKind] = useState(null); // what it is about: null (not asked yet), 'problem', 'idea'
   const [places, setPlaces] = useState(null); // the branches and commits to choose from, for a problem
   const [placeBranch, setPlaceBranch] = useState(''); // where it went wrong ('' = not about one branch)
@@ -74,10 +78,19 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
     };
   }, []);
   useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [messages, thinking]);
+  useEffect(() => {
+    if (!attachLog || logText !== null) return;
+    api('/api/report/app-log').then((d) => setLogText(d.text ?? '')).catch((e) => {
+      setAttachLog(false);
+      setError({ message: `Branch Space couldn’t read the app log: ${e.message}` });
+    });
+  }, [attachLog, logText]);
 
   const repo = status?.repo ?? 'aikkala/branch-space';
   const canSend = status?.github?.ok;
   const ready = title.trim() && fullIssueBody(body, details, cause);
+  // The extra information as sent: what Claude added, then the app log section when attached.
+  const sentDetails = withAppLog(details, attachLog ? logText : null);
   const choosing = mode === 'claude' && kind === null;
   const asking = mode === 'claude' && needsPlace(kind) && share === null;
   const waiting = choosing || asking; // a question above has to be answered before chatting
@@ -228,7 +241,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
       const res = await fetch('/api/report/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, body, cause, details }),
+        body: JSON.stringify({ title, body, cause, details: sentDetails }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -252,7 +265,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
     }
   }
 
-  const webUrl = `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: fullIssueBody(body, details, cause).slice(0, 6000) })}`;
+  const webUrl = `https://github.com/${repo}/issues/new?${new URLSearchParams({ title, body: fullIssueBody(body, sentDetails, cause).slice(0, 6000) })}`;
 
   if (sent) {
     return (
@@ -268,6 +281,24 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
       </Modal>
     );
   }
+
+  const attachBox = (
+    <div className="report-attach">
+      <label className="check">
+        <input type="checkbox" checked={attachLog} onChange={(e) => setAttachLog(e.target.checked)} />
+        <span>
+          Attach the app log and version
+          <span className="muted small"> · the Branch Space version, your system and the app log’s latest problems, with your home folder, email addresses and tokens taken out</span>
+        </span>
+      </label>
+      {attachLog && (logText === null ? <p className="muted small">Reading the app log…</p> : (
+        <details className="report-shared">
+          <summary>See what is attached</summary>
+          <pre>{logText}</pre>
+        </details>
+      ))}
+    </div>
+  );
 
   const fields = (
     <div className="report-fields">
@@ -313,6 +344,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
           )}
         </div>
       )}
+      {attachBox}
     </div>
   );
 
@@ -337,9 +369,10 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
         {mode === 'claude' && (
           <p className="muted report-intro">
             This is a short chat with Claude here: “Send to Claude” sends your message to Claude, which asks what it needs and
-            then writes the issue for you to check. Nothing goes to GitHub until you press “Send to GitHub” under the issue.
+            then writes the issue for you to check. Nothing goes to GitHub until you have checked the issue and sent it yourself.
           </p>
         )}
+        {mode === 'claude' && !drafted && attachBox}
 
         {mode === 'claude' && (
           <div className="report-chat">

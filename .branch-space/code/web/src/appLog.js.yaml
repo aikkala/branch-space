@@ -12,7 +12,13 @@ symbols:
     fingerprint: 100d3483
   problemCount:
     description: How many entries are warnings or errors.
-    fingerprint: 56a60869
+    fingerprint: fdcbc703
   failedRequestMessage:
     description: The message for a failed request, saying in plain words that Branch Space didn't answer and pointing to the app log when no answer of its own came back.
     fingerprint: ab59c6ce
+  problemIndexes:
+    description: "Where the warnings and errors are among the log's entries, for stepping through them."
+    fingerprint: e16f8e0e
+  stepProblem:
+    description: "The problem before or after the one shown, staying at the first or last; with none shown yet, the latest."
+    fingerprint: 44fced6d

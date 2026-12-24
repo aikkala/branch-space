@@ -17,8 +17,11 @@ test('each task in the list says which model builds it and where that choice com
   const planned = taskModelTag({ model: { model: 'haiku', effort: 'low', by: 'plan', why: 'small text fix' } }, OPTIONS);
   assert.equal(planned.text, 'Haiku · low reasoning');
   assert.equal(planned.title, 'Claude suggested this when planning: small text fix');
-  assert.equal(taskModelTag({}, null).text, 'Default model', 'before the options load, or nothing chosen anywhere');
-  assert.equal(describeModel({ model: '', effort: 'low' }), 'Default model · low reasoning');
+  assert.equal(taskModelTag({}, null).text, 'Claude Code’s default model', 'before the options load, or nothing chosen anywhere');
+  assert.equal(describeModel({ model: '', effort: 'low' }), 'Claude Code’s default model · low reasoning');
+  // Where Claude Code's settings say which model its default is, that is named.
+  assert.equal(describeModel({ model: '', effort: '' }, { ...OPTIONS, defaults: { model: 'opus' } }), 'Default (Opus)');
+  assert.equal(describeModel({ model: '', effort: '' }, { ...OPTIONS, defaults: { model: 'claude-sonnet-5-5' } }), 'Default (Sonnet 5.5)');
 });
 
 test('the branch panel says which model built the branch', () => {

@@ -21,8 +21,8 @@ symbols:
     description: The name the default account goes by in a list of accounts, "Default" unless the person renamed it.
     fingerprint: 797fdff8
   AccountSection:
-    description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
-    fingerprint: "ddf1cf33"
+    description: "The \"Claude account\" part of a project's Settings, with a way to add or remove accounts and, in Settings, a link to the Claude tab's models."
+    fingerprint: "eab678c8"
   AccountSwitchNote:
     description: "Said under the account picker after a switch - one short sentence that work already going keeps the old account, the branches the usage limit stopped as chips, and real buttons: a primary Continue on the new account (hover text says what happens to Claude's conversation) and Not now, which only closes the note. It sends exactly the branches it showed and lists every failure, one line per branch."
     fingerprint: 0fad9f54

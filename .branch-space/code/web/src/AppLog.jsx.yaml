@@ -2,5 +2,5 @@ description: >
   The app log window, opened from Settings → App: what Branch Space did lately and what went wrong, newest at the bottom, also from before its last restart, with problems in colour.
 symbols:
   AppLogDialog:
-    description: Shows the app log with "Only problems", "Refresh" and "Copy", and goes back to Settings when closed.
-    fingerprint: 306bb588
+    description: "Shows the app log, opening at the latest problem (highlighted) rather than among the routine lines at the bottom, with Previous and Next problem, \"Only problems\", \"Refresh\" and \"Copy\". \"Report an issue…\" opens that window with the log attached; closing goes back to Settings."
+    fingerprint: 7c574663

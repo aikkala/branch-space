@@ -43,7 +43,7 @@ import { removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
-import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows } from './skipFolders.js';
+import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows, removedDefaults } from './skipFolders.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -827,17 +827,19 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // Settings → "Folders not looked in for files a run made" (see server/skipFolders.js): the folder names skipped when a
-  // finished job's files are listed. Each change is one step: { add }, { remove } or { reset: true }.
+  // finished job's files are listed. Each change is one step: { add }, { remove }, { restore: true } (the defaults taken
+  // off come back) or { reset: true }. `removed`: the defaults taken off, for "Restore defaults".
   const skipFoldersReply = (setting = readSkipFolders(dataDir)) => ({
     rows: skipFolderRows(setting),
+    removed: removedDefaults(setting),
     changed: setting.removed.length > 0 || setting.added.length > 0,
   });
   router.get('/skip-folders', (_req, res) => res.json(skipFoldersReply()));
   router.post('/skip-folders', (req, res) => {
-    const { add, remove, reset } = req.body ?? {};
+    const { add, remove, restore, reset } = req.body ?? {};
     let next;
     try {
-      next = changeSkipFolders(readSkipFolders(dataDir), { add, remove, reset: reset === true });
+      next = changeSkipFolders(readSkipFolders(dataDir), { add, remove, restore: restore === true, reset: reset === true });
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }

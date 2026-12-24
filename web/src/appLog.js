@@ -26,8 +26,26 @@ export function logAsText(entries) {
     .join('\n');
 }
 
+/** Whether an entry is a problem: an error or a warning. */
+export const isProblem = (e) => e?.level === 'error' || e?.level === 'warn';
+
 /** How many of the entries are errors and warnings. */
-export const problemCount = (entries) => entries.filter((e) => e.level === 'error' || e.level === 'warn').length;
+export const problemCount = (entries) => entries.filter(isProblem).length;
+
+/** Where the problems are among `entries` (their positions, oldest first). */
+export const problemIndexes = (entries) => (entries ?? []).flatMap((e, i) => (isProblem(e) ? [i] : []));
+
+/**
+ * The problem to go to from the one at `current` (a position among the entries, or null for none yet): `step` -1
+ * for the one before, +1 for the one after, staying at the first or last. With none picked, the latest problem.
+ * Null when there are none.
+ */
+export function stepProblem(indexes, current, step) {
+  if (!indexes?.length) return null;
+  if (current == null) return indexes.at(-1);
+  if (step < 0) return [...indexes].reverse().find((i) => i < current) ?? indexes[0];
+  return indexes.find((i) => i > current) ?? indexes.at(-1);
+}
 
 /**
  * The message for a request that failed. When the answer isn't one of Branch Space's own (no error text came back,

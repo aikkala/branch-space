@@ -4,7 +4,8 @@ import express from 'express';
 import { runCommand } from './prs.js';
 import { runReadOnlyClaude } from './claude.js';
 import { OFFICIAL_GITHUB, ghProblem, plainGithubError } from './contribute.js';
-import { MAX_BUNDLE, cleanDetails } from './diagnostics.js';
+import { MAX_BUNDLE, cleanDetails, systemInfo } from './diagnostics.js';
+import { readLog } from './appLog.js';
 import { QUOTE_BLOCK_NOTE, splitReply } from './chatBlocks.js';
 
 /**
@@ -70,6 +71,35 @@ export function issueText({ title, body, details, cause }, version) {
   const t = String(title ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE);
   const b = joinDetails(body, details, cause).slice(0, MAX_BODY);
   return { title: t, body: `${b}${issueFooter(version)}`.trim() };
+}
+
+/** How many of the app log's latest problems "Attach the app log and version" adds, and how long each may be. */
+const LOG_PROBLEMS = 15;
+const LOG_LINE = 600;
+
+/**
+ * "Attach the app log and version" in Report an issue: the Branch Space version, the computer's system and the app
+ * log's latest problems (warnings and errors, newest last), as markdown for the issue's extra information, cleaned of
+ * private details (home folder, email addresses, tokens; see cleanDetails). `entries`: the log's entries (readLog).
+ * Says so when the log has no problems.
+ */
+export function appLogSection({ version = null, system = systemInfo(), entries = [], home } = {}) {
+  const problems = (entries ?? []).filter((e) => e?.level === 'error' || e?.level === 'warn').slice(-LOG_PROBLEMS);
+  const lines = [
+    `Branch Space version: ${version ? String(version).slice(0, 12) : 'unknown'}`,
+    `System: ${system}`,
+    '',
+    problems.length ? `The app log's latest ${problems.length === 1 ? 'problem' : `${problems.length} problems`}:` : 'The app log has no problems (warnings or errors).',
+  ];
+  if (problems.length) {
+    lines.push('', '```');
+    for (const e of problems) {
+      const text = String(e.text ?? '').replace(/```/g, "'''");
+      lines.push(`${e.at ?? ''} ${e.level}: ${text.length > LOG_LINE ? `${text.slice(0, LOG_LINE)}…` : text}`.trim());
+    }
+    lines.push('```');
+  }
+  return cleanDetails(lines.join('\n'), { home }).slice(0, MAX_BUNDLE);
 }
 
 /** GitHub's "new issue" page for `repo` with the title and text filled in (shortened when very long). */
@@ -223,8 +253,9 @@ export function splitDetails(text) {
  * Claude uses that project's Claude account (see accounts.js).
  */
 export class IssueReports {
-  constructor({ appDir, version = null, repo = ISSUES_REPO, run = runCommand, gh = process.env.GH_BIN || 'gh', claude = runReadOnlyClaude, gather = null, places = null, folderOf = () => null, now = Date.now } = {}) {
+  constructor({ appDir, version = null, repo = ISSUES_REPO, run = runCommand, gh = process.env.GH_BIN || 'gh', claude = runReadOnlyClaude, gather = null, places = null, folderOf = () => null, now = Date.now, appLog = () => readLog({ limit: 1000 }) } = {}) {
     this.appDir = appDir;
+    this.appLog = appLog;
     this.version = version;
     this.repo = repo;
     this.runCmd = run;
@@ -311,6 +342,17 @@ export class IssueReports {
     return parseReply(await job.done);
   }
 
+  /** "Attach the app log and version": the section to add to the issue's extra information (see appLogSection). */
+  appLogText() {
+    let entries = [];
+    try {
+      entries = this.appLog() ?? [];
+    } catch {
+      /* no log yet */
+    }
+    return appLogSection({ version: this.version, entries });
+  }
+
   /** Sends the issue to GitHub: { url, number }. */
   async send(issue) {
     const { title, body } = issueText(issue, this.version);
@@ -330,7 +372,7 @@ export class IssueReports {
 /**
  * The routes under /api/report: GET status, POST places ({ project, branch }), POST details ({ consent, project,
  * branch, commit }), POST forget ({ share }), POST chat ({ messages, writeNow, details, share, kind, project }), POST send
- * ({ title, body, cause, details }).
+ * ({ title, body, cause, details }), GET app-log (the version and the app log's latest problems, cleaned, to attach).
  */
 export function reportRouter(reports) {
   const router = express.Router();
@@ -339,6 +381,7 @@ export function reportRouter(reports) {
       if (!res.headersSent) res.status(400).json({ error: err.message, webUrl: err.webUrl ?? null });
     });
   router.get('/status', wrap(async (_req, res) => res.json(await reports.status())));
+  router.get('/app-log', wrap(async (_req, res) => res.json({ text: reports.appLogText() })));
   router.post('/places', wrap(async (req, res) => {
     res.json(await reports.places({ project: req.body?.project ?? null, branch: req.body?.branch ?? null }));
   }));

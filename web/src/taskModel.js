@@ -33,9 +33,51 @@ export function effective(choice, options) {
   return { model: choice?.model || s.model || '', effort: choice?.effort || s.effort || '' };
 }
 
-/** "Sonnet · low reasoning", "Default model", "Opus" … for a { model, effort }. */
+/**
+ * The model Claude Code uses when Branch Space leaves it to it ('Opus', 'Opus 5.5'), from its settings
+ * (`options.defaults`, see claudeCodeDefaults in server/models.js), or null when they don't say.
+ */
+export function defaultModelName(options) {
+  const id = options?.defaults?.model;
+  if (!id) return null;
+  return SHORT[String(id).toLowerCase()] ?? modelName(id);
+}
+
+/** The reasoning level Claude Code uses by default, in words ('high'), or null when its settings don't say. */
+export function defaultEffortWords(options) {
+  return effortWords(options?.defaults?.effort ?? '', options);
+}
+
+/** The "Default" model option, saying which model that really is: "Default (Opus)", else "Claude Code's default". */
+export function defaultModelOption(options) {
+  const name = defaultModelName(options);
+  return name ? `Default (${name})` : 'Claude Code’s default';
+}
+
+/** The "Default" reasoning option: "Default reasoning (high)", else "Claude Code’s default reasoning". */
+export function defaultEffortOption(options) {
+  const e = defaultEffortWords(options);
+  return e ? `Default reasoning (${e})` : 'Claude Code’s default reasoning';
+}
+
+/** Hover text for the defaults: where Claude Code's settings said them, or that they can't be read. */
+export function defaultsTitle(options) {
+  const d = options?.defaults;
+  const parts = [];
+  if (d?.model) parts.push(`Default model: ${defaultModelName(options)}, from ${d.modelFrom}.`);
+  else parts.push('Default model: whatever Claude Code picks for your account (no model is set in its settings).');
+  if (d?.effort) parts.push(`Default reasoning: ${defaultEffortWords(options)}, from ${d.effortFrom}.`);
+  else parts.push('Default reasoning: Claude Code’s own (no level is set in its settings).');
+  return parts.join(' ');
+}
+
+/**
+ * "Sonnet · low reasoning", "Opus", and for a model left to Claude Code "Default (Opus)" when its settings say
+ * which, else "Claude Code’s default model", for a { model, effort }.
+ */
 export function describeModel({ model, effort } = {}, options = null) {
-  const m = shortModel(model) ?? 'Default model';
+  const fallback = defaultModelName(options);
+  const m = shortModel(model) ?? (fallback ? `Default (${fallback})` : 'Claude Code’s default model');
   const e = effortWords(effort, options);
   return e ? `${m} · ${e} reasoning` : m;
 }

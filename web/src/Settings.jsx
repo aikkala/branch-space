@@ -16,10 +16,12 @@ import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
 import { useShowDepChips, LinkedProjectsDialog } from './Linked.jsx';
 import { EnvironmentDialog, useEnvSummary } from './Environment.jsx';
+import { varsWords } from './environment.js';
 import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines, saveShowPrLines, SHOW_PR_LINES_EVENT,
   loadHiddenPrLines, saveHiddenPrLines, setPrLineHidden, HIDDEN_PR_LINES_EVENT } from './forkPrs.js';
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
+import { defaultEffortOption, defaultModelOption, defaultsTitle } from './taskModel.js';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
@@ -89,7 +91,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
   const showPrLines = useShowPrLines();
   const [hiddenPrLines, , showAllPrLines] = useHiddenPrLines();
   const [showDepChips, setShowDepChips] = useShowDepChips();
-  const [reporting, setReporting] = useState(false);
+  const [reporting, setReporting] = useState(false); // true, or 'log' from the app log (the log then goes with it)
   const [managingAccounts, setManagingAccounts] = useState(false);
   const [showingLog, setShowingLog] = useState(false);
   const [editing, setEditing] = useState(null); // 'env' | 'links': that window takes Settings' place
@@ -103,16 +105,24 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
   ];
   // `opensAt` 'account': from the branch panel's "Pick another account in Settings", on the Project tab at that section.
   const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : 'look');
+  // The section to bring into view (its heading), once its tab shows: from `opensAt`, or a cross-link between tabs
+  // ("Claude account" sits in Project, beside the project's other choices, while the models are in the Claude tab).
+  const [focus, setFocus] = useState(opensAt === 'account' ? 'Claude account' : null);
   useEffect(() => {
-    if (opensAt !== 'account') return;
-    const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Claude account');
+    if (!focus) return;
+    const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === focus);
     h?.scrollIntoView({ block: 'start' });
-  }, [opensAt]);
+    setFocus(null);
+  }, [focus, tab]);
+  const jump = (toTab, heading) => {
+    setTab(toTab);
+    setFocus(heading);
+  };
   // "Report an issue" (and the Claude accounts window) take the window's place (one window at a time); closing it
   // comes back to Settings.
-  if (reporting) return <ReportIssueDialog branch={branch} onClose={() => setReporting(false)} />;
+  if (reporting) return <ReportIssueDialog branch={branch} withLog={reporting === 'log'} onClose={() => setReporting(false)} />;
   if (managingAccounts) return <AccountsDialog onClose={() => setManagingAccounts(false)} />;
-  if (showingLog) return <AppLogDialog onClose={() => setShowingLog(false)} />;
+  if (showingLog) return <AppLogDialog onClose={() => setShowingLog(false)} onReport={() => { setShowingLog(false); setReporting('log'); }} />;
   if (editing === 'env') return <EnvironmentDialog project={project?.repo?.name} onClose={() => setEditing(null)} />;
   if (editing === 'links') return <LinkedProjectsDialog project={project?.repo?.name} onClose={() => setEditing(null)} onSaved={onChanged} />;
   return (
@@ -169,7 +179,8 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         )}
         {project?.repo?.path && (
           <AccountSection path={project.repo.path} current={project.account?.id} onChanged={onChanged}
-                          onManage={() => setManagingAccounts(true)} Section={SettingsSection} />
+                          onManage={() => setManagingAccounts(true)} Section={SettingsSection}
+                          onModels={() => jump('claude', 'Claude models')} />
         )}
         {project?.repo?.path && <HowCodeRunsSection onChange={() => setEditing('env')} />}
         {project?.repo?.path && (
@@ -190,12 +201,19 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}
         {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
-        {project?.repo?.path && <SkipFoldersSection />}
         {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
+        {project?.repo?.path && <SkipFoldersSection />}
         {project?.repo?.path && <BuildTimeSection Section={SettingsSection} />}
         {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
         </>)}
         {tab === 'claude' && (<>
+        {project?.repo?.path && (
+          <p className="muted small settings-crosslink">
+            The Claude account this project uses is chosen with the project’s other settings.{' '}
+            <button className="link" onClick={() => jump('project', 'Claude account')}
+                    title="Opens the Project tab at “Claude account”">Project → Claude account</button>
+          </p>
+        )}
         <ModelsSection />
         <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
         <ChatsSection />
@@ -228,21 +246,33 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
 }
 
 /**
- * "How the code runs": one line about the Python environment the project's code runs in (uv, a conda environment, …),
- * with "Change…" to open its window (see Environment.jsx). Claude runs the code that way and never changes your own.
+ * "How the code runs": what the project's code runs with first (the toolchains found in its files, or its Python
+ * environment: uv, a conda environment, …), then its own variables ("none yet" or their names), with "Change…" to
+ * open the window for both (see Environment.jsx). Claude runs the code that way and never changes your own.
  */
 function HowCodeRunsSection({ onChange }) {
   const summary = useEnvSummary();
+  const [vars, setVars] = useState(undefined);
+  useEffect(() => {
+    let live = true;
+    api('/api/variables').then((res) => live && setVars(res.vars ?? [])).catch(() => live && setVars(null));
+    return () => { live = false; };
+  }, []);
   return (
     <SettingsSection title="How the code runs" scope="Saved for this project">
       <div className="setting-row">
         <div className="setting-summary">
-          <p className={`muted${summary?.warn ? ' warn' : ''}`}>
-            {summary ? <>{summary.label}: {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
+          <p className={summary?.warn ? 'warn' : undefined}>
+            {summary ? <><span className="muted">{summary.label}:</span> {summary.warn && <span aria-hidden="true">⚠ </span>}<strong>{summary.text}</strong></> : <span className="muted">Looking…</span>}
           </p>
+          {vars !== null && (
+            <p className="muted code-runs-vars">
+              Variables for its commands: {vars === undefined ? '…' : varsWords(vars)}
+            </p>
+          )}
           {summary?.note && <p className="muted small">{summary.note}</p>}
         </div>
-        <button onClick={onChange}>Change…</button>
+        <button onClick={onChange} title="Change the variables for this project’s commands, and for a Python project which environment tool it uses">Change…</button>
       </div>
     </SettingsSection>
   );
@@ -354,25 +384,27 @@ export function SkipFoldersSection() {
     if (await change({ add: typed })) setTyped('');
   };
   const chipTitle = (r) => (r.fixed
-    ? 'Always: git’s own folder is never looked in, so it stays on the list.'
+    ? 'Always skipped: git’s own folder holds git’s files, never a run’s, so it can’t be taken off the list.'
     : r.cargo
       ? 'Cargo only: skipped only when a Cargo.toml sits in the same folder (Cargo’s build output). Any other target/ is looked in like a normal folder. To skip every target/, remove it and add target yourself.'
       : r.own
         ? 'Added for this project: every folder with this name is skipped.'
         : undefined);
+  const removed = data?.removed ?? [];
   return (
     <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project">
       <p className="muted setting-note">
         When a command in the Console ends, its card lists the files it made or changed. Folders with these names are
-        never looked in, wherever they are in the folder it ran in.
+        never looked in, wherever they are in the folder it ran in. <code>.git/</code> always stays: git’s own files are never a run’s.
       </p>
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
         <ul className="skip-chips">
           {data.rows.map((r) => (
-            <li key={r.name} className={`skip-chip${r.own ? ' own' : ''}`} title={chipTitle(r)}>
+            <li key={r.name} className={`skip-chip${r.own ? ' own' : ''}${r.fixed ? ' fixed' : ''}`} title={chipTitle(r)}>
               <code>{r.name}/</code>
               {r.cargo && <span className="skip-chip-note">· Cargo only</span>}
+              {r.fixed && <span className="skip-chip-note">· always</span>}
               {!r.fixed && (
                 <button className="skip-chip-x" disabled={saving} onClick={() => change({ remove: r.name })}
                         aria-label={`Look in ${r.name} folders again`} title={`Look in folders named ${r.name} again`}>
@@ -384,19 +416,30 @@ export function SkipFoldersSection() {
         </ul>
       )}
       {data && (
-        <div className="setting-row bring-along-add">
-          <input className="plain" placeholder="Folder name, e.g. build" value={typed} disabled={saving}
-                 aria-label="Name of a folder not to look in"
-                 onChange={(e) => setTyped(e.target.value)}
-                 onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
-          <button disabled={saving || !typed.trim()} onClick={add} title="Never look in folders with this name for the files a run made">Add</button>
-        </div>
+        <label className="skip-add">
+          <span className="skip-add-label small">Add a folder name <span className="muted">(just the name, with or without a trailing /)</span></span>
+          <span className="setting-row skip-add-row">
+            <input className="plain" placeholder="e.g. build" value={typed} disabled={saving}
+                   aria-label="Name of a folder not to look in"
+                   onChange={(e) => setTyped(e.target.value)}
+                   onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
+            <button disabled={saving || !typed.trim()} onClick={(e) => { e.preventDefault(); add(); }} title="Never look in folders with this name for the files a run made">Add</button>
+          </span>
+        </label>
       )}
       {data?.changed && (
-        <div className="setting-row">
-          <p className="muted">Changed from the defaults.</p>
-          <button disabled={saving} onClick={() => change({ reset: true })}
-                  title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset to defaults</button>
+        <div className="setting-row skip-reset">
+          <p className="muted">
+            {removed.length ? <>Taken off: {removed.map((n) => `${n}/`).join(', ')}</> : 'Changed from the defaults.'}
+          </p>
+          <span className="skip-reset-buttons">
+            {removed.length > 0 && (
+              <button disabled={saving} onClick={() => change({ restore: true })}
+                      title={`Put ${removed.map((n) => `${n}/`).join(', ')} back on the list, keeping the names you added`}>Restore defaults</button>
+            )}
+            <button disabled={saving} onClick={() => change({ reset: true })}
+                    title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset all</button>
+          </span>
         </div>
       )}
       {error && <p className="error">{error}</p>}
@@ -580,7 +623,8 @@ export function ModelsSection() {
     <SettingsSection title="Claude models" scope="Saved for all projects">
       <p className="muted">
         Which Claude does each kind of work, and how hard it thinks. A smaller model is quicker and uses less of your
-        Claude usage limit; a higher reasoning level thinks longer before answering. “Default” leaves it to Claude Code.
+        Claude usage limit; a higher reasoning level thinks longer before answering. “Default” leaves it to Claude Code, and
+        says what that is where its settings tell.
       </p>
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
@@ -593,14 +637,14 @@ export function ModelsSection() {
                   <strong>{u.name}</strong>
                   <span className="muted">{u.hint}</span>
                 </span>
-                <span className="model-picks">
+                <span className="model-picks" title={!c.model || !c.effort ? defaultsTitle(data) : undefined}>
                   <select className="plain-select" value={c.model} disabled={saving === u.id} aria-label={`Model for ${u.name}`}
                           onChange={(e) => choose(u.id, { model: e.target.value })}>
-                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : 'Default model'}{usedUpNote(m.id, usedUp)}</option>)}
+                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : defaultModelOption(data)}{usedUpNote(m.id, usedUp)}</option>)}
                   </select>
                   <select className="plain-select" value={c.effort} disabled={saving === u.id} aria-label={`Reasoning level for ${u.name}`}
                           onChange={(e) => choose(u.id, { effort: e.target.value })}>
-                    {data.efforts.map((r) => <option key={r.id} value={r.id}>{r.id ? `${r.name} reasoning` : 'Default reasoning'}</option>)}
+                    {data.efforts.map((r) => <option key={r.id} value={r.id}>{r.id ? `${r.name} reasoning` : defaultEffortOption(data)}</option>)}
                   </select>
                 </span>
               </div>

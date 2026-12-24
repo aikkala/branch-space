@@ -52,3 +52,15 @@ export function cleanupDetail(plan) {
 
 /** How big a share of the whole a group is, from 0 to 100, for its bar. */
 export const sharePercent = (bytes, total) => (total > 0 ? Math.min(100, Math.round((bytes / total) * 1000) / 10) : 0);
+
+/**
+ * What "Other" holds, under the list (`data` from /api/disk-use): "Other: the project’s lists and records (…). Most of
+ * it: jobs.json 3.3 MB, chats.json 190 KB." Null when it takes no room.
+ */
+export function otherLine(data) {
+  const other = data?.groups?.find((g) => g.id === 'other');
+  if (!other?.bytes) return null;
+  const about = other.about ? other.about.replace(/\.$/, '') : 'Everything else in the project’s data folder';
+  const most = (other.biggest ?? []).map((b) => `${b.name} ${formatBytes(b.bytes)}`).join(', ');
+  return `Other: ${about.charAt(0).toLowerCase()}${about.slice(1)}.${most ? ` Most of it: ${most}.` : ''}`;
+}

@@ -17,15 +17,21 @@ import { branchSlug, storeDir } from './evidence.js';
 // the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
 
-/** The groups the data folder is shown in, in this order; the last one ("Other") is everything else. */
+/**
+ * The groups the data folder is shown in, in this order; the last one ("Other") is everything else: the project's
+ * lists and records (tasks, chats, jobs, settings) and anything not named here. `about`: what a group holds, for
+ * its hover text.
+ */
 export const DISK_GROUPS = [
-  { id: 'logs', label: "Claude's work logs", dir: 'logs' },
-  { id: 'evidence', label: 'Evidence from checks', dir: 'evidence' },
-  { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs' },
-  { id: 'made', label: 'Files Claude made for you', dir: 'made' },
-  { id: 'worktrees', label: 'Working copies', dir: 'worktrees' },
-  { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'] },
-  { id: 'other', label: 'Other', dir: null },
+  { id: 'logs', label: "Claude's work logs", dir: 'logs', about: 'What Claude did step by step on each branch (one log per run).' },
+  { id: 'evidence', label: 'Evidence from checks', dir: 'evidence', about: 'The pictures, tables and files Claude kept to show its work does what was asked.' },
+  { id: 'checks', label: 'Copies for evidence checks', dir: 'evidence-checks', about: 'The copies of the old and new code Branch Space makes to rerun a branch’s tests and commands; one being checked now, and any a check left behind.' },
+  { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs', about: 'What branches’ commands and Claude left in their folders that git doesn’t track.' },
+  { id: 'made', label: 'Files Claude made for you', dir: 'made', about: 'Decks, reports and other files Claude made without a branch; they go only when you remove them.' },
+  { id: 'consoleOutput', label: 'Console output', dir: 'chat-jobs', about: 'What the Console’s jobs printed, kept for their tabs.' },
+  { id: 'worktrees', label: 'Working copies', dir: 'worktrees', about: 'The copies of the project where Claude builds each branch.' },
+  { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'], about: 'Copies of the projects this one uses, at the branch a task picked, and their installed packages.' },
+  { id: 'other', label: 'Other', dir: null, about: 'The project’s lists and records: tasks, chats, jobs, reviews, build times and settings.' },
 ];
 
 // How many files are looked at at once while measuring (so a big folder never holds up the server for long).
@@ -157,8 +163,9 @@ export async function exactCleanupSizes({ plan = null, outputs = [], testCopies 
 }
 
 /**
- * How much room the data folder takes: `{ total, groups: [{ id, label, bytes }] }` in DISK_GROUPS' order, "Other"
- * being every other file and folder in it.
+ * How much room the data folder takes: `{ total, groups: [{ id, label, about, bytes }] }` in DISK_GROUPS' order, "Other"
+ * being every other file and folder in it; it also has `biggest`, its largest few entries ({ name, bytes }), so the
+ * page can say what takes the room there.
  */
 export async function measureDataDir(dataDir) {
   const named = new Set(DISK_GROUPS.flatMap((g) => g.dirs ?? [g.dir]).filter(Boolean));
@@ -174,8 +181,17 @@ export async function measureDataDir(dataDir) {
     let bytes = 0;
     if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d), seen);
     else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir), seen);
-    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n), seen);
-    groups.push({ id: g.id, label: g.label, bytes });
+    else {
+      const parts = [];
+      for (const n of others) {
+        const b = await sizeOf(path.join(dataDir, n), seen);
+        bytes += b;
+        if (b > 0) parts.push({ name: n, bytes: b });
+      }
+      groups.push({ id: g.id, label: g.label, about: g.about, bytes, biggest: parts.sort((a, b) => b.bytes - a.bytes).slice(0, 3) });
+      continue;
+    }
+    groups.push({ id: g.id, label: g.label, about: g.about, bytes });
   }
   return { total: groups.reduce((sum, g) => sum + g.bytes, 0), groups };
 }
