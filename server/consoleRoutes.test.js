@@ -1,7 +1,7 @@
 // The shared Console through the app's own routes (see server/consoleTabs.js and the /console routes in project.js):
 // a job approved in a chat is moved there and leaves a one-line note in the chat; it is run again on another branch
 // (where a fix was built) and on the main line with unsaved changes, and with its command changed, each run kept in the
-// same tab with the version it ran on; the person's own "New job"; closing and reopening tabs; Claude running a command
+// same tab with the commit it ran on; the person's own "New job"; closing and reopening tabs; Claude running a command
 // straight in the Console; and what Claude in any chat is told about it all. Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +47,7 @@ printf '%s\\n' '{"type":"result","result":'"$r"',"session_id":"s1"}'
   return fake;
 }
 
-test('jobs move to the shared Console, run again there on other branches and versions, and Claude sees every run', { skip: !posix && 'needs a POSIX shell', timeout: 90000 }, async () => {
+test('jobs move to the shared Console, run again there on other branches and commits, and Claude sees every run', { skip: !posix && 'needs a POSIX shell', timeout: 90000 }, async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-console-routes-')));
   const saved = { ...process.env };
   let project;
@@ -112,7 +112,7 @@ test('jobs move to the shared Console, run again there on other branches and ver
     const firstId = await until(() => chat('main').messages.find((m) => m.id === card.id)?.jobId);
     const first = await ended(firstId);
     assert.match(output(firstId), /parser: broken/);
-    assert.equal(first.sha, mainSha, 'the version it ran on is kept with it');
+    assert.equal(first.sha, mainSha, 'the commit it ran on is kept with it');
     assert.equal(first.dirty, false);
     assert.equal(first.branch, 'main');
 
@@ -133,7 +133,7 @@ test('jobs move to the shared Console, run again there on other branches and ver
     assert.match(keptAgain.data.error, /a job in the Console already/);
     assert.deepEqual((await state()).consoleTabs.map((t) => t.n), [1]);
 
-    // "Re-run on…" the branch with the fix: the same command, as run 2 in the same tab, on that branch's latest version.
+    // "Re-run on…" the branch with the fix: the same command, as run 2 in the same tab, on that branch's latest commit.
     const tab = moved.tab.id;
     let res = await call(`/console/tabs/${tab}/rerun`, { branch: 'fix-parser' });
     assert.equal(res.tab.id, tab);
@@ -181,7 +181,7 @@ test('jobs move to the shared Console, run again there on other branches and ver
     assert.match((await post('/console/jobs', { command: 'ls', branch: 'nope' })).data.error, /no branch called 'nope'/);
     assert.match((await post('/console/jobs', { command: '  ', branch: 'main' })).data.error, /Write the command/);
 
-    // Claude in another chat is told the Console's tabs: each run with the version it ran on and where its whole
+    // Claude in another chat is told the Console's tabs: each run with the commit it ran on and where its whole
     // output is, so it can compare the run before the fix with the one after.
     await call('/chat', { text: 'compare the runs before and after the fix', branch: 'fix-parser' });
     await idle('fix-parser');
@@ -247,7 +247,7 @@ test('jobs move to the shared Console, run again there on other branches and ver
     assert.ok((await state()).consoleTabs.every((t) => !t.closed), 'no closed tab is left');
     assert.equal((await state()).consoleTabs.length, 2, 'open tabs stay');
     assert.deepEqual((await call('/console/closed/remove', {})).removed, []);
-    // One run of an open job removed on its own (from a version's list in the picture): the job keeps its other runs.
+    // One run of an open job removed on its own (from a commit's list in the picture): the job keeps its other runs.
     const one = await call(`/console/tabs/${tab}/runs/${second.id}/remove`, {});
     assert.deepEqual(one, { removed: second.id, tab, tabGone: false });
     const left = (await state()).consoleTabs.find((t) => t.id === tab);

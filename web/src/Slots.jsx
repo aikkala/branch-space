@@ -216,7 +216,7 @@ export function SlotChoice({ jobs = [], slots = 1, tabs = [], suggested = null, 
         return (
           <button key={l.slot} type="button" data-tour-wrap-ok className={`slot-row${free ? ' free' : ''}${isWish ? ' suggested' : ''}${l.temporary ? ' temporary' : ''}${choosing && picked === l.slot ? ' picked' : ''}`} disabled={disabled}
                   {...rowProps(l.slot)} aria-label={`${choosing ? '' : `${verb} `}${slotName(l).toLowerCase()}: ${state}${isWish ? ` ${markSaid}` : ''}`}
-                  title={`${choosing ? 'Pick' : verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest version of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} ${SLOTS_LINE} ${slotLegend(l, { paused })}`}>
+                  title={`${choosing ? 'Pick' : verb} slot ${l.slot}. ${slotPickWords(jobs, l.slot, paused)} ${again ? 'It runs on the latest commit of its branch.' : 'It goes to the Console as a job, where it is kept and can be run again later.'} ${SLOTS_LINE} ${slotLegend(l, { paused })}`}>
             {check(l.slot)}
             <span className="slot-row-name">Slot {l.slot}</span>
             {l.temporary && <TempMark />}

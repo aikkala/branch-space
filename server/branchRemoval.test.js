@@ -276,7 +276,7 @@ test('a Console tab whose branch was removed says so, and stops saying it once t
   const without = [{ name: 'main', sha: '1' }];
   assert.equal(branchRemoved(run, without), true);
   assert.equal(BRANCH_REMOVED, 'its branch was removed');
-  assert.equal(versionWords(run, without, { quiet: true }), 'feature/x, version abcdef1', 'the note is beside it, not repeated');
+  assert.equal(versionWords(run, without, { quiet: true }), 'feature/x, commit abcdef1', 'the note is beside it, not repeated');
   assert.equal(branchRemoved(run, [...without, { name: 'feature/x', sha: 'abcdef1234' }]), false, 'brought back');
   assert.equal(branchRemoved(run, []), false, 'branches not known yet: no note');
   assert.equal(branchRemoved({ branch: null }, without), false);

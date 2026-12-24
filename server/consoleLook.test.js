@@ -1,7 +1,7 @@
 // Run with: npm test
 // How the shared Console looks (web/src): a window of its own, apart from the chat, with a tab per job and
 // its runs as a history, one "Run again" in its top bar whose menu holds "Run again on another branch…" and "Edit and run again…", "+ New job", closed tabs to reopen; "Move to
-// Console" on a chat's job card; plain words ("version", never "commit"); and the old terminals gone.
+// Console" on a chat's job card; plain words ("commit", never "version"); and the old terminals gone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -63,10 +63,11 @@ test('a tab offers Run again (with another branch and Edit and run again in its 
   assert.match(card, /<MovedLine m=\{m\} state=\{tabState\} onShowTab=\{onShowTab\} \/>/);
 });
 
-test('the Console speaks of versions, never commits', () => {
+test('the Console speaks of commits, never versions', () => {
   for (const text of [panel, read('consoleTabs.js')]) {
     const words = [...text.matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</g)].map((m) => m[1] ?? m[2] ?? m[3]).join('\n');
-    assert.doesNotMatch(words, /\bcommit/i);
+    // (Another project's version is named as its picker names it: "which version to use".)
+    assert.doesNotMatch(words.replace(/which version to use/g, ''), /(?<![\w-])version(?![\w-])/i);
   }
 });
 

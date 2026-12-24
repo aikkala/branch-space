@@ -9,7 +9,7 @@ const job = (id, extra = {}) => ({ id, command: `echo ${id}`, branch: 'main', sh
 
 const tabFor = (ids, extra = {}) => ({ id: `t-${ids[0]}`, n: 1, runs: ids, closed: false, ...extra });
 
-test('runs in Console tabs are grouped by the version they ran on, newest first', () => {
+test('runs in Console tabs are grouped by the commit they ran on, newest first', () => {
   const jobs = [
     job('a', { startedAt: NOW - 3000 }),
     job('b', { sha: 'bbbbbbb2222', startedAt: NOW - 2000 }),
@@ -21,7 +21,7 @@ test('runs in Console tabs are grouped by the version they ran on, newest first'
   assert.deepEqual(by.get('bbbbbbb2222').map((r) => r.job.id), ['b']);
 });
 
-test('jobs that never started, or have no version, get no badge', () => {
+test('jobs that never started, or have no commit, get no badge', () => {
   const jobs = [
     job('queued', { status: 'queued', sha: null, startedAt: null }),
     job('taken-out', { status: 'stopped', sha: null, startedAt: null }),
@@ -51,7 +51,7 @@ test('only runs in a Console tab count, open or closed; a job still on a chat ca
   assert.equal(runsByCommit(jobs, []).size, 0);
 });
 
-test('files Claude made for the person (tabs of their own) are no runs of a version', () => {
+test('files Claude made for the person (tabs of their own) are no runs of a commit', () => {
   assert.equal(runsByCommit([job('a')], [tabFor(['a'], { made: 'm-1' })]).size, 0);
 });
 
@@ -61,13 +61,13 @@ test('the badge counts the runs and is hollow when one had unsaved changes', () 
   assert.equal(clean.label, '▶ 3');
   assert.equal(clean.running, 1);
   assert.equal(clean.dirty, false);
-  assert.match(clean.title, /3 jobs ran on this version \(1 still running\)/);
+  assert.match(clean.title, /3 jobs ran on this commit \(1 still running\)/);
   assert.doesNotMatch(clean.title, /saved/);
 
   const dirty = runsBadge([{ job: job('a') }, { job: job('b', { dirty: true }) }]);
   assert.equal(dirty.dirty, true);
-  assert.match(dirty.title, /One of them also had uncommitted changes, so it didn't run exactly this version/);
-  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 job ran on this version\. It also had uncommitted changes/);
+  assert.match(dirty.title, /One of them also had uncommitted changes, so it didn't run exactly this commit/);
+  assert.match(runsBadge([{ job: job('a', { dirty: true }) }]).title, /^1 job ran on this commit\. It also had uncommitted changes/);
 });
 
 test('a run in the list: name, command, when and how it ended, or running', () => {
@@ -100,8 +100,8 @@ test('the job-level choices (open, close, remove the whole job) belong to its he
   assert.deepEqual(acts.map((a) => a.id), ['open', 'close', 'remove']);
   assert.deepEqual(acts.map((a) => a.label), ['Open in Console', 'Close tab', 'Remove job…']);
   assert.equal(acts.find((a) => a.id === 'remove').danger, true);
-  // (What each does is in its tooltip; removing says it takes every run, on every version.)
-  assert.match(acts.find((a) => a.id === 'remove').hint, /all its runs, on every version/);
+  // (What each does is in its tooltip; removing says it takes every run, on every commit.)
+  assert.match(acts.find((a) => a.id === 'remove').hint, /all its runs, on every commit/);
   assert.match(acts.find((a) => a.id === 'close').hint, /can be opened again/);
   assert.deepEqual(jobActions(null), []);
   assert.deepEqual(jobActions({ ...tab, made: 'm-1' }, { jobs: [j] }), []);
@@ -135,18 +135,18 @@ test('each finished run has only "Remove run…"; a running or queued one has no
   assert.equal(commitRuns.noActionWords, undefined);
 });
 
-test('a version\'s runs are grouped by job, the job with the newest run here first, with its runs on other versions counted', () => {
+test('a commit\'s runs are grouped by job, the job with the newest run here first, with its runs on other commits counted', () => {
   const SHA = 'aaaaaaa1111';
   const jobs = [
-    // Job 3: five runs, two on this version (runs 2 and 5), two on another, one taken out of the queue before it ran.
+    // Job 3: five runs, two on this commit (runs 2 and 5), two on another, one taken out of the queue before it ran.
     job('j3-1', { sha: 'bbbbbbb2222', startedAt: NOW - 9000 }),
     job('j3-2', { startedAt: NOW - 8000 }),
     job('j3-3', { sha: 'bbbbbbb2222', startedAt: NOW - 7000 }),
     job('j3-4', { status: 'stopped', sha: null, startedAt: null }),
     job('j3-5', { startedAt: NOW - 3000, status: 'failed', exitCode: 1 }),
-    // Job 4: one run, on this version, newer than any of Job 3's.
+    // Job 4: one run, on this commit, newer than any of Job 3's.
     job('j4-1', { startedAt: NOW - 1000 }),
-    // Job 5: on this version, oldest.
+    // Job 5: on this commit, oldest.
     job('j5-1', { startedAt: NOW - 20000 }),
   ];
   const tabs = [
@@ -169,13 +169,13 @@ test('a version\'s runs are grouped by job, the job with the newest run here fir
   assert.equal(head.described, true);
   assert.equal(head.command, 'echo j3-5');
   assert.equal(head.place, 'Job 3 in the Console');
-  assert.equal(head.others, '+2 runs on other versions');
+  assert.equal(head.others, '+2 runs on other commits');
   const closed = jobRow(groups[0]);
   assert.equal(closed.name, 'echo j4-1');
   assert.equal(closed.described, false);
   assert.equal(closed.place, 'Job 4 in the Console, closed');
   assert.equal(closed.others, '');
-  assert.equal(jobRow({ ...g3, elsewhere: 1 }).others, '+1 run on another version');
+  assert.equal(jobRow({ ...g3, elsewhere: 1 }).others, '+1 run on another commit');
 
   // Each run's own row says which run it is.
   assert.equal(runRow(g3.runs[0], NOW).number, 'Run 5');
@@ -183,9 +183,9 @@ test('a version\'s runs are grouped by job, the job with the newest run here fir
   assert.equal(runRow({ job: job('x'), tab: null }, NOW).number, 'Run');
 });
 
-test('removing a job from a version\'s list says how many runs go in all, and how many of them ran on this version', () => {
-  assert.equal(removeJobWords({ n: 3, total: 5, here: 2 }), 'Removes Job 3 and its 5 runs (2 on this version), with their saved output.');
-  assert.equal(removeJobWords({ n: 3, total: 3, here: 3 }), 'Removes Job 3 and its 3 runs (all on this version), with their saved output.');
+test('removing a job from a commit\'s list says how many runs go in all, and how many of them ran on this commit', () => {
+  assert.equal(removeJobWords({ n: 3, total: 5, here: 2 }), 'Removes Job 3 and its 5 runs (2 on this commit), with their saved output.');
+  assert.equal(removeJobWords({ n: 3, total: 3, here: 3 }), 'Removes Job 3 and its 3 runs (all on this commit), with their saved output.');
   assert.equal(removeJobWords({ n: 7, total: 1, here: 1 }), 'Removes Job 7 and its only run, with its saved output.');
 });
 
@@ -204,29 +204,29 @@ test('removing one run asks first, and says when the job goes with it', () => {
 test('the badge and heading count jobs, and runs too when a job ran more than once here', () => {
   const tab = { id: 't-1', n: 1, runs: ['a', 'b'] };
   const runs = [{ job: job('a'), tab }, { job: job('b'), tab }, { job: job('c'), tab: { id: 't-2', n: 2, runs: ['c'] } }];
-  assert.match(runsBadge(runs).title, /^2 jobs ran on this version, 3 runs in all\./);
+  assert.match(runsBadge(runs).title, /^2 jobs ran on this commit, 3 runs in all\./);
   assert.equal(runsBadge(runs).label, '▶ 3');
-  assert.equal(runsHeading(runs, 'abcdef0123'), '2 jobs ran on version abcdef0, 3 runs in all');
+  assert.equal(runsHeading(runs, 'abcdef0123'), '2 jobs ran on commit abcdef0, 3 runs in all');
   assert.match(runsBadge([{ job: job('a', { dirty: true }), tab }, { job: job('b'), tab }]).title, /One run also had uncommitted changes/);
 });
 
-test('the menu heading says how many jobs ran on which version', () => {
-  assert.equal(runsHeading([{ job: job('a') }], 'abcdef0123'), '1 job ran on version abcdef0');
-  assert.equal(runsHeading([{ job: job('a') }, { job: job('b') }], 'abcdef0123'), '2 jobs ran on version abcdef0');
+test('the menu heading says how many jobs ran on which commit', () => {
+  assert.equal(runsHeading([{ job: job('a') }], 'abcdef0123'), '1 job ran on commit abcdef0');
+  assert.equal(runsHeading([{ job: job('a') }, { job: job('b') }], 'abcdef0123'), '2 jobs ran on commit abcdef0');
 });
 
-test('a terminal (the person\'s own shell in the Console) gets no badge on the version it was opened on', () => {
+test('a terminal (the person\'s own shell in the Console) gets no badge on the commit it was opened on', () => {
   const jobs = [job('t', { terminal: 'bash', status: 'running' }), job('ran')];
   const by = runsByCommit(jobs, [tabFor(['t']), tabFor(['ran'], { id: 't-ran', n: 2 })]);
   assert.deepEqual(by.get('aaaaaaa1111').map((r) => r.job.id), ['ran']);
 });
 
-test('runsTitle names the version by its message and date', async () => {
+test('runsTitle names the commit by its message and date', async () => {
   const { runsTitle } = await import('../web/src/commitRuns.js');
   const t = runsTitle({ sha: 'fb922cc1', subject: 'Fix the login page', time: 1700000000 }, 'fb922cc1');
-  assert.equal(t.title, 'Jobs that ran on this version');
+  assert.equal(t.title, 'Jobs that ran on this commit');
   assert.match(t.version, /^“Fix the login page” · /);
-  assert.equal(runsTitle({}, 'fb922cc1234').version, 'version fb922cc');
+  assert.equal(runsTitle({}, 'fb922cc1234').version, 'commit fb922cc');
   assert.ok(runsTitle({ subject: 'x'.repeat(100) }, 'a').version.includes('…'));
 });
 

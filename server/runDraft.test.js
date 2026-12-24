@@ -141,7 +141,7 @@ test('drawn: the draft card for each way, with the command, branch, own variable
     // With one slot the Run button is the next step: no hint about slots.
     assert.doesNotMatch(text(other), /then the slot/);
     // Once picked it can run.
-    assert.match(html({ draft: { way: 'other', branch: 'fix/x', key: 1 }, shown: true, pickSlot: false }), /<button type="button" class="msg-build primary" title="Run python train\.py on the latest version of fix\/x">Run<\/button>/);
+    assert.match(html({ draft: { way: 'other', branch: 'fix/x', key: 1 }, shown: true, pickSlot: false }), /<button type="button" class="msg-build primary" title="Run python train\.py on the latest commit of fix\/x">Run<\/button>/);
     // Hidden while an older run is on show.
     assert.match(html({ draft: { way: 'other', branch: null, key: 1 }, shown: false, pickSlot: false }), /^<section class="console-draft" hidden=""/);
 
@@ -155,7 +155,7 @@ test('drawn: the draft card for each way, with the command, branch, own variable
 
     // "Run again" with several slots: its own branch, the slot rows, no Run button.
     const slots = html({ draft: { way: 'slots', branch: 'main', key: 1 }, shown: true, pickSlot: true, slots: 2 });
-    assert.match(text(slots), /Will run on main, on its latest version/);
+    assert.match(text(slots), /Will run on main, on its latest commit/);
     assert.match(slots, /class="slot-choice"/);
     assert.doesNotMatch(slots, />Run<\/button>/);
 

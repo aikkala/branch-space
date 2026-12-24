@@ -4,7 +4,7 @@ symbols:
   rerunWays:
     description: >
       The ways to run a job again ("Run again", "Run again on another branch…", "Edit and run again…"), each with its plain hint (for "Run again", also which branches of other projects it uses); without the first when the job's branch was removed.
-    fingerprint: f9f45c57
+    fingerprint: 6f04f3c3
   RerunMenu:
     description: >
       The "Run again" button joined to its ▾ menu (keyboard and outside-click aware); with the branch removed only "Run again ▾" shows, opening the other two ways.

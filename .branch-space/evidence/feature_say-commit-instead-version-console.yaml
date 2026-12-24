@@ -1,0 +1,39 @@
+done:
+  - The Console and the runs list say "commit" where they said "version" (for example "main, commit abc1234", "Jobs that ran on this commit")
+  - Claude's own description of the Console uses the same word, so its replies match what the person sees
+  - Identifiers, CSS class names and the other project's "which version to use" picker wording are unchanged
+  - The tests, lint and build pass
+tests: { run: "node --test {files}", setup: "npm install" }
+claims:
+  - claim: The Console's plain words for a run's commit say "commit" ("main, commit abc1234", "On an unknown commit", "It ran on commit …")
+    done: [1]
+    files: [web/src/consoleTabs.js, web/src/Console.jsx, web/src/Slots.jsx, web/src/RerunMenu.jsx]
+    evidence:
+      - { kind: test, what: Plain words for a run's commit, test: server/consolesView.test.js }
+      - { kind: test, what: Console and its helpers never say "version" in their text, test: server/consoleLook.test.js }
+      - { kind: command, what: The rule test passes, command: "node --test server/consoleLook.test.js", expect: "ℹ fail 0" }
+  - claim: The runs list on a commit's badge says "commit" (its title, heading, "ran on this commit", and removing a job's words)
+    done: [1]
+    files: [web/src/commitRuns.js, web/src/CommitRuns.jsx]
+    evidence:
+      - { kind: test, what: Badge, menu title, heading and remove words, test: server/commitRuns.test.js }
+      - { kind: test, what: Phone tour sample's badge label says commit, test: server/tourSense.test.js }
+  - claim: Claude's description of the Console in its messages and the Console's run lines say "commit", as the chat's own notes already did
+    done: [1]
+    files: [server/consoleTabs.js, server/consoleRoutes.test.js, server/consoleTabs.test.js, server/runDraft.test.js]
+    evidence:
+      - { kind: test, what: Claude is told each run's commit, test: server/consoleTabs.test.js }
+      - { kind: test, what: Console route tests check the commit wording, test: server/consoleRoutes.test.js }
+      - { kind: test, what: Draft card wording, test: server/runDraft.test.js }
+  - claim: Changed tests follow the new wording; the rest of the suite still passes
+    done: [1, 4]
+    files: [server/branchRemoval.test.js, server/clearerChatConsole.test.js, server/consoleStatusLine.test.js, server/consolesView.test.js, server/consoleLook.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "ℹ fail 0" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Production build, command: "npx vite build" }
+  - claim: Code Space descriptions for the changed Console files say "commit" and the changed entries are confirmed
+    done: [1]
+    files: [.branch-space/code/web/src/consoleTabs.js.yaml, .branch-space/code/web/src/commitRuns.js.yaml, .branch-space/code/web/src/CommitRuns.jsx.yaml, .branch-space/code/web/src/Console.jsx.yaml, .branch-space/code/server/consoleTabs.js.yaml, .branch-space/code/web/src/RerunMenu.jsx.yaml, .branch-space/code/web/src/Slots.jsx.yaml]
+    evidence:
+      - { kind: file, what: Descriptions after the change, file: .branch-space/code/web/src/commitRuns.js.yaml }

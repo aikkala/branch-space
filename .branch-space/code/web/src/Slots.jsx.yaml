@@ -2,7 +2,7 @@ description: "The slots of the project's queue on the page: lines of jobs that r
 symbols:
   SlotChoice:
     description: "The slots on a job's card in the chat (with more than one, temporary ones included and marked \"temporary\"), under one plain line saying what a slot is: a row per slot saying what runs and waits there, with a dot for each, picked like a choice (the picked one marked, Claude's pick or else the first free one to start with) for the card's \"Add to slot N\" button; in the Console (\"Run again\"), a click on a row acts at once. After them \"+ New slot\" for a new temporary slot after the last one, which starts it right away and goes away once empty. Claude's pick is marked with its reason, or, when busy while another slot is free and no reason was given, which one is free; a slot that doesn't exist is said to be so (never renumbered), with the one picked instead. The rows don't repeat that the queue is paused (a notice says it once), and their hover text explains the dots. Under the rows the computer's free memory and CPU (one short line on a job's card). Easy to tap on a phone."
-    fingerprint: d498f24d
+    fingerprint: 5ec7fc60
   SlotPicker:
     description: "The Console's picker of which slot a new job goes into, every slot there is now (temporary ones marked), each choice saying how that slot stands, with what picking it means (or that it waits because the queue is paused), Claude's suggestion if it made one, and the computer's free memory, CPU and graphics card. After the slots, \"+ New slot\" adds the job to a new temporary slot that starts it right away, as on a job's card in the chat. Not shown with a single slot that is idle."
     fingerprint: ecc268c3

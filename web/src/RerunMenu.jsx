@@ -10,14 +10,14 @@ import { createPortal } from 'react-dom';
  */
 export function rerunWays(branch, gone = false, sameHint = '') {
   return [
-    ...(gone ? [] : [{ id: 'same', label: 'Run again', hint: `The same command, on the latest version of ${branch}.${sameHint ? ` ${sameHint}` : ''}` }]),
+    ...(gone ? [] : [{ id: 'same', label: 'Run again', hint: `The same command, on the latest commit of ${branch}.${sameHint ? ` ${sameHint}` : ''}` }]),
     { id: 'other', label: 'Run again on another branch…', hint: 'Pick a branch, for example one where Claude built a fix.' },
     { id: 'edit', label: 'Edit and run again…', hint: 'Change the command, its branch or its variables first.' },
   ];
 }
 
 /**
- * "Run again" with a ▾ beside it: the button runs the job again on the latest version of its own branch (`onPick('same')`,
+ * "Run again" with a ▾ beside it: the button runs the job again on the latest commit of its own branch (`onPick('same')`,
  * `title` saying more, `label` while it starts), and the ▾ opens a menu of every way (see rerunWays), each with its
  * hint, calling `onPick(id)`. With its branch removed (`gone`) there is only the ▾, reading "Run again ▾".
  * `editing`: "Edit and run again" is open. `sameHint`: added to the hint of "Run again" in the menu (see rerunWays).
