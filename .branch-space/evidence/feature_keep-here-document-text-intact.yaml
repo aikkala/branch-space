@@ -1,0 +1,10 @@
+done:
+  - A run block keeps here-document bodies and end words exactly as written
+  - Lines outside here-documents are still trimmed and blank ones dropped
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: runBlock trims only lines outside here-document bodies, using heredocsOpened
+    done: [1, 2]
+    files: [server/chatRuns.js, server/chatRunHeredoc.test.js, .branch-space/code/server/chatRuns.js.yaml]
+    evidence:
+      - { kind: test, what: Heredoc body, tabs, two heredocs, plain commands, test: server/chatRunHeredoc.test.js }
