@@ -37,10 +37,10 @@ symbols:
     fingerprint: 7898b18d
   leftoverCheckCopies:
     description: The folders evidence checks left in the project's evidence-checks/ folder (a check cut short by a restart or crash), with their sizes, biggest first; none while a check runs or waits.
-    fingerprint: ""
+    fingerprint: "e7d3956f"
   removeCheckCopies:
     description: Removes those leftover evidence-check copies (looked up again just before, never while a check runs) and reports how many went and what they freed.
-    fingerprint: ""
+    fingerprint: "c4bad3a2"
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
     fingerprint: 886fcce0

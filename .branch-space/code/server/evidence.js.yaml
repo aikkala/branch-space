@@ -75,8 +75,10 @@ symbols:
     fingerprint: 7f61b78f
   EvidenceChecks.sweep:
     description: Removes the copies a check left in the evidence-checks folder (after a restart or crash), when one check ends and at start; never while a check runs or waits.
+    fingerprint: e38e439b
   EvidenceChecks.leftoverCopies:
     description: The folders in the evidence-checks folder no check uses, none while a check runs or waits (Clean up lists them).
+    fingerprint: 6c0eda7d
   EvidenceChecks.idle:
     description: Waits until no check is running or waiting.
     fingerprint: 2e8dff4b
