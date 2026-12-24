@@ -209,6 +209,12 @@ export default function App() {
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [branchReview, setBranchReview] = useState(null); // the branch whose review view is shown
+  const [branchReviewAt, setBranchReviewAt] = useState(null); // the review's step it opened at ('diffs' from "See the diff")
+  // The branch panel's Review (from the top) and "See the diff" (`at` 'diffs': its line-by-line step).
+  const openBranchReview = (name, at = null) => {
+    setBranchReviewAt(at);
+    setBranchReview(name);
+  };
   // { branch, open, compare, pr }: Code Space (kept once opened, so going back is instant). `compare`: show what the
   // branch changes; `pr` ({ number, title, base, branch }): a PR's code from the review view, instead of a branch.
   const [codeSpace, setCodeSpace] = useState(null);
@@ -2350,7 +2356,7 @@ export default function App() {
         onSendMain={sendMain}
         sendingMain={sendingMain}
         onSendBranch={sendBranch}
-        onReviewBranch={setBranchReview}
+        onReviewBranch={openBranchReview}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
         onFixPrClash={async (pr) => {
           try {
@@ -2385,7 +2391,7 @@ export default function App() {
               target={codeSpace.target}
               onReview={() => (codeSpace.fromReview ? leaveCodeSpace() : codeSpace.pr
                 ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
-                : setBranchReview(codeSpace.branch))}
+                : openBranchReview(codeSpace.branch))}
               // "New task here": the task starts from the branch on show, since the piece of code was picked there
               // (the main line for a PR or a remote branch).
               onNewTask={(focus) => openNewTask({
@@ -2525,6 +2531,7 @@ export default function App() {
         <Suspense fallback={null}>
           <BranchReviewDialog
             branch={branchReview}
+            at={branchReviewAt}
             onClose={() => setBranchReview(null)}
             onReviewPr={state.prs?.[branchReview]?.state === 'open'
               ? () => {

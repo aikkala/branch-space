@@ -101,6 +101,9 @@ function duration(job) {
 }
 
 const CONSOLE_OPEN_KEY = 'branch-space.console-open';
+// What the "running now" line counts, apart from the ▶ badge on a commit in the picture (see runsBadge in commitRuns.js).
+export const RUNNING_NOW_TITLE = 'Counts only what is running on this branch right now, from a chat or the Console. '
+  + 'The ▶ badge on a commit in the picture counts something else: every run kept in the Console on that commit, finished ones too.';
 
 /**
  * Claude's steps while building the branch (see BuildSteps.jsx), when Claude worked on it; folding them away is
@@ -121,13 +124,13 @@ function ConsoleSection({ branch, state, job, consoles }) {
         <h3>
           <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle}
                   title="The steps Claude took while building this branch: the commands it ran and what it read and changed">
-            <span className="console-arrow">{open ? '▾' : '▸'}</span> Claude's steps{job?.status === 'running' ? ' · Claude is working' : ''}
+            <span className="console-arrow">{open ? '▾' : '▸'}</span> Claude's steps
           </button>
         </h3>
       )}
       {running > 0 && (
-        <p className="muted small side-consoles-running">
-          {running === 1 ? 'A command or job runs' : `${running} commands or jobs run`} on this branch, from a chat or the Console.{' '}
+        <p className="muted small side-consoles-running" title={RUNNING_NOW_TITLE}>
+          {running === 1 ? 'A command or job is running' : `${running} commands or jobs are running`} on this branch now, from a chat or the Console.{' '}
           {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>Show the Console</button>}
         </p>
       )}
@@ -250,6 +253,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       update={state.update}
       busy={job?.status === 'running'}
       clash={newer ? null : state.prVsBase?.[branch]}
+      cleanHere={status === 'clean' && !unfinishedTag}
       behindRemote={!!newer}
       mergeHere={mergeHere}
       askAgain={askAgain}
@@ -288,6 +292,16 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     </button>
   );
 
+  // Claude's task: its heading (with its number on the task list) and its text. After an answer, `prompt` is the task
+  // plus the questions so far: the task is shown as asked.
+  const taskHeading = job && (
+    <>
+      {job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}
+      {taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>}
+    </>
+  );
+  const taskText = job ? ((job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? '') : '';
+
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
   const parts = {
     header: (
@@ -322,9 +336,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </>
     ),
 
-    newBranch: newBranchButton(true),
-
-    // What needs the person, or is happening, now. While Claude works: one "Claude is working" card with its progress,
+    // What needs the person, or is happening, now. While Claude works: one card headed by Claude's task, with its progress,
     // the chat about the work beside Stop, then Claude's live steps.
     now: job && (
       <div className={`side-group side-now${running ? ' side-card working-card' : ''}`} ref={nowRef}>
@@ -342,7 +354,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             </button>
           </div>
         )}
-        {running && <h3>Claude is working</h3>}
+        {/* (The header's chip says Claude works on it: the card is headed by what it works on, the task as one line.) */}
+        {running && <h3>{taskHeading}</h3>}
+        {running && <TaskLine key={`task-line-${job.id}`} text={taskText} />}
         {running && <PlanProgress job={job} />}
         {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
         {running && (
@@ -361,29 +375,29 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     // What was asked and what Claude did.
     task: job && (
       <section className="side-task side-card">
-        <h3>{job.earlier?.length ? "Claude's latest task" : "Claude's task"}{job.attempts?.length ? ` · attempt ${job.attempts.length + 1}` : ''}{taskId != null && <> <span className="task-id" title="The task's number on the task list">#{taskId}</span></>} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+        {/* While Claude works the task itself is in the card above (with its progress), and the header says it is
+            working: this card keeps only the task's details. */}
+        <h3>{running ? 'Task details' : <>{taskHeading} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></>}</h3>
         {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
         <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
                      note={!state.repo?.github ? null : vs?.status === 'merged'
                        ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
                        : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
-        {/* After an answer, `prompt` is the task plus the questions so far: show the task as asked. */}
-        <TaskText key={`task-text-${job.id}`} text={(job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? ''} />
-        {job.backgroundWaits?.note && (
-          <p className="muted small waits-note" title="Each background command Claude starts wakes it again when it ends, even after its work is done.">{job.backgroundWaits.note}</p>
-        )}
+        {!running && <TaskText key={`task-text-${job.id}`} text={taskText} />}
         {job.status === 'skipped' && (
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}
+        {/* What Claude did and how it checked it, right under the task (the branch's own packages are in the details).
+            Claude's stop message at the usage limit ("You've hit your 5-hour limit") is the box's hover text instead. */}
+        {job.summary && !(stoppedByLimit(job) && limitMessageOnly(job.summary)) && <div className="summary md-box"><Markdown text={job.summary} /></div>}
         {newPackages(job.summary) && (
           <p className="packages-note" title="Claude added these while building this branch. After merging, install them where you run the project (your own environment, node_modules, …); Claude's summary says how.">
             <b>New packages this branch needs:</b> {newPackages(job.summary)}
           </p>
         )}
-        {/* With a conda environment or venv, those are installed in the branch's own environment (see BranchPackages). */}
-        {!isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} running={running} />}
-        {/* Claude's stop message at the usage limit ("You've hit your 5-hour limit") is the box's hover text instead. */}
-        {job.summary && !(stoppedByLimit(job) && limitMessageOnly(job.summary)) && <div className="summary md-box"><Markdown text={job.summary} /></div>}
+        {job.backgroundWaits?.note && (
+          <p className="muted small waits-note" title="Each background command Claude starts wakes it again when it ends, even after its work is done.">{job.backgroundWaits.note}</p>
+        )}
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
         {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
@@ -430,6 +444,11 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </section>
     ),
 
+    // What changed: the commits since the main line (their files are in the review), with a way to the diff.
+    changes: details?.branch === branch && (
+      <ChangesCard details={details} onDiff={!isDefault && onReviewBranch ? () => onReviewBranch(branch, 'diffs') : null} />
+    ),
+
     // Checking the work: trying it, reviewing it, and asking Claude about it.
     // (A card with nothing in it, as on the main line when it can't be tried here, is hidden: see .hide-empty in styles.css.)
     check: (
@@ -473,13 +492,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                 )} />
     ),
 
-    // Building more from here: a new branch and more work on this one side by side, suggesting it, Code Space.
+    // Building more from here: a new branch and more work on this one side by side, Code Space, suggesting it.
     buildMore: (
       <section className="side-card side-build hide-empty">
         <h3>Build more</h3>
         {/* The two ways of building more, always side by side: two equal halves, each label on two lines if need be. */}
         <div className="card-row two-up" data-tour-wrap-ok>
-          {job && newBranchButton(false)}
+          {/* The same place on every kind of branch; the main button only on the main line, where it is the main thing to do. */}
+          {newBranchButton(isDefault)}
           {canKeepWorking(branch, state) && (
             <button onClick={() => onKeepWorking(branch)} title={canContinue(job) ? MORE_WORK_UNFINISHED_TITLE : MORE_WORK_TITLE}>
               New task on this branch
@@ -502,8 +522,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {/* Claude's steps while building the branch (what is run from a chat shows in that chat's consoles). */}
         {stepsIn === 'details' && steps}
 
-        {/* (With a task, it shows under the task, next to the new packages it added.) */}
-        {!job && !isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} />}
+        {/* The branch's own packages, with a conda environment or venv (see BranchPackages): out of the way of Claude's
+            summary, which says which ones it added. */}
+        {!isDefault && state.branchEnvs?.[branch] && <BranchPackages branch={branch} info={state.branchEnvs[branch]} running={running} />}
 
         {!isDefault && local && (state.outputs?.[branch] || job?.keptOutputs) && (
           <KeptOutputs branch={branch} remote={!!state.repo?.remote} running={running} marker={`${!!state.outputs?.[branch]}-${job?.endedAt ?? ''}`} />
@@ -531,21 +552,15 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {/* For every command on this branch: which branch of each other project installed in the environment it uses. */}
         {local && <BranchRunDeps branch={branch} />}
 
-        {details && (
-          <section>
-            <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
-            {details.commits.length === 0 && <p className="muted">No changes yet.</p>}
-            <ul className="commits">
-              {details.commits.map((c) => (
-                <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* How the picture draws its PR: a matter of the view, kept apart from what can be done with the branch. */}
-        <PrLineChoice link={prLink} prLine={prLine} />
       </>
+    ),
+
+    // How the picture draws its PR: a matter of the view, kept apart from what can be done with the branch.
+    picture: prLink && prLine && (
+      <section className="side-card side-picture">
+        <h3>In the picture</h3>
+        <PrLineChoice link={prLink} prLine={prLine} inCard />
+      </section>
     ),
 
     // While Claude works it can still be removed: its window says that Claude stops and its work in progress is lost.
@@ -602,6 +617,45 @@ function TaskText({ text }) {
         </button>
       )}
     </>
+  );
+}
+
+/**
+ * Claude's task as one line while Claude works on it, in the card with its progress: the first line of the task, cut
+ * short with "…" when it is longer, and "Show all" (only when there is more) to unfold the whole task there.
+ */
+function TaskLine({ text }) {
+  const ref = useRef(null);
+  const [all, setAll] = useState(false);
+  const [cut, setCut] = useState(false);
+  const first = firstLinePlain(text);
+  const more = first !== String(text ?? '').trim();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || all) return undefined;
+    const check = () => setCut(el.scrollWidth > el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [text, all]);
+  if (!first) return null;
+  if (all) {
+    return (
+      <>
+        <blockquote className="md-box task-text"><Markdown text={text} /></blockquote>
+        <button type="button" className="link small task-text-more" aria-expanded onClick={() => setAll(false)}>Show less</button>
+      </>
+    );
+  }
+  return (
+    <p className="task-line">
+      <span ref={ref} className="task-line-text">{first}</span>
+      {(cut || more) && (
+        <button type="button" className="link small" aria-expanded={false} onClick={() => setAll(true)} title="Show the whole task">Show all</button>
+      )}
+    </p>
   );
 }
 
@@ -681,7 +735,7 @@ function PlanProgress({ job }) {
 
 /**
  * "Stop": end Claude's work on this branch now; what it did so far is kept, and it can be continued or started over.
- * Beside the chat in the "Claude is working" card, as the quieter of the two.
+ * Beside the chat in the card Claude works on (with its task and progress), as the quieter of the two.
  */
 function StopTask({ branch, onStop, autopilotBuilds = false }) {
   const [busy, setBusy] = useState(false);
@@ -935,6 +989,34 @@ function ReviewButton({ branch, details, running = false, onReviewBranch }) {
   );
 }
 
+/**
+ * "Changes since main": the branch's commits since the main line (on the main line itself, its recent ones), and
+ * "± See the diff", which opens the review view at its last step, the changes line by line (the changed files are
+ * listed there rather than here). No diff when the branch is in the main line already with no merge that shows what it
+ * brought in (`details.unreviewable`), as the review would be empty.
+ */
+function ChangesCard({ details, onDiff = null }) {
+  return (
+    <section className="side-card side-changes">
+      <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
+      {details.commits.length === 0 && <p className="muted small">No changes yet.</p>}
+      <ul className="commits">
+        {details.commits.map((c) => (
+          <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
+        ))}
+      </ul>
+      {onDiff && details.commits.length > 0 && !details.unreviewable && (
+        <div className="card-row">
+          <button className="diff-button" onClick={onDiff}
+                  title={`Every file this branch changed since ${details.comparedTo ?? 'the main line'}, each opening its changed lines (the last step of the review)`}>
+            ± See the diff
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBranch, onReviewBranch, onCodeSpace, onTry, onReviewPr, onFixPrClash, onGetNewest, onBringIn }) {
   const [fixing, setFixing] = useState(false);
   const vs = state.remoteVsDefault?.[remote.name];
@@ -1071,15 +1153,18 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The dashed line of a branch's open PR in the picture: hide just this one (or show it again once hidden), or stop
- * drawing all PR lines. `prLine`: { hidden(link), onHide(link), onShow(link), onHideAll() }, or null while PR lines
+ * drawing all PR lines. In the branch panel it is the "In the picture" card near the end (`inCard`); in a GitHub
+ * copy's panel, the last line. `prLine`: { hidden(link), onHide(link), onShow(link), onHideAll() }, or null while PR lines
  * are turned off in Settings (then there is nothing here).
  */
-function PrLineChoice({ link, prLine }) {
+function PrLineChoice({ link, prLine, inCard = false }) {
   if (!link || !prLine) return null;
   const hidden = prLine.hidden(link);
+  // (In the branch panel's "In the picture" card the heading already says where the line is.)
+  const where = inCard ? '' : ' in the picture';
   return (
     <p className="muted small pr-line-choice">
-      {hidden ? `PR #${link.number}'s dashed line is hidden from the picture. ` : `PR #${link.number}'s dashed line in the picture: `}
+      {hidden ? `PR #${link.number}'s dashed line is hidden${inCard ? '' : ' from the picture'}. ` : `PR #${link.number}'s dashed line${where}: `}
       {hidden ? (
         <button className="link" onClick={() => prLine.onShow(link)} title="Draw this PR's dashed line again">Show it again</button>
       ) : (
@@ -1338,7 +1423,7 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
     <div className="branch-copy">
       {asked?.visibility === 'public' && <WhoSeesBranch visibility="public" where={where} />}
       <button className="small branch-copy-send" onClick={send} disabled={sending || !asked}
-              title={`${what}. It doesn't go into ${state.defaultBranch} and no PR is made. ${whoSeesText(asked?.visibility, where)}`}>
+              title={`${what}. Unlike "Create a PR…", no PR is opened: nobody is asked to review it and it doesn't go into ${state.defaultBranch}. ${whoSeesText(asked?.visibility, where)}`}>
         {sending
           ? `Sending to ${where}…`
           : !asked
@@ -1486,7 +1571,7 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
  * without the PR (`mergeHere`, a quieter second way in, with `askAgain` under it). While Claude works (`busy`) nothing
  * that would clash with the run is offered.
  */
-function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defaultBranch, update, busy, clash, behindRemote = false, mergeHere = null, askAgain = null, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
+function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defaultBranch, update, busy, clash, cleanHere = false, behindRemote = false, mergeHere = null, askAgain = null, onCatchUp, onCreate, onSend, onCheck, onFollow, onReview }) {
   const [working, setWorking] = useState(false);
   const run = (fn) => async () => {
     setWorking(true);
@@ -1499,8 +1584,10 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
   // (A branch here that is only behind GitHub's copy has nothing newer to send: GitHub has more than it.)
   const newer = !behindRemote && head && pr.headSha && head !== pr.headSha;
   const runningHere = update?.branch === branch;
-  // What GitHub's list says about it (review, checks, clashes), as the GitHub window shows it.
-  const onGithub = prStatus(githubPr, pr.base ?? defaultBranch);
+  // What GitHub's list says about it (review, checks, clashes), as the GitHub window shows it, each said once: "no
+  // clashes" is left out when the header's chip already says the branch merges cleanly (`cleanHere`), and the PR's own
+  // state ("waiting to be accepted") only shows while GitHub's list hasn't said more.
+  const onGithub = prStatus(githubPr, pr.base ?? defaultBranch, { cleanHere });
   const fixWords = `Claude brings the newest ${clash?.against ?? defaultBranch} into this branch and sorts out the clash. You then check the result`
     + (!(pr.fromFork || !pr.remote) ? ' and press "Send the newest changes"' : canCreate ? ' and make a new PR from this branch' : '')
     + '; nothing is sent by itself.';
@@ -1510,8 +1597,7 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
       <p>
         <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}</a>
         {pr.title && <> · {pr.title}</>}
-        <br />
-        <span className={`pr-state ${pr.state}`}>{PR_STATE_TEXT[pr.state]}</span>
+        {!onGithub && <><br /><span className={`pr-state ${pr.state}`}>{PR_STATE_TEXT[pr.state]}</span></>}
       </p>
       {onGithub && (
         <p className="pr-github-status" title="How the PR stands on GitHub, as GitHub's list of PRs shows it">
@@ -1669,7 +1755,7 @@ export function IntoMain({ branch, state, vs, pr, viaPr, canCreate, openPr, unfi
   ].filter(Boolean);
   const create = offerPr && (
     <button className={viaPr && !unfinished ? 'primary' : ''} onClick={onCreatePr}
-            title={`Send this branch to the project on GitHub and ask for it to be merged into ${def} there${state.update?.canSwitch ? '. You can try it in the app until it is accepted.' : '.'}`}>
+            title={`Sends this branch to GitHub and opens a PR there asking for it to be merged into ${def}: the project's people see it and can review and accept it${state.update?.canSwitch ? '. You can try it in the app until it is accepted' : ''}. To only keep a copy of the branch on GitHub, without asking for anything, use "Send to GitHub without a PR".`}>
       ⇪ Create a PR…
     </button>
   );
