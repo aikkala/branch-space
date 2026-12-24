@@ -1,0 +1,13 @@
+description: >
+  What the task list's "In progress" section shows besides its own tasks: the other work Claude is doing on a branch right now (a branch started without a task, a follow-up, a merge it resolves), so everything Claude builds is in the list, each linking to its branch.
+symbols:
+  otherWork:
+    description: >
+      Claude's running jobs that no task on the list stands for, oldest first, each with a short title, its branch, how far along its plan is ("3/5") and what it is doing; a task's own job and autopilot fitting a finished task in with the others are left out (their task rows say so).
+    fingerprint: 7d3e3399
+  promptTitle:
+    description: The first line of a prompt, shortened, as the title of a row for work that has no task.
+    fingerprint: faca07b7
+  workingWords:
+    description: '"Claude working", with how far along the plan is when Claude keeps one ("Claude working · 3/5"), for the row of a task being built.'
+    fingerprint: b483a070

@@ -2377,7 +2377,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
-  // Change a waiting task's description or starting branch.
+  // Change a waiting task's description, title or starting branch.
   router.post('/tasks/edit', wrap(async (req, res) => {
     const base = req.body.base == null ? null : String(req.body.base);
     if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
@@ -2397,7 +2397,7 @@ export async function openProject(repoArg, opts = {}) {
     }
     // `attachments`: the files attached to it from now on (only ones really kept here; [] for none); left out, they stay.
     const attachments = Array.isArray(req.body.attachments) ? cleanAttachments(dataDir, req.body.attachments) : undefined;
-    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, onBase, ...(issues ? { issues } : {}), ...(attachments ? { attachments } : {}) });
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, title: req.body.title, base, onBase, ...(issues ? { issues } : {}), ...(attachments ? { attachments } : {}) });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));

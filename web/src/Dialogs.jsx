@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
 import { issuesText, parseIssueNumbers, taskIssues } from './taskIssues.js';
-import { taskModelTag } from './taskModel.js';
+import { modelChoice, sameModel, taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
 import { ChooseRunDeps } from './RunDeps.jsx';
 import { api } from './api.js';
@@ -941,8 +941,9 @@ export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild 
 }
 
 /**
- * Clicked a task on the list: build it now, change it ("Edit": its description and the branch it starts from,
- * `onEdit({ prompt, base, issues })`), or remove it. Only a task that hasn't started yet can be changed. For a task that
+ * Clicked a task on the list: build it now, change it ("Edit", laid out like the New task window: the branch it starts
+ * from, its title, its description and its model, `onEdit({ prompt, title, base, issues })` and `onModel(choice)`), or
+ * remove it (on a row of its own, under the buttons that build it). Only a task that hasn't started yet can be changed. For a task that
  * didn't finish (e.g. stopped by a usage limit): continue it on its branch from where Claude stopped (`onContinue`,
  * null when its work can't be continued), start it over, or remove it. For a task Claude stopped to ask about: the question in short, with a button to
  * answer it in its branch's chat (`onOpenChat`), or remove it. `dependsOn`: the task it was planned to build on, if any.
@@ -967,7 +968,7 @@ function SendElsewhere({ targets, busy, onSend }) {
         <select className="plain-select" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Project to send it to">
           {targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <button onClick={() => onSend(to)} disabled={!!busy || !to}>{busy === 'send' ? 'Sending…' : 'Send it there'}</button>
+        <button onClick={() => onSend(to)} disabled={!!busy || !to}>{busy === 'send' ? 'Sending…' : `Send it to ${targets.find((p) => p.id === to)?.name ?? 'that project'}`}</button>
       </p>
     </details>
   );
@@ -1065,6 +1066,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   // A skipped task can be made clearer before it goes back on the list; a waiting one after "Edit". Once Claude has
   // started on a task it can't be changed any more.
   const [prompt, setPrompt] = useState(task.prompt);
+  const [title, setTitle] = useState(task.title ?? '');
+  // Its model while editing (as New task has it): saved with the rest; null for the Settings one.
+  const [model, setModel] = useState(modelChoice(task.model));
   const [base, setBase] = useState(task.base);
   // Built right on its branch (continues it) rather than on a new branch from it.
   const [onBase, setOnBase] = useState(!!task.onBase);
@@ -1089,6 +1093,8 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const stopEditing = () => {
     setEditing(false);
     setPrompt(task.prompt);
+    setTitle(task.title ?? '');
+    setModel(modelChoice(task.model));
     setBase(task.base);
     setOnBase(!!task.onBase);
     setIssueText(issuesText(task));
@@ -1099,9 +1105,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const modeChanged = onBase !== !!task.onBase;
   const attachedIds = (list) => (list ?? []).map((a) => a.id).join(',');
   const attachmentsChanged = attach.busy || attachedIds(attach.ready) !== attachedIds(task.attachments);
-  const unchanged = prompt.trim() === task.prompt && base === task.base && !modeChanged && !issuesChanged && !attachmentsChanged;
+  const titleChanged = !!title.trim() && title.trim() !== task.title;
+  const modelChanged = !sameModel(model, modelChoice(task.model));
+  const unchanged = prompt.trim() === task.prompt && !titleChanged && !modelChanged && base === task.base && !modeChanged && !issuesChanged && !attachmentsChanged;
   const save = run('save', async () => {
-    await onEdit({ prompt, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined, attachments: attachmentsChanged ? attach.ready : undefined });
+    await onEdit({ prompt, title: titleChanged ? title.trim() : undefined, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined, attachments: attachmentsChanged ? attach.ready : undefined });
+    if (modelChanged && onModel) await onModel(model);
     setBusy(null);
     setEditing(false);
   });
@@ -1156,7 +1165,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   if (task.status === 'draft' && !editing) {
     return (
       <Modal onCancel={onCancel}>
-        <h2>Draft task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+        <TaskHead ask="Draft task" task={task} />
         <p className="muted small">
           You saved this to finish later. It is not planned or built, not even by autopilot, until you add it to the list
           (or pick it when you start autopilot).
@@ -1184,7 +1193,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   if (task.status === 'suggested' && !editing) {
     return (
       <Modal onCancel={onCancel}>
-        <h2>Claude suggests this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+        <TaskHead ask="Claude suggests this task" task={task} />
         <p className="muted small">
           Claude noticed this{task.suggestedBy?.branch ? <> while working on <b>{task.suggestedBy.branch}</b></> : ' while working on another task'}.
           It is not built, not even by autopilot, until you add it to the list.
@@ -1219,6 +1228,14 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       <Modal onCancel={onCancel}>
         <form onSubmit={(e) => { e.preventDefault(); if (!unchanged && !attach.busy && prompt.trim()) save(); }}>
           <h2>Edit this task{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+          {/* In the order of the New task window: where Claude builds it, what it asks for, then its options. */}
+          {where}
+          {onBase && taskStartNote(base, defaultBranch, true) && <p className="muted small task-start-note">{taskStartNote(base, defaultBranch, true)}</p>}
+          <label>
+            Title
+            <input className="plain task-title-edit" value={title} maxLength={120} disabled={!!busy} onChange={(e) => setTitle(e.target.value)}
+                   title="The task's name in the list. Changing what it asks for doesn't change it then." />
+          </label>
           <MarkdownField
             label="What should be done?"
             textareaRef={editRef}
@@ -1238,8 +1255,12 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             )}
           />
           <AttachmentList attach={attach} />
-          {where}
-          {onBase && taskStartNote(base, defaultBranch, true) && <p className="muted small task-start-note">{taskStartNote(base, defaultBranch, true)}</p>}
+          {onModel && (
+            <div className="task-options">
+              <ModelPick value={model} onChange={setModel} disabled={!!busy}
+                         note="Claude's suggestions when planning won't change a model you pick here. A smaller one is quicker and uses less usage." />
+            </div>
+          )}
           <IssueLinks numbers={issueNumbers} known={knownIssues} disabled={!!busy} initiallyOpen={taskIssues(task).length > 0}
                       onChange={(next) => setIssueText(next.join(', '))} />
           {error && <div className="error">{error}</div>}
@@ -1266,7 +1287,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     : 'Starts the task over, fresh, on a new branch, when its turn comes; the work on its old branch stays there until you remove that branch';
   return (
     <Modal onCancel={onCancel} className="task-details">
-      <h2>{skipped ? 'Claude skipped this task' : stopped ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</h2>
+      <TaskHead ask={skipped ? 'Claude skipped this task' : stopped ? 'This task didn\'t finish' : resuming ? 'Continue this task?' : 'Build this task?'} task={task} />
       {skipped && (
         <>
           <p className="skip-note">{task.note || 'Claude looked at the project and decided not to build it.'}</p>
@@ -1339,10 +1360,6 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       )}
       {error && <div className="error">{error}</div>}
       <div className="actions task-actions">
-        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
-                title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
-          {busy === 'remove' ? 'Removing…' : 'Remove task'}
-        </button>
         <span className="spacer" />
         <button onClick={onCancel} title="Close this window; nothing changes">Cancel</button>
         {canEdit && (
@@ -1372,7 +1389,26 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           </>
         )}
       </div>
+      {/* Apart from the buttons that build it, so it isn't pressed by mistake for one of them. */}
+      <div className="actions task-remove-row">
+        <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
+                title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
+          {busy === 'remove' ? 'Removing…' : 'Remove task'}
+        </button>
+      </div>
     </Modal>
+  );
+}
+
+/**
+ * A task window's heading: what it asks (`ask`, such as "Build this task?") over the task's title and number.
+ */
+function TaskHead({ ask, task }) {
+  return (
+    <h2 className="task-head">
+      <span className="task-head-ask">{ask}</span>
+      <span className="task-head-title">{task.title}{task.id != null && <> <span className="task-id">#{task.id}</span></>}</span>
+    </h2>
   );
 }
 

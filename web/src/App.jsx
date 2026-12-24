@@ -2650,6 +2650,8 @@ export default function App() {
         onMerge={(key, accept) => taskApi('/api/tasks/plan/merge', { key, accept })}
         onAcceptSuggestion={(id) => taskApi('/api/tasks/accept', { id })}
         onDeclineSuggestion={(id) => taskApi('/api/tasks/remove', { id })}
+        onRetryTask={(id) => taskApi('/api/tasks/retry', { id })}
+        onRemoveTask={(id) => taskApi('/api/tasks/remove', { id })}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -2695,7 +2697,7 @@ export default function App() {
               if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
             }}
             onCancel={() => setOpenTask(null)}
-            onEdit={({ prompt, base, onBase, issues, attachments }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, onBase, issues, attachments }, { rethrow: true })}
+            onEdit={({ prompt, title, base, onBase, issues, attachments }) => taskApi('/api/tasks/edit', { id: task.id, prompt, title, base, onBase, issues, attachments }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}

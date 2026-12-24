@@ -11,17 +11,30 @@ import { FixesIssues } from './FixesIssues.jsx';
 import { taskDepWords } from './runDeps.js';
 import { fellBackWords } from './taskStart.js';
 import { StopAsk } from './StopAsk.jsx';
+import { otherWork, workingWords } from './tasksInProgress.js';
 import { stopAutopilotAsk, stopAutopilotRequest, tasksBuilding } from './stopAsk.js';
 
 // Hover text on "continues X": a task built right on that branch, not on a new one.
 const CONTINUES_TITLE = 'Built right on this branch, committing there: no new branch, and the branch is never removed with the task';
-const STATUS_TEXT = { waiting: 'Waiting', building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
+// (No word for a waiting task: its group, "Up next", says it, and what it waits for, if anything, is on its row.)
+const STATUS_TEXT = { building: 'Claude working', done: 'Done', failed: "Didn't finish", skipped: 'Skipped by Claude', question: 'Claude has a question', suggested: 'Suggested by Claude', draft: 'Draft' };
+// Hover text on "Only the tasks I pick": what else autopilot builds.
+const PICK_ALONG_TITLE = 'Click tasks in the list to pick them, and again to leave them out. If a picked task builds on another task, that one comes along and is built first.';
+// Hover text on "Put the finished work together on one new branch": both ways.
+const GATHER_TITLE = 'Ticked: autopilot makes one new branch and adds each finished task to it, so you review and merge them together, instead of many separate branches that may clash with each other. Unticked: each task stays on a branch of its own, to look at and merge one by one.';
+
+/** What autopilot does at Claude's usage limit, as the Settings switch has it. */
+function limitWords(autopilot) {
+  return autopilot?.resumeAfterLimit === false
+    ? 'When Claude reaches its usage limit, autopilot stops (you can change this in Settings).'
+    : 'When Claude reaches its usage limit, autopilot pauses until the limit resets, then carries on (you can change this in Settings).';
+}
 
 /**
  * The task list, docked in the bottom-left corner: small (just a button) until opened.
  * `tasks` is the server's view: { tasks, plan, autopilot }.
  */
-export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, branches = [], defaultBranch, onShowBranch, knownIssues = [], jobs = {} }) {
+export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, onRetryTask, onRemoveTask, branches = [], defaultBranch, onShowBranch, knownIssues = [], jobs = {} }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
@@ -57,6 +70,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   // If that run ends unfinished it is back under "Didn't finish".
   const building = all.filter((t) => t.status === 'building');
   const continuing = building.filter((t) => t.continuing);
+  // Claude's other work going on now (a branch started without a task, a follow-up, a merge it resolves), listed too.
+  const others = otherWork(all, jobs);
   const failed = all.filter((t) => t.status === 'failed');
   const finished = all.filter((t) => t.status === 'done');
   // Claude looked and didn't build these (too vague, can't be done, or already there); each says why.
@@ -94,13 +109,13 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
     if (drafts.length) bits.push(`${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'}`);
     if (suggested.length) bits.push(`${suggested.length} suggested by Claude`);
     if (merges.length) bits.push(`${merges.length === 1 ? 'a suggestion' : `${merges.length} suggestions`} to combine tasks`);
-    if (building.length) bits.push(`${building.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
+    if (building.length + others.length) bits.push(`${building.length + others.length} in progress${continuing.length ? ` (${continuing.length} being continued)` : ''}`);
     if (waiting.length) bits.push(`${waiting.length} to build`);
     return (
       <>
       <div className={`tasks-dock${side}`}>
         <button className={`tasks-pill${autopilot.on ? ' autopilot' : ''}${asking.length || merges.length ? ' asking' : ''}`} onClick={onOpen} title="Show the task list">
-          {building.length > 0 && <span className="spinner" />}
+          {building.length + others.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
           {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : leftover ? 'Autopilot · using leftover allowance' : 'Autopilot'}</span>}
@@ -134,10 +149,11 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   );
 
   // The model each task is built with (its own, Claude's suggestion, or Settings), shown in every row.
-  const modelTag = (t) => {
+  // `first`: nothing before it on the line, so no " · " in front.
+  const modelTag = (t, first = false) => {
     if (t.status === 'done' && !t.model) return null; // built earlier with whatever Settings had then
     const tag = taskModelTag(t, modelOptions);
-    return <> · <span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
+    return <>{first ? '' : ' · '}<span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
   };
 
   // The "Auto" switch (on / off by colour) on a waiting task while autopilot runs: flipping it changes at once whether autopilot builds
@@ -164,6 +180,18 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           : 'Click to pick it for autopilot';
     // The GitHub issues it fixes, as links (outside the row's button: a link can't sit inside one).
     const issues = taskIssues(t, knownIssues);
+    // Its state in words (none for a waiting task: "Up next" says it), and where it is built.
+    const words = t.status === 'waiting' ? null
+      : t.continuing ? continuingText(t, jobs[t.branch])
+        : t.status === 'building' ? workingWords(jobs[t.branch])
+          : STATUS_TEXT[t.status];
+    const continues = <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span>;
+    const place = t.status === 'draft' ? (t.onBase ? continues : <>from {t.base}</>)
+      : t.status === 'suggested' ? (t.suggestedBy?.branch ? <>noticed while working on {t.suggestedBy.branch}</> : null)
+        : t.status === 'waiting'
+          ? dep ? <>builds on <i>{dep.title}</i></> : t.onBase ? continues : t.resumeFrom ? <>carries on from {t.resumeFrom}</> : <>from {t.base}</>
+          : t.status === 'skipped' ? null
+            : t.onBase ? continues : t.branch ?? null;
     return (
       <li key={t.id} className={`task ${t.status}${look ? ` pick-${look}` : ''}`}>
         <span className="task-body">
@@ -178,26 +206,15 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               {look === 'along' && <span className="pick-along-tag">comes along</span>}
             </span>
             <span className="task-meta">
-              <span className={`task-status ${t.status}`}>
-                {t.status === 'building' && <span className="spinner" />}
-                {t.continuing ? continuingText(t, jobs[t.branch]) : STATUS_TEXT[t.status]}
-              </span>
-              {t.status === 'draft'
-                ? <> · {t.onBase ? <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span> : <>from {t.base}</>}</>
-                : t.status === 'suggested'
-                ? t.suggestedBy?.branch ? <> · noticed while working on {t.suggestedBy.branch}</> : null
-                : t.status === 'waiting'
-                ? dep
-                  ? <> · builds on <i>{dep.title}</i></>
-                  : t.onBase
-                    ? <> · <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span></>
-                    : t.resumeFrom
-                      ? <> · carries on from {t.resumeFrom}</>
-                      : <> · from {t.base}</>
-                : t.onBase && t.status !== 'skipped'
-                  ? <> · <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span></>
-                  : t.branch && t.status !== 'skipped' && <> · {t.branch}</>}
-              {modelTag(t)}
+              {words && (
+                <span className={`task-status ${t.status}`}>
+                  {t.status === 'building' && <span className="spinner" />}
+                  {words}
+                </span>
+              )}
+              {words && place && ' · '}
+              {place}
+              {modelTag(t, !words && !place)}
               {taskDepWords(t.runDepChoice) && <> · <span className="task-run-deps" title="Which version of another project Claude's commands use for this task only">{taskDepWords(t.runDepChoice)}</span></>}
               {!look && switches?.get(t.id)?.neededBy && <> · needed by task #{switches.get(t.id).neededBy}</>}
               {t.status !== 'waiting' && t.movedFrom && t.startedFrom && (
@@ -224,6 +241,14 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             {t.note && <span className="task-note">{t.note}</span>}
           </button>
           <FixesIssues issues={issues} className="task-issues" />
+          {/* Claude didn't build it: make it clearer (in its window), try again as it is, or take it off. */}
+          {!look && t.status === 'skipped' && (
+            <span className="task-row-actions">
+              <button onClick={() => onClickTask(t)} title="Open it to make the description clearer, then put it back in the list">Edit</button>
+              <button onClick={() => onRetryTask(t.id)} title="Put it back in the list as it is, for Claude to try again when its turn comes">Retry</button>
+              <button className="danger" onClick={() => onRemoveTask(t.id)} title="Take it off the list">Remove</button>
+            </span>
+          )}
         </span>
         {!look && t.status === 'suggested' && (
           <span className="task-suggest-actions">
@@ -292,16 +317,17 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <input type="radio" name="autopilot-which" checked={pickMode === 'all'} onChange={() => setPickMode('all')} />
             {' '}All waiting tasks ({waiting.length}), and any you add later
           </label>
-          <label>
+          <label title={PICK_ALONG_TITLE}>
             <input type="radio" name="autopilot-which" checked={pickMode === 'pick'} onChange={() => setPickMode('pick')} disabled={!waiting.length && !drafts.length} />
             {' '}Only the tasks I pick
           </label>
-          {pickMode === 'pick' && <p className="muted">Pick them in the list below{drafts.length > 0 ? '. Drafts you pick go on the list too' : ''}.</p>}
+          {pickMode === 'pick' && <p className="muted" title={PICK_ALONG_TITLE}>Pick them in the list below{drafts.length > 0 ? '. Drafts you pick go on the list too' : ''}.</p>}
           <p className="muted autopilot-line">
-            <label title="Autopilot makes one new branch and adds each finished task to it, instead of leaving many separate branches that may clash with each other">
+            <label title={GATHER_TITLE}>
               <input type="checkbox" checked={gather} onChange={(e) => onAutopilot({ gather: e.target.checked })} />
               {' '}Put the finished work together on one new branch
             </label>
+            {!gather && <> (unticked: each task stays on a branch of its own, to merge one by one)</>}
             {gather && (
               <>
                 {' '}made from{' '}
@@ -316,6 +342,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
               </>
             )}
           </p>
+          <p className="muted autopilot-line">{limitWords(autopilot)}</p>
           {!picking && startActions}
         </div>
       )}
@@ -338,8 +365,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <option value={2}>two at a time</option>
             <option value={3}>three at a time</option>
           </select>
-          . It stops when the list is done. Switch “Autopilot” off on a waiting task to leave it out. When Claude reaches its usage limit it
-          {autopilot.resumeAfterLimit === false ? ' stops too (you can change this in Settings).' : ' pauses until the limit resets, then carries on (you can change this in Settings).'}
+          . It stops when the list is done. Switch “Autopilot” off on a waiting task to leave it out. {limitWords(autopilot)}
         </p>
       )}
       {paused && (
@@ -419,17 +445,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
       ))}
 
       <div className={`tasks-list${picking ? ' picking' : ''}`}>
-        {picking && (
-          <p className="pick-hint small">
-            <b>Click the tasks autopilot should build.</b>{' '}
-            <button className="link" onClick={() => setPicked(waiting.map((t) => t.id))}>Pick all</button>
-            {' · '}
-            <button className="link" onClick={() => setPicked([])}>Pick none</button>
-            <br />
-            <span className="muted">If a picked task builds on another task, that one comes along and is built first.</span>
-          </p>
-        )}
-        {all.length === 0 && (
+        {all.length === 0 && others.length === 0 && (
           <p className="muted small">
             Nothing here yet. Add things you'd like built; each one becomes its own new branch. Then let Claude plan the
             order, build them one by one yourself, or start autopilot.
@@ -459,10 +475,26 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             <ul>{suggested.map((t) => row(t))}</ul>
           </>
         )}
-        {building.length > 0 && (
+        {(building.length > 0 || others.length > 0) && (
           <>
             <h3>In progress</h3>
-            <ul>{building.map((t) => row(t))}</ul>
+            <ul>
+              {building.map((t) => row(t))}
+              {others.map((w) => (
+                <li key={`work-${w.branch}`} className="task building other-work">
+                  <span className="task-body">
+                    <button className="task-main" onClick={() => onShowBranch(w.branch)} title={`Show ${w.branch}, where Claude is working (not a task from this list)`}>
+                      <span className="task-title">{w.title}</span>
+                      <span className="task-meta">
+                        <span className="task-status building"><span className="spinner" />{w.count ? `Claude working · ${w.count}` : 'Claude working'}</span>
+                        {' · '}{w.branch}
+                        {w.activity && <> · <span className="task-activity">{w.activity}</span></>}
+                      </span>
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </>
         )}
         {waiting.length > 0 && (

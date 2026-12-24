@@ -1,0 +1,71 @@
+done:
+  - "Picking for autopilot: the hint box above the list is gone; its note about tasks that come along is hover text on \"Only the tasks I pick\" / \"Pick them in the list below\"; clicking a row in the tour's state picks it and marks it as picked"
+  - The work Claude is doing right now (also work that has no task, such as the tour's "Claude working 3/5") shows under "In progress", linking to its branch
+  - UP NEXT rows no longer all say "Waiting"; what they wait for (a task they build on, one changing the same files) still shows
+  - Skipped tasks offer Edit, Retry and Remove on their row
+  - Edit task shows and changes the title, has the model line, and follows New task's order ("Claude builds it" first)
+  - The open task's heading has the title, "Remove task" is on a row of its own, and the send button names the project
+  - The autopilot box says what happens at the usage limit and what unticking "Put the finished work together on one new branch" means
+  - Tests and Code Space descriptions updated; the tour's task screens pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The pick hint box is gone; its note is hover text on the "Only the tasks I pick" choice and on "Pick them in the list below", and clicking a task in the tour's list picks it (tick, highlight, "Start autopilot (1 task)")
+    done: [1]
+    files: [web/src/TasksPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Source checks of the picking box, test: server/taskListScreens.test.js }
+      - { kind: picture, what: A task picked by clicking it in the list (phone), file: tasks-autopilot-pick-390.png }
+      - { kind: command, what: The tour screen that clicks a row and checks it is marked picked, command: "npm run phone-tour -- --out /tmp/tour-pick --only tasks-autopilot-pick --phone-only", expect: "Phone tour passed" }
+  - claim: '"In progress" lists tasks Claude builds with their plan count ("Claude working · 1/2") and Claude''s other running work that has no task, each opening its branch; the folded Tasks button counts them too'
+    done: [2]
+    files: [web/src/tasksInProgress.js, web/src/TasksPanel.jsx, web/src/styles.css, .branch-space/code/web/src/tasksInProgress.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: otherWork / workingWords, and the rendered list's In progress section, test: server/taskListScreens.test.js }
+      - { kind: picture, what: 'Before: no In progress section though Claude works on feature/time-of-day', file: tasks-before-1280.png }
+      - { kind: picture, what: 'After: In progress with "Greet people by the time of day… Claude working · 3/5 · feature/time-of-day"', file: tasks-after-390.png }
+  - claim: Waiting rows drop the "Waiting" word and start with where they are built ("from main · Default model")
+    done: [3]
+    files: [web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: test, what: Rendered list has no "Waiting" and starts rows with "from main", test: server/taskListScreens.test.js }
+      - { kind: picture, what: Up next rows without "Waiting", file: tasks-after-390.png }
+  - claim: A skipped task's row has Edit (opens its window to make it clearer), Retry (back in the list as it is) and Remove
+    done: [4]
+    files: [web/src/TasksPanel.jsx, web/src/App.jsx, web/src/styles.css, .branch-space/code/web/src/TasksPanel.jsx.yaml, .branch-space/code/web/src/App.jsx.yaml]
+    evidence:
+      - { kind: test, what: Rendered skipped row with its three buttons, test: server/taskListScreens.test.js }
+      - { kind: picture, what: '"Make it better" under Skipped by Claude with Edit, Retry, Remove', file: tasks-end-after-390.png }
+  - claim: Edit task follows New task's order (Claude builds it, Title, What should be done?, model card, Advanced); the title and model are saved with Save changes, and the edit route passes the title on
+    done: [5]
+    files: [web/src/Dialogs.jsx, web/src/taskModel.js, server/project.js, web/src/App.jsx, .branch-space/code/web/src/Dialogs.jsx.yaml, .branch-space/code/web/src/taskModel.js.yaml, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: Rendered Edit and New task windows in the same order; title changes through /tasks/edit; model pick helpers, test: server/taskListScreens.test.js }
+      - { kind: picture, what: Edit task before (no title, no model, branch line under the text), file: task-edit-before-1280.png }
+      - { kind: picture, what: Edit task after, file: task-edit-after-1280.png }
+      - { kind: picture, what: Edit task after on a phone, file: task-edit-after-360.png }
+  - claim: The task window's heading says what it asks over the task's title and number; "Remove task" sits on its own row under the build buttons; "Send it to <project>" names the project picked
+    done: [6]
+    files: [web/src/Dialogs.jsx, web/src/styles.css, server/stoppedWork.test.js]
+    evidence:
+      - { kind: test, what: Rendered open task (heading, separate remove row, Send it to bike-fit), test: [server/taskListScreens.test.js, server/stoppedWork.test.js] }
+      - { kind: picture, what: Open task before, file: task-open-before-1280.png }
+      - { kind: picture, what: Open task after (desktop), file: task-open-after-1280.png }
+      - { kind: picture, what: Open task after (phone), file: task-open-after-390.png }
+  - claim: The autopilot box says what autopilot does at the usage limit (as Settings has it), and the gather tick box's hover text gives both ways, with a short note shown when it is unticked
+    done: [7]
+    files: [web/src/TasksPanel.jsx]
+    evidence:
+      - { kind: test, what: Source checks of the options box, test: server/taskListScreens.test.js }
+      - { kind: picture, what: The autopilot box with its usage limit line, file: tasks-autopilot-after-390.png }
+      - { kind: text, what: Not pictured, text: 'The "unticked" note was not screenshotted: unticking saves a project setting through the server, which the tour does not do; the test checks its text.' }
+  - claim: The tour checks the new parts on the task screens, has a new tasks-autopilot-pick screen, and presses Edit in the task window itself (the list's skipped row now also has an Edit button)
+    done: [1, 8]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: The task screens of the tour, command: "npm run phone-tour -- --out /tmp/tour-tasks --only tasks,tasks-end,tasks-autopilot,tasks-autopilot-pick,task-open,task-edit,new-task-end", expect: "Phone tour passed", result: 'Passed (after one run where task-edit failed: its heading scrolls out of view with the keyboard open on a 360 px phone, so that screen is now checked by its title box, Save changes and Model)' }
+      - { kind: command, what: Whole test suite, command: "npm test", result: 2561 pass, 0 fail }
+  - claim: The tour's runs-list and run-again screens look for the Console's current words ("commit" instead of "version", changed on the base branch by ba76146 without updating the tour), so the full tour passes again
+    done: [8]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: The screens that failed in the full tour, command: "npm run phone-tour -- --out /tmp/tour-runs --only console-run-again,commit-runs,commit-runs-jobs,commit-runs-open-run,console-remove-run,commit-runs-remove-run,commit-runs-remove-job", expect: "Phone tour passed", result: 'Passed; before the fix the full tour failed only these 7 screens (28 shots), every task screen passed' }
