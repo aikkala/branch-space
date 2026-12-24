@@ -3,9 +3,9 @@ description: >
 notes: >
   Built or brought up to date lazily before a run when the branch's extra packages changed (a fingerprint kept in a manifest next to it) or it is missing, as a visible step; if that fails the run goes on with the person's environment. Removed when the branch is merged into the main line or removed. Packages only on conda can't be pip-installed and are listed as not tried. uv, pixi and Poetry projects don't use this.
 symbols:
-  branchSlug:
-    description: A branch's folder name for its overlay - readable, with a short hash so branches whose names look alike don't share one.
-    fingerprint: 97c952ac
+  legacyEnvSlug:
+    description: The folder name overlays had before they used the shared branch-folder rule, kept so old overlays are still removed with their branch.
+    fingerprint: 791d6bb3
   overlayDir:
     description: Where a branch's own overlay environment goes, in the project's data folder.
     fingerprint: e78f171c
@@ -44,7 +44,7 @@ symbols:
     fingerprint: 1002052f
   BranchEnvs.remove:
     description: Removes a branch's overlay and its manifest.
-    fingerprint: abe5432d
+    fingerprint: d7c6d795
   BranchEnvs.sweep:
     description: Removes the overlays of branches that are gone or whose work is in the main line, unless something runs on them now.
     fingerprint: cff869ec
