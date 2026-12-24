@@ -51,6 +51,7 @@ import { stopBySignal } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
+import { noteRunning, runningNotes } from './running.js';
 import { Resources } from './resources.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
@@ -1014,6 +1015,11 @@ server.on('error', (err) => {
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
+  // Started by hand (`node server/index.js`), with nothing else keeping a note: leave one, so `branch-space --stop` finds
+  // it on its port whatever that is (the command and scripts/self-host.sh keep their own, see running.js).
+  if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1' && !runningNotes(STATE_DIR).some((n) => n.port === PORT)) {
+    process.on('exit', noteRunning({ home: STATE_DIR, port: PORT, way: 'server' }));
+  }
   // (With the login token: the page keeps it once opened. The `branch-space` command prints its own address too.)
   console.log(`branch-space: ${withToken(`http://127.0.0.1:${PORT}/`, tokens.current())}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
 });

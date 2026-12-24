@@ -502,6 +502,36 @@ test('while it starts or updates itself, stopping waits for another time and not
   await ended;
 });
 
+test('a server started with node server/index.js on another port is found by --stop through its note', { skip: !posix }, async () => {
+  const home = newHome('direct');
+  const state = path.join(home, '.branch-space');
+  const port = await freePorts();
+  const env = envFor(home, { BRANCH_SPACE_HOME: state, PORT: String(port) });
+  const server = spawn(process.execPath, [path.join(app, 'server', 'index.js')], { env, stdio: 'ignore' });
+  const ended = new Promise((r) => server.on('exit', r));
+  try {
+    await until(() => hello(port));
+    assert.equal(readNote(server.pid, state)?.port, port);
+    // Looking starts at 3001, far from this port: only the note leads there.
+    const r = await command(['--stop', '--home', state], env);
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /has stopped/);
+    await ended;
+    assert.equal(await hello(port), null);
+    assert.equal(readNote(server.pid, state), null);
+  } finally {
+    server.kill();
+  }
+});
+
+test('when nothing is found, --stop says which ports it looked at', async () => {
+  const home = path.join(tmp, 'nothing-found');
+  const r = await stopWith({ home, testCopy: true, port: 3001 });
+  assert.equal(r.code, 0);
+  assert.match(r.said, /Looked at ports 3001 to 3020/);
+  assert.match(r.said, /--port <number>/);
+});
+
 test('a note left by a crash, or whose number another program has now, is thrown away', async () => {
   const home = path.join(tmp, 'notes');
   noteRunning({ home, port: 5 });

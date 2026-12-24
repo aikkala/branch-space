@@ -18,7 +18,7 @@ symbols:
     fingerprint: 7c9663e9
   stopRunning:
     description: "Finds the running copy that keeps its things in the same folder (and proved it knows its login token) and has it stop. Asks first when work is going on, refuses when nobody can answer (unless forced), and never touches another copy or program."
-    fingerprint: b189649f
+    fingerprint: e4aeafcb
   stopOlder:
     description: Ends a copy whose server is too old to be asked, as while trying an older branch of the app, through the program that started it.
     fingerprint: 85045e1f
