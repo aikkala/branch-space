@@ -10,7 +10,7 @@ import { extractObject, modelRules, removeRefusal, taskIssues } from './tasks.js
 import { EFFORTS, MODELS, cleanPlanModels, cleanTaskModel, mayPlanModel } from './models.js';
 import { allAttachments, attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { AllowedCommands, ENV_WHY, OTHER_BRANCH_WHY, busyBuildingWords, busyFolderWords, changedNote, checkCommand, editedCommand, folderHead, folderMismatch, folderNote, openElsewhereWords, otherBranchesNote, unsavedFolderWords, mayRunUnasked, RUN_BLOCKS, JOB_BLOCKS, commandNumbers, runHowTo, sameMismatch, runReport, sameCommand } from './chatRuns.js';
-import { consoleTypeOf } from './consoles.js';
+import { consoleTypeOf, withRemoved } from './consoles.js';
 import { ConsoleTabs, consoleNote, runChatWhere } from './consoleTabs.js';
 import { ChatJobs, NOTE_JOBS, jobsNote } from './chatJobs.js';
 import { terminalShell } from './terminal.js';
@@ -1465,8 +1465,20 @@ export class Chats extends EventEmitter {
     const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
-    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m.role === 'task-remove' && m.undo ? { ...m, undo: undefined, canUndo: true } : m));
+    // (A run's files that are gone since show as removed, see madeNow.)
+    const messages = rest.messages.map((m) => (m.role === 'run' ? { ...m, allowed: this.allowed.has(m.command), jobVars: m.jobVars ? publicVars(m.jobVars) : undefined, ...this.madeNow(m) } : m.role === 'later' ? { ...m, ...this.madeNow(m) } : m.role === 'job-action' && m.status === 'asking' ? this.liveAction(m) : m.role === 'task-remove' && m.undo ? { ...m, undo: undefined, canUndo: true } : m));
     return { ...rest, messages };
+  }
+
+  /**
+   * The lists of files the job of chat card `m` made, with those no longer there marked `removed` (see withRemoved):
+   * looked for in the folder it ran in (its `madeIn`, or the job's own folder for older cards). Nothing for a card
+   * without such lists.
+   */
+  madeNow(m) {
+    if (!m.pictures?.length && !m.otherFiles?.length && !m.outsidePictures?.length) return {};
+    const folder = m.madeIn?.folder ?? (m.jobId ? this.jobs?.items?.get(m.jobId)?.folder : null) ?? null;
+    return withRemoved(m, { folder });
   }
 
   /** Every branch's conversation, by branch. */

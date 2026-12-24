@@ -1,0 +1,33 @@
+done:
+  - When a run's made files are served (Console jobs and chat command cards), each file that no longer exists is marked removed and kept on the list
+  - A removed picture shows as a muted tile of the same size with its name and a "(removed)" tag, without Show/Copy/Download
+  - Removed pages and other files get the "(removed)" tag with no working buttons, in Console runs, chat cards, OutsidePictures and OtherFiles
+  - A picture that fails to load after the list came falls back to the same removed tile
+  - Tests for the server-side marking; affected screens checked in a short phone tour with sample data
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server checks, when a run's file lists are served, which files are gone and marks them removed (kept on the list), for Console jobs and chat command cards
+    done: [1, 5]
+    files: [server/consoles.js, server/chatJobs.js, server/chat.js, server/removedMadeFiles.test.js]
+    evidence:
+      - { kind: test, what: Marking of deleted files and of a run whose folder was deleted, test: server/removedMadeFiles.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2655 tests, 0 failed" }
+  - claim: The page shows removed pictures as a muted same-size tile with a "(removed)" tag and no buttons, removed pages and files with the tag and no links, and an image that fails to load switches to the removed tile
+    done: [2, 3, 4]
+    files: [web/src/ChatRun.jsx, web/src/otherFiles.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Removed picture tile beside one still there (phone), file: tour/console-made-removed-390x844.png }
+      - { kind: picture, what: Removed page and removed folder of other files (phone), file: tour/console-made-removed-list-360x740.png }
+      - { kind: test, what: A folder whose files are all gone counts as gone, test: server/removedMadeFiles.test.js }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build" }
+      - { kind: text, what: onError fallback, text: "Not tested automatically (needs a file deleted after the page loaded); PictureTile sets the same removed tile on the img's error event." }
+  - claim: The phone tour has a sample run whose files were deleted after it finished, and two screens showing them
+    done: [5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Short phone tour of the new screens, command: "npm run phone-tour -- --out /tmp/removed-tour --only console-made-removed,console-made-removed-list --phone-only", expect: "Phone tour passed" }
+  - claim: Code Space descriptions updated for the changed functions
+    done: [5]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map confirm server/consoles.js#withRemoved" }

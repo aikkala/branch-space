@@ -16,6 +16,9 @@ symbols:
   outsideFile:
     description: "One of the pictures a job saved outside its folder, by its number on the job's record, as a file to serve or show in its folder; nothing when it is not on that list or is no longer a picture there."
     fingerprint: a9b72fa2
+  withRemoved:
+    description: "A run's lists of files (its pictures and pages, other files, and pictures saved outside its folder) as the page gets them, each file no longer there marked removed but kept on its list, so the page can say it went (most likely with its branch's folder, by Tidy up or a deleted branch). Looked at when the lists are asked for, never watched; what it saw is remembered for a couple of seconds, so a chat sent again on every change stays cheap."
+    fingerprint: fbb724b8
   previewKind:
     description: "How a file can be previewed from its kind: a PDF in the browser, the start of a table (CSV, TSV) or of plain text (txt, log, json, md, yaml), or not at all (only downloaded)."
     fingerprint: 11a85f85

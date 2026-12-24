@@ -5,7 +5,7 @@ import path from 'node:path';
 import { PtySession, keepEnd, plainText, ptyEnv, ptySize, ptyUnavailable } from './pty.js';
 import { blankSecrets } from './secrets.js';
 import { RUNNING_CHARS, RUNNING_LINES, outputSoFar, startCommand } from './chatRuns.js';
-import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures } from './consoles.js';
+import { asType, consoleTypeOf, findMadeFiles, findOutsidePictures, withRemoved } from './consoles.js';
 import { readSkipFolders, skipRule } from './skipFolders.js';
 import { JobFiles, overlaps } from './jobFiles.js';
 import { cleanSlot, spotWords } from './runQueue.js';
@@ -458,11 +458,15 @@ export class ChatJobs extends EventEmitter {
     }
   }
 
-  /** A job as the page and the chat see it (secret values of its own variables left out, see publicVars). */
+  /**
+   * A job as the page and the chat see it (secret values of its own variables left out, see publicVars), with the files
+   * it made that are gone since marked `removed` (see withRemoved).
+   */
   view(j) {
     if (!j) return null;
     const out = Object.fromEntries(SAVED.filter((k) => j[k] !== undefined).map((k) => [k, j[k]]));
     if (out.jobVars) out.jobVars = publicVars(out.jobVars);
+    if (out.pictures?.length || out.otherFiles?.length || out.outsidePictures?.length) Object.assign(out, withRemoved(out));
     return {
       ...out, stopping: !!j.stopping, password: j.password ? { prompt: j.password.prompt } : null,
       waiting: j.waiting && j.status === 'running' ? { question: j.waiting.question } : null, logFile: this.logFile(j.id),

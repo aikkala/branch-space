@@ -16,7 +16,7 @@ import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal } from './jobView.js';
-import { fileAction, filesWord, folderTree, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFilePath, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
+import { fileAction, filesWord, folderGone, folderTree, FILE_REMOVED, FILE_REMOVED_TITLE, hasMadeFiles, fileHint, fileName, formatSize, listRows, moreText, openAtFirst, openFilePath, openFolderPath, openSmall, otherFilePath, madeLabels, madeWhere, stoppedNote, MADE_HEADING, outsideHeading, outsidePicturePath, previewPath, previewProblem } from './otherFiles.js';
 import { onThisComputer } from './made.js';
 import { CopyToWindow } from './CopyTo.jsx';
 import { Icon } from './Icons.jsx';
@@ -787,7 +787,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
       {images.length > 0 && (
         <div className={`msg-made-images${images.length === 1 ? ' single' : ''}`}>
           {images.map((p) => (
-            <PictureTile key={p.path} src={url(p)} path={p.path}
+            <PictureTile key={p.path} src={url(p)} path={p.path} removed={!!p.removed}
                          onShow={here ? () => reveal(p.path) : null}
                          onCopy={here ? () => setCopying({ path: p.path, name: fileName(p.path), folder: false }) : null} />
           ))}
@@ -797,7 +797,11 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
       {pages.length > 0 && (
         <span className="small msg-made-pages">
           {pages.map((p) => (
-            onPage
+            p.removed
+              ? <span key={p.path} className="msg-made-gone-page" title={FILE_REMOVED_TITLE}>
+                  <button type="button" className="link small" disabled>Open {p.path}</button> <RemovedTag />
+                </span>
+              : onPage
               ? <button key={p.path} type="button" className="link small" onClick={() => onPage({ url: url(p), title: p.path })} title="Open this page beside the Console">Open {p.path}</button>
               : <a key={p.path} href={url(p)} target="_blank" rel="noreferrer">Open {p.path}</a>
           ))}
@@ -817,14 +821,31 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
  * and under it a caption that never makes the tile wider: the file's name, cut with "…" when too long (the full path in
  * its hover text), and small icon buttons at the right: "Show in its folder" (`onShow`) and "Copy to…" (`onCopy`), each
  * only when given (the computer Branch Space runs on), and Download always. `src`: the picture's address.
+ * A picture that is gone (`removed`, as the server found, or one that fails to load since) is a muted tile of the same
+ * size with its name and the "removed" tag instead, and no buttons.
  */
-function PictureTile({ src, path, onShow, onCopy, showTitle }) {
+function PictureTile({ src, path, onShow, onCopy, showTitle, removed = false }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [src]); // (made again since: its address has a new version)
   const name = fileName(path);
   const show = `Show ${name} in its folder`;
+  if (removed || broken) {
+    return (
+      <figure className="msg-made-tile gone" title={`${path}: ${FILE_REMOVED_TITLE}`}>
+        <div className="msg-made-pic msg-made-pic-gone">
+          <span className="msg-made-gone-name">{name}</span>
+          <RemovedTag />
+        </div>
+        <figcaption className="small muted">
+          <span className="msg-made-name">{name}</span>
+        </figcaption>
+      </figure>
+    );
+  }
   return (
     <figure className="msg-made-tile">
       <a className="msg-made-pic" href={src} target="_blank" rel="noreferrer" title="Open it on its own">
-        <img src={src} alt={path} loading="lazy" />
+        <img src={src} alt={path} loading="lazy" onError={() => setBroken(true)} />
       </a>
       <figcaption className="small muted">
         <span className="msg-made-name" title={path}>{name}</span>
@@ -836,6 +857,11 @@ function PictureTile({ src, path, onShow, onCopy, showTitle }) {
       </figcaption>
     </figure>
   );
+}
+
+/** The "removed" tag on a file a run made that is gone (see FILE_REMOVED), styled like "its branch was removed". */
+function RemovedTag() {
+  return <span className="msg-made-removed" title={FILE_REMOVED_TITLE}>({FILE_REMOVED})</span>;
 }
 
 /**
@@ -855,7 +881,7 @@ export function OutsidePictures({ jobId, pictures, more = 0 }) {
       <span className="small msg-made-label">{outsideHeading(pictures, more)}</span>
       <div className={`msg-made-images${pictures.length === 1 ? ' single' : ''}`}>
         {pictures.map((p, n) => (
-          <PictureTile key={p.path} src={apiUrl(outsidePicturePath(jobId, n, p))} path={p.path}
+          <PictureTile key={p.path} src={apiUrl(outsidePicturePath(jobId, n, p))} path={p.path} removed={!!p.removed}
                        onShow={here ? () => show(n) : null} showTitle={`Show ${p.path} in its folder on the computer Branch Space runs on`} />
         ))}
       </div>
@@ -914,8 +940,9 @@ export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = 
           {rows.map((r) => {
             if (r.kind === 'folder') {
               const f = r.folder;
+              const gone = !!jobId && folderGone(f);
               return (
-                <tr key={`d:${f.path}`} className="also-made-folder" style={{ '--depth': r.depth }}>
+                <tr key={`d:${f.path}`} className={`also-made-folder${gone ? ' gone' : ''}`} style={{ '--depth': r.depth }}>
                   <td className="also-made-name">
                     <button type="button" className="also-made-toggle" aria-expanded={r.open} onClick={() => flip(setOpen, f.path)}
                             title={`${f.path}: ${r.open ? 'hide' : 'show'} what is in it`}>
@@ -926,7 +953,8 @@ export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = 
                   </td>
                   <td className="also-made-size">{formatSize(f.size)}</td>
                   <td className="also-made-actions">
-                    {here && (
+                    {gone && <RemovedTag />}
+                    {here && !gone && (
                       <>
                         <button type="button" className="link small" onClick={() => reveal({ folder: f.path })} title={`Open the folder ${f.path} itself in the file manager on this computer`}>Open this folder</button>
                         <button type="button" className="link small also-made-copy" onClick={() => setCopying({ path: f.path, name: fileName(f.path), folder: true })}
@@ -956,6 +984,17 @@ export function OtherFiles({ jobId, files, more = 0, folders = [], startSmall = 
               );
             }
             const f = r.file;
+            if (jobId && f.removed) {
+              return (
+                <tr key={`f:${f.path}`} className="also-made-file gone" style={{ '--depth': r.depth }}>
+                  <td className="also-made-name">
+                    <span><span className="also-made-text" title={`${f.path}: ${FILE_REMOVED_TITLE}`}>{fileName(f.path)}</span></span>
+                  </td>
+                  <td className="also-made-size">{formatSize(f.size)}</td>
+                  <td className="also-made-actions"><RemovedTag /></td>
+                </tr>
+              );
+            }
             const action = fileAction(f, here);
             const hint = fileHint(f, here);
             const name = fileName(f.path);
