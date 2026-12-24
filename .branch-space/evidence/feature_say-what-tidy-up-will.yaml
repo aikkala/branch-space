@@ -1,0 +1,8 @@
+done:
+  - Tidy up's confirm dialogs name the chats that go and say it can't be undone
+claims:
+  - claim: The Tidy up delete confirms list the chats (up to 8) and say deletion is permanent; the heading hover says it asks and can't be undone
+    done: [1]
+    files: [web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: command, what: lint passes, command: npm run lint }
