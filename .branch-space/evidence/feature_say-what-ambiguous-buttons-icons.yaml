@@ -1,0 +1,23 @@
+done:
+  - Every icon-only button in the listed screens has both a title and an aria-label that say what it does.
+  - Each ambiguous button listed says what it acts on and what it does not (by label where room allows, else by title).
+  - New task's "Talk it over first" and "Save as draft" look like buttons.
+  - Tests and the phone tour match the new wording.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Icon-only buttons (queue moves, log download, task edit/move, folder browser, picture icons) have a specific title and aria-label.
+    done: [1]
+    files: [web/src/Slots.jsx, web/src/TasksPanel.jsx, web/src/Launcher.jsx, web/src/Console.jsx, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: Source checks for title + aria-label, test: server/buttonLabels.test.js }
+  - claim: Ambiguous buttons are made explicit (Start now, Pause all slots, Rebuild environment, Check PR status, Continue the chat, Move all to project folder, Delete done, Close, Force stop, Pick a command, Stop Claude and remove branch, Keep as a job, Bigger output, New task buttons).
+    done: [2, 3]
+    files: [web/src/runQueue.js, web/src/Slots.jsx, web/src/ChatRun.jsx, web/src/Console.jsx, web/src/Dialogs.jsx, web/src/SidePanel.jsx, web/src/KeptOutputs.jsx, web/src/BranchPackages.jsx, web/src/TasksPanel.jsx, web/src/Launcher.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Wording checks, test: [server/buttonLabels.test.js, server/slotPopover.test.js, server/branchPanelOrder.test.js, server/chatCommandsJobs.test.js] }
+      - { kind: command, what: Phone tour on the touched screens passes, command: "grep -c 'Phone tour passed' .branch-space-run/tour.log", result: "Last run of the changed screens (phone sizes) passed with no layout failures" }
+  - claim: The phone tour and Code Space descriptions follow the new labels.
+    done: [4]
+    files: [scripts/phone-tour.mjs, server/terminal.test.js, .branch-space/]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "all pass" }

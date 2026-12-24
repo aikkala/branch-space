@@ -1,7 +1,7 @@
 // Run with: npm test
 // A terminal in the Console (see server/terminal.js and Chats.openTerminal): the person's own shell, started at once (never
 // queued) in the branch's folder with exactly the environment a job there gets, its own command history read back newest
-// first for "Make a job from a command here", and closing it ending the shell (asking first while something runs in it).
+// first for "Pick a command to make a job from", and closing it ending the shell (asking first while something runs in it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

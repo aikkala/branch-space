@@ -5,7 +5,7 @@ import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
 import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { addWords, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowWords } from './runQueue.js';
+import { addWords, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle, startNowWords } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
@@ -163,7 +163,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {stopping && (
         <button className={`${className} force-stop-btn`} onClick={() => act('force')} disabled={busy === 'force'}
-                title="End the command right away, without letting it finish up">
+                title="End the process at once, without letting it finish up (like kill -9). What it printed so far is kept in its log.">
           {busy === 'force' ? 'Ending…' : 'Force stop'}
         </button>
       )}
@@ -254,7 +254,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                   {busy === `approve-queue-${chosen}` ? 'Adding…' : addWords(chosen, next, mismatched)}
                 </button>
                 <button className="msg-build" onClick={() => act('approve')} disabled={!!busy}
-                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowWords(paused)}`}>
+                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
                   {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
                 </button>
               </>
@@ -271,7 +271,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                   </button>
                 ),
                 <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}
-                        title="Send it to the Console as a job, where it is kept and can be run again later, and start it right away: “Start now” skips the queue and runs it beside whatever runs now.">
+                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
                   {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
                 </button>,
                 newSlot && (
@@ -346,7 +346,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
             </span>
             <span className="job-view-tools">
               {running && <ViewSwitch job={job} />}
-              <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+              <button className="link small" onClick={() => setBig(true)} title="Open this command's output in a bigger window. The card stays as it is.">Bigger output</button>
             </span>
           </div>
           <JobView job={job} jobId={m.jobId} running={running} logOnly={!running}>
@@ -363,7 +363,7 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               {folded ? '▸' : '▾'} Output ({outputLines(m.output)}{m.truncated ? ', only the end is kept' : ''})
             </button>
             <span className="msg-run-output-buttons">
-              <button className="link small" onClick={() => setBig(true)} title="Show the output in a bigger window">Bigger view</button>
+              <button className="link small" onClick={() => setBig(true)} title="Open this command's output in a bigger window. The card stays as it is.">Bigger output</button>
             </span>
           </div>
           {!folded && <OutputBox text={m.output} live={running} />}
@@ -449,7 +449,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
             title="Ask the command to stop, as Ctrl+C would. It may take a while to finish up.">Stop</button>
   ) : (
     <button className="msg-build force-stop-btn" onClick={() => act('later-force')} disabled={!!busy}
-            title="End the command right away, without letting it finish up">Force stop</button>
+            title="End the process at once, without letting it finish up (like kill -9). What it printed so far is kept in its log.">Force stop</button>
   ));
   const keepable = !!onKeep && ['done', 'failed', 'stopped'].includes(m.status);
   return (
@@ -628,11 +628,12 @@ export function CommandText({ m, editable, editing, setEditing, onSave }) {
  * on its way ('start-now' or 'unqueue'), if any; `inline`: without a row of their own (in a row of other buttons).
  */
 export function QueueButtons({ busy, onStart, onRemove, inline = false }) {
+  const paused = useQueuePaused();
   const Wrap = inline ? Fragment : 'div';
   return (
     <Wrap {...(inline ? {} : { className: 'msg-task-buttons' })}>
       <button className="msg-build" onClick={onStart} disabled={!!busy}
-              title="Skip the queue: start it right away, beside whatever runs now. The queue goes on without it.">
+              title={startNowTitle(paused)}>
         {busy === 'start-now' ? 'Starting…' : 'Start now'}
       </button>
       <button className="msg-build" onClick={onRemove} disabled={!!busy} title="Take it out of the queue. It won't run.">
@@ -659,7 +660,7 @@ function KeepButton({ onKeep }) {
   return (
     <>
       <button className="msg-build" disabled={busy}
-              title="Make this a job in the Console beside the chat, where it is kept and you can run it again (also on another branch)"
+              title="Moves this command into the Console as a job, where it is kept and you can run it again (also on another branch). Nothing runs now, and its card here shrinks to one line."
               onClick={async () => {
                 setBusy(true);
                 setError(null);
@@ -816,7 +817,7 @@ export function MadeFiles({ jobId, pictures = [], others = [], more = 0, stopped
  */
 function PictureTile({ src, path, onShow, onCopy, showTitle }) {
   const name = fileName(path);
-  const show = 'Show in its folder';
+  const show = `Show ${name} in its folder`;
   return (
     <figure className="msg-made-tile">
       <a className="msg-made-pic" href={src} target="_blank" rel="noreferrer" title="Open it on its own">
@@ -826,8 +827,8 @@ function PictureTile({ src, path, onShow, onCopy, showTitle }) {
         <span className="msg-made-name" title={path}>{name}</span>
         <span className="msg-made-icons">
           {onShow && <button type="button" className="icon-btn" onClick={onShow} aria-label={show} title={showTitle ?? `Open the folder ${path} is in, in the file manager on this computer, with the file picked out`}><Icon name="folder" /></button>}
-          {onCopy && <button type="button" className="icon-btn" onClick={onCopy} aria-label="Copy to…" title={`Copy ${path} to another folder on this computer`}><Icon name="copy" /></button>}
-          <a className="icon-btn" href={src} download={name} aria-label="Download" title={`Download ${path}`}><Icon name="download" /></a>
+          {onCopy && <button type="button" className="icon-btn" onClick={onCopy} aria-label={`Copy ${name} to another folder`} title={`Copy ${path} to another folder on this computer`}><Icon name="copy" /></button>}
+          <a className="icon-btn" href={src} download={name} aria-label={`Download ${name}`} title={`Download ${path} to this device`}><Icon name="download" /></a>
         </span>
       </figcaption>
     </figure>

@@ -707,7 +707,7 @@ export function CreatePrDialog({ branch, defaultBranch, initialTitle, initialBod
 const TALK_TITLE = 'Not sure yet? Discuss it with Claude in the chat first. Nothing gets built. What you wrote goes into the chat, unsent, so you can add what you are unsure about.';
 
 // What "Plan and build" does, on hover.
-const PLAN_BUILD_TITLE = 'Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
+const PLAN_BUILD_TITLE = 'Build it, but only after Claude first picks the model and reasoning level this task needs (a quick question to a small, fast model), then builds it. Your own choice of model, if any, is replaced.';
 
 /**
  * Where Claude builds a task, as one sentence: "Claude builds it [on a new branch from ▾ / right on ▾] [branch ▾]".
@@ -867,15 +867,15 @@ export function NewTaskDialog({ branches, defaultBranch, initialBase, initialPro
         <div className="actions new-task-actions keep-in-reach">
           <span className="new-task-later">
             {onTalk && (
-              <button type="button" className="link" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
+              <button type="button" onClick={talk} disabled={busy || attach.busy || !prompt.trim()} title={TALK_TITLE}>{busy === 'talk' ? 'Opening the chat…' : 'Talk it over first'}</button>
             )}
-            <button type="button" className="link" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Not finished yet? Keep it as a draft. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
+            <button type="button" onClick={(e) => submit(e, false, false, true)} disabled={busy || attach.busy || !prompt.trim()} title="Keep what you wrote as a draft, not built. It stays out of “Plan tasks” and autopilot until you add it to the list.">Save as draft</button>
           </span>
           <span className="new-task-main">
             <button type="button" onClick={onCancel}>Cancel</button>
             <AddAndBuild planBuild={planBuild} disabled={!!busy || attach.busy || !prompt.trim()}
                          onBuild={(e) => submit(e, true)} onPlanBuild={(e) => submit(e, true, true)} />
-            <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+            <button type="submit" className="primary" disabled={busy || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : 'Put it on the task list as waiting: it is built later, when you start it or autopilot gets to it. Nothing is built now.'}>
               {busy && busy !== 'talk' ? 'Adding…' : attach.busy ? 'Attaching…' : 'Add to the list'}
             </button>
           </span>
@@ -912,7 +912,7 @@ export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild 
   }, [open]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   if (!planBuild) {
-    return <button type="button" onClick={onBuild} disabled={disabled} title="Add it and have Claude build it now, with the model above">Add and build</button>;
+    return <button type="button" onClick={onBuild} disabled={disabled} title="Add it to the task list and have Claude start building it right now, with the model above">Add and build</button>;
   }
   const pick = (run) => (e) => {
     setOpen(false);
@@ -921,7 +921,7 @@ export function AddAndBuild({ planBuild, disabled = false, onBuild, onPlanBuild 
   return (
     <span className="choice-button" ref={ref}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}
-              title="Add it and have Claude build it now">
+              title="Add it to the task list and have Claude start building it right now (choose how in the menu)">
         Add and build <span className="choice-arrow" aria-hidden="true">▾</span>
       </button>
       {open && (
@@ -1267,7 +1267,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           <div className="actions keep-in-reach">
             <span className="spacer" />
             <button type="button" onClick={stopEditing} disabled={!!busy}>Cancel</button>
-            <button type="submit" className="primary" disabled={!!busy || unchanged || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : undefined}>
+            <button type="submit" className="primary" disabled={!!busy || unchanged || attach.busy || !prompt.trim()} title={attach.busy ? 'Waiting for the attached files to be sent' : 'Put it on the task list as waiting: it is built later, when you start it or autopilot gets to it. Nothing is built now.'}>
               {busy === 'save' ? 'Saving…' : attach.busy ? 'Attaching…' : 'Save changes'}
             </button>
           </div>
@@ -1385,7 +1385,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                 {busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
               </button>
             )}
-            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Claude builds it now with the model shown above'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}</button>
+            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}</button>
           </>
         )}
       </div>

@@ -114,7 +114,7 @@ test('the chat button and the review button show once in the branch panel', () =
   assert.match(sidePanel, /const chatButton = \(\s*<button\s+onClick=\{\(\) => onChat\(branch\)\}/);
   assert.equal(sidePanel.split('{chatButton}').length - 1, 1);
   assert.equal(sidePanel.split('&& chatButton}').length - 1, 1);
-  assert.match(sidePanel, /: 'Continue the conversation in which Claude built this branch: ask about the work, without changing anything'/);
+  assert.match(sidePanel, /: 'Continue the conversation about this branch: ask Claude about the work\. Nothing on the branch changes/);
 });
 
 test('long task text folds to about four lines with "Show all"; the summary stays in full', () => {
@@ -180,7 +180,7 @@ test('kept results cannot be moved or deleted while Claude works on the branch',
   assert.match(kept, /export function KeptOutputs\(\{ branch, marker, remote, running = false \}\)/);
   const group = kept.slice(kept.indexOf('<WaitGroup reason={running ? WAIT_REASON : null}'), kept.indexOf('</WaitGroup>'));
   assert.ok(group.length > 0, 'the buttons sit in a WaitGroup with the reason');
-  for (const label of ['Move into project folder\n', '>Delete</button>', 'Delete…\n']) {
+  for (const label of ['Move all to project folder\n', '>Delete</button>', 'Delete…\n']) {
     const at = kept.indexOf(label);
     const tag = kept.slice(kept.lastIndexOf('<button', at), at);
     assert.match(tag, /disabled=\{busy \|\| running\}/, label);
@@ -287,7 +287,7 @@ test('each section is a card on a faint background set for every theme, whose bu
 test('"Remove branch…" stays usable while Claude works; its window says Claude stops and the work in progress is lost', () => {
   const p = panelParts().remove;
   assert.doesNotMatch(p, /disabled=\{running\}/);
-  assert.match(p, /Stops Claude and removes this branch/);
+  assert.match(p, /Stops Claude first, then removes this branch/);
   const dialog = fs.readFileSync(new URL('../web/src/RemoveBranch.jsx', import.meta.url), 'utf8');
   assert.match(dialog, /claudeWorking && \([\s\S]*Claude is still building \{branch\}\.[\s\S]*Removing it stops Claude now, and the work it has in progress is lost\./);
   assert.match(dialog, /removeBranchLabel\(\{ tabs: tabsGoing, files: on\.n, stopClaude: claudeWorking \}\)/);

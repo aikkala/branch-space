@@ -102,7 +102,7 @@
   --c-term-scrollbar-hover: var(--c-scroll-thumb-hover);
   /* A terminal in the Console, the person's own shell (Console.jsx TerminalTab): the ">_" on its tab, */
   --c-shell-mark: var(--c-term-you);
-  /* …the commands typed in it, listed by "Make a job from a command here" (and when pointed at), */
+  /* …the commands typed in it, listed by "Pick a command to make a job from" (and when pointed at), */
   --c-shell-command-bg: var(--c-field-bg);
   --c-shell-command-hover: var(--c-menu-hover);
   /* …and the question before closing one where something still runs. */
@@ -1492,8 +1492,8 @@ button.link:hover { background: none; }
   .console-run-top .msg-run-state { flex: 1 1 0; min-width: 0; }
   .console-run-top .console-buttons { flex: 1 0 100%; margin-left: 0; }
   /* (Its buttons two to a row at equal widths, an odd one out across the whole row, and the Log | Terminal switch with
-     Expand on the last row, so the rows never break unevenly. A terminal's "Make a job from a command here" says just
-     "Make a job…" here.) */
+     Expand on the last row, so the rows never break unevenly. A terminal's "Pick a command to make a job from" says just
+     "Pick a command…" here.) */
   .console-run-top .console-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .console-run-top .console-buttons > * { width: 100%; min-width: 0; max-width: none; margin: 0; }
   .console-run-top .console-buttons > .rerun-group > .rerun-more { flex: none; min-width: 44px; } /* (big enough for a finger) */
@@ -2335,8 +2335,8 @@ h3.question-head { color: var(--c-question); }
 .new-task-actions { align-items: center; justify-content: space-between; }
 .new-task-later, .new-task-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .new-task-main { justify-content: flex-end; gap: 10px; margin-left: auto; }
-.new-task-later button.link { font-size: 13px; color: var(--muted); }
-.new-task-later button.link:disabled { text-decoration: none; }
+/* "Talk it over first" and "Save as draft" are ordinary buttons (not faint links), so they read as things to press. */
+.new-task-later { gap: 6px 8px; }
 /* On a phone the links get a line of their own and the three buttons share the next one, never broken in two. */
 @media (max-width: 480px) {
   .new-task-later { flex: 1 1 100%; }
