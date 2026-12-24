@@ -7,7 +7,7 @@ description: >
   coming along, other tasks are faded, and the start button stays pinned below the list.
   When autopilot started by itself to use leftover Claude allowance, the list and the small Tasks button say so, with
   a Stop autopilot button right there.
-  While autopilot runs, the button stops it, and each waiting task has a compact "Auto" switch (its colour shows on or off) that changes at
+  While autopilot runs, the one Stop autopilot button stops it at once when it builds nothing; while it builds tasks it asks first (StopAsk): stop autopilot and the tasks, only stop autopilot (the current tasks finish), or cancel. Each waiting task has a compact "Auto" switch (its colour shows on or off) that changes at
   once whether autopilot builds it, without stopping autopilot; a task another switched-on task builds on stays on,
   with "needed by task #N" shown in its grey info line. The line under the controls counts the waiting tasks still switched on.
   A waiting task autopilot holds back because it changes the same files as a task being built says so ("Waits for

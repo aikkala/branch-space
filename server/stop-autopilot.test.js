@@ -1,4 +1,5 @@
-// Run with: npm test — "Stop Claude and autopilot" and "Stop autopilot and its tasks" switch autopilot off first.
+// Run with: npm test — the answers "Stop Claude and autopilot" and "Stop autopilot and the task" (asked in web/src/StopAsk.jsx)
+// switch autopilot off first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

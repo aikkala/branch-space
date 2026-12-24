@@ -19,6 +19,8 @@ import { canKeepWorking } from './keepWorking.js';
 import { TryButton } from './Trying.jsx';
 import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
+import { StopAsk } from './StopAsk.jsx';
+import { autopilotBuilds as buildsThis, stopClaudeArgs, stopClaudeAsk } from './stopAsk.js';
 import { copyName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { offersPr } from './mergeAdvice.js';
@@ -346,7 +348,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {running && (
           <div className="card-row" data-tour-stack>
             {chatButton}
-            <StopTask key={job.id} branch={branch} onStop={onStop} autopilotBuilds={!!state.tasks?.autopilot?.on && !!state.tasks.tasks?.some((t) => t.branch === branch && t.status === 'building')} />
+            <StopTask key={job.id} branch={branch} onStop={onStop} autopilotBuilds={buildsThis(state.tasks?.autopilot, state.tasks?.tasks, branch)} />
           </div>
         )}
         {/* While Claude works, its steps follow right under its progress; afterwards they go back to the details. */}
@@ -683,12 +685,14 @@ function PlanProgress({ job }) {
  */
 function StopTask({ branch, onStop, autopilotBuilds = false }) {
   const [busy, setBusy] = useState(false);
-  const stop = async (andAutopilot = false) => {
+  const [asking, setAsking] = useState(false);
+  const ask = stopClaudeAsk(autopilotBuilds);
+  const stop = async (choice = 'only') => {
     setBusy(true);
     try {
-      await onStop(branch, andAutopilot);
+      await onStop(...stopClaudeArgs(branch, choice));
     } catch {
-      setBusy(false);
+      setBusy(false); // (stopTask in App.jsx has told the person why)
     }
   };
   return (
@@ -696,20 +700,14 @@ function StopTask({ branch, onStop, autopilotBuilds = false }) {
       <button
         className="stop-task"
         disabled={busy}
-        onClick={() => stop(false)}
-        title={`Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch${autopilotBuilds ? '. Autopilot stays on and moves on to the next task' : ''}`}
+        onClick={() => (ask.ask ? setAsking(true) : stop())}
+        title={`Claude stops now. The work done so far is kept, and you can then let it carry on, or start the task over from another branch${ask.ask ? '. Autopilot is building this task, so you choose whether it stops too' : ''}`}
       >
         {busy ? 'Stopping…' : '■ Stop Claude'}
       </button>
-      {autopilotBuilds && (
-        <button
-          className="stop-task"
-          disabled={busy}
-          onClick={() => stop(true)}
-          title="Autopilot is switched off first, then Claude stops now, so no other task starts. The work done so far is kept"
-        >
-          ■ Stop Claude and autopilot
-        </button>
+      {asking && ask.ask && (
+        <StopAsk ask={ask} onCancel={() => setAsking(false)}
+                 onChoose={async (choice) => { setAsking(false); await stop(choice); }} />
       )}
     </>
   );

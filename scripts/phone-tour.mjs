@@ -285,7 +285,7 @@ const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' }
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
 
 /**
- * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo' | 'stuck', situation, steps, wait, shows, typing, only }.
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo' | 'stuck' | 'autopilot', situation, steps, wait, shows, typing, only }.
  * `situation`: in plain words, where the person is and what they most want there; --sense asks Claude whether the
  * screen makes sense for it (screens without one are skipped by --sense).
  * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
@@ -527,6 +527,11 @@ export const SCREENS = [
   { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub')], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
   { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger view')], shows: ['Output of npm test'] },
   { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?'] },
+  // Autopilot is on and building one task (the "autopilot" project, see seedAutopilotProject): the one "Stop autopilot" and
+  // "Stop Claude" buttons, and the question each asks: stop the task too, or only autopilot / only Claude.
+  { name: 'tasks-autopilot-building', page: 'autopilot', situation: 'Autopilot is building a task and the person looks at the task list, to see what it is doing and how to stop it.', steps: [tap('Tasks')], shows: ['Stop autopilot', 'Greet people by the time of day'] },
+  { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day.', 'Stop autopilot and the task', 'Only stop autopilot', 'Cancel'] },
+  { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task.', 'Stop Claude and autopilot', 'Only stop Claude on this branch', 'Cancel'] },
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), click('change')], shows: ['css:.model-pick select'] },
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
@@ -808,6 +813,23 @@ function seedWorkingJob(dataDir, at) {
     },
     model: { model: 'sonnet', effort: 'medium' }, ranWith: { model: 'sonnet', effort: 'medium' }, modelUsed: 'claude-sonnet-5-5',
   };
+}
+
+/**
+ * The tour's "autopilot" project: autopilot is on and is building one task, on WORKING_BRANCH with its sample job
+ * running (made as the demo's, see addWorkingBranch and seedWorkingJob), for the questions "Stop autopilot" and
+ * "Stop Claude" ask then. A project of its own so autopilot being on doesn't change the other screens. It doesn't
+ * gather on a branch of its own (no `autopilot/…` branch to make) and has no other task to start.
+ */
+function seedAutopilotProject(dataDir, repoPath, env) {
+  addWorkingBranch(repoPath, env);
+  fs.mkdirSync(dataDir, { recursive: true });
+  const now = Date.now();
+  const at = (minutesAgo) => now - minutesAgo * 60000;
+  const job = seedWorkingJob(dataDir, at);
+  fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify([job], null, 2));
+  const task = { id: '1', title: 'Greet people by the time of day', prompt: job.prompt, status: 'building', branch: WORKING_BRANCH, base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(15) };
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks: [task], nextId: 2, autopilot: { on: true, gather: false, since: at(15) } }, null, 2));
 }
 
 /** Files attached in the sample chat (kept as server/attachments.js keeps them): a picture and a text file. */
@@ -1237,10 +1259,17 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     if (!stuckId) throw new Error('Could not start the stuck job.');
     await api(sp, `/chat-jobs/${encodeURIComponent(stuckId)}/stop`, {});
     await sleep(500);
+    // A fifth project, "autopilot", where autopilot is on and building a task (see seedAutopilotProject).
+    const autopilotPath = path.join(root, 'autopilot');
+    execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), autopilotPath], { env, stdio: 'ignore' });
+    seedAutopilotProject(path.join(home, tourProjectId(autopilotPath)), autopilotPath, env);
+    await api(base, '/api/projects/open', { target: autopilotPath });
+    const building = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === autopilotPath);
+    if (!building) throw new Error('The "autopilot" project did not open.');
     // (Each page's address with the login token: every screenshot is taken in a browser of its own, which keeps it as
     // a cookie and goes on to the address without it.)
     const page = (u) => withToken(u, tourToken);
-    return { url: page(`${base}/`), projectUrl: page(`${base}/p/${id}/`), notesUrl: page(`${base}/p/${opened[1]?.id}/`), soloUrl: page(`${base}/p/${solo.id}/`), stuckUrl: page(`${base}/p/${stuck.id}/`), base, root, stop };
+    return { url: page(`${base}/`), projectUrl: page(`${base}/p/${id}/`), notesUrl: page(`${base}/p/${opened[1]?.id}/`), soloUrl: page(`${base}/p/${solo.id}/`), stuckUrl: page(`${base}/p/${stuck.id}/`), autopilotUrl: page(`${base}/p/${building.id}/`), base, root, stop };
   } catch (err) {
     await stop();
     throw err;
@@ -1321,7 +1350,7 @@ async function main() {
           .map((s) => (s.eval ? { eval: `${steadyLive}; ${s.eval}` } : s));
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : screen.page === 'autopilot' ? copy.autopilotUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
             measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''}${opts.styles ? ` found.styles = ${stylesScript()};` : ''} return found; })()`,
