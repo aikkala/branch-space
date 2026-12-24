@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
-import { chatHistory, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
+import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
 import { QuestionMessage } from './Question.jsx';
@@ -98,7 +98,7 @@ function useTopBarBottom() {
  * the page so it can make room for it). Claude's replies are shown as formatted text (Markdown).
  * `chats` is the server's conversations by branch and `archive` the ones set aside with "New chat" ("closed" in the
  * code; "Earlier chats" lists both, to go back to: a "New chat" button for the main line and the chat on show, then
- * the main line's set-aside chats, then one entry per branch with its chat now and its set-aside ones dimmer under it;
+ * one group per branch (the main line's too; the branch on show first) with its chat now and its set-aside ones, marked "set aside", then a "Tidy up" card and the end of the list;
  * each by its short topic title, or the first thing asked until it has one, with the last thing said fainter under it,
  * see chatHistory.js; `onCloseChat(branch)` and `onCloseOld` delete branches' chats for good, `onForgetClosed(id)` and
  * `onForgetOldClosed({ ids })` set-aside ones). While the list is shown the message box is hidden. `onSend(text, branch, attachments)` etc. talk to the server. Under a task Claude added, `onStartTask(id)` starts it
@@ -147,6 +147,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const [liveBox, setLiveBox] = useState(null); // where the panel is while being dragged; the page hears on release
   const [minimised, setMinimised] = useState(false); // folded into a tab at the bottom of the screen
   const [showHistory, setShowHistory] = useState(false); // the list of earlier chats instead of this conversation
+  const [historyFilter, setHistoryFilter] = useState(''); // what was typed in the list's filter box
   const [starting, setStarting] = useState(null); // the task being started from the chat
   const [closingOld, setClosingOld] = useState(false); // the chats older than a day are being closed
   const [deletingOld, setDeletingOld] = useState(false); // the set-aside chats older than a day (of one group) are being deleted
@@ -392,7 +393,6 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
   // Each group of the list has its own "older than" buttons, acting on that group's chats only.
-  const hasMainGroup = !!history.mainLine.chat || history.mainLine.earlier.length > 0;
   const oldMain = oldClosedChats(history.mainLine.earlier, { olderThan });
   const oldBranchChats = oldChats(history.branchGroups.map((g) => g.chat).filter(Boolean), { jobs, olderThan });
   const oldBranchEarlier = oldClosedChats(history.branchGroups.flatMap((g) => g.earlier), { olderThan });
@@ -401,6 +401,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const oldIds = new Set([...oldMain, ...oldBranchEarlier].map((c) => c.id));
   const oldBranches = new Set(oldBranchChats.map((c) => c.branch));
   const oldMark = (title) => <span className="chat-history-old" title={title}>older than {ageText}</span>;
+  // The groups as the list shows them (the branch on show first), narrowed by the filter box when it has something.
+  const groups = historyGroups(history, { current, defaultBranch });
+  const filtering = historyFilter.trim() !== '';
+  const shownGroups = filterGroups(groups, historyFilter);
+  const showFilter = earlierCount >= FILTER_FROM || filtering;
+  // What "Set aside" means, said wherever the list marks a set-aside chat.
+  const SET_ASIDE = 'Set aside: you pressed “New chat”, so this conversation was put away here instead of being deleted. Open it to carry on where you left off.';
   // The list's "New chat": a fresh chat on the main line, as the footer's "New chat" does there (the main line's chat,
   // when it has anything, is set aside first), and the list makes way for it.
   const mainChat = defaultBranch ? chats?.[defaultBranch] : null;
@@ -420,7 +427,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const closeOld = async () => {
     const n = oldBranchChats.length;
     const busy = runningManyQuestion(oldBranchChats.filter((c) => runningIn(c.id)).length);
-    if (!window.confirm(`Close ${n} branch chat${n === 1 ? '' : 's'} for good? ${n === 1 ? 'It is' : 'They are'} deleted, not kept as earlier chats.${busy ? `\n\n${busy}` : ''}`)) return;
+    if (!window.confirm(`Delete ${n} branch chat${n === 1 ? '' : 's'} for good? ${n === 1 ? 'It is' : 'They are'} not set aside as earlier chats.${busy ? `\n\n${busy}` : ''}`)) return;
     setError(null);
     setClosingOld(true);
     try {
@@ -487,23 +494,23 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       setError(err.message);
     }
   };
-  // A set-aside chat in "Earlier chats" (`under`: shown dimmer and indented under its branch's chat now): picking it
-  // reopens it as its branch's chat; its × deletes it.
-  const earlierCard = (c, { under = false } = {}) => (
-    <div key={c.id} className={`chat-history-item has-close${under ? ' chat-history-earlier' : ''}`}>
-      <button className="chat-history-open" onClick={() => reopen(c.id)} title={under ? 'A chat set aside with “New chat”: go back to it and carry on where you left off (it becomes this branch\'s chat again)' : 'Go back to this chat and carry on where you left off'}>
+  // A set-aside chat in "Earlier chats" (marked "set aside"): picking it reopens it as its branch's chat; its × deletes it.
+  const earlierCard = (c) => (
+    <div key={c.id} className="chat-history-item has-close chat-history-earlier">
+      <button className="chat-history-open" onClick={() => reopen(c.id)} title="Go back to this set-aside chat and carry on where you left off (it becomes this branch's chat again)">
         <span className="chat-history-meta">
+          <span className="chat-history-aside-mark" title={SET_ASIDE}>set aside</span>
           <span className="muted">
             last message {whenAgo(c.lastAt)} · {c.count} message{c.count === 1 ? '' : 's'}
             {c.tasks ? ` · ${c.tasks} task${c.tasks === 1 ? '' : 's'} added` : ''}
           </span>
-          {oldIds.has(c.id) && oldMark(`“Delete … older than ${ageText}” above deletes this chat`)}
+          {oldIds.has(c.id) && oldMark(`“Delete … older than ${ageText}” at the end of the list deletes this chat`)}
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
         <span className="chat-history-title" title={c.title}>{c.title}</span>
         {c.preview && <span className="chat-history-preview" title={c.preview}>{c.preview}</span>}
       </button>
-      <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good (it asks first, as a program still runs there)' : 'Delete this chat for good'} aria-label="Delete this chat">×</button>
+      <button className="close chat-history-forget" onClick={() => forgetClosed(c.id)} title={runningIn(c.id) ? 'Delete this chat for good: it is not set aside or kept anywhere (it asks first, as a program still runs there)' : 'Delete this chat for good: it is not set aside or kept anywhere'} aria-label="Delete this chat">×</button>
     </div>
   );
   // A branch's chat now (or the main line's, while another branch's chat is on show): picking it switches to it; its ×
@@ -513,7 +520,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
       <button className="chat-history-open" onClick={() => onChangeBranch(c.branch)} title={c.branch === defaultBranch ? 'Switch to the main line\'s chat' : `Switch to the chat about ${c.branch}`}>
         <span className="chat-history-meta">
           <span className="muted">{c.replying ? 'Claude is replying…' : `last message ${whenAgo(c.at)}`}</span>
-          {oldBranches.has(c.branch) && c.branch !== defaultBranch && oldMark(`“Close … branch chats older than ${ageText}” above closes this chat`)}
+          {oldBranches.has(c.branch) && c.branch !== defaultBranch && oldMark(`“Delete … branch chats not used for ${ageText}” at the end of the list deletes this chat`)}
           {runningIn(c.id) > 0 && <span className="chat-history-running" title="A job of this chat still runs">{runningMark(runningIn(c.id))}</span>}
         </span>
         <span className="chat-history-title" title={c.title}>{c.title}</span>
@@ -524,8 +531,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
           className="close chat-history-forget"
           disabled={c.replying || closingOne === c.branch}
           onClick={() => closeOne(c.branch)}
-          title={c.replying ? 'Claude is replying in this chat' : 'Close this chat for good (it is deleted, not kept as an earlier chat)'}
-          aria-label="Close this chat"
+          title={c.replying ? 'Claude is replying in this chat' : 'Delete this chat for good: it is not set aside, so it will not appear under Earlier chats again'}
+          aria-label="Delete this chat"
         >×</button>
       )}
     </div>
@@ -596,7 +603,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                 <div className="chat-history-item has-close chat-history-here">
                   <button className="chat-history-open" onClick={() => setShowHistory(false)} title="Go back to this chat">
                     <span className="chat-history-meta">
-                      <b>{current === defaultBranch ? 'Main line' : current}</b>
+                      <b title={current === defaultBranch ? `The main branch, ${defaultBranch} (the main line)` : current}>{branchChatName(current, defaultBranch)}</b>
                       <span className="muted">
                         {history.here.replying ? 'Claude is replying…' : history.here.empty ? 'no messages yet' : `last message ${whenAgo(history.here.at)}`}
                       </span>
@@ -608,64 +615,85 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
                 </div>
               </>
             )}
-            {!hasMainGroup && !history.branchGroups.length && (
-              <p className="muted small">No earlier chats yet. When you start a new chat, the old one is kept here so you can come back to it.</p>
+            {earlierCount === 0 && (
+              <p className="muted small">No earlier chats yet. When you start a new chat, the old one is set aside here so you can come back to it.</p>
             )}
-            {hasMainGroup && (
-              <section className="chat-history-section chat-history-main">
-                <p className="chat-history-group chat-history-group-row muted small">
-                  <span>Main line</span>
+            {showFilter && (
+              <input
+                type="search"
+                className="chat-history-filter"
+                value={historyFilter}
+                onChange={(e) => setHistoryFilter(e.target.value)}
+                placeholder="Filter chats by title, text or branch"
+                aria-label="Filter the list of chats"
+              />
+            )}
+            {filtering && !shownGroups.length && <p className="muted small">No chat matches “{historyFilter.trim()}”.</p>}
+            {shownGroups.map((g) => (
+              <section key={g.branch} className="chat-history-section chat-history-group-block">
+                <p
+                  className="chat-history-group muted small"
+                  title={g.isMain ? `Chats about the main branch, ${g.branch}: the project's main line` : `Chats about the branch ${g.branch}`}
+                >
+                  <span>Chats about {branchChatName(g.branch, defaultBranch)}</span>
+                  {g.isCurrent && <span className="chat-history-group-note"> · current chat above</span>}
+                </p>
+                {g.chat && branchChatCard(g.chat)}
+                {g.earlier.length > 0 && (
+                  <>
+                    {g.chat && (
+                      <p className="chat-history-aside-head muted small" title={SET_ASIDE}>
+                        Set aside with “New chat”
+                      </p>
+                    )}
+                    <div className={`chat-history-aside${g.chat ? ' under-chat' : ''}`}>
+                      {g.earlier.map((c) => earlierCard(c))}
+                    </div>
+                  </>
+                )}
+              </section>
+            ))}
+            {!filtering && (oldMain.length > 0 || oldBranchEarlier.length > 0 || oldBranchChats.length > 0) && (
+              <section className="chat-history-section chat-history-tidy">
+                <p className="chat-history-group muted small" title="Deletes old chats for good, after asking. The chats each button deletes are marked “older than …” in the list above.">Tidy up</p>
+                <div className="chat-history-tidy-buttons">
                   {oldMain.length > 0 && onForgetOldClosed && (
                     <button
                       className="link"
+                      data-tour-wrap-ok
                       disabled={deletingOld}
                       onClick={() => deleteOldEarlier(oldMain)}
-                      title={`Delete for good the main line's earlier chats whose last message was sent more than ${ageText} ago; they are marked “older than ${ageText}” below`}
+                      title={`Deletes these earlier chats (set aside with “New chat”) about ${defaultBranch} (the main line), whose last message is more than ${ageText} old: ${titleList(oldMain)}. They are marked “older than ${ageText}” in the list.`}
                     >
-                      Delete {oldMain.length} earlier chat{oldMain.length === 1 ? '' : 's'} older than {ageText}
+                      Delete {oldMain.length} earlier chat{oldMain.length === 1 ? '' : 's'} about {defaultBranch} older than {ageText}
                     </button>
                   )}
-                </p>
-                {history.mainLine.chat && branchChatCard(history.mainLine.chat)}
-                {history.mainLine.earlier.map((c) => earlierCard(c, { under: !!history.mainLine.chat }))}
+                  {oldBranchEarlier.length > 0 && onForgetOldClosed && (
+                    <button
+                      className="link"
+                      data-tour-wrap-ok
+                      disabled={deletingOld}
+                      onClick={() => deleteOldEarlier(oldBranchEarlier)}
+                      title={`Deletes these earlier chats (set aside with “New chat”) about other branches, whose last message is more than ${ageText} old: ${titleList(oldBranchEarlier)}. They are marked “older than ${ageText}” in the list.`}
+                    >
+                      Delete {oldBranchEarlier.length} earlier chat{oldBranchEarlier.length === 1 ? '' : 's'} about other branches older than {ageText}
+                    </button>
+                  )}
+                  {oldBranchChats.length > 0 && onCloseOld && (
+                    <button
+                      className="link"
+                      data-tour-wrap-ok
+                      disabled={closingOld}
+                      onClick={closeOld}
+                      title={`Deletes the chats now open about these branches, not used for ${ageText}: ${titleList(oldBranchChats)}. They are marked “older than ${ageText}” in the list. Chats about the branch on show and the main line are not touched.`}
+                    >
+                      Delete {oldBranchChats.length} branch chat{oldBranchChats.length === 1 ? '' : 's'} not used for {ageText}
+                    </button>
+                  )}
+                </div>
               </section>
             )}
-            {history.branchGroups.length > 0 && (
-              <section className="chat-history-section chat-history-branches">
-                <p className="chat-history-group chat-history-group-row muted small">
-                  <span>Branches</span>
-                  <span className="chat-history-actions">
-                    {oldBranchChats.length > 0 && onCloseOld && (
-                      <button
-                        className="link"
-                        disabled={closingOld}
-                        onClick={closeOld}
-                        title={`Close for good the branches' chats you haven't used for ${ageText} (they are deleted, not kept as earlier chats)`}
-                      >
-                        Close {oldBranchChats.length} branch chat{oldBranchChats.length === 1 ? '' : 's'} older than {ageText}
-                      </button>
-                    )}
-                    {oldBranchEarlier.length > 0 && onForgetOldClosed && (
-                      <button
-                        className="link"
-                        disabled={deletingOld}
-                        onClick={() => deleteOldEarlier(oldBranchEarlier)}
-                        title={`Delete for good the branches' earlier chats (set aside with “New chat”) whose last message was sent more than ${ageText} ago; they are marked “older than ${ageText}” below`}
-                      >
-                        Delete {oldBranchEarlier.length} earlier chat{oldBranchEarlier.length === 1 ? '' : 's'} older than {ageText}
-                      </button>
-                    )}
-                  </span>
-                </p>
-                {history.branchGroups.map((g) => (
-                  <div key={g.branch} className="chat-history-branch">
-                    <p className="chat-history-branch-name" title={g.branch}><b>{g.branch}</b>{g.branch === current && <span className="muted"> · its chat now is the current one above</span>}</p>
-                    {g.chat && branchChatCard(g.chat)}
-                    {g.earlier.map((c) => earlierCard(c, { under: true }))}
-                  </div>
-                ))}
-              </section>
-            )}
+            <p className="chat-history-end muted small">{filtering ? 'End of the matching chats' : 'End of the list'}</p>
           </div>
         ) : (
           <>

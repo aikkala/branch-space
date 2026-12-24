@@ -1,0 +1,40 @@
+done:
+  - Set-aside chats are marked in the Earlier list, and the term is explained in hover text
+  - The grouping of chats is explained (headings per branch, a "Set aside with “New chat”" label over indented chats)
+  - "Main line" is no longer both a chat name and a heading; it reads "main (main line)" / "Chats about main (main line)"
+  - The × says in its title whether it deletes (it does, for good)
+  - The "older than" cleanup buttons are in a "Tidy up" card at the end, each naming the chats it deletes on hover
+  - In a branch's chat, that branch's chats come first, then the main line, then other branches
+  - The end of the list is marked, and a filter box shows for long lists
+  - Count logic is unchanged; tests, tour screens and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Set-aside chats carry a "set aside" mark explained on hover, and the × titles say it deletes for good.
+    done: [1, 4]
+    files: [web/src/ChatPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Source check of the mark, the × titles and the order of tidy-up and end marker, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Phone, list in a branch's chat (before), file: before-on-branch-phone.png }
+      - { kind: picture, what: Phone, list in a branch's chat (after), file: after-on-branch-phone.png }
+  - claim: Chats are grouped under "Chats about <branch>" headings (main shown as "main (main line)"), the branch on show first, with set-aside chats under a label and a line instead of unexplained dimming.
+    done: [2, 3, 6]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Group order and branch naming, test: server/chatHistory.test.js }
+      - { kind: picture, what: Desktop list on the main line, file: after-main-desktop.png }
+  - claim: The "Delete … older than" buttons moved to a "Tidy up" card at the end, each naming on hover the chats it deletes, followed by an end-of-list marker.
+    done: [5, 7]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: titleList and source order check, test: [server/chatHistory.test.js, server/uiAgrees.test.js] }
+      - { kind: picture, what: Phone, end of the list, file: after-end-phone.png }
+  - claim: A filter box (from six chats on) narrows the list by title, last text or branch name; the tidy-up buttons act on all chats and are hidden while filtering.
+    done: [7]
+    files: [web/src/ChatPanel.jsx, web/src/chatHistory.js]
+    evidence:
+      - { kind: test, what: filterGroups tests, test: server/chatHistory.test.js }
+  - claim: The tour's four Earlier-list screens still pass, with their expectations updated; Code Space descriptions follow the change.
+    done: [8]
+    files: [scripts/phone-tour.mjs, .branch-space/code/web/src/ChatPanel.jsx.yaml, .branch-space/code/web/src/chatHistory.js.yaml]
+    evidence:
+      - { kind: command, what: Tour on the four screens, command: "npm run phone-tour -- --out /tmp/tour-earlier --only chat-earlier,chat-earlier-branches,chat-earlier-end,chat-earlier-on-branch", expect: "Phone tour passed" }
