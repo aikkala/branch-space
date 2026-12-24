@@ -57,7 +57,7 @@ import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
 import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverCheckCopies, removeCheckCopies, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
 import { branchSlugs, moveOldBranchFolders } from './branchFolder.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
@@ -2846,11 +2846,11 @@ export async function openProject(repoArg, opts = {}) {
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts(), leftoverCheckCopies(evidenceChecks)])
       // (Sizes are what all of it frees together: a hard-linked file another copy keeps frees nothing.)
-      .then(async ([use, plan, outputs, copies, deps]) => {
-        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps });
-        return { ...use, cleanup: planView(plan, outputs, copies, deps) };
+      .then(async ([use, plan, outputs, copies, deps, checkCopies]) => {
+        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps, checkCopies });
+        return { ...use, cleanup: planView(plan, outputs, copies, deps, checkCopies) };
       })
       .finally(() => { measuring = null; });
     return measuring;
@@ -2868,9 +2868,9 @@ export async function openProject(repoArg, opts = {}) {
     // What each part frees when all of it goes (a hard-linked file another copy keeps frees nothing), so "freed" is
     // exact; the removals below look their parts up again and use these sizes for them.
     const outputsPlan = await jobOutputsPlan();
-    const [copiesNow, depsNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts()]);
-    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow });
-    const sizes = new Map([...copiesNow, ...depsNow].map((x) => [x.path, x.bytes]));
+    const [copiesNow, depsNow, checksNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts(), leftoverCheckCopies(evidenceChecks)]);
+    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow, checkCopies: checksNow });
+    const sizes = new Map([...copiesNow, ...depsNow, ...checksNow].map((x) => [x.path, x.bytes]));
     // Just before each removal: nothing may have started on that branch since.
     const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && branchSlugs(j.branch).includes(slug));
     const done = await applyCleanup(dataDir, plan, { stillFree });
@@ -2890,11 +2890,15 @@ export async function openProject(repoArg, opts = {}) {
     const copies = await removeTestCopies(HOME_STATE, sizes);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
+    // Copies evidence checks left behind (never while a check runs).
+    const checkCopies = await removeCheckCopies(evidenceChecks, sizes);
+    outputBytes += checkCopies.bytes;
+    outputTabs += checkCopies.removed;
     // Other projects' copies and setups nothing runs with (made again when a command needs them).
     const deps = await runDeps.removeIdle(sizes);
     outputBytes += deps.bytes;
     outputTabs += deps.removed;
-    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${checkCopies.removed} leftover evidence-check copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 

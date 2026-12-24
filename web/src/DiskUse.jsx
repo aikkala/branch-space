@@ -91,6 +91,7 @@ export function DiskUseSection({ Section }) {
             {plan.jobOutputs?.tabs > 0 && <>It also removes those Console tabs from the list of closed tabs, with everything the
             jobs in them printed (tabs closed more than two weeks ago; open tabs and running jobs are kept). </>}
             {plan.testCopies?.count > 0 && <>It also removes the folders old test copies left in Branch Space's own folder (~/.branch-space/test-copies), shared by all your projects. </>}
+            {plan.checkCopies?.count > 0 && <>It also removes the copies of the old and new code that evidence checks left in this project's data folder (evidence-checks); they are made again when a check runs. </>}
             {(plan.deps?.copies > 0 || plan.deps?.setups > 0) && <>It also removes the copies and setups of other projects' branches that no command or Claude runs with right now; they are made again when a command needs them. </>}
             This can't be undone.
           </p>

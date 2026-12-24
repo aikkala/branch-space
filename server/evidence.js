@@ -669,6 +669,46 @@ export class EvidenceChecks extends EventEmitter {
     }
     this.current = null;
     this.queue = [];
+    // Copies a check left behind when Branch Space was closed or crashed mid-check (nothing runs yet, so all are leftovers).
+    this.sweep().catch(() => {});
+  }
+
+  /** Whether a check runs or waits (its copies are then in use). */
+  isBusy() {
+    return !!(this.current || this.queue.length);
+  }
+
+  /** The folders in the copies folder no check uses (none while one runs or waits): [{ path, name }]. */
+  leftoverCopies() {
+    if (this.isBusy()) return [];
+    try {
+      return fs.readdirSync(this.tmpRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ path: path.join(this.tmpRoot, e.name), name: e.name }));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Removes the leftover copies (and git's notes about them). Returns how many went. Never while a check runs or waits. */
+  async sweep() {
+    let removed = 0;
+    for (const c of this.leftoverCopies()) {
+      if (this.isBusy()) break;
+      try {
+        fs.rmSync(c.path, { recursive: true, force: true });
+        removed += 1;
+      } catch {
+        /* still there: Clean up lists it */
+      }
+    }
+    if (removed) {
+      await this.repo.run(['worktree', 'prune'], { allowFail: true }).catch(() => {});
+      try {
+        fs.rmdirSync(this.tmpRoot);
+      } catch {
+        /* not empty, or gone */
+      }
+    }
+    return removed;
   }
 
   save() {
@@ -733,6 +773,8 @@ export class EvidenceChecks extends EventEmitter {
         this.save();
         this.emit('change', check);
         this.next();
+        // Whatever the check left in the copies folder goes now (nothing else runs).
+        this.sweep().catch(() => {});
       });
   }
 

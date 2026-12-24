@@ -9,7 +9,7 @@ symbols:
     fingerprint: 69b717ca
   exactCleanupSizes:
     description: Sets every size in a cleanup (branches' logs, evidence and results, Console job outputs, leftover test copies, other projects' idle copies and setups) to what it frees when all of it goes together, so the "frees" figure and "freed" after Clean up are exact for hard-linked copies.
-    fingerprint: c9922b89
+    fingerprint: d4fa258c
   measureDataDir:
     description: "The data folder's total and its size in each group, everything not in a named folder counting as \"Other\", with what each group holds and Other's biggest entries so the page can say what takes the room; a file hard-linked into two groups counts once, in the first."
     fingerprint: 6d27d076
@@ -35,9 +35,15 @@ symbols:
   removeTestCopies:
     description: Removes those leftover test copy folders (looked up again just before) and nothing else in Branch Space's folder.
     fingerprint: 7898b18d
+  leftoverCheckCopies:
+    description: The folders evidence checks left in the project's evidence-checks/ folder (a check cut short by a restart or crash), with their sizes, biggest first; none while a check runs or waits.
+    fingerprint: "e7d3956f"
+  removeCheckCopies:
+    description: Removes those leftover evidence-check copies (looked up again just before, never while a check runs) and reports how many went and what they freed.
+    fingerprint: "c4bad3a2"
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
-    fingerprint: 22906eb1
+    fingerprint: 886fcce0
   cleanedEvidence:
     description: The branches whose evidence was cleaned up, as remembered in the data folder.
     fingerprint: "677e9765"
