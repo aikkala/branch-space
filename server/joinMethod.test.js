@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOIN_WORDS, joinButtonText, joinChoice, otherJoin, roundBranches } from '../web/src/joinMethod.js';
+import { JOIN_WORDS, joinButtonText, joinChoice, otherJoin, otherJoinLabel, otherJoinTitle, roundBranches } from '../web/src/joinMethod.js';
 import { roundBranches as serverRounds } from './squash.js';
 import { combinedLabel, layout } from '../web/src/layout.js';
 
@@ -40,8 +40,13 @@ test("GitHub's own copy of the main line brought into it offers no choice: it al
 });
 
 test('the words: commits and squash, with the current way on the button', () => {
-  assert.equal(joinButtonText('Merge', 'main', 'merge'), 'Merge into main · merge commit');
-  assert.equal(joinButtonText('Merge', 'main', 'squash', { anyway: true }), 'Merge into main anyway · squash');
+  assert.equal(joinButtonText('Merge', 'main', 'merge'), 'Merge into main');
+  assert.equal(joinButtonText('Merge', 'main', 'squash'), 'Squash into main');
+  assert.equal(joinButtonText('Merge', 'main', 'squash', { anyway: true }), 'Squash into main anyway');
+  assert.equal(joinButtonText('Merge', 'main', 'merge', { anyway: true }), 'Merge into main anyway');
+  assert.equal(otherJoinLabel('merge'), 'Squash into one commit (just this merge)');
+  assert.equal(otherJoinLabel('squash'), 'Keep all commits (just this merge)');
+  assert.match(otherJoinTitle('merge'), /Just for this one; Settings → Project sets the usual way\.$/);
   assert.equal(joinButtonText('Merge', 'feature', null), 'Merge into feature');
   assert.equal(otherJoin('merge'), 'squash');
   assert.equal(otherJoin('squash'), 'merge');

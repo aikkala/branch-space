@@ -1,5 +1,5 @@
 // Run with: npm test — merging work Claude didn't finish on a project that takes PRs (MergeHereDialog in Dialogs.jsx),
-// and the words that explain the "steps" in its merge button (JoinSwitch in JoinMethod.jsx).
+// and the words that explain the "steps" in its merge button (JoinButton in JoinMethod.jsx).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,10 +39,9 @@ test("it helps decide: what is done and what isn't, from Claude's plan", () => {
   assert.deepEqual(p.steps.filter((s) => !s.done).map((s) => s.text), ['Update the test', 'Run the tests and commit']);
 });
 
-test('the merge switch calls commits commits: merge commit or squash, never "steps"', () => {
+test('the merge button calls commits commits: merge commit or squash, never "steps"', async () => {
+  const { otherJoinLabel, otherJoinTitle } = await import('../web/src/joinMethod.js');
   const join = fs.readFileSync(new URL('../web/src/JoinMethod.jsx', import.meta.url), 'utf8');
-  assert.match(join, /'Merge commit: each of its commits is kept in the main line\\'s history\.'/);
-  assert.match(join, /'Squash: its commits become a single new commit on the main line\.'/);
-  assert.match(join, /'Squash into one commit instead' : 'Keep all commits instead'/);
   assert.doesNotMatch(join, /\bsteps?\b/i);
+  for (const m of ['merge', 'squash']) assert.doesNotMatch(`${otherJoinLabel(m)} ${otherJoinTitle(m)}`, /\bsteps?\b/i);
 });

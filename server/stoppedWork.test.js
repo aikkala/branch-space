@@ -169,7 +169,8 @@ test('rendered: the split button, the "This task didn\'t finish" window and the 
   assert.match(text(merge), /Done · 1 of 3 to-dos on Claude's plan/);
   assert.match(text(merge), /Stop suggesting a PR when I merge into main here \(this project\)/);
   assert.match(merge, /title="Turns off only this question about GitHub, in this project\. Merging work Claude didn(?:'|&#x27;)t finish is still asked about every time\."/);
-  assert.match(merge, /<button type="button" class="join-switch-button"[^>]*>Squash into one commit instead<\/button>/);
+  assert.match(text(merge), /Merge here anyway ▾/);
+  assert.doesNotMatch(merge, /join-switch/);
 });
 
 test('the Continue-later button says the reset time short: the time within a day, else the weekday and time', async () => {
