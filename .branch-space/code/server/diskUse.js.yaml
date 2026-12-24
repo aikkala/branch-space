@@ -22,8 +22,8 @@ symbols:
     fingerprint: 855800cd
   pickCleanup:
     description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist, and the results folder of a branch that no longer exists (never a finished one's, whose results may still be moved into the project) - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
-    notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
-    fingerprint: b9b76121
+    notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it). A branch's folders are matched by their name now and by the one from before branch folder names got a hash (fix_ for fix/ä), so old-named folders of a kept branch are kept too.
+    fingerprint: 47206a1c
   pickJobOutputs:
     description: Picks the saved output of Console jobs (chat-jobs/ in the data folder) that Clean up may remove - every run of a tab closed more than two weeks ago where nothing still runs.
     notes: Open tabs, recently closed tabs and tabs with a running job are never picked.
@@ -43,7 +43,7 @@ symbols:
     fingerprint: "677e9765"
   evidenceWasCleaned:
     description: Whether a branch's evidence pictures and files were cleaned up (and none came since), so the review can say so instead of "not found".
-    fingerprint: 168648fe
+    fingerprint: e2a9649d
   applyCleanup:
     description: Removes what was picked, only ever inside the logs, evidence and results folders, checking just before each that nothing started on that branch since, and remembers whose evidence went.
     fingerprint: e4d9407e

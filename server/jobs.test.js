@@ -302,6 +302,51 @@ test('an interrupted job\'s folder, with its uncommitted work, is used as it is'
   }
 });
 
+test('branches that differ only in non-ASCII characters get folders of their own, and can be built at the same time', async () => {
+  const { dir, jobs, cleanup } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'slow'), '');
+    const busyA = working(jobs, 'fix/ä');
+    const busyO = working(jobs, 'fix/ö');
+    const doneA = ended(jobs, 'fix/ä');
+    const doneO = ended(jobs, 'fix/ö');
+    const a = await jobs.start({ branch: 'fix/ä', base: 'main', prompt: 'Fix ä' });
+    const o = await jobs.start({ branch: 'fix/ö', base: 'main', prompt: 'Fix ö' });
+    await Promise.all([busyA, busyO]);
+    assert.notEqual(a.worktree, o.worktree);
+    assert.notEqual(a.log, o.log);
+    assert.match(path.basename(a.worktree), /^fix_-[0-9a-f]{8}$/);
+    jobs.stop('fix/ä');
+    jobs.stop('fix/ö');
+    await Promise.all([doneA, doneO]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('an interrupted job\'s folder named before the hash (fix_ for fix/ä) is still used, with its uncommitted work', async () => {
+  const { dir, repo, repoDir, jobs, cleanup } = await setup();
+  try {
+    let done = ended(jobs, 'fix/ä');
+    await jobs.start({ branch: 'fix/ä', base: 'main', prompt: 'Fix ä' });
+    const job = await done;
+    const folder = path.join(dir, 'data', 'worktrees', 'fix_');
+    await repo.run(['worktree', 'add', '--force', folder, 'fix/ä']);
+    fs.writeFileSync(path.join(folder, 'unsaved.txt'), 'half done');
+    Object.assign(job, { status: 'interrupted' });
+
+    done = ended(jobs, 'fix/ä');
+    const again = await jobs.continueOn({ branch: 'fix/ä' });
+    assert.equal(path.resolve(again.worktree), path.resolve(folder));
+    assert.equal((await done).status, 'done');
+    assert.ok((await filesOn(repoDir, 'fix/ä')).includes('unsaved.txt'));
+    // A folder of that old name that is another branch's is never taken for this one.
+    assert.equal(jobs.ownOpenFolder('fix/ä', { path: path.join(dir, 'data', 'worktrees', 'fix_a'), branch: 'fix/ä' }), null);
+  } finally {
+    cleanup();
+  }
+});
+
 test('Claude may suggest other tasks it noticed: they are kept with the finished job', async () => {
   const { dir, jobs, cleanup } = await setup();
   try {

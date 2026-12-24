@@ -7,6 +7,7 @@ import { bringAlong, broughtPrompt, releaseBroughtAlong } from './bringAlong.js'
 import { findLinks, linkLines, namesOwnFolder } from './depLinks.js';
 import { depEnvLine } from './projectEnv.js';
 import { depToolsPrompt, projectTools } from './toolchains.js';
+import { branchSlug } from './branchFolder.js';
 
 export { findLinks, linkLines, namesOwnFolder };
 
@@ -126,7 +127,7 @@ async function isProject(repo) {
 
 /** Where the copies of the projects a job on `branch` uses go. */
 export function copiesFolder(dataDir, branch) {
-  return path.join(dataDir, 'deps', branch.replace(/[^\w.-]+/g, '_'));
+  return path.join(dataDir, 'deps', branchSlug(branch));
 }
 
 /** A branch name in `repo` like `wanted` that isn't taken yet. */
