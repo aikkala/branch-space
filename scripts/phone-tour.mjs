@@ -421,6 +421,8 @@ export const SCREENS = [
   { name: 'console-made-files', page: 'project', situation: 'A job made files; the person wants to see what it made, and where.', steps: [tap('Console'), tap('Made files'), js(`document.querySelector('.console-tab .also-made')?.scrollIntoView({ block: 'center' })`)], shows: ['Files made or changed by this run', 'in the project folder', 'results/', 'summary.csv'] },
   { name: 'console-made-pictures', page: 'project', situation: 'A job made several plots with long paths; the person wants to see them side by side and open, show or download one.', steps: [tap('Console'), tap('Many pictures'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'validation-loss'] },
   { name: 'console-made-picture-single', page: 'project', situation: 'A job made one plot; the person wants to see it large, not shrunk.', steps: [tap('Console'), tap('One picture'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile'); } if (!n) throw new Error('No picture tile'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Files made or changed by this run', 'loss-curve'] },
+  { name: 'console-made-removed', page: 'project', situation: 'Some files a job made were deleted since (its branch\'s folder was tidied up); the person wants to see which are gone rather than broken pictures and dead links.', steps: [tap('Console'), tap('Removed files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-tile.gone'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-tile.gone'); } if (!n) throw new Error('No removed picture tile'); n.scrollIntoView({ block: 'start' }); })()`)], shows: ['css:.msg-made-tile.gone', '(removed)'] },
+  { name: 'console-made-removed-list', page: 'project', situation: 'Some files a job made were deleted since; the person wants to see that its page and other files are gone, and which are still there.', steps: [tap('Console'), tap('Removed files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-gone-page'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-gone-page'); } if (!n) throw new Error('No removed page'); n.scrollIntoView({ block: 'start' }); })()`)], shows: ['css:.msg-made-gone-page', 'css:.also-made-folder.gone', 'notes.txt'] },
   { name: 'console-made-files-stopped', page: 'project', situation: 'A job made files in a folder too deep to look through whole; the person wants to know whether the list is complete.', steps: [tap('Console'), tap('Made files'), js(`(async () => { let n = document.querySelector('.console-tab .msg-made-stopped'); for (let i = 0; !n && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); n = document.querySelector('.console-tab .msg-made-stopped'); } if (!n) throw new Error('No stopped-early note'); n.scrollIntoView({ block: 'center' }); })()`)], shows: ['Stopped looking early, so this list may be incomplete'] },
   { name: 'console-made-files-open', page: 'project', situation: 'The person looks through the many files a job made, folder by folder.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('.console-tab .also-made-all')?.scrollIntoView({ block: 'start' }); })()`)], shows: ['Show all 8', 'results/'] },
   { name: 'console-made-files-run', page: 'project', situation: 'The person looks for one particular result among the files a job made.', steps: [tap('Console'), tap('Made files'), js(`(async () => { const find = (t) => [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes(t)); const wait = async (t) => { let b = find(t); for (let i = 0; !b && i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); b = find(t); } if (!b) throw new Error('No folder ' + t); return b; }; (await wait('logs/')).click(); (await wait('results/')).click(); (await wait('run1/')).click(); await new Promise((r) => setTimeout(r, 200)); [...document.querySelectorAll('.console-tab .also-made-toggle')].find((b) => b.innerText.includes('run1/'))?.scrollIntoView({ block: 'start' }); })()`)], shows: ['run1/', 'model.pt'] },
@@ -1223,6 +1225,20 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
         'echo "Saved 1 plot"',
       ].join('; '),
     });
+    // …and a finished job whose files were deleted since (as Tidy up or a deleted branch does with a branch's folder): one
+    // picture, its page and a folder of its other files go once it has finished (below), one picture and one file stay,
+    // for the "removed" tiles and tags.
+    await api(p, '/console/jobs', {
+      branch: 'main', name: 'Removed files', command: [
+        "printf 'tidied/\\n' >> .git/info/exclude",
+        'mkdir -p tidied/out',
+        `${plot(500, 250, '#9c6644')} > tidied/accuracy-by-epoch.svg`,
+        `${plot(500, 250, '#3a5a40')} > tidied/still-here.svg`,
+        "echo '<h1>Report</h1>' > tidied/report.html",
+        "printf 'a,b\\n1,2\\n' > tidied/out/scores.csv; echo 'kept' > tidied/notes.txt",
+        'echo "Saved 2 plots, a report and 2 files"',
+      ].join('; '),
+    });
     // …and a job run several times, on main and on feature/farewell ("Unit tests"), beside one run only there ("Lint"), so
     // a version's list of runs groups them by job, with runs on other versions counted (see CommitRuns.jsx).
     const tests = await api(p, '/console/jobs', { branch: 'main', command: 'echo "12 tests passed"', name: 'Unit tests' }).catch((err) => log(`Couldn't start the Unit tests job: ${err.message}`));
@@ -1242,6 +1258,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(p, '/console/jobs', { branch: 'feature/farewell', command: 'echo "lint: no problems"', name: 'Lint' }).catch((err) => log(`Couldn't start the Lint job: ${err.message}`));
     await sleep(3000);
     if (!fs.existsSync(path.join(demoPath, '.git'))) throw new Error('The demo project disappeared while the sample data was made.');
+    for (const rel of ['tidied/accuracy-by-epoch.svg', 'tidied/report.html', 'tidied/out']) fs.rmSync(path.join(demoPath, rel), { recursive: true, force: true });
     // Unsaved edits in the demo's own folder (the tour's temporary copy), for the "unsaved changes" window.
     fs.appendFileSync(path.join(demoPath, 'README.md'), '\nA note written by hand, not saved yet.\n');
     fs.appendFileSync(path.join(demoPath, 'greet.js'), '\n// TODO: greet in other languages too\n');

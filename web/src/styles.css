@@ -1291,6 +1291,14 @@ button.link:hover { background: none; }
 .msg-made-icons .icon-btn:hover, .msg-made-icons .icon-btn:focus-visible { color: var(--c-icon-hover); background: var(--c-made-file); }
 @media (pointer: coarse), (max-width: 700px) { .msg-made-icons .icon-btn { min-width: 36px; min-height: 36px; font-size: 18px; } }
 .msg-made-pages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* A file a run made that is gone since (removed with its branch's folder): a muted tile of the same size, and the tag
+   "(removed)" in the style of "(its branch was removed)" in the Console (see PictureTile in ChatRun.jsx). */
+.msg-made-pic-gone { flex-direction: column; gap: 6px; padding: 12px; border-style: dashed; background: var(--c-card-bg); color: var(--muted); text-align: center; }
+.msg-made-gone-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-made-removed { color: var(--muted); font-style: italic; white-space: nowrap; }
+.msg-made-gone-page { display: inline-flex; align-items: baseline; gap: 4px; }
+.msg-made-gone-page button.link:disabled { color: var(--muted); text-decoration: none; cursor: default; opacity: 1; }
+.also-made-file.gone .also-made-text { color: var(--muted); }
 /* Pictures a command saved outside the branch's copy (OutsidePictures in ChatRun.jsx): set apart from its own files. */
 .msg-made-outside { display: flex; flex-direction: column; gap: 4px; }
 /* "Other files": the other files a command made (OtherFiles in ChatRun.jsx), and the start of one shown under the list. */

@@ -13,6 +13,9 @@ symbols:
   madeLabels:
     description: "Which sub-labels a run's files section shows: only when it has more than one kind of files. When some pictures were saved elsewhere too, the labels of the files in the branch's copy say so (\"Pictures in the copy of feature/x\"), so the heading above is not read as covering the pictures saved elsewhere."
     fingerprint: 6da70b0f
+  folderGone:
+    description: "Whether every file listed in a folder of \"Other files\" is gone, so the folder shows as removed with nothing to open."
+    fingerprint: 05e090c0
   outsideHeading:
     description: "What the card says above the pictures a command saved outside the branch's copy: \"Pictures saved elsewhere\", how many, and the folder when they are all in one."
     fingerprint: e28aedbd
@@ -29,8 +32,8 @@ symbols:
     description: "The plain sentence shown instead of a preview when there is none to show: the file is too big (with its size and the limit), isn't plain text, is empty, or has no preview."
     fingerprint: 01cba2cb
   folderTree:
-    description: "The files as folders, each with its files, the folders inside it, how many files it holds and their total size; a folder holding only one other folder is shown as one (\"results/run1\"), and each folder is named from the one it is shown in. Files too many to list can be given as folders with only their counts and sizes."
-    fingerprint: 18652cf4
+    description: "The files as folders, each with its files, the folders inside it, how many files it holds (and how many of them are gone) and their total size; a folder holding only one other folder is shown as one (\"results/run1\"), and each folder is named from the one it is shown in. Files too many to list can be given as folders with only their counts and sizes."
+    fingerprint: c548c07a
   openSmall:
     description: "Which folders are open at first for a list shown as a whole (the new files in the unsaved-changes window): all of them when it is short, otherwise only what openAtFirst opens."
     fingerprint: f4e6825d
