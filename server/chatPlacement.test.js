@@ -173,3 +173,71 @@ test('a Console that is not next to the chat does not follow it', () => {
   assert.equal(attachedToChat({ x: 432, y: 700, w: 500, h: 100 }, chat), null);
   assert.equal(attachedToChat(null, chat), null);
 });
+
+// A window's usual place set by the person (right-click or long-press on its put-back button, see UsualPlace.jsx).
+import { loadUsual, saveUsual, clearUsual, usualBox, builtInChatWidth } from '../web/src/chatPlacement.js';
+
+const memoryStorage = () => {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
+};
+
+test('a usual place is saved, loaded and cleared per window', () => {
+  const s = memoryStorage();
+  assert.equal(loadUsual('chat', s), null);
+  saveUsual('chat', { x: 600.4, y: 70, w: 500, h: 700 }, s);
+  saveUsual('console', { x: 10, y: 20, w: 300, h: 400 }, s);
+  assert.deepEqual(loadUsual('chat', s), { x: 600, y: 70, w: 500, h: 700 });
+  assert.deepEqual(loadUsual('console', s), { x: 10, y: 20, w: 300, h: 400 });
+  assert.equal(loadUsual('tasks', s), null);
+  clearUsual('chat', s);
+  assert.equal(loadUsual('chat', s), null);
+  assert.deepEqual(loadUsual('console', s), { x: 10, y: 20, w: 300, h: 400 }, 'the other window keeps its own');
+  // Kept apart from where the window was last dragged (saveBox), and not per project.
+  saveBox('console', { x: 1, y: 2, w: 300, h: 300 }, s);
+  assert.deepEqual(loadUsual('console', s), { x: 10, y: 20, w: 300, h: 400 });
+  assert.ok([...s.m.keys()].every((k) => !k.includes('/p/')));
+});
+
+test('a broken or missing stored usual place counts as none, and refusing storage is harmless', () => {
+  const s = memoryStorage();
+  s.setItem('branch-space:usual-place:chat', '{"x":1}');
+  assert.equal(loadUsual('chat', s), null);
+  s.setItem('branch-space:usual-place:chat', 'not json');
+  assert.equal(loadUsual('chat', s), null);
+  const refusing = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }, removeItem: () => { throw new Error('no'); } };
+  assert.equal(loadUsual('chat', refusing), null);
+  saveUsual('chat', { x: 0, y: 0, w: 400, h: 400 }, refusing);
+  clearUsual('chat', refusing);
+});
+
+test('a usual place saved on a big monitor is fitted into a smaller window', () => {
+  const s = memoryStorage();
+  saveUsual('tasks', { x: 2000, y: 900, w: 900, h: 1200 }, s);
+  // A 1280×720 laptop: the box shrinks to fit and moves inside.
+  assert.deepEqual(usualBox('tasks', 1280, 720, { w: 260, h: 140 }, s), { x: 380, y: 0, w: 900, h: 720 });
+  assert.deepEqual(usualBox('tasks', 800, 600, { w: 260, h: 140 }, s), { x: 0, y: 0, w: 800, h: 600 });
+  // Room enough: unchanged.
+  assert.deepEqual(usualBox('tasks', 3000, 2200, { w: 260, h: 140 }, s), { x: 2000, y: 900, w: 900, h: 1200 });
+});
+
+test('the put-back button goes to the person\'s usual place when one is set, else to the built-in one', () => {
+  const s = memoryStorage();
+  assert.equal(usualBox('chat', 1400, 900, undefined, s), null, 'nothing set: the built-in place');
+  saveUsual('chat', { x: 700, y: 60, w: 520, h: 800 }, s);
+  assert.deepEqual(usualBox('chat', 1400, 900, undefined, s), { x: 700, y: 60, w: 520, h: 800 });
+  clearUsual('chat', s);
+  assert.equal(usualBox('chat', 1400, 900, undefined, s), null, 'back to the built-in place');
+});
+
+test('the chat\'s built-in width follows the page: 32% of it, between 380 and 560 pixels', () => {
+  assert.equal(builtInChatWidth(1000), 380);
+  assert.equal(builtInChatWidth(1500), 480);
+  assert.equal(builtInChatWidth(2560), 560);
+  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('--chat-w: clamp(380px, 32vw, 560px)'));
+  assert.ok(css.includes('width: var(--chat-w)'), 'the chat uses it');
+  const beside = css.split('\n').filter((l) => /\.beside-chat\b/.test(l) && /left:/.test(l));
+  assert.ok(beside.filter((l) => l.includes('var(--beside-chat-left)')).length >= 3, 'the beside-chat places follow the chat\'s width');
+  assert.ok(!beside.some((l) => /left: (412|808)px/.test(l)), 'no hard-coded beside-chat place is left');
+});

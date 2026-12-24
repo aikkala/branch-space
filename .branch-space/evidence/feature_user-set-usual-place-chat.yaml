@@ -1,0 +1,35 @@
+done:
+  - A plain click on the put-back button of the chat, the Console, the task list and the branch panel moves the window to the usual place the person set, or else to its built-in place
+  - A right-click or long press on that button opens a small menu with "Make this its usual place" and, only when one is set, "Back to the built-in place"; the button and the menu items have hover text saying so
+  - Usual places are kept per window in this browser's localStorage (not per project), with the shared logic in chatPlacement.js, and are fitted to the current page with clampBox
+  - The chat's built-in desktop width is clamp(380px, 32vw, 560px), and the task list, its buttons and the colour key beside the docked chat follow that width instead of a fixed 412px
+  - With the chat in a usual place of the person's own the task list is not pushed right for it, and the Console still sits beside and follows the chat
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Each window's usual place is saved, loaded and cleared on its own in localStorage, and the put-back target is that place fitted into the current page, or the built-in place when none is set
+    done: [1, 3]
+    files: [web/src/chatPlacement.js, server/chatPlacement.test.js]
+    evidence:
+      - { kind: test, what: Usual place storage, clamping and put-back target, test: server/chatPlacement.test.js }
+      - { kind: command, what: The placement tests, command: "node --test server/chatPlacement.test.js", result: "21 pass, 0 fail" }
+  - claim: The put-back button of the chat and of every Window with an id (Console, task list, branch panel, Code Space's panel) goes to the usual place on a click and opens the usual-place menu on a right-click or long press
+    done: [1, 2]
+    files: [web/src/UsualPlace.jsx, web/src/Window.jsx, web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: picture, what: Chat dragged, right-click menu with only "Make this its usual place", file: desktop-chat-menu.png, result: "Menu shows one item; hover text 'Put the chat back in its usual place (right-click or long-press to change where that is)'" }
+      - { kind: picture, what: Usual place set on the right, chat dragged away, put back clicked, Console opened, file: desktop-chat-put-back-to-usual.png, result: "Chat back at its saved box 916,72 512x928; Console beside it on its left; menu now also shows Back to the built-in place" }
+      - { kind: picture, what: After Back to the built-in place, file: desktop-chat-back-to-builtin.png, result: "Chat docked at 16,56, saved place cleared, task list beside-chat again, Console beside the chat" }
+      - { kind: picture, what: Task list window - usual place set, dragged away, put back, file: desktop-tasks-usual.png, result: "Task list back at its saved box 916,296; both menu items have titles" }
+      - { kind: picture, what: Long press with a touch pointer, file: desktop-chat-long-press.png, result: "Menu opens; the click ending the press doesn't move the chat" }
+  - claim: The chat's built-in width follows the page (380-560px), and what sits beside it on the left (task list, its buttons, the colour key, the branch picture's room) follows that width; the chat's button row stays on one line at the wider widths
+    done: [4, 5]
+    files: [web/src/styles.css, web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: Built-in chat at 1600px wide with the task list beside it, file: desktop-builtin-chat-1600.png, result: "Chat 512px wide, task list at left 544 (beside-chat), key past the list" }
+      - { kind: test, what: CSS uses --chat-w and no hard-coded beside-chat left, test: server/chatPlacement.test.js }
+      - { kind: text, what: Phone tour of chat-top, console, tasks, branch-done at phone and desktop sizes, text: "npm run phone-tour -- --out <outputs>/tour --only chat-top,console,tasks,branch-done (report in the branch results folder, tour/ and tour2/)", result: "Only layout failure was chat-top at 1920 (button row in two at the 560px chat), fixed by moving the send-key hint to its own row up to 620px; rerun in tour2 passes chat-top and console-ask-claude. console-queue-settings/-paused fail on the base branch too (the button now reads 'Pause all slots', commit dabf134)" }
+  - claim: Code Space descriptions cover the new button and functions
+    done: []
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "The changed symbols are confirmed" }

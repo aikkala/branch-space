@@ -5,6 +5,7 @@ import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from 
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
 import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
+import { UsualPlaceButton } from './UsualPlace.jsx';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
 import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
 import { projectPage } from './api.js';
@@ -554,9 +555,8 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
             <Icon d={ICON_MIN} />
           </button>
           {box && !full && !phone && (
-            <button className="chat-icon" onClick={() => onPlacement?.({ box: null, full: false })} title="Put the chat back in its usual place on the left" aria-label="Put the chat back in its usual place">
-              <Icon d={ICON_DOCK} />
-            </button>
+            <UsualPlaceButton id="chat" className="chat-icon" icon={<Icon d={ICON_DOCK} />} label="Put the chat back in its usual place" what="the chat"
+                              onPlace={(b) => onPlacement?.({ box: b, full: false })} current={() => shown} area={() => area} />
           )}
           {!phone && (
             <button className="chat-icon" onClick={toggleFull} title={full ? 'Make the chat smaller again (Esc)' : 'Fill the window with the chat'} aria-label={full ? 'Leave full screen' : 'Full screen'}>

@@ -30,7 +30,7 @@ import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
-import { loadPlacement, savePlacement } from './chatPlacement.js';
+import { builtInChatWidth, loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { prBranchHere } from './reviewClash.js';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
@@ -362,7 +362,7 @@ export default function App() {
       return;
     }
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
-    const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
+    const chatW = chatDocked && W > 700 ? builtInChatWidth(window.innerWidth) + 20 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
     let usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;

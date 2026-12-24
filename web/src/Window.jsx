@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { clampBox, loadBox, moveBox, resizeBox, saveBox } from './chatPlacement.js';
 import { PHONE_QUERY, SIDEWAYS_QUERY } from './touch.js';
 import { windowZ } from './windowOrder.js';
+import { UsualPlaceButton } from './UsualPlace.jsx';
 
 // Movable, resizable windows that can be made small. Every window (the dialogs, the side panel, the task list, the
 // panel in Code Space) is drawn in a `Window`: a thin bar along its top (and its title) moves it, its edges and
 // corners resize it. The bar holds the same buttons as the chat: "–" folds it into a tab at the bottom of the screen,
-// "put back" returns a moved window to its usual place, "full screen" makes it fill the page, and "×" closes it.
+// "put back" returns a moved window to its usual place (the one the person set, see UsualPlace.jsx, or its built-in one), "full screen" makes it fill the page, and "×" closes it.
 // A folded window stays open (nothing typed in it is lost) while the rest of the page can be used; clicking its tab
 // brings it back.
 // On a phone (see usePhone) windows are not moved or resized: styles.css shows them as full-screen or bottom sheets,
@@ -286,12 +287,15 @@ export function Window({ as: Tag = 'div', className = '', id, name, restoreKey, 
                 <WinIcon d={ICON_MIN} />
               </button>
             )}
-            {box && !full && !phone && (
+            {box && !full && !phone && (id ? (
+              <UsualPlaceButton id={id} className="win-icon" icon={<WinIcon d={ICON_DOCK} />} label="Put the window back in its usual place"
+                                what="this window" min={MIN} onPlace={setBox} current={() => shown} area={() => area} />
+            ) : (
               <button type="button" className="win-icon" onClick={() => setBox(null)} aria-label="Put the window back in its usual place"
                       title="Put this window back in its usual place and size">
                 <WinIcon d={ICON_DOCK} />
               </button>
-            )}
+            ))}
             {!phone && (
               <button type="button" className="win-icon" onClick={toggleFull} aria-label={full ? 'Leave full screen' : 'Full screen'}
                       title={full ? 'Make this window smaller again (Esc)' : 'Fill the page with this window'}>

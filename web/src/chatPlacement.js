@@ -133,6 +133,56 @@ export function saveBox(id, box, storage = globalThis.localStorage) {
   }
 }
 
+/**
+ * The chat's built-in width on a desktop page `W` wide: `--chat-w` in styles.css, clamp(380px, 32vw, 560px). The
+ * branch picture leaves this much room on the left while the chat is in its built-in place.
+ */
+export function builtInChatWidth(W) {
+  return clamp(Math.round(W * 0.32), 380, 560);
+}
+
+// A window's usual place set by the person ("Make this its usual place" on its put-back button, see UsualPlace.jsx):
+// one box per window (`id`: 'chat', or a Window's id such as 'console', 'tasks', 'side-panel'), in this browser, for
+// every project. Without one the window's usual place is its built-in one (where styles.css puts it).
+const usualKey = (id) => `branch-space:usual-place:${id}`;
+
+/** The usual place the person set for a window, or null (its built-in place). */
+export function loadUsual(id, storage = globalThis.localStorage) {
+  try {
+    const b = JSON.parse(storage?.getItem(usualKey(id)) ?? 'null');
+    return b && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(b[k])) && b.w > 0 && b.h > 0 ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Make a box a window's usual place. */
+export function saveUsual(id, box, storage = globalThis.localStorage) {
+  try {
+    if (box) storage?.setItem(usualKey(id), JSON.stringify({ x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }));
+  } catch {
+    // Private windows may refuse; the window then keeps its built-in usual place.
+  }
+}
+
+/** Forget a window's usual place: its built-in one is its usual place again. */
+export function clearUsual(id, storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem(usualKey(id));
+  } catch {
+    // (Nothing to forget then.)
+  }
+}
+
+/**
+ * Where a window's put-back button sends it in a W×H area: the usual place the person set, fitted into the area (so a
+ * place set on a big monitor still fits a laptop), or null for its built-in place.
+ */
+export function usualBox(id, W, H, min = CHAT_MIN, storage = globalThis.localStorage) {
+  const usual = loadUsual(id, storage);
+  return usual && W > 0 && H > 0 ? clampBox(usual, W, H, min) : null;
+}
+
 // While the chat is dragged it tells whoever follows it (the Console window, see ConsoleWindow.jsx) where it is drawn
 // at each movement, without telling the page: the page only hears where the chat ended up, when the mouse is let go,
 // so the branch picture isn't redrawn on every movement.
