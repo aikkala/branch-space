@@ -67,6 +67,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
   const [error, setError] = useState(null); // { message, webUrl }
   const ask = useRef(null); // the request Claude is answering, to stop it when the window closes
   const end = useRef(null);
+  const signInBox = useRef(null); // the sign-in box, scrolled into view when it appears
   const shareRef = useRef(null); // the copy of the files to remove when the window closes
   const project = projectIdFromPath();
 
@@ -78,6 +79,9 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
     };
   }, []);
   useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [messages, thinking]);
+  useEffect(() => {
+    if (triedSend) signInBox.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [triedSend]);
   useEffect(() => {
     if (!attachLog || logText !== null) return;
     api('/api/report/app-log').then((d) => setLogText(d.text ?? '')).catch((e) => {
@@ -501,7 +505,7 @@ export function ReportIssueDialog({ onClose, branch = null, draft = null, onSent
           </div>
         )}
         {triedSend && status && !canSend && (
-          <div className="report-signin">
+          <div className="report-signin" ref={signInBox}>
             <GithubSignIn problem={status.github.problem} onCheck={signedIn} checking={checking}
                           lead={status.github.problem === 'missing'
                             ? 'To send it from here, Branch Space needs GitHub’s command-line tool (gh), and it isn’t installed on the computer Branch Space runs on.'

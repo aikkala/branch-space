@@ -1,0 +1,8 @@
+done:
+  - The GitHub sign-in box scrolls into view when it appears after pressing "Send to GitHub" while signed out
+claims:
+  - claim: The sign-in box in the report-issue window is scrolled into view when it first shows
+    done: [1]
+    files: [web/src/ReportIssue.jsx]
+    evidence:
+      - { kind: command, what: Lint and build pass, command: "npm run lint", result: "no errors; vite build ok (not checked visually on a phone)" }
