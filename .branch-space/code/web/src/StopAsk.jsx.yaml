@@ -1,8 +1,9 @@
-description: "The question \"Stop autopilot\" (task list) and \"Stop Claude\" (branch panel) ask while autopilot is building: stop autopilot too (the first, primary button), only stop what was pressed, or cancel. It is drawn on the page itself, not inside the panel it was asked from."
+description: >
+  The question "Stop autopilot" (task list) and "Stop Claude" (branch panel) ask while autopilot is building: Cancel, stop only what was pressed ("Only this branch" or "Only autopilot"), or "Stop both" (the last, primary button). The labels are short so the three stay on one row; the longer explanations are hover text. It is drawn on the page itself, not inside the panel it was asked from.
 symbols:
   StopAsk:
     description: "Puts the question on the page (a portal), because the panels it is asked from have a blurred background that would keep a dialog inside them from covering the page."
     fingerprint: 4694b81c
   StopAskDialog:
-    description: "The dialog itself, with its two answers and Cancel; the answers call `onChoose('both')` or `onChoose('only')`, Cancel sends nothing, and an error from the stop is shown in the dialog."
-    fingerprint: 8cfa59f3
+    description: "The dialog itself, with Cancel and its two answers; the answers call `onChoose('both')` or `onChoose('only')`, Cancel sends nothing, and an error from the stop is shown in the dialog."
+    fingerprint: 035fee03

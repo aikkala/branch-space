@@ -51,7 +51,7 @@ const JOINED = {
   '~/results/summary.csv': ['summary.csv'],
   'output of npm test': ['output of'],
   'task 2: add a goodbye message': ['task'],
-  'autopilot is building greet people by the time of day.': ['autopilot is building'],
+  'autopilot is building greet people by the time of day. stop it too?': ['autopilot is building', 'too?'],
 };
 
 function inCode(text) {

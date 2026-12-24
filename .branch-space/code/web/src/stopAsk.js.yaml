@@ -8,13 +8,13 @@ symbols:
     fingerprint: 1e26cca2
   stopAutopilotAsk:
     description: "Whether the task list's Stop autopilot asks (only when it builds tasks) and what the question says, naming the task or how many, with the labels and hover texts of its answers."
-    fingerprint: 71b29b16
+    fingerprint: a1f001bb
   stopAutopilotRequest:
     description: "The request each answer to the task list's question sends to /api/tasks/autopilot (autopilot off, and also the tasks stopped for \"both\")."
     fingerprint: fdce4905
   stopClaudeAsk:
     description: "Whether the branch panel's Stop Claude asks (only when autopilot builds this branch's task) and what the question and its answers say."
-    fingerprint: 7a349bad
+    fingerprint: 31837dd8
   stopClaudeArgs:
     description: "What each answer to the branch panel's question passes on to stop the job (the branch, and whether autopilot is switched off first)."
     fingerprint: 2f3f7779

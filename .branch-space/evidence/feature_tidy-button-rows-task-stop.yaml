@@ -1,0 +1,39 @@
+done:
+  - The two stop dialogs have short labels (Cancel, Only this branch / Only autopilot, Stop both) on one row, long explanations in hover text
+  - The New task footer is quiet links on the left and Cancel / Add and build / Add to the list on the right, one row on desktop, links on their own line on a phone
+  - Every task window has Remove task at the far left of the main button row; the .task-remove-row styles are gone
+  - Where a task is built is a labelled row with a New branch from / Continue toggle and a shrinking branch select
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The stop dialogs fit three short buttons on one row, Cancel first and the primary last
+    done: [1]
+    files: [web/src/stopAsk.js, web/src/StopAsk.jsx, server/stopAsk.test.js]
+    evidence:
+      - { kind: test, what: Wording and button order, test: server/stopAsk.test.js }
+      - { kind: picture, what: Stop autopilot dialog at 360 px, file: phone/tasks-stop-autopilot-360x740.png }
+      - { kind: picture, what: Stop Claude dialog on desktop, file: desktop/branch-stop-autopilot-1280x800.png }
+  - claim: The New task footer is quiet links left and three buttons right, on one row on desktop
+    done: [2]
+    files: [web/src/Dialogs.jsx, web/src/styles.css, server/uiReview.test.js, server/buttonLabels.test.js]
+    evidence:
+      - { kind: test, what: Footer order and links, test: [server/uiReview.test.js, server/buttonLabels.test.js] }
+      - { kind: picture, what: New task on desktop, file: desktop/new-task-1280x800.png }
+      - { kind: picture, what: New task at 360 px, file: phone/new-task-360x740.png }
+  - claim: Remove task sits at the far left of the button row in every task window
+    done: [3]
+    files: [web/src/Dialogs.jsx, web/src/styles.css, server/taskListScreens.test.js, server/stoppedWork.test.js]
+    evidence:
+      - { kind: test, what: Button order in the task windows, test: [server/taskListScreens.test.js, server/stoppedWork.test.js] }
+      - { kind: picture, what: Failed task window at 360 px, file: phone/task-failed-continue-360x740.png }
+  - claim: Where a task is built is a labelled row with a segmented toggle and a shrinking branch select
+    done: [4]
+    files: [web/src/Dialogs.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: New task at 360 px, file: phone/new-task-360x740.png }
+      - { kind: picture, what: New task on desktop, file: desktop/new-task-1280x800.png }
+      - { kind: text, what: Phone tour of these screens passed (no broken button rows, no two-line labels), result: passed }
+  - claim: The tour and its wording test follow the new texts
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, server/tourWording.test.js, server/stop-autopilot.test.js]
+    evidence:
+      - { kind: test, what: Tour wording, test: server/tourWording.test.js }

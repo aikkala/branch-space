@@ -1129,6 +1129,8 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
    "darker" a see-through black; the light theme turns these around (its block is at the end of this file). */
 :root, [data-theme] {
   --c-primary-ink: var(--text); /* the words on a main button */
+  --c-toggle-on-bg: var(--c-primary); /* the picked half of a two-way toggle (where a task is built) */
+  --c-toggle-on-text: var(--c-primary-ink);
   --c-button-on: rgba(255, 255, 255, 0.1); /* the chosen one of a pair of buttons (a package's "use") */
   --c-soft-bg: rgba(255, 255, 255, 0.04); /* a slightly raised box: summaries, ideas, a commit's message */
   --c-job-status-bg: rgba(255, 255, 255, 0.08); /* a job's small status pill */
@@ -1194,6 +1196,8 @@ button.wide { width: 100%; margin-top: 4px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .actions button { white-space: nowrap; }
 .modal.task-details { width: min(680px, 100%); }
+/* The New task window is as wide as a task's, so its footer (quiet links, three buttons) fits on one row. */
+.modal.new-task-window { width: min(680px, 100%); }
 .error { margin-top: 12px; color: var(--c-conflict); font-size: 14px; }
 .pr-writing { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; padding: 8px 12px; border-radius: 10px; background: var(--c-pr-writing-bg); color: var(--muted); font-size: 13px; }
 .pr-writing > span:not(.spinner) { flex: 1 1 260px; }
@@ -2372,15 +2376,14 @@ h3.question-head { color: var(--c-question); }
 .task-head { display: flex; flex-direction: column; gap: 2px; }
 .task-head-ask { font-size: 13px; font-weight: 500; color: var(--muted); }
 .task-head-title { word-break: break-word; }
-/* "Remove task", on a row of its own under the buttons that build the task. */
-.actions.task-remove-row { justify-content: flex-start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.modal .actions.task-remove-row > button { flex: none; } /* (not stretched across a phone's row like the others) */
-/* The New task window's "Not ready yet? Talk it over first · Save as draft", just above its buttons. */
+/* The New task window's footer: "Not ready? Talk it over first · Save as draft" (quiet links) on the left, the buttons on the right. */
 .new-task-actions { align-items: center; justify-content: space-between; }
 .new-task-later, .new-task-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .new-task-main { justify-content: flex-end; gap: 10px; margin-left: auto; }
-/* "Talk it over first" and "Save as draft" are ordinary buttons (not faint links), so they read as things to press. */
-.new-task-later { gap: 6px 8px; }
+/* "Talk it over first" and "Save as draft" are quiet links in muted text (they are not what the person is mostly here to press). */
+.new-task-later { gap: 4px 8px; }
+.new-task-later button.link { font-size: inherit; }
+.new-task-later button.link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 /* On a phone the links get a line of their own and the three buttons share the next one, never broken in two. */
 @media (max-width: 480px) {
   .new-task-later { flex: 1 1 100%; }
@@ -3208,9 +3211,21 @@ button.cs-review-button { margin-top: 6px; }
 .task-focus { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--c-cs-1); }
 .task-focus .link { margin-left: auto; }
 .task-start-note { margin: 4px 0 0; }
-/* "Claude builds it on a new branch from [branch]": the branch picker sits inside the sentence. */
-.modal .task-from { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 0; font-size: 14px; }
-.modal .task-from .plain-select { display: inline-block; width: auto; max-width: 100%; margin: 0; }
+/* Where a task is built: "Branch [New branch from | Continue] [branch ▾]". The select takes the rest of the row (names are
+   cut with an ellipsis, the full name is its hover text); on a phone it goes under the label and toggle, full width. */
+.modal .task-from { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; margin: 12px 0 0; font-size: 14px; }
+.task-from-label { flex: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+.task-from-toggle { flex: none; display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--c-card-bg); }
+.modal .task-from-toggle button { margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 13.5px; white-space: nowrap; box-shadow: none; }
+.modal .task-from-toggle button + button { border-left: 1px solid var(--border); }
+.modal .task-from-toggle button:hover:not(:disabled):not(.on) { color: var(--text); }
+.modal .task-from-toggle button.on { background: var(--c-toggle-on-bg); color: var(--c-toggle-on-text); font-weight: 600; }
+.modal .task-from-toggle button:disabled:not(.on) { opacity: 0.45; cursor: not-allowed; }
+.modal .task-from .plain-select.task-from-branch { display: block; flex: 1; min-width: 0; width: auto; margin: 0; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .modal .task-from { flex-wrap: wrap; }
+  .modal .task-from .plain-select.task-from-branch { flex: 1 1 100%; }
+}
 /* "continues X" on a task built right on an existing branch. */
 .task-continues { font-weight: 600; }
 /* The New task options (dependency pickers, Code Space summary, model): one card, a row for each, same text size and left edge. */

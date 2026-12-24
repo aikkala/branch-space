@@ -144,11 +144,10 @@ test('rendered: the task list, the open task and the Edit task window', async (t
   const skipped = list.slice(list.indexOf('>Skipped by Claude<'));
   assert.match(skipped, /<span class="task-row-actions"><button[^>]*>Edit<\/button><button[^>]*>Retry<\/button><button class="danger"[^>]*>Remove<\/button><\/span>/);
 
-  // The open task: its title in the heading, Remove on a row of its own, and the project named on the send button.
+  // The open task: its title in the heading, Remove at the far left of the button row, and the project named on the send button.
   assert.match(open, /<h2 class="task-head"><span class="task-head-ask">Build this task\?<\/span><span class="task-head-title">Add a farewell function <span class="task-id">#5<\/span><\/span><\/h2>/);
-  const buildRow = open.slice(open.indexOf('class="actions task-actions"'), open.indexOf('class="actions task-remove-row"'));
-  assert.doesNotMatch(buildRow, /Remove task/);
-  assert.match(open, /<div class="actions task-remove-row"><button class="danger"[^>]*>Remove task<\/button><\/div>/);
+  assert.doesNotMatch(open, /task-remove-row/);
+  assert.match(open, /<div class="actions task-actions"><button class="danger"[^>]*>Remove task<\/button><span class="spacer"><\/span><button[^>]*>Cancel<\/button>/);
   assert.match(open, />Send it to bike-fit<\/button>/);
   assert.doesNotMatch(open, /Send it there/);
 
