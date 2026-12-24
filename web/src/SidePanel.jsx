@@ -34,7 +34,7 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
-import { anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeStepsPart, foldCommits, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
 import { prStatus } from './prStatus.js';
@@ -75,7 +75,7 @@ export function statusText(status, defaultBranch) {
 const STATUS_HINT = {
   clean: 'This branch, compared with the main line here: merging it would go through without clashes',
   conflict: 'This branch, compared with the main line here: both changed the same lines',
-  merged: 'Everything on this branch is already in a branch here (see "Into" below)',
+  merged: 'Everything on this branch is already in another branch here: the main line, or the one "Into main" below names',
   running: 'Claude is building this branch now',
 };
 
@@ -239,6 +239,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   // An open PR is how this branch stands on GitHub: its card moves up, right under what needs the person now, with
   // merging here (without the PR) as its quieter second way in.
   const openPr = !isDefault && pr?.state === 'open';
+  // Everything on the branch is in the main line already (compared with main itself): no "Into main" card then.
+  const inMain = !isDefault && alreadyInMain({ vs, openPr });
   const mergeHere = !running && vs?.status === 'clean' && onMerge
     ? <MergeHereButton branch={branch} into={state.defaultBranch} viaPr={viaPr} primary={!viaPr} onMerge={onMerge} />
     : null;
@@ -304,6 +306,39 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     </>
   );
   const taskText = job ? ((job.questions?.length ? job.originalPrompt ?? job.prompt : job.prompt) ?? '') : '';
+  // The task's details: where it started, how long it took, the model, and so on, as one small muted line; in the card
+  // Claude works on while it runs (under its progress), at the end of Claude's task once it is done.
+  const taskMeta = job && (
+    <p className="muted small task-facts">
+      from {job.base} · {duration(job)}
+      {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
+      {builtWith(job) && ` · ${builtWith(job)}`}
+      {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
+    </p>
+  );
+  // The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there.
+  const taskIssues = job && (
+    <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
+                 note={!state.repo?.github ? null : vs?.status === 'merged'
+                   ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
+                   : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
+  );
+  // Which branch of each other project installed in the environment Claude's commands used (see server/runDeps.js).
+  const taskRunDeps = job && (
+    <>
+      <RunDepsLine deps={job.runDeps} what="task" ran={!running} />
+      {job.runDepWarning && <p className="msg-run-warning small">{job.runDepWarning}</p>}
+    </>
+  );
+
+  // Looking at the branch's code: in "Check the work" (on the main line, with its recent commits). It only views code.
+  const codeSpaceRow = onCodeSpace && (
+    <div className="card-row">
+      <button className="codespace-button" onClick={() => onCodeSpace(branch)} title={CODE_SPACE_TITLE}>
+        ✦ View in Code Space
+      </button>
+    </div>
+  );
 
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
   const parts = {
@@ -362,6 +397,13 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {running && <TaskLine key={`task-line-${job.id}`} text={taskText} />}
         {running && <PlanProgress job={job} />}
         {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
+        {/* The task's details, quietly under its progress: no card of their own while Claude works. */}
+        {running && taskMeta}
+        {running && taskIssues}
+        {running && taskRunDeps}
+        {running && job.attempts?.length > 0 && job.resumeSession && job.resumed !== false && (
+          <p className="muted small">{job.resumed ? 'Claude picked up its earlier conversation, so it remembers what it was doing.' : 'Claude is picking up its earlier conversation…'}</p>
+        )}
         {running && (
           <div className="card-row" data-tour-stack>
             {chatButton}
@@ -376,17 +418,12 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     ),
 
     // What was asked and what Claude did.
+    // (Not in the working layout: while Claude works, the task and its details are in the `now` card.)
     task: job && (
       <section className="side-task side-card">
-        {/* While Claude works the task itself is in the card above (with its progress), and the header says it is
-            working: this card keeps only the task's details. */}
-        <h3>{running ? 'Task details' : <>{taskHeading} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></>}</h3>
-        {/* The GitHub issues this work fixes: merging it says "Fixes #N", so GitHub closes them once that is sent there. */}
-        <FixesIssues issues={branchIssues(branch, state.tasks?.tasks, knownIssues)} className="branch-issues"
-                     note={!state.repo?.github ? null : vs?.status === 'merged'
-                       ? `Closes on GitHub by itself once ${state.defaultBranch ?? 'the main line'} is sent there, if it hasn't already.`
-                       : `Closes on GitHub by itself once this work is merged into ${state.defaultBranch ?? 'the main line'} and sent there.`} />
-        {!running && <TaskText key={`task-text-${job.id}`} text={taskText} />}
+        <h3>{taskHeading} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+        {taskIssues}
+        <TaskText key={`task-text-${job.id}`} text={taskText} />
         {job.status === 'skipped' && (
           <p className="skip-note">Claude skipped this and changed nothing: {job.skipReason}</p>
         )}
@@ -434,33 +471,39 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             )}
           </p>
         )}
-        {/* Which branch of each other project installed in the environment Claude's commands used (see server/runDeps.js). */}
-        <RunDepsLine deps={job.runDeps} what="task" ran={!running} />
-        {job.runDepWarning && <p className="msg-run-warning small">{job.runDepWarning}</p>}
-        <p className="muted small">
-          from {job.base} · {duration(job)}
-          {job.costUsd != null && ` · ≈$${job.costUsd.toFixed(2)} at API prices`}
-          {builtWith(job) && ` · ${builtWith(job)}`}
-          {job.authSource && job.authSource !== 'none' && ` · billed via ${job.authSource}`}
-        </p>
+        {taskRunDeps}
+        {taskMeta}
+        {/* Right under the line with how long it took: where that time went, folded (see buildTime.js). */}
+        <BranchTime key={job.id} job={job} />
       </section>
     ),
 
-    // What changed: the commits since the main line (their files are in the review), with a way to the diff.
-    changes: details?.branch === branch && (
-      <ChangesCard details={details} onDiff={!isDefault && onReviewBranch ? () => onReviewBranch(branch, 'diffs') : null} />
+    // Only on the main line: its recent commits, and Code Space (its "Try it" card is only about trying it).
+    // (A card with nothing in it is hidden: see .hide-empty in styles.css.)
+    changes: isDefault && (
+      <section className="side-card side-main-changes hide-empty">
+        <h3>{details?.branch === branch && details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
+        {details?.branch === branch && <ChangesList details={details} />}
+        {codeSpaceRow}
+      </section>
     ),
 
-    // Checking the work: trying it, reviewing it, and asking Claude about it.
+    // Checking the work: what changed (the commits since the main line, with a way to the diff), then trying it,
+    // reviewing it and asking Claude about it, then looking at its code in Code Space.
     // (A card with nothing in it, as on the main line when it can't be tried here, is hidden: see .hide-empty in styles.css.)
     check: (
       <section className="side-card side-check hide-empty">
         <h3>{isDefault ? 'Try it' : 'Check the work'}</h3>
+        {!isDefault && details?.branch === branch && (
+          <ChangesList key={`changes-${branch}`} details={details} fold heading
+                       onDiff={onReviewBranch ? () => onReviewBranch(branch, 'diffs') : null} />
+        )}
         <div className="card-row" data-tour-stack>
           <TryButton branch={branch} state={state} running={running} onTry={onTry} />
           {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
           {job && !running && chatButton}
         </div>
+        {!isDefault && codeSpaceRow}
       </section>
     ),
 
@@ -480,6 +523,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
 
     // Sending the work in: one "Into main" card with the PR and merging here side by side, what stands in the way
     // (clashes) or says it is in already, and sending the branch to GitHub as a small extra.
+    // (Left out by branchPanelOrder once everything on the branch is in the main line already, see alreadyInMain.)
     sendIn: !isDefault && !running && (
       <IntoMain branch={branch} state={state} vs={vs} pr={pr} viaPr={viaPr} canCreate={canCreatePr} openPr={openPr}
                 unfinished={unfinished} unfinishedText={unfinishedLine(job)} mergeHere={openPr ? null : mergeHere} askAgain={openPr ? null : askAgain}
@@ -494,7 +538,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
                 )} />
     ),
 
-    // Building more from here: a new branch and more work on this one side by side, Code Space, suggesting it.
+    // Building more from here: a new branch and more work on this one side by side, suggesting it.
     buildMore: (
       <section className="side-card side-build hide-empty">
         <h3>Build more</h3>
@@ -508,13 +552,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             </button>
           )}
         </div>
-        {onCodeSpace && (
-          <div className="card-row">
-            <button className="codespace-button" onClick={() => onCodeSpace(branch)} title={CODE_SPACE_TITLE}>
-              ✦ View in Code Space
-            </button>
-          </div>
-        )}
         <SuggestBranch branch={branch} state={state} running={running} suggest={suggest} />
       </section>
     ),
@@ -571,20 +608,19 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         <button
           className="danger wide"
           onClick={() => onRemove(branch)}
-          title={running ? 'Stops Claude first, then removes this branch with the work Claude has in progress (asks first)' : 'Remove this branch (asks first; it can be undone for a short while)'}
+          title={running ? 'Stops Claude first, then removes this branch with the work Claude has in progress (asks first)'
+            : vs?.status === 'merged' ? `Everything on this branch is already in ${state.defaultBranch}, so removing it loses nothing (asks first; it can be undone for a short while)`
+              : 'Remove this branch (asks first; it can be undone for a short while)'}
         >
           {running ? 'Stop Claude and remove branch…' : 'Remove branch…'}
         </button>
       </section>
     ),
-
-    // Quietly at the very end: where the time went while Claude built it (folded; none while it works, see buildTime.js).
-    time: job && <BranchTime key={job.id} job={job} />,
   };
 
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={branch} onClose={onClose}>
-      {branchPanelOrder({ task: !!job, openPr, working }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
+      {branchPanelOrder({ task: !!job, openPr, working, inMain, main: isDefault }).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
     </Window>
   );
 }
@@ -992,21 +1028,30 @@ function ReviewButton({ branch, details, running = false, onReviewBranch }) {
 }
 
 /**
- * "Changes since main": the branch's commits since the main line (on the main line itself, its recent ones), and
- * "± See the diff", which opens the review view at its last step, the changes line by line (the changed files are
- * listed there rather than here). No diff when the branch is in the main line already with no merge that shows what it
- * brought in (`details.unreviewable`), as the review would be empty.
+ * What changed: the branch's commits since the main line (on the main line itself, its recent ones), and "± See the
+ * diff" (`onDiff`), which opens the review view at its last step, the changes line by line (the changed files are
+ * listed there rather than here). With `fold`, only the first few show (see foldCommits) and "Show N more" unfolds the
+ * rest; `heading`: a small heading of its own, as inside "Check the work". No diff when the branch is in the main line
+ * already with no merge that shows what it brought in (`details.unreviewable`), as the review would be empty.
  */
-function ChangesCard({ details, onDiff = null }) {
+export function ChangesList({ details, onDiff = null, fold = false, heading = false }) {
+  const [all, setAll] = useState(false);
+  const { first, rest } = fold ? foldCommits(details.commits) : { first: details.commits, rest: [] };
+  const shown = all ? details.commits : first;
   return (
-    <section className="side-card side-changes">
-      <h3>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h3>
+    <div className="side-changes">
+      {heading && <h4>{details.comparedTo ? `Changes since ${details.comparedTo}` : 'Recent changes'}</h4>}
       {details.commits.length === 0 && <p className="muted small">No changes yet.</p>}
       <ul className="commits">
-        {details.commits.map((c) => (
+        {shown.map((c) => (
           <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
         ))}
       </ul>
+      {rest.length > 0 && (
+        <button type="button" className="link small commits-more" aria-expanded={all} onClick={() => setAll((a) => !a)}>
+          {all ? 'Show fewer' : `Show ${rest.length} more commits`}
+        </button>
+      )}
       {onDiff && details.commits.length > 0 && !details.unreviewable && (
         <div className="card-row">
           <button className="diff-button" onClick={onDiff}
@@ -1015,7 +1060,7 @@ function ChangesCard({ details, onDiff = null }) {
           </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

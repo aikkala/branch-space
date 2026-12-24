@@ -1,10 +1,10 @@
 description: >
-  The order of the parts of a branch's panel, top to bottom, and its smaller working layout while Claude builds the branch, so it reads like the branch's story: what needs the person now, what was asked and what Claude did, what changed, checking the work, sending it in, building more and removing it as the last action, then only what is there to look at: the details, the picture's own controls and the quiet, folded "Where the time went".
+  The order of the parts of a branch's panel, top to bottom, and its smaller working layout while Claude builds the branch, so it reads like the branch's story: what needs the person now, what was asked and what Claude did (with "Where the time went", folded), checking the work (what changed, trying, reviewing, Code Space), sending it in unless it is in the main line already, building more and removing it as the last action, then only what is there to look at: the details and the picture's own controls.
 symbols:
   branchPanelOrder:
     description: >
-      The panel's parts in order. A branch with a Claude task starts with what needs the person now, the task and what changed; the main line and branches without one start with the main line's own pieces and what changed. "New branch from here" has no part of its own: it is in "Build more" on every kind of branch. A branch with an open PR has its PR part high up, right under what needs the person now (or the header). "Remove branch…" comes right after "Build more", the last of the actions, with the details, the "In the picture" card and (only with a task) "Where the time went" after it. While Claude works (`working`) it gives the working layout instead: only the header, what is happening now (the card with Claude's task as one line, its progress and the chat about the work beside Stop), the open PR, the task's details and "Remove branch…", so nothing that waits for Claude (Try it, Review, the changes, merging or a PR, New branch, Code Space, the details) is shown greyed out.
-    fingerprint: ec50c990
+      The panel's parts in order. A branch with a Claude task starts with what needs the person now, the task (its summary, steps and "Where the time went") and "Check the work", which holds what changed; branches without one start with the main line's own pieces and "Check the work"; the main line (`main`) keeps its recent commits as a part of their own before its "Try it". "Into main" is left out once the branch is in the main line already and has no open PR (`inMain`). "New branch from here" has no part of its own: it is in "Build more" on every kind of branch. A branch with an open PR has its PR part high up, right under what needs the person now (or the header). "Remove branch…" comes right after "Build more", the last of the actions, with the details and the "In the picture" card after it. While Claude works (`working`) it gives the working layout instead: only the header, what is happening now (the card with Claude's task as one line, its progress, the task's details as a small line and the chat about the work beside Stop), the open PR and "Remove branch…", so nothing that waits for Claude (Try it, Review, the changes, merging or a PR, New branch, Code Space, the details) is shown greyed out.
+    fingerprint: 7ced6bca
   claudeStepsPart:
     description: >
       Where "Claude's steps" show in the panel: in the "Claude is working" card, under Claude's progress, Chat and Stop, open, while it works, so what it does is in sight; once it has finished, stopped, failed or waits for an answer, folded in the task's card right under Claude's summary, which they belong to. In the details only without a task of Claude's.
@@ -17,3 +17,10 @@ symbols:
     description: >
       Where the panel's scroll goes when it switches between the working and the full layout (as when Claude finishes), so the header and what is happening now stay where the person is: at the top it stays at the top, otherwise the "now" part keeps its place, or comes back right under the header if it had been scrolled out of sight.
     fingerprint: 3a890bfe
+  alreadyInMain:
+    description: >
+      Whether everything on the branch is in the main line already (compared with the main line itself, a squash into it included, not "merged into some branch" as the picture's grey dot means) and it has no open PR, so the panel leaves out its "Into main" card. Once the branch has commits after the merge it is false again.
+    fingerprint: "13765232"
+  foldCommits:
+    description: Splits the branch's commits into the first few shown in "Check the work" and the folded rest, never folding away just one.
+    fingerprint: dab6df54

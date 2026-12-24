@@ -1,0 +1,63 @@
+done:
+  - '"Check the work" holds the commits since main (first few shown, the rest folded) with "See the diff", then the Try it / Review / Chat row; the main line keeps "Try it" with no changes list'
+  - '"View in Code Space" sits in "Check the work" under that row; "Build more" keeps only the new-branch / new-task buttons and suggesting a branch'
+  - 'No "Into main" card when the branch is fully in main (compared with main itself) and has no open PR; "Remove branch…" then says on hover that the work is in main'
+  - 'While Claude works there is no "Task details" card: its line (and issues / run-deps lines) sits muted under the progress in the "now" card, and the scroll anchor keeps working'
+  - '"Where the time went" is folded inside the task card under its "from main · …" line; no separate part at the bottom'
+  - 'Tests, lint, build and the branch screens of the phone tour pass; Code Space descriptions updated'
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The panel order no longer has separate changes or time parts, drops the task part while Claude works, and leaves out "Into main" when the branch is already in main
+    done: [1, 3, 4, 5]
+    files: [web/src/branchPanelOrder.js]
+    evidence:
+      - { kind: test, what: Order, alreadyInMain and foldCommits tests, test: server/branchPanelOrder.test.js }
+      - kind: command
+        what: The order tests
+        command: node --test server/branchPanelOrder.test.js
+        expect: "fail 0"
+  - claim: '"Check the work" lists the commits since main (5 shown, "Show N more commits" for the rest), See the diff, then Try it / Review / Chat, then View in Code Space; the main line keeps a "Recent changes" card (with Code Space) and a plain "Try it" card'
+    done: [1, 2]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Rendered commits list folds after five, test: server/branchPanelCards.test.js }
+      - { kind: test, what: Source checks of the check card's order and Build more without Code Space, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Finished branch, Check the work with changes and Code Space (phone), file: tour-branch2/branch-changes-390x844.png }
+      - { kind: picture, what: Branch without a task, file: tour-branch2/branch-plain-360x740.png }
+      - { kind: picture, what: Main line with Recent changes and Code Space, file: tour-branch2/branch-main-390x844.png }
+  - claim: A branch whose work is all in main (vsDefault status merged, squash included) and has no open PR shows no "Into main" card, and its "Remove branch…" hover says removing it loses nothing; the header hint no longer points at "Into" below
+    done: [3]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: alreadyInMain cases (merged, squashed, open PR, newer commits) and the remove hover text, test: server/branchPanelOrder.test.js }
+      - { kind: text, what: Not in the screenshots, text: "The demo project has no branch already merged into main, so this case is covered by the tests only." }
+  - claim: While Claude works, the task's details line (with issues and run-deps lines) is a small muted line under its progress in the working card, and the separate task card is gone
+    done: [4]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Working layout and the now card's details line, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Working branch on a phone, file: tour-branch2/branch-working-360x740.png }
+      - { kind: picture, what: End of the working panel, only Remove, file: tour-branch2/branch-working-end-390x844.png }
+  - claim: '"Where the time went" is folded at the end of the task card, right under the details line'
+    done: [5]
+    files: [web/src/SidePanel.jsx, web/src/TimeBreakdown.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Time inside the task card, test: server/branchPanelOrder.test.js }
+      - { kind: picture, what: Where the time went opened in the task card, file: tour-branch2/branch-done-time-390x844.png }
+  - claim: The phone tour's branch screens follow the new layout and pass at phone sizes; Code Space descriptions describe the new layout
+    done: [6]
+    files: [scripts/phone-tour.mjs, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - kind: command
+        what: Whole test suite
+        command: npm test
+        expect: "fail 0"
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Build, command: npx vite build }
+      - { kind: file, what: Phone tour of the branch screens (report.md, index.html), file: tour-branch2/report.md, result: "Phone tour passed (10 screens × 2 phone sizes)" }
+  - claim: 'The full phone tour passes apart from new-task-model, whose step pressed the closed chat''s hidden "Change" link (from the base branch); the step now presses the New task window''s own model link'
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: file, what: Full phone tour (report.md), file: tour-full/report.md, result: "Only failing check: new-task-model at all 4 sizes (Didn't reach .model-pick select); every branch screen passed. Saved in the branch's outputs folder." }
+      - { kind: file, what: new-task-model rerun after the fix, file: tour-model2/report.md, result: Phone tour passed }
