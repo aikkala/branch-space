@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { carryVerdict, foldersOf, forkPoints, parseNameStatus, rawMergeOutcome } from './mergeCarry.js';
+import { carryVerdict, foldersOf, forkPoints, latestPoints, parseNameStatus, rawMergeOutcome } from './mergeCarry.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 const A = 'a'.repeat(40);
@@ -36,15 +36,31 @@ test('diff-tree output is read per commit, also for file names that look like a 
 });
 
 test('where each branch split from the main line, and whether it holds commits the main line gained', () => {
-  // A and B on top of the old main line (at X); C merges a second old commit (Y) in: two places, so no one base;
-  // D sits on A, which the main line gained.
+  // A and B on top of the old main line (at X); C merges a second old commit (Y) in: two places, sorted out by
+  // latestPoints; D sits on A, which the main line gained.
   const lines = [`${A} X`, `${B} ${A}`, `${C} X Y`, `${D} ${A}`];
   const forks = forkPoints(lines, [B, C, D, 'e'.repeat(40)], new Set([D]));
-  assert.deepEqual(forks.get(B), { base: 'X', gained: false });
-  assert.deepEqual(forks.get(C), { base: null, gained: false });
-  assert.deepEqual(forks.get(D), { base: 'X', gained: true });
+  assert.deepEqual(forks.get(B), { base: 'X', points: ['X'], gained: false });
+  assert.deepEqual(forks.get(C), { base: null, points: ['X', 'Y'], gained: false });
+  assert.deepEqual(forks.get(D), { base: 'X', points: ['X'], gained: true });
   assert.equal(forks.has('e'.repeat(40)), false, 'a tip not among them (already in the main line) is left out');
   assert.equal(forkPoints(lines, [B, D], new Set(), 1).size, 0, 'nothing answered beyond the budget');
+});
+
+test('a branch that merged the main line in splits from it at the newest of the places it meets it', () => {
+  // The main line's history (oldest F, the floor): F <- P <- Q <- R, and S on F; T merges Q and S.
+  const [F, P, Q, R, S, T] = ['f', 'p', 'q', 'r', 's', 't'].map((c) => c.repeat(40));
+  const lines = [`${R} ${Q}`, `${Q} ${P}`, `${P} ${F}`, `${S} ${F}`, `${T} ${Q} ${S}`];
+  const sets = new Map([
+    ['got-newest', [F, Q]], // split at F, merged Q in since: Q
+    ['twice', [P, R, Q]], // merged the main line in twice: R, whichever order
+    ['crossed', [Q, S]], // neither leads to the other (criss-cross): left for git
+    ['all-in', [S, T]], // T merged S in: T
+    ['unknown', [R, 'u'.repeat(40)]], // a commit the walk didn't cover: left for git
+  ]);
+  const out = latestPoints(lines, F, sets);
+  assert.deepEqual(Object.fromEntries(out), { 'got-newest': Q, twice: R, 'all-in': T });
+  assert.equal(latestPoints(lines, F, new Map([['twice', [P, R]]]), 1).size, 0, 'nothing answered beyond the budget');
 });
 
 test('a branch whose files could meet the main line\'s new changes is not carried', () => {
@@ -228,6 +244,59 @@ test('nothing is carried when the main line went back; after a restart it is car
     assert.equal(back.carried, 0);
     const fresh = new Repo(dir);
     for (const [name, sha] of await tips(dir)) assert.deepEqual(brief(back.out[name]), brief(await fresh.mergeCheck(from, sha)), name);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('branches that merged the main line in ("get newest") keep their check too, from the newest place they meet it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-carry-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    const start = await commit(dir, { 'lib/a.txt': lines(5, 'a'), 'docs/r.txt': lines(9, 'r') });
+    const getNewest = async (name) => {
+      await git(['checkout', '-q', name], { cwd: dir });
+      await git([...ID, 'merge', '-q', '--no-ff', '--no-edit', 'main'], { cwd: dir });
+      await git(['checkout', '-q', 'main'], { cwd: dir });
+    };
+    const names = [...Array.from({ length: 8 }, (_, i) => `newest${i}`), 'twice', 'touches', 'edits-r'];
+    for (let i = 0; i < 8; i++) await branch(dir, `newest${i}`, start, { [`feat/n${i}.txt`]: `newest ${i}\n` });
+    await branch(dir, 'twice', start, { 'feat/t.txt': 'twice\n' });
+    await branch(dir, 'touches', start, { 'lib/a.txt': lines(5, 'a').replace('a line 2', 'branch line 2') });
+    await branch(dir, 'edits-r', start, { 'docs/r.txt': lines(9, 'r').replace('r line 8', 'branch line 8') });
+    // The main line changes docs/r.txt, and every branch gets the newest main line.
+    await commit(dir, { 'docs/r.txt': lines(9, 'r').replace('r line 0', 'main line 0') }, 'main changes r');
+    for (const name of names) await getNewest(name);
+    // Once more, for one of them.
+    const from = await commit(dir, { 'docs/more.txt': 'more\n' }, 'main adds more');
+    await getNewest('twice');
+    // Then a branch lands that changes lib/a.txt and docs/r.txt (where the branches' "get newest" brought main's
+    // change in: that alone must not stop them from being carried over).
+    await branch(dir, 'landing', from, { 'lib/a.txt': lines(5, 'a').replace('a line 2', 'landed line 2'), 'docs/r.txt': lines(9, 'r').replace('r line 4', 'landed line 4') });
+
+    const repo = new Repo(dir);
+    const before = await picture(repo, from, dir);
+    assert.equal(before.out.touches.status, 'clean');
+    assert.equal(before.out['edits-r'].status, 'clean');
+    await git([...ID, 'merge', '-q', '--no-ff', '--no-edit', 'landing'], { cwd: dir });
+    const target = (await git(['rev-parse', 'main'], { cwd: dir })).stdout.trim();
+
+    const calls = [];
+    const run = repo.run.bind(repo);
+    repo.run = (args, opts) => {
+      calls.push(args[0]);
+      return run(args, opts);
+    };
+    const after = await picture(repo, target, dir);
+    repo.run = run;
+    assert.deepEqual([...after.names].sort(), [...Array.from({ length: 8 }, (_, i) => `newest${i}`), 'twice'].sort());
+    // Asked of git again: only the two changing a file the landed branch changed too.
+    assert.equal(calls.filter((c) => c === 'merge-tree').length, 2, calls.join(' '));
+    assert.equal(after.out.touches.status, 'conflict');
+    const fresh = new Repo(dir);
+    for (const [name, sha] of await tips(dir)) {
+      assert.deepEqual(brief(after.out[name]), brief(await fresh.mergeCheck(target, sha)), name);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
