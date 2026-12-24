@@ -138,5 +138,6 @@ These configure Branch Space itself.
 | `CLAUDE_BIN`, `GH_BIN` | `claude`, `gh` | Paths to the Claude Code and GitHub CLIs |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a project opened by its address; `0` turns it off |
 | `PR_CHECK_SECONDS` | `120` | How often to check open PRs; `0` turns it off |
+| `BRANCH_SPACE_GIT_AT_ONCE` | the number of CPU cores, 4 to 16 | How many local git processes run at the same time (fetch and push don't count) |
 | `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees of the project given when it starts (other projects keep the default) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone goes when the project given when it starts is an address |

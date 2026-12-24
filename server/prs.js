@@ -388,15 +388,23 @@ export class PullRequests extends EventEmitter {
 export async function prConflicts(repo, prs, branches, remote = 'origin') {
   const heads = new Map(branches.map((b) => [b.name, b.sha]));
   const out = {};
+  // Each base looked up once (many PRs share one), and each branch compared by the commit id already read.
+  const bases = new Map(); // base -> Promise of { code, sha }
+  const baseTip = (base) => {
+    if (!bases.has(base)) {
+      bases.set(base, repo.run(['rev-parse', '--verify', '-q', `refs/remotes/${remote}/${base}^{commit}`], { allowFail: true })
+        .then(({ code, stdout }) => ({ code, sha: stdout.trim() })));
+    }
+    return bases.get(base);
+  };
   await Promise.all(
     Object.entries(prs).map(async ([branch, pr]) => {
       if (pr.state !== 'open' || !heads.has(branch) || !pr.base) return;
-      const tracking = `refs/remotes/${remote}/${pr.base}`;
-      const { code } = await repo.run(['rev-parse', '--verify', '-q', `${tracking}^{commit}`], { allowFail: true });
-      const against = code === 0 ? tracking : `refs/heads/${pr.base}`;
+      const { code, sha } = await baseTip(pr.base);
+      const against = code === 0 && sha ? sha : `refs/heads/${pr.base}`;
       let check;
       try {
-        check = await repo.mergeCheck(against, `refs/heads/${branch}`);
+        check = await repo.mergeCheck(against, heads.get(branch));
       } catch {
         return; // base branch missing here: nothing to say
       }

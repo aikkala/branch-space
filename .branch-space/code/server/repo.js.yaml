@@ -9,19 +9,20 @@ symbols:
       - Remove, put back, move and roll back branches
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
-      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "2485c2fb"
+      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap).
+    fingerprint: "9847bc10"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
-    fingerprint: c616e671
+    notes: Compares by the commit ids already read, all of them with the main line in one go where git can (compareAllWith).
+    fingerprint: 5426c866
   Repo.validate:
     description: Refuses to go on when the folder is not a git repository.
     fingerprint: d60ffc9f
   Repo.branches:
     description: The local branches with the commit each one points at and when it last changed.
     notes: Names come as they are, also for a branch that shares its name with a tag (which git's short names would write as heads/…).
-    fingerprint: 6bc521f0
+    fingerprint: 3eb7b39f
   Repo.defaultBranch:
     description: Works out which branch is the main line.
     notes: The branch chosen in Settings wins while it exists; otherwise what automaticMainLine works out.
@@ -65,21 +66,51 @@ symbols:
     fingerprint: ee049222
   Repo.resolve:
     description: The commit a branch, commit or other name points at. A branch's name means that branch even when a tag has the same name, and a name starting with a dash is still a name.
-    fingerprint: 3aedccae
+    notes: A commit id already read with the branches is answered without running git.
+    fingerprint: dab00db0
   Repo.squashMerge:
     description: Combines a branch's steps into one new step on the target, with one summary message, moving an open folder of the target along with it.
     fingerprint: a4d54a88
   Repo.mergedInto:
     description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
     notes: >
-      Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged.
-    fingerprint: 3ec8a8b6
+      Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged. Each answer is remembered by the branch and the branches holding its latest commit (see holdersOf), so a commit on one branch doesn't make every branch be worked out again.
+    fingerprint: 72cfb35a
+  Repo.holdersOf:
+    description: For each branch, the other branches that have its latest commit in their history.
+    notes: >
+      Worked out from the last answer: only branches that moved or are new since are asked about (two git calls each), the rest kept, since whether one commit is in another's history never changes. Starts afresh when git saw a branch somewhere other than expected.
+    fingerprint: 92965bee
+  Repo.cacheCap:
+    description: How many entries each of the Repo's caches keeps, enough for every branch and remote branch, so a refresh never pushes out what it is about to ask for again.
+    fingerprint: 98145ca6
+  remember:
+    description: Keeps a value in a cache, forgetting the oldest entries beyond its size.
+    fingerprint: 845c848b
+  Repo.knowCommits:
+    description: Notes the commit ids read with the branches, so resolve() can answer for them without running git.
+    fingerprint: d1902bc7
+  Repo.compareAllWith:
+    description: >
+      Compares every branch and remote branch with one commit (the main line) in a single git call when several haven't been yet: whether each is in its history or the other way round, and how many commits of its own each has.
+    notes: Uses git's ahead-behind (git 2.41 and later); on an older git it does nothing and the per-branch calls answer as before.
+    fingerprint: e8358aaf
+  Repo.relation:
+    description: How two commits relate (the same, one in the other's history either way, or apart), with one git call instead of two, remembering both answers.
+    fingerprint: f35ee6cd
+  Repo.isAncestor:
+    description: Whether one commit is part of another's history; remembered for commit ids, since the answer never changes.
+    fingerprint: ac69d603
+  Repo.oldestReflogLines:
+    description: The oldest line of each branch's record of moves, for many branches with one git call (each on its own if that call fails).
+    fingerprint: "71735711"
   Repo.branchHistory:
     description: Where a branch has pointed over time and when, from git's own record of branch moves.
     fingerprint: d46d16e0
   Repo.branchStarts:
     description: Where each branch was first made, on which commit, when, and from which branch when git's record of branch moves names one. Sent with the branches so the picture draws a just-made branch starting from the branch it came from.
-    fingerprint: ca84c562
+    notes: Reads the records of up to 500 branches with one git call, and remembers each answer by the branch and its commit.
+    fingerprint: 3d8c999d
   Repo.createBranch:
     description: Makes a new branch on a commit and, when it is made from a branch, writes that branch's name into git's record of branch moves (kept even where git keeps none by default), so the picture can tell where it came from.
     fingerprint: 7727a01c

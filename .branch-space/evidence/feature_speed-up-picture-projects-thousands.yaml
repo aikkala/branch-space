@@ -1,0 +1,58 @@
+done:
+  - The picture's request for a project with thousands of branches no longer starts git processes for each branch all at once; only a few run at a time
+  - Commit ids already read with the branches are reused instead of being looked up again for each branch
+  - Opening a project with 2,000 branches and refreshing its picture are much faster and use much less memory, with the same answers as before
+  - Tests cover the limit, the reuse and the remembered answers; the speed-up is measured with a repeatable benchmark
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: At most a few local git processes run at the same time (CPU cores, 4 to 16; BRANCH_SPACE_GIT_AT_ONCE changes it), the rest wait in order; fetch, push, clone and the like are not held up
+    done: [1]
+    files: [server/git.js, docs/running.md, .branch-space/code/server/git.js.yaml]
+    evidence:
+      - { kind: test, what: Limit holds and every call still answers; network commands recognised, test: server/manyBranches.test.js }
+      - { kind: table, what: Most git processes at once (2,000 branches), table: "before: 4004 | after: 15", result: Measured with scripts/bench-picture.mjs }
+  - claim: The picture compares each branch with the main line by the commit ids it just read, and resolve() answers for known commit ids without git; PR checks look each base up once
+    done: [2]
+    files: [server/project.js, server/repo.js, server/prs.js, .branch-space/code/server/repo.js.yaml, .branch-space/code/server/prs.js.yaml, .branch-space/code/server/project.js.yaml]
+    evidence:
+      - { kind: test, what: A second picture with nothing changed runs at most 8 git calls and no rev-parse, test: server/manyBranches.test.js }
+      - { kind: test, what: Existing PR conflict, merge and cleanup tests still pass, test: [server/prs.test.js, server/repo.test.js, server/cleanup.test.js] }
+  - claim: >
+      Answers that never change are remembered and caches grow with the number of branches (they used to hold 2,000-5,000
+      entries, so with 2,000+ branches findMerged re-asked git about every branch on each refresh); merged-into is worked
+      out from its last answer so a commit on one branch only asks about that branch; one merge-base call replaces two;
+      all branches are compared with the main line in one git call (ahead-behind, git 2.41+, falling back on older git);
+      reflogs are read 500 branches per call; findMerged asks its questions side by side
+    done: [3]
+    files: [server/repo.js, server/cleanup.js, .branch-space/code/server/repo.js.yaml]
+    evidence:
+      - { kind: test, what: Merged-into stays equal to a fresh read through commits, merges, new, removed and moved branches, test: server/manyBranches.test.js }
+      - { kind: test, what: One-call comparison gives the same checks and counts as the per-branch way (older git), test: server/manyBranches.test.js }
+      - { kind: test, what: Batched reflog read equals reading each branch; a removed branch falls back, test: server/manyBranches.test.js }
+      - kind: table
+        what: GET /api/p/<id>/state for a repository with 2,000 branches (1,000 also on a remote), same machine and script
+        table: |
+          | | before | after |
+          |---|---|---|
+          | First picture (opening) | 49.9 s | 5.8 s |
+          | Refresh, nothing changed | 22.7-23.5 s | 0.14-0.15 s |
+          | Refresh after a commit on one branch | 28.9-30.8 s | 0.20-0.23 s |
+          | Refresh after a merge into main | 68.5 s | 2.7 s |
+          | Most memory (server + git processes) | 757 MB | 276 MB |
+          | Most git processes at once | 4004 | 15 |
+        result: Old code run by exporting HEAD before the change to a temporary folder and running the same script there; raw numbers in before.json and after.json in the branch's outputs folder
+  - claim: scripts/bench-picture.mjs times the picture for N branches in a sealed-off test copy (temporary home, spare port, stand-ins for claude and gh) and can fail when refreshes are slow
+    done: [3, 4]
+    files: [scripts/bench-picture.mjs, .branch-space/code/scripts/bench-picture.mjs.yaml, docs/development.md]
+    evidence:
+      - kind: command
+        what: Refreshes of a 2,000-branch picture stay under 3 s (old code took 23-31 s)
+        command: node scripts/bench-picture.mjs --branches 2000 --refreshes 2 --max-refresh 3
+        expect: Every refresh within 3 s
+        result: "First picture 5.98 s, refreshes 0.14-0.22 s, after a merge into main 2.64 s"
+  - claim: New tests for all of the above
+    done: [4]
+    files: [server/manyBranches.test.js]
+    evidence:
+      - { kind: test, what: 8 tests, test: server/manyBranches.test.js }
+      - { kind: command, what: Full suite, command: npm test, result: "2620 tests, 2614 pass, 0 fail, 6 skipped" }

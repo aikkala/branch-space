@@ -3,8 +3,18 @@ description: >
 symbols:
   git:
     description: Runs one git command and gives back what it printed and how it ended, failing unless told a failure is fine.
-    notes: Never asks for a password in a terminal, and runs git with its messages in English (LC_ALL=C) because the server matches some of them; extra environment variables can be given (such as a separate copy of git's list of files).
-    fingerprint: e36a820e
+    notes: >
+      Never asks for a password in a terminal, and runs git with its messages in English (LC_ALL=C) because the server matches some of them; extra environment variables can be given (such as a separate copy of git's list of files). Only a few local git commands run at a time (as many as the computer has cores, 4 to 16; BRANCH_SPACE_GIT_AT_ONCE changes it) and the rest wait their turn, so a project with thousands of branches doesn't start thousands of processes at once; downloads and uploads (fetch, push, clone…) are not held up by the limit.
+    fingerprint: 677265d7
+  gitCommand:
+    description: Finds git's own command (log, fetch, …) among a call's arguments, past options such as -c, so network commands can be told apart.
+    fingerprint: d542f639
+  setGitAtOnce:
+    description: Changes how many local git processes may run at the same time, or puts the usual number back; for tests.
+    fingerprint: 1fc11f6b
+  gitLoad:
+    description: How many local git processes run and wait now, and the most that ran at once; for tests and checks.
+    fingerprint: 7407d690
   needsSignIn:
     description: Tells whether a failed git download was refused for want of a sign-in, so it is worth trying again with GitHub's.
     fingerprint: 68181cba

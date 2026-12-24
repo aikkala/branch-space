@@ -1,11 +1,74 @@
 import { execFile } from 'node:child_process';
+import os from 'node:os';
+
+// How many git processes run at the same time (the rest wait their turn). A project with thousands of branches asks
+// several things of each one for every picture; started all at once they took seconds of the computer's time and
+// hundreds of MB just for the processes. Commands that mostly wait for the network (see NETWORK) don't count.
+const DEFAULT_AT_ONCE = Math.max(4, Math.min(16, os.availableParallelism?.() ?? os.cpus().length));
+let atOnce = Number(process.env.BRANCH_SPACE_GIT_AT_ONCE) > 0 ? Number(process.env.BRANCH_SPACE_GIT_AT_ONCE) : DEFAULT_AT_ONCE;
+let running = 0;
+let most = 0;
+const waiting = [];
+// Talking to another computer can take minutes (or hang until a timeout): those never hold up the local ones.
+const NETWORK = new Set(['fetch', 'push', 'pull', 'clone', 'ls-remote']);
+
+/** git's own command among `args` ('log', 'fetch', …), past options such as `-c name=value` and `-C dir`. */
+export function gitCommand(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = String(args[i]);
+    if (a === '-c' || a === '-C' || a === '--git-dir' || a === '--work-tree') i++;
+    else if (!a.startsWith('-')) return a;
+  }
+  return null;
+}
+
+/** Change how many git processes may run at once (tests); without `n`, back to the usual number. */
+export function setGitAtOnce(n) {
+  atOnce = n > 0 ? n : DEFAULT_AT_ONCE;
+  while (running < atOnce && waiting.length) waiting.shift()();
+}
+
+/** How many local git processes run now, how many wait, and the most that ran at once since `reset`. */
+export function gitLoad({ reset = false } = {}) {
+  const out = { running, waiting: waiting.length, most, atOnce };
+  if (reset) most = running;
+  return out;
+}
+
+/** Wait for a free place among the git processes; resolves with the function that gives it back. */
+function turn() {
+  const take = () => {
+    running++;
+    most = Math.max(most, running);
+    let given = false;
+    return () => {
+      if (given) return;
+      given = true;
+      running--;
+      if (running < atOnce && waiting.length) waiting.shift()();
+    };
+  };
+  if (running < atOnce) return Promise.resolve(take());
+  return new Promise((resolve) => waiting.push(() => resolve(take())));
+}
 
 /**
  * Run git and resolve with { code, stdout, stderr }.
  * Throws on non-zero exit unless `allowFail` is set. `env`: extra environment variables for git (e.g. GIT_INDEX_FILE).
  * git runs with its messages in English (LC_ALL=C), so the ones the server matches read the same everywhere.
+ * At most a few local git processes run at a time (see DEFAULT_AT_ONCE); the others wait in order.
  */
-export function git(args, { cwd, allowFail = false, input, env = null } = {}) {
+export async function git(args, opts = {}) {
+  if (NETWORK.has(gitCommand(args))) return runGit(args, opts);
+  const done = await turn();
+  try {
+    return await runGit(args, opts);
+  } finally {
+    done();
+  }
+}
+
+function runGit(args, { cwd, allowFail = false, input, env = null } = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'git',

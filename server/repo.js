@@ -8,6 +8,22 @@ import { notesBetween, withNotes } from './releaseNotes.js';
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
 const MERGE_METHOD_KEY = 'branchspace.mergemethod';
+// The fewest entries each of the Repo's caches keeps; a project with more branches keeps more (see Repo.cacheCap), so a
+// cache never forgets entries the very next picture asks for again.
+const CACHE_MIN = 5000;
+const FULL_SHA = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+// How many branches' records of moves one git call reads (see Repo.branchStarts): few enough to stay well within the
+// length of a command line.
+const STARTS_AT_ONCE = 500;
+// From how many branches not yet compared with the main line all of them are compared in one call (compareAllWith).
+const COMPARE_ALL_FROM = 8;
+
+/** Keep `value` under `key` in `map`, forgetting the oldest entries beyond `cap`. */
+export function remember(map, key, value, cap = CACHE_MIN) {
+  map.set(key, value);
+  while (map.size > cap) map.delete(map.keys().next().value);
+  return value;
+}
 
 /**
  * `message` with a "Fixes #N" line for each GitHub issue number in `issues` that it doesn't already close, so GitHub
@@ -165,6 +181,23 @@ export class Repo {
     // Branch Space's record of branches that joined a line as one combined step (a Squashes, see squash.js); set by
     // the project. Without it only git's own history counts.
     this.squashes = null;
+    // Commit ids already read from git (the branches' and remote branches' tips): resolve() needn't ask git again.
+    this.commitIds = new Set();
+    this.refCount = 0;
+  }
+
+  /**
+   * How many entries each cache keeps: enough for every branch, remote branch and pair of them the picture asks
+   * about, so that with thousands of branches a refresh doesn't push out what it is about to ask for again.
+   */
+  get cacheCap() {
+    return Math.max(CACHE_MIN, 4 * this.refCount);
+  }
+
+  /** Note commit ids read from git, so resolve() can answer for them without running git. */
+  knowCommits(shas) {
+    if (this.commitIds.size > 4 * this.cacheCap) this.commitIds.clear();
+    for (const sha of shas) if (FULL_SHA.test(sha)) this.commitIds.add(sha);
   }
 
   run(args, opts = {}) {
@@ -181,15 +214,21 @@ export class Repo {
       'for-each-ref',
       'refs/heads',
       // (lstrip=2, not refname:short, which writes heads/v1 for a branch that has the same name as a tag.)
-      `--format=%(refname:lstrip=2)${SEP}%(objectname)${SEP}%(committerdate:unix)`,
+      `--format=%(refname:lstrip=2)${SEP}%(objectname)${SEP}%(committerdate:unix)${SEP}%(objecttype)`,
     ]);
-    return stdout
+    const commits = [];
+    const out = stdout
       .split('\n')
       .filter(Boolean)
       .map((line) => {
-        const [name, sha, time] = line.split(SEP);
+        const [name, sha, time, type] = line.split(SEP);
+        if (type === 'commit') commits.push(sha);
         return { name, sha, time: Number(time) };
       });
+    this.knowCommits(commits);
+    this.localCount = out.length;
+    this.refCount = out.length + (this.remoteCount ?? 0);
+    return out;
   }
 
   /**
@@ -200,20 +239,26 @@ export class Repo {
     const { stdout } = await this.run([
       'for-each-ref',
       'refs/remotes',
-      `--format=%(refname)${SEP}%(objectname)${SEP}%(committerdate:unix)${SEP}%(symref)`,
+      `--format=%(refname)${SEP}%(objectname)${SEP}%(committerdate:unix)${SEP}%(symref)${SEP}%(objecttype)`,
     ]);
-    return stdout
+    const commits = [];
+    const out = stdout
       .split('\n')
       .filter(Boolean)
       .map((line) => {
-        const [ref, sha, time, symref] = line.split(SEP);
+        const [ref, sha, time, symref, type] = line.split(SEP);
         if (symref) return null; // origin/HEAD just points at another remote branch
+        if (type === 'commit') commits.push(sha);
         const name = ref.replace(/^refs\/remotes\//, '');
         const slash = name.indexOf('/');
         if (slash < 0) return null;
         return { name, remote: name.slice(0, slash), branch: name.slice(slash + 1), sha, time: Number(time) };
       })
       .filter(Boolean);
+    this.knowCommits(commits);
+    this.remoteCount = out.length;
+    this.refCount = out.length + (this.localCount ?? 0);
+    return out;
   }
 
   /**
@@ -224,16 +269,23 @@ export class Repo {
    */
   async remoteVsDefault(remoteBranches, branches, defaultBranch) {
     let target = null;
-    if (branches.some((b) => b.name === defaultBranch)) target = defaultBranch;
-    else target = remoteBranches.find((r) => r.branch === defaultBranch && r.remote === 'origin')?.name ?? null;
+    let targetSha = null;
+    const local = branches.find((b) => b.name === defaultBranch);
+    if (local) [target, targetSha] = [defaultBranch, local.sha];
+    else {
+      const there = remoteBranches.find((r) => r.branch === defaultBranch && r.remote === 'origin');
+      if (there) [target, targetSha] = [there.name, there.sha];
+    }
     const out = {};
     if (!target) return out;
+    // (The commit ids already read, so nothing is looked up again for each branch, and all compared in one go.)
+    await this.compareAllWith(targetSha, remoteBranches.map((r) => r.sha)).catch(() => false);
     await Promise.all(
       remoteBranches
         .filter((r) => r.name !== target)
         .map(async (r) => {
           try {
-            out[r.name] = await this.mergeCheck(target, r.sha);
+            out[r.name] = await this.mergeCheck(targetSha, r.sha);
           } catch {
             // e.g. git couldn't work it out: no comparison rather than a broken picture
           }
@@ -266,8 +318,7 @@ export class Repo {
             const [behind, ahead] = stdout.trim().split(/\s+/).map(Number);
             counts = { ahead: ahead || 0, behind: behind || 0 };
           }
-          this.compareCache.set(key, counts);
-          if (this.compareCache.size > 5000) this.compareCache.delete(this.compareCache.keys().next().value);
+          remember(this.compareCache, key, counts, this.cacheCap);
         }
         out[r.name] = { local: r.branch, ...this.compareCache.get(key) };
       }),
@@ -722,9 +773,12 @@ export class Repo {
         const own = b.name === defaultBranch || !base;
         const key = `${own ? '' : base}:${b.sha}`;
         if (!this.countCache.has(key)) {
-          const { stdout } = await this.run(['rev-list', '--count', own ? b.sha : `${base}..${b.sha}`]);
-          this.countCache.set(key, Number(stdout.trim()) || 0);
-          if (this.countCache.size > 5000) this.countCache.delete(this.countCache.keys().next().value);
+          // A branch already known to be all in the main line has none of its own (see mergeCheck): no git needed.
+          if (!own && this.knownAncestor(b.sha, base) === true) remember(this.countCache, key, 0, this.cacheCap);
+          else {
+            const { stdout } = await this.run(['rev-list', '--count', own ? b.sha : `${base}..${b.sha}`]);
+            remember(this.countCache, key, Number(stdout.trim()) || 0, this.cacheCap);
+          }
         }
         counts[b.name] = this.countCache.get(key);
       }),
@@ -742,46 +796,96 @@ export class Repo {
    * out. `names` (optional) limits which branches are checked.
    */
   async mergedInto(branches, names) {
-    this.mergedIntoCache ??= new Map(); // `${sha}|${other shas}` -> [names]
-    const check = names ? branches.filter((b) => names.includes(b.name)) : branches;
+    this.mergedIntoCache ??= new Map(); // `${name}:${sha}|${main}|${fingerprint of its holders}` -> [names]
+    const wanted = names ? new Set(names) : null;
+    const check = wanted ? branches.filter((b) => wanted.has(b.name)) : branches;
+    if (branches.length < 2) return {};
+    const tips = new Map(branches.map((o) => [o.name, o.sha]));
+    const holding = await this.holdersOf(branches, check);
+    const main = await this.defaultBranch(branches);
     const out = {};
     await Promise.all(
       check.map(async (b) => {
         // Right after a fast-forward the other branch sits on the very same commit, so those count as others too
         // (but only for the fast-forward check: a merge commit always moves the other branch past it).
-        const others = branches.filter((o) => o.name !== b.name);
-        if (others.length === 0) return;
-        const key = `${b.sha}|${others.map((o) => `${o.name}:${o.sha}`).sort().join(',')}`;
+        const holders = holding.get(b.name) ?? [];
+        // The answer depends only on the branches that have its latest commit, and where they are: one short
+        // fingerprint of them (so a branch moving elsewhere doesn't make every branch be asked about again).
+        const them = crypto.createHash('sha1').update(holders.map((n) => `${n}:${tips.get(n)}`).sort().join('\n')).digest('hex');
+        const key = `${b.name}:${b.sha}|${b.name === main}|${them}`;
         if (!this.mergedIntoCache.has(key)) {
           let result = [];
-          const { stdout: containing } = await this.run(
-            ['for-each-ref', '--contains', b.sha, '--format=%(refname:lstrip=2)', 'refs/heads'],
-            { allowFail: true },
-          );
-          const holders = containing.split('\n').filter(Boolean).filter((n) => others.some((o) => o.name === n));
-          const ahead = holders.filter((n) => others.find((o) => o.name === n).sha !== b.sha);
+          const ahead = holders.filter((n) => tips.get(n) !== b.sha);
           // Was it brought in by a merge (rather than just being an older point on that branch's own line)?
           const { stdout: merges } = ahead.length
-            ? await this.run(
-                ['rev-list', '--merges', '--parents', ...ahead.map((n) => `refs/heads/${n}`), '--not', b.sha],
-                { allowFail: true },
-              )
+            ? await this.run(['rev-list', '--merges', '--parents', ...new Set(ahead.map((n) => tips.get(n))), '--not', b.sha], { allowFail: true })
             : { stdout: '' };
           if (merges.split('\n').some((line) => line.split(' ').slice(2).includes(b.sha))) result = ahead;
-          else if (holders.length && b.name !== (await this.defaultBranch(branches))) {
+          else if (holders.length && b.name !== main) {
             // No merge commit: was its own work fast-forwarded into any of them? (Not asked of the main line: a
             // branch that caught up with it took in main's work, main wasn't merged into that branch.)
             const ff = await Promise.all(holders.map((n) => this.fastForwardedInto(b, n)));
             result = holders.filter((_, i) => ff[i]);
           }
-          this.mergedIntoCache.set(key, result);
-          if (this.mergedIntoCache.size > 2000) this.mergedIntoCache.delete(this.mergedIntoCache.keys().next().value);
+          remember(this.mergedIntoCache, key, result, this.cacheCap);
         }
         const result = this.mergedIntoCache.get(key);
         if (result.length) out[b.name] = result;
       }),
     );
     return out;
+  }
+
+  /**
+   * For each branch in `check`, the other branches whose latest commit has its latest commit in its history:
+   * Map name -> [names]. Worked out from the last answer where it can: whether one commit is part of another's history
+   * never changes, so only the branches that moved (or are new) since are asked about, with two git calls each (the
+   * branches holding its new commit, and the branches whose commits its new commit holds), instead of one call for
+   * every branch whenever any branch moves.
+   */
+  async holdersOf(branches, check = branches) {
+    const tips = new Map(branches.map((b) => [b.name, b.sha]));
+    const before = this.holdersMemo ?? { tips: new Map(), holders: new Map() };
+    const moved = branches.filter((b) => before.tips.get(b.name) !== b.sha);
+    const list = async (how, sha) => {
+      const { code, stdout } = await this.run(['for-each-ref', how, sha, '--format=%(refname:lstrip=2) %(objectname)', 'refs/heads'], { allowFail: true });
+      if (code !== 0) return null;
+      return stdout.split('\n').filter(Boolean).map((line) => {
+        const at = line.lastIndexOf(' ');
+        return { name: line.slice(0, at), sha: line.slice(at + 1) };
+      });
+    };
+    let reliable = true; // false when git saw a branch somewhere else than `branches` says (it moved meanwhile)
+    const seen = (refs) => {
+      if (!refs) return (reliable = false), [];
+      const known = refs.filter((r) => tips.has(r.name));
+      if (known.some((r) => tips.get(r.name) !== r.sha)) reliable = false;
+      return known.map((r) => r.name);
+    };
+    // The branches whose latest commits each moved branch's new commit holds (its new commit may have brought them in).
+    const takenIn = new Map(); // moved branch -> Set of branches it holds
+    const fresh = before.tips.size > 0 && moved.length < check.length;
+    if (fresh) {
+      await Promise.all(moved.map(async (x) => takenIn.set(x.name, new Set(seen(await list('--merged', x.sha))))));
+    }
+    // A branch that hasn't moved: the branches that haven't moved either still hold it (or not) as before; of the
+    // moved ones, those whose new commit holds it.
+    const update = (name, last) => {
+      const kept = last.filter((n) => tips.has(n) && before.tips.get(n) === tips.get(n));
+      const gained = moved.filter((x) => x.name !== name && takenIn.get(x.name)?.has(name)).map((x) => x.name);
+      return [...new Set([...kept, ...gained])].sort();
+    };
+    const unmoved = (name) => tips.has(name) && before.tips.get(name) === tips.get(name);
+    const known = new Map(); // every branch whose holders are known now, also ones not asked about this time
+    if (fresh) for (const [name, last] of before.holders) if (unmoved(name)) known.set(name, update(name, last));
+    const holders = new Map();
+    await Promise.all(check.map(async (b) => {
+      if (!known.has(b.name)) known.set(b.name, seen(await list('--contains', b.sha)).filter((n) => n !== b.name).sort());
+      holders.set(b.name, known.get(b.name));
+    }));
+    // Kept for next time only when git's answers were about the branches as given.
+    this.holdersMemo = reliable ? { tips, holders: known } : null;
+    return holders;
   }
 
   /**
@@ -810,23 +914,52 @@ export class Repo {
    */
   async branchStarts(branches) {
     this.startsCache ??= new Map(); // `${name}:${sha}` -> start or null
+    const key = (b) => `${b.name}:${b.sha}`;
+    const missing = branches.filter((b) => !this.startsCache.has(key(b)));
+    // Many branches' records read with one git call per batch (git walks them all at once), rather than one per branch.
+    const batches = [];
+    for (let i = 0; i < missing.length; i += STARTS_AT_ONCE) batches.push(missing.slice(i, i + STARTS_AT_ONCE));
+    await Promise.all(batches.map(async (batch) => {
+      const oldest = await this.oldestReflogLines(batch.map((b) => b.name));
+      for (const b of batch) {
+        const line = oldest.get(b.name);
+        remember(this.startsCache, key(b), line ? parseBranchStart(line) : null, this.cacheCap);
+      }
+    }));
     const out = {};
-    await Promise.all(
-      branches.map(async (b) => {
-        const key = `${b.name}:${b.sha}`;
-        if (!this.startsCache.has(key)) {
-          const { code, stdout } = await this.run(
-            ['log', '-g', '--date=unix', `--format=%H${SEP}%gd${SEP}%gs`, `refs/heads/${b.name}`, '--'],
-            { allowFail: true },
-          );
-          const oldest = code === 0 ? stdout.split('\n').filter(Boolean).pop() : null;
-          this.startsCache.set(key, oldest ? parseBranchStart(oldest) : null);
-          if (this.startsCache.size > 2000) this.startsCache.delete(this.startsCache.keys().next().value);
-        }
-        const start = this.startsCache.get(key);
-        if (start) out[b.name] = start;
-      }),
-    );
+    for (const b of branches) {
+      const start = this.startsCache.get(key(b));
+      if (start) out[b.name] = start;
+    }
+    return out;
+  }
+
+  /**
+   * The oldest line of each branch's record of moves (`sha SEP name@{time} SEP message`, see parseBranchStart):
+   * Map name -> line, leaving out branches with no record. One git call for them all; if it fails (say, one of them
+   * was removed meanwhile), each branch is read on its own.
+   */
+  async oldestReflogLines(names) {
+    const out = new Map();
+    if (!names.length) return out;
+    const args = ['log', '-g', '--date=unix', `--format=%H${SEP}%gD${SEP}%gs`];
+    const all = await this.run([...args, ...names.map((n) => `refs/heads/${n}`), '--'], { allowFail: true });
+    if (all.code === 0) {
+      // git goes through each branch's record newest first (the branches' lines interleaved), so a branch's last line
+      // is its oldest.
+      for (const line of all.stdout.split('\n')) {
+        const selector = line.split(SEP)[1] ?? '';
+        const at = selector.lastIndexOf('@{');
+        if (at < 0 || !selector.startsWith('refs/heads/')) continue;
+        out.set(selector.slice('refs/heads/'.length, at), line);
+      }
+      return out;
+    }
+    await Promise.all(names.map(async (name) => {
+      const { code, stdout } = await this.run([...args, `refs/heads/${name}`, '--'], { allowFail: true });
+      const oldest = code === 0 ? stdout.split('\n').filter(Boolean).pop() : null;
+      if (oldest) out.set(name, oldest);
+    }));
     return out;
   }
 
@@ -864,8 +997,78 @@ export class Repo {
   }
 
   async isAncestor(a, b) {
+    const known = this.knownAncestor(a, b);
+    if (known !== undefined) return known;
     const { code } = await this.run(['merge-base', '--is-ancestor', a, b], { allowFail: true });
+    // (Only a clear answer about two commit ids is kept: whether one commit is part of another's history never changes.)
+    if ((code === 0 || code === 1) && FULL_SHA.test(a) && FULL_SHA.test(b)) this.noteAncestor(a, b, code === 0);
     return code === 0;
+  }
+
+  /** Whether commit `a` is part of `b`'s history, if that is known already (both commit ids); else undefined. */
+  knownAncestor(a, b) {
+    return this.ancestorCache?.get(`${a}:${b}`);
+  }
+
+  noteAncestor(a, b, yes) {
+    this.ancestorCache ??= new Map(); // `${a}:${b}` -> whether a is part of b's history
+    remember(this.ancestorCache, `${a}:${b}`, yes, 2 * this.cacheCap);
+  }
+
+  /**
+   * Compare every branch and remote branch with commit `target` in one git call (git 2.41's ahead-behind), when some
+   * of `shas` (their tips) haven't been compared with it yet: whether each is part of `target`'s history or the other
+   * way round (for isAncestor and mergeCheck), and how many commits of its own each has (for commitCounts). Without
+   * it, each branch costs one or two git calls of its own whenever the main line moves. Answers whether it compared
+   * them; on an older git it does nothing and the usual calls answer instead.
+   */
+  async compareAllWith(target, shas = []) {
+    if (this.aheadBehind === false || !FULL_SHA.test(target ?? '')) return false;
+    const unknown = shas.filter((sha) => sha !== target && (this.knownAncestor(sha, target) === undefined || this.knownAncestor(target, sha) === undefined));
+    if (unknown.length < COMPARE_ALL_FROM) return false;
+    const { code, stdout, stderr } = await this.run(
+      ['for-each-ref', `--format=%(objectname) %(objecttype) %(ahead-behind:${target})`, 'refs/heads', 'refs/remotes'],
+      { allowFail: true },
+    );
+    if (code !== 0) {
+      if (/unknown field name|ahead-behind/i.test(stderr)) this.aheadBehind = false;
+      return false;
+    }
+    this.countCache ??= new Map();
+    for (const line of stdout.split('\n')) {
+      const [sha, type, ahead, behind] = line.split(' ');
+      if (type !== 'commit' || !FULL_SHA.test(sha) || sha === target || ahead === undefined || behind === undefined) continue;
+      // `ahead`: commits of its own (not in target); `behind`: commits of target it doesn't have.
+      this.noteAncestor(sha, target, Number(ahead) === 0);
+      this.noteAncestor(target, sha, Number(behind) === 0);
+      remember(this.countCache, `${target}:${sha}`, Number(ahead), this.cacheCap);
+    }
+    return true;
+  }
+
+  /**
+   * How two commits relate, with one git call: 'same', 'behind' (`a` is part of `b`'s history), 'ahead' (`b` is part
+   * of `a`'s), or 'apart' (neither, also when they share no history). Both answers are remembered for isAncestor().
+   */
+  async relation(a, b) {
+    if (a === b) return 'same';
+    const there = this.knownAncestor(a, b);
+    const back = this.knownAncestor(b, a);
+    if (there === undefined || back === undefined) {
+      // The best common ancestor is `a` itself exactly when `a` is part of `b`'s history (and then the only one).
+      const { code, stdout } = await this.run(['merge-base', a, b], { allowFail: true });
+      if (code !== 0 && code !== 1) {
+        // git couldn't tell (e.g. an unknown commit): ask the plain way, which treats that as "no".
+        return (await this.isAncestor(a, b)) ? 'behind' : (await this.isAncestor(b, a)) ? 'ahead' : 'apart';
+      }
+      const base = code === 0 ? stdout.trim() : null;
+      if (FULL_SHA.test(a) && FULL_SHA.test(b)) {
+        this.noteAncestor(a, b, base === a);
+        this.noteAncestor(b, a, base === b);
+      }
+      return base === a ? 'behind' : base === b ? 'ahead' : 'apart';
+    }
+    return there ? 'behind' : back ? 'ahead' : 'apart';
   }
 
   /**
@@ -878,9 +1081,10 @@ export class Repo {
     if (this.mergeCache.has(key)) return this.mergeCache.get(key);
 
     let result;
-    if (targetSha === sourceSha || (await this.isAncestor(sourceSha, targetSha))) {
+    const how = await this.relation(sourceSha, targetSha);
+    if (how === 'same' || how === 'behind') {
       result = { status: 'merged', files: [] };
-    } else if (await this.isAncestor(targetSha, sourceSha)) {
+    } else if (how === 'ahead') {
       result = { status: 'clean', fastForward: true, files: [] };
     } else {
       const { code, stdout, stderr } = await this.run(
@@ -902,9 +1106,7 @@ export class Repo {
       const leftover = await this.leftoverConflicts(targetSha, sourceSha);
       if (leftover.length) result = { status: 'conflict', unresolved: true, files: leftover };
     }
-    this.mergeCache.set(key, result);
-    if (this.mergeCache.size > 5000) this.mergeCache.delete(this.mergeCache.keys().next().value);
-    return result;
+    return remember(this.mergeCache, key, result, this.cacheCap);
   }
 
   /**
@@ -912,12 +1114,19 @@ export class Repo {
    * (lines starting with <<<<<<<, ======= and >>>>>>>), and which `targetSha` doesn't already have marked that way.
    */
   async leftoverConflicts(targetSha, sourceSha) {
+    // Which files of a commit hold the marks never changes: remembered by commit, so a moved main line doesn't make
+    // every branch be searched again.
+    this.markedCache ??= new Map();
     const marked = async (sha) => {
-      const { stdout } = await this.run(
+      if (this.markedCache.has(sha)) return this.markedCache.get(sha);
+      const { code, stdout } = await this.run(
         ['grep', '-l', '-z', '-I', '--all-match', '-e', '^<<<<<<< ', '-e', '^=======$', '-e', '^>>>>>>> ', sha],
         { allowFail: true },
       );
-      return stdout.split('\0').filter(Boolean).map((p) => p.slice(sha.length + 1));
+      const files = stdout.split('\0').filter(Boolean).map((p) => p.slice(sha.length + 1));
+      // (grep answers 1 when nothing matches; anything else is git failing, which isn't kept.)
+      if ((code === 0 || code === 1) && FULL_SHA.test(sha)) remember(this.markedCache, sha, files, this.cacheCap);
+      return files;
     };
     const inSource = await marked(sourceSha);
     if (inSource.length === 0) return [];
@@ -928,6 +1137,8 @@ export class Repo {
   }
 
   async resolve(ref) {
+    // A commit id read from git already (a branch's tip) is its own answer.
+    if (this.commitIds.has(ref)) return ref;
     // A branch's name means that branch, even when a tag has the same name (git itself would pick the tag).
     if (!/^(refs\/|[0-9a-f]{40}$|[0-9a-f]{64}$)/.test(ref)) {
       const own = await this.run(['rev-parse', '--verify', '-q', `refs/heads/${ref}^{commit}`], { allowFail: true });
