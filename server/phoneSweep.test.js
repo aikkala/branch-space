@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { phoneFitView, phoneButtonLines, measureHeads, PHONE_MIN_FIT, PHONE_SMALLEST_FIT, PHONE_LABEL_ROOM, PHONE_QUERY } from '../web/src/touch.js';
+import { phoneFitView, phoneButtonLines, measureHeads, PHONE_MIN_FIT, PHONE_SMALLEST_FIT, PHONE_MAIN_FIT, PHONE_LABEL_ROOM, PHONE_QUERY } from '../web/src/touch.js';
 import { parseTourArgs, tourTip, isolationProblems, tourProjectId, report, gallery, SCREENS } from '../scripts/phone-tour.mjs';
 import { projectId } from './project.js';
 
@@ -42,6 +42,27 @@ test('with the branch ends measured, every branch end and the longest name are i
   assert.ok(onScreen(small, 0, 0).x >= 12 && onScreen(small, 300, 0).x <= 390 - 12);
 });
 
+test('a wide picture keeps main\'s own name in view on a phone, zooming out further only then', () => {
+  const graph = { width: 360, minX: 0, minY: -90, maxY: 60 };
+  const screen = { width: 360, height: 740 };
+  // Main's name sits left of the other branch ends and the longest name is far right: right-aligned it is cut off.
+  const heads = { left: 0, right: 700 };
+  const before = phoneFitView(screen, graph, { heads });
+  assert.ok(onScreen(before, 40, 0).x < 12, 'without main, its name is cut off');
+  const main = { left: 40, right: 200 };
+  const v = phoneFitView(screen, graph, { heads, main });
+  assert.ok(v.k < PHONE_SMALLEST_FIT && v.k >= PHONE_MAIN_FIT, `zoom ${v.k}`);
+  assert.ok(onScreen(v, main.left, 0).x >= 12 - 1e-9, 'main\'s name starts on the screen');
+  assert.ok(onScreen(v, heads.right, 0).x <= 360 - 12 + 1e-9, 'the longest name still ends on the screen');
+  // Too wide even at the least zoom: main's name wins over the far right.
+  const huge = phoneFitView(screen, graph, { heads: { left: 0, right: 3000 }, main });
+  assert.equal(huge.k, PHONE_MAIN_FIT);
+  assert.ok(Math.abs(onScreen(huge, main.left, 0).x - 12) < 1e-9);
+  // Main already in view: nothing changes.
+  const same = phoneFitView(screen, graph, { heads: { left: 150, right: 640 }, main: { left: 160, right: 300 } });
+  assert.deepEqual(same, phoneFitView(screen, graph, { heads: { left: 150, right: 640 } }));
+});
+
 test('the branch ends are measured from the drawn picture', () => {
   const head = (branch, box, remote) => ({ dataset: { branch, ...(remote ? { remote: 'origin' } : {}) }, getBBox: () => box });
   const svg = { querySelectorAll: () => [head('main', { x: -16, y: -10, width: 120, height: 20 }), head('feature/a', { x: -8, y: -10, width: 300, height: 30 }), head('gone', { x: 0, y: 0, width: 1, height: 1 })] };
@@ -49,6 +70,8 @@ test('the branch ends are measured from the drawn picture', () => {
   assert.deepEqual(measureHeads(svg, lines), { left: 84, right: 492 });
   assert.equal(measureHeads({ querySelectorAll: () => [] }, lines), null);
   assert.equal(measureHeads(null, lines), null);
+  assert.deepEqual(measureHeads(svg, lines, 'main'), { left: 84, right: 204 });
+  assert.equal(measureHeads(svg, lines, 'feature/zzz'), null);
 });
 
 test('a small picture is centred on a phone and not blown up past the usual largest zoom', () => {

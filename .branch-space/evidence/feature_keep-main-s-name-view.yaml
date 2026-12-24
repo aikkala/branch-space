@@ -1,0 +1,11 @@
+done:
+  - On a phone, a wide picture never opens with main's own name cut off on the left
+  - The extra zoom-out happens only in that case; other pictures open as before
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The phone fit zooms out further (down to 0.45), or moves the picture, so main's name stays in view when the picture is wide.
+    done: [1, 2]
+    files: [web/src/touch.js, web/src/App.jsx, .branch-space/code/web/src/touch.js.yaml]
+    evidence:
+      - { kind: test, what: phoneFitView and measureHeads tests, test: server/phoneSweep.test.js }
+      - { kind: command, what: Full suite passes, command: "npm test", result: 2556 pass, 0 fail }

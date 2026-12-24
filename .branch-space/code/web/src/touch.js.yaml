@@ -11,11 +11,11 @@ symbols:
     description: The part of Code Space's picture left in sight on a phone, under its bar (measured, two rows upright and one sideways) and above its panel while that sheet is open, so the picture flies to and fits into what can be seen.
     fingerprint: "17202823"
   phoneFitView:
-    description: Where the branch picture opens on a phone. The whole picture when its names stay readable, otherwise its newest part (every branch end and the longest name) a little smaller, with older history off the left edge to pan to; the computer's own fit would shrink the names to a few pixels there.
-    fingerprint: 0da687de
+    description: Where the branch picture opens on a phone. The whole picture when its names stay readable, otherwise its newest part (every branch end and the longest name) a little smaller, with older history off the left edge to pan to. When that is still too wide, main's own name is kept in view by zooming out a little further (or moving the picture); the computer's own fit would shrink the names to a few pixels there.
+    fingerprint: a7adf1b3
   measureHeads:
-    description: Where the branch ends and their names are drawn in the picture, from the drawn labels, so the phone fit keeps every one of them in sight.
-    fingerprint: 58391fe6
+    description: Where the branch ends and their names are drawn in the picture, from the drawn labels, so the phone fit keeps every one of them in sight (or only the main line's, to keep its name in view).
+    fingerprint: 980d5e5f
   phoneButtonLines:
     description: Splits a phone top-bar button's words into what it is and how it stands ("Console" and "1 running · 1 queued"), so the second part can go on a small line of its own instead of being cut off.
     fingerprint: 4450ba00
