@@ -280,6 +280,9 @@ function prReview() {
 /** The demo branch Claude is still building (see seedWorkingJob), made in the demo by addWorkingBranch. */
 export const WORKING_BRANCH = 'feature/time-of-day';
 
+/** The demo branch whose job the person stopped, with a failed task that can be continued (see addStoppedBranch). */
+export const STOPPED_BRANCH = 'feature/shout';
+
 // Where people type: the text box and its send or save button, for the shots with the on-screen keyboard open.
 const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' };
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
@@ -512,6 +515,7 @@ export const SCREENS = [
   { name: 'continue-other-model', page: 'project', situation: 'Claude stopped on this branch; the person wants another model to carry on.', steps: [branch('feature/excited'), press('.panel .split-arrow'), tap('With another model')], shows: ['css:.model-pick'] },
   { name: 'continue-menu', page: 'project', situation: "Claude ran out of usage on this branch; the person opened the Continue button's menu to see the other ways to carry on and which fits.", steps: [branch('feature/excited'), press('.panel .split-arrow')], shows: ['css:.choice-menu', 'With another model'] },
   { name: 'task-unfinished', page: 'project', situation: "The person opened a task from the list that Claude didn't finish (it ran out of usage) to decide how to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited')], shows: ["This task didn't finish", 'css:.split-button'] },
+  { name: 'task-failed-continue', page: 'project', situation: "The person opened a task whose job they stopped part-way (it failed), to carry on from its branch or put it back in the list to start over.", steps: [tap('Tasks'), tap('Add a shout function')], shows: ["This task didn't finish", 'Put back in the list', 'css:.split-button'] },
   { name: 'task-unfinished-menu', page: 'project', situation: "In the window of a task Claude didn't finish, the person opened the Continue button's menu to see the other ways to carry on.", steps: [tap('Tasks'), tap('Make the greeting excited'), press('.task-details .split-arrow')], shows: ['css:.choice-menu', 'With another model'] },
   { name: 'release', page: 'project', situation: 'The person wants to mark the newest version of the main line as a named release.', steps: [branch('main'), tap('Mark the newest main as release')], shows: ['Mark as release'] },
   { name: 'unsaved-changes', page: 'project', situation: 'The person moves the project folder to another version while it has uncommitted changes, and must decide what to do with them.', steps: [dragPin], wait: 2000, shows: ['has uncommitted changes'] },
@@ -767,6 +771,16 @@ function addWorkingBranch(demoPath, env) {
   git('switch', '-q', 'main');
 }
 
+/** The branch of the failed, continuable task: one commit, from a job the person stopped (see seedStoppedJob and the task in seedProject). */
+function addStoppedBranch(demoPath, env) {
+  const git = (...args) => execFileSync('git', args, { cwd: demoPath, env, stdio: 'ignore' });
+  git('switch', '-q', '-c', STOPPED_BRANCH, 'main');
+  fs.writeFileSync(path.join(demoPath, 'shout.js'), "export function shout(text) {\n  return text.toUpperCase();\n}\n");
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add shout()');
+  git('switch', '-q', 'main');
+}
+
 /**
  * The job of the branch Claude is still building (WORKING_BRANCH), seeded like the finished and failed ones but saved
  * as running: marked as the tour's sample, so the test copy (started with BRANCH_SPACE_SAMPLE_JOBS=1) keeps it showing
@@ -948,6 +962,13 @@ function seedProject(dataDir) {
       plan: { steps: [{ text: 'Change the greeting', done: true }, { text: 'Update the test', done: false }, { text: 'Run the tests and commit', done: false }], done: 1, total: 3, updatedAt: at(81) },
       model: { model: 'opus', effort: 'high' }, ranWith: { model: 'opus', effort: 'high' }, modelUsed: 'claude-opus-5-5',
     },
+    // Stopped by the person part-way (status 'stopped'): its task failed, and can be continued from its branch.
+    {
+      id: 'tour-job-3', branch: STOPPED_BRANCH, base: 'main', kind: 'task', prompt: 'Add shout(text), which returns the text in capitals.',
+      status: 'stopped', startedAt: at(70), endedAt: at(65), activity: 'Stopped', sessionId: 'tour-session-3', summary: null,
+      plan: { steps: [{ text: 'Add shout()', done: true }, { text: 'Add a test', done: false }], done: 1, total: 2, updatedAt: at(66) },
+      model: { model: 'opus', effort: 'high' }, ranWith: { model: 'opus', effort: 'high' }, modelUsed: 'claude-opus-5-5',
+    },
     seedWorkingJob(dataDir, at),
   ];
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
@@ -968,8 +989,12 @@ function seedProject(dataDir) {
     { ...taskBase, id: '3', title: 'Make the greeting excited', prompt: 'Make the greeting excited, with three exclamation marks.', status: 'waiting', branch: null, resumeFrom: 'feature/excited',
       model: { model: 'opus', effort: 'high', by: 'person' }, createdAt: at(95),
       note: 'Claude ran out of usage while working on this. Continue it from its branch, or start autopilot, and it carries on from where it stopped.' },
+    // The task of the stopped job: failed (as Tasks.jobEnded leaves a stopped job's task), with its branch still there, so
+    // its window says "This task didn't finish", with "Put back in the list" next to Continue.
+    { ...taskBase, id: '4', title: 'Add a shout function', prompt: 'Add shout(text), which returns the text in capitals.', status: 'failed', branch: STOPPED_BRANCH,
+      model: { model: 'opus', effort: 'high', by: 'person' }, createdAt: at(75), endedAt: at(65), note: 'You stopped Claude before it finished.' },
   ];
-  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 4 }, null, 2));
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 5 }, null, 2));
   // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
   const titles = ['Add a farewell function', 'Dark mode and the settings window, with a very long title that goes on', 'Faster tests', 'Greeting for people who come back',
     'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];
@@ -1071,6 +1096,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   });
   execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), demoPath], { env, stdio: 'ignore' });
   addWorkingBranch(demoPath, env);
+  addStoppedBranch(demoPath, env);
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
   // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).

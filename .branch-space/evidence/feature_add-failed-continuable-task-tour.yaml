@@ -1,0 +1,12 @@
+done:
+  - The tour's sample data has a failed task whose branch and stopped job exist, so it can be continued
+  - A tour screen opens that task and shows "This task didn't finish" with "Put back in the list" and Continue, at every size
+claims:
+  - claim: The sample data gets branch feature/shout, a stopped job on it and a failed task, and a new screen task-failed-continue opens it.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: Tour run of the new screen at all four sizes, command: "npm run phone-tour -- --out /tmp/tour-fc --only task-failed-continue", expect: "Phone tour passed" }
+      - { kind: picture, what: The window at 390x844, file: task-failed-continue-390x844.png }
+      - { kind: test, what: Tour unit tests still pass, test: server/tourSense.test.js }
+tests: { run: "node --test {files}", setup: "npm ci" }
