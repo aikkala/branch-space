@@ -23,3 +23,9 @@ symbols:
   chatTaskModel:
     description: The model shown under a task Claude added in the chat, as the task list has it now (planning or the person may have changed it), or nothing when the task builds with Settings.
     fingerprint: 4992977d
+  modelChoice:
+    description: A task's model as the Edit task window's model picker holds it, or nothing when the task builds with the Settings model.
+    fingerprint: 7356980a
+  sameModel:
+    description: Whether two model picks are the same model and reasoning level, so the Edit task window saves the model only when it changed.
+    fingerprint: cf696557

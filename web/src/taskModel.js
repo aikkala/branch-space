@@ -129,3 +129,16 @@ export function continueChoice(current, limited, options = null, usedUp = []) {
   const next = others.find((m) => !usedUp.includes(m)) ?? others[0];
   return { model: next ?? '', effort: choice.effort };
 }
+
+/**
+ * A task's model as the model picker holds it in the Edit task window: { model, effort } ('' for the Settings one of
+ * the two), or null when the task builds with Settings.
+ */
+export function modelChoice(model) {
+  return model && (model.model || model.effort) ? { model: model.model ?? '', effort: model.effort ?? '' } : null;
+}
+
+/** Whether two picks (see modelChoice) are the same model and reasoning level. */
+export function sameModel(a, b) {
+  return (a?.model || '') === (b?.model || '') && (a?.effort || '') === (b?.effort || '');
+}

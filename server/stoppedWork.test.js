@@ -150,16 +150,19 @@ test('rendered: the split button, the "This task didn\'t finish" window and the 
   assert.doesNotMatch(plain, /split-arrow/);
   // A failed task: no "Show its branch" button (its name in the text is the link), and one row with Continue last.
   assert.doesNotMatch(failedWin, /Show its branch/);
-  assert.match(text(failedWin), /This task didn't finish #5/);
+  assert.match(text(failedWin), /This task didn't finish Make it excited #5/);
   assert.match(failedWin, /What it did so far is on <button type="button" class="link branch-link"[^>]*>feature\/excited<\/button>/);
-  assert.deepEqual(actionButtons(failedWin), ['Remove task', 'Cancel', 'Put back in the list', '↻ Continue this task', 'Other ways to carry on']);
+  // (Remove task on a row of its own, under them.)
+  assert.deepEqual(actionButtons(failedWin), ['Cancel', 'Put back in the list', '↻ Continue this task', 'Other ways to carry on', 'Remove task']);
+  assert.match(failedWin, /<\/div><div class="actions task-remove-row"><button class="danger"[^>]*>Remove task<\/button><\/div>/);
   assert.match(failedWin, /title="Starts the task over, fresh, on a new branch, when its turn comes[^"]*"[^>]*>Put back in the list/);
   // Stopped by the usage limit (back on the list): the same window, leading with what works.
-  assert.match(text(limitWin), /This task didn't finish #3 Claude ran out of usage on the account Default · resets at \S.*\. What it did so far is on feature\/excited ?\./);
+  assert.match(text(limitWin), /This task didn't finish Make it excited #3 Claude ran out of usage on the account Default · resets at \S.*\. What it did so far is on feature\/excited ?\./);
   const limitButtons = actionButtons(limitWin);
-  assert.deepEqual(limitButtons.slice(0, 2), ['Remove task', 'Cancel']);
-  assert.match(limitButtons[2], /^Continue (at )?\S.* by itself$/);
-  assert.equal(limitButtons[3], 'Other ways to carry on');
+  assert.equal(limitButtons[0], 'Cancel');
+  assert.match(limitButtons[1], /^Continue (at )?\S.* by itself$/);
+  assert.equal(limitButtons[2], 'Other ways to carry on');
+  assert.equal(limitButtons.at(-1), 'Remove task');
   // The merge window: letting Claude finish is a button, the plan is in to-dos, and the opt-out says what it turns off.
   assert.match(merge, /<div class="unfinished-finish"><button class="primary"[^>]*>Continue at 20:24 by itself<\/button>/);
   assert.match(text(merge), /Done · 1 of 3 to-dos on Claude's plan/);
