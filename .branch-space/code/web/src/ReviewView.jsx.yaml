@@ -47,8 +47,8 @@ symbols:
     fingerprint: 5784ad22
   Verdict:
     description: >
-      The end of the review - a short verdict summing up the evidence and what to watch out for, then the next step.
-    fingerprint: d1256089
+      The end of the review - a short verdict summing up the evidence and what to watch out for (the reasons for it, then what is fine under "Fine:"), then the next step.
+    fingerprint: 335333a1
   ReviewNext:
     description: >
       The button at the end of a branch's review - "Merge into main locally…", make a PR (with "Merge into main locally…" as the quieter choice), accept it through its open PR, or resolve a clash with Claude; nothing while Claude works or once it is merged.

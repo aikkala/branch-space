@@ -1,4 +1,4 @@
-description: "How tall a job's output is once the person dragged its bottom edge, kept in the browser: one height for a split Console's halves and one for everywhere else."
+description: "How tall a job's output is once the person dragged its bottom edge, kept in the browser: one height for a split Console's halves and one for everywhere else. Also how tall it may be to fit into the Console tab it is in."
 symbols:
   keptHeight:
     description: The height kept for the split Console's halves or for everywhere else, or nothing for the usual height.
@@ -12,3 +12,6 @@ symbols:
   heldSpace:
     description: "The empty space to hold under an output being dragged shorter in a half that is scrolled down, so its edge stays under the pointer."
     fingerprint: 4c7e284d
+  fitHeight:
+    description: "How tall a job's output may be so its end shows in the Console tab it is in, from where it starts and where the tab's room ends, and how far to scroll the tab once when even the least height doesn't fit."
+    fingerprint: "09307237"

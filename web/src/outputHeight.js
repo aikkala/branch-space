@@ -34,3 +34,20 @@ export const draggedHeight = (start, by) => Math.max(MIN_HEIGHT, Math.round(star
  * they get shorter.
  */
 export const heldSpace = (shrunk, scrolled, below) => (scrolled > 0 ? Math.max(0, Math.round(shrunk - below)) : 0);
+
+/** The least height (px) an output is made to fit into a Console tab (styles.css has the same, `.console-job .job-output`). */
+export const FIT_MIN = 120;
+
+/**
+ * How tall a job's output can be so that its end shows in the Console tab it is in (see JobOutput in JobCard.jsx):
+ * the output starts at `top` and the tab's visible room ends at `bottom` (both from the top of the screen), with `below`
+ * px still to keep under it (its grip, the tab's padding, the answer box). Returns { height, scrollBy }: the most it may
+ * be, and, when even the least height (`min`) doesn't fit, how far to scroll the tab once so its end comes into sight.
+ * Without it the output grew to 70% of the screen, its end below the tab's edge: it opened scrolled to its last line,
+ * but the lines in sight were from partway through, with nothing showing that more was above or below.
+ */
+export function fitHeight({ top, bottom, below = 0, min = FIT_MIN }) {
+  const room = Math.floor(bottom - top - below);
+  if (!Number.isFinite(room)) return { height: null, scrollBy: 0 };
+  return room >= min ? { height: room, scrollBy: 0 } : { height: min, scrollBy: Math.ceil(min - room) };
+}

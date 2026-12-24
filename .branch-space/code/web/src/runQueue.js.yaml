@@ -72,12 +72,18 @@ symbols:
   addWords:
     description: The words of a job card's main button, naming the slot it adds the job to ("Add to slot 3", "Add to new slot 5").
     fingerprint: b574595a
+  queueHint:
+    description: "What the Console's job form says about its queue button, naming it as it reads (\"Add to queue\", \"Add to slot 3\"), or the slot rows' \"Run here\" when those are the buttons."
+    fingerprint: aca50550
   startNowWords:
     description: "What \"Start now\" does on a job's card: it takes no slot and runs at once, so nothing can be lined up behind it; while the queue is paused it still starts, and the jobs waiting keep waiting."
     fingerprint: 4b821a4b
   newSlotShort:
     description: "What picking \"+ New slot\" on a job's card means, in one sentence: it starts right away (or once the queue is resumed), later jobs can wait behind it, and the slot goes away once empty."
     fingerprint: 82d6c16d
+  pausedSlotWords:
+    description: "A slot's state while the queue is paused, for its heading: how many run and wait there (\"1 running, 2 waiting (queue paused)\"), or nothing when none wait."
+    fingerprint: 831c9807
   queueSummary:
     description: "The whole queue in a few words for the Console's folded \"Queue and settings\" button on a phone: \"1 running, 2 waiting\", \"empty\", with \"(paused)\" or just \"paused\" while the person paused it; when a slot is free while jobs wait, \"1 waiting for its slot\", as they wait for the job before them in their own slot."
     fingerprint: d6b40577

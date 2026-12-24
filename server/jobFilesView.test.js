@@ -45,7 +45,7 @@ test('runs whose files can\'t be offered say why; a job from before just gets a 
     'Run 3 has no complete record (Branch Space may have stopped before it was saved), so no files of that run can be offered.',
   ]);
   for (const why of ['slow', 'many', 'birth', 'gone', 'error', 'something new']) assert.match(notRecorded(runs(why))[0], /^It (ran|left) .+, so no files of it can be offered\.$/);
-  assert.match(nothingToDelete(offer()), /No new files were found from this job/);
+  assert.match(nothingToDelete(offer()), /^Files in the project stay as they are: Branch Space found no new files from this job/);
   assert.equal(nothingToDelete(null), null, 'not known yet');
   const left = offer({ leftOut: { changed: 1, tracked: 2 } });
   assert.equal(leftOutWords(left), 'Left out: 1 file that changed after the run that made it, and 2 files that are tracked by git.');

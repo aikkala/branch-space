@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
-import { ENV_CHOICES, KNOWN_TOOLS, envBody, envFormFrom, envNote, envSummary, linkedEnvWords, notPythonProject, toolsWords } from './environment.js';
+import { ENV_CHOICES, KNOWN_TOOLS, codeRunsSummary, envBody, envFormFrom, envNote, linkedEnvWords, notPythonProject, toolsWords } from './environment.js';
 import { VarRows, varsChanged } from './RunVars.jsx';
 import { rowsBody, rowsFrom } from './runVars.js';
 
 // "How the code runs…", opened from Settings (and the Console's "Runs in" line): which Python environment tool or environment this project uses, so
 // Claude's tasks run things that way and never change your own environments (see server/projectEnv.js).
 
-/** What the project's code runs in now, as { text, warn } (null while loading); asked again when `again` changes. */
+/** What the project's code runs in (or with) now, for Settings: codeRunsSummary (null while loading); asked again when `again` changes. */
 export function useEnvSummary(again = 0) {
   const [summary, setSummary] = useState(null);
   useEffect(() => {
     let live = true;
-    api('/api/environment').then((res) => live && setSummary(envSummary(res))).catch(() => live && setSummary(null));
+    api('/api/environment').then((res) => live && setSummary(codeRunsSummary(res))).catch(() => live && setSummary(null));
     return () => {
       live = false;
     };

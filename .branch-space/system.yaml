@@ -90,7 +90,7 @@ subsystems:
       the start screen): Branch Space runs `gh auth login --web` itself, shows the one-time code and the link, and notices
       by itself when it is done.
     files: [server/github.js, server/githubLogin.js, web/src/GithubSignIn.jsx, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/evidence.js, server/openPrs.js, server/report.js, server/diagnostics.js,
-      web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/reviewFix.js, web/src/reviewedBy.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js, web/src/NewIssue.jsx, web/src/newIssue.js,
+      web/src/GithubPanel.jsx, web/src/prDraft.js, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/reviewFix.js, web/src/reviewedBy.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/ReportIssue.jsx, web/src/reportShare.js, web/src/NewIssue.jsx, web/src/newIssue.js,
       server/prCatchUp.js, web/src/prCatchUp.js, web/src/PrCatchUpNote.jsx]
   - id: linked
     name: Linked projects

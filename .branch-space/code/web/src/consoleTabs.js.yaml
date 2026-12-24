@@ -64,8 +64,8 @@ symbols:
     description: "Whether a run of a tab still runs or waits in the queue."
     fingerprint: 309b75bb
   runWho:
-    description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console, else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."
-    fingerprint: 166a61a5
+    description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console (\"you queued it here\" while it still waits in the queue), else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."
+    fingerprint: 97cd665a
   runChat:
     description: "Where the chat a Console run came from is now and the message holding its command: open (the run's own chat first, or the open chat a waiting command moved along into), closed with \"New chat\" (opened again first), or removed (nothing to open). Without the message, the chat opens at the bottom."
     fingerprint: faab2791
@@ -91,11 +91,17 @@ symbols:
     description: "The line in the chat about files Claude made that are in the Console, naming the job and saying when it is closed."
     fingerprint: 91721ad1
   consoleWork:
-    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue. An open terminal doesn't count.
-    fingerprint: 276d35c4
+    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue, and how many of those running didn't come through the queue. An open terminal doesn't count.
+    fingerprint: fedba13d
+  outsideQueue:
+    description: "The Console's jobs running that didn't come through the queue (started with Run or \"Start now\"), which the queue's own count leaves out; the queue's list names them under its slots."
+    fingerprint: aaf60c82
+  outsideQueueWords:
+    description: The line under the queue's slots that introduces the jobs running outside it, or nothing when there are none.
+    fingerprint: 66a47b22
   consoleWorkLabel:
     description: 'The phone Console button''s text, such as "Console · 1 running · 2 queued", leaving out each part that is zero.'
     fingerprint: 26111dbc
   consoleWorkTitle:
-    description: "The same standing in full sentences (jobs running in the Console, jobs waiting in the queue), for the phone Console button's hover text; empty when nothing runs or waits."
-    fingerprint: "6e288686"
+    description: "The same standing in full sentences (jobs running in the Console, how many of them outside the queue, jobs waiting in the queue), for the phone Console button's hover text; empty when nothing runs or waits."
+    fingerprint: "c6a8dd37"

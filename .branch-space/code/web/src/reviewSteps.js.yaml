@@ -24,8 +24,8 @@ symbols:
     fingerprint: 1bc8b404
   reviewVerdict:
     description: >
-      The short verdict at the end of a review - whether there is evidence and whether Branch Space checked it, what didn't hold, and how many spots are worth a close look - with one headline such as "Looks ready to merge".
-    fingerprint: 09f70197
+      The short verdict at the end of a review - whether there is evidence and whether Branch Space checked it, what didn't hold, and how many spots are worth a close look - with one headline such as "Looks ready to merge". Under "Worth a closer look" or "Not ready" it lists only the reasons for it, and what is fine apart.
+    fingerprint: a4c12e38
   reviewNext:
     description: >
       What to do with a branch once its review is read - merge it here, make a PR, accept its open PR, sort out a clash first - or nothing yet while Claude works or once it is merged.

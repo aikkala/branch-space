@@ -4,7 +4,7 @@ import { api, apiUrl, projectIdFromPath } from './api.js';
 import { TypeNote } from './ConsoleType.jsx';
 import { MadeFiles, QueueButtons } from './ChatRun.jsx';
 import { MoveSlot, QueuePausedNotice, SlotChoice, SlotOffers, SlotPicker, useQueuePaused } from './Slots.jsx';
-import { newSlotOffer, slotLines, slotOf, startSlot } from './runQueue.js';
+import { newSlotOffer, queueHint, slotLines, slotOf, startSlot } from './runQueue.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
 import { JobView, useJobView, ViewSwitch } from './JobTerminal.jsx';
 import { canTerminal, usualView } from './jobView.js';
@@ -978,7 +978,7 @@ export function RunDraft({ draft, shown, latest, gone, branches, defaultBranch, 
           branches={branches}
           defaultBranch={defaultBranch}
           submit="Run"
-          hint="It runs on the latest version of the branch you pick, as the next run of this job. “Add to queue” lets it wait until the queued jobs before it have ended."
+          hint="It runs on the latest version of the branch you pick, as the next run of this job."
           onCancel={onCancel}
           queueable
           slotRows
@@ -1073,6 +1073,8 @@ function CommandForm({ command = '', vars = null, varsOf = null, deps = null, br
   // (`slotRows`, "Edit and run again": with several slots the slot rows start it in the slot tapped, in place of the picker and
   // "Add to slot"; with a single slot nothing changes.)
   const rows = slotRows && picking;
+  // (The queue button's words, which the hint under the form names too.)
+  const queueLabel = toNew ? `Add to new slot ${newOffer}` : slotLines(jobs, slots).length > 1 ? `Add to slot ${into === 'new' ? startSlot(jobs, slots) : into}` : 'Add to queue';
   const [on, setOn] = useState(branch ?? defaultBranch ?? branches[0]?.name ?? '');
   // Which branch of each other project installed in the environment it runs against, for this run only (see RunDeps.jsx);
   // for "Edit and run again", starting from those the latest run used (`deps`, see Chats.rerun).
@@ -1145,13 +1147,13 @@ function CommandForm({ command = '', vars = null, varsOf = null, deps = null, br
                     busySlot={sending === 'queue' ? into : null} onPick={(s) => { setInto(s); go(null, { queue: true, slot: s }); }} />
       )}
       {queueable && <QueuePausedNotice />}
-      <span className="muted small">{hint}</span>
+      <span className="muted small">{hint}{queueable && ` ${queueHint(queueLabel, { rows })}`}</span>
       <div className="msg-task-buttons keep-in-reach">
         <button type="submit" className="msg-build primary" disabled={!!sending || !text.trim() || !on}>{sending === 'run' ? 'Starting…' : submit}</button>
         {queueable && !rows && (
           <button type="button" className="msg-build" disabled={!!sending || !text.trim() || !on} onClick={(e) => go(e, { queue: true })}
                   title="Put it in the project's queue: it starts by itself once the queued jobs before it have ended, one at a time">
-            {sending === 'queue' ? 'Adding…' : toNew ? `Add to new slot ${newOffer}` : slotLines(jobs, slots).length > 1 ? `Add to slot ${into === 'new' ? startSlot(jobs, slots) : into}` : 'Add to queue'}
+            {sending === 'queue' ? 'Adding…' : queueLabel}
           </button>
         )}
         {onCancel && <button type="button" className="msg-build" onClick={onCancel} disabled={!!sending}>Cancel</button>}
@@ -1177,7 +1179,7 @@ function NewJob({ branches, defaultBranch, branch, command = '', onStarted, onCa
         defaultBranch={defaultBranch}
         ownWord={command ? "the terminal's" : "this chat's"}
         submit="Run"
-        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a job of its own. Claude can see it, and you can run it again later. “Add to queue” lets it wait until the queued jobs before it have ended, so heavy runs go one at a time."
+        hint="It runs in the branch's folder (the project's own folder for the main line), on its latest version, as a job of its own. Claude can see it, and you can run it again later."
         onCancel={onCancel}
         queueable
         jobs={jobs}

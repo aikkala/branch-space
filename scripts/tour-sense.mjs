@@ -40,6 +40,12 @@ export function outlinePage({ max = 80, chars = 90 } = {}) {
     if (kind === 'choice') return clean(el.getAttribute('aria-label') || el.selectedOptions?.[0]?.textContent);
     if (kind === 'branch in the picture') return clean(el.firstChild?.textContent ?? el.textContent);
     if (el.tagName === 'INPUT') return clean(el.value || el.getAttribute('aria-label'));
+    // (A button drawn in SVG has no innerText, and its textContent would run its label and its <title> (the hover
+    // text) together, "▶ 1" + "1 job ran…" read as "▶ 11 job ran…": its aria-label, else its text without the <title>.)
+    if (el.innerText === undefined) {
+      const own = [...el.querySelectorAll('*')].filter((n) => n.tagName.toLowerCase() !== 'title' && !n.closest('title') && !n.children.length).map((n) => n.textContent).join(' ');
+      return clean(el.getAttribute('aria-label')) || clean(own) || '(an icon, no label)';
+    }
     return clean(el.innerText || el.textContent) || clean(el.getAttribute('aria-label') || el.getAttribute('title')) || '(an icon, no label)';
   };
   const onScreen = (el) => {

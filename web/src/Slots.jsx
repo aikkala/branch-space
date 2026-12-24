@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { popoverPlace, samePlace } from './slotPopover.js';
-import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
+import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, pausedSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowWords, suggestionWords } from './runQueue.js';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -403,15 +403,17 @@ export function SlotList({ jobs = [], slots = 1, tabs = [], toast, onShowTab = n
 }
 
 /**
- * A slot's heading: "Slot 2", its "temporary" mark, "· free" when nothing runs or waits there and "· waiting (queue
- * paused)" while the queue is paused with jobs waiting in it. With a single slot (`several` false): "The queue".
+ * A slot's heading: "Slot 2", its "temporary" mark, "· free" when nothing runs or waits there and, while the queue is
+ * paused with jobs waiting in it, how many wait (and run) there, "· 1 running, 2 waiting (queue paused)" (see
+ * pausedSlotWords), so a job running under it doesn't read as waiting. With a single slot (`several` false): "The queue".
  */
 export function SlotHeading({ line, several = true, paused = false }) {
   const free = !line.running.length && !line.waiting.length;
+  const pausedWords = paused ? pausedSlotWords(line) : '';
   return (
     <>
       {several ? `Slot ${line.slot}` : 'The queue'}{line.temporary && <> <TempMark /></>}
-      {paused && line.waiting.length > 0 && <span className="queue-paused-word"> · waiting (queue paused)</span>}
+      {pausedWords && <span className="queue-paused-word"> · {pausedWords}</span>}
       {free && <span className="muted"> · {several ? 'free' : 'empty'}</span>}
     </>
   );

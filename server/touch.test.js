@@ -124,7 +124,7 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
     { id: 'w2', status: 'queued', queue: true },
   ];
   const w = consoleWork(tabs, jobs);
-  assert.deepEqual(w, { running: 3, queued: 2 });
+  assert.deepEqual(w, { running: 3, queued: 2, outside: 1 });
   // A queued command that runs in a Console tab is counted once.
   assert.equal(consoleWork([{ runs: ['q1'] }], [{ id: 'q1', status: 'running', queue: true }]).running, 1);
   assert.equal(consoleWorkLabel({ running: 1, queued: 2 }), 'Console · 1 running · 2 queued');
@@ -134,6 +134,8 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
   assert.equal(consoleWorkTitle({ running: 1, queued: 2 }), 'One job runs in the Console now, and 2 jobs wait in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One job waits in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 0 }), '');
+  // (Jobs started outside the queue are counted too, and said apart, as the queue's own count leaves them out.)
+  assert.equal(consoleWorkTitle({ running: 4, queued: 1, outside: 1 }), '4 jobs run in the Console now (1 of them outside the queue), and one job waits in the queue.');
 });
 
 test('notes in the picture say "tap for details" on a touch screen and "click for details" with a mouse', async () => {

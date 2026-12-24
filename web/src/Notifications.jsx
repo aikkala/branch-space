@@ -167,7 +167,7 @@ export function NotificationsSection({ Section, Switch }) {
   const phone = data?.settings.phone;
 
   return (
-    <Section title="Notifications" scope="Saved for all projects">
+    <Section title="Notifications" scope="For all projects">
       <p className="muted">
         Get told when Claude needs you or something has happened, in every open project, so you don't have to keep this tab in view.
       </p>

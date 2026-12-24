@@ -773,6 +773,14 @@ function Verdict({ view, kind, children }) {
           {v.lines.map((l) => <li key={l.text} className={l.tone}>{l.text}</li>)}
         </ul>
       )}
+      {v.also.length > 0 && (
+        <>
+          <p className="rl-verdict-also muted small">Fine:</p>
+          <ul className="rl-verdict-lines">
+            {v.also.map((l) => <li key={l.text} className={l.tone}>{l.text}</li>)}
+          </ul>
+        </>
+      )}
       {children}
     </section>
   );

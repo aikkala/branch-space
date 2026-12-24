@@ -9,4 +9,4 @@ symbols:
     fingerprint: c4d0fed4
   NotificationsSection:
     description: Settings' "Notifications" part, for all projects; the browser notifications switch (asking the browser's permission), phone alerts to an ntfy.sh topic with "Send a test" and a note on what is sent, and the events to tick.
-    fingerprint: ca37bb1f
+    fingerprint: c5e30a0a
