@@ -26,6 +26,7 @@ symbols:
     fingerprint: "54002419"
   busySlotLine:
     description: "For a waiting job's card on a project with one slot: what runs there and how many wait (\"Slot busy: running “train”, 2 waiting\"), so Add to queue or Start now can be chosen; nothing when the queue is empty or there are several slots."
+    fingerprint: 7bc93de4
   slotOf:
     description: "The slot a job is in; 1 for jobs from before there were slots."
     fingerprint: ef3525e0
