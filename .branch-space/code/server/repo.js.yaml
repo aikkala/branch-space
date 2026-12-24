@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
-    fingerprint: "aefdd0fe"
+    fingerprint: "7fef801c"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -106,8 +106,13 @@ symbols:
   Repo.carryMergeChecks:
     description: >
       After the main line moved forward (a merge or a fast-forward), carries each branch's merge check over to the new main commit when the move can't change it, so the picture after a merge doesn't run merge-tree for every branch again.
-    notes: A handful of git calls for all branches together (see server/mergeCarry.js); a branch holding commits the main line gained, sharing changed files with it, or caught up in renames is left for mergeCheck to ask git. Remembers the main line's last commit, also across restarts (answersToKeep).
-    fingerprint: c610c330
+    notes: A handful of git calls for all branches together (see server/mergeCarry.js), also for branches that merged the main line in (latestForkPoints); a branch holding commits the main line gained, sharing changed files with it, or caught up in renames is left for mergeCheck to ask git. Remembers the main line's last commit, also across restarts (answersToKeep).
+    fingerprint: 9b115ebc
+  Repo.latestForkPoints:
+    description: >
+      Works out where branches that merged the main line in since they split (with "get newest", say) split from it for carryMergeChecks: the newest of the places they meet it.
+    notes: Two git calls for all of them (an octopus merge-base and one rev-list); with too many such places, or too long a history between them, they are left for git to check one by one.
+    fingerprint: 4c575eee
   Repo.compareAllWith:
     description: >
       Compares every branch and remote branch with one commit (the main line) in a single git call when several haven't been yet: whether each is in its history or the other way round, and how many commits of its own each has.

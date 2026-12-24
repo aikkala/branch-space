@@ -7,6 +7,8 @@
 // - the branch has none of the commits the main line gained (so `base` is still where they split),
 // - no file the branch changed since `base` is among the files the main line changed from `from` to `target`,
 // - and nothing git's rename detection does could pair the branch's files differently now (see carryVerdict).
+// A branch that merged the main line in since it split (say with "get newest") meets the main line at several
+// commits; `base` is then the one all the others lead to, which is git's merge base for both merges (see latestPoints).
 // Only then is the earlier answer reused; anything unclear means asking git again, as before.
 
 const SHA = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -60,19 +62,26 @@ export function foldersOf(p) {
   return out;
 }
 
-/**
- * Where each branch split from the main line, from `git rev-list --parents ^from <tips>` (`lines`: "commit parent…",
- * every commit reachable from a tip but not from `from`): a Map of tip -> { base, gained } where `base` is the one
- * commit outside that set its commits lead to (null when there are several, or none: unrelated history), and `gained`
- * whether any of its commits is in `range` (a Set of the commits the main line gained). At most `budget` steps in all;
- * tips not reached within it are left out.
- */
-export function forkPoints(lines, tips, range, budget = 500000) {
+/** `git rev-list --parents` lines ("commit parent…") as a Map of commit -> its parents. */
+function parentsOf(lines) {
   const parents = new Map();
   for (const line of lines) {
     const [c, ...ps] = line.split(' ');
     if (c) parents.set(c, ps);
   }
+  return parents;
+}
+
+/**
+ * Where each branch split from the main line, from `git rev-list --parents ^from <tips>` (`lines`: "commit parent…",
+ * every commit reachable from a tip but not from `from`): a Map of tip -> { base, points, gained } where `points` are
+ * the commits outside that set its commits lead to (several when the branch merged the main line in since it split,
+ * none for unrelated history), `base` the one of them when there is just one (else null; see latestPoints), and
+ * `gained` whether any of its commits is in `range` (a Set of the commits the main line gained). At most `budget`
+ * steps in all; tips not reached within it are left out.
+ */
+export function forkPoints(lines, tips, range, budget = 500000) {
+  const parents = parentsOf(lines);
   const out = new Map();
   for (const tip of tips) {
     if (!parents.has(tip)) continue;
@@ -93,7 +102,53 @@ export function forkPoints(lines, tips, range, budget = 500000) {
       }
     }
     if (stack.length) break;
-    out.set(tip, { base: outside.size === 1 ? [...outside][0] : null, gained });
+    out.set(tip, { base: outside.size === 1 ? [...outside][0] : null, points: [...outside], gained });
+  }
+  return out;
+}
+
+/**
+ * For branches that meet the main line at several commits (`sets`: a Map of tip -> those commits, see forkPoints),
+ * the one of them every other leads to: the merge base git's three-way merge goes from, before and after the main
+ * line moved on (the branch holds none of its new commits, so they still share the same history). `lines`: `git
+ * rev-list --parents <all those commits> ^floor` with `floor` a commit they all lead to (their octopus merge base).
+ * Answers a Map of tip -> that commit; tips whose commits have no such one (criss-cross merges, where git first merges
+ * the merge bases) are left out, as are ones not worked out within `budget` steps.
+ */
+export function latestPoints(lines, floor, sets, budget = 500000) {
+  const parents = parentsOf(lines);
+  // The commits each point leads to (itself among them), or null beyond the budget.
+  const reached = new Map();
+  const reach = (point) => {
+    if (reached.has(point)) return reached.get(point);
+    const seen = new Set([point]);
+    const stack = [point];
+    while (stack.length) {
+      if (budget-- <= 0) return null;
+      for (const p of parents.get(stack.pop()) ?? []) {
+        if (!seen.has(p)) {
+          seen.add(p);
+          stack.push(p);
+        }
+      }
+    }
+    reached.set(point, seen);
+    return seen;
+  };
+  const out = new Map();
+  for (const [tip, points] of sets) {
+    // A point neither walked nor the floor: the walk didn't cover it, so nothing can be said.
+    if (points.length < 2 || points.some((p) => p !== floor && !parents.has(p))) continue;
+    for (const q of points) {
+      if (q === floor) continue;
+      const seen = reach(q);
+      if (!seen) return out;
+      // (Every point leads to the floor.)
+      if (points.every((p) => p === floor || seen.has(p))) {
+        out.set(tip, q);
+        break;
+      }
+    }
   }
   return out;
 }

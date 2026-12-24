@@ -4,7 +4,7 @@ import path from 'node:path';
 import { git } from './git.js';
 import { releaseBroughtAlong } from './bringAlong.js';
 import { notesBetween, withNotes } from './releaseNotes.js';
-import { carryVerdict, forkPoints, parseNameStatus, rawMergeOutcome } from './mergeCarry.js';
+import { carryVerdict, forkPoints, latestPoints, parseNameStatus, rawMergeOutcome } from './mergeCarry.js';
 
 const SEP = '\x1f';
 const MAIN_LINE_KEY = 'branchspace.mainline';
@@ -21,6 +21,10 @@ const COMPARE_ALL_FROM = 8;
 // From how many branches with a merge check against where the main line was before, those checks are carried over to
 // where it is now in one go (carryMergeChecks).
 const CARRY_FROM = 8;
+// For branches that merged the main line in: at most this many of the main line's commits where they meet it are
+// sorted out in one go, walking at most this many commits between them (latestForkPoints).
+const MAX_FORK_POINTS = 1000;
+const FORK_WALK_MAX = 200000;
 
 // The Repo's caches kept across restarts (Repo.answersToKeep, gitAnswers.js): the name each has in the saved file, the
 // Repo field it lives in, and how a key and a value read back are checked. All keyed by commit ids (whose answers never
@@ -1170,6 +1174,7 @@ export class Repo {
     if (!ok(gainedRun) || !ok(ownRun)) return 0;
     const gained = new Set(gainedRun.stdout.split('\n').filter(Boolean));
     const forks = forkPoints(ownRun.stdout.split('\n').filter(Boolean), tips, gained);
+    await this.latestForkPoints(forks);
     const based = tips.filter((t) => forks.get(t)?.base && !forks.get(t).gained);
     if (!based.length) return 0;
     // What the main line changed, and what each branch changed since its base, in one git call.
@@ -1213,6 +1218,31 @@ export class Repo {
       carried++;
     }
     return carried;
+  }
+
+  /**
+   * For the branches in `forks` (see forkPoints) that meet the main line at several commits because they merged it in
+   * since they split, sets `base` to the one of those commits all the others lead to (git's merge base; see
+   * latestPoints), so their checks can be carried over too. Two git calls for all of them; any left unclear keep no base.
+   */
+  async latestForkPoints(forks) {
+    const several = [...forks].filter(([, f]) => !f.base && !f.gained && f.points.length > 1);
+    const points = [...new Set(several.flatMap(([, f]) => f.points))];
+    // (The commits go on the command line: beyond this many, the branches are asked of git one by one as before.)
+    if (!several.length || points.length > MAX_FORK_POINTS) return;
+    const floorRun = await this.run(['merge-base', '--octopus', ...points], { allowFail: true });
+    const floor = floorRun.stdout.trim();
+    if (floorRun.code !== 0 || !FULL_SHA.test(floor)) return;
+    const walkRun = await this.run(['rev-list', '--parents', `--max-count=${FORK_WALK_MAX}`, '--stdin'], {
+      allowFail: true,
+      input: `^${floor}\n${points.join('\n')}\n`,
+    });
+    const lines = walkRun.stdout.split('\n').filter(Boolean);
+    // (A walk cut short would leave out commits linking the points.)
+    if (walkRun.code !== 0 || lines.length >= FORK_WALK_MAX) return;
+    for (const [tip, base] of latestPoints(lines, floor, new Map(several.map(([t, f]) => [t, f.points])))) {
+      forks.get(tip).base = base;
+    }
   }
 
   /**

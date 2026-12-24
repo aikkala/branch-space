@@ -1,0 +1,26 @@
+done:
+  - After a merge into the main line, a branch that merged the main line into itself earlier ("get newest") keeps its merge check when the merge can't change it, instead of always being checked with git again
+  - Its split point is the newest place it meets the main line (git's merge base); cases with no single such place (criss-cross) are still checked with git
+  - Every carried answer is the same as a fresh git merge-tree gives
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Branches that meet the main line at several commits because they merged it in get the commit all the others lead to as their split point, worked out for all of them with two git calls, so their merge checks are carried over like any other branch's
+    done: [1, 2, 3]
+    files: [server/mergeCarry.js, server/repo.js, server/mergeCarry.test.js]
+    evidence:
+      - { kind: test, what: "9 'get newest' branches carried over, only the 2 touching the landed files asked of git again, all answers equal fresh merge-tree", test: server/mergeCarry.test.js }
+      - { kind: test, what: "Picking the newest meeting place; criss-cross and uncovered commits left for git; budget respected", test: server/mergeCarry.test.js }
+      - kind: text
+        what: The new tests on the old code
+        text: With server/repo.js and server/mergeCarry.js as they were (plus an empty latestPoints so the file loads), 3 of the 9 tests in server/mergeCarry.test.js fail, including the real-repository one (0 of the "get newest" branches carried).
+        result: Fail before, pass after.
+  - claim: Code Space descriptions describe the new split-point step
+    done: [1]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions up to date, command: "node bin/branch-space.js map status", result: "No entry for server/mergeCarry.js or server/repo.js listed after confirming the changed ones" }
+  - claim: The whole test suite, lint and build pass with the change
+    done: [3]
+    files: [server/]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2650 tests, 2644 pass, 0 fail, 6 skipped" }
