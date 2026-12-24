@@ -1,0 +1,9 @@
+description: >
+  Keeps the branch picture's git answers that never change in the project's data folder (git-answers.json), so the first picture after a restart is quick even with thousands of branches.
+symbols:
+  GitAnswers:
+    description: >
+      Reads the kept answers into the project's Repo when the project opens, and writes them a few seconds after a picture that learnt something new, when the project closes and when the app is stopped.
+    notes: >
+      A missing, broken or older file just means asking git, as without it. Written to a file beside it first and then moved into place, so a crash never leaves half a file; skipped when nothing changed since the last write.
+    fingerprint: ef04fc78

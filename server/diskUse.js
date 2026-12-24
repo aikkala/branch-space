@@ -32,7 +32,7 @@ export const DISK_GROUPS = [
   { id: 'consoleOutput', label: 'Console output', dir: 'chat-jobs', about: 'What the Console’s jobs printed, kept for their tabs.' },
   { id: 'worktrees', label: 'Working copies', dir: 'worktrees', about: 'The copies of the project where Claude builds each branch.' },
   { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'], about: 'Copies of the projects this one uses, at the branch a task picked, and their installed packages.' },
-  { id: 'other', label: 'Other', dir: null, about: 'The project’s lists and records: tasks, chats and the files attached to them, jobs, reviews, build times and settings.' },
+  { id: 'other', label: 'Other', dir: null, about: 'The project’s lists and records: tasks, chats and the files attached to them, jobs, reviews, build times, settings and the git answers kept for the branch picture.' },
 ];
 
 // How many files are looked at at once while measuring (so a big folder never holds up the server for long).

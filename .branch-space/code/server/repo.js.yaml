@@ -9,8 +9,8 @@ symbols:
       - Remove, put back, move and roll back branches
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
-      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap).
-    fingerprint: "9847bc10"
+      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
+    fingerprint: "c58e06e2"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -84,6 +84,14 @@ symbols:
   Repo.cacheCap:
     description: How many entries each of the Repo's caches keeps, enough for every branch and remote branch, so a refresh never pushes out what it is about to ask for again.
     fingerprint: 98145ca6
+  Repo.answersToKeep:
+    description: The remembered git answers worth keeping across restarts, each cache as its entries oldest first.
+    notes: Only answers about commit ids, which never change, and the ones worked out from them by branch and tip (mergedInto, holdersOf); entries that don't look right are left out.
+    fingerprint: 0731befd
+  Repo.takeAnswers:
+    description: Takes back answers kept from an earlier run, so the first picture after a restart needn't ask git again.
+    notes: Every key and value is checked first and anything that doesn't look right is ignored; answers known already win.
+    fingerprint: 76c611c5
   remember:
     description: Keeps a value in a cache, forgetting the oldest entries beyond its size.
     fingerprint: 845c848b

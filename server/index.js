@@ -297,6 +297,14 @@ let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
     stopping = true;
+    // The picture's git answers learnt in the last few seconds are written first (see gitAnswers.js).
+    for (const project of projects.values()) {
+      try {
+        project.keepGitAnswers?.();
+      } catch {
+        /* stop all the same */
+      }
+    }
     stopBySignal(sig, { supervised: process.env.BRANCH_SPACE_SUPERVISED === '1' });
   });
 }

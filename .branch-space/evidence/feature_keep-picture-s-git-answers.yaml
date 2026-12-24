@@ -1,0 +1,46 @@
+done:
+  - The picture's git answers that never change (merge checks, branch ancestry, commit counts, which branches hold which) are saved in the project's data folder and read back when the project opens
+  - Reopening a 2,000-branch project after a restart draws the first picture in well under a second instead of about 6 s
+  - Answers stay right when branches moved while the app was stopped, and a missing, broken or older file is harmless
+  - The answers are written without slowing the picture (a few seconds after it), when a project closes and when the app is stopped
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The Repo hands out its never-changing git answers for saving and takes them back, checking every key and value
+    done: [1, 3]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Kept answers give the same picture with no git work asked again, test: server/gitAnswers.test.js, result: pass }
+      - { kind: test, what: Broken files and wrong-looking entries are ignored, test: server/gitAnswers.test.js, result: pass }
+  - claim: GitAnswers writes the answers to git-answers.json in the project's data folder (atomically, only when something changed) and reads them at open; the project saves them after each picture, on close and when the app gets a stop signal
+    done: [1, 4]
+    files: [server/gitAnswers.js, server/project.js, server/index.js]
+    evidence:
+      - { kind: test, what: Written after a delay, skipped when nothing is new, written when stopped, test: server/gitAnswers.test.js, result: pass }
+      - { kind: test, what: A project closed and opened again reads its kept answers and shows the same picture, test: server/gitAnswers.test.js, result: pass }
+  - claim: Branches that moved while the app was stopped are worked out afresh and give the same answers as without kept ones
+    done: [3]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Merged, moved and new branches after a restart, test: server/gitAnswers.test.js, result: pass }
+  - claim: The first picture of a 2,000-branch project after a restart now takes about 0.2 s instead of about 5.7 s, and the bench can time that (--restart, --max-reopen)
+    done: [2]
+    files: [scripts/bench-picture.mjs]
+    evidence:
+      - kind: command
+        what: Bench a 2,000-branch project, stop and restart the server, and require the first picture after that within 1 s
+        command: node scripts/bench-picture.mjs --branches 2000 --refreshes 1 --max-reopen 1
+        expect: The first picture after a restart came within 1 s
+        result: "First picture 5.65 s, first picture after a restart 0.21 s (before this change the first picture after any restart was 5.90 s, as it always started from nothing). The saved file was 2.2 MB."
+      - kind: table
+        what: Where the first picture's 6 s went before (one profile run on the bench repository)
+        table: |
+          step                         ms
+          merge checks (merge-tree)    2766
+          holdersOf (for merged into)  2295
+          mergedInto after that         865
+          everything else              <200
+  - claim: Docs, Disk use wording and Code Space descriptions say where the answers are kept
+    done: [1]
+    files: [docs/development.md, server/diskUse.js, .branch-space/system.yaml, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Disk use and settings tests still pass with the new wording, command: "node --test server/diskUse.test.js server/settingsRealValues.test.js", result: pass }

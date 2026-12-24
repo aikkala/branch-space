@@ -36,8 +36,10 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 
 - `server/repo.js` reads branches and merges them. It checks for conflicts with `git merge-tree`, without a checkout.
   The picture asks several things of every branch, so it reuses the commit ids it read, remembers answers that can't
-  change, and `server/git.js` runs only a few git processes at a time. `node scripts/bench-picture.mjs` times the
-  picture for a project with 2,000 branches (`--branches <n>`) in a sealed-off test copy.
+  change, and `server/git.js` runs only a few git processes at a time. Those answers are also kept in the project's
+  data folder (`git-answers.json`, see `server/gitAnswers.js`), so the first picture after a restart is quick too.
+  `node scripts/bench-picture.mjs` times the picture for a project with 2,000 branches (`--branches <n>`) in a
+  sealed-off test copy; `--restart` also times the first picture after stopping and starting the server again.
 - `server/jobs.js` makes a branch and a worktree, runs Claude Code in it, streams what it does to the page, commits
   what is left and removes the worktree.
 - `web/src/layout.js` works out where each branch is drawn.
