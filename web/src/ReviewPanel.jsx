@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { ReviewLayers, useReviewView } from './ReviewView.jsx';
 import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
-import { reviewClash } from './reviewClash.js';
+import { reviewClash, acceptHold } from './reviewClash.js';
 import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinSwitch } from './JoinMethod.jsx';
@@ -34,7 +34,7 @@ const ACTIONS = {
 const when = (at) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** Claude's review of the PR, or a button to ask for one. */
-function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, sentAbove = false, clashFirst = false, onFix = null, onSend = null, onShowBranch, canMakePr }) {
+function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix = null, sentAbove = false, clashFirst = false, onFix = null, onSend = null, onShowClash = null, onShowBranch, canMakePr }) {
   const thinking = entry?.status === 'thinking';
   const r = entry?.review;
   const outdated = r && entry.headSha && prHead && entry.headSha !== prHead;
@@ -52,7 +52,8 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
   });
   const fixBox = fix && (fix.kind !== 'ready' || ticking) && (
     <ReviewFixBox fix={fix} ticked={ticked} onFix={onFix ? () => onFix(ticked) : null} onSend={onSend} onReview={onStart}
-                  onShowBranch={onShowBranch} canMakePr={canMakePr} sentAbove={sentAbove} clashFirst={clashFirst} />
+                  onShowBranch={onShowBranch} canMakePr={canMakePr} sentAbove={sentAbove} clashFirst={clashFirst} onShowClash={onShowClash}
+                  titles={ticked.map((i) => r.concerns[i].title)} />
   );
   return (
     <section className="rv-claude">
@@ -127,13 +128,13 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
               <h4>Questions to ask</h4>
               <ul className="rv-questions">
                 {r.questions.map((q, i) => (
-                  <li key={i}>{q} <button className="link rv-quote" onClick={() => onQuote(q)} title="Add this question to your comment">Ask</button></li>
+                  <li key={i}>{q} <button className="link rv-quote" onClick={() => onQuote(q)} title="Add this question to your comment box for the PR's author; nothing is posted or asked until you press Post comment">Add to comment</button></li>
                 ))}
               </ul>
             </>
           )}
           <div className="row rv-claude-actions">
-            {r.comment && <button onClick={() => onUseDraft(r.comment)} title="Put Claude's draft comment in the box below, to edit before posting">Use Claude's draft comment</button>}
+            {r.comment && <button onClick={() => onUseDraft(r.comment)} title="Fills the comment box below with Claude's draft so you can edit it; nothing is posted until you press Post comment">Put Claude's draft in the comment box</button>}
             <button onClick={onStart} disabled={thinking}>{thinking ? 'Reviewing…' : 'Review again'}</button>
           </div>
           {entry.endedAt && <p className="muted small">Reviewed {when(entry.endedAt)}{entry.headSha && <> · version <code>{entry.headSha.slice(0, 7)}</code></>}</p>}
@@ -148,7 +149,7 @@ function ClaudeReview({ entry, prHead, onStart, onStop, onQuote, onUseDraft, fix
  * Claude is doing, then "Send the newest changes" once the fixes wait on the branch here. Like the clash box, it works
  * on the PR's branch here, or on a new branch made from the PR, and nothing is sent to GitHub by itself.
  */
-function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canMakePr, sentAbove = false, clashFirst = false }) {
+function ReviewFixBox({ fix, ticked, titles = [], onShowClash = null, onFix, onSend, onReview, onShowBranch, canMakePr, sentAbove = false, clashFirst = false }) {
   const [starting, setStarting] = useState(false);
   const [sending, setSending] = useState(false);
   const [warning, setWarning] = useState(false); // "the PR has changed since the review" asked before fixing
@@ -257,8 +258,9 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
       {notToPr}
       {clashFirst && (
         <p className="small rv-fix-order">
-          <b>Do “Fix the clash with Claude” (at the top of this window) first.</b> It is a separate job; fixing these findings
-          too is easier once the PR fits with where it goes in.
+          <b>The clash comes first, but this button does not wait for it.</b> Sorting it out is a separate job (the red box
+          at the top of this window); fixing these findings first works too, but is easier once the PR fits with where it goes in.
+          {onShowClash && <> <button className="link" onClick={onShowClash}>Go to the clash box</button></>}
         </p>
       )}
       {warning ? (
@@ -274,16 +276,22 @@ function ReviewFixBox({ fix, ticked, onFix, onSend, onReview, onShowBranch, canM
           </div>
         </div>
       ) : (
+        <>
         <div className="row">
           <button className="primary" onClick={fix.outdated ? () => setWarning(true) : go} disabled={starting || !count || !onFix}
                   title={count ? `Claude fixes the ${count === 1 ? 'ticked finding' : `${count} ticked findings`} and saves the fixes on a branch here` : 'Tick at least one finding first'}>
             {starting ? 'Starting…' : 'Fix these with Claude'}
           </button>
-          <span className="muted small">
-            {count ? `${count} of ${fix.findings} ticked` : 'Tick at least one finding.'}
-          </span>
+          {!count && <span className="muted small">Tick at least one finding.</span>}
           {showBranch}
         </div>
+        {count > 0 && (
+          <div className="muted small rv-fix-list">
+            Will fix {count} of {fix.findings}:
+            <ul>{titles.map((t, i) => <li key={i}>{t}</li>)}</ul>
+          </div>
+        )}
+        </>
       )}
       {error && <p className="error small">{error}</p>}
     </div>
@@ -468,7 +476,7 @@ function Foldable({ phone, open, onToggle, summary, className = '', children }) 
 }
 
 /** Write a comment and post it, approve, ask for changes, or accept the PR, each after an "are you sure?". */
-function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRef }) {
+function Reply({ draft, setDraft, ownPr, acceptOff = null, open, base, join = null, onPost, textRef }) {
   const [confirm, setConfirm] = useState(null); // the action waiting for "yes"
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState(null);
@@ -521,8 +529,8 @@ function Reply({ draft, setDraft, ownPr, open, base, join = null, onPost, textRe
           {open && <button onClick={() => ask('approve')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that you are happy for it to go in (the text above is added, if any)'}>✓ Approve</button>}
           {open && <button onClick={() => ask('changes')} disabled={ownPr} title={ownTitle ?? 'Say on GitHub that it needs changes before it goes in (uses the text above)'}>Ask for changes</button>}
           {open && (
-            <button className="warning" onClick={() => ask('accept')}
-                    title={`Put this PR's changes into ${base ? `“${base}”` : 'the branch it was made for'} on GitHub now. Asks first; it can't easily be undone.`}>
+            <button className="warning" onClick={() => ask('accept')} disabled={!!acceptOff}
+                    title={acceptOff ?? `Put this PR's changes into ${base ? `“${base}”` : 'the branch it was made for'} on GitHub now. Asks first; it can't easily be undone.`}>
               Accept
             </button>
           )}
@@ -556,6 +564,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
   const [tab, setTab] = useState(initialTab ?? 'steps');
   const [draft, setDraft] = useState('');
   const textRef = useRef(null);
+  const clashRef = useRef(null);
   // On a phone the clash box and the comment box fold away so the tabs get the screen; the clash box starts folded,
   // the comment box too (it opens by itself when something is added to the comment).
   const phone = usePhone();
@@ -654,6 +663,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
         </p>
         <ReviewedBy people={people} claude={claudeSays} loaded={!!data} onPeople={() => setTab('talk')} onClaude={() => setTab('review')} />
         {error && <p className="error small">{error}</p>}
+        {clash && <span ref={clashRef} />}
         {clash && (
           <Foldable phone={phone} open={clashOpen} onToggle={() => setClashOpen((o) => !o)} className="clash"
                     summary={clash.kind === 'working' ? 'Claude is sorting out a clash…' : clash.kind === 'fixed' ? 'The clash is sorted out here, not sent yet' : 'This PR clashes with where it goes in'}>
@@ -677,7 +687,8 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
             <ClaudeReview entry={entry} prHead={pr.headSha} onStart={start} onStop={stop} onQuote={addToDraft}
                           onUseDraft={(text) => { setDraft(text); setReplyOpen(true); setTimeout(() => textRef.current?.focus(), 0); }}
                           fix={data ? fix : null} sentAbove={clash?.kind === 'fixed' && !!fix && clash.branch === fix.branch}
-                          clashFirst={clash?.kind === 'clash' && !clash.unrelated} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
+                          clashFirst={clash?.kind === 'clash' && !clash.unrelated}
+                          onShowClash={() => { setClashOpen(true); setTimeout(() => clashRef.current?.scrollIntoView({ block: 'nearest' }), 0); }} onFix={onFixReview ? (findings) => onFixReview({ number, findings }) : null}
                           onSend={onSend ? async (branch) => { await onSend(branch); load(); } : null}
                           onShowBranch={onShowBranch} canMakePr={canMakePr} />
           )}
@@ -695,7 +706,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
 
         <Foldable phone={phone} open={replyOpen} onToggle={() => setReplyOpen((o) => !o)} className="reply"
                   summary={draft.trim() ? 'Your comment (written, not posted yet)' : 'Comment, approve or accept'}>
-          <Reply draft={draft} setDraft={setDraft} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
+          <Reply draft={draft} setDraft={setDraft} acceptOff={acceptHold(clash)} ownPr={!!data?.viewer && data.viewer === pr.author} open={!data || pr.state === 'open'}
                  base={pr.base} join={joinFor?.({ branch: pr.branch ?? hint?.branch, base: pr.base ?? hint?.base }) ?? null} onPost={postReview} textRef={textRef} />
         </Foldable>
     </Modal>

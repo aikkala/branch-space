@@ -123,6 +123,17 @@ const freeWhileWaiting = (lines, paused) => (paused || !lines.some((l) => l.wait
   : lines.filter((l) => !l.temporary && !l.running.length && !l.waiting.length).map((l) => l.slot));
 
 /**
+ * A slot's state while the queue is paused, for its heading (see SlotHeading): "1 running, 2 waiting (queue paused)",
+ * "2 waiting (queue paused)", or '' when nothing waits there (a job running there goes on, so pausing changes nothing).
+ */
+export function pausedSlotWords(line) {
+  const waiting = line?.waiting?.length ?? 0;
+  if (!waiting) return '';
+  const running = line?.running?.length ?? 0;
+  return `${running ? `${running} running, ` : ''}${waiting} waiting (queue paused)`;
+}
+
+/**
  * The whole queue in a few words, for the folded "Queue and settings" section of the Console on a phone: "1 running,
  * 2 waiting", "empty", with "(paused)" while the person paused it ("paused" alone when nothing waits or runs). When a
  * slot is free while jobs wait, they wait for the job before them in their own slot, so that is said: "3 running, 1
@@ -185,7 +196,18 @@ export function slotState(line, tabs = [], paused = false) {
   return parts.join(', ');
 }
 
-/** A slot's name: "Slot 2", or "Slot 4 (temporary)" for a temporary one. */
+/**
+ * What a project with a single slot has in it, for a waiting job's card, so "Add to queue" against "Start now" can be
+ * chosen: "Slot busy: running “train”, 2 waiting" (`tabs`: the Console's tabs, for names). '' with several slots (the
+ * card lists them) or when nothing runs or waits in the queue.
+ */
+export function busySlotLine(jobs = [], count = 1, tabs = [], paused = false) {
+  const lines = slotLines(jobs, count);
+  if (lines.length !== 1 || queueEmpty(jobs)) return '';
+  return `Slot busy: ${slotState(lines[0], tabs, paused)}`;
+}
+
+/** A slot's name: "Slot 2",or "Slot 4 (temporary)" for a temporary one. */
 export const slotName = (line) => `Slot ${line.slot}${line.temporary ? ' (temporary)' : ''}`;
 
 /**
@@ -320,6 +342,18 @@ export function suggestionWords(jobs = [], count = 1, suggested = null, why = nu
   return { missing: '', why: `Claude didn't say why. Slot ${free.slot} is free and would start it ${paused ? 'as soon as you resume the queue' : 'right away'}.` };
 }
 
+/**
+ * What the Console's form for a job (New job, Edit and run again) says about its queue button, named as the button
+ * reads (`label`: "Add to queue", "Add to slot 3", "Add to new slot 4"); with `rows` (the slots themselves are the
+ * buttons) it names those instead. '' without a queue button.
+ */
+export function queueHint(label, { rows = false } = {}) {
+  if (rows) return '“Run here” on a slot lets it wait until the jobs before it in that slot have ended, so heavy runs go one at a time.';
+  if (!label) return '';
+  const where = /^Add to queue/.test(label) ? 'the queued jobs before it' : 'the jobs before it in that slot';
+  return `“${label}” lets it wait until ${where} have ended, so heavy runs go one at a time.`;
+}
+
 /** The words of a job card's main button for slot `pick` (a number, or 'new' for a new temporary slot `next`). */
 export function addWords(pick, next = null, anyway = false) {
   return `${pick === 'new' ? `Add to new slot ${next}` : `Add to slot ${pick}`}${anyway ? ' anyway' : ''}`;
@@ -333,6 +367,15 @@ export function addWords(pick, next = null, anyway = false) {
 export function startNowWords(paused = false) {
   if (paused) return '“Start now” runs it right away, outside the slots, while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting.';
   return '“Start now” runs it right away, outside the slots: nothing can be lined up behind it, as it would in a slot.';
+}
+
+/**
+ * The hover text of a "Start now" button on a job in the queue or on a job's card (the same everywhere): it runs it at once,
+ * outside the queue and its slots, beside whatever a slot is running now; it takes no slot, and the queue goes on
+ * (stays paused, with `paused`) without it.
+ */
+export function startNowTitle(paused = false) {
+  return `Start it right now, outside the queue: it runs beside whatever the slots are running, takes no slot, and nothing can be lined up behind it. ${paused ? 'The queue stays paused.' : 'The queue goes on without it.'}`;
 }
 
 /**

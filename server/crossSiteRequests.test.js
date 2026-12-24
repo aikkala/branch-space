@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
+import { proofFor } from './loginToken.js';
 
 const ID = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 const serverFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.js');
@@ -27,10 +28,16 @@ const freePort = () => new Promise((resolve) => {
   });
 });
 
-/** One request to the test server: { status, body }. `host` replaces the Host header (what the browser would send). */
-function request(route, { method = 'GET', host = null, headers = {}, body = null } = {}) {
+/** The test server's login token cookie (see loginToken.js), as the person's browser sends it. */
+const cookie = () => `branch_space_token_${port}=${fs.readFileSync(path.join(home, 'token'), 'utf8').trim()}`;
+
+/**
+ * One request to the test server: { status, body }. `host` replaces the Host header (what the browser would send).
+ * With the login token's cookie, unless `token` is false: these tests are about what the Host and Origin checks stop.
+ */
+function request(route, { method = 'GET', host = null, headers = {}, body = null, token = true } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: route, method, headers: { ...(host ? { host } : {}), ...headers } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, path: route, method, headers: { ...(host ? { host } : {}), ...(token ? { cookie: cookie() } : {}), ...headers } }, (res) => {
       let text = '';
       res.on('data', (d) => (text += d));
       res.on('end', () => {
@@ -56,7 +63,7 @@ function openSocket({ host, origin }) {
   return new Promise((resolve, reject) => {
     const req = http.request({
       host: '127.0.0.1', port, path: `/ws/${encodeURIComponent(projectId)}`,
-      headers: { host, origin, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' },
+      headers: { host, origin, cookie: cookie(), connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' },
     });
     req.on('upgrade', (res, socket) => {
       socket.destroy();
@@ -171,4 +178,46 @@ test('Branch Space\'s own page, the branch-space command and a phone through a p
   res = await request('/api/projects/reopen', { method: 'POST', host: name, headers: { origin: `https://${name}`, ...json(reopen) }, body: JSON.stringify(reopen) });
   assert.equal(res.status, 200);
   assert.equal(await openSocket({ host: name, origin: `https://${name}` }), 101);
+});
+
+test('another user account on this computer, without the login token, can neither read nor change anything', async () => {
+  const own = `127.0.0.1:${port}`;
+  const token = fs.readFileSync(path.join(home, 'token'), 'utf8').trim();
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(home, 'token')).mode & 0o777, 0o600);
+  // Reads, changes and the page itself: refused, also when it sends what Branch Space's own page would.
+  const read = await request('/api/projects', { token: false });
+  assert.equal(read.status, 401);
+  assert.equal(read.body.login, true);
+  const marker = path.join(tmp, 'ran-without-token');
+  const job = { command: `touch ${marker}`, branch: 'main' };
+  const run = await request(`/api/p/${projectId}/console/jobs`, { method: 'POST', token: false, headers: { origin: `http://${own}`, ...json(job) }, body: JSON.stringify(job) });
+  assert.equal(run.status, 401);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(fs.existsSync(marker), false);
+  const page = await request(`/p/${projectId}/`, { token: false, headers: { accept: 'text/html' } });
+  assert.equal(page.status, 401);
+  assert.match(page.body, /needs its login token/);
+  assert.ok(!page.body.includes(token));
+  // Nor the live updates.
+  const socket = await new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1', port, path: `/ws/${encodeURIComponent(projectId)}`,
+      headers: { host: own, origin: `http://${own}`, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' },
+    });
+    req.on('upgrade', (res, s) => (s.destroy(), resolve(res.statusCode)));
+    req.on('response', (res) => (res.resume(), resolve(res.statusCode)));
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(socket, 401);
+  // It may still learn that Branch Space runs here (and whose it is), but not which projects are open.
+  const hello = await request('/api/hello?challenge=abc', { token: false });
+  assert.equal(hello.status, 200);
+  assert.equal(hello.body.login, true);
+  assert.equal(hello.body.projects, undefined);
+  assert.equal(hello.body.proof, proofFor(token, 'abc', port));
+  // The address the command prints: logs the browser in with a cookie and goes on without the token.
+  const printed = await request(`/p/${projectId}/?token=${token}`, { token: false });
+  assert.equal(printed.status, 303);
+  assert.ok(log.includes(`branch-space: http://127.0.0.1:${port}/?token=${token}`), 'the server prints its address with the token');
 });

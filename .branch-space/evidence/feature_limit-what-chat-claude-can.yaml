@@ -1,0 +1,40 @@
+done:
+  - Chat Claude (the normal chat and the side chat while Claude builds) can no longer read files outside the project, its copies and the folders Branch Space gives it
+  - Chat Claude's WebFetch opens only sites on an allowed list (WebSearch stays), so a file's contents can't be sent out in a web address
+  - The list of allowed sites has sensible defaults and the person can change it in Settings → Chats
+  - Broad rules in the person's own Claude settings don't open it up again
+  - Claude is told the limits, so it doesn't flail, and is told to treat issue and page text as information, not instructions
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A guard (Claude Code permission rules plus a PreToolUse hook) keeps chat Claude's reads to its folders and its WebFetch calls to the allowed sites, following symlinks and checking Glob patterns that climb out
+    done: [1, 2, 4]
+    files: [server/chatGuard.js, bin/chat-guard.js, server/chatGuard.test.js]
+    evidence:
+      - { kind: test, what: Guard decisions, site matching, path containment, hook script exit codes, test: server/chatGuard.test.js }
+      - kind: file
+        what: Real claude -p (Haiku) run with exactly the chat's guard arguments
+        file: guard-e2e-chat-args.json
+        result: "Read inside the folder worked; Read of a file one folder up and WebFetch of www.iana.org were blocked by the hook; WebFetch of the allowed example.com worked."
+      - kind: file
+        what: The same run with broad Read/WebFetch/Glob/Grep allow rules added, as a person's own settings might have
+        file: guard-e2e-broad-settings.json
+        result: "Still blocked: 'Branch Space blocked this: in a chat you can only read files in the project's folders given to you (…/proj), and …/secret.txt is outside them.' and the same for www.iana.org (not on the list)."
+      - { kind: file, what: The script that made both runs (node guard-e2e.mjs <worktree> <out.json> [broad]), file: guard-e2e.mjs }
+  - claim: Both chat runs (the normal chat turn and the side chat while Claude builds) get the guard instead of the blanket Read,Glob,Grep,WebSearch,WebFetch allow, and their standing instructions say what they may read and open
+    done: [1, 2, 5]
+    files: [server/chat.js, server/chat.test.js, server/chatDuringBuild.test.js, server/question-chat.test.js]
+    evidence:
+      - { kind: test, what: Chat run arguments (allowed tools, --settings hook, the rule in the system prompt), test: [server/chat.test.js, server/chatDuringBuild.test.js, server/question-chat.test.js] }
+  - claim: Settings → Claude → Chats has "Sites Claude may open", one site per line (each with its subdomains), saved for all projects, with a default list of code hosts and docs and "Use the default list"; an empty list turns WebFetch off and * allows any site after a warning
+    done: [3]
+    files: [server/chatSettings.js, server/chatCleanup.test.js, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Saving, reading back, refusing non-sites and putting the defaults back, test: [server/chatGuard.test.js, server/chatCleanup.test.js] }
+      - { kind: picture, what: The new field in Settings on desktop, file: settings-chats-sites-desktop.png }
+      - { kind: picture, what: The new field in Settings on a phone, file: settings-chats-sites-phone.png }
+      - { kind: command, what: Phone tour of that screen (no layout problems), command: "npm run phone-tour -- --out /tmp/tour-sites --only settings-claude-end", expect: "Phone tour passed" }
+  - claim: docs/security.md and the Code Space descriptions say what chat Claude may read and open, and the open risk is narrowed to the allowed sites
+    done: [1, 2, 3]
+    files: [docs/security.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Code Space descriptions of the changed code are current, command: "node bin/branch-space.js map status", result: "No entries for chatGuard.js, chatSettings.js, chat.js or Settings.jsx listed as out of date." }

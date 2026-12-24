@@ -213,9 +213,10 @@ export function stepTarget(step) {
 }
 
 /**
- * The short verdict at the end of a review, summing up steps 2 and 4: `{ tone, headline, lines: [{ tone, text }] }`.
+ * The short verdict at the end of a review, summing up steps 2 and 4: `{ tone, headline, lines: [{ tone, text }], also }`.
  * `tone` is 'good', 'warn' or 'bad' (the worst of its lines): whether there is evidence and whether Branch Space
- * checked it, what didn't hold, and how many spots are worth a close look. It only sums up what the steps above show.
+ * checked it, what didn't hold, and how many spots are worth a close look. When it isn't 'good', `lines` are only the
+ * reasons for it, and `also` what is fine all the same (shown apart, under "Fine:"). It only sums up what the steps above show.
  * `what`: the verb for going ahead ('merge' for a branch, 'accept' for a PR).
  */
 export function reviewVerdict(view, { what = 'merge' } = {}) {
@@ -244,7 +245,10 @@ export function reviewVerdict(view, { what = 'merge' } = {}) {
   }
   const tone = lines.some((l) => l.tone === 'bad') ? 'bad' : lines.some((l) => l.tone === 'warn') ? 'warn' : 'good';
   const headline = { good: `Looks ready to ${what}`, warn: `Worth a closer look before you ${what} it`, bad: 'Not ready: something didn’t hold' }[tone];
-  return { tone, headline, lines };
+  // (Under "Worth a closer look" or "Not ready", only the reasons why: what is fine goes apart, in `also`, never listed
+  // as if it were one of them.)
+  if (tone === 'good') return { tone, headline, lines, also: [] };
+  return { tone, headline, lines: lines.filter((l) => l.tone !== 'good'), also: lines.filter((l) => l.tone === 'good') };
 }
 
 /**

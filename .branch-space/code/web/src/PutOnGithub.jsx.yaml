@@ -1,8 +1,8 @@
 description: Putting a project on GitHub after it was made, from the project menu, for a project kept on this computer only (made without GitHub, or whose GitHub step didn't work).
 symbols:
   PutOnGithubDialog:
-    description: The "Put it on GitHub" window from the project menu. Names the project, says plainly that it creates a repository on the person's account, adds it as origin and pushes the main line, suggests the repository name (showing the address it will have), offers private or public, offers "Sign in to GitHub" when needed, and shows where the project went.
-    fingerprint: 01150a54
+    description: The "Put it on GitHub" window from the project menu. Names the project, says plainly that it creates a repository on the person's account, adds it as origin and pushes the main line, and that it is private unless public is picked (also before signing in, when the name and choice aren't shown yet); suggests the repository name (showing the address it will have), offers private or public, offers "Sign in to GitHub" when needed, and shows where the project went.
+    fingerprint: 3a75f6fe
   GithubVisibility:
     description: The private-or-public choice for a project on GitHub, warning that public means anyone can see everything. Shared with the start screen.
     fingerprint: dffcdf1a

@@ -1,9 +1,9 @@
 description: >-
-  Plain words for which version of another project a command or task uses (a branch with its commit, or that project's own folder as it is) and which ecosystem it comes through, the picker's choices, keeping a choice for one command or task, and the tags naming which other project and branch a run used.
+  Plain words for which commit of another project a command or task uses (a branch with its commit, or that project's own folder as it is) and which ecosystem it comes through, the picker's choices, keeping a choice for one command or task, and the tags naming which other project and branch a run used.
 symbols:
   depWhat:
     description: Which version of the other project is used, in plain words.
-    fingerprint: f68c4505
+    fingerprint: 8d720bc5
   depChosenWords:
     description: Where the choice came from - this command or task only, or chosen for the branch.
     fingerprint: 776b6ea4

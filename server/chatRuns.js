@@ -4,9 +4,10 @@ import { spawn } from 'node:child_process';
 import { git } from './git.js';
 import { chatEnvNote } from './projectEnv.js';
 import { blankSecrets } from './secrets.js';
-import { takeBlocks } from './chatBlocks.js';
+import { heredocsOpened, takeBlocks } from './chatBlocks.js';
 import { jobActionBlock, jobActionHowTo } from './chatJobActions.js';
 import { MAX_VALUE, MAX_VARS, nameProblem } from './projectVars.js';
+import { trackGroup } from './processTree.js';
 
 // The chat can run a project's existing scripts and commands for the person, but only after they approve each one
 // (or chose "Always allow" for that exact command). Claude never runs anything itself: it writes a ```run block
@@ -205,6 +206,30 @@ export function mayRunUnasked(allowed, command, folder) {
 }
 
 /**
+ * A command block's text with the lines outside here-documents trimmed and blank ones dropped. A here-document's body
+ * and its end word are kept exactly as written (indentation, blank lines, the tabs a `<<-` end word may have), since
+ * they are file contents (YAML, Python).
+ */
+export function tidyCommand(body) {
+  const out = [];
+  let waiting = []; // the here-documents whose bodies come next, the first one being read
+  for (const raw of String(body ?? '').split('\n')) {
+    const line = raw.replace(/\r$/, '');
+    if (waiting.length) {
+      out.push(line);
+      const h = waiting[0];
+      if ((h.dash ? line.replace(/^\t+/, '') : line) === h.end) waiting.shift();
+      continue;
+    }
+    const t = line.trim();
+    if (!t) continue;
+    out.push(t);
+    waiting = heredocsOpened(t);
+  }
+  return out.join('\n').replace(/^\$\s+/, '');
+}
+
+/**
  * A ```run (or ```command) block Claude wrote, one command, read into { command, name, type, branch?, env?, about? } (its
  * name, where it runs, the branch whose code it runs on when that isn't the chat's own, the environment variables it sets
  * for this run only (see envAsked), and Claude's one plain line on what it does (see textAsked), from the block's first
@@ -214,7 +239,7 @@ export function mayRunUnasked(allowed, command, folder) {
  * block is for that (see jobBlock).
  */
 export function runBlock({ info, body }) {
-  const command = body.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/^\$\s+/, '');
+  const command = tidyCommand(body);
   if (!command || command.length > MAX_COMMAND) return null;
   // (Claude's own words go first, then the environment variables, so a value such as "name=x" is never read as the
   // block's other words.)
@@ -610,12 +635,12 @@ export function busyFolderWords(jobs) {
     `switching it underneath could break what runs there. Wait for it to finish or stop it, then try again. ${STILL}`;
 }
 
-/** Why the project folder isn't switched while `count` files in it have changes not saved on the branch it has open. */
+/** Why the project folder isn't switched while `count` files in it have uncommitted changes. */
 export function unsavedFolderWords(count, folderBranch = null) {
   const files = count === 1 ? '1 file' : `${count} files`;
   const on = folderBranch ? ` (on ${folderBranch})` : '';
-  return `Your project folder has unsaved changes in ${files}${on}, so it wasn't switched: switching could mix them into ` +
-    `the other branch. Save them or put them aside first. ${STILL}`;
+  return `Your project folder has uncommitted changes in ${files}${on}, so it wasn't switched: switching could mix them into ` +
+    `the other branch. Commit or stash them first. ${STILL}`;
 }
 
 /**
@@ -786,6 +811,8 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
   }
   // (Typing to a program that has stopped reading is no reason to crash.)
   child.stdin?.on('error', () => {});
+  // (Its own process group, out of reach of Ctrl-C: ended by the app's signal handler, see endTrackedGroups.)
+  const untrack = trackGroup(child.pid);
   let ended = false;
   let startError = null;
   child.stdout.on('data', (d) => onOutput?.(d.toString()));
@@ -795,6 +822,7 @@ export function startCommand(command, cwd, { onOutput, onDone, env = process.env
   });
   child.on('close', (code, signal) => {
     ended = true;
+    untrack();
     onDone?.({ exitCode: startError ? null : code, signal, error: startError?.message ?? null });
   });
   const signalAll = (sig) => {

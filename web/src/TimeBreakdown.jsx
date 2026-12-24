@@ -5,22 +5,23 @@ import { formatShare, formatTime, jobTimeChoices, partsByTime, slowCommandText, 
 // Where the time went while Claude built a task (see server/buildTime.js): one thin stacked bar and a short list of
 // the categories, shared by the branch panel ("Where the time went") and Settings → Project ("Where build time goes").
 
-/** The thin stacked bar and the list of categories with their times and shares, biggest first. */
+/** The thin stacked bar and the list of categories with their times and shares, both biggest first; each says what it counts on hover. */
 export function TimeBreakdown({ totals, note = null }) {
-  const parts = timeParts(totals);
+  // (Biggest first, in the bar as in the list under it, so the two read in the same order.)
+  const parts = partsByTime(timeParts(totals));
   if (!parts.length) return null;
   // (The note explains the * of the approximate category, so it shows only when that category is there.)
   const shown = parts.some((p) => p.approx) ? note : null;
   return (
     <div className="time-breakdown">
-      <div className="time-bar" role="img" aria-label={partsByTime(parts).map((p) => `${p.label} ${formatShare(p.pct)}`).join(', ')}>
+      <div className="time-bar" role="img" aria-label={parts.map((p) => `${p.label} ${formatShare(p.pct)}`).join(', ')}>
         {parts.map((p) => (
-          <span key={p.id} className="time-bar-part" title={`${p.label}: ${formatTime(p.ms)} (${formatShare(p.pct)})`}
+          <span key={p.id} className="time-bar-part" title={`${p.label}: ${formatTime(p.ms)} (${formatShare(p.pct)})${p.hint ? `. ${p.hint}` : ''}`}
                 style={{ flexGrow: p.ms, background: `var(--c-time-${p.id})` }} />
         ))}
       </div>
       <ul className="time-list">
-        {partsByTime(parts).map((p) => (
+        {parts.map((p) => (
           <li key={p.id} title={p.hint}>
             <span className="time-swatch" style={{ background: `var(--c-time-${p.id})` }} aria-hidden="true" />
             <span className="time-label">{p.label}{p.approx ? <span className="time-approx" aria-hidden="true">*</span> : null}</span>

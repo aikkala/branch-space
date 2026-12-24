@@ -70,7 +70,7 @@ test('a command\'s card offers only "Start now" before it runs, and "Keep as a j
     // "Start now" skips the queue.)
     assert.doesNotMatch(job, /A job, for a heavy or long run/);
     assert.match(job, /title="[^"]*kept and can be run again later[^"]*waits its turn[^"]*"[^>]*>Add to queue</);
-    assert.match(job, /title="[^"]*kept and can be run again later[^"]*skips the queue[^"]*"[^>]*>Start now</);
+    assert.match(job, /title="[^"]*kept and can be run again later[^"]*outside the queue[^"]*"[^>]*>Start now</);
     assert.match(job, /class="msg-build primary"[^>]*>Add to queue<\/button><button class="msg-build"[^>]*>Start now</);
     assert.doesNotMatch(job, /Run now|In the Console/);
     assert.match(job, /“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away, beside them\./);

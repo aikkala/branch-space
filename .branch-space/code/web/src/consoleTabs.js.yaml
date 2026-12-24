@@ -1,17 +1,17 @@
-description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's version is said (\"main, latest\", \"fix-parser, version abc1234, plus unsaved changes\"), never saying \"commit\", who started each run and the chat it came from, the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
+description: "The page's plain-words and list helpers for the shared Console (Console.jsx): how a run's commit is said (\"main, latest\", \"fix-parser, commit abc1234, plus uncommitted changes\"), who started each run and the chat it came from, the tabs' titles and order, which branches a job can be re-run on, and the one line a moved card becomes in the chat."
 symbols:
   consoleRemoveRun:
     description: "What the Console tab's \"Remove run…\" button needs for the run on show: the run and job total for the Remove run window, numbered as the \"Run N\" pills are; nothing while the run goes on or waits, for a terminal, or when it is the job's only run."
     fingerprint: b7396d72
   versionWords:
-    description: 'The version a run was on in plain words: its branch, "latest" when the branch is still there, else "version abc1234", and "plus unsaved changes" when its folder had changes not saved yet; a branch removed since says so (unless asked to stay quiet, where the note "its branch was removed" stands beside it).'
-    fingerprint: 8fa76122
+    description: 'The commit a run was on in plain words: its branch, "latest" when the branch is still there, else "commit abc1234", and "plus uncommitted changes" when its folder had uncommitted changes; a branch removed since says so (unless asked to stay quiet, where the note "its branch was removed" stands beside it).'
+    fingerprint: 2f2c900a
   branchRemoved:
-    description: "Whether the branch a run was on was removed since, so its tab in the Console says \"its branch was removed\" (its version no longer shows in the picture); once the branch is brought back the note goes. Not said while the page doesn't know the branches yet."
+    description: "Whether the branch a run was on was removed since, so its tab in the Console says \"its branch was removed\" (its commit no longer shows in the picture); once the branch is brought back the note goes. Not said while the page doesn't know the branches yet."
     fingerprint: e0eae3b2
   versionTitle:
-    description: "The tooltip for a run's version: the full version, and what \"latest\" and \"unsaved changes\" mean."
-    fingerprint: 6066cd81
+    description: "The tooltip for a run's commit: the full hash, and what \"latest\" and \"uncommitted changes\" mean."
+    fingerprint: fad15fbe
   tabRuns:
     description: A tab's runs as the page has them, oldest first.
     fingerprint: b0feb402
@@ -64,8 +64,8 @@ symbols:
     description: "Whether a run of a tab still runs or waits in the queue."
     fingerprint: 309b75bb
   runWho:
-    description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console, else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."
-    fingerprint: 166a61a5
+    description: "Who started a run, in a few words: \"you ran it here\" for one the person ran in the Console (\"you queued it here\" while it still waits in the queue), else which chat it came from (\"approved in the chat about feature/x\", \"set up in an earlier chat about main to run by itself\"), or that the chat was removed."
+    fingerprint: 97cd665a
   runChat:
     description: "Where the chat a Console run came from is now and the message holding its command: open (the run's own chat first, or the open chat a waiting command moved along into), closed with \"New chat\" (opened again first), or removed (nothing to open). Without the message, the chat opens at the bottom."
     fingerprint: faab2791
@@ -82,7 +82,7 @@ symbols:
     description: "The one line a card in the chat becomes once its run is a job in the Console, such as \"Kept as Job 3 in the Console\" (a finished command kept), \"Moved to the Console as Job 3\", or for a job sent there when approved, how it stands (\"Job 3, waiting in the queue in the Console\"); one taken out of the queue before it ran, or that couldn't be started, says that instead. When the job was closed or removed since, \"(closed)\" or \"(removed)\" follows."
     fingerprint: 05195a41
   shortVersion:
-    description: "A version as the person sees it: its first 7 characters."
+    description: "A commit as the person sees it: its first 7 characters."
     fingerprint: e4a615fa
   tabState:
     description: "What became of the tab a line in the chat is about: open, closed, or removed for good. A tab only just made that hasn't reached the page yet counts as open, so a line never briefly says it was removed."
@@ -91,11 +91,17 @@ symbols:
     description: "The line in the chat about files Claude made that are in the Console, naming the job and saying when it is closed."
     fingerprint: 91721ad1
   consoleWork:
-    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue. An open terminal doesn't count.
-    fingerprint: 276d35c4
+    description: How the work stands for the phone's Console button, counting the jobs running in the Console and the command the queue runs now (each job once) and the commands waiting in the queue, and how many of those running didn't come through the queue. An open terminal doesn't count.
+    fingerprint: fedba13d
+  outsideQueue:
+    description: "The Console's jobs running that didn't come through the queue (started with Run or \"Start now\"), which the queue's own count leaves out; the queue's list names them under its slots."
+    fingerprint: aaf60c82
+  outsideQueueWords:
+    description: The line under the queue's slots that introduces the jobs running outside it, or nothing when there are none.
+    fingerprint: 66a47b22
   consoleWorkLabel:
     description: 'The phone Console button''s text, such as "Console · 1 running · 2 queued", leaving out each part that is zero.'
     fingerprint: 26111dbc
   consoleWorkTitle:
-    description: "The same standing in full sentences (jobs running in the Console, jobs waiting in the queue), for the phone Console button's hover text; empty when nothing runs or waits."
-    fingerprint: "6e288686"
+    description: "The same standing in full sentences (jobs running in the Console, how many of them outside the queue, jobs waiting in the queue), for the phone Console button's hover text; empty when nothing runs or waits."
+    fingerprint: "c6a8dd37"

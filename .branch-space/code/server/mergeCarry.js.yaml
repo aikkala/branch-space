@@ -1,0 +1,24 @@
+description: >
+  Decides which branches' merge checks still hold after the main line moved forward, so only the branches a merge could really affect are checked with git merge-tree again (see Repo.carryMergeChecks).
+notes: >
+  A check is carried over only when the branch splits from the main line at one commit that is still its split point (for a branch that merged the main line in since, the newest of the places it meets it, which all the others lead to) (it holds none of the commits the main line gained), none of its changed files are among the main line's new changes, and git's rename detection can't pair its files differently now (its changed files are still on the main line, its new files aren't there, and the folders they go into weren't moved away). Anything else is left for git.
+symbols:
+  rawMergeOutcome:
+    description: What git merge-tree answered for an earlier merge check (clean, or the clashing files), or nothing when it can't be carried over.
+    fingerprint: 5200aa97
+  parseNameStatus:
+    description: Reads git diff-tree's list of changed files, also one list per commit when many pairs were compared in one call.
+    fingerprint: 506569dd
+  foldersOf:
+    description: The folders a file path is in, outermost first.
+    fingerprint: 554f3577
+  forkPoints:
+    description: From one rev-list of every branch commit not in the old main line, the commits where each branch meets it (its split point when there is one) and whether it holds commits the main line gained.
+    fingerprint: f4b184bc
+  latestPoints:
+    description: For branches that meet the main line at several commits because they merged it in, picks the one all the others lead to, git's merge base, from one walk of the main line's history between them.
+    notes: Criss-cross cases, where no one commit leads to all the others, are left for git.
+    fingerprint: a9ac6f1f
+  carryVerdict:
+    description: Whether a branch's changes and the main line's new changes could meet, and which files and folders must still be looked up in git before its check is carried over.
+    fingerprint: fdeb40b3

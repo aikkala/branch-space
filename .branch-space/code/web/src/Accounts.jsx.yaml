@@ -6,11 +6,11 @@ symbols:
       The small list for picking a project's Claude account (only accounts that are signed in); on the start screen it is a quiet Claude account line (the account's name with a small arrow) that looks like a control only when pointed at. It lists only accounts; adding or removing them is the link beside it on the start screen and in Settings. After a switch while Claude works in the project, or while work there is out of usage, it says so under it (see AccountSwitchNote).
     fingerprint: 299f68fe
   AccountsDialog:
-    description: The "Claude accounts" window, one card per account (as the branch panel's cards), with Add account… and Done in its footer. Adding opens a small card with a name field at the end of the list; the new account then waits for its sign-in as a card of its own, can't be chosen for projects until signed in, and is dropped if the window closes before that.
-    fingerprint: 9b2a4ebb
+    description: The "Claude accounts" window, one card per account (as the branch panel's cards), with Add account… and Done in its footer. Adding opens a small card with a name field at the end of the list; the new account then waits for its sign-in as a card of its own, can't be chosen for projects until signed in, and is dropped if the window closes before that (Done says so in hover text). Its subtitle's hover text says where a project's account is chosen.
+    fingerprint: 0dd4319c
   AccountCard:
-    description: One account's card in the accounts window - its name with a sign-in status chip, where its settings are kept, and Rename / Remove (or Check again / Don't add while it waits for its sign-in) in one row on the right that goes under the name on a phone. Renaming happens in the card; an account that isn't signed in shows the sign-in steps under it.
-    fingerprint: 150a787e
+    description: One account's card in the accounts window - its name with a sign-in status chip, where its settings are kept, and Rename / Remove in one row on the right that goes under the name on a phone. Renaming happens in the card; an account that isn't signed in shows the sign-in steps under it, and after them Check again (also for one Claude Code couldn't check) and, for one still waiting for its sign-in, Discard this account.
+    fingerprint: 3211ffc3
   SignInSteps:
     description: How to sign an account in, inside its card - the one-time command to run in a terminal (with Copy), then /login and /exit in Claude.
     fingerprint: 13037bda
@@ -21,8 +21,8 @@ symbols:
     description: The name the default account goes by in a list of accounts, "Default" unless the person renamed it.
     fingerprint: 797fdff8
   AccountSection:
-    description: The "Claude account" part of a project's Settings, with a way to add or remove accounts.
-    fingerprint: "ddf1cf33"
+    description: "The \"Claude account\" part of a project's Settings, with a way to add or remove accounts and, in Settings, a link to the Claude tab's models."
+    fingerprint: "eab678c8"
   AccountSwitchNote:
     description: "Said under the account picker after a switch - one short sentence that work already going keeps the old account, the branches the usage limit stopped as chips, and real buttons: a primary Continue on the new account (hover text says what happens to Claude's conversation) and Not now, which only closes the note. It sends exactly the branches it showed and lists every failure, one line per branch."
     fingerprint: 0fad9f54

@@ -216,12 +216,13 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
     setError(null);
   };
   const about = `${ACCOUNT_NOTE} “${defaultAccountName(accounts)}” is the account Claude Code normally uses on this computer.`;
+  const whereChosen = `${about} A project’s account is chosen on the start screen, in the “Claude account” line under the project’s name (shown once there is more than one account), and in the project’s Settings → Claude account.`;
 
   return (
     <Modal onCancel={close} name="accounts" label="Claude accounts">
       <div className="accounts">
         <h2 title={about}>Claude accounts</h2>
-        <p className="muted" title={about}>Each project can pick its own Claude account.</p>
+        <p className="muted" title={whereChosen}>Each project can pick its own Claude account.</p>
         {!accounts && !error && <p className="muted">Looking at the accounts…</p>}
         {accounts && (
           <ul className="account-list">
@@ -257,7 +258,8 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
                   title="Add another Claude account (for example a team plan), with its own sign-in">Add account…</button>
         )}
         <span className="spacer" />
-        <button className="primary" onClick={close}>Done</button>
+        <button className="primary" onClick={close}
+                title={waiting ? `“${accounts.find((a) => a.id === added.id)?.name}” isn’t signed in yet: closing the window drops it, and it isn’t added. Anything Claude Code saved for it stays on this computer.` : undefined}>Done</button>
       </div>
     </Modal>
   );
@@ -281,10 +283,18 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
   };
   const isDefault = a.id === 'default';
   // A saved account that isn't signed in (one still being added never is): how to sign it in, and "Check again".
+  // One Claude Code couldn't say anything about (signedIn null) has "Check again" too, but no sign-in steps.
   const needsSignIn = !!a.dir && (a.pending || a.signedIn === false);
-  const checkAgain = needsSignIn && (
+  const couldntCheck = a.signedIn === null && !a.pending;
+  const checkAgain = (needsSignIn || couldntCheck) && (
     <button className="small" onClick={check} disabled={checking || busy}
-            title="Ask Claude Code again whether this account is signed in">{checking ? 'Checking…' : 'Check again'}</button>
+            title={couldntCheck ? 'Ask Claude Code again whether this account is signed in (it didn’t say last time: it may be missing here, or too old to tell)'
+              : 'Ask Claude Code again whether this account is signed in'}>{checking ? 'Checking…' : 'Check again'}</button>
+  );
+  // Only for an account still waiting for its sign-in: it isn't kept, so this drops it (nothing was set up for good).
+  const discard = a.pending && (
+    <button className="small" onClick={onRemove} disabled={busy}
+            title={`Drop “${a.name}”: its sign-in isn’t finished, so it isn’t added. Anything Claude Code saved for it stays on this computer.`}>Discard this account</button>
   );
   const pendingNote = `It can be chosen for a project once the sign-in has worked.${justAdded ? ' If you close this window before that, it isn’t added.' : ''}`;
   const where = <p className="account-where muted small">{a.dir ? `Kept in ${a.dir}` : 'Uses your normal Claude login (~/.claude)'}</p>;
@@ -315,14 +325,11 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
             {where}
           </div>
           <div className="account-buttons">
-            {checkAgain}
             {!a.pending && (
               <button className="small" onClick={onStartRename} disabled={busy}
                       title="Give this account another name (its sign-in and settings stay the same)">Rename</button>
             )}
-            {a.pending ? (
-              <button className="small" onClick={onRemove} disabled={busy} title="Stop adding this account">Don’t add</button>
-            ) : (
+            {!a.pending && (
               !isDefault && (
                 <button className="small danger" onClick={onRemove} disabled={busy}
                         title="Remove this account from Branch Space; projects that use it go back to the default account">Remove</button>
@@ -333,6 +340,7 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
       )}
       {justAdded && !a.pending && <p className="account-added-note small">Added. It can now be chosen for a project.</p>}
       {needsSignIn && <SignInSteps account={a} />}
+      {(checkAgain || discard) && <div className="account-buttons account-after-steps">{checkAgain}{discard}</div>}
     </li>
   );
 }
@@ -383,8 +391,9 @@ function SignInSteps({ account }) {
 /**
  * Settings → Claude account: which account this project uses (the project in the folder `path`, using `current`).
  * `onChanged()` once another one is chosen; `onManage()` opens the accounts window. `Section`: Settings' section frame.
+ * `onModels()` (optional): a link to the Claude tab's models, so the two places about Claude find each other.
  */
-export function AccountSection({ path, current, onChanged, onManage, Section }) {
+export function AccountSection({ path, current, onChanged, onManage, Section, onModels = null }) {
   const [accounts, setAccounts] = useState(null);
   const [value, setValue] = useState(current ?? 'default');
   useEffect(() => setValue(current ?? 'default'), [current]);
@@ -405,6 +414,12 @@ export function AccountSection({ path, current, onChanged, onManage, Section }) 
           {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
         </span>
       </div>
+      {onModels && (
+        <p className="muted small settings-crosslink">
+          Which model and reasoning level Claude uses (for all projects):{' '}
+          <button className="link" onClick={onModels} title="Opens the Claude tab at “Claude models”">Claude → Claude models</button>
+        </p>
+      )}
     </Section>
   );
 }

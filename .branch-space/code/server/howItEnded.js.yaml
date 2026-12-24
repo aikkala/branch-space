@@ -16,6 +16,12 @@ symbols:
   reportLeftBehind:
     description: Writes to a folder's app log that the run whose "running" note was left behind ended unexpectedly.
     fingerprint: e5d8d472
+  endedCommandsText:
+    description: The app log's line saying how many running commands were ended with the app.
+    fingerprint: c3a171bc
+  stopBySignal:
+    description: What the server does when it gets Ctrl-C, a closed terminal or a stop request - notes it in the app log, ends the Console jobs and handed-over RUN-AFTER commands the signal can't reach in their own process group, and ends as the signal would have.
+    fingerprint: ffc55684
   endBySignal:
     description: After a signal was noted, ends the program the way that signal would have, so whatever started it sees the same as before.
     fingerprint: 71f2ae72

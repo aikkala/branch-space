@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnClaude, eachLine, plainToolActivity, NO_TIMER_TOOLS, claudeStartError } from './claude.js';
+import { branchSlug } from './branchFolder.js';
 
 /** Kinds of suggestion Claude may make, and the branch-name prefix each one gets. */
 export const KINDS = { feature: 'feature', fix: 'fix', test: 'test', cleanup: 'chore', docs: 'docs' };
@@ -177,7 +178,7 @@ export class Suggestions extends EventEmitter {
     if (current?.status === 'thinking') return current;
 
     const sha = await this.repo.resolve(branch);
-    const worktree = path.join(this.dataDir, 'worktrees', `ideas-${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}`);
+    const worktree = path.join(this.dataDir, 'worktrees', `ideas-${branchSlug(branch)}-${Date.now()}`);
     // A detached checkout: Claude reads the files as they are on the branch without touching the branch.
     await this.repo.run(['worktree', 'add', '--detach', '--force', worktree, sha]);
 

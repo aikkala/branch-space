@@ -1,0 +1,17 @@
+done:
+  - A task chat Claude adds (a ```task block, also sent to another open project) while autopilot runs on every task stays out of that run until switched on, like an accepted suggestion
+  - Picked runs, autopilot off, and tasks the person adds themselves behave as before
+  - Docs and Code Space descriptions say so
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Chat-added tasks are switched off for a running "every task" autopilot (Tasks.add fromChat; passed by the chat's addTask and sendTask paths)
+    done: [1, 2]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Three new tests in the tasks tests, test: server/tasks.test.js }
+      - { kind: command, what: Full test suite, command: npm test, result: 2497 pass, 0 fail }
+  - claim: Security notes and Code Space descriptions updated
+    done: [3]
+    files: [docs/security.md, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: text, what: Docs edited, text: docs/security.md "Tasks that chat Claude adds" now describes the behaviour }

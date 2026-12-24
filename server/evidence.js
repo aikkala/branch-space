@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
 import { git } from './git.js';
+import { branchSlug } from './branchFolder.js';
 import { fileRole } from './codemap.js';
 import { EVIDENCE_DIR } from './codespace.js';
 import { safeFileName } from './attachments.js';
@@ -45,14 +46,8 @@ const LOCK_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 const VIDEO = /\.(mp4|webm|mov|ogv)$/i;
 
-/**
- * A branch's name as a file name (the same as its job folder's). Never "." or ".." (no branch is called that, but a
- * request may say so): those would name the folder itself or the one above it.
- */
-export const branchSlug = (branch) => {
-  const slug = String(branch ?? '').replace(/[^\w.-]+/g, '_');
-  return slug && !/^\.+$/.test(slug) ? slug : 'branch';
-};
+// A branch's name as a file name (the same as its job folder's): the shared rule in branchFolder.js.
+export { branchSlug };
 
 /** Where a branch's evidence file is in the project: `.branch-space/evidence/<branch>.yaml`. */
 export const manifestPath = (branch) => `${EVIDENCE_DIR}/${branchSlug(branch)}.yaml`;
@@ -674,6 +669,46 @@ export class EvidenceChecks extends EventEmitter {
     }
     this.current = null;
     this.queue = [];
+    // Copies a check left behind when Branch Space was closed or crashed mid-check (nothing runs yet, so all are leftovers).
+    this.sweep().catch(() => {});
+  }
+
+  /** Whether a check runs or waits (its copies are then in use). */
+  isBusy() {
+    return !!(this.current || this.queue.length);
+  }
+
+  /** The folders in the copies folder no check uses (none while one runs or waits): [{ path, name }]. */
+  leftoverCopies() {
+    if (this.isBusy()) return [];
+    try {
+      return fs.readdirSync(this.tmpRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => ({ path: path.join(this.tmpRoot, e.name), name: e.name }));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Removes the leftover copies (and git's notes about them). Returns how many went. Never while a check runs or waits. */
+  async sweep() {
+    let removed = 0;
+    for (const c of this.leftoverCopies()) {
+      if (this.isBusy()) break;
+      try {
+        fs.rmSync(c.path, { recursive: true, force: true });
+        removed += 1;
+      } catch {
+        /* still there: Clean up lists it */
+      }
+    }
+    if (removed) {
+      await this.repo.run(['worktree', 'prune'], { allowFail: true }).catch(() => {});
+      try {
+        fs.rmdirSync(this.tmpRoot);
+      } catch {
+        /* not empty, or gone */
+      }
+    }
+    return removed;
   }
 
   save() {
@@ -738,6 +773,8 @@ export class EvidenceChecks extends EventEmitter {
         this.save();
         this.emit('change', check);
         this.next();
+        // Whatever the check left in the copies folder goes now (nothing else runs).
+        this.sweep().catch(() => {});
       });
   }
 

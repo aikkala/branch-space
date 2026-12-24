@@ -4,6 +4,7 @@
 
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
 import { fullModels, modelLabel, nextModel } from './modelLimits.js';
@@ -239,14 +240,54 @@ export function cleanTaskModel(raw, { by = 'person', strict = true } = {}) {
 }
 
 /**
+ * What Claude Code itself uses when Branch Space leaves the model or reasoning level to it ("Default"), as far as its
+ * settings let that be read: { model, effort, modelFrom, effortFrom }, null where nothing says (Claude Code's own
+ * built-in default then, which can't be read). The model: CLAUDE_MODEL (Branch Space passes it on, see modelArgs),
+ * then ANTHROPIC_MODEL, then `model` in Claude Code's settings.json (in CLAUDE_CONFIG_DIR, else ~/.claude). The
+ * reasoning level: CLAUDE_CODE_EFFORT_LEVEL, then `effortLevel` in that settings.json.
+ */
+export function claudeCodeDefaults({ env = process.env, home = os.homedir() } = {}) {
+  const dir = env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
+  const file = path.join(dir, 'settings.json');
+  let settings = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (raw && typeof raw === 'object') settings = raw;
+  } catch { /* no settings file, or not JSON: nothing from there */ }
+  const where = env.CLAUDE_CONFIG_DIR ? `${file}` : '~/.claude/settings.json';
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  let model = null;
+  let modelFrom = null;
+  for (const [value, from] of [[env.CLAUDE_MODEL, 'CLAUDE_MODEL'], [env.ANTHROPIC_MODEL, 'ANTHROPIC_MODEL'], [settings.model, where]]) {
+    if (text(value)) {
+      model = text(value);
+      modelFrom = from;
+      break;
+    }
+  }
+  let effort = null;
+  let effortFrom = null;
+  for (const [value, from] of [[env.CLAUDE_CODE_EFFORT_LEVEL, 'CLAUDE_CODE_EFFORT_LEVEL'], [settings.effortLevel, where]]) {
+    const v = text(value)?.toLowerCase();
+    if (v && EFFORT_IDS.has(v)) {
+      effort = v;
+      effortFrom = from;
+      break;
+    }
+  }
+  return { model, effort, modelFrom, effortFrom };
+}
+
+/**
  * The app-wide routes for Settings → Claude models: GET gives the kinds of work, the models and levels to choose
- * from, what is chosen, and planModels (see cleanPlanModels); POST { choices: { <kind>: { model, effort } } } changes
+ * from, what is chosen, planModels (see cleanPlanModels) and `defaults`, what "Default" really is (see
+ * claudeCodeDefaults); POST { choices: { <kind>: { model, effort } } } changes
  * some of them, and POST { planModels: { suggest, allowed } } what Claude may suggest for tasks.
  */
-export function modelsRouter(stateDir = STATE_DIR) {
+export function modelsRouter(stateDir = STATE_DIR, { defaults = () => claudeCodeDefaults() } = {}) {
   const router = express.Router();
   router.use(express.json());
-  const state = (choices = readModelChoices(stateDir), planModels = readPlanModels(stateDir)) => ({ uses: MODEL_USES, models: MODELS, efforts: EFFORTS, choices, planModels });
+  const state = (choices = readModelChoices(stateDir), planModels = readPlanModels(stateDir)) => ({ uses: MODEL_USES, models: MODELS, efforts: EFFORTS, choices, planModels, defaults: defaults() });
   router.get('/', (_req, res) => res.json(state()));
   router.post('/', (req, res) => {
     try {

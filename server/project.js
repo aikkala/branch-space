@@ -43,7 +43,7 @@ import { removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
-import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows } from './skipFolders.js';
+import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows, removedDefaults } from './skipFolders.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -55,11 +55,13 @@ import { checkGithubName, githubNameFor, githubAccount, githubReady, putOnGithub
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
-import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
+import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
-import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverCheckCopies, removeCheckCopies, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { branchSlugs, moveOldBranchFolders } from './branchFolder.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
+import { GitAnswers } from './gitAnswers.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -130,6 +132,9 @@ export async function openProject(repoArg, opts = {}) {
   const remoteUrl = isRemoteUrl(repoArg) ? repoArg : null;
   const repoPath = projectPath(repoArg, opts);
   const name = remoteUrl ? repoNameFromUrl(remoteUrl) : path.basename(repoPath);
+  // Whether there is a copy from an earlier time: then the project opens from it at once and the first download runs
+  // in the background (an unreachable host can take minutes to give up). The first time, the clone is waited for.
+  const hadClone = Boolean(remoteUrl) && fs.existsSync(path.join(repoPath, '.git'));
   if (remoteUrl) await ensureClone(remoteUrl, repoPath);
 
   const repo = new Repo(repoPath);
@@ -140,7 +145,19 @@ export async function openProject(repoArg, opts = {}) {
   // Branch Space keeps the record, and the repo uses it whenever it asks whether a branch is finished.
   const squashes = new Squashes(dataDir);
   repo.squashes = squashes;
+  // The picture's git answers that never change, kept from the last run, so reopening doesn't ask git about every
+  // branch again (see gitAnswers.js).
+  const gitAnswers = new GitAnswers(repo, dataDir);
+  gitAnswers.load();
   const jobs = new Jobs(repo, dataDir);
+  // Results and evidence folders named before branch folder names got their hash (fix_ for fix/ä) take their new
+  // names, when one branch alone can own them (see branchFolder.js).
+  try {
+    const names = (await repo.branches().catch(() => [])).map((b) => b.name);
+    moveOldBranchFolders(dataDir, [...names, ...[...jobs.jobs.values()].map((j) => j.branch)]);
+  } catch {
+    /* they keep their old names: Clean up still knows them */
+  }
   const suggestions = new Suggestions(repo, dataDir);
   // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
@@ -236,7 +253,7 @@ export async function openProject(repoArg, opts = {}) {
     // "Branch: this" (onBase): built right on the chat's branch, which the chat checked with onBaseRefusal first.
     addTask: async ({ title, prompt, base, attachments, model, issues, onBase = false }) => {
       const linked = issues?.length ? await githubOverview.issueBasics(issues) : null;
-      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, onBase: onBase === true, ...(linked?.length ? { issue: linked } : {}) });
+      const task = tasks.add({ title, prompt, base, attachments, model: model?.by === 'chat' ? model : null, onBase: onBase === true, fromChat: true, ...(linked?.length ? { issue: linked } : {}) });
       autopilotTick();
       return task;
     },
@@ -266,7 +283,7 @@ export async function openProject(repoArg, opts = {}) {
     sendTask: async ({ to, title, prompt, attachments }) => {
       const target = projectById(to.id);
       if (!target || target.id === id) throw new Error(`${to.name} isn't open any more. Open it first, then ask again.`);
-      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name });
+      return target.receiveTask({ title, prompt, attachments, fromDir: dataDir, fromName: name, fromChat: true });
     },
     // The person unticked (or ticked again) a file on a chat's task card: on this list, or on the open project it went to.
     setTaskAttachment: async ({ project, taskId, file, keep }) => {
@@ -448,11 +465,15 @@ export async function openProject(repoArg, opts = {}) {
     return syncing;
   }
   if (remote) {
-    try {
-      const s = await syncRemote();
-      log.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
-    } catch (err) {
-      log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+    // Just cloned: bring in its other branches before showing it (the host was reachable a moment ago, so this is
+    // quick). Opened from an earlier copy: that copy is shown at once and the download runs in the background (below).
+    if (!hadClone) {
+      try {
+        const s = await syncRemote();
+        log.log(`branch-space: fetched from ${remote.url} (${s.created.length} new, ${s.updated.length} updated)`);
+      } catch (err) {
+        log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${err.message}`);
+      }
     }
     if (syncSeconds > 0) {
       timers.push(setInterval(() => syncRemote().then(() => recordGithubSquashes({ online: false })).catch((err) => log.error(`branch-space: fetch failed: ${err.message}`)), syncSeconds * 1000));
@@ -497,6 +518,16 @@ export async function openProject(repoArg, opts = {}) {
     });
     return downloading;
   }
+  if (remote && hadClone) {
+    // Opened from the copy downloaded before: get the latest in the background, then redraw if anything came in.
+    timers.push(setTimeout(() => {
+      if (closed) return;
+      downloadFromGithub().then((r) => {
+        if (r.error) log.error(`branch-space: could not fetch from ${remote.url}; showing what was downloaded before.\n  ${r.error}`);
+        else if (r.summary) log.log(`branch-space: fetched from ${remote.url} (${r.summary.created.length} new, ${r.summary.updated.length} updated)`);
+      });
+    }, 0));
+  }
   if (!remote) {
     // In the background: opening the project doesn't wait for GitHub.
     const background = () => {
@@ -537,13 +568,19 @@ export async function openProject(repoArg, opts = {}) {
     // user's, so it gets no pin.
     const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
     const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
-    // Idle colouring: can each branch merge into the default branch?
+    // Idle colouring: can each branch merge into the default branch? (Compared by the commit ids just read, so
+    // nothing is looked up again for each of possibly thousands of branches.)
     const vsDefault = {};
+    const mainTip = branches.find((b) => b.name === defaultBranch)?.sha ?? defaultBranch;
+    // Every branch here and on GitHub compared with the main line in one go when the main line moved (or at first).
+    await repo.compareAllWith(mainTip, [...branches, ...remoteBranches].map((b) => b.sha)).catch(() => false);
+    // After a merge into the main line, only the branches whose answer could change are checked with git again.
+    await repo.carryMergeChecks(mainTip, branches.map((b) => b.sha)).catch(() => 0);
     await Promise.all(
       branches
         .filter((b) => b.name !== defaultBranch)
         .map(async (b) => {
-          vsDefault[b.name] = await repo.mergeCheck(defaultBranch, b.name);
+          vsDefault[b.name] = await repo.mergeCheck(mainTip, b.sha);
         }),
     );
     // Remote branches (including ones only on GitHub, e.g. a PR opened there): can each be brought into the default
@@ -573,6 +610,8 @@ export async function openProject(repoArg, opts = {}) {
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     // The branches here whose work is in the main line already (what they used from other projects is done with).
     const finished = finishedHere(branches, defaultBranch, vsDefault, merged);
+    // What git answered for this picture is kept for the next run, a few seconds from now.
+    gitAnswers.saveSoon();
     // Branches merged into the main line (also through an autopilot round) or gone: their own extra packages go.
     const names = branches.map((b) => b.name);
     try {
@@ -581,7 +620,7 @@ export async function openProject(repoArg, opts = {}) {
       log.error(`branch-space: couldn't clear away branches' own environments: ${err.message}`);
     }
     res.json({
-      // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one).
+      // Settings → "How finished branches join the main line": 'merge' (keep all commits) or 'squash' (squash into one commit).
       mergeMethod: await repo.mergeMethod(),
       // The combined steps among the commits drawn, to mark them with their branch's name (see squash.js).
       combined: combinedMarks(squashes.list(), commits),
@@ -739,7 +778,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ ok: true, branchSpaceTags: jobs.tagsOn });
   }));
 
-  // Settings → "How finished branches join the main line": 'merge' (keep all steps) or 'squash' (combine into one step).
+  // Settings → "How finished branches join the main line": 'merge' (keep all commits) or 'squash' (squash into one commit).
   router.post('/merge-method', wrap(async (req, res) => {
     await repo.setMergeMethod(String(req.body?.method ?? ''));
     broadcast({ type: 'graph' });
@@ -810,17 +849,19 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // Settings → "Folders not looked in for files a run made" (see server/skipFolders.js): the folder names skipped when a
-  // finished job's files are listed. Each change is one step: { add }, { remove } or { reset: true }.
+  // finished job's files are listed. Each change is one step: { add }, { remove }, { restore: true } (the defaults taken
+  // off come back) or { reset: true }. `removed`: the defaults taken off, for "Restore defaults".
   const skipFoldersReply = (setting = readSkipFolders(dataDir)) => ({
     rows: skipFolderRows(setting),
+    removed: removedDefaults(setting),
     changed: setting.removed.length > 0 || setting.added.length > 0,
   });
   router.get('/skip-folders', (_req, res) => res.json(skipFoldersReply()));
   router.post('/skip-folders', (req, res) => {
-    const { add, remove, reset } = req.body ?? {};
+    const { add, remove, restore, reset } = req.body ?? {};
     let next;
     try {
-      next = changeSkipFolders(readSkipFolders(dataDir), { add, remove, reset: reset === true });
+      next = changeSkipFolders(readSkipFolders(dataDir), { add, remove, restore: restore === true, reset: reset === true });
     } catch (err) {
       return res.status(400).json({ error: err.message });
     }
@@ -1323,7 +1364,7 @@ export async function openProject(repoArg, opts = {}) {
       current: `${branch} here is already the same as on ${where}.`,
       diverged: `${branch} here has changes of its own that ${where} doesn't have, so it can't simply take ${where}'s version. Nothing was changed.`,
       offline: `Couldn't reach ${where} to get its newest version. Check the connection and try again. Nothing was changed.`,
-      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with uncommitted changes, so it was left as it is. Commit or stash them first, then try again.`,
       busy: `Claude is busy with ${branch}. Wait for it to finish first.`,
       failed: `Couldn't bring ${branch} up to date (something in its folder is in the way). Nothing was changed.`,
     }[result] ?? `Couldn't bring ${branch} up to date. Nothing was changed.`;
@@ -1384,7 +1425,7 @@ export async function openProject(repoArg, opts = {}) {
       missing: `${where} has no copy of ${branch}, so there is nothing to bring in.`,
       'no-remote': `This project has no shared copy to bring changes in from.`,
       offline: `Couldn't reach ${where} to get its newest changes. Check the connection and try again. Nothing was changed.`,
-      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with changes that haven't been saved yet, so it was left as it is. Save or put those changes aside first, then try again.`,
+      dirty: `${branch} is open in ${here ? 'your project folder' : 'a folder'} with uncommitted changes, so it was left as it is. Commit or stash them first, then try again.`,
     }[done.result] ?? `Couldn't bring ${where}'s changes into ${branch}. Nothing was changed.`;
     throw new Error(why);
   }));
@@ -2335,8 +2376,16 @@ export async function openProject(repoArg, opts = {}) {
     const target = projectById(String(req.body.to ?? ''));
     if (!target || target.id === id) throw new Error('That project isn\'t open any more. Open it first, then send the task there.');
     const parcel = tasks.parcel(id);
-    const task = await target.receiveTask({ ...parcel, fromDir: dataDir, fromName: name });
-    tasks.remove(id);
+    // Off this list first: with the task still here during the (slow) hand-over, autopilot could start it here and
+    // leave it on both lists. If the other project can't take it, it goes back exactly where it was.
+    const { undo } = tasks.removeKeeping(id, { forSending: true });
+    let task;
+    try {
+      task = await target.receiveTask({ ...parcel, fromDir: dataDir, fromName: name });
+    } catch (e) {
+      try { tasks.putBack(undo); } catch { /* it is on the list again already */ }
+      throw e;
+    }
     res.json({ sent: { to: { id: target.id, name: target.name }, task }, tasks: tasks.view() });
   }));
 
@@ -2352,7 +2401,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ tasks: tasks.view() });
   }));
 
-  // Change a waiting task's description or starting branch.
+  // Change a waiting task's description, title or starting branch.
   router.post('/tasks/edit', wrap(async (req, res) => {
     const base = req.body.base == null ? null : String(req.body.base);
     if (base && !(await repo.branchExists(base))) throw new Error(`There is no branch called '${base}'`);
@@ -2372,7 +2421,7 @@ export async function openProject(repoArg, opts = {}) {
     }
     // `attachments`: the files attached to it from now on (only ones really kept here; [] for none); left out, they stay.
     const attachments = Array.isArray(req.body.attachments) ? cleanAttachments(dataDir, req.body.attachments) : undefined;
-    tasks.edit(String(req.body.id), { prompt: req.body.prompt, base, onBase, ...(issues ? { issues } : {}), ...(attachments ? { attachments } : {}) });
+    tasks.edit(String(req.body.id), { prompt: req.body.prompt, title: req.body.title, base, onBase, ...(issues ? { issues } : {}), ...(attachments ? { attachments } : {}) });
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -2600,13 +2649,13 @@ export async function openProject(repoArg, opts = {}) {
   // POST { how: 'keep' | 'discard', stamp }: keep the edits on a new branch saved/<date> or throw them away, leaving the
   // folder on its branch; refused with code UNSAVED_CODE and the new list when the files changed (see Repo.resolveUnsaved).
   router.get('/unsaved', wrap(async (req, res) => {
-    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to show");
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no uncommitted changes to show");
     const info = await repo.unsavedInfo(await repo.defaultBranch());
-    if (!info) throw new Error('This project has no folder of its own, so there are no unsaved changes to show');
+    if (!info) throw new Error('This project has no folder of its own, so there are no uncommitted changes to show');
     res.json(info);
   }));
   router.post('/unsaved', wrap(async (req, res) => {
-    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no unsaved changes to sort out");
+    if (remote) throw new Error("This project's copy is downloaded by the app, not a folder of your own, so it has no uncommitted changes to sort out");
     const defaultBranch = await repo.defaultBranch();
     try {
       res.json(await repo.resolveUnsaved({ how: String(req.body.how ?? ''), stamp: req.body.stamp ? String(req.body.stamp) : null, defaultBranch }));
@@ -2806,11 +2855,11 @@ export async function openProject(repoArg, opts = {}) {
   // Measuring a big folder takes a moment: one measurement at a time, shared by whoever asks meanwhile.
   let measuring = null;
   const diskUse = () => {
-    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts()])
+    measuring ??= Promise.all([measureDataDir(dataDir), cleanupPlan(), jobOutputsPlan(), leftoverTestCopies(HOME_STATE), runDeps.idleParts(), leftoverCheckCopies(evidenceChecks)])
       // (Sizes are what all of it frees together: a hard-linked file another copy keeps frees nothing.)
-      .then(async ([use, plan, outputs, copies, deps]) => {
-        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps });
-        return { ...use, cleanup: planView(plan, outputs, copies, deps) };
+      .then(async ([use, plan, outputs, copies, deps, checkCopies]) => {
+        await exactCleanupSizes({ plan, outputs, testCopies: copies, depParts: deps, checkCopies });
+        return { ...use, cleanup: planView(plan, outputs, copies, deps, checkCopies) };
       })
       .finally(() => { measuring = null; });
     return measuring;
@@ -2828,11 +2877,11 @@ export async function openProject(repoArg, opts = {}) {
     // What each part frees when all of it goes (a hard-linked file another copy keeps frees nothing), so "freed" is
     // exact; the removals below look their parts up again and use these sizes for them.
     const outputsPlan = await jobOutputsPlan();
-    const [copiesNow, depsNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts()]);
-    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow });
-    const sizes = new Map([...copiesNow, ...depsNow].map((x) => [x.path, x.bytes]));
+    const [copiesNow, depsNow, checksNow] = await Promise.all([leftoverTestCopies(HOME_STATE), runDeps.idleParts(), leftoverCheckCopies(evidenceChecks)]);
+    await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow, checkCopies: checksNow });
+    const sizes = new Map([...copiesNow, ...depsNow, ...checksNow].map((x) => [x.path, x.bytes]));
     // Just before each removal: nothing may have started on that branch since.
-    const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
+    const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && branchSlugs(j.branch).includes(slug));
     const done = await applyCleanup(dataDir, plan, { stillFree });
     jobs.markLogsCleaned(done.removed);
     // Console jobs' output: picked again now; a tab reopened or a run started since is left alone (drop checks it).
@@ -2850,11 +2899,15 @@ export async function openProject(repoArg, opts = {}) {
     const copies = await removeTestCopies(HOME_STATE, sizes);
     outputBytes += copies.bytes;
     outputTabs += copies.removed;
+    // Copies evidence checks left behind (never while a check runs).
+    const checkCopies = await removeCheckCopies(evidenceChecks, sizes);
+    outputBytes += checkCopies.bytes;
+    outputTabs += checkCopies.removed;
     // Other projects' copies and setups nothing runs with (made again when a command needs them).
     const deps = await runDeps.removeIdle(sizes);
     outputBytes += deps.bytes;
     outputTabs += deps.removed;
-    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
+    log.log(`branch-space: cleaned up ${done.removed.length} logs, evidence and results folders and the output of ${outputTabs} closed Console tabs and ${copies.removed} leftover test copies and ${checkCopies.removed} leftover evidence-check copies and ${deps.removed} copies and setups of other projects in ${name}, freeing ${done.bytes + outputBytes} bytes`);
     res.json({ freed: done.bytes + outputBytes, removed: done.removed.length + outputTabs, ...(await diskUse()) });
   }));
 
@@ -3782,30 +3835,32 @@ export async function openProject(repoArg, opts = {}) {
       if (checkEvidenceAfterJobs && (job.status === 'done' || (job.status === 'failed' && job.unfinishedReason))) {
         checkFinishedJob(job).catch((err) => log.error(`branch-space: couldn't start checking the evidence of ${job.branch}: ${err.message}`));
       }
-    }
-    if (job.status !== 'running') {
-      // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
-      if (job.suggestions?.length) {
-        currentDefault()
-          .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
-          .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
+      // Work for an ended job runs once per status change: a late update of the same record must not repeat it
+      // (removing a skipped branch twice, suggestions added twice).
+      if (job.status !== 'running') {
+        // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
+        if (job.suggestions?.length) {
+          currentDefault()
+            .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
+            .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
+        }
+        const task = tasks.jobEnded(job);
+        // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
+        // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
+        // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
+        if (job.status === 'skipped' && removesBranchOnSkip(task, job)) {
+          removeLocal(job.branch)
+            .then(() => broadcast({ type: 'graph' }))
+            .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
+        }
+        // Gather finished work first, so autopilot's next tasks start with it.
+        gatherPending().finally(() => {
+          autopilotTick();
+          // A task waiting to continue this branch (asked for while Claude was working there) starts now.
+          startTurns().catch(() => {});
+          onBusyChange();
+        });
       }
-      const task = tasks.jobEnded(job);
-      // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
-      // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
-      // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
-      if (job.status === 'skipped' && removesBranchOnSkip(task, job)) {
-        removeLocal(job.branch)
-          .then(() => broadcast({ type: 'graph' }))
-          .catch((err) => console.error(`branch-space: could not remove the skipped branch ${job.branch}: ${err.message}`));
-      }
-      // Gather finished work first, so autopilot's next tasks start with it.
-      gatherPending().finally(() => {
-        autopilotTick();
-        // A task waiting to continue this branch (asked for while Claude was working there) starts now.
-        startTurns().catch(() => {});
-        onBusyChange();
-      });
     }
     // Activity updates can be chatty; status changes always go out immediately.
     const now = Date.now();
@@ -4001,11 +4056,11 @@ export async function openProject(repoArg, opts = {}) {
    * it goes on this list, starting from the main line, with copies of its attached files. Also a task for an issue
    * just posted on this project's GitHub page from another project's "New issue" window (`issue`: linked to it).
    */
-  async function receiveTask({ title, prompt, attachments, fromDir, fromName, issue = null }) {
+  async function receiveTask({ title, prompt, attachments, fromDir, fromName, issue = null, fromChat = false }) {
     const base = await currentDefault();
     if (!base) throw new Error(`${name} has no main line yet for the task to start from`);
     const files = fromDir ? copyAttachments(fromDir, dataDir, attachments) : [];
-    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName, ...(issue ? { issue } : {}) });
+    const task = tasks.add({ title, prompt, base, attachments: files, sentFrom: fromName, fromChat, ...(issue ? { issue } : {}) });
     autopilotTick();
     return task;
   }
@@ -4125,9 +4180,13 @@ export async function openProject(repoArg, opts = {}) {
     },
     /** How many browser tabs show this project now (the computer's resources are read only while some do). */
     clientCount: () => clients.size,
-    /** Short description for the project switcher. */
+    /**
+     * Short description for the project switcher and the start screen. `busy`: everything going on (closing the project
+     * waits for it); `commands`: how many of those are jobs and commands running, not Claude's own work, so the page
+     * says "Claude is working (1) · 4 jobs running" rather than counting jobs as Claude's work (see busyWords).
+     */
     summary() {
-      return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount() };
+      return { id, name, path: repoPath, remote: remote?.url ?? null, busy: busyCount(), commands: chats.commandCount };
     },
     /**
      * Stop all of Claude's work here (before the project is thrown away, see "Discard this customisation"): autopilot
@@ -4153,8 +4212,13 @@ export async function openProject(repoArg, opts = {}) {
       for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
     },
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
+    /** Writes the picture's git answers now (the app is stopping), when there are new ones. */
+    keepGitAnswers() {
+      gitAnswers.save();
+    },
     close() {
       closed = true;
+      gitAnswers.stop();
       // Terminals open in the Console aren't work going on, so they may still be open: their shells end too, rather
       // than keep running with no page to show or stop them.
       chatJobs.endAll();

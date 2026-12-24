@@ -1,7 +1,7 @@
 // Run with: npm test — the chat's earlier chats, and what a task added from the chat can do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHistory, chatTitle, firstAsked, lastSaid, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
+import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, chatTitle, firstAsked, lastSaid, oldChats, oldClosedChats, oldChatMs, olderThanText, DAY_MS, chatTaskLabel, chatTaskState, duringBuildStart, whenAgo } from '../web/src/chatHistory.js';
 
 const branches = [{ name: 'main' }, { name: 'feature/a' }, { name: 'feature/b' }];
 const msgs = (text, at) => [{ role: 'user', text, at }, { role: 'claude', text: 'ok', at: at + 1 }];
@@ -199,4 +199,53 @@ test('earlier chats: entries for other branches carry the chat id (so running jo
   const chats = { 'feature/a': { id: 'c1', branch: 'feature/a', status: 'idle', messages: [{ role: 'user', text: 'hi', at: 1 }] } };
   const { open } = chatHistory({ chats, branches: [{ name: 'feature/a' }], current: 'main' });
   assert.equal(open[0].id, 'c1');
+});
+
+test('earlier chats: the branch on show is listed first, then the main line, then the other branches', () => {
+  const chats = {
+    main: { id: 'm', branch: 'main', status: 'idle', messages: msgs('on main', 10) },
+    'feature/a': { id: 'a', branch: 'feature/a', status: 'idle', messages: msgs('about a', 50) },
+  };
+  const archive = [
+    { id: 'main-old', branch: 'main', lastAt: 5, preview: 'older main talk' },
+    { id: 'b-aside', branch: 'feature/b', lastAt: 70, preview: 'set aside on b' },
+    { id: 'a-aside', branch: 'feature/a', lastAt: 20, preview: 'set aside on a' },
+  ];
+  const opts = { chats, archive, branches, defaultBranch: 'main' };
+  const order = (current) => historyGroups(chatHistory({ ...opts, current }), { current, defaultBranch: 'main' }).map((g) => [g.branch, g.isCurrent]);
+  assert.deepEqual(order('feature/a'), [['feature/a', true], ['main', false], ['feature/b', false]], "the branch's own set-aside chats come before the whole main-line group");
+  assert.deepEqual(order('main'), [['main', true], ['feature/b', false], ['feature/a', false]], 'on the main line its group is first');
+  assert.deepEqual(order('feature/b'), [['feature/b', true], ['main', false], ['feature/a', false]]);
+  assert.deepEqual(historyGroups(chatHistory(), {}), [], 'nothing to list');
+  assert.equal(branchChatName('main', 'main'), 'main (main line)');
+  assert.equal(branchChatName('feature/a', 'main'), 'feature/a');
+});
+
+test('earlier chats: the filter box keeps the chats that match every word, or a whole branch when its name does', () => {
+  const chats = {
+    main: { id: 'm', branch: 'main', messages: msgs('on main', 10) },
+    'feature/a': { id: 'a', branch: 'feature/a', messages: msgs('about the greeting', 50) },
+  };
+  const archive = [
+    { id: 'm1', branch: 'main', lastAt: 8, topic: 'Faster tests', preview: 'Added.' },
+    { id: 'm2', branch: 'main', lastAt: 7, topic: 'Dark mode', preview: 'Done.' },
+    { id: 'a1', branch: 'feature/a', lastAt: 6, topic: 'Greeting words', preview: 'Added.' },
+  ];
+  const groups = historyGroups(chatHistory({ chats, archive, branches, current: 'feature/b', defaultBranch: 'main' }), { current: 'feature/b', defaultBranch: 'main' });
+  assert.equal(filterGroups(groups, '  '), groups, 'an empty filter keeps everything');
+  const ids = (list) => list.map((g) => [g.branch, g.chat?.id ?? null, g.earlier.map((c) => c.id)]);
+  assert.deepEqual(ids(filterGroups(groups, 'DARK')), [['main', null, ['m2']]], 'not case sensitive; the other chats are dropped');
+  assert.deepEqual(ids(filterGroups(groups, 'added greeting')), [['feature/a', null, ['a1']]], 'every word, in any chat text');
+  assert.deepEqual(ids(filterGroups(groups, 'feature/a')), [['feature/a', 'a', ['a1']]], "a branch's name keeps all its chats");
+  assert.deepEqual(ids(filterGroups(groups, 'main line')), [['main', 'm', ['m1', 'm2']]], 'the main line can be found by those words');
+  assert.deepEqual(filterGroups(groups, 'nothing like this'), []);
+  assert.ok(FILTER_FROM > 1);
+});
+
+test('earlier chats: the titles a button names in its hover text', () => {
+  const chats = ['A', 'B', 'C', 'D'].map((title) => ({ title }));
+  assert.equal(titleList(chats.slice(0, 2)), '“A”, “B”');
+  assert.equal(titleList(chats, 3), '“A”, “B”, “C” and 1 more');
+  assert.equal(titleList([{ title: '' }]), '“Untitled chat”');
+  assert.equal(titleList([]), '');
 });

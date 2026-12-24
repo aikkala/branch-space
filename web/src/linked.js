@@ -20,7 +20,7 @@ export function unsavedForChoice(project, choice) {
 
 /** The notice in the new-task form when B's own folder has `count` files with changes that aren't saved yet. */
 export function unsavedNotice(name, count) {
-  return `${name} has changes that aren't saved yet (${files(count)}). Claude won't see them: save them in ${name} first if this task needs them.`;
+  return `${name} has uncommitted changes (${files(count)}). Claude won't see them: commit them in ${name} first if this task needs them.`;
 }
 
 /**
@@ -92,14 +92,14 @@ export function depText(dep, { branch = 'this branch', project = 'this project' 
   }
   if (dep.unsavedIn) {
     if (!done) {
-      note ??= 'unsaved changes left';
+      note ??= 'uncommitted changes left';
       warn = true;
     }
-    title.push(`Claude left changes to ${name} that couldn't be saved on a branch; they are still in ${dep.unsavedIn}.`);
+    title.push(`Claude left changes to ${name} that couldn't be committed on a branch; they are still in ${dep.unsavedIn}.`);
   }
   // B's own folder had edits that weren't saved when the work started: the copy Claude got didn't have them.
   const notices = [];
-  if (dep.ownUnsaved > 0) notices.push(`${name} had changes that weren't saved yet (${files(dep.ownUnsaved)}) when Claude started, so Claude didn't see them.`);
+  if (dep.ownUnsaved > 0) notices.push(`${name} had uncommitted changes (${files(dep.ownUnsaved)}) when Claude started, so Claude didn't see them.`);
   // Claude's commands named B's own folder, not its copy (e.g. through a package installed from there).
   if (dep.touchedOwn > 0) {
     notices.push(

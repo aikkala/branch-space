@@ -7,6 +7,14 @@
  * Nothing for any other message.
  */
 export function RepairedNote({ m }) {
+  if (m?.unclosed) {
+    return (
+      <span className="msg-run-warning small repaired-note cut-short-note"
+            title="Claude's reply ended inside this block, before its closing fence, so the command may be cut off. Ask Claude to send it again, complete, before running it.">
+        This block may be cut off: the reply ended before it closed. Check it before using it; Claude was asked to resend it.
+      </span>
+    );
+  }
   if (m?.cutShort) {
     return (
       <span className="msg-run-warning small repaired-note cut-short-note"

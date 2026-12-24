@@ -35,11 +35,13 @@ function freePort() {
 }
 
 let tmp, home, repoA, repoB, port, server, base;
+// The test server's login token (in its home folder, see loginToken.js), sent with every request.
+const auth = () => ({ authorization: `Bearer ${fs.readFileSync(path.join(home, '.branch-space', 'token'), 'utf8').trim()}` });
 
 async function call(url, body) {
-  const res = await fetch(`${base}${url}`, body === undefined ? undefined : {
+  const res = await fetch(`${base}${url}`, body === undefined ? { headers: auth() } : {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...auth() },
     body: JSON.stringify(body),
   });
   return { status: res.status, data: await res.json() };
@@ -47,7 +49,7 @@ async function call(url, body) {
 
 /** Collect the messages a page for project `id` would get. */
 function listen(id) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/${id}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/${id}`, { headers: auth() });
   const messages = [];
   ws.on('message', (m) => messages.push(JSON.parse(String(m))));
   const opened = new Promise((resolve, reject) => {
@@ -87,9 +89,14 @@ before(async () => {
   });
 });
 
-after(() => {
-  server?.kill();
-  fs.rmSync(tmp, { recursive: true, force: true });
+after(async () => {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exited = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    // Wait for the exit (it may still be writing its exit log) before deleting its folder.
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 10000))]);
+  }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 test('requests from a project page go to that project; app-wide ones do not', () => {

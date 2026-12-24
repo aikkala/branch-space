@@ -1,7 +1,6 @@
 // The words and choices of the window that asks before a branch is removed (see RemoveBranch.jsx, and
 // server/branchRemoval.js for what the server does), kept apart so they can be tested. They say "command" for what ran
-// on a chat's card, "job" for what is kept in the Console (Job 3), and "run" for each time it ran; "version", never
-// "commit".
+// on a chat's card, "job" for what is kept in the Console (Job 3), and "run" for each time it ran.
 import { commandWords, filesAndSize, keptWords as jobKeptWords, offered, startTicked } from './jobFiles.js';
 
 const keptWords = (why) => commandWords(jobKeptWords(why));
@@ -39,8 +38,26 @@ export function busyTabsWords(busy = []) {
 export function undoWarning({ tabs = 0, files = 0 } = {}) {
   const what = [tabs ? (tabs === 1 ? 'the removed job' : 'the removed jobs') : null, files ? (files === 1 ? 'the deleted file' : 'the deleted files') : null].filter(Boolean);
   if (!what.length) return null;
-  return `Undoing the removal afterwards brings back the branch and its chats, but not ${what.join(' or ')}.`;
+  return `${undoNote()} It doesn't bring back ${what.join(' or ')}.`;
 }
+
+/**
+ * How long a message with a button (such as Undo after removing a branch) stays before it closes by itself; pointing
+ * at it pauses it (see Toast in App.jsx).
+ */
+export const ACTION_TOAST_MS = 12000;
+
+/** What undo after removing a branch does, and for how long it is offered. */
+export const undoNote = () =>
+  `Undo, on the message afterwards for about ${Math.round(ACTION_TOAST_MS / 1000)} seconds, restores the branch with all its commits and its chats.`;
+
+/** What is said about the branch's commits not in the main line yet: they go with the branch, and undo restores them. */
+export const unmergedWords = (n, main) =>
+  `It has ${n === 1 ? '1 commit' : `${n} commits`} not in ${main} yet. ${n === 1 ? 'It is' : 'They are'} deleted with the branch unless you undo.`;
+
+/** What goes with the branch besides its commits: Claude's notes and ideas, and its chats with the commands run from them. */
+export const goesWithWords = (commands = 0) =>
+  `along with Claude's notes and ideas for it${commands ? `, its chats, and the ${commands === 1 ? 'command' : `${commands} commands`} run from them with their output` : ''}.`;
 
 /**
  * What the button says: "Remove branch", "Remove branch and 2 jobs", "Remove branch, 1 job and delete 3 files"; while

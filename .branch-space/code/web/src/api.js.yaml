@@ -5,11 +5,11 @@ symbols:
     fingerprint: d2bf2813
   api:
     description: Sends one request to the server (a read, or a change when there is something to send) and gives back its answer.
-    notes: Fails with the server's own message, or, when Branch Space itself didn't answer (a 502 while it restarts, or no answer at all), a plain one pointing to the app log; marks the error when the project isn't open any more, and passes on the server's error code and details (such as the changed files of a move refused for unsaved edits).
-    fingerprint: ff277aa3
+    notes: When the server asks for its login token (401), the page goes to the login page, which comes back afterwards. Fails with the server's own message, or, when Branch Space itself didn't answer (a 502 while it restarts, or no answer at all), a plain one pointing to the app log; marks the error when the project isn't open any more, and passes on the server's error code and details (such as the changed files of a move refused for unsaved edits).
+    fingerprint: 35a3e79d
   uploadAttachment:
     description: Sends a file the person attached to a task or chat message to the server, which keeps it, and gives back its record.
-    fingerprint: e030b515
+    fingerprint: 0322b3fa
   withJob:
     description: "The list of the chats' jobs with one added or changed, newest first, as live updates come."
     fingerprint: 7c153f89

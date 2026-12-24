@@ -75,13 +75,22 @@ export function skipFolderRows(setting) {
   return [...rows, ...added.map((name) => ({ name, own: true, cargo: false, fixed: false }))];
 }
 
+/** The defaults taken off the list (and not written again by the person), which "Restore defaults" puts back. */
+export function removedDefaults(setting) {
+  const { removed, added } = cleanSkipFolders(setting);
+  return removed.filter((n) => !added.includes(n));
+}
+
 /**
- * `setting` changed by one step: `add` a name, `remove` one, or `reset` to the defaults. Throws (with words for the
- * page) when the name isn't a folder name, is already on the list, or can't be taken off.
+ * `setting` changed by one step: `add` a name, `remove` one, `restore` the defaults taken off (keeping the names the
+ * person added), or `reset` to the defaults (dropping those too). Throws (with words for the page) when the name isn't
+ * a folder name, is already on the list, or can't be taken off.
  */
-export function changeSkipFolders(setting, { add = undefined, remove = undefined, reset = false } = {}) {
+export function changeSkipFolders(setting, { add = undefined, remove = undefined, restore = false, reset = false } = {}) {
   if (reset) return { removed: [], added: [] };
   const { removed, added } = cleanSkipFolders(setting);
+  // (A `target` the person added stays in `removed`: it is skipped always rather than only beside a Cargo.toml.)
+  if (restore) return { removed: removed.filter((n) => added.includes(n)), added };
   if (add !== undefined) {
     const name = cleanFolderName(add);
     if (!name) throw new Error(NAME_HELP);

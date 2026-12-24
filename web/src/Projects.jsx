@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, projectPage, projectIdFromPath } from './api.js';
 import { CustomiseDialog, customiseLabel, openCustomisation, suggestionWaiting } from './Customise.jsx';
 import { WaitingWarning } from './Suggest.jsx';
+import { busyWords } from './recentProjects.js';
 
 // Several projects can be open at once, each on its own page (and so in its own browser tab if you like).
 
@@ -72,6 +73,10 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
 
   const others = projects.filter((p) => p.id !== current.id);
   const busyElsewhere = others.filter((p) => p.busy > 0).length;
+  // (This project as the start screen says it, from the same summary, so both count alike; until that comes, the page's
+  // own count of Claude's work.)
+  const hereSummary = projects.find((p) => p.id === current.id);
+  const hereWords = hereSummary ? busyWords(hereSummary) : busyHere > 0 ? busyWords({ busy: busyHere }) : '';
 
   return (
     <span className="project-switcher" ref={ref}>
@@ -85,29 +90,34 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
         {current.name}
         {others.length > 0 && <span className="project-count"> +{others.length}</span>}
         {busyHere > 0 && <span className="busy-dot" title="Claude is working in this project" />}
-        {busyElsewhere > 0 && <span className="busy-dot" title="Claude is working in another open project" />}
+        {busyElsewhere > 0 && <span className="busy-dot" title="Claude is working, or a job runs, in another open project" />}
         <span className="caret">▾</span>
       </button>
       {open && (
         <div className="project-menu" role="menu" ref={menuRef}>
-          <p className="menu-heading">Open projects</p>
+          <p className="menu-heading"
+             title="The projects open in Branch Space now. The start screen lists the same ones first under Recent projects (marked open), followed by projects you opened before.">
+            Open now
+          </p>
           <ul>
             <li className="here">
               <span className="project-name">{current.name}</span>
               <span className="project-note">
-                this page{busyHere > 0 && ` · Claude is working (${busyHere})`}
+                this page{hereWords && ` · ${hereWords}`}
               </span>
             </li>
             {others.map((p) => (
               <li key={p.id}>
-                <a className="project-link" href={projectPage(p.id)} title={p.remote ?? p.path} role="menuitem">
+                <a className="project-link" href={projectPage(p.id)} title={`${p.remote ?? p.path}\nSwitch this tab to ${p.name}`} role="menuitem">
                   <span className="project-name">{p.name}</span>
-                  <span className="project-note">{p.busy > 0 ? `Claude is working (${p.busy})` : 'idle'}</span>
+                  <span className="project-note">{busyWords(p) || 'idle'}</span>
                 </a>
-                <a className="new-tab" href={projectPage(p.id)} target="_blank" rel="noreferrer" title="Open in a new tab">↗</a>
+                <a className="new-tab" href={projectPage(p.id)} target="_blank" rel="noreferrer"
+                   title={`Open ${p.name} in a new tab (this tab stays on ${current.name})`} aria-label={`Open ${p.name} in a new tab`}>↗</a>
               </li>
             ))}
           </ul>
+          {others.length > 0 && <p className="menu-note">A name switches this tab; ↗ opens it in a new tab.</p>}
           <div className="menu-actions">
             <a className="menu-action" href={projectPage(null)} role="menuitem"
                title="Go to the start screen to open another project. This project stays open: you can come back to it from the project menu or the start screen.">
@@ -157,6 +167,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
               }
             >
               Close this project
+              {busyHere > 0 && <span className="menu-action-note">Off while Claude works here: close it once that has finished, or stop it.</span>}
             </button>
           </div>
         </div>

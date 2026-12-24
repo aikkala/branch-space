@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, apiUrl } from './api.js';
 import { DiffDialog } from './DiffDialog.jsx';
 import { Modal } from './Dialogs.jsx';
@@ -655,10 +655,18 @@ function Because({ id, byId, onOpen }) {
  * The five steps. `view` from useReviewView; `kind` 'pr' or 'branch'; `onComment(reference)` (optional) starts a
  * comment about a file or function from the diff window; `onCodeSpace(target)` (optional) opens the same comparison in
  * Code Space, aimed at `target` ({} for the whole of it, { id } for a part, file, class or function, { workflow } to
- * follow one); `onReload` (optional) loads the view again (after Branch Space checked the evidence).
+ * follow one); `onReload` (optional) loads the view again (after Branch Space checked the evidence); `at` (optional, a
+ * step's id such as 'diffs') opens it scrolled to that step.
  */
-export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, onReload, next = null }) {
+export function ReviewLayers({ view, kind = 'branch', at = null, onComment, onCodeSpace, onReload, next = null }) {
   const [diff, setDiff] = useState(null);
+  // Opened at a step (`at`, such as 'diffs' from the branch panel's "See the diff"): scrolled there once it shows.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (!at || opened.current) return;
+    opened.current = true;
+    document.getElementById(`rl-${at}`)?.scrollIntoView({ block: 'start' });
+  }, [at]);
   // "Show in Code Space" and step 4's spots: Code Space comparing this work, aimed at `target` ({ id } or { workflow }).
   const toMap = onCodeSpace ? (target = {}) => {
     setDiff(null);
@@ -709,7 +717,7 @@ export function ReviewLayers({ view, kind = 'branch', onComment, onCodeSpace, on
       </nav>
       <p className="muted small">
         Compared with <b>{view.comparedTo ?? view.compared.base}</b>. Read from the top: what was wanted, then the big
-        picture, then the details. Click any file, class or function to see what changed in it.
+        picture, then the details. Open any file, class or function to see what changed in it.
         {toMap && <> <button className="link" onClick={() => toMap()}>{CODE_SPACE_WORDS}</button></>}
       </p>
 
@@ -773,6 +781,14 @@ function Verdict({ view, kind, children }) {
           {v.lines.map((l) => <li key={l.text} className={l.tone}>{l.text}</li>)}
         </ul>
       )}
+      {v.also.length > 0 && (
+        <>
+          <p className="rl-verdict-also muted small">Fine:</p>
+          <ul className="rl-verdict-lines">
+            {v.also.map((l) => <li key={l.text} className={l.tone}>{l.text}</li>)}
+          </ul>
+        </>
+      )}
       {children}
     </section>
   );
@@ -818,7 +834,7 @@ function ReviewNext({ next, defaultBranch, onMerge, onCreatePr, onReviewPr, onRe
  * The review view of a branch, in its own window (from the side panel or Code Space). `parked`: hidden but kept as
  * it is while Code Space shows it on the map, so "Back to the review" returns to the same place.
  */
-export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace, parked = false, next = null, defaultBranch = null, onMerge = null, onCreatePr = null, onResolve = null }) {
+export function BranchReviewDialog({ branch, at = null, onClose, onReviewPr, onCodeSpace, parked = false, next = null, defaultBranch = null, onMerge = null, onCreatePr = null, onResolve = null }) {
   const { view, error, loading, reload } = useReviewView(branch ? `/api/review-view?branch=${encodeURIComponent(branch)}` : null);
   return (
     <Modal onCancel={onClose} className="rv-panel" label={`Review ${branch}`} flexBody parked={parked}>
@@ -828,7 +844,7 @@ export function BranchReviewDialog({ branch, onClose, onReviewPr, onCodeSpace, p
         {loading && !view && <p className="activity"><span className="spinner" />Looking at the changes…</p>}
         {error && <p className="error small">{error} <button className="link" onClick={reload}>Try again</button></p>}
         {view && (
-          <ReviewLayers view={view} kind="branch" onCodeSpace={onCodeSpace} onReload={reload}
+          <ReviewLayers view={view} kind="branch" at={at} onCodeSpace={onCodeSpace} onReload={reload}
                         next={<ReviewNext next={next} defaultBranch={defaultBranch} onMerge={onMerge} onCreatePr={onCreatePr} onReviewPr={onReviewPr} onResolve={onResolve} />} />
         )}
       </div>

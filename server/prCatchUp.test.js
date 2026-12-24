@@ -268,7 +268,7 @@ test('the notes say plainly what is going on, with no git words', () => {
   assert.equal(diverged.text, "PR #25 is in GitHub's main line. Yours has 2 commits not sent yet.");
   assert.ok(diverged.bringIn && diverged.dismiss && !diverged.retry);
   assert.match(catchUpNote({ number: 25, base: 'main', state: 'held', reason: 'busy' }, { defaultBranch: 'main' }).text, /once Claude has finished/);
-  assert.match(catchUpNote({ number: 25, base: 'main', state: 'held', reason: 'dirty' }, { defaultBranch: 'main' }).text, /edits not saved yet/);
+  assert.match(catchUpNote({ number: 25, base: 'main', state: 'held', reason: 'dirty' }, { defaultBranch: 'main' }).text, /uncommitted changes in your project folder/);
   const failed = catchUpNote({ number: 25, base: 'main', state: 'failed', error: "GitHub couldn't be reached." }, { defaultBranch: 'main' });
   assert.ok(failed.retry);
   for (const note of [going, diverged, failed]) assert.doesNotMatch(note.text, /\b(fetch|push|pull|merge|commit|rebase|origin|fast-forward)\b/i);

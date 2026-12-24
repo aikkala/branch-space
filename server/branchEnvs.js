@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { git } from './git.js';
+import { branchSlug } from './branchFolder.js';
 import { overlayCommand, overlayPython } from './projectEnv.js';
 
 /**
@@ -29,8 +30,11 @@ const OVERLAID = new Set(['conda', 'venv']);
 /** How long building one may take at most (a big package can take a while to download). */
 const BUILD_TIMEOUT_MS = 20 * 60 * 1000;
 
-/** The folder name for `branch`: readable, with a short hash so `feature/a` and `feature_a` don't share one. */
-export function branchSlug(branch) {
+/**
+ * The folder name overlays had before they used the shared rule (branchFolder.js): always with a hash, cut at 60
+ * characters. Overlays built under it are removed with their branch, and rebuilt under the new name when needed.
+ */
+function legacyEnvSlug(branch) {
   const safe = String(branch).replace(/[^\w.-]+/g, '_').slice(0, 60);
   const hash = crypto.createHash('sha1').update(String(branch)).digest('hex').slice(0, 8);
   return `${safe}-${hash}`;
@@ -415,6 +419,9 @@ export class BranchEnvs {
   remove(branch) {
     fs.rmSync(this.dir(branch), { recursive: true, force: true });
     fs.rmSync(manifestFile(this.dataDir, branch), { force: true });
+    const old = path.join(this.dataDir, ENVS_DIR, legacyEnvSlug(branch));
+    fs.rmSync(old, { recursive: true, force: true });
+    fs.rmSync(`${old}.json`, { force: true });
     this.errors.delete(branch);
   }
 

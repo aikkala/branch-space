@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { killTree } from './processTree.js';
+import { killTree, trackGroup } from './processTree.js';
 
 // Handing a long command over to Branch Space. A job's Claude that starts a long command in the background and waits
 // for it often ends its turn with nothing left to wake it, so the branch stays "building" with nothing running.
@@ -144,6 +144,8 @@ export function runCommand(command, { cwd, env, shell, log, timeoutMs = HAND_OVE
   const child = shell
     ? spawn(shell, ['-c', command], { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     : spawn(command, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  // (Its own process group, out of reach of Ctrl-C: ended by the app's signal handler, see endTrackedGroups.)
+  const untrack = shell ? trackGroup(child.pid) : () => {};
   child.stdout?.on('data', take);
   child.stderr?.on('data', take);
   const timer = setTimeout(() => {
@@ -156,6 +158,7 @@ export function runCommand(command, { cwd, env, shell, log, timeoutMs = HAND_OVE
     const end = (code, signal) => {
       if (ended) return;
       ended = true;
+      untrack();
       clearTimeout(timer);
       take(flush());
       const result = { code: code ?? null, signal: signal ?? null, timedOut, error: error?.message ?? null, ms: Date.now() - started, output };

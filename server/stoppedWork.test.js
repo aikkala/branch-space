@@ -30,7 +30,7 @@ test('out of usage on the account still chosen: the main way is to carry on at t
   const main = continueMain(job, def);
   assert.equal(main.kind, 'later');
   assert.equal(main.at, job.usageLimit.resetsAt);
-  assert.match(main.label, /^Continue at \S.* by itself$/);
+  assert.match(main.label, /^Continue (at )?\S.* by itself$/);
   // "With another model…" says it shares the account's limit.
   assert.match(anotherModelHint(job, continueChoice(job, def)), /^Every model uses the same account's limit, so it would most likely stop again until \S/);
 });
@@ -150,20 +150,36 @@ test('rendered: the split button, the "This task didn\'t finish" window and the 
   assert.doesNotMatch(plain, /split-arrow/);
   // A failed task: no "Show its branch" button (its name in the text is the link), and one row with Continue last.
   assert.doesNotMatch(failedWin, /Show its branch/);
-  assert.match(text(failedWin), /This task didn't finish #5/);
+  assert.match(text(failedWin), /This task didn't finish Make it excited #5/);
   assert.match(failedWin, /What it did so far is on <button type="button" class="link branch-link"[^>]*>feature\/excited<\/button>/);
-  assert.deepEqual(actionButtons(failedWin), ['Remove task', 'Cancel', 'Put back in the list', '↻ Continue this task', 'Other ways to carry on']);
+  // (Remove task on a row of its own, under them.)
+  assert.deepEqual(actionButtons(failedWin), ['Cancel', 'Put back in the list', '↻ Continue this task', 'Other ways to carry on', 'Remove task']);
+  assert.match(failedWin, /<\/div><div class="actions task-remove-row"><button class="danger"[^>]*>Remove task<\/button><\/div>/);
   assert.match(failedWin, /title="Starts the task over, fresh, on a new branch, when its turn comes[^"]*"[^>]*>Put back in the list/);
   // Stopped by the usage limit (back on the list): the same window, leading with what works.
-  assert.match(text(limitWin), /This task didn't finish #3 Claude ran out of usage on the account Default · resets at \S.*\. What it did so far is on feature\/excited ?\./);
+  assert.match(text(limitWin), /This task didn't finish Make it excited #3 Claude ran out of usage on the account Default · resets at \S.*\. What it did so far is on feature\/excited ?\./);
   const limitButtons = actionButtons(limitWin);
-  assert.deepEqual(limitButtons.slice(0, 2), ['Remove task', 'Cancel']);
-  assert.match(limitButtons[2], /^Continue at \S.* by itself$/);
-  assert.equal(limitButtons[3], 'Other ways to carry on');
+  assert.equal(limitButtons[0], 'Cancel');
+  assert.match(limitButtons[1], /^Continue (at )?\S.* by itself$/);
+  assert.equal(limitButtons[2], 'Other ways to carry on');
+  assert.equal(limitButtons.at(-1), 'Remove task');
   // The merge window: letting Claude finish is a button, the plan is in to-dos, and the opt-out says what it turns off.
   assert.match(merge, /<div class="unfinished-finish"><button class="primary"[^>]*>Continue at 20:24 by itself<\/button>/);
   assert.match(text(merge), /Done · 1 of 3 to-dos on Claude's plan/);
   assert.match(text(merge), /Stop suggesting a PR when I merge into main here \(this project\)/);
   assert.match(merge, /title="Turns off only this question about GitHub, in this project\. Merging work Claude didn(?:'|&#x27;)t finish is still asked about every time\."/);
-  assert.match(merge, /<button type="button" class="join-switch-button"[^>]*>Combine into one step instead<\/button>/);
+  assert.match(merge, /<button type="button" class="join-switch-button"[^>]*>Squash into one commit instead<\/button>/);
+});
+
+test('the Continue-later button says the reset time short: the time within a day, else the weekday and time', async () => {
+  const { buttonWhen } = await import('../web/src/usageStop.js');
+  const now = new Date(2026, 11, 23, 23, 50).getTime();
+  const time = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const today = new Date(2026, 11, 23, 23, 58);
+  const tomorrow = new Date(2026, 11, 24, 1, 2);
+  const later = new Date(2026, 11, 26, 9, 0);
+  assert.equal(buttonWhen(today, now), `at ${time(today)}`);
+  assert.equal(buttonWhen(tomorrow, now), `at ${time(tomorrow)}`, 'past midnight but within a day: the time is enough');
+  assert.equal(buttonWhen(later, now), `${later.toLocaleDateString([], { weekday: 'short' })} ${time(later)}`);
+  assert.doesNotMatch(buttonWhen(tomorrow, now), /Dec|24/, 'no full date on the button');
 });

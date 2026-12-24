@@ -1,0 +1,15 @@
+done:
+  - A server started with `node server/index.js` on a port outside 3001-3020 is found and stopped by `branch-space --stop --home <folder>`.
+  - When nothing is found, --stop says which ports it looked at and how to name another.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A server started directly leaves a running note with its port, so --stop finds it on any port.
+    done: [1]
+    files: [server/index.js]
+    evidence:
+      - { kind: test, what: Direct start on a far port is stopped via its note, test: server/background.test.js }
+  - claim: The "not running" message names the ports and note folder looked at, and suggests --port.
+    done: [2]
+    files: [server/background.js]
+    evidence:
+      - { kind: test, what: Message lists ports tried, test: server/background.test.js }

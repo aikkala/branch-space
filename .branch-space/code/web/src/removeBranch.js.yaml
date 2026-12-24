@@ -1,4 +1,4 @@
-description: "The words and choices of the window that asks before a branch is removed (RemoveBranch.jsx), kept apart so they can be tested. They say \"command\" for what ran on a chat's card, \"job\" for what is kept in the Console, and \"run\" for each time it ran; never \"commit\"."
+description: "The words and choices of the window that asks before a branch is removed (RemoveBranch.jsx), kept apart so they can be tested. They say \"command\" for what ran on a chat's card, \"job\" for what is kept in the Console, and \"run\" for each time it ran."
 symbols:
   branchTabTitle:
     description: "One of the branch's jobs as the window lists it, \"Job 3\" and its name or latest command."
@@ -7,8 +7,8 @@ symbols:
     description: "Says which jobs still run and so stay, and that stopping them in the Console first lets them go too."
     fingerprint: dbe4680d
   undoWarning:
-    description: "The warning, once jobs or files are ticked, that undoing the removal brings back the branch and its chats but not those."
-    fingerprint: 3ec34900
+    description: "The warning, once jobs or files are ticked, that undo restores the branch with its commits and chats but not those."
+    fingerprint: a9265269
   removeBranchLabel:
     description: "What the remove button says, with how many jobs and files go too, and that Claude stops first while it still builds the branch."
     fingerprint: 738a1ba0
@@ -19,6 +19,15 @@ symbols:
     description: "The message after the branch went - how many jobs went with it, files moved to the bin, jobs that stayed because they still ran - and a warning naming files that couldn't be deleted."
     fingerprint: "2d1d3ce5"
 
+  undoNote:
+    description: "What undo after removing a branch does and for how long it is offered: about 12 seconds, restoring the branch with all its commits and its chats."
+    fingerprint: 8d1e6532
+  unmergedWords:
+    description: "The warning about the branch's commits not in the main line yet: they are deleted with the branch unless the person undoes it."
+    fingerprint: 6561cc2a
+  goesWithWords:
+    description: "What goes with the branch besides its commits: Claude's notes and ideas, and its chats with the commands run from them and their output."
+    fingerprint: 7263f7b8
   jobsHeading:
     description: "The heading over the branch's jobs in the Console, with how many."
     fingerprint: d6b7f524

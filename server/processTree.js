@@ -1,8 +1,9 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 
 /**
  * Ending a process together with everything it started: a Claude run that stays open after its usage limit stopped
- * it, held open by a command it left running in the background (see watchUsageLimit in claude.js).
+ * it, held open by a command it left running in the background (see watchUsageLimit in claude.js); and the commands
+ * running in their own process group when the app is stopped by a signal (trackGroup, endTrackedGroups).
  */
 
 /** The processes started (directly or further down) by `pid`, from a table of [{ pid, ppid }]. */
@@ -77,4 +78,59 @@ export function killTree(pid, { also = [], forceAfterMs = 3000 } = {}) {
     }
   }, forceAfterMs);
   force.unref?.();
+}
+
+// ---- commands that run in their own process group --------------------------------------------------------------
+// A Console job's command and a handed-over RUN-AFTER command are started `detached`, so they can be ended as a group.
+// That also keeps them out of the terminal's group: Ctrl-C, or the terminal being closed, never reaches them, so they
+// would outlive the app. The app notes each one here while it runs and ends them all when it is stopped by a signal.
+const groups = new Set();
+
+/** Note the process group led by `pid` as running; returns the function that forgets it again (once it has ended). */
+export function trackGroup(pid) {
+  if (process.platform === 'win32' || !Number.isInteger(pid) || pid <= 1) return () => {};
+  groups.add(pid);
+  return () => groups.delete(pid);
+}
+
+/** The process groups noted as running now (their leaders' pids). */
+export const trackedGroups = () => [...groups];
+
+// (Run apart from the app, which has exited by then: SIGKILL for whatever of its arguments, process groups as negative
+// numbers, is still there after the given milliseconds.)
+const REAPER = "setTimeout(()=>{for(const t of process.argv.slice(2)){try{process.kill(Number(t),'SIGKILL')}catch{}}},Number(process.argv[1]))";
+
+/** Start the reaper above for `targets`, apart from the app so it outlives it. */
+function startReaper(targets, ms) {
+  try {
+    spawn(process.execPath, ['-e', REAPER, String(ms), ...targets.map(String)], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {
+    /* SIGTERM it is, then */
+  }
+}
+
+/**
+ * End every noted process group and whatever its processes started (also what left the group, while its leader still
+ * runs), for an app about to exit: SIGTERM at once, and a reaper that outlives the app sends SIGKILL to what is still
+ * there `forceAfterMs` later. Returns at once, with how many groups there were. Nothing waits for them here, so the app
+ * neither starts what usually follows a command's end (the next queued command, Claude resuming) nor reports them as
+ * ended: the next start finds them interrupted, as before. `kill`, `table` and `reaper` stand in for process.kill,
+ * processTable and startReaper in tests.
+ */
+export function endTrackedGroups({ forceAfterMs = 2000, kill = process.kill.bind(process), table = processTable, reaper = startReaper } = {}) {
+  const leaders = [...groups];
+  if (!leaders.length) return 0;
+  const all = table();
+  const pids = [...new Set(leaders.flatMap((g) => descendantsIn(all, g)))].filter((p) => p > 1 && p !== process.pid);
+  const targets = [...leaders.map((g) => -g), ...pids];
+  for (const t of targets) {
+    try {
+      kill(t, 'SIGTERM');
+    } catch {
+      /* gone already */
+    }
+  }
+  groups.clear();
+  reaper(targets, forceAfterMs);
+  return leaders.length;
 }

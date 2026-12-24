@@ -1,39 +1,39 @@
 description: >
-  The plain words and lists behind the badges on versions in the picture that jobs ran on (only the runs in Console tabs, open or closed): which runs belong to which version, what the badge says, how its list groups the runs by job and what each job and run in it says, what can be done with a whole job and with one run, and which other projects they used. Like the Console, it says "version", never "commit".
+  The plain words and lists behind the badges on commits in the picture that jobs ran on (only the runs in Console tabs, open or closed): which runs belong to which commit, what the badge says, how its list groups the runs by job and what each job and run in it says, what can be done with a whole job and with one run, and which other projects they used. Like the Console, it says "commit", never "commit".
 symbols:
   runsByCommit:
-    description: "Groups every run that is in a Console tab (open or closed) by the version it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console. A terminal gets no badge."
+    description: "Groups every run that is in a Console tab (open or closed) by the commit it ran on, newest first, each with its tab. Jobs still on a chat's card (even when their chat was closed or removed), and jobs that never started, are left out; a chat job shows up once it is moved to the Console. A terminal gets no badge."
     fingerprint: 84a0b3a2
   runsBadge:
-    description: What a version's badge shows ("▶ 3", the runs), how many jobs those are and how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that version.
-    fingerprint: 4f54fced
+    description: What a commit's badge shows ("▶ 3", the runs), how many jobs those are and how many still run, and whether any ran with changes not saved yet, which makes the badge hollow because those didn't run exactly that commit.
+    fingerprint: 50b98823
   runRow:
     description: "One run in the list, in plain words - which run of its job it is (\"Run 2\", as the Console says), its name, its command shortened, when it started, how it ended or that it still runs, which job in the Console it is in now, and whether it had changes not saved yet."
     fingerprint: e296c4bb
   runsByJob:
-    description: Groups a version's runs by the job (Console tab) they belong to, the job with the newest run there first and its runs newest first, numbered as in the Console, with how many runs the job has in all and how many of them ran on other versions.
+    description: Groups a commit's runs by the job (Console tab) they belong to, the job with the newest run there first and its runs newest first, numbered as in the Console, with how many runs the job has in all and how many of them ran on other commits.
     fingerprint: c538d0cb
   jobRow:
-    description: "What a job's header in the list says - its name (and raw command when the name is a description), where it is in the Console (\"Job 3 in the Console, closed\"), and \"+2 runs on other versions\" when it has runs the list doesn't show."
-    fingerprint: 2e79bbd7
+    description: "What a job's header in the list says - its name (and raw command when the name is a description), where it is in the Console (\"Job 3 in the Console, closed\"), and \"+2 runs on other commits\" when it has runs the list doesn't show."
+    fingerprint: d543fcc5
   jobActions:
-    description: "The choices for a whole job, on its header only - open it in the Console, close it once its runs finished, or remove it with all its runs on every version (asking first) - each with what it does for the button's tooltip."
-    fingerprint: cbf30b29
+    description: "The choices for a whole job, on its header only - open it in the Console, close it once its runs finished, or remove it with all its runs on every commit (asking first) - each with what it does for the button's tooltip."
+    fingerprint: 2de12cbb
   runActions:
     description: "The choice for one run - \"Remove run…\" once it has finished (asking first); its tooltip says when it is the job's only run, so the job goes too."
     fingerprint: 4cb3cfea
   removeJobWords:
-    description: "What \"Remove job…\" from a version's list says it deletes: the job and all its runs, and how many of them ran on this version (\"Removes Job 3 and its 5 runs (2 on this version)\")."
-    fingerprint: 76b1a873
+    description: "What \"Remove job…\" from a commit's list says it deletes: the job and all its runs, and how many of them ran on this commit (\"Removes Job 3 and its 5 runs (2 on this commit)\")."
+    fingerprint: 6c969f2b
   removeRunWords:
     description: "The words of the window that asks before one run is removed: which run of which job, that its saved output goes, and whether the job's other runs stay or, for its only run, that the job goes too."
     fingerprint: 4e83e380
   runsHeading:
-    description: The list's heading - how many jobs ran on which version, and how many runs in all when that is more.
-    fingerprint: 249c99e2
+    description: The list's heading - how many jobs ran on which commit, and how many runs in all when that is more.
+    fingerprint: ca64bdde
   runsTitle:
-    description: The list's title ("Jobs that ran on this version") and the version named by its message and date, with the short id only when there is no message.
-    fingerprint: eaf693c3
+    description: The list's title ("Jobs that ran on this commit") and the commit named by its message and date, with the short id only when there is no message.
+    fingerprint: 6889aae4
   badgeAt:
-    description: Where the badge sits next to a version's dot.
+    description: Where the badge sits next to a commit's dot.
     fingerprint: 1d5ed767

@@ -157,7 +157,7 @@ test('the evidence as a PR comment', () => {
 
 test('what jobs are told about evidence', () => {
   const lines = evidencePrompt({ branch: 'feature/a b', store: '/data/evidence/feature_a_b', done: ['It works'] }).join('\n');
-  assert.match(lines, /\.branch-space\/evidence\/feature_a_b\.yaml/);
+  assert.match(lines, /\.branch-space\/evidence\/feature_a_b-[0-9a-f]{8}\.yaml/, 'a space is replaced, so the name gets a hash');
   assert.match(lines, /1\. It works/);
   assert.match(lines, /\/data\/evidence\/feature_a_b/);
   assert.match(lines, /Never commit them/);

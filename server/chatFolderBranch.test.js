@@ -284,7 +284,7 @@ test('the card offers to switch the project folder, and says it stays switched',
 });
 
 test('the refusals say why in plain words, and that the command can still run anyway', () => {
-  assert.match(unsavedFolderWords(1, 'old-branch'), /^Your project folder has unsaved changes in 1 file \(on old-branch\), so it wasn't switched/);
+  assert.match(unsavedFolderWords(1, 'old-branch'), /^Your project folder has uncommitted changes in 1 file \(on old-branch\), so it wasn't switched/);
   assert.match(unsavedFolderWords(3), /in 3 files, so/);
   const busy = busyFolderWords([{ command: 'npm test', tab: 't1' }, { command: 'make train', queuedAt: 1 }, { command: 'ls', chat: { branch: 'main' } }, { command: 'x' }]);
   assert.match(busy, /^Something is running in your project folder right now \(“npm test” in the Console, “make train” from the queue, “ls” from the chat about main and 1 more\), so it wasn't switched/);
@@ -292,7 +292,7 @@ test('the refusals say why in plain words, and that the command can still run an
   assert.match(openElsewhereWords('main', '/elsewhere'), /open in another folder \(\/elsewhere\)/);
   for (const words of [busy, unsavedFolderWords(1), openElsewhereWords('main', '/w')]) {
     assert.match(words, /You can still run the command anyway, or cancel it\.$/);
-    assert.doesNotMatch(words, /checkout|commit|worktree|HEAD/i, 'no git words');
+    assert.doesNotMatch(words, /unsaved|not saved/i, 'developer words: uncommitted changes');
   }
 });
 
@@ -317,7 +317,7 @@ test('a project folder with unsaved changes isn\'t switched, and the card still 
   const { dir, repoDir, chats, run } = await waitingCard();
   try {
     fs.writeFileSync(path.join(repoDir, 'README.md'), 'changed, not saved');
-    await assert.rejects(chats.switchFolderAndRun('main', run.id), /^Error: Your project folder has unsaved changes in 1 file \(on old-branch\), so it wasn't switched/);
+    await assert.rejects(chats.switchFolderAndRun('main', run.id), /^Error: Your project folder has uncommitted changes in 1 file \(on old-branch\), so it wasn't switched/);
     assert.equal((await folderHead(repoDir)).branch, 'old-branch');
     assert.equal(fs.readFileSync(path.join(repoDir, 'README.md'), 'utf8'), 'changed, not saved', 'the changes are untouched');
     const now = lastRun(chats.viewOf('main'));
@@ -358,7 +358,7 @@ test('the unsaved-changes refusal carries the files, and resolving it (keep or d
     fs.writeFileSync(path.join(repoDir, 'README.md'), 'changed, not saved');
     fs.writeFileSync(path.join(repoDir, 'scratch.txt'), 'untracked'); // (left alone)
     const err = await chats.switchFolderAndRun('main', run.id).then(() => null, (e) => e);
-    assert.match(err.message, /^Your project folder has unsaved changes in 1 file \(on old-branch\)/);
+    assert.match(err.message, /^Your project folder has uncommitted changes in 1 file \(on old-branch\)/);
     assert.deepEqual(err.unsaved.files, [{ path: 'README.md', kind: 'changed' }], 'the page can open the window with the files');
     assert.equal(err.unsaved.branch, 'old-branch');
 
@@ -368,7 +368,7 @@ test('the unsaved-changes refusal carries the files, and resolving it (keep or d
     assert.equal(lastRun(view).output, 'found 3\n', 'it ran on main');
     const saved = lastRun(view).switched.saved;
     assert.match(saved, /^saved\/\d{4}-\d{2}-\d{2}$/);
-    assert.match(switchedNote(lastRun(view), 'main'), new RegExp(`kept on the new branch ${saved}\\.$`));
+    assert.match(switchedNote(lastRun(view), 'main'), new RegExp(`committed on the new branch ${saved}\\.$`));
     assert.equal((await git(['show', `${saved}:README.md`], { cwd: repoDir })).stdout, 'changed, not saved');
     assert.equal((await git(['rev-parse', `${saved}^`], { cwd: repoDir })).stdout.trim(), (await git(['rev-parse', 'old-branch'], { cwd: repoDir })).stdout.trim());
     assert.equal((await folderHead(repoDir)).branch, 'main');

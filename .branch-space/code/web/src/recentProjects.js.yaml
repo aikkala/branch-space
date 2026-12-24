@@ -4,8 +4,12 @@ symbols:
   recentRows:
     description: >
       The rows to show: the projects open right now first (always, even when missing from the recent list), then the recent ones that aren't open, newest first, about five in all, with a count of how many Show all would reveal.
-    fingerprint: "511e0695"
+    fingerprint: "b8395471"
+  busyWords:
+    description: >
+      What goes on in an open project, from its summary: how much is Claude's own work and how many jobs run ("Claude is working (1) · 4 jobs running"), never counting jobs as Claude's work. The start screen and the project menu both use it.
+    fingerprint: 6c506ac8
   recentLine:
     description: >
-      The line under a project's name on the start screen: that Claude is working, its remote or folder, or that its folder is gone.
-    fingerprint: bd88bc87
+      The line under a project's name on the start screen: what goes on there (see busyWords), its remote or folder, or that its folder is gone.
+    fingerprint: e8b3c1e9

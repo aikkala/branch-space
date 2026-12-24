@@ -1,0 +1,9 @@
+done:
+  - Suggestions, removing a skipped branch, task update and autopilot run once when a job's status changes, not on every later update of its record
+claims:
+  - claim: The job-ended work in project.js now sits inside the status-change check, so a late update with the same status does nothing more
+    done: [1]
+    files: [server/project.js]
+    evidence:
+      - { kind: command, what: Whole server test suite still passes, command: "npm test", result: "2478 pass, 0 fail" }
+      - { kind: text, what: No test drives project.js's job listener directly, so the once-only behaviour is checked by reading the code only }

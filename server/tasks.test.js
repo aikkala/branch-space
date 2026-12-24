@@ -176,6 +176,32 @@ test('remembers which GitHub issue a task was made from', () => {
   }
 });
 
+test('a task whose branch name was just taken by another task is started again on the next free name', async () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const t = list.add({ prompt: 'Add dark mode', base: 'main', title: 'Add dark mode' });
+    const tried = [];
+    const startJob = async ({ branch }) => {
+      tried.push(branch);
+      if (tried.length <= 2) throw Object.assign(new Error(`Branch '${branch}' already exists`), { branchTaken: true });
+    };
+    await list.start(t.id, { startJob, taken: [] });
+    assert.deepEqual(tried, ['feature/add-dark-mode', 'feature/add-dark-mode-2', 'feature/add-dark-mode-3']);
+    assert.equal(t.branch, 'feature/add-dark-mode-3');
+    assert.equal(t.status, 'building');
+
+    // Other failures are not retried.
+    const u = list.add({ prompt: 'Other', base: 'main', title: 'Other thing' });
+    let calls = 0;
+    await assert.rejects(list.start(u.id, { startJob: async () => { calls++; throw new Error('boom'); }, taken: [] }), /boom/);
+    assert.equal(calls, 1);
+    assert.equal(u.status, 'waiting');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('knows which GitHub issues the work on a branch resolves, including the tasks it builds on', async () => {
   const dir = tmp();
   try {
@@ -1107,6 +1133,47 @@ test('accepting a draft during an "every task" run behaves as before', () => {
     const d = list.add({ prompt: 'Draft', base: 'main', draft: true });
     list.setAutopilot({ on: true });
     list.acceptSuggestion(d.id);
+    assert.equal(list.autopilot.only ?? null, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a task added from the chat during an "every task" run stays out of it until switched on', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' }).touches = ['one.js'];
+    list.add({ prompt: 'Two', base: 'main' }).touches = ['two.js'];
+    list.setAutopilot({ on: true });
+    const c = list.add({ prompt: 'From chat', base: 'main', fromChat: true });
+    c.touches = ['chat.js'];
+    assert.deepEqual(list.autopilot.only, ['1', '2']);
+    assert.deepEqual(startable(list.tasks, 5, list.autopilot.only).map((t) => t.id), ['1', '2']);
+    list.setAutopilotTask(c.id, true);
+    assert.deepEqual(list.autopilot.only, ['1', '2', c.id]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a task added from the chat during a picked run, or with autopilot off, is added as before', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    list.add({ prompt: 'Two', base: 'main' });
+    list.add({ prompt: 'Off', base: 'main', fromChat: true });
+    assert.equal(list.autopilot.only ?? null, null);
+    list.setAutopilot({ on: true, only: ['2'] });
+    list.add({ prompt: 'Picked run', base: 'main', fromChat: true });
+    assert.deepEqual(list.autopilot.only, ['2']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a task the person adds during an "every task" run still joins it', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    list.add({ prompt: 'One', base: 'main' });
+    list.setAutopilot({ on: true });
+    list.add({ prompt: 'Mine', base: 'main' });
     assert.equal(list.autopilot.only ?? null, null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

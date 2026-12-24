@@ -11,9 +11,9 @@ import { blankSecrets } from './secrets.js';
 // gets there when the person moves it out of a chat ("Move to Console"), when Claude runs a command straight there
 // (the person asked for it: ```run console```), or when the person types a command of their own ("New job").
 //
-// A tab keeps its runs as a history (run 1, run 2, …): "Re-run" runs the same command again on the latest version of
+// A tab keeps its runs as a history (run 1, run 2, …): "Re-run" runs the same command again on the latest commit of
 // a branch (its own by default, or another, typically where Claude built a fix), and "Edit and re-run" changes the
-// command first. Each run is a job of its own, with the version of the code it ran on (branch, commit, and whether its
+// command first. Each run is a job of its own, with the commit of the code it ran on (branch, commit, and whether its
 // folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
 // closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats, MAX_CLOSED
 // when nothing was chosen). Removing one for good can take the files its runs made along, to the computer's bin, when
@@ -487,7 +487,7 @@ export function whoRan(j) {
  * { n, name, closed, runs: [job views, oldest first, each with `text`: the end of its output as plain text (only the
  * latest run of an open tab needs it), `file`: where its whole output is, `fresh`: it ended since Claude last heard,
  * `head`: its branch's commit now, `fromChat`: where the chat it came from is now, see runChatWhere] }): each tab's
- * command and runs, the version each ran on, who started it (which chat) and how it went, with the
+ * command and runs, the commit each ran on, who started it (which chat) and how it went, with the
  * end of the latest run's output; and where every run's whole output is saved, so runs can be compared. '' when the
  * Console is empty.
  */
@@ -533,8 +533,8 @@ export function consoleNote(tabs = [], now = Date.now()) {
   });
   return [
     '(The shared Console: one for the whole project, beside every chat, with jobs from all branches and chats, named Job 1,',
-    'Job 2, …. Each job has its runs: the person can run it again, on the latest version of its own branch or of another (to',
-    'check a fix, say), and change the command first. Each run says the version of the code it ran on. The person kept',
+    'Job 2, …. Each job has its runs: the person can run it again, on the latest commit of its own branch or of another (to',
+    'check a fix, say), and change the command first. Each run says the commit of the code it ran on. The person kept',
     'these jobs from a chat\'s commands, typed them there themselves, or approved a job block of yours (those say you',
     'started them); the others are jobs the person chose to keep. You cannot type to them or run them again yourself, and may only ask to',
     'stop, close or remove one with a job block when the person asks for it, but you can read any run\'s whole output',

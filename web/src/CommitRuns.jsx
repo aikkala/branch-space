@@ -3,12 +3,12 @@ import { api } from './api.js';
 import { UsedTags } from './RunDeps.jsx';
 import { badgeAt, jobActions, jobRow, runActions, runRow, runsBadge, runsByJob, runsHeading, runsTitle } from './commitRuns.js';
 
-// The jobs that ran on a version of the code (the runs in the Console's tabs): a small badge on its dot in the
+// The jobs that ran on a commit of the code (the runs in the Console's tabs): a small badge on its dot in the
 // picture ("▶ 3"), and the menu that opens when it is clicked (see commitRuns.js for the words and lists).
 
 /**
- * The badge on a version's dot: how many jobs ran on it, solid, or hollow when one of them had changes not saved
- * yet. Clicking or tapping it calls `onOpen({ x, y })` with where, in page coordinates. Drawn inside the picture's
+ * The badge on a commit's dot: how many jobs ran on it, solid, or hollow when one of them had uncommitted changes.
+ * Clicking or tapping it calls `onOpen({ x, y })` with where, in page coordinates. Drawn inside the picture's
  * moving layer.
  */
 export function RunsBadge({ node, runs, open = false, onOpen }) {
@@ -34,12 +34,12 @@ export function RunsBadge({ node, runs, open = false, onOpen }) {
 }
 
 /**
- * The menu of the jobs that ran on version `sha` (`runs`, see runsByCommit), at `at` (page coordinates), grouped by job
+ * The menu of the jobs that ran on commit `sha` (`runs`, see runsByCommit), at `at` (page coordinates), grouped by job
  * (see runsByJob): each job (a Console tab) is a header with its name, where it is in the Console, how many runs it has
- * on other versions, and the buttons for the whole job (see jobActions): "Open in Console" (`onShowTab(id)` shows its
- * tab), "Close job", and "Remove job…", which hands the job to `onRemove({ tab, here, total })` (the app's own "Remove
- * this job?" window, see RemoveTab.jsx). Under it, indented, its runs on this version, newest first: when, how it ended
- * (or that it still runs), and "plus changes not saved yet" when its folder had some; clicking one shows that run in its
+ * on other commits, and the buttons for the whole job (see jobActions): "Open in Console" (`onShowTab(id)` shows its
+ * tab), "Close tab", and "Remove job…", which hands the job to `onRemove({ tab, here, total })` (the app's own "Remove
+ * this job?" window, see RemoveTab.jsx). Under it, indented, its runs on this commit, newest first: when, how it ended
+ * (or that it still runs), and "plus uncommitted changes" when its folder had some; clicking one shows that run in its
  * tab (`onShowTab(id, runId)`), and a finished one has "Remove run…" (`onRemoveRun({ run, total })`, which asks first).
  * Under a run, the other projects it used ("used bike-fit · feature/x", see UsedTags), noting when that branch is in
  * the other project's main line now or was removed.
@@ -127,7 +127,7 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
               {head.described && <code className="runs-command" title={g.runs[0].job.command}>{head.command}</code>}
               <div className="runs-meta">
                 <span>{head.place}</span>
-                {head.others && <span className="runs-others" title="This list shows only the runs on this version; the job's other runs are in its Console tab."> · {head.others}</span>}
+                {head.others && <span className="runs-others" title="This list shows only the runs on this commit; the job's other runs are in its Console tab."> · {head.others}</span>}
               </div>
               {acts.length > 0 && (
                 <div className="runs-actions">
@@ -139,7 +139,7 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
                   ))}
                 </div>
               )}
-              <ul className="runs-runs" aria-label={`Runs of ${head.name} on this version`}>
+              <ul className="runs-runs" aria-label={`Runs of ${head.name} on this commit`}>
                 {g.runs.map((run) => {
                   const row = runRow(run, now);
                   const ra = runActions(run, { total: g.total });
@@ -151,8 +151,8 @@ export function RunsMenu({ sha, commit, runs, at, jobs = [], onShowTab, onRemove
                         <span className="runs-state">{row.state}</span>
                         {row.when && <span className="runs-when"> · {row.when}</span>}
                         {row.dirty && (
-                          <span className="runs-dirty" title="Its folder had changes that weren't saved as a version yet, so it didn't run exactly this version.">
-                            · plus changes not saved yet
+                          <span className="runs-dirty" title="Its folder had uncommitted changes, so it didn't run exactly this commit.">
+                            · plus uncommitted changes
                           </span>
                         )}
                       </button>

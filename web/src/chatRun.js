@@ -160,7 +160,7 @@ export function runCard(m, now = Date.now(), jobs = [], paused = false) {
     case 'queued':
       return { label: 'Approved, in the queue:', state: queueWords(jobs, m.jobId ?? m.id, null, paused) || (paused ? 'Waiting (queue paused) until you resume the queue.' : 'Waiting for its turn in the queue.'), tone: 'queued' };
     case 'running':
-      if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
+      if (m.stopping) return { label: 'Stopping:', state: `Asked to stop; the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running:', state: `Still running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran:', state: `Finished${took ? ` in ${took}` : ''}.`, tone: 'ok' };
@@ -197,7 +197,7 @@ export function jobCard(m, job = null, now = Date.now(), jobs = [], paused = fal
   const running = job?.queue ? 'Running, from the queue:' : 'Running:';
   switch (m.status) {
     case 'running':
-      if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Stopping… it is finishing up (${took}).`, tone: 'running' };
+      if (job?.stopping || m.stopping) return { label: 'Stopping:', state: `Asked to stop; it is finishing up (${took}).`, tone: 'running' };
       if (job?.password) return { label: running, state: `Waiting for you to type a password below (${took}).`, tone: 'running' };
       if (job?.waiting) return { label: running, state: terminal ? `Waiting for you to type in its terminal (${took}).` : `Waiting for your answer below (${took}).`, tone: 'running' };
       return { label: running, state: `Running… ${took}`, tone: 'running' };
@@ -274,7 +274,7 @@ export function laterCard(m, now = Date.now()) {
       return { label: 'Will run by itself:', state: `Waiting until ${when}.${onlyIfOk}${settling}`, tone: 'asking' };
     }
     case 'running':
-      if (m.stopping) return { label: 'Stopping:', state: `Stopping… the command is finishing up (${took}).`, tone: 'running' };
+      if (m.stopping) return { label: 'Stopping:', state: `Asked to stop; the command is finishing up (${took}).`, tone: 'running' };
       return { label: 'Running by itself:', state: `Started once ${when}. Still running… ${took}`, tone: 'running' };
     case 'done':
       return { label: 'Ran by itself:', state: `Finished${took ? ` in ${took}` : ''}.`, tone: 'ok' };
@@ -317,14 +317,14 @@ export function switchChoice(m, branch) {
 }
 
 /**
- * The note on a command card after its project folder was switched to the chat's branch for it (and, when its unsaved
- * edits were kept on a new branch first, which one), or ''.
+ * The note on a command card after its project folder was switched to the chat's branch for it (and, when its uncommitted
+ * changes were committed on a new branch first, which one), or ''.
  */
 export function switchedNote(m, branch) {
   const sw = m?.switched;
   if (!sw) return '';
   const from = sw.folderBranch ? `from ${sw.folderBranch} ` : '';
-  const kept = sw.saved ? ` Its unsaved edits were kept on the new branch ${sw.saved}.` : '';
+  const kept = sw.saved ? ` Its uncommitted changes were committed on the new branch ${sw.saved}.` : '';
   return `Your project folder was switched ${from}to ${branch} for this command, and stays on ${branch}.${kept}`;
 }
 

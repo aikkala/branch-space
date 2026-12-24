@@ -213,6 +213,13 @@ test("a PR whose branch reaches past the main line runs on past the branch's nam
   const nameEnd = feature.tip.x + 18 + labelWidth('feature/long-name');
   assert.ok(l.to.x - DX >= nameEnd, 'the turn starts after the name has ended');
   assert.deepEqual(l.landing, l.to, 'the meeting point past main is marked');
+  // Nothing of it runs along main's own row: no second stroke from main's end-dot, and it arrives across the row,
+  // stopping at the ring, where its arrowhead points into it.
+  assert.equal((l.d.match(/M/g) ?? []).length, 1, 'one stroke, from the branch');
+  assert.ok(l.points.every((p) => p.y !== main.tip.y), "no point on main's row");
+  assert.equal(l.end.x, l.to.x);
+  assert.ok(Math.sign(l.end.y - l.to.y) === Math.sign(l.from.y - l.to.y) && Math.abs(l.end.y - l.to.y) <= 8, "the arrow points into the ring from the branch's side");
+  assert.match(l.arrow, new RegExp(`L${l.end.x},${l.end.y} `), "the arrowhead's point is there");
   assert.equal(l.to.y, main.tip.y);
   assert.ok(g.width >= l.to.x, 'the picture is wide enough to show where the line lands');
   // Without label widths it still works, turning right after the end-dot.

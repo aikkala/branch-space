@@ -4,4 +4,4 @@ symbols:
   KeptOutputs:
     description: >
       A card with one short line (how many files, how big, and the folder on the computer they are in; what they are is in its hover text), the files as a tree of folders that open to show their files and subfolders (the one chat runs use, OtherFiles in ChatRun.jsx), and "Move into project folder" and "Delete…" in one row; deleting asks first. Both wait while Claude works on the branch, greyed out in one box with the reason beside them, as new files are saved there when its run ends.
-    fingerprint: 9b05d0f8
+    fingerprint: 5abd27d7

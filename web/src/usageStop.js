@@ -18,6 +18,17 @@ export function resetWords(resetsAt) {
   return resetsAt ? resetText(new Date(resetsAt)) : null;
 }
 
+/**
+ * The reset time short enough for a button: "at 01:00" while it is less than a day away (the time alone can't be
+ * mistaken then), else "Fri 09:00". The full date is in the button's hover text.
+ */
+export function buttonWhen(at, now = Date.now()) {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (date.getTime() - now < 24 * 3600 * 1000) return `at ${time}`;
+  return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+}
+
 /** "Claude ran out of usage on the account Personal · resets at 13:10": the whole line, for the branch panel and the tooltip. */
 export function usageStopText(job) {
   const limit = job?.usageLimit ?? {};
@@ -83,8 +94,8 @@ export function continueMain(job, account, now = Date.now()) {
       return {
         kind: 'later',
         at: choice.waitUntil,
-        label: `Continue at ${resetWords(choice.waitUntil)} by itself`,
-        title: `${accountWords(account ?? job.usageLimit?.account ?? job.account)} is out of usage until then. Claude picks up the same conversation at that time and carries on where it stopped; nothing needs to stay open.`,
+        label: `Continue ${buttonWhen(choice.waitUntil, now)} by itself`,
+        title: `${accountWords(account ?? job.usageLimit?.account ?? job.account)} is out of usage until ${resetWords(choice.waitUntil)}. Claude picks up the same conversation at that time and carries on where it stopped; nothing needs to stay open.`,
       };
     }
     if (job.continueAt) {

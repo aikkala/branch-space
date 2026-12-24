@@ -1,17 +1,17 @@
-// The jobs that ran on each version in the picture (the runs in the Console's tabs, see server/chatJobs.js):
-// each job records the version it ran on (`sha`) and whether its folder had changes not saved yet (`dirty`). The
-// picture shows a small badge on such a version ("▶ 3"), and clicking it opens a menu listing them (CommitRuns.jsx).
-// These are the plain-words and list helpers for that; like the Console they never say "commit", only "version".
+// The jobs that ran on each commit in the picture (the runs in the Console's tabs, see server/chatJobs.js):
+// each job records the commit it ran on (`sha`) and whether its folder had changes not saved yet (`dirty`). The
+// picture shows a small badge on such a commit ("▶ 3"), and clicking it opens a menu listing them (CommitRuns.jsx).
+// These are the plain-words and list helpers for that.
 
 import { jobCard } from './chatRun.js';
 import { whenAgo } from './chatHistory.js';
 import { shortCommand, tabBusy, tabRuns } from './consoleTabs.js';
 
 /**
- * The runs on each version: Map sha -> [{ job, tab }], newest first. `jobs`: every job the page has (state.chatJobs);
+ * The runs on each commit: Map sha -> [{ job, tab }], newest first. `jobs`: every job the page has (state.chatJobs);
  * `tabs`: the Console's tabs (open and closed). Only runs that are in a Console tab count: a job still on its card in a
  * chat (also one whose chat was closed or removed) is left out until it is moved to the Console, and so are jobs that
- * never started (waiting in the queue, or taken out of it), which have no version.
+ * never started (waiting in the queue, or taken out of it), which have no commit.
  */
 export function runsByCommit(jobs = [], tabs = []) {
   const tabOf = new Map();
@@ -38,8 +38,8 @@ const runsWord = (n) => (n === 1 ? '1 run' : `${n} runs`);
 const jobCount = (runs = []) => new Set(runs.map((r) => r.tab?.id ?? r.job.id)).size;
 
 /**
- * The badge on a version with `runs` (see runsByCommit): { count (runs), label ("▶ 3"), running (how many still run),
- * dirty (some ran with changes not saved yet, so not on exactly this version: the badge is drawn hollow), title }.
+ * The badge on a commit with `runs` (see runsByCommit): { count (runs), label ("▶ 3"), running (how many still run),
+ * dirty (some ran with changes not saved yet, so not on exactly this commit: the badge is drawn hollow), title }.
  */
 export function runsBadge(runs = []) {
   const count = runs.length;
@@ -47,9 +47,9 @@ export function runsBadge(runs = []) {
   const running = runs.filter((r) => r.job.status === 'running').length;
   const dirty = runs.filter((r) => r.job.dirty).length;
   const title = [
-    `${commands(jobs)} ran on this version${count > jobs ? `, ${count} runs in all` : ''}${running ? ` (${running} still running)` : ''}.`,
+    `${commands(jobs)} ran on this commit${count > jobs ? `, ${count} runs in all` : ''}${running ? ` (${running} still running)` : ''}.`,
     dirty
-      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had changes that weren't saved yet, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this version.`
+      ? `${dirty === count ? (count === 1 ? 'It' : `All ${count === jobs ? 'of them' : 'the runs'}`) : dirty === 1 ? (count === jobs ? 'One of them' : 'One run') : `${dirty} ${count === jobs ? 'of them' : 'runs'}`} also had uncommitted changes, so ${dirty === 1 ? "it didn't" : "they didn't"} run exactly this commit.`
       : '',
     'Click to see them.',
   ].filter(Boolean).join(' ');
@@ -57,10 +57,10 @@ export function runsBadge(runs = []) {
 }
 
 /**
- * The runs on version `sha` (see runsByCommit, newest first) grouped by the job they belong to (their Console tab), the
+ * The runs on commit `sha` (see runsByCommit, newest first) grouped by the job they belong to (their Console tab), the
  * job with the newest run here first: [{ key, tab, runs (newest first, each { job, tab, n }: `n` is its number among the
- * job's runs, as the Console's "Run 2" says), total (all the job's runs, on any version), elsewhere (how many of those ran
- * on other versions) }]. `jobs`: every job the page has, to count the job's other runs.
+ * job's runs, as the Console's "Run 2" says), total (all the job's runs, on any commit), elsewhere (how many of those ran
+ * on other commits) }]. `jobs`: every job the page has, to count the job's other runs.
  */
 export function runsByJob(runs = [], jobs = [], sha = '') {
   const groups = new Map();
@@ -87,8 +87,8 @@ export function runsByJob(runs = [], jobs = [], sha = '') {
 /**
  * What a job's header in the menu says: { name, described, command, place, others }. `name`: its tab's name, else the
  * name of its newest run here, else that run's command shortened; `place`: where it is now ("Job 3 in the Console",
- * "Job 3 in the Console, closed"); `others`: its runs on other versions, which this menu doesn't list ("+2 runs on other
- * versions"), or ''.
+ * "Job 3 in the Console, closed"); `others`: its runs on other commits, which this menu doesn't list ("+2 runs on other
+ * commits"), or ''.
  */
 export function jobRow({ tab, runs = [], elsewhere = 0 }) {
   const job = runs[0]?.job ?? {};
@@ -98,7 +98,7 @@ export function jobRow({ tab, runs = [], elsewhere = 0 }) {
     described: !!(tab?.name || job.name),
     command: shortCommand(job.command, 60),
     place: tab ? `Job ${tab.n} in the Console${tab.closed ? ', closed' : ''}` : '',
-    others: elsewhere ? `+${elsewhere === 1 ? '1 run on another version' : `${elsewhere} runs on other versions`}` : '',
+    others: elsewhere ? `+${elsewhere === 1 ? '1 run on another commit' : `${elsewhere} runs on other commits`}` : '',
   };
 }
 
@@ -125,7 +125,7 @@ export function runRow({ job, tab, n = null }, now = Date.now()) {
 
 /**
  * What can be done with a whole job (its Console tab) from the menu, on its header only: [{ id, label, hint, danger }].
- * "Open in Console" (shows the tab, opening it again first when it was closed), "Close job" (an open tab whose runs have
+ * "Open in Console" (shows the tab, opening it again first when it was closed), "Close tab" (an open tab whose runs have
  * all finished) and "Remove job…" (once they have all finished: asks first, see RemoveTab.jsx). `hint`: what it does, for
  * the button's tooltip. `jobs`: every job the page has, to tell whether the tab's runs still run.
  */
@@ -137,8 +137,8 @@ export function jobActions(tab, { jobs = [] } = {}) {
     label: 'Open in Console',
     hint: tab.closed ? 'Opens the job again and shows it in the Console, at its latest run.' : 'Shows the job in the Console, at its latest run.',
   }];
-  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close job', hint: 'Only tidies it away: the job and all its runs stay under Closed in the Console and can be opened again.' });
-  if (!busy) out.push({ id: 'remove', label: 'Remove job…', hint: 'Deletes the job with all its runs, on every version, and their saved output for good (asks first). The files they made stay unless you choose otherwise.', danger: true });
+  if (!busy && !tab.closed) out.push({ id: 'close', label: 'Close tab', hint: 'Closes its Console tab, as Close tab there does: the job and all its runs stay under Closed and can be opened again. Remove job… deletes them for good.' });
+  if (!busy) out.push({ id: 'remove', label: 'Remove job…', hint: 'Deletes the job with all its runs, on every commit, and their saved output for good (asks first). The files they made stay unless you choose otherwise.', danger: true });
   return out;
 }
 
@@ -160,13 +160,13 @@ export function runActions({ job, tab }, { total = 2 } = {}) {
 }
 
 /**
- * What "Remove job…" from a version's menu says it deletes: Job `n` and all its runs (`total`, on every version), with
- * how many of them ran on this version (`here`): "Removes Job 3 and its 5 runs (2 on this version), with their saved
+ * What "Remove job…" from a commit's menu says it deletes: Job `n` and all its runs (`total`, on every commit), with
+ * how many of them ran on this commit (`here`): "Removes Job 3 and its 5 runs (2 on this commit), with their saved
  * output."
  */
 export function removeJobWords({ n, total = 1, here = 1 }) {
   if (total <= 1) return `Removes Job ${n} and its only run, with its saved output.`;
-  return `Removes Job ${n} and its ${total} runs (${here >= total ? 'all' : here} on this version), with their saved output.`;
+  return `Removes Job ${n} and its ${total} runs (${here >= total ? 'all' : here} on this commit), with their saved output.`;
 }
 
 /**
@@ -184,25 +184,25 @@ export function removeRunWords({ number = 'Run', name = 'Job', when = '', total 
   };
 }
 
-/** The menu's heading: how many jobs ran on this version, and how many runs when that is more (its short form). */
+/** The menu's heading: how many jobs ran on this commit, and how many runs when that is more (its short form). */
 export function runsHeading(runs = [], sha = '') {
   const jobs = jobCount(runs);
-  return `${commands(jobs)} ran on version ${String(sha).slice(0, 7)}${runs.length > jobs ? `, ${runsWord(runs.length)} in all` : ''}`;
+  return `${commands(jobs)} ran on commit ${String(sha).slice(0, 7)}${runs.length > jobs ? `, ${runsWord(runs.length)} in all` : ''}`;
 }
 
 /**
- * The title of the menu: "Jobs that ran on this version", with the version named by its message and date (the short
+ * The title of the menu: "Jobs that ran on this commit", with the commit named by its message and date (the short
  * id only when there is no message). `commit`: { sha, subject, time (unix seconds) }.
  */
 export function runsTitle(commit = {}, sha = '') {
   const subject = String(commit?.subject ?? '').trim();
   const shown = subject.length > 60 ? `${subject.slice(0, 59)}…` : subject;
   const date = commit?.time ? new Date(commit.time * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  const of = shown ? `“${shown}”` : `version ${String(sha || commit?.sha || '').slice(0, 7)}`;
-  return { title: 'Jobs that ran on this version', version: date && shown ? `${of} · ${date}` : of };
+  const of = shown ? `“${shown}”` : `commit ${String(sha || commit?.sha || '').slice(0, 7)}`;
+  return { title: 'Jobs that ran on this commit', version: date && shown ? `${of} · ${date}` : of };
 }
 
-/** Where a version's badge sits, from the version's dot (picture coordinates): just below and right of it. */
+/** Where a commit's badge sits, from the commit's dot (picture coordinates): just below and right of it. */
 export function badgeAt(node) {
   return { x: node.x + 7, y: node.y + 9 };
 }

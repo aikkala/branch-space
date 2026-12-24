@@ -1,0 +1,11 @@
+done:
+  - On phone widths the top bar's second row reads Chat, Console, More ▾
+  - The More menu opens leftwards so it stays on screen
+  - Desktop and the sideways-phone layout are unchanged
+claims:
+  - claim: The phone top bar places Chat and Console first and More last, by grid column only (CSS).
+    done: [1, 2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Phone tour of main and more screens passes, command: "npm run phone-tour -- --out /tmp/pt --only main,more --phone-only", expect: "Phone tour passed" }
+      - { kind: picture, what: Phone top bar with Chat, Console, More, file: main-390x844.png }

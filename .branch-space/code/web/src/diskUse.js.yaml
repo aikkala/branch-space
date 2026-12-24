@@ -13,3 +13,6 @@ symbols:
   sharePercent:
     description: How big a share of the whole a group is, for its bar.
     fingerprint: 88cb50fe
+  otherLine:
+    description: "What the Disk use card says under its bars about \"Other\": what it holds and which of its entries take the most room."
+    fingerprint: e4d35262

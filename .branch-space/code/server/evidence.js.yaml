@@ -1,9 +1,6 @@
 description: >
   Evidence that a branch's work does what was asked: the evidence file Claude keeps in the branch, the review view's Evidence step built from it, Branch Space's own checks of it, and the PR comment. See docs/evidence.md.
 symbols:
-  branchSlug:
-    description: "A branch's name as a file name, for its evidence file, stored pictures and kept results; never \".\" or \"..\", so a name sent in a request can't point at the project's data folder or above it."
-    fingerprint: 95fb6146
   webLink:
     description: "An evidence item's address when it is a web one, else nothing, so a javascript: address in a branch's or PR's evidence file is never a link in the review (it stays as text)."
     fingerprint: dd0b8a4d
@@ -69,13 +66,19 @@ symbols:
       - Get each copy ready like a command in the branch's own copy - the other projects on the branches chosen for it, relative path dependencies pointed where they lead from the project folder, Node packages installed with the lock file's package manager (also when only commands are rerun)
       - Run them as the person runs the project - in its own Python environment, each copy loading its own code even when the project is installed editable from the person's folder - and say so, or warn when that couldn't be arranged
       - Never quietly do nothing - say what ran, or plainly why it couldn't
-    fingerprint: 3b335897
+    fingerprint: a6442380
   EvidenceChecks.start:
     description: "Starts checking a comparison in the background (or lines it up behind the one running) and says how it is going as it moves on. Given the local branch it is about, the new code runs with that branch's own extra packages."
     fingerprint: 0608663d
   EvidenceChecks.next:
     description: Starts the next check that is waiting, once none is running, and writes down how the finished one went.
-    fingerprint: db6dbb9c
+    fingerprint: 7f61b78f
+  EvidenceChecks.sweep:
+    description: Removes the copies a check left in the evidence-checks folder (after a restart or crash), when one check ends and at start; never while a check runs or waits.
+    fingerprint: e38e439b
+  EvidenceChecks.leftoverCopies:
+    description: The folders in the evidence-checks folder no check uses, none while a check runs or waits (Clean up lists them).
+    fingerprint: 6c0eda7d
   EvidenceChecks.idle:
     description: Waits until no check is running or waiting.
     fingerprint: 2e8dff4b

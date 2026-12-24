@@ -56,13 +56,24 @@ test('an issue Claude wrote opens ready to send: no tabs, formatted text, Send t
   assert.doesNotMatch(html, /gh auth login/);
 });
 
-test('Report an issue says that "Send to Claude" only talks to Claude, and nothing is filed until "Send to GitHub"', async (t) => {
+test('Report an issue says that "Send to Claude" only talks to Claude, and nothing is filed until the person sends it', async (t) => {
   const html = await render(t, 'ReportIssue.jsx', 'ReportIssueDialog', { onClose() {} });
   if (html === null) return;
   assert.match(html, /aria-selected="true"[^>]*>Tell Claude about it/);
   assert.match(html, /“Send to Claude” sends your message to Claude/);
-  assert.match(html, /Nothing goes to GitHub until you press “Send to GitHub”/);
+  assert.match(html, /Nothing goes to GitHub until you have checked the issue and sent it yourself/);
+  // (No "Send to GitHub" on this first screen, so the intro doesn't name it.)
+  assert.doesNotMatch(html, /Send to GitHub/);
   assert.doesNotMatch(html, /Sign in to GitHub/);
+  // The app log and version can go with it, unticked unless opened from the app log.
+  assert.match(html, /<input type="checkbox"\/><span>Attach the app log and version/);
+});
+
+test('Report an issue opened from the app log starts with the log attached', async (t) => {
+  const html = await render(t, 'ReportIssue.jsx', 'ReportIssueDialog', { onClose() {}, withLog: true });
+  if (html === null) return;
+  assert.match(html, /<input type="checkbox" checked=""\/><span>Attach the app log and version/);
+  assert.match(html, /Reading the app log…/);
 });
 
 test('signing in and GitHub’s website are offered only once Send was pressed, the website as a real link', () => {

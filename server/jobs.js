@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import { NOTE_KEY, notesBetween, withNotes } from './releaseNotes.js';
-import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError } from './claude.js';
+import { spawnClaude, eachLine, plainToolActivity, chosenModel, accountFor, accountById, NO_TIMER_TOOLS, claudeStartError, plainClaudeError, FALLBACK_IDENTITY } from './claude.js';
 import { carryToAccount } from './carryConversation.js';
 import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord, attemptNumber, earlierTask, limitedModel } from './continue.js';
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
@@ -39,6 +39,7 @@ import { jobSettings } from './jobHook.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { accountEnv } from './accounts.js';
 import { killTree } from './processTree.js';
+import { branchSlug, oldBranchSlug } from './branchFolder.js';
 
 export { RUN_AFTER_MARK, MAX_HAND_OVERS, HAND_OVER_RULES };
 
@@ -368,7 +369,7 @@ export function keepsSampleRunning(job, { env = process.env, homedir = undefined
 }
 
 /** Stand-in author for the commit below when git doesn't know who the person is (see commitLeftovers). */
-export const FALLBACK_IDENTITY = { name: 'Branch Space', email: 'branch-space@localhost' };
+export { FALLBACK_IDENTITY };
 
 /**
  * Commit what is staged in `cwd` with `message` (the safety net for work Claude left uncommitted, which is about to
@@ -737,7 +738,7 @@ export class Jobs extends EventEmitter {
   async start({ branch, base, prompt, kind = 'task', mergeSource, purpose, originalPrompt, continuedFrom, deps: choices = [], runDepChoice = null, focus, digest, attachments, otherProjects, model, issues }) {
     const repo = this.repo;
     if (!(await repo.validBranchName(branch))) throw new Error(`'${branch}' is not a valid branch name`);
-    if (await repo.branchExists(branch)) throw new Error(`Branch '${branch}' already exists`);
+    if (await repo.branchExists(branch)) throw Object.assign(new Error(`Branch '${branch}' already exists`), { branchTaken: true });
 
     const baseSha = await repo.resolve(base);
     const worktree = this.worktreeFor(branch);
@@ -803,8 +804,19 @@ export class Jobs extends EventEmitter {
     }
   }
 
+  /** The folder Claude builds `branch` in (see branchFolder.js for its name). */
   worktreeFor(branch) {
-    return path.join(this.dataDir, 'worktrees', branch.replace(/[^\w.-]+/g, '_'));
+    return path.join(this.dataDir, 'worktrees', branchSlug(branch));
+  }
+
+  /**
+   * `open` (git's worktree of `branch`, if any) when it is Branch Space's own job folder for it under the name from
+   * before branchSlug added its hash (fix_ for fix/ä): carrying on uses that folder, with anything not yet committed
+   * in it, instead of turning it down as opened elsewhere. Git knows which branch it has, so it is never another's.
+   */
+  ownOpenFolder(branch, open) {
+    if (!open?.path) return null;
+    return path.resolve(open.path) === path.resolve(this.dataDir, 'worktrees', oldBranchSlug(branch)) ? open.path : null;
   }
 
   /**
@@ -860,9 +872,9 @@ export class Jobs extends EventEmitter {
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
     const busy = this.folderBusy(branch);
     if (busy) throw new Error(busy);
-    const worktree = this.worktreeFor(branch);
     await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
     const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    const worktree = this.ownOpenFolder(branch, open) ?? this.worktreeFor(branch);
     // The app stopped while Claude worked: its folder (with anything not yet committed) is still there, so use it.
     if (open && path.resolve(open.path) !== path.resolve(worktree)) {
       throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
@@ -974,9 +986,9 @@ export class Jobs extends EventEmitter {
     if (!(await repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' any more`);
     const busy = this.folderBusy(branch);
     if (busy) throw new Error(busy);
-    const worktree = this.worktreeFor(branch);
     await repo.run(['worktree', 'prune'], { allowFail: true }); // forget folders that were deleted by hand
     const open = (await repo.worktrees()).find((w) => w.branch === branch);
+    const worktree = this.ownOpenFolder(branch, open) ?? this.worktreeFor(branch);
     if (open && path.resolve(open.path) !== path.resolve(worktree)) {
       throw new Error(`'${branch}' is open in the folder ${open.path}, so Claude can't work on it from here`);
     }
@@ -1118,7 +1130,7 @@ export class Jobs extends EventEmitter {
       // pathDeps.js: { fixes, setups, via, warning }.)
       runDepPaths: undefined,
       // Carrying on after an answer: the same log goes on (it is opened for appending).
-      log: log ?? path.join(this.dataDir, 'logs', `${branch.replace(/[^\w.-]+/g, '_')}-${Date.now()}.jsonl`),
+      log: log ?? path.join(this.dataDir, 'logs', `${branchSlug(branch)}-${Date.now()}.jsonl`),
     };
     // Where the time goes, counted as Claude works (see buildTime.js); carrying on after an answer goes on counting in
     // the same record, since it is the same attempt. Saved with the job; the timer itself only lives while it runs.
@@ -1151,7 +1163,7 @@ export class Jobs extends EventEmitter {
         return this.startClaudeNow(job);
       })
       .catch((err) => {
-        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.update(job, { status: 'failed', notStarted: true, summary: `Claude couldn't be started: ${err.message}` });
         this.save();
       });
     return undefined;
@@ -1251,7 +1263,7 @@ export class Jobs extends EventEmitter {
         return this.spawnClaude(job);
       })
       .catch((err) => {
-        this.update(job, { status: 'failed', summary: `Claude couldn't be started: ${err.message}` });
+        this.update(job, { status: 'failed', notStarted: true, summary: `Claude couldn't be started: ${err.message}` });
         this.save();
       });
     return undefined;
@@ -1440,7 +1452,7 @@ export class Jobs extends EventEmitter {
     const n = (job.handOvers?.length ?? 0) + 1;
     const max = this.maxHandOvers;
     const folder = prepareRunFolder(job.worktree);
-    const slug = job.branch.replace(/[^\w.-]+/g, '_');
+    const slug = branchSlug(job.branch);
     const log = folder ? path.join(folder, `run-after-${n}.log`) : path.join(this.dataDir, 'logs', `${slug}-run-after-${n}-${Date.now()}.log`);
     const record = { n, command, startedAt: Date.now(), log };
     const short = command.length > 120 ? `${command.slice(0, 119)}…` : command;
@@ -1907,8 +1919,12 @@ export class Jobs extends EventEmitter {
       : job.summary || (ok ? null : stderr.trim() || `Claude exited with code ${code}`);
     // A usage limit that applies to one model only: "Continue with another model…" says which one ran out.
     const limited = ok ? null : limitedModel(summary);
+    // Failed before Claude did anything (not installed, signed out, a bad setting): nothing was changed, and the
+    // summary says what to fix. Shown as "Claude didn't start" rather than as work that failed part-way.
+    const notStarted = !ok && !job.gotWork && nothingCommitted && !unresolved.length;
     this.update(job, {
       status: ok ? 'done' : 'failed',
+      notStarted: notStarted || undefined,
       endedAt: Date.now(),
       activity: ok ? (nothingCommitted ? 'Finished without committing anything' : 'Finished') : 'Failed',
       summary,

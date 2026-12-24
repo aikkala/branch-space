@@ -94,7 +94,7 @@ export function leftOutWords(offer) {
   const { changed = 0, tracked = 0 } = offer?.leftOut ?? {};
   const parts = [];
   if (changed) parts.push(`${files(changed)} that changed after the run that made ${changed === 1 ? 'it' : 'them'}`);
-  if (tracked) parts.push(`${files(tracked)} that ${tracked === 1 ? 'is' : 'are'} part of the project's saved versions`);
+  if (tracked) parts.push(`${files(tracked)} that ${tracked === 1 ? 'is' : 'are'} tracked by git`);
   return parts.length ? `Left out: ${parts.join(', and ')}.` : null;
 }
 
@@ -107,7 +107,8 @@ export function nothingToDelete(offer) {
   }
   const why = notRecorded(offer);
   if (why.length) return why.join(' ');
-  return leftOutWords(offer) ?? `No new files were found from ${runs.length === 1 ? 'this job' : 'these runs'}, so there is nothing else to delete.`;
+  // (Said as what happens to the project's files, as "Remove run…" says it: they stay, nothing is deleted from them.)
+  return leftOutWords(offer) ?? `Files in the project stay as they are: Branch Space found no new files from ${runs.length === 1 ? 'this job' : 'these runs'} to offer for deleting.`;
 }
 
 /** What the button that removes the tab says, with `n` files ticked. */
@@ -117,8 +118,8 @@ export const removeLabel = (n) => (n ? `Remove tab and delete ${files(n)}` : 'Re
 export function keptWords(why) {
   return {
     changed: 'it changed after the run that made it',
-    tracked: 'it is part of the project\'s saved versions',
-    unsure: 'it couldn\'t be checked whether it is part of the project\'s saved versions',
+    tracked: 'git tracks it',
+    unsure: 'it couldn\'t be checked whether git tracks it',
     link: 'it is now reached through a link to another place',
     busy: 'a job or Claude started working in its folder',
     locked: 'Branch Space isn\'t allowed to move it',

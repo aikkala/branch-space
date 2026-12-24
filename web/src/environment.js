@@ -47,13 +47,14 @@ export function envWords(env) {
 
 /**
  * A line about what Claude goes by now (`effective` from the server): which setting, whether it is only a guess, and
- * whether a conda environment or venv was found on this computer. Null when there is nothing to say.
+ * whether a conda environment or venv was found on this computer. Null when there is nothing to say. `guessSaid`: the
+ * window says already (beside the choice and Save) that the guess isn't saved, so that part is left out.
  */
-export function envNote(state) {
+export function envNote(state, { guessSaid = false } = {}) {
   const eff = state?.effective;
   if (!eff) return state?.saved?.kind === 'none' ? null : 'Nothing set yet, and nothing in the project’s files gives it away.';
   const parts = [];
-  if (eff.guessed) parts.push(`Not saved yet: Claude goes by a guess from the project’s ${eff.why} (${envWords(eff)}) until you save.`);
+  if (eff.guessed && !guessSaid) parts.push(`Not saved yet: Claude goes by a guess from the project’s ${eff.why} (${envWords(eff)}) until you save.`);
   if (eff.kind === 'conda' || eff.kind === 'venv') {
     parts.push(eff.found ? `Found on this computer at ${eff.prefix}.` : `${eff.kind === 'conda' ? 'No conda environment with that name' : 'No Python in that folder'} was found on this computer.`);
   }
@@ -91,6 +92,31 @@ export function envSummary(state) {
   const warn = (eff.kind === 'conda' || eff.kind === 'venv') && !eff.found;
   if (eff.guessed) return { text: `a guess: ${what}${eff.why ? `, from ${eff.why}` : ''}${found}`, warn };
   return { text: warn ? `${what}, not found on this computer` : `${what}${found}`, warn };
+}
+
+/**
+ * Settings → Project → "How the code runs" (`state` from GET /api/environment): { label, text, warn, note }, saying what
+ * the window behind Change… says. A Python project: "Runs in: uv" (and its other toolchains: "uv · also Node (npm) in
+ * web/"). Not a Python project: the toolchains Branch Space found in its files, "Runs with: Node (npm)", which Claude is
+ * told how to use, never "Not set" with nothing to pick; or that none it knows was found. (The variables are listed
+ * under it by Settings, see varsWords.)
+ */
+export function codeRunsSummary(state) {
+  const tools = toolsWords(state);
+  if (!state?.effective && notPythonProject(state)) {
+    if (tools) {
+      const many = (state?.tools ?? []).length > 1;
+      return { label: 'Runs with', text: tools, warn: false, notPython: true, note: `Branch Space found ${many ? 'these' : 'this'} in the project’s files and tells Claude how to build, test and add packages with ${many ? 'them' : 'it'} in each task. Not a Python project, so there is no Python environment to pick.` };
+    }
+    return { label: 'Runs with', text: 'nothing Branch Space recognises', warn: false, notPython: true, note: `None of the toolchains Branch Space knows (${KNOWN_TOOLS}) is in the project’s files, and it doesn’t look like a Python project, so Claude works out from them how to run things.` };
+  }
+  const env = envSummary(state);
+  return {
+    label: 'Runs in',
+    text: tools ? `${env.text} · also ${tools}` : env.text,
+    warn: env.warn,
+    note: 'The Python tool this project’s commands run with (uv, pixi, Poetry, conda, venv). If you leave it, Branch Space goes by what it finds in the project’s files.',
+  };
 }
 
 /**
@@ -159,4 +185,15 @@ export function runsTitle(state) {
     return tools ? `${py}. Its other tools: ${tools}` : py;
   }
   return `This project isn't Python. Its jobs, terminals and Claude's commands run with: ${tools}`;
+}
+
+/**
+ * The project's own variables (`vars` from GET /api/variables) in a few words for Settings: "none yet", or their names
+ * ("CUDA_VISIBLE_DEVICES, API_KEY (secret)"), the first `max` of them and how many more.
+ */
+export function varsWords(vars, max = 4) {
+  const list = (vars ?? []).filter((v) => v?.name);
+  if (!list.length) return 'none yet';
+  const names = list.slice(0, max).map((v) => `${v.name}${v.secret ? ' (secret)' : ''}`);
+  return list.length > max ? `${names.join(', ')} and ${list.length - max} more` : names.join(', ');
 }

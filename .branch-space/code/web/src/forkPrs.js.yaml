@@ -1,20 +1,12 @@
 description: >
-  Words and line shapes for open PRs from someone else's copy of the project: faint lines rising from space below the picture to where each PR's work started on the main line. Also the "PR #N" tag for branches with an open PR, whether these lines are shown, and which dashed PR lines of this project's own branches are hidden one by one.
+  Words and choices for open PRs from someone else's copy of the project, each drawn as a row of its own (see layout.js): the row's label ("ada's copy · <title>", the title shortened to fit the screen), its hover text and its "from someone's copy" tag, and which rows are shown. Also whether the dashed lines of open PRs are shown at all (turning them off hides these rows too) and which ones are hidden one by one.
 symbols:
   forkPrText:
-    description: The label ("alice's copy · PR #12: title") and hover text for one such PR.
-    fingerprint: 2d6fa8ed
-  forkPrLines:
-    description: Which commit each PR's line touches, falling back to the oldest commit drawn on the main line.
-    fingerprint: 7c13b07e
-  forkGeometry:
-    description: The curve of one line from deep space up to the commit, and where its words go.
-    fingerprint: 6e27c7cd
-  prTagFor:
-    description: The open PR number to tag a branch (here or on GitHub) with, if it has one.
-    fingerprint: 53de2bf3
+    description: >
+      The label at the end of such a PR's row ("alice's copy · <title>", the title shortened to a number of characters, its PR number left to its dashed line so it shows once), the hover text with the whole title, and the small "from someone's copy" tag.
+    fingerprint: 45546cc6
   loadShowForkPrs:
-    description: Whether other people's PR lines are shown; on unless turned off in Settings.
+    description: Whether the rows of other people's PRs are shown; on unless turned off in Settings.
     fingerprint: 85914f44
   loadShowPrLines:
     description: Whether the dashed lines for open PRs of this project's own branches are drawn; on unless turned off in Settings or a side panel.
@@ -37,3 +29,15 @@ symbols:
   visiblePrLinks:
     description: The PR lines to draw, leaving out those hidden one by one.
     fingerprint: 36abfcd9
+  forkTitleMax:
+    description: >
+      How many characters of a PR's title its row's label shows: fewer on a phone, so the label fits the screen.
+    fingerprint: 99e93d82
+  forkLabelWidth:
+    description: >
+      About how wide a fork row's label is, counted narrower than branch names since titles are mostly lower-case, so the row's dashed PR line, which turns only after the label, doesn't reach needlessly far right.
+    fingerprint: cc082497
+  shownForkPrs:
+    description: >
+      Which PRs from someone else's copy get a row: none when their own switch or "Show lines for open PRs" is off, and not those hidden one by one.
+    fingerprint: 1cee79ad

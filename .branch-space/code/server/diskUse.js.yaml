@@ -9,10 +9,10 @@ symbols:
     fingerprint: 69b717ca
   exactCleanupSizes:
     description: Sets every size in a cleanup (branches' logs, evidence and results, Console job outputs, leftover test copies, other projects' idle copies and setups) to what it frees when all of it goes together, so the "frees" figure and "freed" after Clean up are exact for hard-linked copies.
-    fingerprint: c9922b89
+    fingerprint: d4fa258c
   measureDataDir:
-    description: The data folder's total and its size in each group, everything not in a named folder counting as "Other"; a file hard-linked into two groups counts once, in the first.
-    fingerprint: 21ba24ee
+    description: "The data folder's total and its size in each group, everything not in a named folder counting as \"Other\", with what each group holds and Other's biggest entries so the page can say what takes the room; a file hard-linked into two groups counts once, in the first."
+    fingerprint: 6d27d076
   cleanableItems:
     description: >
       Every job log (also the kept logs of commands Claude handed over with RUN-AFTER), every branch's evidence folder and every branch's results folder, with the branch its name belongs to and its size: what Clean up could remove.
@@ -22,8 +22,8 @@ symbols:
     fingerprint: 855800cd
   pickCleanup:
     description: Picks what Clean up removes - the logs and evidence of branches that are finished or no longer exist, and the results folder of a branch that no longer exists (never a finished one's, whose results may still be moved into the project) - and keeps everything of the main line, of a branch still in progress, of Claude's running work or a question it waits on, and every log a kept branch's job still names.
-    notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it).
-    fingerprint: b9b76121
+    notes: A branch with a copy that is not finished (here or on the shared copy) counts as in progress. A branch exactly where the main line is counts as in progress too (Claude may have just started on it). A branch's folders are matched by their name now and by the one from before branch folder names got a hash (fix_ for fix/ä), so old-named folders of a kept branch are kept too.
+    fingerprint: 47206a1c
   pickJobOutputs:
     description: Picks the saved output of Console jobs (chat-jobs/ in the data folder) that Clean up may remove - every run of a tab closed more than two weeks ago where nothing still runs.
     notes: Open tabs, recently closed tabs and tabs with a running job are never picked.
@@ -35,15 +35,21 @@ symbols:
   removeTestCopies:
     description: Removes those leftover test copy folders (looked up again just before) and nothing else in Branch Space's folder.
     fingerprint: 7898b18d
+  leftoverCheckCopies:
+    description: The folders evidence checks left in the project's evidence-checks/ folder (a check cut short by a restart or crash), with their sizes, biggest first; none while a check runs or waits.
+    fingerprint: "e7d3956f"
+  removeCheckCopies:
+    description: Removes those leftover evidence-check copies (looked up again just before, never while a check runs) and reports how many went and what they freed.
+    fingerprint: "c4bad3a2"
   planView:
     description: What the page is told about a cleanup - how much it frees, for which branches (finished or removed, with how much of it is kept results), how many branches' logs or evidence and how many removed branches' results go, how many closed Console tabs' job outputs and how many leftover test copy folders - without file paths.
-    fingerprint: 22906eb1
+    fingerprint: 886fcce0
   cleanedEvidence:
     description: The branches whose evidence was cleaned up, as remembered in the data folder.
     fingerprint: "677e9765"
   evidenceWasCleaned:
     description: Whether a branch's evidence pictures and files were cleaned up (and none came since), so the review can say so instead of "not found".
-    fingerprint: 168648fe
+    fingerprint: e2a9649d
   applyCleanup:
     description: Removes what was picked, only ever inside the logs, evidence and results folders, checking just before each that nothing started on that branch since, and remembers whose evidence went.
     fingerprint: e4d9407e

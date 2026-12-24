@@ -3,11 +3,15 @@ description: >
   the tasks one after another by itself.
   Tasks saved as drafts sit in their own Drafts group, left out of planning and autopilot unless added to the list ("Add to list") or picked for autopilot.
   The Autopilot button first asks which tasks to build: all of them, or only the ones the person picks. Picking happens
-  in the list itself: clicking a waiting task picks or un-picks it, the tasks a picked one builds on are marked as
-  coming along, other tasks are faded, and the start button stays pinned below the list.
+  in the list itself, with no hint box over it (what comes along is hover text on "Only the tasks I pick"): clicking a waiting task picks or un-picks it (marked with a tick), the tasks a picked one builds on are marked as
+  coming along, other tasks are faded, and the start button stays pinned below the list. The box also says what autopilot does at Claude's usage limit
+  (as Settings has it) and, when "Put the finished work together on one new branch" is unticked, that each task then stays on a branch of its own.
+  "In progress" lists the tasks Claude is building ("Claude working · 3/5", opening their branch) and also Claude's other work going on now that has no task (see otherWork), each opening its branch.
+  Waiting tasks under "Up next" carry no "Waiting" word: their line starts with where they are built, and says what they wait for when they do (a task they build on, or one changing the same files).
+  A task Claude skipped has Edit (its window, to make it clearer), Retry (back in the list as it is) and Remove under its reason.
   When autopilot started by itself to use leftover Claude allowance, the list and the small Tasks button say so, with
   a Stop autopilot button right there.
-  While autopilot runs, the button stops it, and each waiting task has a compact "Auto" switch (its colour shows on or off) that changes at
+  While autopilot runs, the one Stop autopilot button stops it at once when it builds nothing; while it builds tasks it asks first (StopAsk): stop autopilot and the tasks, only stop autopilot (the current tasks finish), or cancel. Each waiting task has a compact "Auto" switch (its colour shows on or off) that changes at
   once whether autopilot builds it, without stopping autopilot; a task another switched-on task builds on stays on,
   with "needed by task #N" shown in its grey info line. The line under the controls counts the waiting tasks still switched on.
   A waiting task autopilot holds back because it changes the same files as a task being built says so ("Waits for

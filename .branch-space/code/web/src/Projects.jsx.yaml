@@ -1,5 +1,5 @@
 description: Moving between open projects, with the project menu in the top bar (which switches projects and has "Open another project…" and "Open another project in a new tab", plus "Put it on GitHub…" for a project only on this computer), and the notice when a project was closed.
 symbols:
   ProjectSwitcher:
-    description: The project menu in the top bar (and in the chat's header on a phone), listing the open projects with whether Claude works in them, and the menu's actions. "Open another project…" is a plain link to the start screen (also one for a new tab); the current project stays open.
-    fingerprint: ccdc1e5c
+    description: The project menu in the top bar (and in the chat's header on a phone), listing the open projects with what goes on in each ("Claude is working (1) · 4 jobs running", the same words as the start screen, from the same summary), and the menu's actions. "Open another project…" is a plain link to the start screen (also one for a new tab); the current project stays open. The list is headed "Open now" (hover text relates it to the start screen's Recent projects), says that a name switches this tab and ↗ opens a new one, and "Close this project" says under its label why it is off while Claude works.
+    fingerprint: 48ba92c8

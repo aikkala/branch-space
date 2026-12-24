@@ -91,10 +91,17 @@ test('the data folder is measured in plain groups, without following links', asy
     const big = path.join(tmp(), 'data');
     put(path.join(big, 'huge.bin'), 50000);
     fs.symlinkSync(big, path.join(dir, 'worktrees', 'a', 'data'));
+    put(path.join(dir, 'evidence-checks', 'new-abc', 'x.py'), 70);
+    put(path.join(dir, 'tasks.json'), 5);
     const use = await measureDataDir(dir);
-    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['outputs', 200], ['made', 0], ['worktrees', 100], ['deps', 700], ['other', 50]]);
-    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Working copies', "Other projects' copies and setups", 'Other']);
-    assert.equal(use.total, 2850);
+    assert.deepEqual(use.groups.map((g) => [g.id, g.bytes]), [['logs', 1500], ['evidence', 300], ['checks', 70], ['outputs', 200], ['made', 0], ['consoleOutput', 10], ['worktrees', 100], ['deps', 700], ['other', 45]]);
+    assert.deepEqual(use.groups.map((g) => g.label), ["Claude's work logs", 'Evidence from checks', 'Copies for evidence checks', "Untracked files from Claude's copies", 'Files Claude made for you', 'Console output', 'Working copies', "Other projects' copies and setups", 'Other']);
+    assert.equal(use.total, 2925);
+    // "Other" says what it holds, and which of its entries take the most room.
+    const other = use.groups.at(-1);
+    assert.match(other.about, /tasks, chats and the files attached to them, jobs/);
+    assert.deepEqual(other.biggest, [{ name: 'jobs.json', bytes: 40 }, { name: 'tasks.json', bytes: 5 }]);
+    assert.ok(use.groups.every((g) => g.about));
     assert.equal(await sizeOf(path.join(dir, 'nothing-here')), 0);
     fs.rmSync(path.dirname(big), { recursive: true, force: true });
   } finally {
@@ -369,4 +376,36 @@ test('idle copies and setups of other projects count in the plan and in the sent
   assert.deepEqual(plan.deps, { copies: 1, setups: 1, bytes: 500 });
   assert.equal(plan.bytes, 500);
   assert.match(cleanupSentence(plan), /1 copy and 1 setup of other projects nothing runs with now/);
+});
+
+test('check copies: listed with sizes and removed by Clean up, but not while a check runs', async () => {
+  const { leftoverCheckCopies, removeCheckCopies } = await import('./diskUse.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-du-checks-'));
+  fs.mkdirSync(path.join(root, 'new-1'));
+  fs.writeFileSync(path.join(root, 'new-1', 'f'), 'x'.repeat(5000));
+  let busy = false;
+  const checks = {
+    leftoverCopies: () => (busy ? [] : fs.readdirSync(root).map((n) => ({ path: path.join(root, n), name: n }))),
+    sweep: async () => { let n = 0; for (const c of checks.leftoverCopies()) { fs.rmSync(c.path, { recursive: true }); n += 1; } return n; },
+  };
+  try {
+    busy = true;
+    assert.deepEqual(await leftoverCheckCopies(checks), []);
+    assert.deepEqual(await removeCheckCopies(checks), { removed: 0, bytes: 0 });
+    busy = false;
+    const list = await leftoverCheckCopies(checks);
+    assert.equal(list.length, 1);
+    assert.ok(list[0].bytes >= 5000);
+    const r = await removeCheckCopies(checks);
+    assert.equal(r.removed, 1);
+    assert.ok(r.bytes >= 5000);
+    assert.equal(fs.readdirSync(root).length, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the Clean up sentence names leftover evidence-check copies', () => {
+  const plan = { bytes: 545e6, checkCopies: { count: 12, bytes: 545e6 }, branches: [], logs: 0, evidence: 0 };
+  assert.match(cleanupSentence(plan), /12 copies that evidence checks left behind/);
 });

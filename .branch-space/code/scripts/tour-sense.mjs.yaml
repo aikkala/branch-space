@@ -2,8 +2,8 @@ description: >
   The phone tour's --sense, "does this screen make sense?": for each screen with a situation line, the real Claude Code (claude -p, read-only, as for --look) gets one phone screenshot and, when desktop sizes were taken, one desktop screenshot, each with that situation and the headings and buttons on it from top to bottom, a few screens at a time, and judges whether what the person most needs is easy to find and whether anything is confusing or out of place. Phone and desktop verdicts are kept, shown and compared with an earlier run's apart. It uses the person's Claude usage, so it runs only when asked; --look stays the layout check.
 symbols:
   outlinePage:
-    description: Runs in the page and lists the headings, buttons, links, tabs, text boxes and choices in sight (not covered by something else), top to bottom, and the branch names in the picture.
-    fingerprint: 763b5c80
+    description: Runs in the page and lists the headings, buttons, links, tabs, text boxes and choices in sight (not covered by something else), top to bottom, and the branch names in the picture. A button drawn in SVG (a version's "▶ 3" badge) is read by its label, never run together with its hover text.
+    fingerprint: 4d2a1055
   outlineScript:
     description: The text of the in-page script that collects a screen's outline, for the tour's checks just before each screenshot.
     fingerprint: 2e5be5c5

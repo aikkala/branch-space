@@ -29,48 +29,52 @@ test('the window speaks plainly: what happened to each file, and what each butto
   assert.equal(filesWord(4), '4 files');
 
   const one = unsavedWords({ branch: 'main', files: [{ path: 'a', kind: 'changed' }], total: 1 }, { where: 'to old' });
-  assert.equal(one.title, 'Your project folder has unsaved changes');
-  assert.match(one.intro, /^This file in your project folder on main was edited since the last saved version\. To move the folder to old,/);
+  assert.equal(one.title, 'Your project folder has uncommitted changes');
+  assert.match(one.intro, /^This file in your project folder on main was edited since the last commit\. To move the folder to old,/);
   assert.equal(one.discard, 'Discard changes and move');
-  assert.equal(one.keep, 'Keep them on a new branch and move');
-  assert.match(one.confirm, /^These edits will be gone for good/);
+  assert.equal(one.keep, 'Commit them on a new branch and move');
+  assert.match(one.confirm, /^These changes will be gone for good/);
 
   const chat = unsavedWords({ branch: null, files: [], total: 3 }, { where: 'to main', purpose: 'switch' });
   assert.match(chat.intro, /^These 3 files in your project folder were edited/);
-  assert.equal(chat.keep, 'Keep them on a new branch, switch and run');
+  assert.equal(chat.keep, 'Commit them on a new branch, switch and run');
   assert.equal(chat.confirmButton, 'Discard for good, switch and run');
   for (const w of [...Object.values(one), ...Object.values(chat)]) {
-    assert.doesNotMatch(w, /\b(git|commit|checkout|stash|HEAD|worktree|tracked)\b/i, 'no git words');
+    assert.doesNotMatch(w, /unsaved|saved version|throw/i, 'git words: uncommitted changes, last commit, discard');
   }
-  assert.equal(keptWords('saved/2026-12-13'), 'Your unsaved edits were kept on the new branch saved/2026-12-13.');
+  assert.equal(keptWords('saved/2026-12-13'), 'Your uncommitted changes were committed on the new branch saved/2026-12-13.');
   assert.equal(keptWords(null), '');
 });
 
 test('opened from the pin\'s note, the window only shows the edits: no moving or switching words', () => {
   const two = unsavedWords({ branch: 'main', files: [{ path: 'a', kind: 'changed' }, { path: 'b', kind: 'deleted' }], total: 2 }, { purpose: 'view' });
-  assert.equal(two.title, 'Unsaved changes in your project folder on main');
-  assert.equal(two.intro, 'These 2 files were edited since the last commit. Click a file to see its diff.');
-  assert.equal(two.keep, 'Keep them on a new branch');
-  assert.equal(two.discard, 'Throw them away…');
-  assert.equal(two.confirmButton, 'Throw them away for good');
+  assert.equal(two.title, 'Uncommitted changes in your project folder on main');
+  assert.equal(two.intro, 'These 2 files were edited since the last commit. Pick a file to see its diff.');
+  assert.equal(two.keep, 'Commit them on a new branch');
+  assert.equal(two.discard, 'Discard changes…');
+  assert.equal(two.confirmButton, 'Discard for good');
   assert.equal(two.cancel, 'Close');
-  assert.match(two.confirm, /^These edits will be gone for good: the 2 files go back to how they were in the last commit\./);
+  assert.match(two.confirm, /^These changes will be gone for good: the 2 files go back to how they were in the last commit\./);
   assert.match(two.keepHint, /new branch \(named like saved\/2026-12-13\).*the folder stays on main\./);
+  // The same action has the same name whichever way the window was opened.
+  const move = unsavedWords({ branch: 'main', files: [], total: 2 }, { where: 'to old' });
+  assert.match(move.discard, /^Discard changes/);
+  assert.match(move.confirmButton, /^Discard for good/);
   for (const w of Object.values(two)) assert.doesNotMatch(w, /\b(move|moving|switch|run)\b/i, `"${w}" says nothing about moving`);
 
   const loose = unsavedWords({ branch: null, files: [{ path: 'a', kind: 'changed' }], total: 1 }, { purpose: 'view' });
-  assert.equal(loose.title, 'Unsaved changes in your project folder');
+  assert.equal(loose.title, 'Uncommitted changes in your project folder');
   assert.match(loose.intro, /^This file was edited since the last commit\./);
   assert.match(loose.keepHint, /the folder stays where it is\./);
-  assert.match(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).intro, /Only new files that were never committed/);
-  assert.equal(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).title, 'New files in your project folder on main');
+  assert.match(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).intro, /Only untracked files/);
+  assert.equal(unsavedWords({ branch: 'main', files: [], total: 0 }, { purpose: 'view' }).title, 'Untracked files in your project folder on main');
 
   // The move keeps its own words and buttons.
   assert.equal(unsavedWords({ branch: 'main', files: [], total: 1 }).cancel, 'Cancel');
-  assert.equal(untrackedWords(1), '1 new file never committed (left as it is)');
-  assert.equal(untrackedWords(3), '3 new files never committed (left as they are)');
-  assert.equal(resolvedWords('saved/2026-12-19', 'main'), 'Your unsaved edits were kept on the new branch saved/2026-12-19. Your project folder is back at the last commit on main.');
-  assert.equal(resolvedWords(null), 'The unsaved edits in your project folder were thrown away.');
+  assert.equal(untrackedWords(1), '1 untracked file (left as it is)');
+  assert.equal(untrackedWords(3), '3 untracked files (left as they are)');
+  assert.equal(resolvedWords('saved/2026-12-19', 'main'), 'Your uncommitted changes were committed on the new branch saved/2026-12-19. Your project folder is back at the last commit on main.');
+  assert.equal(resolvedWords(null), 'The uncommitted changes in your project folder were discarded.');
 });
 
 // ---- the routes behind the window opened from the pin's note: GET/POST /unsaved --------------------------------------
@@ -182,7 +186,7 @@ test('POST /unsaved discard empties the list and makes no branch; a stale stamp 
     assert.equal(t.read('a.txt'), 'a.txt edited\n', 'nothing thrown away');
     // No stamp at all: refused too, never handled blindly.
     assert.equal((await t.call('/unsaved', { how: 'discard' })).body.code, UNSAVED_CODE);
-    assert.match((await t.call('/unsaved', { how: 'move', stamp: info.stamp })).body.error, /throw the edits away or keep them/);
+    assert.match((await t.call('/unsaved', { how: 'move', stamp: info.stamp })).body.error, /discard the changes or commit them/);
 
     const { status, body } = await t.call('/unsaved', { how: 'discard', stamp: stale.body.unsaved.stamp });
     assert.equal(status, 200);
@@ -194,7 +198,7 @@ test('POST /unsaved discard empties the list and makes no branch; a stale stamp 
     assert.equal((await t.call('/unsaved')).body.total, 0);
     assert.deepEqual(t.g('branch', '--format=%(refname:short)').trim().split('\n'), ['main'], 'no branch made');
     // Nothing left to throw away: said plainly.
-    assert.match((await t.call('/unsaved', { how: 'discard', stamp: body.stamp ?? 'x' })).body.error, /no unsaved edits/);
+    assert.match((await t.call('/unsaved', { how: 'discard', stamp: body.stamp ?? 'x' })).body.error, /no uncommitted changes/);
   } finally {
     t.done();
   }

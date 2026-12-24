@@ -12,8 +12,8 @@ symbols:
     description: Turns the full model name Claude Code reports into a short readable one, such as Opus 5.5.
     fingerprint: edb5567f
   describeModel:
-    description: A model and reasoning level in words, such as "Sonnet · low reasoning".
-    fingerprint: e3d91b2d
+    description: "A model and reasoning level in words, such as \"Sonnet · low reasoning\"; a model left to Claude Code reads \"Default (Opus)\" where its settings tell which, else \"Claude Code's default model\"."
+    fingerprint: "56203968"
   limitHint:
     description: The plain-words note for "Continue with another model…" when one model's usage limit is used up, such as "The Fable limit is used up; other models may still work."
     fingerprint: 7960fcbd
@@ -23,3 +23,12 @@ symbols:
   chatTaskModel:
     description: The model shown under a task Claude added in the chat, as the task list has it now (planning or the person may have changed it), or nothing when the task builds with Settings.
     fingerprint: 4992977d
+  modelChoice:
+    description: A task's model as the Edit task window's model picker holds it, or nothing when the task builds with the Settings model.
+    fingerprint: 7356980a
+  sameModel:
+    description: Whether two model picks are the same model and reasoning level, so the Edit task window saves the model only when it changed.
+    fingerprint: cf696557
+  defaultModelOption:
+    description: "The \"Default\" model choice naming what it really is (\"Default (Opus)\"), else \"Claude Code's default\"; defaultEffortOption is the same for the reasoning level, and defaultsTitle says in hover text where each came from."
+    fingerprint: 9026fe0b

@@ -45,3 +45,11 @@ export function fullIssueBody(body, details, cause = '') {
   }
   return out;
 }
+
+/** The issue's extra information with the app log section (`log`, when attached) after it. */
+export function withAppLog(details, log) {
+  const d = String(details ?? '').trim();
+  const l = String(log ?? '').trim();
+  if (!l) return d;
+  return d ? `${d}\n\n### App log and version\n\n${l}` : `### App log and version\n\n${l}`;
+}

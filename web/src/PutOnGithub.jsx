@@ -87,8 +87,11 @@ export function PutOnGithubDialog({ project, mainLine, onClose, onDone }) {
       <h2>Put the project “{project}” on GitHub</h2>
       <p className="muted">
         The project <b>{project}</b> is only on this computer now. This creates a new repository on your GitHub account,
-        adds it as the remote <code>origin</code> and pushes {mainLine} to it, so the project is backed up, others can see it
-        if you like, and Claude's work can go in as PRs.
+        adds it as the remote <code>origin</code> and pushes {mainLine} to it, so the project is backed up and Claude's work
+        can go in as PRs.{' '}
+        {check?.ready
+          ? 'Choose its name and who can see it below: it is private unless you pick public.'
+          : 'Once you are signed in, you choose the repository’s name and whether it is private (the default) or public, before anything is made.'}
       </p>
       {!check && !error && <p className="muted">Checking GitHub…</p>}
       {check && !check.ready && <GithubSignIn problem={check.problem} onCheck={ask} checking={checking} />}
@@ -115,7 +118,8 @@ export function PutOnGithubDialog({ project, mainLine, onClose, onDone }) {
         </div>
       ) : (check || error) && (
         <div className="actions keep-in-reach">
-          <button onClick={onClose}>Close</button>
+          <button onClick={onClose}
+                  title="Close this window without putting the project on GitHub. A GitHub sign-in already started keeps waiting for its code; open this window again to carry on with it.">Close</button>
         </div>
       )}
     </Modal>

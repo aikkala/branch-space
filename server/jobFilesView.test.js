@@ -45,10 +45,10 @@ test('runs whose files can\'t be offered say why; a job from before just gets a 
     'Run 3 has no complete record (Branch Space may have stopped before it was saved), so no files of that run can be offered.',
   ]);
   for (const why of ['slow', 'many', 'birth', 'gone', 'error', 'something new']) assert.match(notRecorded(runs(why))[0], /^It (ran|left) .+, so no files of it can be offered\.$/);
-  assert.match(nothingToDelete(offer()), /No new files were found from this job/);
+  assert.match(nothingToDelete(offer()), /^Files in the project stay as they are: Branch Space found no new files from this job/);
   assert.equal(nothingToDelete(null), null, 'not known yet');
   const left = offer({ leftOut: { changed: 1, tracked: 2 } });
-  assert.equal(leftOutWords(left), 'Left out: 1 file that changed after the run that made it, and 2 files that are part of the project\'s saved versions.');
+  assert.equal(leftOutWords(left), 'Left out: 1 file that changed after the run that made it, and 2 files that are tracked by git.');
   assert.equal(nothingToDelete(left), leftOutWords(left));
   assert.equal(leftOutWords(offer()), null);
 });
@@ -61,7 +61,7 @@ test('afterwards it says what went to the bin, what stayed and why, and what bec
   const some = removedWords({ moved: [], kept: [{ path: 'b', why: 'changed' }, { path: 'c', why: 'locked' }], gone: 1, removed: [] });
   assert.deepEqual(some, { title: 'Some files couldn\'t be deleted', moved: null, gone: '1 file wasn\'t there any more.', kept: '2 files were left where they are:', tab: 'The tab is kept, so you can try again.' });
   assert.match(removedWords({ moved: [{ path: 'a', size: 1 }], kept: [], gone: 0, removed: [] }).tab, /opened again meanwhile/);
-  for (const why of ['changed', 'tracked', 'unsure', 'link', 'busy', 'locked', 'refused']) assert.ok(keptWords(why).length > 10 && !/git\b|commit|undefined/.test(keptWords(why)), why);
+  for (const why of ['changed', 'tracked', 'unsure', 'link', 'busy', 'locked', 'refused']) assert.ok(keptWords(why).length > 10 && !/saved version|undefined/.test(keptWords(why)), why);
 });
 
 test('"Remove" opens a window in the app\'s style, with "Also delete files" unticked; "Remove all" says files stay', () => {

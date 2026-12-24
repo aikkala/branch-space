@@ -520,3 +520,13 @@ test('temporary slots: Claude is told which slots are temporary and that only th
   assert.match(newSlotWords(4), /^Add it to a new slot 4, just for now\. It starts right away[\s\S]*goes away by itself once nothing runs or waits in it/);
   assert.match(newSlotWords(4, true), /The queue is paused, so it starts only once you resume the queue\./);
 });
+
+test('busySlotLine: a single busy slot says what runs and how many wait', async () => {
+  const { busySlotLine } = await import('../web/src/runQueue.js');
+  const run = { id: 'a', name: 'train', status: 'running', queue: true, slot: 1 };
+  const wait = (id) => ({ id, status: 'queued', slot: 1, queuedAt: 1 });
+  assert.equal(busySlotLine([], 1), '');
+  assert.equal(busySlotLine([run, wait('b'), wait('c')], 1), 'Slot busy: running “train”, 2 waiting');
+  assert.equal(busySlotLine([wait('b')], 1, [], true), 'Slot busy: 1 waiting (queue paused)');
+  assert.equal(busySlotLine([run], 2), '');
+});

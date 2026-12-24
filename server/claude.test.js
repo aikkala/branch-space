@@ -116,3 +116,16 @@ test('plainClaudeError turns Claude Code\'s "Please run /login" into where to si
   assert.equal(plainClaudeError('The user is not logged in to GitHub, so gh failed'), 'The user is not logged in to GitHub, so gh failed');
   assert.equal(plainClaudeError(null), null);
 });
+
+test('identityEnv: the fallback author only when git has no identity', async () => {
+  const { identityEnv, FALLBACK_IDENTITY } = await import('./claude.js');
+  const { mkdtempSync } = await import('node:fs');
+  const os = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ident-'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['config', 'user.useConfigOnly', 'true'], { cwd: dir });
+  const bare = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+  assert.deepEqual(identityEnv(dir, bare).GIT_COMMITTER_EMAIL, FALLBACK_IDENTITY.email);
+  assert.deepEqual(identityEnv(dir, { ...bare, GIT_COMMITTER_NAME: 'A', GIT_COMMITTER_EMAIL: 'a@b.c', GIT_AUTHOR_NAME: 'A', GIT_AUTHOR_EMAIL: 'a@b.c' }), {});
+});

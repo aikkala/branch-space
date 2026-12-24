@@ -23,16 +23,16 @@ symbols:
     fingerprint: b6cb80db
   leftOutWords:
     description: "What was left out although a run made it: files changed since, and files that are part of the project's saved versions."
-    fingerprint: c52365eb
+    fingerprint: 9d2fe58a
   nothingToDelete:
-    description: "The short note shown instead of \"Also delete files\" when there is nothing to offer, saying why."
-    fingerprint: 1e3ce73d
+    description: "The short note shown instead of \"Also delete files\" when there is nothing to offer, saying why; when no new files were found it says the project's files stay as they are, as \"Remove run…\" does."
+    fingerprint: 331e1cb1
   removeLabel:
     description: "What the remove button says, with how many files are ticked."
     fingerprint: 5440b33f
   keptWords:
     description: "Why a file wasn't moved to the bin, in plain words."
-    fingerprint: d37db697
+    fingerprint: cc78b516
   removedWords:
     description: "How removing a tab with files went, in sentences: what went to the bin (and that space is freed only when the bin is emptied), what stayed, and what became of the tab."
     fingerprint: cb65dbc0

@@ -76,8 +76,9 @@ See [Customising Branch Space](docs/customising.md).
 
 - **Claude runs commands on your computer.** It edits files and uses Bash without asking for each step. Worktrees keep
   tasks apart, but they are not a sandbox. For code you don't trust, run Branch Space in a container.
-- **It is only reachable from your own computer.** The server listens on `127.0.0.1` and has no login, so don't expose
-  it to a network you don't trust. Other web sites open in your browser can't use it.
+- **It is only reachable from your own computer.** The server listens on `127.0.0.1` and needs the login token in
+  `~/.branch-space/token`. The address `branch-space` prints carries it. Don't expose it to a network you don't trust.
+  Other web sites open in your browser, and other accounts on the computer, can't use it.
   [Security](docs/security.md) explains what protects it and what doesn't.
 - **It uses your Claude subscription.** API keys in your environment are ignored unless you set
   `BRANCH_SPACE_USE_API_KEY=1`. Costs shown in the app are estimates at API prices, not charges.

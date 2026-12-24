@@ -15,7 +15,7 @@ import { ChatJobs } from './chatJobs.js';
 import { ConsoleTabs } from './consoleTabs.js';
 import { Repo } from './repo.js';
 import { branchTabs, cardJobs, removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './branchRemoval.js';
-import { busyTabsWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, removedNote, undoWarning, branchTabTitle } from '../web/src/removeBranch.js';
+import { busyTabsWords, goesWithWords, jobLineNote, jobsHeading, nextPicked, removeBranchLabel, removedNote, undoNote, undoWarning, unmergedWords, branchTabTitle } from '../web/src/removeBranch.js';
 import { BRANCH_REMOVED, branchRemoved, versionWords } from '../web/src/consoleTabs.js';
 
 const posix = process.platform !== 'win32';
@@ -242,9 +242,9 @@ test('the remove-branch window says what goes, what stays, and what undo can\'t 
   assert.match(busyTabsWords([4]), /^Job 4 is still running, so it stays: removing the branch stops it, but keeps it in the Console\. To remove it too, stop it in the Console first\.$/);
   assert.match(busyTabsWords([4, 7]), /^Jobs 4 and 7 are still running, so they stay/);
   assert.equal(undoWarning({}), null, 'nothing ticked: the usual undo note');
-  assert.equal(undoWarning({ tabs: 2 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed jobs.');
-  assert.equal(undoWarning({ files: 1 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the deleted file.');
-  assert.equal(undoWarning({ tabs: 1, files: 3 }), 'Undoing the removal afterwards brings back the branch and its chats, but not the removed job or the deleted files.');
+  assert.equal(undoWarning({ tabs: 2 }), 'Undo, on the message afterwards for about 12 seconds, restores the branch with all its commits and its chats. It doesn\'t bring back the removed jobs.');
+  assert.equal(undoWarning({ files: 1 }), 'Undo, on the message afterwards for about 12 seconds, restores the branch with all its commits and its chats. It doesn\'t bring back the deleted file.');
+  assert.equal(undoWarning({ tabs: 1, files: 3 }), 'Undo, on the message afterwards for about 12 seconds, restores the branch with all its commits and its chats. It doesn\'t bring back the removed job or the deleted files.');
   assert.equal(removeBranchLabel({}), 'Remove branch');
   assert.equal(removeBranchLabel({ tabs: 2 }), 'Remove branch and 2 jobs');
   assert.equal(removeBranchLabel({ files: 1 }), 'Remove branch and delete 1 file');
@@ -256,7 +256,14 @@ test('the remove-branch window says what goes, what stays, and what undo can\'t 
   assert.equal(after.text, 'Removed feature/x and 2 jobs from the Console; 1 file, 1.5 KB moved to your computer\'s bin. A job still running stays in the Console.');
   assert.equal(after.warn, '1 file couldn\'t be deleted and was kept: b.csv (a command or Claude started working in its folder).');
   assert.deepEqual(removedNote('feature/x', { tabs: { removed: [], kept: 0 }, files: null }), { text: 'Removed feature/x.', warn: null });
-  for (const text of [after.text, after.warn, busyTabsWords([1, 2]), undoWarning({ tabs: 1, files: 1 })]) assert.doesNotMatch(text, /\btabs?\b|commit/i, 'plain words');
+  for (const text of [after.text, after.warn, busyTabsWords([1, 2])]) assert.doesNotMatch(text, /\btabs?\b/i, 'jobs, not tabs');
+  // Undo: how long it is offered, and that it restores the commits the window warns about.
+  assert.equal(undoNote(), 'Undo, on the message afterwards for about 12 seconds, restores the branch with all its commits and its chats.');
+  assert.equal(unmergedWords(1, 'main'), 'It has 1 commit not in main yet. It is deleted with the branch unless you undo.');
+  assert.equal(unmergedWords(3, 'main'), 'It has 3 commits not in main yet. They are deleted with the branch unless you undo.');
+  assert.doesNotMatch(`${undoNote()} ${unmergedWords(2, 'main')}`, /short while|thrown away/);
+  assert.equal(goesWithWords(0), "along with Claude's notes and ideas for it.");
+  assert.equal(goesWithWords(2), "along with Claude's notes and ideas for it, its chats, and the 2 commands run from them with their output.");
 
   // Ticking a job looks the files up again: what was ticked stays ticked, the new ones start as usual.
   const before = { made: [{ key: 'a' }, { key: 'b' }], appeared: [{ key: 'c' }] };
@@ -269,7 +276,7 @@ test('a Console tab whose branch was removed says so, and stops saying it once t
   const without = [{ name: 'main', sha: '1' }];
   assert.equal(branchRemoved(run, without), true);
   assert.equal(BRANCH_REMOVED, 'its branch was removed');
-  assert.equal(versionWords(run, without, { quiet: true }), 'feature/x, version abcdef1', 'the note is beside it, not repeated');
+  assert.equal(versionWords(run, without, { quiet: true }), 'feature/x, commit abcdef1', 'the note is beside it, not repeated');
   assert.equal(branchRemoved(run, [...without, { name: 'feature/x', sha: 'abcdef1234' }]), false, 'brought back');
   assert.equal(branchRemoved(run, []), false, 'branches not known yet: no note');
   assert.equal(branchRemoved({ branch: null }, without), false);

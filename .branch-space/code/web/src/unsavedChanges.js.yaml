@@ -1,21 +1,21 @@
 description: >
-  The plain words of the "unsaved changes" window, and how the page recognises a move the server refused for unsaved edits.
+  The words of the "uncommitted changes" window, and how the page recognises a move the server refused for uncommitted changes.
 symbols:
   unsavedOf:
     description: The changed-files details of a refused move, from an error the server sent, or nothing for any other error.
     fingerprint: a0e32bc1
   unsavedWords:
-    description: The window's title, explanation and button labels, for moving the pin, for switching the folder and running a chat command, or for only looking at the edits (view mode, with no moving words).
-    fingerprint: 2a005470
+    description: The window's title, explanation and button labels, for moving the pin, for switching the folder and running a chat command, or for only looking at the changes (view mode, with no moving words). Both say commit, last commit and Discard, with the same name for discarding either way.
+    fingerprint: fe87b7b9
   kindWords:
     description: What happened to one changed file, in plain words (changed, deleted, renamed from…, new).
     fingerprint: 7421749e
   untrackedWords:
-    description: The heading over the new files never committed, which the view-mode window lists apart and never touches.
-    fingerprint: 0c6aa62a
+    description: The heading over the untracked files, which the view-mode window lists apart and never touches.
+    fingerprint: fc518a66
   resolvedWords:
-    description: The message after keeping or throwing the edits away from the view-mode window, saying which new branch kept them.
-    fingerprint: 0a40d907
+    description: The message after committing the changes on a new branch or discarding them from the view-mode window.
+    fingerprint: e1defd90
   keptWords:
-    description: The sentence saying which new branch the edits were kept on, for the message after the move.
-    fingerprint: 1ad21d69
+    description: The sentence saying which new branch the changes were committed on, for the message after the move.
+    fingerprint: 61dc294c

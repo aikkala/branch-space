@@ -1,5 +1,5 @@
 description: >
-  The start screen's three choices (open a project on this computer, download one, start a new one) and which one is showing, kept in the page address so the browser's Back button returns to the choices.
+  The start screen's three choices (open a project on this computer, download one, start a new one, each with a short title for phones) and which one is showing, kept in the page address so the browser's Back button returns to the choices. Also the folder a new or downloaded project goes into and why their buttons are off.
 symbols:
   choiceFromHash:
     description: Which choice the "#…" part of the page address names, or none for the list of choices.
@@ -10,3 +10,12 @@ symbols:
   hashFor:
     description: The "#…" part of the page address for a choice.
     fingerprint: f28b1487
+  joinFolder:
+    description: The folder a new or downloaded project goes into, from the chosen folder and the project's name, as shown under the form.
+    fingerprint: 6ebd191f
+  downloadBlocked:
+    description: Why "Download and open" can't be pressed yet, for its hover text, or nothing when it can.
+    fingerprint: 775a4d41
+  newProjectBlocked:
+    description: Why "Make and open" can't be pressed yet, for its hover text, or nothing when it can.
+    fingerprint: 4d5f00cd

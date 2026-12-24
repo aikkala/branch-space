@@ -39,9 +39,10 @@ test("it helps decide: what is done and what isn't, from Claude's plan", () => {
   assert.deepEqual(p.steps.filter((s) => !s.done).map((s) => s.text), ['Update the test', 'Run the tests and commit']);
 });
 
-test('the "steps" of "all steps" and "Combine into one step" are said to be the branch\'s commits', () => {
+test('the merge switch calls commits commits: merge commit or squash, never "steps"', () => {
   const join = fs.readFileSync(new URL('../web/src/JoinMethod.jsx', import.meta.url), 'utf8');
-  assert.match(join, /'All steps: each of its commits is kept in the main line\\'s history, joined by a merge commit\.'/);
-  assert.match(join, /'As one step: its commits are squashed into a single new commit on the main line\.'/);
-  assert.match(join, /'Combine into one step instead' : 'Keep all steps instead'/);
+  assert.match(join, /'Merge commit: each of its commits is kept in the main line\\'s history\.'/);
+  assert.match(join, /'Squash: its commits become a single new commit on the main line\.'/);
+  assert.match(join, /'Squash into one commit instead' : 'Keep all commits instead'/);
+  assert.doesNotMatch(join, /\bsteps?\b/i);
 });

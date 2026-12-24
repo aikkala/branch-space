@@ -1,0 +1,15 @@
+done:
+  - The accounts window says where a project's account is chosen
+  - An account showing "Couldn't check" can be checked again, with a reason in hover text
+  - "Don't add" is renamed to say what it does
+  - Check again and the discard button come after the sign-in steps
+  - Done says what happens to a half-set-up account
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The accounts window's wording and button order are clearer, as listed in the done points
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/Accounts.jsx, web/src/styles.css, server/tourChecks.test.js, .branch-space/code/web/src/Accounts.jsx.yaml]
+    evidence:
+      - { kind: test, what: Accounts window wording and order checks, test: server/tourChecks.test.js }
+      - { kind: command, what: Phone tour of the three accounts screens passed, command: "npm run phone-tour -- --out /tmp/tour --only launcher-accounts,launcher-accounts-signin,launcher-accounts-add", result: passed, no layout problems }
+      - { kind: file, what: Report and pictures of the tour, file: report.md }

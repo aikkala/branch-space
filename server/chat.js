@@ -41,10 +41,13 @@ import { jobLogNote } from './jobLogNote.js';
 import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
 import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
+import { chatGuardArgs, readFetchRule } from './chatGuard.js';
+import { branchSlug } from './branchFolder.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
-const CHAT_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
+// It reads only in the folders it is given and opens web pages only on the sites allowed in Settings → Chats, so text
+// in an issue or a page can't have it send a file elsewhere (see chatGuard.js: chatGuardArgs gives the allowed tools).
 // Claude Code's own to-do tools are blocked too: they are not Branch Space's task list (see taskHowTo).
 // (Nor timers to wake itself later, which would keep it open after its reply: see NO_TIMER_TOOLS.)
 const BLOCKED_TOOLS = `Bash,Edit,Write,NotebookEdit,MultiEdit,Task,TodoWrite,TaskCreate,TaskUpdate,TaskList,TaskGet,TaskStop,${NO_TIMER_TOOLS}`;
@@ -247,6 +250,9 @@ export function taskEditHowTo() {
     '\n```task-edit\nTask: <its number>\nTitle: <the title, changed or as it was>\n<the whole new description, written',
     'like a new task\'s: it replaces the old one completely, so keep what still holds; leave it out to change only the',
     'title>\n```\n',
+    'The list shows only the first 2,000 characters of a description; when it says one was cut, read the task\'s full text',
+    'from the tasks.json file it names (the "tasks" array, the task with that id, its "prompt") before rewriting it, and',
+    'keep everything in it that still holds: never rewrite from the cut text alone.',
     'The GitHub issues a task is linked to stay as they are. Only to change them, add a line "Issue: <number(s)>" after',
     'the Title line ("Issue: none" unlinks them).',
     'The app takes the block out of your reply and changes the task, so also say in a sentence what you changed.',
@@ -299,12 +305,16 @@ const TASK_STATUS_WORDS = {
   waiting: 'carrying on after a usage limit',
 };
 
+// How much of a waiting task's description each message carries (the rest is in tasks.json, see taskListNote).
+const TASK_NOTE_LIMIT = 2000;
+
 /**
  * What Claude in the chat is told about this project's task list (`tasks`, as Tasks keeps them) with each message:
  * the waiting tasks it may change (see taskEditHowTo) with their descriptions, and the latest others, which it may
- * not. '' when the list is empty.
+ * not. '' when the list is empty. A description longer than TASK_NOTE_LIMIT is cut, and says so with where the full
+ * text is (task id and `tasksFile`, the file Tasks saves to, which chat Claude may read: see chatGuardArgs `files`).
  */
-export function taskListNote(tasks = []) {
+export function taskListNote(tasks = [], { tasksFile = null } = {}) {
   const list = (tasks ?? []).filter((t) => t?.id);
   if (!list.length) return '';
   const editable = list.filter((t) => t.status === 'waiting' && !t.resumeFrom);
@@ -313,7 +323,11 @@ export function taskListNote(tasks = []) {
   const lines = ['(This project\'s task list right now.'];
   if (editable.length) {
     lines.push('Still waiting, so you may change these with a task-edit block, or remove them with a task-remove block, when the person asks:');
-    for (const t of editable.slice(0, 30)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}${t.onBase ? ` (continues ${t.base})` : ''}\n  ${clip(String(t.prompt ?? ''), 2000).replace(/\n/g, '\n  ')}`);
+    for (const t of editable.slice(0, 30)) {
+      const full = String(t.prompt ?? '');
+      const cut = full.length > TASK_NOTE_LIMIT ? `\n  (cut at ${TASK_NOTE_LIMIT.toLocaleString('en-US')} characters: the full text is task ${t.id}${tasksFile ? ` in ${tasksFile}` : ' in the project\'s tasks.json'}; read it there before rewriting this task)` : '';
+      lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}${t.onBase ? ` (continues ${t.base})` : ''}\n  ${clip(full, TASK_NOTE_LIMIT).replace(/\n/g, '\n  ')}${cut}`);
+    }
     if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
   } else {
     lines.push('No task is waiting, so none can be changed.');
@@ -444,7 +458,7 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
  * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false, missing = '' }) {
+export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false, missing = '', sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -452,6 +466,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
+    readFetchRule(sites),
     PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, others, models),
     issueHowTo(),
@@ -481,7 +496,7 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
  * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
  * can't run commands, and can't pass messages to the builder.
  */
-export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null, jobLog = false }) {
+export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null, jobLog = false, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
@@ -494,6 +509,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     'plainly that they can wait for the work to finish and then ask for changes in this chat, or stop the work.',
     'Never say the work is done or that something definitely works: say what you see so far, and that it may still change.',
     'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
+    readFetchRule(sites),
     PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, others, models),
     issueHowTo(),
@@ -512,7 +528,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], issues = '', running = '', chatFiles = [], asked = '' }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], tasksFile = null, issues = '', running = '', chatFiles = [], asked = '' }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
   if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
@@ -528,7 +544,7 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Earlier in this chat about the branch:\n\n${transcript}`);
   }
-  const listed = taskListNote(taskList);
+  const listed = taskListNote(taskList, { tasksFile });
   if (listed) parts.push(listed.trim());
   if (issues) parts.push(issues.trim());
   if (running) parts.push(running.trim());
@@ -880,8 +896,13 @@ const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : te
  */
 export function cutShortNote(messages) {
   if (!messages.length) return '';
-  const names = [...new Set(messages.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
-  return (
+  const names = [...new Set(messages.filter((m) => !m.unclosed).map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ');
+  const open = messages.filter((m) => m.unclosed);
+  const openNote = open.length
+    ? `(About the blocks in your last reply: your ${[...new Set(open.map((m) => m.name ?? m.role))].map((n) => `\`${n}\``).join(', ')} block was never closed: the reply ended inside it, so the command may be cut off, and the app showed a warning. Send it again, complete, with its closing fence.)\n`
+    : '';
+  if (open.length === messages.length) return openNote;
+  return openNote + (
     `(About the blocks in your last reply: your ${names} block was probably cut short. A longer fence inside it (a line of ` +
     'more backticks than the block opened with) ended it early, so it was acted on without the rest, and the app showed a ' +
     'warning. Send it again with the outer fence longer than any fence inside it, for example five backticks around a ' +
@@ -907,7 +928,7 @@ export function cutShortNote(messages) {
  *   tends to answer that it can't add tasks.
  * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [], asked = '', missing = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], tasksFile = null, env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [], asked = '', missing = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -961,7 +982,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
-  const listed = taskListNote(taskList);
+  const listed = taskListNote(taskList, { tasksFile });
   if (listed) parts.push(listed);
   if (issues) parts.push(issues);
   if (ran) parts.push(`(About the commands you asked to run: ${ran})\n`);
@@ -1179,7 +1200,7 @@ export class Chats extends EventEmitter {
     this.bin = bin;
     this.buildSession = buildSession;
     this.buildJob = buildJob;
-    this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
+    this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branchSlug(branch)}`));
     this.building = building;
     this.addTask = addTask;
     // Why a task from the chat can't be built right on the chat's branch ("Branch: this"), or null (see taskMessage).
@@ -1196,6 +1217,7 @@ export class Chats extends EventEmitter {
     this.asking = asking;
     this.github = github;
     this.file = path.join(dataDir, 'chats.json');
+    this.tasksFile = path.join(dataDir, 'tasks.json'); // where Tasks saves the list: chat Claude may read it (see taskListNote)
     this.archiveFile = path.join(dataDir, 'chat-archive.json');
     this.chats = new Map(); // branch -> state
     this.archive = []; // closed conversations ("New chat"), newest first: { id, closedAt, ...state }
@@ -1324,6 +1346,11 @@ export class Chats extends EventEmitter {
   /** How long unused makes a chat old, for "Close …" and "Delete … older than …" (Settings → Chats). */
   get oldMs() {
     return this.settings.oldDays * DAY_MS;
+  }
+
+  /** The sites chat Claude may open with WebFetch (Settings → Chats; see chatGuard.js). */
+  get webSites() {
+    return this.settings.webSites;
   }
 
   /**
@@ -2104,10 +2131,11 @@ export class Chats extends EventEmitter {
         ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
-        '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob, missing }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob, missing, sites: this.webSites }),
       ];
+      // (What it may read and open: its folders above and the project folder, and the allowed sites; see chatGuard.js.)
+      args.push(...chatGuardArgs(args, { cwd: step.folder, project: this.repo?.path ?? null, files: [this.tasksFile], sites: this.webSites }));
       if (step.resume) args.push('--resume', step.resume);
       if (step.fork) args.push('--fork-session');
       // The Claude account this turn uses. When the conversation to continue was on another one (the project's
@@ -2118,7 +2146,7 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools, asked, missing });
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), tasksFile: this.tasksFile, env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools, asked, missing });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
@@ -2200,9 +2228,12 @@ export class Chats extends EventEmitter {
     const repaired = new Set(found.filter((f) => f.repaired).map((f) => f.value));
     // (…and one that probably ended early at a longer fence inside it gets a warning, with the cut-off text, and Claude is told.)
     const cut = new Map(found.filter((f) => f.cutShort != null).map((f) => [f.value, f.cutShort]));
+    // (…and a command block the reply ended inside, never closed, is shown as cut off too, and Claude is told.)
+    const unclosed = new Set(found.filter((f) => f.unclosed).map((f) => f.value));
     const mark = (value, message) => {
       if (!message) return message;
       const marked = repaired.has(value) ? { ...message, repaired: true } : message;
+      if (unclosed.has(value)) return { ...marked, cutShort: true, unclosed: true };
       return cut.has(value) ? { ...marked, cutShort: true, cutOff: cut.get(value) } : marked;
     };
     const laters = of(...Object.keys(LATER_BLOCKS));
@@ -2237,14 +2268,14 @@ export class Chats extends EventEmitter {
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
-      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : {}), branch, at: Date.now() })),
+      ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : u.unclosed ? { cutShort: true, unclosed: true } : {}), branch, at: Date.now() })),
     ];
     return { replyText, added, commands };
   }
 
   /** The empty folder the side chat runs in while Claude builds `branch` (never the builder's own folder). */
   sideFolderFor(branch) {
-    return path.join(this.dataDir, 'worktrees', `side-${branch.replace(/[^\w.-]+/g, '_')}`);
+    return path.join(this.dataDir, 'worktrees', `side-${branchSlug(branch)}`);
   }
 
   /**
@@ -2314,12 +2345,13 @@ export class Chats extends EventEmitter {
         ...files.folders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
-        '--allowedTools', CHAT_TOOLS,
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }),
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob, sites: this.webSites }),
       ];
+      // (It reads the builder's folder and its other folders above, never the project folder: see chatGuard.js.)
+      args.push(...chatGuardArgs(args, { cwd: folder, files: [this.tasksFile], sites: this.webSites }));
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), tasksFile: this.tasksFile, issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         onDone: async (outcome) => {
@@ -2493,7 +2525,7 @@ export class Chats extends EventEmitter {
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
   ownRunFolder(branch) {
-    return path.join(this.dataDir, 'worktrees', `run-${branch.replace(/[^\w.-]+/g, '_')}`);
+    return path.join(this.dataDir, 'worktrees', `run-${branchSlug(branch)}`);
   }
 
   /**
@@ -3713,7 +3745,7 @@ export class Chats extends EventEmitter {
     const choice = this.rerunChoice(last, depChoice);
     const missing = await this.missingDeps(choice);
     if (missing.length) {
-      const err = new Error(`${missing.map((d) => `${d.name} has no branch called ${d.use} any more`).join('; ')}, and the last run used ${missing.length > 1 ? 'them' : 'it'}. Pick which version of ${missing.map((d) => d.name).join(' and ')} to use, then run it again.`);
+      const err = new Error(`${missing.map((d) => `${d.name} has no branch called ${d.use} any more`).join('; ')}, and the last run used ${missing.length > 1 ? 'them' : 'it'}. Pick which commit of ${missing.map((d) => d.name).join(' and ')} to use, then run it again.`);
       err.missing = missing;
       throw err;
     }

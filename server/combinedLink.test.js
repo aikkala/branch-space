@@ -17,7 +17,7 @@ test('a line joins the branch to its combined step, and the words under the step
   assert.equal(l.carriesOn, false);
   assert.notEqual(l.from.y, l.to.y);
   assert.equal(g.combinedMarks.length, 1, 'the ring stays');
-  assert.deepEqual(g.combinedMarks[0].names, ['2 steps in one']);
+  assert.deepEqual(g.combinedMarks[0].names, ['2 commits squashed']);
   // It is drawn in the shape of a normal merge line, whatever the theme's shape.
   for (const shape of ['curve', 'trace', 'pipe']) {
     const d = mergePath(l.from, l.to, shape);
@@ -40,7 +40,7 @@ test('work added after combining carries on past the line, which starts where th
     const [l] = g.combinedLinks;
     assert.equal(l.from, g.nodes.get('f2'), 'starts at the recorded step, not the newest');
     assert.equal(l.carriesOn, true);
-    assert.match(combinedLinkTitle(l), /ring marks the last step that went in/);
+    assert.match(combinedLinkTitle(l), /ring marks the last commit that went in/);
     assert.ok(x('f2') < x('s'), 'the line runs forwards');
     assert.ok(x('s') < x('n1') && x('n1') < x('n2'), 'the newer work is past the combined step');
     // So the line turns away right at the recorded step, rather than along the newer work.
@@ -50,7 +50,7 @@ test('work added after combining carries on past the line, which starts where th
 });
 
 test('no line, and the full words, when the step the branch was at is not drawn', () => {
-  const full = ['feature/dark · 2 steps in one'];
+  const full = ['feature/dark · 2 commits squashed'];
   // The branch was removed, its steps with it.
   const gone = layout({ commits: [c('a'), c('s', 'a')], branches: [main('s')], defaultBranch: 'main', combined: [record()] });
   assert.deepEqual(gone.combinedLinks, []);
@@ -67,7 +67,7 @@ test('no line, and the full words, when the step the branch was at is not drawn'
   const shown = layout(old);
   assert.equal(shown.combinedLinks.length, 1);
   assert.equal(shown.combinedLinks[0].from.branch, 'origin/feature/dark');
-  assert.deepEqual(shown.combinedMarks[0].names, ['2 steps in one']);
+  assert.deepEqual(shown.combinedMarks[0].names, ['2 commits squashed']);
 
   // An older record that doesn't say where the branch was.
   assert.deepEqual(layout({ commits: [c('a'), c('s', 'a')], branches: [main('s')], defaultBranch: 'main', combined: [record({ head: undefined })] }).combinedLinks, []);
@@ -94,16 +94,16 @@ test("no other branch is put in the stretch of the branch's row its line runs al
   assert.notEqual(lane(joined, 'later'), lane(joined, 'feature/dark'));
 });
 
-test('the words make sense for one step and for an unknown number, and always name the branch on pointing', () => {
-  assert.equal(combinedLabel({ branch: 'b', steps: 5, linked: true }), '5 steps in one');
-  assert.equal(combinedLabel({ branch: 'b', steps: 1, linked: true }), 'joined as one step');
-  assert.equal(combinedLabel({ branch: 'b', linked: true }), 'joined as one step');
-  assert.equal(combinedLabel({ branch: 'b', steps: 5 }), 'b · 5 steps in one');
+test('the words make sense for one commit and for an unknown number, and always name the branch on pointing', () => {
+  assert.equal(combinedLabel({ branch: 'b', steps: 5, linked: true }), '5 commits squashed');
+  assert.equal(combinedLabel({ branch: 'b', steps: 1, linked: true }), 'squashed');
+  assert.equal(combinedLabel({ branch: 'b', linked: true }), 'squashed');
+  assert.equal(combinedLabel({ branch: 'b', steps: 5 }), 'b · 5 commits squashed');
   assert.equal(combinedLabel({ branch: 'b' }), 'b');
   for (const title of [combinedMarkTitle, combinedLinkTitle]) {
-    assert.match(title({ branch: 'feature/dark', steps: 5, into: 'autopilot/x' }), /feature\/dark .*autopilot\/x here as one .*step.* 5 steps/);
+    assert.match(title({ branch: 'feature/dark', steps: 5, into: 'autopilot/x' }), /feature\/dark .*squashed into autopilot\/x here as one commit.* 5 commits/);
     assert.match(title({ branch: 'feature/dark' }), /feature\/dark .*the main line here/);
-    assert.doesNotMatch(title({ branch: 'feature/dark', steps: 1 }), /1 step|null|squash|commit/);
+    assert.doesNotMatch(title({ branch: 'feature/dark', steps: 1 }), /1 commit|null|\bsteps?\b/);
   }
 });
 

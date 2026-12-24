@@ -85,8 +85,8 @@ export function KeptOutputs({ branch, marker, remote, running = false }) {
               <div className="card-row">
                 {!remote && (
                   <button disabled={busy || running} onClick={move}
-                          title={running ? waitTitle : "Put each file at the same place in the project's own folder. Files already there are not replaced."}>
-                    Move into project folder
+                          title={running ? waitTitle : "Moves all of these files into the project's own folder, each at the same place as in Claude's copy. Files already there are not replaced. Nothing is committed: they stay untracked there."}>
+                    Move all to project folder
                   </button>
                 )}
                 <button disabled={busy || running} onClick={() => setSure(true)} title={running ? waitTitle : 'Delete these files for good (asks first)'}>

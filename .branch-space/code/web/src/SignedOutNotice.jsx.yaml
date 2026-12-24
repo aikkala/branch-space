@@ -1,0 +1,5 @@
+description: The notice on a project's page while no Claude account is signed in.
+symbols:
+  SignedOutNotice:
+    description: Shows "Claude is signed out" with a Claude accounts button (the start screen's check), asked again when the page returns to view and after the accounts window closes.
+    fingerprint: "63381184"

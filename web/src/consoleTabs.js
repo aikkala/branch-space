@@ -1,14 +1,14 @@
 // The shared Console on the page (see server/consoleTabs.js and Console.jsx): one for the whole project, beside every
-// chat, made of jobs ("Job 3"). Each tab is one job with its runs (run 1, run 2, …), each run tied to the exact version
-// of the code it ran on. These are the plain-words and list helpers for Console.jsx; they never say "commit", only "version".
+// chat, made of jobs ("Job 3"). Each tab is one job with its runs (run 1, run 2, …), each run tied to the exact commit
+// of the code it ran on. These are the plain-words and list helpers for Console.jsx.
 
-/** A version (a commit) as the person sees it: its first 7 characters. */
+/** A commit as the person sees it: its first 7 characters. */
 export const shortVersion = (sha) => String(sha ?? '').slice(0, 7);
 
 /**
- * The version job `j` ran on, in plain words: "main, latest" when its branch is still at that version (`branches`: the
- * branches as the page has them, each { name, sha }), else "main, version abc1234"; with ", plus unsaved changes" when
- * its folder had changes not yet saved as a version when it started. A branch no longer there says so, unless `quiet`
+ * The commit job `j` ran on, in plain words: "main, latest" when its branch is still at that commit (`branches`: the
+ * branches as the page has them, each { name, sha }), else "main, commit abc1234"; with ", plus unsaved changes" when
+ * its folder had changes not yet saved as a commit when it started. A branch no longer there says so, unless `quiet`
  * (where BRANCH_REMOVED is shown beside it instead).
  */
 export function versionWords(j, branches = [], { quiet = false } = {}) {
@@ -16,13 +16,13 @@ export function versionWords(j, branches = [], { quiet = false } = {}) {
   const b = branches.find((x) => x.name === j.branch);
   const name = b || quiet ? j.branch : `${j.branch} (removed since)`;
   if (!j.sha) return name;
-  const which = b && b.sha === j.sha ? 'latest' : `version ${shortVersion(j.sha)}`;
-  return `${name}, ${which}${j.dirty ? ', plus unsaved changes' : ''}`;
+  const which = b && b.sha === j.sha ? 'latest' : `commit ${shortVersion(j.sha)}`;
+  return `${name}, ${which}${j.dirty ? ', plus uncommitted changes' : ''}`;
 }
 
 /**
  * Whether the branch run `j` ran on was removed since (`branches`: those the page has; while it has none yet that isn't
- * known, so no). Its tab is kept in the Console with BRANCH_REMOVED beside its version, which no longer shows in the
+ * known, so no). Its tab is kept in the Console with BRANCH_REMOVED beside its commit, which no longer shows in the
  * picture; once the branch is brought back the note goes.
  */
 export function branchRemoved(j, branches = []) {
@@ -31,17 +31,17 @@ export function branchRemoved(j, branches = []) {
 
 /** The small note beside a run whose branch was removed, and what it means. */
 export const BRANCH_REMOVED = 'its branch was removed';
-export const BRANCH_REMOVED_TITLE = 'The branch this ran on was removed, so its version no longer shows in the picture. The tab and its output are kept here until you remove it.';
+export const BRANCH_REMOVED_TITLE = 'The branch this ran on was removed, so its commit no longer shows in the picture. The tab and its output are kept here until you remove it.';
 
-/** The tooltip for a run's version: the full version, and what "latest" and "unsaved changes" mean. */
+/** The tooltip for a run's commit: the full hash, and what "latest" and "uncommitted changes" mean. */
 export function versionTitle(j, branches = []) {
-  if (!j?.sha) return 'The version it ran on isn\'t known';
+  if (!j?.sha) return 'The commit it ran on isn\'t known';
   const b = branches.find((x) => x.name === j.branch);
   const latest = b && b.sha === j.sha;
   return [
-    `It ran on version ${j.sha} of ${j.branch}.`,
-    latest ? 'That is still the latest version of the branch.' : b ? 'The branch has newer versions since.' : '',
-    j.dirty ? 'Its folder also had changes that were not saved as a version yet.' : '',
+    `It ran on commit ${j.sha} of ${j.branch}.`,
+    latest ? 'That is still the latest commit of the branch.' : b ? 'The branch has newer commits since.' : '',
+    j.dirty ? 'Its folder also had uncommitted changes.' : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -169,15 +169,34 @@ export function consoleRunning(tabs = [], jobs = []) {
 }
 
 /**
- * How the work stands for the phone's Console button: { running, queued }. `running` counts the jobs running in the
- * Console plus the command the queue runs now, each job once (a queued command that runs in the Console is both);
- * `queued` counts the commands still waiting in the queue.
+ * How the work stands for the phone's Console button: { running, queued, outside }. `running` counts the jobs running in
+ * the Console plus the command the queue runs now, each job once (a queued command that runs in the Console is both);
+ * `queued` counts the commands still waiting in the queue; `outside` how many of those running didn't come through the
+ * queue (started with Run or "Start now"), which the queue's own count leaves out (see outsideQueue).
  */
 export function consoleWork(tabs = [], jobs = []) {
   const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
   const running = new Set();
   for (const j of jobs) if (j?.status === 'running' && !j.terminal && (ids.has(j.id) || j.queue)) running.add(j.id);
-  return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length };
+  return { running: running.size, queued: jobs.filter((j) => j?.status === 'queued').length, outside: outsideQueue(tabs, jobs).length };
+}
+
+/**
+ * The jobs running in the Console that didn't come through the queue (started with Run, or "Start now"): the queue's
+ * list leaves them out, so it names them under its slots, and the Console's count says how many of its jobs they are.
+ * Open terminals are no jobs running.
+ */
+export function outsideQueue(tabs = [], jobs = []) {
+  const ids = new Set(tabs.flatMap((t) => t.runs ?? []));
+  return jobs.filter((j) => j?.status === 'running' && !j.terminal && !j.queue && ids.has(j.id));
+}
+
+/** The line under the queue's slots naming the jobs that run outside it (`outside`, see outsideQueue), or ''. */
+export function outsideQueueWords(outside = []) {
+  if (!outside.length) return '';
+  return outside.length === 1
+    ? 'Also running in the Console, outside the queue:'
+    : `Also running in the Console, outside the queue (${outside.length}):`;
 }
 
 /** The phone's Console button: "Console · 1 running · 2 queued", each part left out when it is zero. */
@@ -186,9 +205,11 @@ export function consoleWorkLabel({ running = 0, queued = 0 } = {}) {
 }
 
 /** The same in full sentences, for the phone Console button's hover text ('' when nothing runs or waits). */
-export function consoleWorkTitle({ running = 0, queued = 0 } = {}) {
+export function consoleWorkTitle({ running = 0, queued = 0, outside = 0 } = {}) {
   const parts = [];
-  if (running > 0) parts.push(running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`);
+  // (Some started outside the queue: the queue's own count leaves them out, so say how many of them there are.)
+  const apart = outside > 0 && outside < running ? ` (${outside} of them outside the queue)` : outside > 0 && outside === running && queued > 0 ? ' (outside the queue)' : '';
+  if (running > 0) parts.push(`${running === 1 ? 'One job runs in the Console now' : `${running} jobs run in the Console now`}${apart}`);
   if (queued > 0) parts.push(queued === 1 ? 'one job waits in the queue' : `${queued} jobs wait in the queue`);
   return parts.length ? `${parts.join(', and ')}.`.replace(/^./, (c) => c.toUpperCase()) : '';
 }
@@ -226,12 +247,13 @@ export function runChat(j, chats = {}, archive = []) {
 }
 
 /**
- * Who started a run, in a few words: "you ran it here", or for one that came from a chat which chat it was ("approved
+ * Who started a run, in a few words: "you ran it here" ("you queued it here" while it waits in the queue), or for one that came from a chat which chat it was ("approved
  * in the chat about feature/x", "set up in an earlier chat about main to run by itself"), or that the chat was removed.
  * Without `chats` (not known), just "approved in a chat" or "set up in a chat to run by itself".
  */
 export function runWho(j, chats = null, archive = []) {
-  if (j?.source === 'person') return 'you ran it here';
+  // (One still waiting in the queue hasn't run yet.)
+  if (j?.source === 'person') return j.status === 'queued' && j.startedAt == null ? 'you queued it here' : 'you ran it here';
   const later = !!j?.laterId && !j?.runId;
   const at = chats ? runChat(j, chats, archive) : null;
   if (!at) return later ? 'set up in a chat to run by itself' : 'approved in a chat';

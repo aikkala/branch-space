@@ -1,0 +1,41 @@
+done:
+  - Branch names that differ only in non-ASCII (or other replaced) characters, like fix/ä and fix/ö, get separate job folders, chat folders, copies, logs, evidence and results folders
+  - One shared name rule is used everywhere a branch name becomes a folder or file name, adding a short hash only when characters other than "/" are replaced (ordinary names like feature/x keep their folder names)
+  - Folders made under the old rule keep working, with a plan for them (recorded paths are kept, old job folders are recognised, old results and evidence folders move to the new name when one branch alone owns them, and Clean up doesn't treat them as removed)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: branchSlug in server/branchFolder.js is the one rule for branch folder and file names, and adds an 8-character hash when anything other than a lone "/" is replaced
+    done: [1, 2]
+    files: [server/branchFolder.js, server/evidence.js, server/branchFolder.test.js, server/evidence.test.js]
+    evidence:
+      - { kind: test, what: The rule, ordinary names unchanged, fix/ä and fix/ö apart, test: server/branchFolder.test.js }
+      - { kind: test, what: The evidence file a job is told about gets the hash for a name with a space, test: server/evidence.test.js }
+      - kind: command
+        what: fix/ä and fix/ö get different folder names, feature/x stays feature_x
+        command: >-
+          node -e "import('./server/branchFolder.js').then(m => { const a = m.branchSlug('fix/ä'), o = m.branchSlug('fix/ö'); console.log(a, o, m.branchSlug('feature/x')); process.exit(a !== o && m.branchSlug('feature/x') === 'feature_x' ? 0 : 1); })"
+        expect: feature_x
+  - claim: The job folder, job and hand-over logs, chat run and side folders, copies of other projects, idea folders, results and evidence storage and the phone tour all use the shared rule
+    done: [1, 2]
+    files: [server/jobs.js, server/chat.js, server/deps.js, server/suggest.js, scripts/phone-tour.mjs, server/jobs.test.js]
+    evidence:
+      - { kind: test, what: Claude builds fix/ä and fix/ö at the same time in separate folders with separate logs (fails on the old code), test: server/jobs.test.js }
+      - { kind: test, what: Every branch-named folder differs for fix/ä and fix/ö, test: server/branchFolder.test.js }
+  - claim: "Old folders: an interrupted job's folder under its old name is used again; old results and evidence folders are renamed when a project opens if exactly one branch can own them; Disk use's Clean up keeps old-named folders of branches that are still there"
+    done: [3]
+    files: [server/jobs.js, server/project.js, server/diskUse.js, server/branchFolder.js, server/jobs.test.js, server/branchFolder.test.js]
+    evidence:
+      - { kind: test, what: Carrying on an interrupted fix/ä job uses its old fix_ folder with uncommitted work, test: server/jobs.test.js }
+      - { kind: test, what: Old folders move only when one branch owns them; Clean up keeps them, test: server/branchFolder.test.js }
+  - claim: Code Space descriptions and the evidence docs describe the new rule
+    done: [2]
+    files: [.branch-space/system.yaml, .branch-space/code/server/*.yaml, docs/evidence.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions for the new module are confirmed, command: node bin/branch-space.js map status, result: no entries of server/branchFolder.js listed }
+  - claim: The project's checks pass
+    done: [1, 2, 3]
+    files: []
+    evidence:
+      - kind: text
+        what: npm test, lint, vite build
+        result: "npm test: 2628 tests, all pass on most runs; server/projects-open.test.js sometimes fails with ENOTEMPTY while deleting its temp folder, on the old code too (1 of 10 parallel runs), so that race was already there. npm run lint and npx vite build pass."

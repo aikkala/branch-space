@@ -51,7 +51,7 @@ export function catchUpNote(entry, { defaultBranch = null } = {}) {
         text: `PR #${n} is in ${theirs}. ${entry.reason === 'busy'
           ? 'Yours will catch up by itself once Claude has finished working on it.'
           : entry.reason === 'dirty'
-          ? 'Yours will catch up by itself once the edits not saved yet in your project folder are saved or thrown away.'
+          ? 'Yours will catch up by itself once the uncommitted changes in your project folder are committed or discarded.'
           : "Yours couldn't be brought up to date: something in your project folder is in the way."}`,
         retry: entry.reason !== 'busy',
       };

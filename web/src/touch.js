@@ -14,6 +14,44 @@ export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH}px), (pointer: coarse) and
 /** A phone turned sideways: a touch screen wider than PHONE_WIDTH but at most PHONE_LANDSCAPE_HEIGHT tall. */
 export const SIDEWAYS_QUERY = `(pointer: coarse) and (max-height: ${PHONE_LANDSCAPE_HEIGHT}px) and (min-width: ${PHONE_WIDTH + 1}px)`;
 
+/**
+ * A screen used by touch rather than a mouse: a finger as the main pointer (as the touch-only rules in styles.css). Not
+ * "no hovering" alone, which a browser with no pointer at all (such as a headless one) says too.
+ */
+export const TOUCH_QUERY = '(pointer: coarse)';
+
+/**
+ * What a note in the picture says to get more details: "tap for details" on a touch screen (see TOUCH_QUERY), else
+ * "click for details". `touch` (optional) says which, for tests; otherwise the page is asked.
+ */
+export function detailsHint(touch = null) {
+  return isTouch(touch) ? 'tap for details' : 'click for details';
+}
+
+/** Whether the page is on a touch screen (see TOUCH_QUERY); `touch` (optional) says it outright, for tests. */
+export function isTouch(touch = null) {
+  if (touch != null) return !!touch;
+  try {
+    return !!globalThis.matchMedia?.(TOUCH_QUERY)?.matches;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A hint written for a mouse, said for a touch screen when the page is on one: "click" becomes "tap", "double-click"
+ * "double-tap", "scroll to zoom" "pinch to zoom" and "point at" "press and hold". Unchanged with a mouse.
+ */
+export function tapWords(text, touch = null) {
+  if (!isTouch(touch)) return text;
+  const keep = (word, by) => (word[0] === word[0].toUpperCase() ? by[0].toUpperCase() + by.slice(1) : by);
+  return String(text)
+    .replace(/\b(double-click)/gi, (w) => keep(w, 'double-tap'))
+    .replace(/\b(click)/gi, (w) => keep(w, 'tap'))
+    .replace(/\b(scroll) to zoom/gi, (w, s) => `${keep(s, 'pinch')} to zoom`)
+    .replace(/\b(point at)/gi, (w) => keep(w, 'press and hold'));
+}
+
 /** How far the branch picture can be zoomed out and in (the same limits as the mouse wheel). */
 export const ZOOM = { min: 0.15, max: 3 };
 
@@ -72,6 +110,8 @@ export function phoneCodeArea({ width, height }, top, withPanel) {
 export const PHONE_MIN_FIT = 0.8;
 /** The smallest zoom the picture opens at on a phone, when even its newest part is wide: names about 8px. */
 export const PHONE_SMALLEST_FIT = 0.6;
+/** The least zoom the fit goes down to, and only when that is what keeps main's own name in view (names about 6px). */
+export const PHONE_MAIN_FIT = 0.45;
 /**
  * Room kept right of the branch tips for their names and the line under them ("Unfinished · Claude failed — click
  * for details"), in the picture's own units (it scales with the zoom); used when the names weren't measured.
@@ -87,9 +127,11 @@ export const PHONE_LABEL_ROOM = 280;
  * `screen`: the picture's size in pixels; `graph`: layout.js's { width, minX, minY, maxY }; `heads`: where the branch
  * ends and their names are drawn, in the picture's units ({ left, right }: the leftmost branch end and the right end of
  * the longest name), or null to assume PHONE_LABEL_ROOM after the tips; `top`/`bottom`: the part of the screen the top
- * bar and the task buttons cover.
+ * bar and the task buttons cover. `main` (same shape as `heads`, for the main line's own end and name): when the
+ * picture is wider than the screen even at PHONE_SMALLEST_FIT, main's name is kept in view: by zooming out further
+ * (down to PHONE_MAIN_FIT), and if that is not enough, by moving the picture so main's name starts at the left edge.
  */
-export function phoneFitView(screen, graph, { heads = null, top = 130, bottom = 70, margin = 12 } = {}) {
+export function phoneFitView(screen, graph, { heads = null, main = null, top = 130, bottom = 70, margin = 12 } = {}) {
   const W = Math.max(screen.width, 1);
   const H = Math.max(screen.height, 1);
   const room = Math.max(W - 2 * margin, 1);
@@ -104,21 +146,28 @@ export function phoneFitView(screen, graph, { heads = null, top = 130, bottom = 
     k = Math.max(PHONE_SMALLEST_FIT, Math.min(PHONE_MIN_FIT, room / Math.max(to - from, 1), byHeight));
   }
   const shown = (to - from) * k;
-  const x = shown <= room ? (W - shown) / 2 - from * k : W - margin - to * k;
+  let x = shown <= room ? (W - shown) / 2 - from * k : W - margin - to * k;
+  if (shown > room && main && main.left * k + x < margin) {
+    // Right-aligned, main's name would be cut off on the left: zoom out a little more, or at least bring it into view.
+    k = Math.max(PHONE_MAIN_FIT, Math.min(k, room / Math.max(to - main.left, 1)));
+    x = W - margin - to * k;
+    if (main.left * k + x < margin) x = margin - main.left * k;
+  }
   const middle = top + (H - top - bottom) / 2;
   return { k, x, y: middle - (((graph.minY ?? 0) + (graph.maxY ?? 0)) / 2) * k };
 }
 
 /**
  * Where the branch ends and their names are drawn in the picture `svg` (each `g.head` of App.jsx, placed at its
- * line's tip), in the picture's own units: { left, right }, or null when there are none.
+ * line's tip), in the picture's own units: { left, right }, or null when there are none. `only`: the name of the one
+ * local branch to measure (the main line), instead of all of them.
  */
-export function measureHeads(svg, lines = []) {
+export function measureHeads(svg, lines = [], only = null) {
   let left = Infinity;
   let right = -Infinity;
   for (const g of svg?.querySelectorAll?.('g.head') ?? []) {
     const line = lines.find((l) => l.name === g.dataset.branch && !!l.remote === (g.dataset.remote !== undefined));
-    if (!line?.tip) continue;
+    if (!line?.tip || (only != null && (line.remote || line.name !== only))) continue;
     let box;
     try {
       box = g.getBBox();

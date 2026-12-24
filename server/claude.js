@@ -1,10 +1,27 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { rateLimits, signInOf } from './limits.js';
 import { effectiveModel, modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount, listAccounts } from './accounts.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { usageLimitOf } from './usageLimit.js';
 import { descendantsOf, killTree } from './processTree.js';
+
+/** Stand-in author for commits when git doesn't know who the person is (a fresh computer). */
+export const FALLBACK_IDENTITY = { name: 'Branch Space', email: 'branch-space@localhost' };
+
+/**
+ * Environment that makes commits work in `cwd` when git has no name and email there (Claude's own commits would
+ * otherwise fail): the FALLBACK_IDENTITY, or nothing when git knows (or can make up) who is committing. Only the
+ * author and committer variables the person hasn't set are given, so their own settings always win.
+ */
+export function identityEnv(cwd, env = process.env) {
+  try {
+    const r = spawnSync('git', ['var', 'GIT_COMMITTER_IDENT'], { cwd, env: { ...env, LC_ALL: 'C' }, encoding: 'utf8', timeout: 15000 });
+    if (r.status === 0) return {};
+  } catch { return {}; }
+  const { name, email } = FALLBACK_IDENTITY;
+  return { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
+}
 
 let limits = rateLimits;
 /** For tests: where spawnClaude reports usage limits. */
@@ -117,7 +134,7 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
   const mcp = mcpOptions(use);
   const fullArgs = [...args, ...mcp.args, ...modelArgs(use, modelChoices(), process.env.CLAUDE_MODEL, model)];
   const account = given ?? accountFor(project);
-  const env = { ...withoutInternalEnv(), ...extraEnv, ...accountEnv(account), ...mcp.env };
+  const env = { ...(cwd ? identityEnv(cwd) : {}), ...withoutInternalEnv(), ...extraEnv, ...accountEnv(account), ...mcp.env };
   if (process.env.BRANCH_SPACE_USE_API_KEY !== '1') {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

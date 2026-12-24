@@ -1,0 +1,62 @@
+done:
+  - The first picture after a merge into the main line no longer runs a new merge check for every branch; only branches whose answer could change are checked with git again
+  - Every branch still shows the same merge answer as a fresh check with git would give (renamed files, moved folders, left-over clash marks, branches built on the merged one)
+  - Merging a branch whose check was carried over still commits git's own merged files
+  - With 2,000 branches the picture after a merge into main is clearly faster than the 2.6 s it took
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: After the main line moves forward, merge checks of branches the move can't affect are carried over to the new main commit with a few git calls for all branches, instead of one git merge-tree per branch
+    done: [1, 2]
+    files: [server/mergeCarry.js, server/repo.js, server/project.js]
+    evidence:
+      - { kind: test, what: Carried answers equal fresh merge-tree answers; only safe branches carried; 4 merge-tree calls instead of 14, test: server/mergeCarry.test.js }
+      - kind: text
+        what: Mutation check of the safety rules
+        text: With carryVerdict made to always allow carrying, or with the "changed file must still be on the main line" lookup removed, server/mergeCarry.test.js fails (the renamed-file branch would keep a stale "clean").
+        result: Both mutations made the tests fail; restored afterwards.
+  - claim: Merging uses a real merge tree even when the branch's check was carried over (which has none)
+    done: [3]
+    files: [server/repo.js]
+    evidence:
+      - { kind: test, what: Merge and squash of a carried branch contain both the merged branch's and its own files, test: server/mergeCarry.test.js }
+      - kind: text
+        what: Without withTree in merge()
+        text: The same test fails with "git commit-tree ... not a valid object name undefined".
+  - claim: Where the main line was is kept across restarts, so a merge made while the app was closed is carried over too
+    done: [1]
+    files: [server/repo.js, server/gitAnswers.js]
+    evidence:
+      - { kind: test, what: Restarted repo carries 10 of 14 checks, test: server/mergeCarry.test.js }
+      - { kind: test, what: Saving and reading the kept answers still works with the main line's place in them, test: server/gitAnswers.test.js }
+      - kind: command
+        what: Benchmark with a restart after the merge
+        command: node scripts/bench-picture.mjs --refreshes 1 --max-merge 1 --restart
+        expect: First picture after a restart
+        result: "After merging into main 0.34 s; first picture after a restart 0.22 s" 
+  - claim: The benchmark now merges a branch's files for real and can fail on a slow picture after the merge (--max-merge); the picture after a merge into main went from 2.60 s to 0.34 s with 2,000 branches
+    done: [4]
+    files: [scripts/bench-picture.mjs]
+    evidence:
+      - kind: command
+        what: Benchmark with 2,000 branches, picture after a merge within 1 s
+        command: node scripts/bench-picture.mjs --refreshes 1 --max-merge 1
+        expect: The picture after a merge into main came within 1 s
+        result: "After merging feature/b116 into main: 0.34 s (refreshes 0.14 s, after a commit 0.21 s, first picture 5.6 s, all unchanged)"
+      - kind: table
+        what: Picture after merging a branch into main, 2,000 branches (same benchmark script on both)
+        table: |
+          | code   | after merge |
+          |--------|-------------|
+          | before | 2.60 s      |
+          | after  | 0.34 s      |
+        result: bench-before.json and bench-after.json in the branch's outputs folder
+  - claim: Code Space descriptions and the development docs describe the carrying over and the benchmark option
+    done: [1]
+    files: [.branch-space/code/, .branch-space/system.yaml, docs/development.md, .branch-space/evidence/]
+    evidence:
+      - { kind: text, what: Descriptions up to date, text: "After `branch-space map confirm` for every changed entry, `node bin/branch-space.js map status` lists none of server/mergeCarry.js, server/repo.js, server/project.js or scripts/bench-picture.mjs." }
+  - claim: The whole test suite passes with the change
+    done: [2, 3]
+    files: [server/]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2647 tests, 2641 pass, 0 fail, 6 skipped (32 s)" }

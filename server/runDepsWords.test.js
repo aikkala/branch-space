@@ -6,7 +6,7 @@ import { IGNORE, depChosenWords, depEco, depHow, depOptions, depWhat, depsLead, 
 
 test('the card says which version of the other project is used, in plain words', () => {
   assert.equal(depWhat({ name: 'lib', use: 'feature/rescale', sha: 'abcdef1234' }), 'branch feature/rescale (abcdef1)');
-  assert.equal(depWhat({ name: 'lib', use: null, on: 'main', sha: '1234567890', unsaved: 2 }), 'its own folder as it is (on main, 1234567, with unsaved changes)');
+  assert.equal(depWhat({ name: 'lib', use: null, on: 'main', sha: '1234567890', unsaved: 2 }), 'its own folder as it is (on main, 1234567, with uncommitted changes)');
   assert.equal(depWhat({ name: 'lib', use: null }), 'its own folder as it is');
   assert.equal(depsLead(), 'Runs with');
   assert.equal(depsLead({ ran: true }), 'Ran with');
@@ -80,7 +80,7 @@ test('a run that used another project gets a tag naming it and its branch, in th
   // Linked projects keep their place in the list (the same colour as their lines in the picture); others come after.
   assert.deepEqual(tags.map((t) => t.colour), [2, 3, 4]);
   assert.equal(tags[0].title, 'This ran with bike-fit: branch feature/x (abcdef1).');
-  assert.equal(tags[1].title, 'This ran with lib: its own folder as it is (on main, 1234567, with unsaved changes).');
+  assert.equal(tags[1].title, 'This ran with lib: its own folder as it is (on main, 1234567, with uncommitted changes).');
   // The name comes from the folder when the record has none; nothing when it ran with no other project.
   assert.equal(usedTags([{ path: '/w/other/', use: 'b' }])[0].label, 'used other · b');
   assert.deepEqual(usedTags(null), []);

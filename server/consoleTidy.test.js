@@ -57,7 +57,7 @@ test('the Console\'s slot strip shows a chip per slot with the card\'s dots, eac
   assert.match(strip, /<SlotPopover [^>]*line=\{open\}/);
   assert.doesNotMatch(strip + window_, /Back to the jobs/);
   assert.doesNotMatch(strip, /Show the slots<|'Show the slots'/);
-  assert.match(strip, /<QueuePause toast=\{toast\} small \/>/);
+  assert.match(strip, /<QueuePause toast=\{toast\} small all=\{several\} \/>/);
   // (The offer is not shown above whatever job is on show, not even as a line: the free slot's chip is marked instead.)
   assert.doesNotMatch(strip, /<SlotOffers |SlotOfferHint/);
   assert.match(strip, /\$\{offer \? ' offer' : ''\}/);

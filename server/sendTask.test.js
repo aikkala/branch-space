@@ -135,7 +135,22 @@ test('sending a task: it goes on the other project\'s list with its files, and c
     assert.notEqual(nowhere.status, 200, 'a project that is not open is refused');
     assert.equal(library.tasks.tasks.length, 1, 'and the task stays');
 
+    // The other project can't take it: the task is back, as it was.
+    const realReceive = website.receiveTask;
+    website.receiveTask = async () => { throw new Error('disk full'); };
+    const failed = await call('/tasks/send', { id, to: website.id });
+    website.receiveTask = realReceive;
+    assert.notEqual(failed.status, 200);
+    assert.equal(library.tasks.tasks.length, 1, 'a failed send puts the task back');
+    assert.equal(library.tasks.tasks[0].id, id);
+    assert.equal(library.tasks.tasks[0].status, 'waiting');
+
+    // While the other project takes it, it is already off this list (autopilot can't start it here).
+    let seenHere = null;
+    website.receiveTask = async (...a) => { seenHere = library.tasks.tasks.length; return realReceive(...a); };
     const sent = await call('/tasks/send', { id, to: website.id });
+    website.receiveTask = realReceive;
+    assert.equal(seenHere, 0, 'off this list during the hand-over');
     assert.equal(sent.status, 200, JSON.stringify(sent.data));
     assert.equal(sent.data.sent.to.name, 'website');
     assert.equal(sent.data.tasks.tasks.length, 0, 'it came off this list');

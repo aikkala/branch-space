@@ -1,0 +1,99 @@
+done:
+  - Each of the 12 contradictions the phone tour reported is traced to the app's wording or counting, the tour's own sample data, or the tour's reading of the page, and the one that is wrong is fixed
+  - Every real app bug has a test that fails on the old code
+  - The tour run on the listed screens before and after shows the screens no longer contradict themselves
+  - CLAUDE.md's checks pass (node --check, npm test, lint, vite build) and the Code Space descriptions of changed functions are up to date
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The tour's outline reads a button drawn in SVG (a version's "▶ 1" badge) by its label, so "▶ 1" and its hover text "1 job ran…" are no longer run together as "▶ 11 job ran…"; the app's own plural was already right.
+    done: [1, 3]
+    files: [scripts/tour-sense.mjs, server/tourSense.test.js]
+    evidence:
+      - { kind: test, what: Outline of a page with two SVG badges, test: server/tourSense.test.js }
+      - { kind: text, what: The app's plural, text: "runsBadge in web/src/commitRuns.js already says '1 job' / '3 jobs' (server/commitRuns.test.js checks it); the tour read the badge's textContent, which includes its <title>." }
+  - claim: The Console's running count now adds up with the queue's, as the queue's list names the Console jobs running outside it ("Also running in the Console, outside the queue - Job 4 · Live screen") and the Console button's hover text says how many of them run outside the queue.
+    done: [1, 2, 3]
+    files: [web/src/consoleTabs.js, web/src/QueueList.jsx, web/src/App.jsx, server/touch.test.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: The tour's queue state counted both ways, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Queue list before (3 running listed, Console says 4), file: before-queue.png }
+      - { kind: picture, what: Queue list after, naming Live screen under the slots, file: after-queue.png }
+  - claim: The start screen and the project menu say what goes on in a project from the same server summary, with running jobs counted apart from Claude's work ("Claude is working (1) · 4 jobs running" in both, "1 job running" where only a job runs), instead of "(5)" against "(1)".
+    done: [1, 2, 3]
+    files: [server/project.js, web/src/recentProjects.js, web/src/Projects.jsx, web/src/Launcher.jsx]
+    evidence:
+      - { kind: test, what: busyWords and the shared summary, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Start screen before, file: before-launcher.png }
+      - { kind: picture, what: Start screen after, file: after-launcher.png }
+      - { kind: picture, what: Project menu after, file: after-project-menu.png }
+  - claim: "A paused slot's heading counts what runs there too (\"Slot 1 · 1 running, 1 waiting (queue paused)\"), a job still waiting in the queue says \"you queued it here\", and a stopping job reads \"Stopping: Asked to stop; it is finishing up\" without the word twice."
+    done: [1, 2, 3]
+    files: [web/src/Slots.jsx, web/src/runQueue.js, web/src/chatRun.js, server/chatRunCard.test.js, server/jobScreen.test.js]
+    evidence:
+      - { kind: test, what: Paused slot words, queued who-words, stopping card, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Paused queue after, file: after-queue-paused.png }
+      - { kind: picture, what: Queued job in the paused Console after, file: after-console-queue-paused.png }
+      - { kind: picture, what: Stuck job after, file: after-console-stuck.png }
+  - claim: "Earlier chats: the counts were right (22 = 20 set-aside chats + 2 branch chats; 4 of the 16 main-line ones and 1 branch one are over a day old, at the bottom of a list that scrolls), so the list now marks each chat a \"Delete … older than a day\" or \"Close … older than a day\" button acts on, and both delete buttons say \"earlier chats\"."
+    done: [1, 3]
+    files: [web/src/ChatPanel.jsx]
+    evidence:
+      - { kind: test, what: The marks and the wording in the source, test: server/uiAgrees.test.js }
+      - { kind: picture, what: End of the list before, file: before-chat-earlier-end.png }
+      - { kind: picture, what: End of the list after, old chats marked, file: after-chat-earlier-end.png }
+  - claim: "A job's output in a Console tab is fitted to the room left in the tab, so it opens with its last line in sight (before, the box was up to 70% of the screen tall and its scrolled-to-the-end bottom sat below the tab's edge, so lines 30–33 showed), and a line over it says \"↑ Earlier lines above\" (or \"↓ Later lines below\"), jumping there when pressed."
+    done: [1, 2, 3]
+    files: [web/src/JobCard.jsx, web/src/outputHeight.js]
+    evidence:
+      - { kind: test, what: fitHeight and the Console-only fit, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Output before (lines 30-33 in sight), file: before-console-output.png }
+      - { kind: picture, what: Output after (line 40 at the bottom, sign above), file: after-console-output.png }
+      - { kind: picture, what: Output beside the chat on a desktop after, file: after-chat-console-output-desktop.png }
+  - claim: "The new job form's help names the queue button as it reads (\"“Add to slot 3” lets it wait…\"), or the slot rows' \"Run here\" where those are the buttons."
+    done: [1, 2, 3]
+    files: [web/src/Console.jsx, web/src/runQueue.js]
+    evidence:
+      - { kind: test, what: queueHint and the form's source, test: server/uiAgrees.test.js }
+      - { kind: picture, what: New job form after, file: after-console-new-job.png }
+  - claim: "Settings → Project → How the code runs says \"Runs with: Node (npm)\" and that Claude is told how to use it, as the Change… window does, instead of \"Not set … nothing to pick\"."
+    done: [1, 2, 3]
+    files: [web/src/environment.js, web/src/Environment.jsx, web/src/Settings.jsx]
+    evidence:
+      - { kind: test, what: codeRunsSummary for Node, none and Python projects, test: server/uiAgrees.test.js }
+      - { kind: picture, what: The section before, file: before-settings-project-uses.png }
+      - { kind: picture, what: The section after, file: after-settings-project-uses.png }
+  - claim: "App settings: a switch that can't be used (Start at login in a test copy) is drawn faded, the test copy's update note describes what is unavailable instead of naming buttons that aren't on screen, and Notifications is marked \"For all projects\" rather than \"Saved for all projects\" above its per-browser switch."
+    done: [1, 2, 3]
+    files: [web/src/styles.css, web/src/Settings.jsx, web/src/Notifications.jsx]
+    evidence:
+      - { kind: test, what: Disabled switch style and the wording, test: server/uiAgrees.test.js }
+      - { kind: picture, what: End of App settings before, file: before-settings-app-end.png }
+      - { kind: picture, what: End of App settings after, file: after-settings-app-end.png }
+  - claim: "\"Create a PR\" says the draft came from Claude's task only when the branch has one; for a branch made by hand (feature/formal) it says the title comes from the branch's name and the description is for the person to write. The draft helpers moved from App.jsx to web/src/prDraft.js."
+    done: [1, 2, 3]
+    files: [web/src/prDraft.js, web/src/Dialogs.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: draftFromTask and draftFailedWords, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Create a PR before, file: before-create-pr.png }
+      - { kind: picture, what: Create a PR after, file: after-create-pr.png }
+  - claim: "The review's verdict lists only the reasons under \"Worth a closer look\" (or \"Not ready\"), and what is fine, such as \"Nothing in the code stands out\", under \"Fine:\"."
+    done: [1, 2, 3]
+    files: [web/src/reviewSteps.js, web/src/ReviewView.jsx]
+    evidence:
+      - { kind: test, what: reviewVerdict lines and also, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Review end before, file: before-review-end.png }
+      - { kind: picture, what: Review end after, file: after-review-end.png }
+  - claim: "Removing a job with no new files found says \"Files in the project stay as they are: Branch Space found no new files from these runs to offer for deleting\", in line with Remove run's promise that files stay."
+    done: [1, 2, 3]
+    files: [web/src/jobFiles.js, server/jobFilesView.test.js]
+    evidence:
+      - { kind: test, what: nothingToDelete wording, test: server/uiAgrees.test.js }
+      - { kind: picture, what: Remove job after, file: after-commit-runs-remove-job.png }
+  - claim: The new tests, the styles for the new marks and lines, and the Code Space descriptions of the changed and new functions.
+    done: [2, 4]
+    files: [server/uiAgrees.test.js, web/src/styles.css, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_fix-contradicting-counts-states-texts.yaml]
+    evidence:
+      - { kind: command, what: The new tests, command: "node --test server/uiAgrees.test.js", expect: "fail 0" }
+      - { kind: command, what: Code Space descriptions for the changed files are current, command: "node bin/branch-space.js map status" }
+      - { kind: text, what: Full checks, text: "npm test: 2549 tests, 0 failing (6 skipped); npm run lint clean; npx vite build ok; node --check ok." }
+      - { kind: text, what: Tour runs, text: "npm run phone-tour -- --only <the 19 screens> --phone-only, before and after (outputs folder tour-before, tour-after, tour-after-output, tour-after-desktop): passed both times; the after run's only new layout finding (the floating sign over the output) was fixed by moving it into its own line." }

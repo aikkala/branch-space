@@ -1,0 +1,6 @@
+description: >
+  Times the branch picture for a project with many branches (2,000 by default): makes a test repository with that many branches, starts this copy's server on it in a sealed-off test copy (temporary home, spare port, stand-ins for claude and gh), and reports how long the first picture, refreshes, a refresh after a commit and one after a real merge of a branch into the main line take (--max-merge fails it beyond a limit), the most git processes at once and the most memory used. With --restart (or --max-reopen) it then stops and starts the server again and times the first picture after that restart, which uses the git answers kept from the first run.
+symbols:
+  makeManyBranchesRepo:
+    description: Writes a test repository with a main line and many branches (some merged, some clashing with the main line, every second one also on a stand-in remote) in one go with git fast-import.
+    fingerprint: 2fd824cf

@@ -23,7 +23,7 @@ function fakeClaude(dir) {
 input=$(cat)
 { echo "=== run"; echo "args: $*"; echo "stdin: $input"; } >> "${dir}/runs.log"
 echo '{"type":"system","subtype":"init","session_id":"s1"}'
-case "$*" in *"--allowedTools Read,Glob"*)
+case "$*" in *"--allowedTools WebSearch"*)
   echo '{"type":"result","result":"Option B is the green one.","session_id":"chat-1"}'
   exit 0;;
 esac
@@ -101,7 +101,7 @@ test('the question is in the branch chat; chatting does not answer it, the answe
     assert.equal(chatOf('feature/page').error, null);
     assert.equal(jobOf('feature/page').status, 'question', 'the work is still waiting for the answer');
     const chatRun = runs().at(-1);
-    assert.match(chatRun, /--allowedTools Read,Glob/);
+    assert.match(chatRun, /--allowedTools WebSearch,Read\(\/\/[^,]*tasks\.json\),WebFetch\(domain:/);
     assert.match(chatRun, /--resume s1 --fork-session/, 'the chat continues (a copy of) the conversation that asked');
     assert.match(chatRun, /not my answer yet/);
 

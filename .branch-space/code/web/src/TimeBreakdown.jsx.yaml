@@ -2,8 +2,8 @@ description: >
   Where the time went while Claude built a task: one thin stacked bar and a short list of the categories, shared by the end of the branch panel and Settings → Project.
 symbols:
   TimeBreakdown:
-    description: The thin stacked bar (one colour per category, each part named when pointed at) and the list of categories with their times and shares, biggest first, with a note for the approximate one.
-    fingerprint: 04fdc4e3
+    description: "The thin stacked bar and the list of categories with their times and shares, both biggest first so they read in the same order; each part says what it counts on hover (so running tests and building and checking are told apart), with a note for the approximate one."
+    fingerprint: ebf9bb60
   BranchTime:
     description: The quiet "Where the time went" at the very end of a branch's panel, folded to start with and shown only once Claude has finished a run that kept its times. Opened, it shows the bar and list and the slowest commands, for each attempt or all together.
     fingerprint: b66eddcd

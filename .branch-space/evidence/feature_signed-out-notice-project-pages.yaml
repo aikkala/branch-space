@@ -1,0 +1,12 @@
+done:
+  - A project page shows a notice when no Claude account is signed in (the start screen's check)
+  - The notice has a button that opens Claude accounts, and goes away once signed in
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Project pages ask the start screen's checks and show a signed-out notice with a Claude accounts button
+    done: [1, 2]
+    files: [web/src/SignedOutNotice.jsx, web/src/signedOutCheck.js, web/src/App.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The check picker, test: server/signedOutCheck.test.js }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build" }
+      - { kind: text, what: Not checked in a browser; the notice reuses the start screen's data and AccountsDialog, result: untested visually }

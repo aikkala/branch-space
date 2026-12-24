@@ -1,16 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Logo } from './Logo.jsx';
+import { SignedOutNotice } from './SignedOutNotice.jsx';
 import { planProgress, workingText } from './planProgress.js';
 import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
 import { onBaseBlockIn, taskStartBranch } from './taskStart.js';
+import { commitName } from './commitName.js';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { keptWords, resolvedWords, unsavedOf } from './unsavedChanges.js';
 import { Modal, NewBranchDialog, ConflictDialog, ClearMergedDialog, RemoveOldAttemptDialog, CreatePrDialog, MergeHereDialog, MergeConfirmDialog, NewTaskDialog, TaskDialog, RollbackDialog, slugify } from './Dialogs.jsx';
 import { RemoveBranchDialog } from './RemoveBranch.jsx';
-import { removedNote } from './removeBranch.js';
+import { ACTION_TOAST_MS, removedNote } from './removeBranch.js';
 import { TasksPanel } from './TasksPanel.jsx';
 import { mergeAdvice, mergeHereOk, offersPr, setMergeHereOk } from './mergeAdvice.js';
 import { newPackages } from './newPackages.js';
@@ -28,7 +30,7 @@ import { EdgeSwitch } from './EdgeSwitch.jsx';
 import { keepInSight, lostLines, pictureKeys } from './viewKeep.js';
 import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
-import { loadPlacement, savePlacement } from './chatPlacement.js';
+import { builtInChatWidth, loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
 import { prBranchHere } from './reviewClash.js';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
@@ -40,11 +42,12 @@ import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { TOAST_EVENT } from './copyTo.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
-import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
+import { forkPrText, forkLabelWidth, forkTitleMax, forkTagWidth, shownForkPrs, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { BranchChips, DepChipsMenu, DepLineMenu, LinkSuggestion, useShowDepChips } from './Linked.jsx';
 import { LinkedProjects, OtherBranches } from './RunDeps.jsx';
 import { QueueList } from './QueueList.jsx';
+import { draftFromTask, prBody, prTitle } from './prDraft.js';
 import { queueLabel } from './runQueue.js';
 import { QueuePaused } from './Slots.jsx';
 import { PrLineMenu } from './PrLineMenu.jsx';
@@ -54,7 +57,7 @@ import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
-import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
+import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, unfinishedSubText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
 import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
@@ -206,6 +209,12 @@ export default function App() {
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [branchReview, setBranchReview] = useState(null); // the branch whose review view is shown
+  const [branchReviewAt, setBranchReviewAt] = useState(null); // the review's step it opened at ('diffs' from "See the diff")
+  // The branch panel's Review (from the top) and "See the diff" (`at` 'diffs': its line-by-line step).
+  const openBranchReview = (name, at = null) => {
+    setBranchReviewAt(at);
+    setBranchReview(name);
+  };
   // { branch, open, compare, pr }: Code Space (kept once opened, so going back is instant). `compare`: show what the
   // branch changes; `pr` ({ number, title, base, branch }): a PR's code from the review view, instead of a branch.
   const [codeSpace, setCodeSpace] = useState(null);
@@ -285,9 +294,9 @@ export default function App() {
   // doesn't stay counted as hidden in Settings.
   useEffect(() => {
     if (!githubPrList || !hiddenPrLines.size) return;
-    const open = new Set(openPrs.map(prLineKey));
+    const open = new Set([...openPrs.map(prLineKey), ...(state?.openPrs?.forks ?? []).map((pr) => `#${pr.number}`)]);
     for (const key of hiddenPrLines) if (!open.has(key)) setPrLineHidden(key, false);
-  }, [openPrs, githubPrList, hiddenPrLines, setPrLineHidden]);
+  }, [openPrs, githubPrList, hiddenPrLines, setPrLineHidden, state?.openPrs?.forks]);
   // Each line keeps the row it had last time (kept for this project in the browser too, so also after a reload), so
   // small changes don't reshuffle the picture; layout tidies it up now and then (see `lanes` in layout.js).
   const laneMemory = useRef(undefined);
@@ -298,9 +307,20 @@ export default function App() {
     (name, remote = false) => (showDepChips && state && !remote ? chipRow(depChips(name, state), { max: phone ? CHIP_ROW_MAX_PHONE : CHIP_ROW_MAX }) : NO_CHIPS),
     [state, showDepChips, phone],
   );
+  // Open PRs from someone else's copy: each a row of its own below the other lines (see placeForkRows in layout.js),
+  // unless those, or all PR lines, are turned off, or its line was hidden on its own.
+  const forkPrs = useMemo(
+    () => shownForkPrs(state?.openPrs?.forks, { showForkPrs, showPrLines, hidden: hiddenPrLines }),
+    [state?.openPrs?.forks, showForkPrs, showPrLines, hiddenPrLines],
+  );
   const graph = useMemo(
-    () => (state ? layout({ ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [], labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }), lanes: laneMemory.current.lanes }) : null),
-    [state, recent, openPrs, chipsFor],
+    () => (state ? layout({
+      ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [],
+      labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
+      forkPrs, forkLabelWidth: (pr) => forkLabelWidth(pr, { maxTitle: forkTitleMax(phone) }),
+      lanes: laneMemory.current.lanes,
+    }) : null),
+    [state, recent, openPrs, chipsFor, forkPrs, phone],
   );
   // Remember the rows as drawn now (only lines still drawn, so removed branches are forgotten). When a line did change
   // rows, the picture slides it there for a moment (`lanes-slide` in styles.css) instead of jumping.
@@ -338,11 +358,11 @@ export default function App() {
     if (!W || !H) return;
     // On a phone: readable names, the newest work in sight (see phoneFitView); the sheets cover the picture anyway.
     if (phone) {
-      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines) }));
+      setView(phoneFitView({ width: W, height: H }, graph, { heads: measureHeads(svg, graph.lines), main: measureHeads(svg, graph.lines, state?.defaultBranch) }));
       return;
     }
     const panel = (selected || selectedCommit || selectedForkPr) && W > 700 ? 380 : 0;
-    const chatW = chatDocked && W > 700 ? 400 : 0; // the chat sits on the left
+    const chatW = chatDocked && W > 700 ? builtInChatWidth(window.innerWidth) + 20 : 0; // the chat sits on the left
     const historyW = graph.history ? 130 : 0; // room for the "earlier changes" label on the left
     let usableW = W - panel - chatW - 260 - historyW; // room for labels on the right
     const usableH = H - 160;
@@ -418,17 +438,6 @@ export default function App() {
     window.addEventListener(OPEN_PLACE_EVENT, open);
     return () => window.removeEventListener(OPEN_PLACE_EVENT, open);
   }, []);
-
-  // How tall the picture is: other people's PR lines come up from below its bottom edge.
-  const [stageH, setStageH] = useState(800);
-  useEffect(() => {
-    const ro = new ResizeObserver(() => {
-      const h = svgRef.current?.getBoundingClientRect().height;
-      if (h) setStageH(h);
-    });
-    if (svgRef.current) ro.observe(svgRef.current);
-    return () => ro.disconnect();
-  }, [!!state]);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => !userMoved.current && fit());
@@ -652,12 +661,12 @@ export default function App() {
     if (before.sha === after.sha && before.branch === after.branch) return;
     const where = after.branch
       ? `Your project folder is now on ${after.branch}`
-      : `Your project folder now shows ${commit ? `“${commit.subject}”` : 'that point'} (not on a branch)`;
+      : `Your project folder now shows ${commit ? commitName(commit.sha, commit.subject, state) : 'that commit'} (detached, not on a branch)`;
     const back = before.branch ? { branch: before.branch } : { sha: before.sha, detach: true };
     toast(saved ? `${where}. ${keptWords(saved)}` : where, 'ok', { label: 'Undo', run: () => moveHere(back) });
   };
-  // Clicking the pin's "unsaved changes in N files" (or "N new files never committed") note: the same window, only to
-  // look at the edits and keep or throw them away (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
+  // Clicking the pin's "uncommitted changes in N files" (or "N untracked files") note: the same window, only to
+  // look at the changes and commit or discard them (nothing moves). `resolveUnsaved` is its onResolve; errors are thrown for the window to show, and a list
   // that changed meanwhile comes in as the window's new `info`.
   const openUnsaved = async () => {
     try {
@@ -679,8 +688,8 @@ export default function App() {
     refresh();
     toast(resolvedWords(done.saved, done.here?.branch), 'ok');
   };
-  // Plain words for where a refused move was going, for the "unsaved changes" window.
-  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.commit?.subject ? `to “${m.commit.subject}”` : null);
+  // Where a refused move was going, for the "uncommitted changes" window.
+  const unsavedWhere = (m) => (m.to.branch ? `to ${m.to.branch}` : m.to.sha ? `to ${commitName(m.to.sha, m.commit?.subject, state)}` : null);
 
   // On a project that lives on GitHub, merging into the main line here is usually a mistake: suggest a PR instead
   // (not in the customised copy of Branch Space, where merging here is how it's done).
@@ -736,11 +745,11 @@ export default function App() {
       return;
     }
     try {
-      if (method === 'squash') toast(`Combining ${source} into one step… (Claude writes a short summary for it)`);
+      if (method === 'squash') toast(`Squashing ${source} into one commit… (Claude writes its message)`);
       const res = await api('/api/merge', { source, target, unfinishedOk, ...(method ? { method } : {}) });
       if (res.status === 'clean') {
         const undo = res.before && res.after ? { label: 'Undo', run: () => undoMerge(target, res.before, res.after) } : null;
-        const how = res.method === 'squash' ? `Combined ${source} into one step on ${target}` : `Merged ${source} → ${target}`;
+        const how = res.method === 'squash' ? `Squashed ${source} into one commit on ${target}` : `Merged ${source} → ${target}`;
         // Linked GitHub issues: closed now, or closing by themselves once the main line is sent there (see taskIssues.js).
         const { closedNote, notes } = mergeIssueNotes(res, target);
         toast(`${how}${closedNote}`, 'ok', undo);
@@ -785,9 +794,9 @@ export default function App() {
 
   const acceptedNote = (res) => {
     if (res?.wanted === 'squash' && res.how !== 'squash') {
-      toast(`GitHub doesn't allow combining steps in this project, so PR #${res.number} went in keeping all its steps.`, 'warn');
+      toast(`GitHub doesn't allow squash merging in this project, so PR #${res.number} went in keeping all its commits.`, 'warn');
     } else if (res?.wanted === 'merge' && res.how === 'squash') {
-      toast(`GitHub only allows combining steps in this project, so PR #${res.number} went in as one step.`, 'info');
+      toast(`GitHub only allows squash merging in this project, so PR #${res.number} was squashed into one commit.`, 'info');
     }
   };
 
@@ -1615,13 +1624,9 @@ export default function App() {
     const at = drag?.moved ? mainDropLine({ lines, defaultBranch: state.defaultBranch, source: drag.source, view, right: drag.right }) : null;
     return at && { ...at, d: `M${at.x1},${at.y} L${at.x2},${at.y}` };
   })();
-  // Open PRs from someone else's copy of the project: a faint line from deep space (below the picture) to the
-  // commit on the main line where the PR's work started (see forkPrs.js).
-  const forkDrawn = !showForkPrs ? [] : forkPrLines(state.openPrs?.forks, nodes, state.defaultBranch).map((f, i) => {
-    const touch = forkTouch({ x: f.at.x * view.k + view.x, y: f.at.y * view.k + view.y }, f.slot);
-    const origin = forkOrigin(touch, i, stageH);
-    return { ...f, touch, origin, geo: forkGeometry(origin, touch, stageH), text: forkPrText(f.pr, { defaultBranch: state.defaultBranch }) };
-  });
+  // Open PRs from someone else's copy of the project: a row each, like a branch's, out of the commit where the PR's
+  // work started (see placeForkRows in layout.js), with the words for its label (see forkPrs.js).
+  const forkRows = (graph.forkLines ?? []).map((f) => ({ ...f, text: forkPrText(f.pr, { defaultBranch: state.defaultBranch, maxTitle: forkTitleMax(phone) }) }));
   // The commands that ran on each version drawn (only the runs in a Console tab): a badge on its dot (see
   // CommitRuns.jsx).
   const runsBy = runsByCommit(state.chatJobs ?? [], state.consoleTabs ?? []);
@@ -1631,6 +1636,7 @@ export default function App() {
   // Red when it clashes with where it would go in (GitHub's answer, the app's own check, or the check against main).
   const proposedAll = prLinks({
     lines,
+    forkLines: graph.forkLines,
     prs: state.prs,
     githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
     goingIn,
@@ -1653,14 +1659,16 @@ export default function App() {
   const prMarks = new Map(proposed.map((p) => [p, claudeMarkFor(p.number, p.branch)]));
   // The badges go on a clear spot of their line, away from branch names and the rest (see prBadges.js).
   const prPlaces = placePrBadges(proposed, proposed.length ? pictureObstacles({
-    lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed,
+    lines, nodes, remoteMarks: [...remoteMarks, ...combinedMarks], releaseMarks, links: proposed, forkLines: graph.forkLines,
     pin: hereNode ? { ...herePinSpace(state), node: hereNode } : null,
     nameWidth: (l) => labelWidth(l.name, l.remote, state, { nameRow: true, chips: chipsFor(l.name, l.remote).width }),
     subText: (l) => labelSubText(l.name, l.remote, state),
   }) : [], { mark: (p) => prMarks.get(p) });
   const hidePrLine = (p) => {
     setPrLineHidden(p, true);
-    toast(`The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
+    toast(p.fork
+      ? `PR #${p.number} from ${p.owner ? `${p.owner}'s` : "someone's"} copy is hidden from the picture. Settings can show it again.`
+      : `The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
       'info', { label: 'Undo', run: () => setPrLineHidden(p, false) });
   };
   const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
@@ -1811,7 +1819,7 @@ export default function App() {
             aria-pressed={consoleOpen}
             title={consoleOpen
               ? `Close the Console (what runs there goes on)${phone && standTitle ? `. ${standTitle}` : ''}`
-              : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now)` : ''}`}
+              : `Show the Console: jobs from every branch and chat, to run again or start your own${phone && standTitle ? ` (${standTitle})` : !phone && consoleRunningNow ? ` (${consoleRunningNow === 1 ? 'a job runs' : `${consoleRunningNow} jobs run`} there now${consoleStand.outside > 0 && consoleStand.outside < consoleRunningNow ? `, ${consoleStand.outside} of them outside the queue` : ''})` : ''}`}
           >
             {phone ? <PhoneLines text={consoleWorkLabel(consoleStand)} /> : consoleRunningNow ? `Console · ${runningMark(consoleRunningNow)}` : 'Console'}
           </button>
@@ -1929,24 +1937,6 @@ export default function App() {
               </feMerge>
             </filter>
           </defs>
-          {/* PRs from someone else's copy of the project: faint lines drifting up from space to where their work started */}
-          {forkDrawn.map((f, i) => {
-            const gid = `fork-fade-${i}`;
-            return (
-              <g key={`fork-${f.pr.number}`} className={`fork-line ${selectedForkPr === f.pr.number ? 'selected' : ''}`}
-                 onClick={(e) => { e.stopPropagation(); selectForkPr(f.pr.number); }} onPointerDown={(e) => e.stopPropagation()}>
-                <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={f.origin.x} y1={f.origin.y} x2={f.touch.x} y2={f.touch.y}>
-                  <stop offset="0" className="fade-out" />
-                  <stop offset="1" className="fade-in" />
-                </linearGradient>
-                <path className="hit" d={f.geo.d} />
-                <path className="strand" d={f.geo.d} style={{ stroke: `url(#${gid})` }} />
-                <circle className="touch" cx={f.touch.x} cy={f.touch.y} r={3} />
-                <text className="name" x={f.geo.label.x + 10} y={f.geo.label.y}>{f.text.label}</text>
-                <title>{f.text.title}</title>
-              </g>
-            );
-          })}
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`} className={sliding || graph?.moved?.length ? 'lanes-slide' : undefined}>
             {/* older history folded away: lines fade out to the left, into space */}
             {history && (
@@ -2012,6 +2002,25 @@ export default function App() {
                 </g>
               );
             })}
+
+            {/* PRs from someone else's copy: a row each, coming in faint from space where it leaves the main line and
+                turning solid toward its end (their end-dots and labels are drawn with the branches' further down) */}
+            {forkRows.map((f) => {
+              const d = flowPath(f.points, theme.shape);
+              const gid = `fork-fade-${f.number}`;
+              return (
+                <g key={`fork-${f.number}`} className={`fork-row ${selectedForkPr === f.number ? 'selected' : ''}`}
+                   onClick={(e) => { e.stopPropagation(); selectForkPr(f.number); }}>
+                  <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={f.start.x} y1={0} x2={f.tip.x} y2={0}>
+                    <stop offset="0" className="fade-out" />
+                    <stop offset="0.75" className="fade-in" />
+                  </linearGradient>
+                  <path className="hit" d={d} />
+                  <path className="core" d={d} style={{ stroke: `url(#${gid})` }} />
+                  <title>{f.text.title}</title>
+                </g>
+              );
+            })}
             </g>
 
             {/* the way back into older history: click the faded start of the main line to see more of it */}
@@ -2039,11 +2048,12 @@ export default function App() {
 
             {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
             {proposed.map((p) => (
-              <g key={`pr-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''} ${selected === p.line ? 'selected' : ''} ${hoveredPr === p.branch ? 'hover' : ''}`}
-                 onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
+              <g key={`pr-${p.key}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''} ${(p.fork ? selectedForkPr === p.number : selected === p.line) ? 'selected' : ''} ${hoveredPr === p.key ? 'hover' : ''}`}
+                 onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.key, at: { x: e.clientX, y: e.clientY } }); }}>
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
                 {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
+                <path className="arrow" d={p.arrow} />
                 <title>{prLinkTitle(p, githubCheckedAt)}</title>
               </g>
             ))}
@@ -2130,9 +2140,9 @@ export default function App() {
                       const y = -22 - 13 * (notes.length - 1 - i);
                       const text = <text className={`note ${n.warn ? 'warn' : ''}`} x={-12} y={y} textAnchor="end">{n.text}</text>;
                       if (!n.unsaved && !n.untracked) return <g key={i}>{text}</g>;
-                      // The "unsaved changes" (or "new files") note opens them: its own click target, so it never starts a drag of the pin.
+                      // The "uncommitted changes" (or "untracked files") note opens them: its own click target, so it never starts a drag of the pin.
                       const w = textWidth(n.text, 10.5) + 8;
-                      const see = n.unsaved ? 'See the unsaved changes' : 'See the new files';
+                      const see = n.unsaved ? 'See the uncommitted changes' : 'See the untracked files';
                       return (
                         <g key={i} className="note-link" role="button" tabIndex={0} aria-label={see}
                            onPointerDown={(e) => e.stopPropagation()}
@@ -2186,9 +2196,6 @@ export default function App() {
                         <tspan className="count" dx={8}>{commitCountText(count, l.name === state.defaultBranch)}</tspan>
                       )}
                       {sync && <tspan className="sync" dx={8}>{sync.text}</tspan>}
-                      {prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs }) != null && (
-                        <tspan className="pr-tag" dx={8}>PR #{prTagFor(l.name, { openPrs: state.openPrs, prs: state.prs })}</tspan>
-                      )}
                       {!l.remote && state.customisation?.isCustomisation && branchTag(branchSuggestion(state.customisation, l.name)) && (
                         <tspan className={`suggestion-tag suggestion-${branchSuggestion(state.customisation, l.name).state}`} dx={8}>
                           {branchTag(branchSuggestion(state.customisation, l.name))}
@@ -2210,7 +2217,7 @@ export default function App() {
                         <title>{`${planProgress(job).label} (Claude's plan; surprises can add steps)\n${planProgress(job).title}`}</title>
                       </g>
                     )}
-                    {unfinished && <text className={`sub ${unfinished.reason === 'limit' ? 'out-of-usage' : 'fail'}`} y={16}>{unfinished.text} — click for details<title>{unfinished.long}</title></text>}
+                    {unfinished && <text className={`sub ${unfinished.reason === 'limit' ? 'out-of-usage' : 'fail'}`} y={16}>{unfinishedSubText(unfinished)}<title>{unfinished.long}</title></text>}
                     {job?.status !== 'running' && !unfinished && prClash(l.name) && (
                       <text className="sub fail" y={16}>{prClashText(prClash(l.name))}</text>
                     )}
@@ -2222,6 +2229,25 @@ export default function App() {
               );
             })}
 
+            {/* the ends of the rows of PRs from someone else's copy: a hollow dot, the label (the title shortened, all of it
+                in the hover text) and the "from someone's copy" tag under it */}
+            {forkRows.map((f) => (
+              <g key={`fork-head-${f.number}`} className={`fork-head ${selectedForkPr === f.number ? 'selected' : ''}`}
+                 style={{ transform: `translate(${f.tip.x}px,${f.tip.y}px)` }}
+                 onClick={(e) => { e.stopPropagation(); selectForkPr(f.number); }}>
+                <circle className="touch-hit" r={22} />
+                <circle className="handle" r={9} />
+                <g className="label" transform={`translate(18,${labelOffsetY(f.lane)})`}>
+                  <text className="name">{f.text.label}</text>
+                  <g className="fork-tag" transform="translate(0,8)">
+                    <rect width={forkTagWidth()} height={15} rx={7.5} />
+                    <text x={5} y={11}>{f.text.tag}</text>
+                  </g>
+                </g>
+                <title>{f.text.title}</title>
+              </g>
+            ))}
+
             {/* PR badges, drawn last so nothing covers them even where the picture has no clear spot */}
             {proposed.map((p) => {
               const badge = prBadgeText(p);
@@ -2229,15 +2255,15 @@ export default function App() {
               const mark = prMarks.get(p);
               const row = badge ? badgeRow(badge, mark?.short ?? null, !!mark?.busy) : null;
               return (
-                <g key={`pr-badge-${p.branch}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''}`}
-                   onMouseEnter={() => setHoveredPr(p.branch)} onMouseLeave={() => setHoveredPr(null)}
-                   onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.branch, at: { x: e.clientX, y: e.clientY } }); }}>
+                <g key={`pr-badge-${p.key}`} className={`pr-link ${p.conflict && !p.goingIn ? 'conflict' : ''} ${p.goingIn ? 'going-in' : ''}`}
+                   onMouseEnter={() => setHoveredPr(p.key)} onMouseLeave={() => setHoveredPr(null)}
+                   onClick={(e) => { e.stopPropagation(); setPrMenu({ key: p.key, at: { x: e.clientX, y: e.clientY } }); }}>
                   {badge && (
                     <g className="badge" style={{ transform: `translate(${at.badge.x}px,${at.badge.y}px)` }}
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={row.badgeX - pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
                       <text textAnchor="middle" x={row.badgeX} y={3.5}>{badge}</text>
-                      <title>{`Open PR #${p.number}: what it changes, its comments, and where you can review or accept it.`}</title>
+                      <title>{`Open PR #${p.number} (${p.fork ? `from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}): what it changes, its comments, and where you can review or accept it.`}</title>
                     </g>
                   )}
                   {badge && mark && (
@@ -2256,6 +2282,8 @@ export default function App() {
             })}
           </g>
         </svg>
+        {/* Claude is signed out: the start screen's check, here too (see SignedOutNotice.jsx). */}
+        <SignedOutNotice />
         {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {/* "Bringing PR #25 into your main line…", and what to do when it can't simply catch up (see prCatchUp.js). */}
@@ -2271,7 +2299,7 @@ export default function App() {
       {/* The key to the line colours, floating in the bottom-left corner above the task list's button (and beside the
           chat when it takes room on the left, like that button). */}
       <Legend dragging={drag?.moved ? drag.source : null} defaultBranch={state.defaultBranch} hasRemote={hasRemote} hasProposed={proposed.length > 0}
-              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkDrawn.length > 0} hasCombined={combinedLinks.length > 0} besideChat={chatDocked} />
+              hasClashingPr={proposed.some((p) => p.conflict)} hasForkPrs={forkRows.length > 0} hasCombined={combinedLinks.length > 0} besideChat={chatDocked} />
 
       <SidePanel
         open={!!(selected || selectedCommit || selectedFork)}
@@ -2328,7 +2356,7 @@ export default function App() {
         onSendMain={sendMain}
         sendingMain={sendingMain}
         onSendBranch={sendBranch}
-        onReviewBranch={setBranchReview}
+        onReviewBranch={openBranchReview}
         onReviewPr={(pr) => setReviewing({ number: pr.number, hint: { title: pr.title, branch: pr.branch, base: pr.base } })}
         onFixPrClash={async (pr) => {
           try {
@@ -2363,7 +2391,7 @@ export default function App() {
               target={codeSpace.target}
               onReview={() => (codeSpace.fromReview ? leaveCodeSpace() : codeSpace.pr
                 ? setReviewing({ number: codeSpace.pr.number, hint: { title: codeSpace.pr.title, branch: codeSpace.pr.branch, base: codeSpace.pr.base } })
-                : setBranchReview(codeSpace.branch))}
+                : openBranchReview(codeSpace.branch))}
               // "New task here": the task starts from the branch on show, since the piece of code was picked there
               // (the main line for a PR or a remote branch).
               onNewTask={(focus) => openNewTask({
@@ -2475,11 +2503,11 @@ export default function App() {
       )}
       {envOpen && <EnvironmentDialog project={state.repo.name} onClose={() => { setEnvOpen(false); setEnvTick((n) => n + 1); }} />}
       {prMenu && (() => {
-        const p = proposed.find((o) => o.branch === prMenu.key);
+        const p = proposed.find((o) => o.key === prMenu.key);
         return p ? (
-          <PrLineMenu key={p.branch} at={prMenu.at} hasNumber={p.number != null} onClose={closePrMenu}
-            title={p.number != null ? `PR #${p.number}: ${p.branch} into ${p.base}` : `The PR of ${p.branch}`}
-            onOpen={() => setReviewing(prLinkReview(p))} onBranch={() => setSelected(p.line)} onHide={() => hidePrLine(p)} />
+          <PrLineMenu key={p.key} at={prMenu.at} hasNumber={p.number != null} onClose={closePrMenu} fork={!!p.fork}
+            title={p.number != null ? `PR #${p.number}: ${p.fork ? `${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}` : `The PR of ${p.branch}`}
+            onOpen={() => setReviewing(prLinkReview(p))} onBranch={() => (p.fork ? selectForkPr(p.number) : setSelected(p.line))} onHide={() => hidePrLine(p)} />
         ) : null;
       })()}
       {runsMenu && runsBy.has(runsMenu.sha) && (
@@ -2503,6 +2531,7 @@ export default function App() {
         <Suspense fallback={null}>
           <BranchReviewDialog
             branch={branchReview}
+            at={branchReviewAt}
             onClose={() => setBranchReview(null)}
             onReviewPr={state.prs?.[branchReview]?.state === 'open'
               ? () => {
@@ -2628,6 +2657,8 @@ export default function App() {
         onMerge={(key, accept) => taskApi('/api/tasks/plan/merge', { key, accept })}
         onAcceptSuggestion={(id) => taskApi('/api/tasks/accept', { id })}
         onDeclineSuggestion={(id) => taskApi('/api/tasks/remove', { id })}
+        onRetryTask={(id) => taskApi('/api/tasks/retry', { id })}
+        onRemoveTask={(id) => taskApi('/api/tasks/remove', { id })}
         branches={state.branches.map((b) => b.name)}
         defaultBranch={state.defaultBranch}
         onShowBranch={(name) => state.branches.some((b) => b.name === name) ? setSelected(name) : toast(`The branch ${name} isn't there any more`)}
@@ -2673,7 +2704,7 @@ export default function App() {
               if (there) toast(`Sent “${task.title}” to ${there.name}.`, 'info', { label: `Open ${there.name}`, run: () => window.location.assign(projectPage(there.id)) });
             }}
             onCancel={() => setOpenTask(null)}
-            onEdit={({ prompt, base, onBase, issues, attachments }) => taskApi('/api/tasks/edit', { id: task.id, prompt, base, onBase, issues, attachments }, { rethrow: true })}
+            onEdit={({ prompt, title, base, onBase, issues, attachments }) => taskApi('/api/tasks/edit', { id: task.id, prompt, title, base, onBase, issues, attachments }, { rethrow: true })}
             onModel={(model) => taskApi('/api/tasks/model', { id: task.id, model }, { rethrow: true })}
             onBuild={() => startTask(task.id, { rethrow: true })}
             onPlanBuild={() => startTask(task.id, { rethrow: true, plan: true })}
@@ -2776,6 +2807,7 @@ export default function App() {
           defaultBranch={state.defaultBranch}
           initialTitle={prTitle(prFor, state.jobs[prFor])}
           initialBody={prBody(state.jobs[prFor], issuesFor(prFor, state.tasks?.tasks))}
+          fromTask={draftFromTask(state.jobs[prFor])}
           canRunApp={!!update?.canSwitch}
           runningFrom={update?.branch}
           onCancel={() => setPrFor(null)}
@@ -2851,7 +2883,7 @@ export default function App() {
 function Toast({ toast: t, onClose }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
-  const left = useRef(t.action ? 12000 : 5000); // time still to go before it closes by itself
+  const left = useRef(t.action ? ACTION_TOAST_MS : 5000); // time still to go before it closes by itself
   const timer = useRef(null);
   const since = useRef(0);
   const pause = () => {
@@ -2908,7 +2940,8 @@ function Toast({ toast: t, onClose }) {
 /** The hover text of a PR's dashed line: where it goes, whether it clashes, and how fresh GitHub's answer is. */
 function prLinkTitle(p, checkedAt) {
   const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
-  const parts = [`${p.branch} is proposed to go into ${p.base}${pr}. It goes in once the PR is accepted on GitHub.`];
+  const who = p.fork ? `The change from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch;
+  const parts = [`${who} is proposed to go into ${p.base}${pr}; the arrow points to where it would go in. It goes in once the PR is accepted on GitHub.`];
   if (p.behindHere) parts.push(`Drawn from ${p.line}, the newer version on GitHub: ${p.branch} here doesn't have its newest changes yet.`);
   if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
   const when = checkedAt ? ` (checked ${ago(checkedAt)})` : '';
@@ -3000,12 +3033,12 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasCombined && (
-        <span title="A dotted line leads from a branch to the one step its changes went in as, all combined. Click it to look at that step.">
-          <i className="combined-swatch" />joined as one step
+        <span title="A dotted line leads from a branch to the one commit its changes were squashed into. Click it to look at that commit.">
+          <i className="combined-swatch" />squashed
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line with a PR number joins a branch to the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
+        <span title="A dashed line from a branch's end, with its PR's number and where it goes (PR #6 → main), arrows into the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}
@@ -3015,8 +3048,8 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasForkPrs && (
-        <span title="Faint lines rising from the bottom are changes other people suggested from their own copy of the project (open PRs on GitHub). Click one to look at it. They can be hidden in Settings.">
-          <i className="fork-swatch" />suggested from someone's copy
+        <span title="Rows that come in faint from space and end in a hollow dot are changes other people suggested from their own copy of the project (open PRs on GitHub). Each starts where its work started on the main line. Click one to look at it. They can be hidden in Settings.">
+          <i className="fork-swatch" />PR from someone's copy
         </span>
       )}
     </div>
@@ -3089,26 +3122,6 @@ function syncTitle(remote) {
 
 function remoteTitle(name) {
   return `${name} is a branch on GitHub. It is shown as it was last downloaded and is never changed from here.`;
-}
-
-// A first guess at a PR's title: the first line of Claude's task, or the branch name in words.
-function prTitle(branch, job) {
-  const line = job?.kind !== 'resolve' && job?.prompt?.split('\n').find((l) => l.trim())?.trim();
-  if (line) return line.length > 72 ? `${line.slice(0, 71).trimEnd()}…` : line;
-  const words = branch.replace(/^(feature|fix|resolve)\//, '').replace(/[-_/]+/g, ' ').trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-// A first guess at a PR's description: what Claude was asked to do and what it said it did. `issues`: the GitHub
-// issues the branch's work resolves, each on its own "Closes #N" line so GitHub closes them when the PR is accepted
-// (the server adds any that are missing, too).
-function prBody(job, issues = []) {
-  const parts = [];
-  if (job?.prompt) parts.push(`## What was asked\n\n${job.prompt.trim()}`);
-  if (job?.summary) parts.push(`## What changed\n\n${job.summary.trim()}`);
-  parts.push('_Made with Branch Space._');
-  if (issues.length) parts.push(issues.map((n) => `Closes #${n}`).join('\n'));
-  return parts.join('\n\n');
 }
 
 // The end of a merge message about issues that changed on GitHub because of it: "; issue #3 closed on GitHub".

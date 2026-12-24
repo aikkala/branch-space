@@ -1,0 +1,10 @@
+done:
+  - When a task's branch name is taken at start (two tasks picked the same name), it retries with the next free name
+  - Other start failures are not retried
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A task whose branch name clashes is started again on the next free name instead of failing
+    done: [1, 2]
+    files: [server/tasks.js, server/jobs.js, server/tasks.test.js]
+    evidence:
+      - { kind: test, what: Retry and no-retry test, test: server/tasks.test.js, result: 83 pass }

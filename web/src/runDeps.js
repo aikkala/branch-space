@@ -14,7 +14,7 @@ const short = (sha) => (sha ? String(sha).slice(0, 7) : '');
 export function depWhat(d) {
   if (!d) return '';
   if (d.use) return `branch ${d.use}${d.sha ? ` (${short(d.sha)})` : ''}`;
-  const bits = [d.on ? `on ${d.on}` : d.sha ? 'on no branch' : null, short(d.sha) || null, d.unsaved ? 'with unsaved changes' : null].filter(Boolean);
+  const bits = [d.on ? `on ${d.on}` : d.sha ? 'on no branch' : null, short(d.sha) || null, d.unsaved ? 'with uncommitted changes' : null].filter(Boolean);
   return `its own folder as it is${bits.length ? ` (${bits.join(', ')})` : ''}`;
 }
 
@@ -115,14 +115,14 @@ export function withoutChoice(choice, path) {
 /**
  * What "Run again" on a Console job will use from other projects, for its hover text: "It uses lib on branch feature/x
  * and other's own folder (on main)." When a branch it would use is gone from that project: "lib has no branch
- * feature/x any more: pick which version to use first." '' when it uses none. `deps`: the server's rerun plan (each as
+ * feature/x any more: pick which commit to use first." '' when it uses none. `deps`: the server's rerun plan (each as
  * RunDeps.view gives it, with `missing` for a gone branch; see Chats.rerunPlan).
  */
 export function rerunDepsWords(deps) {
   const list = (deps ?? []).filter((d) => d?.path);
   if (!list.length) return '';
   const gone = list.filter((d) => d.missing);
-  if (gone.length) return `${gone.map((d) => `${d.name} has no branch ${d.use} any more`).join('; ')}: pick which version to use first.`;
+  if (gone.length) return `${gone.map((d) => `${d.name} has no branch ${d.use} any more`).join('; ')}: pick which commit to use first.`;
   const parts = list.map((d) => (d.use ? `${d.name} on branch ${d.use}` : `${d.name}'s own folder${d.on ? ` (on ${d.on})` : ''}`));
   return `It uses ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
 }

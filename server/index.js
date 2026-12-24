@@ -27,6 +27,7 @@ import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { routeUpgrade } from './pty.js';
 import { allowedHost, allowedHostsFrom, guardRequests } from './requestGuard.js';
+import { proofFor, requireToken, tokenFrom, upgradeLoggedIn, withToken } from './loginToken.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
@@ -45,11 +46,12 @@ import { gatherDetails, listPlaces } from './diagnostics.js';
 import { LimitWatch, Notifier, notifyRouter } from './notify.js';
 import { LeftoverPilot, leftoverRouter } from './leftover.js';
 import { manifestHandler } from './homeScreen.js';
-import { appendLog, captureConsole, logFile, readLog } from './appLog.js';
-import { endBySignal, receivedText } from './howItEnded.js';
+import { captureConsole, logFile, readLog } from './appLog.js';
+import { stopBySignal } from './howItEnded.js';
 import { LoginStart, loginStartRouter, startMethod } from './loginStart.js';
 import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
+import { noteRunning, runningNotes } from './running.js';
 import { Resources } from './resources.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
@@ -290,12 +292,20 @@ async function updateState(project) {
 let stopping = false;
 // Ended from outside (Ctrl-C, the terminal closed, logging out): say so in the app log, unless the `branch-space`
 // command started this server (it says so itself), then end as the signal would have (see howItEnded.js). No update
-// restart starts after this.
+// restart starts after this. The Console's commands and handed-over RUN-AFTER commands run in their own process group,
+// which the signal doesn't reach, so they are ended too (SIGTERM now, SIGKILL 2 seconds later; see endTrackedGroups).
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
     stopping = true;
-    if (process.env.BRANCH_SPACE_SUPERVISED !== '1') appendLog({ source: 'server', ...receivedText(sig) });
-    endBySignal(sig);
+    // The picture's git answers learnt in the last few seconds are written first (see gitAnswers.js).
+    for (const project of projects.values()) {
+      try {
+        project.keepGitAnswers?.();
+      } catch {
+        /* stop all the same */
+      }
+    }
+    stopBySignal(sig, { supervised: process.env.BRANCH_SPACE_SUPERVISED === '1' });
   });
 }
 function refuseWhileUpdating() {
@@ -653,6 +663,11 @@ const app = express();
 // another web site open in the browser can't make it run anything, also not by pointing a name of its own at 127.0.0.1.
 const hosts = allowedHostsFrom(STATE_DIR);
 app.use(guardRequests(STATE_DIR, { hosts }));
+// And only for whoever has the login token in <home>/token (see loginToken.js): other user accounts on this computer can
+// reach 127.0.0.1 too. (Made now, so the address printed below has it.)
+const tokens = tokenFrom(STATE_DIR);
+tokens.current();
+app.use(requireToken(tokens, { port: PORT }));
 // (Room for a long list of ticked files, see the Console's "Also delete files".)
 app.use(express.json({ limit: '1mb' }));
 
@@ -666,7 +681,16 @@ function wrap(fn) {
 
 // Lets the `branch-space` command (and the pages) tell that Branch Space runs on this port, and what is open.
 // home: the folder this Branch Space keeps everything in; the command only opens projects in one with the same folder.
-app.get('/api/hello', (_req, res) => res.json({ app: 'branch-space', mode: 'host', home: STATE_DIR, testCopy, projects: summaries() }));
+// Answered without the login token too (the command asks before it knows whose copy this is), but then without the
+// projects. `login`: it needs the token; `proof`: the answer to ?challenge=…, showing it knows the token (see proofFor).
+app.get('/api/hello', (req, res) => {
+  const challenge = typeof req.query.challenge === 'string' ? req.query.challenge.slice(0, 200) : '';
+  res.json({
+    app: 'branch-space', mode: 'host', home: STATE_DIR, testCopy, login: true,
+    ...(challenge ? { proof: proofFor(tokens.current(), challenge, PORT) } : {}),
+    ...(req.loggedIn ? { projects: summaries() } : {}),
+  });
+});
 
 app.get('/api/projects', (_req, res) => res.json({ projects: summaries() }));
 
@@ -941,11 +965,13 @@ app.get('/api/log', (req, res) => {
 
 // "Add to Home Screen": the app's name, icon and colours for the page asking (web/src/homeScreen.js links it), so
 // the icon opens that project's page, or the start screen. Under /api/ so the Vite dev page passes it on too.
-app.get('/api/manifest', manifestHandler((id) => {
+// (The browser fetches it without its cookies, so without the login token: then no project's name is given away.)
+app.get('/api/manifest', (req, res, next) => (req.loggedIn ? manifestNamed(req, res, next) : manifestHandler(() => null)(req, res, next)));
+const manifestNamed = manifestHandler((id) => {
   if (projects.has(id)) return projects.get(id).name;
   const found = findRecent(id);
   return found ? path.basename(found) : null;
-}));
+});
 
 app.all('/api/*', (_req, res) => res.status(404).json({ error: 'Unknown request' }));
 
@@ -958,8 +984,11 @@ if (fs.existsSync(dist)) {
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
-// (Only Branch Space's own page, at an address it answers to, may connect: see routeUpgrade in pty.js.)
-server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, { projectOf: (id) => projects.get(id), wss, hostAllowed: (host) => allowedHost(host, { extra: hosts.names() }) }));
+// (Only Branch Space's own page, at an address it answers to and with the login token, may connect: see routeUpgrade
+// in pty.js.)
+server.on('upgrade', (req, socket, head) => routeUpgrade(req, socket, head, {
+  projectOf: (id) => projects.get(id), wss, hostAllowed: (host) => allowedHost(host, { extra: hosts.names() }), loggedIn: (r) => upgradeLoggedIn(r, tokens, PORT),
+}));
 
 updater?.on('status', () => {
   for (const p of projects.values()) p.broadcast({ type: 'graph' });
@@ -994,5 +1023,11 @@ server.on('error', (err) => {
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`branch-space: http://127.0.0.1:${PORT}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
+  // Started by hand (`node server/index.js`), with nothing else keeping a note: leave one, so `branch-space --stop` finds
+  // it on its port whatever that is (the command and scripts/self-host.sh keep their own, see running.js).
+  if (process.env.BRANCH_SPACE_LOG_BY_PARENT !== '1' && !runningNotes(STATE_DIR).some((n) => n.port === PORT)) {
+    process.on('exit', noteRunning({ home: STATE_DIR, port: PORT, way: 'server' }));
+  }
+  // (With the login token: the page keeps it once opened. The `branch-space` command prints its own address too.)
+  console.log(`branch-space: ${withToken(`http://127.0.0.1:${PORT}/`, tokens.current())}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
 });

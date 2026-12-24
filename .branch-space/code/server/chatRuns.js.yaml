@@ -15,9 +15,12 @@ symbols:
   mayRunUnasked:
     description: Whether a command can run without asking, being always allowed and still a simple run of an existing script.
     fingerprint: 24bacc8e
+  tidyCommand:
+    description: Tidies a command block's text, trimming each line and dropping blank ones except inside here-document bodies, which stay exactly as written (indentation, blank lines, tabs before a <<- end word).
+    fingerprint: 23e54b70
   runBlock:
     description: "Reads one run block Claude wrote into the command, the name it gave it, where it said the command runs, the other branch it should run on, if it named one, and Claude's plain line on what it does (about=\"…\", see textAsked). A command always runs straight away on its card, so the words older blocks used to send one to the Console or the queue are no longer heeded; an empty or far too long command stays in the reply. It also reads the environment variables Claude set for that run on the block's first line (env=\"NAME=value\", see envAsked); Claude's own words and the variables' values are taken out first, so they are never taken for the other words."
-    fingerprint: "7696b547"
+    fingerprint: "ed12e7a6"
   envAsked:
     description: "The environment variables a run or job block sets for that one run (env=\"CUDA_VISIBLE_DEVICES=\", repeated for several), in order, the last value of a name winning; a name that can't be one is left out. None is secret, as Claude wrote them and the person sees them before approving."
     fingerprint: b81517a9
@@ -46,8 +49,8 @@ symbols:
     description: Why the project folder wasn't switched while something runs in it, naming each running command and where it comes from (the Console, the queue, a chat).
     fingerprint: d492eb80
   unsavedFolderWords:
-    description: Why the project folder wasn't switched while files in it have unsaved changes.
-    fingerprint: 9ab65323
+    description: Why the project folder wasn't switched while files in it have uncommitted changes.
+    fingerprint: 757ad664
   openElsewhereWords:
     description: Why the project folder wasn't switched to a branch that is open in another folder, saying when that folder is one of Branch Space's own.
     fingerprint: 85c3860e
@@ -65,8 +68,8 @@ symbols:
     fingerprint: 49adde36
   startCommand:
     description: Runs a command in a folder and passes its output on as it comes. What it returns reaches the command and whatever it started like a terminal does, with Stop sending only Ctrl+C (no timer, so clean-up can take as long as it needs) and Force stop ending it at once; a third way (stop, then force after 3 seconds) is for when the chat is removed and nobody is left to press Force stop.
-    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D.
-    fingerprint: abea1826
+    notes: On Windows, where Ctrl+C can't be sent to a child process, Stop ends the command as before and Force stop ends it with everything it started. When asked, the command can also be typed to while it runs (the person answering a program's question), and told nothing more is coming, like Ctrl+D. The command runs in its own process group, which Ctrl-C to the app doesn't reach, so it is noted to be ended when the app is stopped by a signal.
+    fingerprint: "56065174"
   outputSoFar:
     description: The latest part of a running command's output that Claude is shown, its last few hundred lines and not too many characters, with how many lines that is and whether earlier output was left out.
     fingerprint: d93af4de

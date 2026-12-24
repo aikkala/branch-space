@@ -13,3 +13,6 @@ symbols:
   fullIssueBody:
     description: The issue's text as it will appear on GitHub, with Claude's guess at the cause and the extra information the person kept after the main part.
     fingerprint: 81d61da4
+  withAppLog:
+    description: "The issue's extra information with the attached app log and version section after it."
+    fingerprint: e1eac0f7

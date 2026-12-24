@@ -3,8 +3,8 @@ description: >
 symbols:
   labelWidth:
     description: >
-      About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. A long name counts as drawn, shortened, so an open PR's dashed line turns sooner. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that. The chips after the name for other projects' branches count too, when their width is given.
-    fingerprint: b8e1671e
+      About how wide a branch's label is on screen: the wider of its name row and the small text under it, including the note that its PR clashes. A long name counts as drawn, shortened, so an open PR's dashed line turns sooner. Asked for the name row only, it leaves the text under the name out, since an open PR's dashed line runs above that. The chips after the name for other projects' branches count too, when their width is given. (A PR's number is not after the name: it is on the PR's dashed line.)
+    fingerprint: 6deb5609
   shortBranchName:
     description: >
       A long branch name shortened with "…" for the picture, keeping its start. For names like suggestion/… (also with origin/ or an owner in front) the part after the last slash stays readable, and words are cut between, not in the middle.
@@ -20,7 +20,7 @@ symbols:
   labelSubTexts:
     description: >
       Every line of small text drawn under a branch's name: how a remote branch relates to the one here, "Claude working · …" (its longest version, so the picture doesn't jump), unfinished work, the note that its PR clashes, or that Claude is thinking of ideas.
-    fingerprint: b0795e8d
+    fingerprint: 4f0e475b
   labelSubText:
     description: The longest of the lines of small text under a branch's name (or nothing), for keeping PR badges off it.
     fingerprint: 65cd12a2
@@ -29,8 +29,9 @@ symbols:
       The open PR of a branch that can no longer be accepted as it is, or nothing. Not for a branch here that is only behind GitHub's copy, whose PR may already have been fixed from another copy of the project.
     fingerprint: 080a7d15
   prClashText:
-    description: The note under a branch's name saying its PR clashes, such as "PR #12 clashes with main — click for details".
-    fingerprint: c15bc5d0
+    description: >
+      The note under a branch's name saying its PR clashes, such as "PR #12 clashes with main — click for details" ("tap" on a touch screen).
+    fingerprint: 854ad1c4
   commitCountText:
     description: The short note next to a branch's name saying how many commits it has (the main line) or how many new commits it has beyond the main line (other branches).
     fingerprint: "93126081"
@@ -43,3 +44,7 @@ symbols:
   prOffersClashFix:
     description: Whether a branch's panel already offers to fix a clash through its open PR on GitHub, so the separate "Resolve with Claude" should not be offered too.
     fingerprint: fc189f11
+  unfinishedSubText:
+    description: >
+      The note under a branch's name about its unfinished work, ending "— click for details" ("tap" on a touch screen).
+    fingerprint: bc7dd320

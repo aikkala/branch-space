@@ -124,7 +124,7 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
     { id: 'w2', status: 'queued', queue: true },
   ];
   const w = consoleWork(tabs, jobs);
-  assert.deepEqual(w, { running: 3, queued: 2 });
+  assert.deepEqual(w, { running: 3, queued: 2, outside: 1 });
   // A queued command that runs in a Console tab is counted once.
   assert.equal(consoleWork([{ runs: ['q1'] }], [{ id: 'q1', status: 'running', queue: true }]).running, 1);
   assert.equal(consoleWorkLabel({ running: 1, queued: 2 }), 'Console · 1 running · 2 queued');
@@ -134,4 +134,38 @@ test('the phone Console label counts jobs once and leaves out zero parts', async
   assert.equal(consoleWorkTitle({ running: 1, queued: 2 }), 'One job runs in the Console now, and 2 jobs wait in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 1 }), 'One job waits in the queue.');
   assert.equal(consoleWorkTitle({ running: 0, queued: 0 }), '');
+  // (Jobs started outside the queue are counted too, and said apart, as the queue's own count leaves them out.)
+  assert.equal(consoleWorkTitle({ running: 4, queued: 1, outside: 1 }), '4 jobs run in the Console now (1 of them outside the queue), and one job waits in the queue.');
+});
+
+test('notes in the picture say "tap for details" on a touch screen and "click for details" with a mouse', async () => {
+  const { detailsHint, TOUCH_QUERY } = await import('../web/src/touch.js');
+  assert.equal(detailsHint(true), 'tap for details');
+  assert.equal(detailsHint(false), 'click for details');
+  assert.equal(detailsHint(), 'click for details', 'no page to ask (as here): the mouse wording');
+  const before = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = (q) => ({ matches: q === TOUCH_QUERY });
+    assert.equal(detailsHint(), 'tap for details');
+    const { prClashText, unfinishedSubText } = await import('../web/src/branchLabel.js');
+    assert.equal(prClashText({ number: 3, against: 'main' }), 'PR #3 clashes with main — tap for details');
+    assert.equal(unfinishedSubText({ text: 'Out of usage · resets 9 PM' }), 'Out of usage · resets 9 PM — tap for details');
+  } finally {
+    globalThis.matchMedia = before;
+  }
+});
+
+test('hints written for a mouse say tap, double-tap and pinch on a touch screen, and stay as they are with a mouse', async () => {
+  const { tapWords } = await import('../web/src/touch.js');
+  const hint = 'Point at a box to see what is behind it; click a box to fly into it. Scroll to zoom. Double-click one to see it.';
+  assert.equal(tapWords(hint, false), hint);
+  assert.equal(tapWords(hint, true), 'Press and hold a box to see what is behind it; tap a box to fly into it. Pinch to zoom. Double-tap one to see it.');
+  assert.equal(tapWords('Click a file, class or function to read about it.', true), 'Tap a file, class or function to read about it.');
+  // Code Space's hints go through it, and the review, workflow and uncommitted-changes hints don't say "click" at all.
+  const read = (f) => fs.readFileSync(new URL(`../web/src/${f}`, import.meta.url), 'utf8');
+  assert.match(read('CodeSpace.jsx'), /\{tapWords\(loading \? 'Loading…'/);
+  assert.match(read('ReviewView.jsx'), /Open any file, class or function to see what changed in it\./);
+  assert.match(read('WorkflowTour.jsx'), /Pick a step to see what changed in its code\./);
+  assert.match(read('UnsavedChanges.jsx'), /Pick a file to see its diff\./);
+  assert.doesNotMatch(read('unsavedChanges.js'), /Click a file/);
 });

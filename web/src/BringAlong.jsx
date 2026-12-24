@@ -142,7 +142,7 @@ function BringAlongEditor({ items, options, save: send, where = 'your project fo
                     const o = choices.find((c) => c.path === e.target.value);
                     if (o) save(addItem(items, o.path, o.kind));
                   }}>
-            <option value="">{choices.length ? 'Add a file or folder…' : 'No other unsaved files or folders found'}</option>
+            <option value="">{choices.length ? 'Add a file or folder…' : 'No other ignored files or folders found'}</option>
             {choices.map((o) => <option key={o.path} value={o.path}>{o.path}{o.kind === 'folder' ? '/' : ''}</option>)}
           </select>
           <input className="plain" placeholder="or type its place, e.g. config/dev.yaml" value={typed} disabled={saving}

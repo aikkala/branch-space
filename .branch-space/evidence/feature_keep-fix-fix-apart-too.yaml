@@ -1,0 +1,23 @@
+done:
+  - fix/a and fix_a get different folder names (job folder, chat folders, copies, results, evidence storage and file, logs)
+  - Any branch name with an underscore gets the short hash; names with only a lone / (feature/x) keep their readable names
+  - Folders made under the old names keep being found and are moved by the existing folder-move plan only when one branch alone can own them
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: branchSlug adds the short hash whenever the branch name has an underscore, so fix_a becomes fix_a-<hash> and no longer shares fix/a's fix_a
+    done: [1, 2]
+    files: [server/branchFolder.js, server/branchFolder.test.js]
+    evidence:
+      - { kind: test, what: Branch folder name tests, test: server/branchFolder.test.js, result: 7 of 7 pass; the new underscore test fails on the old code (fix_a came out as fix_a) }
+      - { kind: command, what: fix/a and fix_a differ, command: "node -e \"import('./server/branchFolder.js').then(m=>{const a=m.branchSlug('fix/a'),b=m.branchSlug('fix_a');console.log(a,b);process.exit(a!==b&&a==='fix_a'?0:1)})\"", expect: "fix_a fix_a-" }
+  - claim: Old fix_a folders stay put while fix/a owns that name now, and move to the new name when the underscore branch alone can own them
+    done: [3]
+    files: [server/branchFolder.test.js]
+    evidence:
+      - { kind: test, what: Folder move test for underscore names, test: server/branchFolder.test.js }
+      - { kind: command, what: Full test suite, command: npm test, result: 2640 tests, 0 failed }
+  - claim: Docs and Code Space descriptions describe the new rule
+    done: [2]
+    files: [docs/evidence.md, .branch-space/code/server/branchFolder.js.yaml, .branch-space/evidence/feature_keep-fix-fix-apart-too.yaml]
+    evidence:
+      - { kind: text, what: Descriptions updated and confirmed, text: "branch-space map confirm for branchSlug, oldBranchSlug, branchSlugs, moveOldBranchFolders" }

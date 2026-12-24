@@ -1,12 +1,13 @@
 // Run with: npm test — each branch's own overlay environment for its extra packages (conda environment or venv projects).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  BranchEnvs, addedDeps, branchSlug, depsFingerprint, depsIn, ENVS_DIR, isDepFile, overlayAction, overlayDir, overlaysApply,
+  BranchEnvs, addedDeps, depsFingerprint, depsIn, ENVS_DIR, isDepFile, overlayAction, overlayDir, overlaysApply,
 } from './branchEnvs.js';
 import { Repo } from './repo.js';
 
@@ -73,7 +74,8 @@ test('each branch\'s overlay has its own folder in the project\'s data folder, o
   assert.notEqual(a, overlayDir(data, 'feature_a'), 'names that look alike get folders of their own');
   assert.notEqual(a, overlayDir(data, 'feature/b'));
   assert.equal(a, overlayDir(data, 'feature/a'), 'the same branch, the same folder (a later task reuses it)');
-  assert.match(branchSlug('feature/a'), /^feature_a-[0-9a-f]{8}$/);
+  assert.equal(path.basename(a), 'feature_a', 'the shared folder-name rule (branchFolder.js)');
+  assert.match(path.basename(overlayDir(data, 'feature_a')), /^feature_a-[0-9a-f]{8}$/);
   assert.ok(!a.includes('worktrees'));
 });
 
@@ -399,4 +401,14 @@ test('in the app: removing a branch or merging it into the main line takes its o
     proj.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('an overlay built under the old folder name is still removed with its branch', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-legacy-'));
+  const old = path.join(data, ENVS_DIR, `feature_a-${crypto.createHash('sha1').update('feature/a').digest('hex').slice(0, 8)}`);
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(`${old}.json`, '{}');
+  new BranchEnvs(data, {}).remove('feature/a');
+  assert.ok(!fs.existsSync(old) && !fs.existsSync(`${old}.json`));
+  fs.rmSync(data, { recursive: true, force: true });
 });

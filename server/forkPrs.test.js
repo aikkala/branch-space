@@ -1,53 +1,153 @@
-// Run with: npm test — checks the faint lines for PRs from someone else's copy of the project.
+// Run with: npm test — checks the rows for open PRs from someone else's copy of the project, and the one dashed line
+// (with one "PR #N → main" label) that every open PR gets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forkPrText, forkPrLines, forkTouch, forkOrigin, forkGeometry, prTagFor, copyName, loadShowForkPrs } from '../web/src/forkPrs.js';
+import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, copyName, loadShowForkPrs, FORK_TAG } from '../web/src/forkPrs.js';
+import { layout, prLinks, openPrList, DX, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
+import { prBadgeText, placePrBadges, pictureObstacles } from '../web/src/prBadges.js';
 
-const pr = { number: 12, title: 'Faster search', owner: 'alice', author: 'alice', from: 'b', sha: 'x', url: 'u' };
+const pr = { number: 12, title: 'Faster search', owner: 'alice', author: 'alice', base: 'main', from: 'b', sha: 'x', url: 'u' };
 
-test("a PR from someone's copy reads like \"alice's copy · PR #12: <title>\"", () => {
-  assert.equal(forkPrText(pr).label, "alice's copy · PR #12: Faster search");
+test("a PR's row reads \"alice's copy · <title>\", with its number left to its dashed line", () => {
+  const text = forkPrText(pr);
+  assert.equal(text.label, "alice's copy · Faster search");
+  assert.doesNotMatch(text.label, /#12/, 'the number is on the PR line, so it is shown once');
+  assert.equal(text.tag, FORK_TAG);
+  assert.equal(FORK_TAG, "from someone's copy");
   assert.equal(copyName({}), "someone's copy");
-  const long = forkPrText({ ...pr, title: 'x'.repeat(80) }).label;
-  assert.ok(long.length < 80 && long.endsWith('…'));
   const { title } = forkPrText(pr, { defaultBranch: 'main' });
-  assert.match(title, /alice suggested this change/);
-  assert.match(title, /started from this point on main/);
+  assert.match(title, /alice suggested this change \(PR #12: Faster search\)/);
+  assert.match(title, /leaves main/);
   assert.doesNotMatch(title, /fork/i); // plain words
+  // Without a title the number stands in, so the label still says which PR.
+  assert.equal(forkPrText({ ...pr, title: '' }).label, "alice's copy · PR #12");
 });
 
-test('each line touches the commit where its work started, or the oldest one drawn on the main line', () => {
-  const nodes = new Map([
-    ['a', { x: 0, y: 0, branch: 'main' }],
-    ['b', { x: 60, y: 0, branch: 'main' }],
-    ['r', { x: -60, y: 40, branch: 'origin/x', remote: true }],
-  ]);
-  const lines = forkPrLines([pr, { ...pr, number: 13, from: 'gone' }, { ...pr, number: 14 }], nodes, 'main');
-  assert.deepEqual(lines.map((l) => [l.pr.number, l.at.x, l.slot]), [[12, 60, 0], [13, 0, 0], [14, 60, 1]]);
-  // Nothing to touch: left out.
-  assert.deepEqual(forkPrLines([pr], new Map(), 'main'), []);
+test('long titles are shortened to fit the screen, fewer characters on a phone, and whole in the hover text', () => {
+  const long = { ...pr, title: 'Greet people in more languages, with a long title to see how it wraps' };
+  const wide = forkPrText(long, { maxTitle: forkTitleMax(false) });
+  const phone = forkPrText(long, { maxTitle: forkTitleMax(true) });
+  assert.ok(forkTitleMax(true) < forkTitleMax(false));
+  assert.ok(phone.label.endsWith('…') && wide.label.endsWith('…'));
+  assert.ok(phone.label.length < wide.label.length);
+  assert.ok(phone.label.length <= "alice's copy · ".length + forkTitleMax(true));
+  assert.ok(phone.title.includes(long.title), 'the whole title is in the hover text');
+  assert.ok(forkLabelWidth(long, { maxTitle: forkTitleMax(true) }) < forkLabelWidth(long, { maxTitle: forkTitleMax(false) }));
 });
 
-test('the lines come up from below the picture and end just under the commit', () => {
-  const touch = forkTouch({ x: 100, y: 200 }, 1);
-  assert.deepEqual(touch, { x: 100, y: 217 });
-  const origin = forkOrigin(touch, 2, 600);
-  assert.ok(origin.y > 600 && origin.x > touch.x);
-  const geo = forkGeometry(origin, touch, 600);
-  assert.ok(geo.d.startsWith(`M${origin.x},${origin.y}`) && geo.d.endsWith(`${touch.x},${touch.y}`));
-  assert.ok(geo.label.y <= 600 - 14 && geo.label.y > touch.y);
-});
-
-test('branches with an open PR from the project itself get its number as a tag', () => {
-  const openPrs = { own: [{ number: 11, branch: 'feature' }], forks: [] };
-  assert.equal(prTagFor('origin/feature', { openPrs }), 11);
-  assert.equal(prTagFor('feature', { openPrs }), 11);
-  assert.equal(prTagFor('other', { openPrs }), null);
-  assert.equal(prTagFor('mine', { openPrs, prs: { mine: { number: 4, state: 'open' } } }), 4);
-  assert.equal(prTagFor('mine', { openPrs, prs: { mine: { number: 4, state: 'merged' } } }), null);
-  assert.equal(prTagFor(null, { openPrs }), null);
-});
-
-test('other people\'s PRs are shown unless turned off', () => {
+test('"Hide all PR lines" hides the rows too, as does their own switch or hiding one line', () => {
+  const forks = [pr, { ...pr, number: 13 }];
+  assert.deepEqual(shownForkPrs(forks).map((p) => p.number), [12, 13]);
+  assert.deepEqual(shownForkPrs(forks, { showPrLines: false }), [], 'all PR lines off: no rows either');
+  assert.deepEqual(shownForkPrs(forks, { showForkPrs: false }), []);
+  assert.deepEqual(shownForkPrs(forks, { hidden: new Set(['#12']) }).map((p) => p.number), [13]);
+  assert.deepEqual(shownForkPrs(forks, { hidden: ['feature→main'] }).map((p) => p.number), [12, 13]);
+  assert.deepEqual(shownForkPrs(null), []);
   assert.equal(loadShowForkPrs(), true);
+});
+
+// A small project: main a → b → m1 → m2, and two branches of its own.
+const c = (sha, time, ...parents) => ({ sha, parents, time, author: 'x', subject: sha });
+const commits = [c('a', 10, ), c('b', 20, 'a'), c('f1', 25, 'b'), c('m1', 30, 'b'), c('g1', 35, 'm1'), c('m2', 40, 'm1')];
+const branches = [{ name: 'main', sha: 'm2' }, { name: 'feature', sha: 'f1' }, { name: 'other', sha: 'g1' }];
+const draw = (forkPrs, more = {}) => layout({ commits, branches, defaultBranch: 'main', forkPrs, forkLabelWidth: () => 120, ...more });
+
+test('each PR gets a row of its own below every other line, starting at the commit its work started from', () => {
+  const g = draw([{ ...pr, from: 'b', headTime: 32 }, { ...pr, number: 13, from: 'm1', headTime: 99 }]);
+  assert.equal(g.forkLines.length, 2);
+  const [one, two] = g.forkLines;
+  const lowest = Math.max(...g.lines.map((l) => l.tip?.y ?? 0));
+  assert.ok(one.tip.y > lowest && two.tip.y > one.tip.y, 'below all the branches, one row each');
+  assert.equal(new Set(g.forkLines.map((f) => f.lane)).size, 2);
+  // It leaves the main line at the commit its work started from, and runs left to right.
+  assert.deepEqual([one.start.x, one.start.y], [g.nodes.get('b').x, g.nodes.get('b').y]);
+  assert.deepEqual([two.start.x, two.start.y], [g.nodes.get('m1').x, g.nodes.get('m1').y]);
+  assert.ok(one.tip.x > one.start.x && two.tip.x > two.start.x);
+  // Its end lies where its newest commit falls among the others: after m1 (30), before g1 (35); after everything.
+  assert.ok(one.tip.x > g.nodes.get('m1').x && one.tip.x < g.nodes.get('g1').x);
+  assert.ok(two.tip.x > g.nodes.get('m2').x);
+  assert.ok(g.maxY >= two.tip.y, 'the picture is tall enough');
+  assert.ok(g.width >= one.reach && g.width >= two.reach, 'and wide enough for their PR lines');
+});
+
+test("a PR whose starting commit isn't here starts at main's newest commit; one folded away comes in from the past", () => {
+  const g = draw([{ ...pr, from: 'unknown', headTime: null }]);
+  const [f] = g.forkLines;
+  assert.deepEqual([f.start.x, f.start.y], [g.nodes.get('m2').x, 0]);
+  assert.ok(f.tip.x >= f.start.x + DX, 'at least a column long');
+  const many = [...commits];
+  for (let i = 0; i < 10; i++) many.push(c(`n${i}`, 50 + i, i ? `n${i - 1}` : 'm2'));
+  const folded = layout({ commits: many, branches: [{ name: 'main', sha: 'n9' }], defaultBranch: 'main', recent: 4, forkPrs: [{ ...pr, from: 'a', headTime: 100 }] });
+  assert.equal(folded.forkLines[0].cut, true);
+  assert.ok(folded.forkLines[0].start.x < 0, 'it drifts in from the faded past like other lines');
+});
+
+test("a PR's row label never sits on another branch: nothing else is drawn on its row", () => {
+  const g = draw([pr, { ...pr, number: 13 }, { ...pr, number: 14 }]);
+  for (const f of g.forkLines) {
+    const y = f.tip.y + labelOffsetY(f.lane);
+    for (const l of g.lines) assert.ok(Math.abs((l.tip?.y ?? 0) - f.tip.y) >= 78, `${l.name} is on another row`);
+    for (const n of g.nodes.values()) assert.ok(n.y < y - 30, 'no commit near its label');
+  }
+});
+
+test("several PRs' dashed lines nest: each lower row's line goes up right of the rows above, past their labels", () => {
+  const g = draw([{ ...pr, from: 'm1', headTime: 99 }, { ...pr, number: 13, from: 'b', headTime: 21 }, { ...pr, number: 14, from: 'a', headTime: 11 }]);
+  const links = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main' });
+  for (let i = 1; i < links.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const above = g.forkLines[j];
+      assert.ok(links[i].to.x > links[j].to.x, 'lands further right');
+      assert.ok(links[i].to.x > above.tip.x + LABEL_DX + above.labelWidth, "clear of the label of the row above");
+    }
+  }
+});
+
+test('many PRs from other copies stay quick to lay out', () => {
+  const big = [];
+  for (let i = 0; i < 400; i++) big.push(c(`c${i}`, i, ...(i ? [`c${i - 1}`] : [])));
+  const forks = Array.from({ length: 200 }, (_, i) => ({ ...pr, number: 100 + i, from: `c${i}`, headTime: i + 50 }));
+  const t0 = performance.now();
+  const g = layout({ commits: big, branches: [{ name: 'main', sha: 'c399' }], defaultBranch: 'main', forkPrs: forks });
+  const links = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main' });
+  const places = placePrBadges(links, pictureObstacles({ lines: g.lines, nodes: g.nodes, forkLines: g.forkLines, links, nameWidth: () => 60 }));
+  assert.equal(g.forkLines.length, 200);
+  assert.equal(links.length, 200);
+  assert.equal(places.size, 200);
+  // (About 30 ms on a laptop; the limit leaves room for a slow test machine.)
+  assert.ok(performance.now() - t0 < 400, `took ${Math.round(performance.now() - t0)} ms`);
+});
+
+test("a PR's dashed line runs from its row's end into the main line, with one \"PR #12 → main\" label", () => {
+  const g = draw([{ ...pr, from: 'b', headTime: 32 }]);
+  const links = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main', githubPrs: [{ number: 12, mergeable: 'CONFLICTING', headSha: 'x', fromFork: true }] });
+  assert.equal(links.length, 1);
+  const [l] = links;
+  const [f] = g.forkLines;
+  assert.equal(l.key, 'fork:#12');
+  assert.equal(l.fork, true);
+  assert.equal(l.line, null);
+  assert.deepEqual(l.from, f.tip);
+  assert.equal(l.to.y, 0, "it goes into the main line's row");
+  assert.ok(l.to.x >= f.tip.x + LABEL_DX + f.labelWidth + DX, 'past its label');
+  assert.deepEqual(l.landing, l.to);
+  assert.ok(l.arrow, 'ends in an arrowhead');
+  assert.equal(l.conflict, true, "GitHub's answer for that PR counts");
+  assert.equal(prBadgeText(l), 'PR #12 → main · clashes');
+  // Each PR line, its own branch's too, has exactly one label.
+  const own = prLinks({ lines: g.lines, prs: { feature: { number: 6, base: 'main', state: 'open' } } });
+  assert.equal(prBadgeText(own[0]), 'PR #6 → main');
+  // Badges keep off the fork rows' labels.
+  const obstacles = pictureObstacles({ lines: g.lines, forkLines: g.forkLines, nameWidth: () => 60 });
+  const place = placePrBadges(links, obstacles).get(l).badge;
+  const label = { x0: f.tip.x + LABEL_DX, x1: f.tip.x + LABEL_DX + f.labelWidth, y0: f.tip.y - 8, y1: f.tip.y + 26 };
+  assert.ok(!(place.x > label.x0 && place.x < label.x1 && place.y > label.y0 && place.y < label.y1));
+});
+
+test('with no PRs from other copies nothing changes, and PRs from them never get a line of their own branch name', () => {
+  const plain = layout({ commits, branches, defaultBranch: 'main' });
+  const none = draw([]);
+  assert.deepEqual(none.forkLines, []);
+  assert.deepEqual(none.lines.map((l) => [l.name, l.lane]), plain.lines.map((l) => [l.name, l.lane]));
+  assert.deepEqual(openPrList({ githubPrs: [{ number: 12, branch: 'faster-search', base: 'main', fromFork: true }] }), []);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { continueChoice, describeModel, effective, effortWords, limitHint, settingsBuild, shortModel } from './taskModel.js';
+import { continueChoice, defaultEffortWords, defaultModelName, defaultsTitle, describeModel, effective, effortWords, limitHint, settingsBuild, shortModel } from './taskModel.js';
 import { usedUpModels } from './limits.js';
 
 // The Claude models and reasoning levels to choose from, with what Settings has for each kind of work
@@ -121,14 +121,14 @@ export function ModelPick({ value, onChange, disabled = false, open: startOpen =
       <span className="model-picks">
         <select className="plain-select" value={model} disabled={disabled || !options} aria-label="Model"
                 onChange={(e) => set({ model: e.target.value })}>
-          <option value="">As in Settings ({shortModel(s.model) ?? 'default model'}{usedUpNote(s.model, usedUp)})</option>
+          <option value="" title={s.model ? undefined : defaultsTitle(options)}>As in Settings ({shortModel(s.model) ?? (defaultModelName(options) ? `default: ${defaultModelName(options)}` : 'Claude Code’s default')}{usedUpNote(s.model, usedUp)})</option>
           {(options?.models ?? []).filter((m) => m.id).map((m) => (
             <option key={m.id} value={m.id}>{m.name}{usedUpNote(m.id, usedUp)}{claudeWontPick(m.id, options) ? ' · Claude won\'t pick this' : ''}</option>
           ))}
         </select>
         <select className="plain-select" value={effort} disabled={disabled || !options} aria-label="Reasoning level"
                 onChange={(e) => set({ effort: e.target.value })}>
-          <option value="">As in Settings ({effortWords(s.effort, options) ?? 'default'} reasoning)</option>
+          <option value="">As in Settings ({effortWords(s.effort, options) ?? (defaultEffortWords(options) ? `default: ${defaultEffortWords(options)}` : 'Claude Code’s default')} reasoning)</option>
           {(options?.efforts ?? []).filter((r) => r.id).map((r) => <option key={r.id} value={r.id}>{r.name} reasoning</option>)}
         </select>
       </span>

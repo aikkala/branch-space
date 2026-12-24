@@ -1,6 +1,9 @@
 description: >
   The pure parts of the "How the code runs" window and its one-line summary: the choices offered (uv, pixi, Poetry, conda, venv, none / don't know, each named by its tool), what it starts with, what is sent, and the plain-language notes it shows.
 symbols:
+  codeRunsSummary:
+    description: "Settings' line on how the project's code runs, saying what the window behind Change… says: the Python environment for a Python project (with its other toolchains), or for any other project the toolchains Branch Space found in its files first (\"Runs with: Node (npm)\"), never \"Not set\" with nothing to pick."
+    fingerprint: 2f06bc84
   envSummary:
     description: 'The one line about what the code runs in now (uv, a conda environment with its path, a guess, or Not set), with a warning flag when a conda environment or venv is not found on this computer.'
     fingerprint: 1c64773a
@@ -17,8 +20,8 @@ symbols:
     description: Short words for a setting.
     fingerprint: 56faac79
   envNote:
-    description: The note under the choices - whether Claude still goes by an unsaved guess, and whether a conda environment or venv was found on this computer.
-    fingerprint: "6035e715"
+    description: "The note under the choices - whether Claude still goes by an unsaved guess (left out where the window says so beside the choice and Save), and whether a conda environment or venv was found on this computer."
+    fingerprint: "1bd2f863"
   toolsWords:
     description: The other toolchains Branch Space found in the project's files, in words for the window ("Node (npm), Rust (Cargo)").
     fingerprint: a06310d6
@@ -38,3 +41,6 @@ symbols:
   runsTitle:
     description: "The hover text of the Console status line's environment part, saying in full what jobs, terminals and Claude's commands run with."
     fingerprint: d132e1fb
+  varsWords:
+    description: "The project's own variables in a few words for Settings: \"none yet\", or the first few names (secrets marked) and how many more."
+    fingerprint: 5bc973a4

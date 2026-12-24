@@ -1,0 +1,2 @@
+description: >
+  Checks that the picture's git answers kept from one run give the same answers after a restart without asking git again, that branches moved meanwhile are worked out afresh, that broken files and entries are ignored, and that the project writes and reads them.

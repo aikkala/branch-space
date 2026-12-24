@@ -9,16 +9,16 @@ symbols:
     fingerprint: 2b1b0583
   startApart:
     description: Starts a program that runs Branch Space apart from the terminal and waits until it answers; when it ends or never answers, says what went wrong and leaves nothing running.
-    fingerprint: afb01731
+    fingerprint: 475794ac
   startedText:
-    description: What is printed once Branch Space runs in the background (its address and how to stop it).
-    fingerprint: 896400b0
+    description: "What is printed once Branch Space runs in the background: its address with the login token, and how to stop it."
+    fingerprint: e15b4bfd
   askInTerminal:
     description: Asks a yes-or-no question in the terminal; anything but yes is no.
     fingerprint: 7c9663e9
   stopRunning:
-    description: Finds the running copy that keeps its things in the same folder and has it stop. Asks first when work is going on, refuses when nobody can answer (unless forced), and never touches another copy or program.
-    fingerprint: 2ace590c
+    description: "Finds the running copy that keeps its things in the same folder (and proved it knows its login token) and has it stop. Asks first when work is going on, refuses when nobody can answer (unless forced), and never touches another copy or program."
+    fingerprint: e4aeafcb
   stopOlder:
     description: Ends a copy whose server is too old to be asked, as while trying an older branch of the app, through the program that started it.
     fingerprint: 85045e1f

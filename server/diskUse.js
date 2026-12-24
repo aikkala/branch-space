@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { branchSlug, storeDir } from './evidence.js';
+import { storeDir } from './evidence.js';
+import { branchSlugs } from './branchFolder.js';
 
 // How much room a project's data folder (~/.branch-space/<project-id>/) takes, in a few plain groups, and "Clean up":
 // removing Claude's work logs (`logs/<branch>-<time>.jsonl`, see server/jobs.js) and the evidence kept for a branch
@@ -17,15 +18,21 @@ import { branchSlug, storeDir } from './evidence.js';
 // the person removes them.
 // Anything that belongs to a branch still in progress, to Claude's running work or to the main line is kept.
 
-/** The groups the data folder is shown in, in this order; the last one ("Other") is everything else. */
+/**
+ * The groups the data folder is shown in, in this order; the last one ("Other") is everything else: the project's
+ * lists and records (tasks, chats, jobs, settings) and anything not named here. `about`: what a group holds, for
+ * its hover text.
+ */
 export const DISK_GROUPS = [
-  { id: 'logs', label: "Claude's work logs", dir: 'logs' },
-  { id: 'evidence', label: 'Evidence from checks', dir: 'evidence' },
-  { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs' },
-  { id: 'made', label: 'Files Claude made for you', dir: 'made' },
-  { id: 'worktrees', label: 'Working copies', dir: 'worktrees' },
-  { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'] },
-  { id: 'other', label: 'Other', dir: null },
+  { id: 'logs', label: "Claude's work logs", dir: 'logs', about: 'What Claude did step by step on each branch (one log per run).' },
+  { id: 'evidence', label: 'Evidence from checks', dir: 'evidence', about: 'The pictures, tables and files Claude kept to show its work does what was asked.' },
+  { id: 'checks', label: 'Copies for evidence checks', dir: 'evidence-checks', about: 'The copies of the old and new code Branch Space makes to rerun a branch’s tests and commands; one being checked now, and any a check left behind.' },
+  { id: 'outputs', label: "Untracked files from Claude's copies", dir: 'outputs', about: 'What branches’ commands and Claude left in their folders that git doesn’t track.' },
+  { id: 'made', label: 'Files Claude made for you', dir: 'made', about: 'Decks, reports and other files Claude made without a branch; they go only when you remove them.' },
+  { id: 'consoleOutput', label: 'Console output', dir: 'chat-jobs', about: 'What the Console’s jobs printed, kept for their tabs.' },
+  { id: 'worktrees', label: 'Working copies', dir: 'worktrees', about: 'The copies of the project where Claude builds each branch.' },
+  { id: 'deps', label: "Other projects' copies and setups", dirs: ['dep-copies', 'dep-setups'], about: 'Copies of the projects this one uses, at the branch a task picked, and their installed packages.' },
+  { id: 'other', label: 'Other', dir: null, about: 'The project’s lists and records: tasks, chats and the files attached to them, jobs, reviews, build times, settings and the git answers kept for the branch picture.' },
 ];
 
 // How many files are looked at at once while measuring (so a big folder never holds up the server for long).
@@ -137,11 +144,12 @@ export async function freedBytes(paths) {
  * that stays no longer claims its full size; a plan's totals and per-branch sizes are worked out again. Changes them in
  * place and returns them.
  */
-export async function exactCleanupSizes({ plan = null, outputs = [], testCopies = [], depParts = [] } = {}) {
+export async function exactCleanupSizes({ plan = null, outputs = [], testCopies = [], depParts = [], checkCopies = [] } = {}) {
   const paths = [
     ...(plan?.remove ?? []).map((r) => r.path),
     ...outputs.flatMap((o) => o.files ?? []),
     ...testCopies.map((c) => c.path),
+    ...checkCopies.map((c) => c.path),
     ...depParts.map((d) => d.path),
   ];
   const per = await freedBytes(paths);
@@ -152,13 +160,15 @@ export async function exactCleanupSizes({ plan = null, outputs = [], testCopies 
   }
   for (const o of outputs) if (o.files) o.bytes = o.files.reduce((sum, f) => sum + sizeOfPath(f), 0);
   for (const c of testCopies) c.bytes = sizeOfPath(c.path);
+  for (const c of checkCopies) c.bytes = sizeOfPath(c.path);
   for (const d of depParts) d.bytes = sizeOfPath(d.path);
-  return { plan, outputs, testCopies, depParts };
+  return { plan, outputs, testCopies, depParts, checkCopies };
 }
 
 /**
- * How much room the data folder takes: `{ total, groups: [{ id, label, bytes }] }` in DISK_GROUPS' order, "Other"
- * being every other file and folder in it.
+ * How much room the data folder takes: `{ total, groups: [{ id, label, about, bytes }] }` in DISK_GROUPS' order, "Other"
+ * being every other file and folder in it; it also has `biggest`, its largest few entries ({ name, bytes }), so the
+ * page can say what takes the room there.
  */
 export async function measureDataDir(dataDir) {
   const named = new Set(DISK_GROUPS.flatMap((g) => g.dirs ?? [g.dir]).filter(Boolean));
@@ -174,8 +184,17 @@ export async function measureDataDir(dataDir) {
     let bytes = 0;
     if (g.dirs) for (const d of g.dirs) bytes += await sizeOf(path.join(dataDir, d), seen);
     else if (g.dir) bytes = await sizeOf(path.join(dataDir, g.dir), seen);
-    else for (const n of others) bytes += await sizeOf(path.join(dataDir, n), seen);
-    groups.push({ id: g.id, label: g.label, bytes });
+    else {
+      const parts = [];
+      for (const n of others) {
+        const b = await sizeOf(path.join(dataDir, n), seen);
+        bytes += b;
+        if (b > 0) parts.push({ name: n, bytes: b });
+      }
+      groups.push({ id: g.id, label: g.label, about: g.about, bytes, biggest: parts.sort((a, b) => b.bytes - a.bytes).slice(0, 3) });
+      continue;
+    }
+    groups.push({ id: g.id, label: g.label, about: g.about, bytes });
   }
   return { total: groups.reduce((sum, g) => sum + g.bytes, 0), groups };
 }
@@ -248,11 +267,12 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
   const finished = new Map(); // slug -> branch name
   for (const b of branches) {
     if (!b?.name) continue;
-    if (b.finished) finished.set(branchSlug(b.name), b.name);
+    // (By the name its folders have now and, for folders made before branchSlug added its hash, the old one.)
+    if (b.finished) for (const slug of branchSlugs(b.name)) finished.set(slug, b.name);
     else keep.add(b.name);
   }
   for (const j of jobs) if (IN_PROGRESS.has(j?.status) && j.branch) keep.add(j.branch);
-  const keptSlugs = new Set([...keep].map(branchSlug));
+  const keptSlugs = new Set([...keep].flatMap(branchSlugs));
   // Logs a kept branch's job still names (a job that carries on may keep an older log), and which branch a log is of.
   const keptLogs = new Set();
   const logBranch = new Map();
@@ -352,14 +372,35 @@ export async function removeTestCopies(home, sizes = null) {
   return { removed, bytes };
 }
 
+/**
+ * The folders evidence checks left in their copies folder (`checks`: an EvidenceChecks, which lists none while a check
+ * runs or waits): [{ path, name, bytes }], the biggest first.
+ */
+export async function leftoverCheckCopies(checks) {
+  const found = [];
+  for (const c of checks?.leftoverCopies() ?? []) found.push({ ...c, bytes: await sizeOf(c.path) });
+  return found.sort((a, b) => b.bytes - a.bytes);
+}
+
+/** Removes what `leftoverCheckCopies` found (looked up again; none if a check started meanwhile). Returns `{ removed, bytes }`. */
+export async function removeCheckCopies(checks, sizes = null) {
+  const sized = new Map((await leftoverCheckCopies(checks)).map((c) => [c.path, c.bytes]));
+  const before = checks.leftoverCopies().length;
+  const removed = await checks.sweep();
+  const bytes = [...sized].reduce((sum, [p, b]) => sum + (sizes?.get(p) ?? b), 0);
+  return { removed: Math.min(removed, before), bytes: removed ? bytes : 0 };
+}
+
 /** What the page is told about a plan: how much it frees and for which branches (not the file paths). `outputs`: from pickJobOutputs; `testCopies`: from leftoverTestCopies; `depParts`: from RunDeps.idleParts (other projects' copies and setups nothing runs with). */
-export function planView(plan, outputs = [], testCopies = [], depParts = []) {
+export function planView(plan, outputs = [], testCopies = [], depParts = [], checkCopies = []) {
   const depBytes = depParts.reduce((sum, d) => sum + d.bytes, 0);
   const copiesBytes = testCopies.reduce((sum, c) => sum + c.bytes, 0);
+  const checkBytes = checkCopies.reduce((sum, c) => sum + c.bytes, 0);
   return {
-    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes + depBytes,
+    bytes: plan.bytes + outputs.reduce((sum, o) => sum + o.bytes, 0) + copiesBytes + depBytes + checkBytes,
     deps: { copies: depParts.filter((d) => d.kind === 'copy').length, setups: depParts.filter((d) => d.kind === 'setup').length, bytes: depBytes },
     testCopies: { count: testCopies.length, bytes: copiesBytes },
+    checkCopies: { count: checkCopies.length, bytes: checkBytes },
     jobOutputs: { tabs: outputs.length, runs: outputs.reduce((sum, o) => sum + o.runs.length, 0), bytes: outputs.reduce((sum, o) => sum + o.bytes, 0) },
     logs: plan.remove.filter((r) => r.kind === 'log').length,
     evidence: plan.remove.filter((r) => r.kind === 'evidence').length,
@@ -385,7 +426,7 @@ export function cleanedEvidence(dataDir) {
 
 /** Whether `branch`'s evidence pictures and files were cleaned up (rather than never kept), and none came since. */
 export const evidenceWasCleaned = (dataDir, branch) =>
-  !!branch && cleanedEvidence(dataDir).has(branchSlug(branch)) && !fs.existsSync(storeDir(dataDir, branch));
+  !!branch && branchSlugs(branch).some((slug) => cleanedEvidence(dataDir).has(slug)) && !fs.existsSync(storeDir(dataDir, branch));
 
 /**
  * Removes what `plan` picked, asking `stillFree(slug)` again just before each (something may have started on that

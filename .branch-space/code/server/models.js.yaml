@@ -39,8 +39,8 @@ symbols:
     description: Whether a task is still on a model Claude suggested earlier (when planning or in the chat) that is now unticked or whose own usage limit is used up, so planning should suggest another; a model the person picked never is.
     fingerprint: d97a99dc
   modelsRouter:
-    description: The app-wide routes Settings reads and changes the choices through, including what Claude may suggest for tasks.
-    fingerprint: fe8cae1f
+    description: "The app-wide routes Settings reads and changes the choices through, including what Claude may suggest for tasks and what \"Default\" really is (see claudeCodeDefaults)."
+    fingerprint: 26070db9
   withUsedUp:
     description: Settings' model suggestion choices together with the models whose own usage limit is used up right now, from Claude's last report for the project's account.
     fingerprint: 34bb5d8b
@@ -56,3 +56,6 @@ symbols:
   hasOwnModel:
     description: Whether a task has a model of its own (the person's pick, or Claude's suggestion from planning or the chat) rather than plain Settings, so "Plan and build" builds it with that without asking Claude. The server's copy of the page's check of the same name.
     fingerprint: e2260da5
+  claudeCodeDefaults:
+    description: "What Claude Code itself uses when Branch Space leaves the model or reasoning level to it, as far as can be read: environment variables first, then the settings file of its settings folder. Nothing is named when nothing says, since Claude Code's own built-in default can't be read."
+    fingerprint: 0bc107b1

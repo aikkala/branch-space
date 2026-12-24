@@ -1,0 +1,5 @@
+description: Reads the start screen's checks for the signed-out Claude case.
+symbols:
+  signedOutCheck:
+    description: Picks the failed "Claude accounts" check (none signed in) out of the checks, or null.
+    fingerprint: e3fe10ec

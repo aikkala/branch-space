@@ -24,6 +24,18 @@ export function apiUrl(url, project = currentProject) {
   return `/api/p/${encodeURIComponent(project)}/${url.slice(5)}`;
 }
 
+/**
+ * The server wants its login token (see server/loginToken.js), as when it was changed while the page was open, or the
+ * page was opened in a browser that doesn't have it yet: go to the login page, which comes back here after.
+ */
+let toLogin = false;
+function goToLogin() {
+  if (toLogin || typeof window === 'undefined') return;
+  toLogin = true;
+  const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.assign(`/api/login?back=${encodeURIComponent(here)}`);
+}
+
 export async function api(url, body) {
   let res;
   try {
@@ -37,6 +49,7 @@ export async function api(url, body) {
     throw new Error(failedRequestMessage(0, 'no answer'));
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.login) goToLogin();
   if (!res.ok) {
     const err = new Error(failedRequestMessage(res.status, res.statusText, data));
     err.notOpen = !!data.notOpen;
@@ -60,6 +73,7 @@ export async function uploadAttachment(file, name = file.name) {
     body: file,
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.login) goToLogin();
   if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'That file is too big' : `${res.status} ${res.statusText}`));
   return data.attachment;
 }

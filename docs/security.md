@@ -1,18 +1,40 @@
 # Security
 
-Branch Space is a local web server that runs shell commands, Claude Code and git on your computer. It has no login:
-whatever can talk to it can do what you can. This page says who that is, what stops everyone else, and what is left.
+Branch Space is a local web server that runs shell commands, Claude Code and git on your computer: whatever can use
+it can do what you can. This page says who that is, what stops everyone else, and what is left.
 
 ## Who can reach it
 
 | Who | Can they use it? |
 |---|---|
-| Your browser, at `http://127.0.0.1:3001` or `http://localhost:3001` | Yes |
-| Programs on your computer, such as the `branch-space` command or `curl` | Yes |
-| Other user accounts on the same computer | Yes, through `127.0.0.1` (see [What is left](#what-is-left)) |
+| Your browser, at the address `branch-space` prints (`http://127.0.0.1:3001/?token=…`) | Yes |
+| Programs you run, such as the `branch-space` command, or `curl` with the token | Yes |
+| Other user accounts on the same computer | No: they can't read the login token (see [The login token](#the-login-token)) |
 | Other computers on the network | No: the server only listens on `127.0.0.1` |
-| A phone, through a tunnel or proxy you set up | Yes (see [Phones and proxies](#phones-and-proxies)) |
+| A phone, through a tunnel or proxy you set up, once logged in with the token | Yes (see [Phones and proxies](#phones-and-proxies)) |
 | Another web site open in your browser | No (see below) |
+
+## The login token
+
+Every user account on the computer can connect to `127.0.0.1`, so every request and WebSocket must carry a random
+token (`server/loginToken.js`). It is kept in `~/.branch-space/token`, readable only by you (`0600`, in a `0700`
+folder), and made the first time Branch Space starts.
+
+- **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
+  `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
+  cookie (another browser, a phone) gets a login page: paste the token, or that whole address.
+- **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
+  command line a browser is started with, and the code works only once, within a minute.
+- **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it
+  from the file. Before sending it to a port, the command checks that the server there knows the token: it sends a
+  random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
+  Branch Space isn't running there) therefore never gets the token.
+- **Without the token** the server answers only `/api/hello` (that Branch Space runs here and which folder it uses, but
+  not the projects), the icons and the home-screen manifest (without a project name), and the login page. Everything
+  else gets `401`.
+
+To log every browser out, write a new token into the file (or delete it and restart Branch Space). The server reads the
+file again when it changes. A test copy (`--home`) has its own token in its own folder.
 
 ## What stops other web sites
 
@@ -37,6 +59,9 @@ The server only listens on `127.0.0.1`, so a phone needs a tunnel or reverse pro
 that proxy can run commands on your computer, so only use one that is private to you, such as a Tailscale tailnet or an
 SSH tunnel.
 
+The phone logs in once: open the login page and paste the token, or the whole address `branch-space` printed (a
+password manager can keep it). The cookie lasts 400 days.
+
 These work without any setup:
 
 - `tailscale serve` (its `*.ts.net` name is allowed)
@@ -54,7 +79,7 @@ Text from GitHub issues and PRs, web pages, files and command output can contain
 
 | Claude | Tools | Runs commands? |
 |---|---|---|
-| Chat | Read, Glob, Grep, WebSearch, WebFetch | No. It writes ```` ```run ````, ```` ```job ```` and other blocks, which become cards |
+| Chat | Read, Glob, Grep (only in its folders), WebSearch, WebFetch (only the allowed sites) | No. It writes ```` ```run ````, ```` ```job ```` and other blocks, which become cards |
 | Task (builds a branch) | Bash, Read, Edit, Write, Glob, Grep | Yes, in the branch's worktree, without asking for each step |
 | PR review, task planning, ideas | Read, Glob, Grep | No |
 | PR descriptions | none | No |
@@ -65,6 +90,15 @@ environment variables Claude set. **Always allow this command** (or **this job**
 written, from then on in any chat of the project (a job is then queued without asking), and nothing else. It applies
 only to a command that simply runs one script of the project, on the chat's own branch, with no variables. Commands that change files, use `sudo` or run inline code are
 asked about every time.
+
+Chat Claude reads files only in the folders Branch Space gives it: its copy of the branch, the project folder,
+attachments, job output and logs, and the files it made. WebFetch opens pages only on the sites listed in
+**Settings → Claude → Chats → Sites Claude may open** (each with its subdomains; by default code hosts and the
+documentation of common languages and tools, none where a page's owner sees the addresses it is opened with). WebSearch
+stays free: it only sends a search query. So text in an issue or a page can't have Claude read `~/.ssh` or a token and
+put it in a web address. Two layers keep it so: Claude Code's own permissions (no blanket `Read` rule, `WebFetch(domain:…)`
+rules only) and a PreToolUse hook (`bin/chat-guard.js`, see `server/chatGuard.js`) that checks every read and fetch, so
+broad rules in your own Claude settings don't open it up again. `*` in the list allows any site.
 
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
@@ -92,9 +126,17 @@ API. Links from Claude, PRs and evidence files become links only when they are `
 
 ## What is left
 
-- **Other users on the same computer** can connect to `127.0.0.1:3001` and use Branch Space as you. The Host and
-  Origin checks don't stop programs. On a shared computer, run Branch Space only in a container or VM.
-- **Chat Claude can read files and fetch web pages without asking.** Instructions hidden in an issue or web page could
-  make it read a file and put the contents in a web request.
-- **Tasks that chat Claude adds** go straight onto the task list. While autopilot runs on every task, it builds them
-  without asking. Check the task cards in the chat, or pick tasks for autopilot.
+- **Other users on the same computer** can still connect to `127.0.0.1:3001`. Without the token they get only the
+  login page and `/api/hello`, but anything that can read your files (root, or a program running as you) can read the
+  token. Browsers send a cookie for `127.0.0.1` to every port. So if you open a page another account serves on
+  `127.0.0.1` at some other port, your browser sends it your token cookie. Only open Branch Space's own address.
+- **The one-time code** in the address the command opens can be seen in the process list. Another account that watches
+  for it and uses it before your browser does gets logged in. Your browser then shows the login page, which is the sign
+  that this happened. Use `--no-open` and the printed address if that worries you.
+- **Chat Claude can still read the project and open the allowed sites without asking.** Instructions hidden in an
+  issue or web page could make it put something from the project into a web address on one of those sites; keep the
+  list to sites whose owners can't see the addresses they are opened with. MCP servers are off in chats.
+- **Tasks that chat Claude adds** go straight onto the task list, and are built like any other task once autopilot
+  picks them. A run that is already going on every task leaves them out until you switch them on on their cards
+  (as for an accepted suggestion); a run started afterwards on every task includes them, so check the task cards in
+  the chat, or pick tasks for autopilot.

@@ -484,7 +484,7 @@ export class Deliverables extends EventEmitter {
       r.branch = ref === d.branch ? d.branch : null;
       break;
     }
-    if (!r.sha) throw new Error('the project has no saved version to copy');
+    if (!r.sha) throw new Error('the project has no commits to copy');
     await copyProject(this.repo.path, at('project'), r.sha);
     const left = await this.bringCopies(at('project'));
     const deps = await this.depsFor(r, at('project'));

@@ -67,7 +67,10 @@ test('a job\'s card says how it stands in plain words: running, finished OK, fai
   const t = Date.parse('2026-12-08T10:00:00');
   const m = { role: 'run', jobId: 'j1', startedAt: t };
   assert.equal(jobCard({ ...m, status: 'running' }, null, t + 5000).state, 'Running… 5 s');
-  assert.match(jobCard({ ...m, status: 'running' }, { stopping: true }, t + 5000).state, /^Stopping/);
+  // (Its label says "Stopping:" already, so the state doesn't say it again.)
+  const stopping = jobCard({ ...m, status: 'running' }, { stopping: true }, t + 5000);
+  assert.equal(stopping.label, 'Stopping:');
+  assert.match(stopping.state, /^Asked to stop/);
   assert.match(jobCard({ ...m, status: 'running' }, { password: { prompt: 'Password' } }, t + 5000).state, /Waiting for you to type a password/);
   assert.match(jobCard({ ...m, status: 'running' }, { waiting: { question: 'Go on? [y/n]' } }, t + 5000).state, /Waiting for your answer below/);
   assert.deepEqual(jobCard({ ...m, status: 'done', endedAt: t + 3000 }), { label: 'Ran:', state: 'Finished OK in 3 s.', tone: 'ok' });

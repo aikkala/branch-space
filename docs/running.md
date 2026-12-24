@@ -7,7 +7,7 @@
 The start screen's **This computer** card checks what Branch Space needs and says what to do about anything missing:
 
 - **git**, 2.38 or newer, and **git name**: your name and email for commits (`git config --global user.name` and
-  `user.email`). Without them Claude's work can't be committed.
+  `user.email`). Without them, Claude's runs and the safety-net commit use the stand-in author "Branch Space <branch-space@localhost>" so tasks still work; set your own to have your name on the commits.
 - **Claude Code**, installed and signed in. **Claude accounts…** signs it in, or adds another account.
 
 The `branch-space` command itself stops with a message when Node.js is older than 18.17. If npm's global folder isn't
@@ -15,6 +15,14 @@ yours (Node.js installed for the whole system), the installer puts the command i
 
 GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
 Space says when `gh` is missing, and signs it in for you when it isn't.
+
+## The login token
+
+Branch Space only answers requests that carry the random token in `~/.branch-space/token` (only you can read it), so
+other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
+the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
+doesn't have the token yet shows a login page where you paste it. For `curl` and scripts, send
+`Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
 
 ## In the background and at login
 
@@ -54,14 +62,16 @@ copy of the project.
 ## A project by its address
 
 `branch-space https://github.com/owner/project.git` keeps its own clone of the project in `~/.branch-space/clones/`
-and fetches from the remote every two minutes. Local branches that are only behind move forward; ones with commits of
+and fetches from the remote every two minutes. The first time it waits for the clone; after that the project opens at
+once from the clone it has, and the first fetch runs in the background (so an unreachable host doesn't hold it up). Local branches that are only behind move forward; ones with commits of
 their own are left alone. Nothing is pushed until you create a PR or press a **Send … to GitHub** button.
 
 ## On a phone
 
-The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. Branch Space has
-no login: whoever can reach it can run commands on your computer. Once the page opens on your phone, **Add to Home
-Screen** gives it an icon. On Android it opens full-screen only over `https://`.
+The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. The phone's page
+asks for the login token once: paste the token from `~/.branch-space/token`, or the whole address `branch-space`
+printed. Whoever has the token and can reach the proxy can run commands on your computer. Once the page opens on your
+phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 
 `tailscale serve`, `ssh -L` and a proxy reached by IP address work as they are. If the phone's page says Branch Space
 doesn't answer requests sent to a name, add that name to `~/.branch-space/allowed-hosts` (one per line) and reload.
@@ -128,5 +138,6 @@ These configure Branch Space itself.
 | `CLAUDE_BIN`, `GH_BIN` | `claude`, `gh` | Paths to the Claude Code and GitHub CLIs |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a project opened by its address; `0` turns it off |
 | `PR_CHECK_SECONDS` | `120` | How often to check open PRs; `0` turns it off |
+| `BRANCH_SPACE_GIT_AT_ONCE` | the number of CPU cores, 4 to 16 | How many local git processes run at the same time (fetch and push don't count) |
 | `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees of the project given when it starts (other projects keep the default) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone goes when the project given when it starts is an address |

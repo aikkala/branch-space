@@ -92,6 +92,59 @@ export function chatHistory({ chats = {}, archive = [], branches = [], current =
   return { open, closed, here, mainLine, branchGroups };
 }
 
+/**
+ * The groups "Earlier chats" lists, in the order it shows them: the group of the branch on show first (its set-aside
+ * chats, as its current chat is the one on top), then the main line's, then the other branches' (newest first). Each
+ * is { branch, isMain, isCurrent, chat, earlier } (`chat`: that branch's chat now, shown when another is on show;
+ * `earlier`: its set-aside chats); a group with no chat to list is left out. `history` is chatHistory's answer.
+ */
+export function historyGroups(history, { current = null, defaultBranch = null } = {}) {
+  const groups = [];
+  const { mainLine, branchGroups = [] } = history ?? {};
+  if (defaultBranch && (mainLine?.chat || mainLine?.earlier?.length)) {
+    groups.push({ branch: defaultBranch, isMain: true, chat: mainLine.chat ?? null, earlier: mainLine.earlier ?? [] });
+  }
+  for (const g of branchGroups) groups.push({ branch: g.branch, isMain: false, chat: g.chat ?? null, earlier: g.earlier ?? [] });
+  const withFlag = groups.map((g) => ({ ...g, isCurrent: g.branch === current }));
+  return [...withFlag.filter((g) => g.isCurrent), ...withFlag.filter((g) => !g.isCurrent)];
+}
+
+/** How a branch is named in "Earlier chats": the main line says so, as its name alone ("main") doesn't. */
+export function branchChatName(branch, defaultBranch) {
+  return defaultBranch && branch === defaultBranch ? `${branch} (main line)` : branch;
+}
+
+/** From how many chats in the list the filter box is offered. */
+export const FILTER_FROM = 6;
+
+/**
+ * The groups (from historyGroups) with only the chats that match what was typed in the filter box: its words are
+ * all looked for, in any order, in a chat's title, last thing said and branch name. A group whose branch name matches
+ * keeps all its chats. An empty filter keeps everything.
+ */
+export function filterGroups(groups = [], query = '') {
+  const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return groups;
+  const has = (text) => words.every((w) => text.includes(w));
+  const kept = [];
+  for (const g of groups) {
+    const branchText = `${g.branch} ${g.isMain ? 'main line' : ''}`.toLowerCase();
+    const matches = (c) => has(`${branchText} ${c.title ?? ''} ${c.preview ?? ''}`.toLowerCase());
+    if (has(branchText)) { kept.push(g); continue; }
+    const chat = g.chat && matches(g.chat) ? g.chat : null;
+    const earlier = g.earlier.filter(matches);
+    if (chat || earlier.length) kept.push({ ...g, chat, earlier });
+  }
+  return kept;
+}
+
+/** The titles of some chats for a hover text: “A”, “B”, “C” and 2 more (at most `max` named). */
+export function titleList(chats = [], max = 5) {
+  const named = chats.slice(0, max).map((c) => `“${c.title || 'Untitled chat'}”`);
+  const more = chats.length - named.length;
+  return more > 0 ? `${named.join(', ')} and ${more} more` : named.join(', ');
+}
+
 // The last thing said, under an entry's title: left out when it says the same.
 const secondLine = (preview, title) => {
   const text = String(preview ?? '').replace(/\s+/g, ' ').trim();

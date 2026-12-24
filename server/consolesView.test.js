@@ -1,6 +1,6 @@
 // Run with: npm test
 // The page's plain-words helpers about running jobs and Claude's build steps (web/src/consoles.js), and about the
-// shared Console's tabs (web/src/consoleTabs.js): the version each run was on, tab titles, runs as a history, and the
+// shared Console's tabs (web/src/consoleTabs.js): the commit each run was on, tab titles, runs as a history, and the
 // line a chat card becomes once its job is in the Console.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,18 +76,18 @@ test('merging into a branch where a job runs, in a chat or the Console, asks fir
 
 const branches = [{ name: 'main', sha: 'aaaaaaa1111' }, { name: 'fix-parser', sha: 'bbbbbbb2222' }];
 
-test('each run says in plain words the version it ran on: latest or which version, and unsaved changes', () => {
+test('each run says in plain words the commit it ran on: latest or which commit, and unsaved changes', () => {
   assert.equal(versionWords({ branch: 'main', sha: 'aaaaaaa1111' }, branches), 'main, latest');
-  assert.equal(versionWords({ branch: 'main', sha: 'abc1234ffff' }, branches), 'main, version abc1234');
-  assert.equal(versionWords({ branch: 'fix-parser', sha: 'bbbbbbb2222', dirty: true }, branches), 'fix-parser, latest, plus unsaved changes');
-  assert.equal(versionWords({ branch: 'gone', sha: 'ccccccc3333' }, branches), 'gone (removed since), version ccccccc');
-  assert.equal(versionWords({ branch: 'main' }, branches), 'main', 'an old job without a version');
+  assert.equal(versionWords({ branch: 'main', sha: 'abc1234ffff' }, branches), 'main, commit abc1234');
+  assert.equal(versionWords({ branch: 'fix-parser', sha: 'bbbbbbb2222', dirty: true }, branches), 'fix-parser, latest, plus uncommitted changes');
+  assert.equal(versionWords({ branch: 'gone', sha: 'ccccccc3333' }, branches), 'gone (removed since), commit ccccccc');
+  assert.equal(versionWords({ branch: 'main' }, branches), 'main', 'an old job without a commit');
   assert.equal(versionWords({}, branches), '');
   for (const words of [versionWords({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches)]) {
-    assert.doesNotMatch(words, /commit/i, 'no git words: "version", not "commit"');
+    assert.doesNotMatch(words, /unsaved|not saved/i, 'developer words: uncommitted changes');
   }
-  assert.match(versionTitle({ branch: 'main', sha: 'aaaaaaa1111' }, branches), /still the latest version/);
-  assert.match(versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), /newer versions since.*not saved as a version yet/);
+  assert.match(versionTitle({ branch: 'main', sha: 'aaaaaaa1111' }, branches), /still the latest commit/);
+  assert.match(versionTitle({ branch: 'main', sha: 'abc1234ffff', dirty: true }, branches), /newer commits since.*also had uncommitted changes/);
 });
 
 test('tabs: their runs as a history, titles, which is on show, and live updates', () => {
@@ -324,7 +324,7 @@ test('a terminal\'s tab is called "Terminal · <branch>", and an open one doesn\
   assert.equal(isTerminalTab(tabs[0], jobs), true);
   assert.equal(isTerminalTab(tabs[1], jobs), false);
   assert.equal(consoleRunning(tabs, jobs), 1, 'only the job');
-  assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0 });
+  assert.deepEqual(consoleWork(tabs, jobs), { running: 1, queued: 0, outside: 1 });
 });
 
 test('newTabName: what is typed as a tab name, as the server keeps it, or null when nothing changes', async () => {

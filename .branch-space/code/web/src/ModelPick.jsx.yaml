@@ -2,8 +2,8 @@ description: >
   The "Model" choice in the New task and New branch windows and in a task's details: one folded line until opened, then a model and a reasoning level, each starting at what Settings has for building branches.
 symbols:
   ModelPick:
-    description: The folded "Model - as in Settings - change" line that opens into the model and reasoning level choices for one piece of work only; models Claude may not suggest are marked "Claude won't pick this", and a model whose own usage limit is used up is marked "used up until 18:00" (still pickable).
-    fingerprint: 1ff9e377
+    description: "The folded \"Model - as in Settings - change\" line that opens into the model and reasoning level choices for one piece of work only; \"As in Settings\" names what that really is (Claude Code's default model where its settings tell which), models Claude may not suggest are marked \"Claude won't pick this\", and a model whose own usage limit is used up is marked \"used up until 18:00\" (still pickable)."
+    fingerprint: ef146181
   claudeWontPick:
     description: Whether a model is unticked under Settings' "Models Claude may use", so the picker marks it "Claude won't pick this" (the person may still pick it).
     fingerprint: 0dd1bca8

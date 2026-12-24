@@ -221,10 +221,15 @@ test('the headings, buttons and text boxes on screen are read top to bottom, lea
       <button style="position:absolute;top:900px;left:0">Below the screen</button>
       <button style="position:absolute;top:260px;left:0">Under the sheet</button>
       <div style="position:absolute;top:250px;left:0;width:400px;height:60px;background:#000"></div>
+      <svg style="position:absolute;top:200px;left:0" width="200" height="30">
+        <g role="button" aria-label="1 job ran on this commit (1 still running). Click to see them."><rect width="40" height="20" /><text x="5" y="15">▶ 1</text><title>1 job ran on this commit (1 still running). Click to see them.</title></g>
+        <g role="button" transform="translate(100,0)"><rect width="40" height="20" /><text x="5" y="15">▶ 3</text><title>3 jobs ran here</title></g>
+      </svg>
     </body>`);
     let found = null;
     await screenshot({ url: pathToFileURL(path.join(dir, 'page.html')).href, out: path.join(dir, 'shot.png'), width: 400, height: 600, wait: 100, timeout: 30000, steps: [], measure: outlineScript() }, { log: () => {}, onMeasure: (v) => (found = v) });
-    assert.deepEqual(found, ['heading: Branch panel', 'button: Close', 'button: Stop Claude', "heading: Claude's steps", 'link: Open in Console', 'text box: Ask Claude']);
+    // (A commit's "▶ 1" badge in the picture is read by its label, never run together with its hover text as "▶ 11 job ran…".)
+    assert.deepEqual(found, ['heading: Branch panel', 'button: Close', 'button: Stop Claude', "heading: Claude's steps", 'link: Open in Console', 'text box: Ask Claude', 'button: 1 job ran on this commit (1 still running). Click to see them.', 'button: ▶ 3']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

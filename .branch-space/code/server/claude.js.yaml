@@ -1,6 +1,11 @@
 description: >
   Starting the Claude Code command-line tool and reading what it reports while it works, shared by jobs, chats, ideas, planning, PR texts and reviews. Every run uses the Claude account chosen for the project it is for. Every headless run is started without Claude Code's timer and watcher tools (ScheduleWakeup, CronCreate, CronDelete, Monitor, listed in NO_TIMER_TOOLS), since a pending one keeps the process open after its work is done and Branch Space waits for it to end.
 symbols:
+  identityEnv:
+    description: The commit author Claude's runs get when git has no name and email on a fresh computer, the stand-in Branch Space author, so Claude's own commits work instead of failing. Nothing is added when git knows who is committing.
+    fingerprint: 82dc1877
+  FALLBACK_IDENTITY:
+    description: The stand-in commit author, Branch Space, used when git does not know who the person is.
   accountFor:
     description: The Claude account a run for a project uses now (its chosen one, or the default account).
     fingerprint: cdc24124

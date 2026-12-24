@@ -679,7 +679,7 @@ export class Tasks extends EventEmitter {
     return task;
   }
 
-  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false, onBase = false }) {
+  add({ prompt, base, title, issue, deps, runDepChoice = null, focus = null, useMap = true, attachments = null, sentFrom = null, model = null, draft = false, onBase = false, fromChat = false }) {
     prompt = String(prompt ?? '').trim();
     if (!prompt) throw new Error('Describe what the task should do');
     if (!base) throw new Error('Pick the branch the task starts from');
@@ -723,6 +723,11 @@ export class Tasks extends EventEmitter {
       endedAt: null,
     };
     this.tasks.push(task);
+    // A task Claude in the chat added (`fromChat`) is treated like an accepted suggestion: while autopilot runs it stays
+    // out of that run until the person switches it on on its card (see acceptSuggestion).
+    if (fromChat && !draft && this.autopilot.on) {
+      try { this.autopilot.only = switchedOnly(this.tasks, this.autopilot.only, task.id, false); } catch { /* something builds on it: stays in */ }
+    }
     if (!this.autopilot.on && isDoneNote(this.autopilot.note)) this.autopilot.note = null; // not true any more
     this.changed();
     return task;
@@ -733,9 +738,10 @@ export class Tasks extends EventEmitter {
    * as it was: only a task still waiting or a saved draft (see removeRefusal). Returns { task, undo }; `undo` is plain
    * data (it is kept in the chat, also across restarts).
    */
-  removeKeeping(id) {
+  removeKeeping(id, { forSending = false } = {}) {
     const task = this.get(id);
-    const why = removeRefusal(task);
+    // Sending to another project also takes a skipped task (see canSendTask), which a chat card can't remove.
+    const why = forSending && canSendTask(task) ? null : removeRefusal(task);
     if (why) throw new Error(`Task ${task.id} can't be removed: ${why}.`);
     const key = task.mergeProposal;
     const undo = {
@@ -1467,9 +1473,20 @@ export class Tasks extends EventEmitter {
       this.changed();
       throw err;
     }
-    const branch = branchNameFor('feature', task.title, new Set(typeof taken === 'function' ? await taken() : taken));
+    const takenNames = new Set(typeof taken === 'function' ? await taken() : taken);
+    let branch;
     try {
-      await startJob({ branch, base, prompt, ...this.jobExtras(task) });
+      // Two tasks with similar titles can pick the same name at once: the second one tries the next free name.
+      for (let attempt = 0; ; attempt++) {
+        branch = branchNameFor('feature', task.title, takenNames);
+        try {
+          await startJob({ branch, base, prompt, ...this.jobExtras(task) });
+          break;
+        } catch (err) {
+          if (!err?.branchTaken || attempt >= 20) throw err;
+          takenNames.add(branch);
+        }
+      }
     } catch (err) {
       task.status = 'waiting';
       this.changed();

@@ -20,6 +20,12 @@
 // them, more than none, the "end" was really an inner opener: the block goes on to the last of them, and is marked
 // `repaired` so its card can say to check where it ends. (Fences alone can't tell this from an action block followed by
 // a bare ordinary code block; that is why Claude is told to give every code block a language, see QUOTE_BLOCK_NOTE.)
+//
+// Blocks holding a command to run (COMMAND_BLOCKS: ```run, ```job, ```when-done, …) never get that guess: an approved
+// command must never run the prose and code written after it. Their one repair is for a here-document (cat <<'EOF')
+// whose text holds bare fences: a fence line inside its body is only text, so when the block's "end" falls inside a
+// here-document opened in the block, it goes on to the first closing fence after the here-document's own end line
+// (see heredocEnd). Without such a here-document the block ends where it closed.
 
 const OPEN = /^( {0,3})(`{3,})[ \t]*([^`]*)$/;
 const CLOSE = /^ {0,3}(`{3,})[ \t]*$/;
@@ -33,9 +39,16 @@ const NAMED = /^ {0,3}`+[\w.+#-]/;
 
 /**
  * The names of the blocks the app acts on (each has a reader somewhere: chat.js, chatRuns.js, chatLater.js,
- * makeFiles.js); only these are repaired, and the next one of them bounds the repair (see repairedEnd).
+ * makeFiles.js); only these are repaired (COMMAND_BLOCKS only past a here-document, see heredocEnd), and the next one
+ * of them bounds the repair (see repairedEnd).
  */
 export const ACTION_BLOCKS = ['task', 'task-edit', 'task-remove', 'issue', 'project-issue', 'make-files', 'run', 'command', 'job', 'when-done', 'later', 'after'];
+
+/**
+ * The action blocks whose text is a command the app runs once the person approves it (chatRuns.js, chatLater.js): their
+ * end is only ever moved past a here-document's body (see heredocEnd), never by counting fences (see repairedEnd).
+ */
+export const COMMAND_BLOCKS = ['run', 'command', 'job', 'when-done', 'later', 'after'];
 
 /** Up to `indent` spaces taken off the front of a line inside a block, as Markdown does. */
 const unindent = (line, indent) => (indent ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line);
@@ -68,6 +81,65 @@ function repairedEnd(lines, end, fence, actions) {
     named.push(open[2].length);
   }
   return bare.length && bare.length % 2 === 0 ? bare.at(-1) : end;
+}
+
+/**
+ * The here-documents a shell line opens (`<<EOF`, `<<-'EOF'`, `<< "END"`; not a `<<<` here-string), as [{ end, dash }]
+ * in order: `end` the word that ends its body, `dash` true for `<<-` (tabs before that word allowed). Quoted text and
+ * comments are skipped, so `echo "<<EOF"` opens none.
+ */
+export function heredocsOpened(line) {
+  const s = String(line ?? '');
+  const found = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') i++;
+    else if (c === "'") {
+      const close = s.indexOf("'", i + 1);
+      i = close < 0 ? s.length : close;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '"') j += s[j] === '\\' ? 2 : 1;
+      i = j;
+    } else if (c === '#' && (i === 0 || /[\s;&|(]/.test(s[i - 1]))) break;
+    else if (c === '<' && s[i + 1] === '<') {
+      if (s[i + 2] === '<') {
+        i += 2; // (a here-string: no body on the next lines)
+        continue;
+      }
+      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))/.exec(s.slice(i));
+      if (!m) continue;
+      found.push({ end: m[2] ?? m[3] ?? m[4], dash: !!m[1] });
+      i += m[0].length - 1;
+    }
+  }
+  return found;
+}
+
+/**
+ * Where a command block (opened at line `start`, its fence `fence` backticks long, indented `indent` spaces) that
+ * seemed to end at line `end` really ends: when `end` lies inside the body of a here-document opened in the block,
+ * the first closing fence after that body (and any later one's) ends; a fence line inside a body is only text. Else,
+ * and when the body never ends, or no closing fence follows it before the next action block, `end` itself.
+ */
+function heredocEnd(lines, start, end, fence, indent, actions) {
+  const waiting = []; // the here-documents whose bodies come next, the first one being read
+  for (let j = start + 1; j < lines.length; j++) {
+    const line = unindent(lines[j].replace(/\r$/, ''), indent);
+    if (waiting.length) {
+      const h = waiting[0];
+      if ((h.dash ? line.replace(/^\t+/, '') : line) === h.end) waiting.shift();
+      continue;
+    }
+    if (j >= end) {
+      const close = CLOSE.exec(line);
+      if (close && close[1].length >= fence) return j;
+      const open = OPEN.exec(line);
+      if (j > end && open && NAMED.test(line) && actions.has(nameOf(open[3]).name)) return end;
+    }
+    waiting.push(...heredocsOpened(line));
+  }
+  return end;
 }
 
 /** How many lines after a block's end its stray closing fence may be, to count as the same mix-up. */
@@ -114,7 +186,7 @@ export function strayFenceAfter(lines, end, fence, actions = new Set(ACTION_BLOC
  * The reply cut into its pieces, in order: plain lines (strings) and blocks ({ name: the first word after the fence,
  * lowercased, '' for none; info: the rest of that line; body: the text inside; raw: the block as written; repaired:
  * true when its end was moved, see above; cutShort: the text after it up to the stray fence, when it probably ended
- * early at a longer fence inside it, see strayFenceAfter }). `actions`: more names of action blocks, besides ACTION_BLOCKS.
+ * early at a longer fence inside it, see strayFenceAfter; unclosed: true for a command block the reply ended inside). `actions`: more names of action blocks, besides ACTION_BLOCKS.
  */
 export function splitReply(reply, actions = []) {
   const acts = new Set([...ACTION_BLOCKS, ...[...actions].map((a) => String(a).toLowerCase())]);
@@ -159,10 +231,15 @@ export function splitReply(reply, actions = []) {
     const action = closed && name && acts.has(name);
     // (A longer fence inside the block that ended it early: the block stays cut where it ended, with the rest shown.)
     const stray = action ? strayFenceAfter(lines, end, fence.length, acts) : -1;
-    const real = action && stray < 0 ? repairedEnd(lines, end, fence.length, acts) : end;
+    // (A command block's end only moves past a here-document's body, never by counting the fences after it.)
+    const real = !action || stray >= 0 ? end
+      : COMMAND_BLOCKS.includes(name) ? heredocEnd(lines, i, end, fence.length, indent.length, acts)
+      : repairedEnd(lines, end, fence.length, acts);
     const body = lines.slice(i + 1, Math.min(real, lines.length)).map((l) => unindent(l.replace(/\r$/, ''), indent.length));
     pieces.push({ name, info, body: body.join('\n'), raw: lines.slice(i, real + 1).join('\n'), ...(real !== end ? { repaired: true } : {}),
-      ...(stray >= 0 ? { cutShort: lines.slice(end + 1, stray + 1).join('\n').replace(/\r/g, '') } : {}) });
+      ...(stray >= 0 ? { cutShort: lines.slice(end + 1, stray + 1).join('\n').replace(/\r/g, '') } : {}),
+      // (A command block the reply ends inside never closed: the command may be cut off, so its card says so.)
+      ...(!closed && COMMAND_BLOCKS.includes(name) ? { unclosed: true } : {}) });
     i = real;
   }
   return pieces;
@@ -188,10 +265,10 @@ export function takeBlocks(reply, takers) {
     const take = piece.name && Object.hasOwn(takers, piece.name) ? takers[piece.name] : null;
     const value = take ? take(piece) : null;
     if (value == null) {
-      if (take) unreadable.push({ name: piece.name, raw: piece.raw, ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
+      if (take) unreadable.push({ name: piece.name, raw: piece.raw, ...(piece.cutShort ? { cutShort: piece.cutShort } : {}), ...(piece.unclosed ? { unclosed: true } : {}) });
       return piece.raw;
     }
-    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}), ...(piece.cutShort ? { cutShort: piece.cutShort } : {}) });
+    found.push({ name: piece.name, value, ...(piece.repaired ? { repaired: true } : {}), ...(piece.cutShort ? { cutShort: piece.cutShort } : {}), ...(piece.unclosed ? { unclosed: true } : {}) });
     return '';
   });
   return { text: tidy(kept.join('\n')), found, unreadable };

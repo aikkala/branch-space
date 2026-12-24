@@ -9,19 +9,20 @@ symbols:
       - Remove, put back, move and roll back branches
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
-      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with unsaved changes is never merged into. Merge checks are cached by the two commits involved.
-    fingerprint: "2485c2fb"
+      Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
+    fingerprint: "7fef801c"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
-    fingerprint: c616e671
+    notes: Compares by the commit ids already read, all of them with the main line in one go where git can (compareAllWith), and after a merge into the main line keeps the checks it can't change (carryMergeChecks).
+    fingerprint: 8d1742bc
   Repo.validate:
     description: Refuses to go on when the folder is not a git repository.
     fingerprint: d60ffc9f
   Repo.branches:
     description: The local branches with the commit each one points at and when it last changed.
     notes: Names come as they are, also for a branch that shares its name with a tag (which git's short names would write as heads/…).
-    fingerprint: 6bc521f0
+    fingerprint: 3eb7b39f
   Repo.defaultBranch:
     description: Works out which branch is the main line.
     notes: The branch chosen in Settings wins while it exists; otherwise what automaticMainLine works out.
@@ -47,16 +48,16 @@ symbols:
     description: Merges one branch into another, either keeping all its steps with a merge commit or, when asked, combining them into one new step (see server/squash.js), and returns where the target was and is now so the merge can be undone.
     notes: >
       The release notes written in the branch's own commits (the ones the target doesn't have yet) are added to the merge's message, each once, or a single "none" when every one said none (see server/releaseNotes.js), so they travel with the history. When the branch's work was made for GitHub issues, the message (also that of a combined step) ends with "Fixes #N" for each (see withFixesLines). Into a branch open in a folder, only edits to tracked files block the merge (new untracked files don't), and a merge git stops half way there (a hook says no) is taken back, so the folder is never left mid-merge.
-    fingerprint: 517e995b
+    fingerprint: f54b7880
   Repo.validBranchName:
     description: Whether git would accept a name as a branch name.
     fingerprint: 2ad0cae2
   Repo.mergeMethod:
-    description: How finished branches join the main line in this project, "Keep all steps" (the default) or "Combine into one step", kept in the repository's own git settings like the main line.
+    description: How finished branches join the main line in this project, "Keep all commits" (the default) or "Squash into one commit", kept in the repository's own git settings like the main line.
     fingerprint: e0508fd0
   Repo.setMergeMethod:
     description: Changes how finished branches join the main line in this project.
-    fingerprint: 480d053d
+    fingerprint: 333ca33f
   Repo.landedIn:
     description: Whether all of a branch's work is in another line, counting also a branch that went in as one combined step (from Branch Space's own record) and hasn't moved since.
     fingerprint: d6a6de7d
@@ -65,21 +66,74 @@ symbols:
     fingerprint: ee049222
   Repo.resolve:
     description: The commit a branch, commit or other name points at. A branch's name means that branch even when a tag has the same name, and a name starting with a dash is still a name.
-    fingerprint: 3aedccae
+    notes: A commit id already read with the branches is answered without running git.
+    fingerprint: dab00db0
   Repo.squashMerge:
     description: Combines a branch's steps into one new step on the target, with one summary message, moving an open folder of the target along with it.
-    fingerprint: 2244a5ac
+    fingerprint: a4d54a88
   Repo.mergedInto:
     description: Which other branches each branch's work has gone into, for greying out branches merged somewhere other than the main line.
     notes: >
-      Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged.
-    fingerprint: 3ec8a8b6
+      Counts a merge commit that took in the branch's latest commit, or a fast-forward (no merge commit) when the branch had commits of its own. A branch just started from another one, with nothing of its own, never counts as merged. Each answer is remembered by the branch and the branches holding its latest commit (see holdersOf), so a commit on one branch doesn't make every branch be worked out again.
+    fingerprint: 72cfb35a
+  Repo.holdersOf:
+    description: For each branch, the other branches that have its latest commit in their history.
+    notes: >
+      Worked out from the last answer: only branches that moved or are new since are asked about (two git calls each), the rest kept, since whether one commit is in another's history never changes. Starts afresh when git saw a branch somewhere other than expected.
+    fingerprint: 92965bee
+  Repo.cacheCap:
+    description: How many entries each of the Repo's caches keeps, enough for every branch and remote branch, so a refresh never pushes out what it is about to ask for again.
+    fingerprint: 98145ca6
+  Repo.answersToKeep:
+    description: The remembered git answers worth keeping across restarts, each cache as its entries oldest first.
+    notes: Only answers about commit ids, which never change, and the ones worked out from them by branch and tip (mergedInto, holdersOf), plus where the main line was (for carryMergeChecks); entries that don't look right are left out.
+    fingerprint: afdfe076
+  Repo.takeAnswers:
+    description: Takes back answers kept from an earlier run, so the first picture after a restart needn't ask git again.
+    notes: Every key and value is checked first and anything that doesn't look right is ignored; answers known already win.
+    fingerprint: cbdb35f6
+  remember:
+    description: Keeps a value in a cache, forgetting the oldest entries beyond its size.
+    fingerprint: 845c848b
+  Repo.knowCommits:
+    description: Notes the commit ids read with the branches, so resolve() can answer for them without running git.
+    fingerprint: d1902bc7
+  Repo.mergeCheck:
+    description: >
+      Says what merging one commit into another would do (already merged, clean, or which files clash), with git merge-tree and without a checkout; a branch still holding unsorted clash marks counts as clashing.
+    notes: Answers are remembered by commit ids. One carried over from where the main line was before (carryMergeChecks) is used without running merge-tree and has no merged tree; merge() asks for one with withTree, which runs merge-tree for real.
+    fingerprint: bb102da3
+  Repo.carryMergeChecks:
+    description: >
+      After the main line moved forward (a merge or a fast-forward), carries each branch's merge check over to the new main commit when the move can't change it, so the picture after a merge doesn't run merge-tree for every branch again.
+    notes: A handful of git calls for all branches together (see server/mergeCarry.js), also for branches that merged the main line in (latestForkPoints); a branch holding commits the main line gained, sharing changed files with it, or caught up in renames is left for mergeCheck to ask git. Remembers the main line's last commit, also across restarts (answersToKeep).
+    fingerprint: 9b115ebc
+  Repo.latestForkPoints:
+    description: >
+      Works out where branches that merged the main line in since they split (with "get newest", say) split from it for carryMergeChecks: the newest of the places they meet it.
+    notes: Two git calls for all of them (an octopus merge-base and one rev-list); with too many such places, or too long a history between them, they are left for git to check one by one.
+    fingerprint: 4c575eee
+  Repo.compareAllWith:
+    description: >
+      Compares every branch and remote branch with one commit (the main line) in a single git call when several haven't been yet: whether each is in its history or the other way round, and how many commits of its own each has.
+    notes: Uses git's ahead-behind (git 2.41 and later); on an older git it does nothing and the per-branch calls answer as before.
+    fingerprint: e8358aaf
+  Repo.relation:
+    description: How two commits relate (the same, one in the other's history either way, or apart), with one git call instead of two, remembering both answers.
+    fingerprint: f35ee6cd
+  Repo.isAncestor:
+    description: Whether one commit is part of another's history; remembered for commit ids, since the answer never changes.
+    fingerprint: ac69d603
+  Repo.oldestReflogLines:
+    description: The oldest line of each branch's record of moves, for many branches with one git call (each on its own if that call fails).
+    fingerprint: "71735711"
   Repo.branchHistory:
     description: Where a branch has pointed over time and when, from git's own record of branch moves.
     fingerprint: d46d16e0
   Repo.branchStarts:
     description: Where each branch was first made, on which commit, when, and from which branch when git's record of branch moves names one. Sent with the branches so the picture draws a just-made branch starting from the branch it came from.
-    fingerprint: ca84c562
+    notes: Reads the records of up to 500 branches with one git call, and remembers each answer by the branch and its commit.
+    fingerprint: 3d8c999d
   Repo.createBranch:
     description: Makes a new branch on a commit and, when it is made from a branch, writes that branch's name into git's record of branch moves (kept even where git keeps none by default), so the picture can tell where it came from.
     fingerprint: 7727a01c
@@ -91,14 +145,14 @@ symbols:
     description: >
       Adds a "Fixes #N" line to a merge's message for each GitHub issue the branch's work was made for (unless the message closes it already), so GitHub closes the issue by itself once that merge reaches the project's main line there.
     notes: >
-      Chosen over only asking Claude to write it in its commits: Branch Space writes the merge message itself every time, it reaches GitHub exactly when the fix does, and it survives combining a branch into one step, which drops the branch's own commit messages.
+      Chosen over only asking Claude to write it in its commits: Branch Space writes the merge message itself every time, it reaches GitHub exactly when the fix does, and it survives squashing a branch into one commit, which drops the branch's own commit messages.
     fingerprint: 6847890b
   Repo.moveHere:
     description: >
       Opens another commit or branch in the project's own folder (dragging the "Your project folder" pin, its Undo, or a chat command that needs another branch).
     notes: >
-      Refuses when tracked files have edits nobody has committed yet, with an error that carries the changed files so the page can open the "unsaved changes" window. Told what to do with them, it first throws them away or keeps them on a new saved/<date> branch, but only once the move is known to be possible, and never throws anything away when keeping them failed.
-    fingerprint: 85aeeb7a
+      Refuses when tracked files have edits nobody has committed yet, with an error that carries the changed files so the page can open the "uncommitted changes" window. Told what to do with them, it first discards them or commits them on a new saved/<date> branch, but only once the move is known to be possible, and never discards anything when committing them failed.
+    fingerprint: d8503907
   Repo.checkout:
     description: >
       What the project's own folder has open, for the "Your project folder" pin: the commit and branch, how far it is behind, how many tracked files have uncommitted edits, and, counted apart, how many new files git doesn't track (both counts can be skipped by callers that do not show them).
@@ -111,30 +165,30 @@ symbols:
     description: How many new files git doesn't track are in the project's own folder, each file counted (not folders), ignored ones left out.
     fingerprint: 3e1cf653
   Repo.unsavedFiles:
-    description: Lists the tracked files in the project's own folder with unsaved edits, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
+    description: Lists the tracked files in the project's own folder with uncommitted changes, each with what happened to it (changed, deleted, renamed or new). New files git doesn't track are left out.
     fingerprint: 352e28bb
   Repo.untrackedFiles:
     description: Lists the new files in the project's own folder that git doesn't track (ignored ones left out).
     fingerprint: 77a9ad3c
   untrackedTree:
     description: >
-      The new untracked files as the unsaved-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
+      The new untracked files as the uncommitted-changes window shows them: every path with its size up to a generous cap (20 000), and beyond it only folders with their file counts and total sizes (the deepest folded into their parents if still too many), so the totals always add up.
     fingerprint: ea643d66
   Repo.unsavedInfo:
     description: >
-      What the "unsaved changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
+      What the "uncommitted changes" window shows when opened from the pin's note: the edited tracked files (as a refused move sends them, with the fingerprint) plus the new untracked files (with sizes, or per-folder counts and sizes beyond the cap, and always their true total), which nothing there touches.
     fingerprint: 47525e1a
   Repo.resolveUnsaved:
     description: >
-      Keeps the folder's unsaved edits on a new saved/<date> branch or throws them away, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).
+      Commits the folder's uncommitted changes on a new saved/<date> branch or discards them, without moving the folder: it stays on its branch, now clean (the window opened from the pin's note).
     notes: >
       Refuses, with the new list, unless the fingerprint matches the files as they are now; never throws anything away when keeping them failed.
-    fingerprint: ae0a1ba8
+    fingerprint: 97e5d222
   Repo.saveUnsaved:
     description: >
       Keeps the edits to the folder's tracked files as one commit ("Changes saved before moving", or "Changes saved from the project folder" when nothing moves) on a new branch made where the folder is, also when it is on no branch.
     notes: Works on a separate copy of git's list of files, so the folder, its branch and that list are untouched until the edits are safely kept.
-    fingerprint: 51e97d58
+    fingerprint: adcc1a3f
   Repo.discardUnsaved:
     description: Throws away the edits to the folder's tracked files, putting them back as in the last commit; never deletes a file (ones only added to git's list stay as new files).
     fingerprint: "36699e78"
@@ -154,10 +208,10 @@ symbols:
     description: A short fingerprint of a list of changed files, so a choice made in the window is only carried out on the files the person saw.
     fingerprint: 742ff2ab
   unsavedError:
-    description: Builds the error for a move refused for unsaved edits, carrying the changed files (up to a limit), where the folder is and the fingerprint.
+    description: Builds the error for a move refused for uncommitted changes, carrying the changed files (up to a limit), where the folder is and the fingerprint.
     fingerprint: d3215530
   unsavedDetails:
-    description: The changed-files details the "unsaved changes" window shows (up to a limit), with where the folder is and the fingerprint of the whole list.
+    description: The changed-files details the "uncommitted changes" window shows (up to a limit), with where the folder is and the fingerprint of the whole list.
     fingerprint: 6421b7ad
   savedBranchBase:
     description: The day's name for a branch that keeps saved edits, such as saved/2026-12-13.
