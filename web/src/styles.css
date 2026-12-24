@@ -4943,6 +4943,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 @media (max-width: 600px) {
   .app-log-entry { grid-template-columns: auto 1fr; }
   .app-log-text { grid-column: 1 / -1; }
+  /* The two step buttons plus "Problem 2 of 3" don't fit one row on a phone: the counter is also in the text above,
+     so drop it here and let the buttons share the row. */
+  .app-log-steps > span { display: none; }
+  .app-log-steps button { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
 }
 
 .pr-preview { max-height: 20em; overflow: auto; padding: 8px 12px; margin: 4px 0; border: 1px solid var(--border, currentColor); border-radius: 6px; }
