@@ -1,0 +1,9 @@
+done:
+  - console-queue-settings and console-queue-paused look for the text the Console shows with several slots
+  - chat-earlier no longer makes the sense check judge a scrolling list as if it were all visible
+claims:
+  - claim: The queue screens look for "Pause all slots" / "Resume all slots", and the chat-earlier situation says the list scrolls and where the rest is shown.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Ran the three screens at phone sizes, command: "npm run phone-tour -- --out /tmp/tour-check --only console-queue-settings,console-queue-paused,chat-earlier --phone-only", expect: "Phone tour passed", result: "Passed; the queue screens found their texts" }
