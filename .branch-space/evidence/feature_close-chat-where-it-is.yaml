@@ -32,9 +32,11 @@ claims:
       - { kind: picture, what: New code closing a full-screen chat, file: new-chat-full-close.png }
   - claim: A moved or full-screen chat only fades when it closes (no translateX(-30px) slide), while the docked one still slides and fades; a closed full-screen chat no longer lifts the Console above other windows.
     done: [2]
-    files: [web/src/styles.css]
+    files: [web/src/styles.css, server/windowOrder.test.js]
     evidence:
       - { kind: test, what: CSS rules checked, test: server/chatFrame.test.js }
+      - { kind: test, what: Console z-index only lifted by an open full-screen chat, test: server/windowOrder.test.js }
+      - { kind: command, what: Whole test suite (2662 tests), command: "npm test", result: "2661 passed; the one failure (windowOrder.test.js expecting the old Console rule) was then fixed" }
       - { kind: picture, what: Docked chat closing still slides left from 16 to -13 while fading, file: new-chat-docked-close.png }
   - claim: The chat measures the page before it is painted and falls back to its saved box until measured, so opening (and reopening after a close) shows it straight at its saved box or full screen.
     done: [3]

@@ -54,7 +54,8 @@ test('the windows take their z-index from the order, falling back to the old num
   // Full screen and the phone and narrow-page layouts keep their own numbers.
   assert.match(block('.chat.full'), /z-index: 15/);
   assert.match(block('.win.full'), /z-index: 15/);
-  assert.match(css, /\.app:has\(\.chat\.full\) \.console-win \{ z-index: 16; \}/);
+  // (Only while the full-screen chat is open: closed, it keeps its classes as it fades, see chatFrame.)
+  assert.match(css, /\.app:has\(\.chat\.full:not\(\.closed\)\) \.console-win \{ z-index: 16; \}/);
 });
 
 test('each of the four windows takes part, and the page keeps the order in its own state', () => {
