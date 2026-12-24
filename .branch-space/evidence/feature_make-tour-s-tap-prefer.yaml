@@ -1,0 +1,14 @@
+done:
+  - The tour's tap() looks first inside the topmost open dialog (backdrop) or window for the button
+  - It still finds the button elsewhere on the page when nothing open contains it, or nothing is open
+claims:
+  - claim: tap() presses a matching button inside the topmost open backdrop/window before one elsewhere on the page.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: tap's code run in headless Chrome on a page with a same-named button before an open dialog; the dialog's button is pressed (background turns green), and with the dialog minimised the page's button is pressed (red)
+        result: saw green and red as expected
+      - kind: command
+        what: syntax and the tour's checks
+        command: node --check scripts/phone-tour.mjs
