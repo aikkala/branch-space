@@ -135,19 +135,24 @@ test('the remote, commit and fork PR panels are not reordered with it', () => {
   }
 });
 
-test("Claude's steps sit right under its progress while it works, and back in the details once it is done", () => {
+test("Claude's steps sit right under its progress while it works, and under its summary, folded, once it is done", () => {
   assert.equal(claudeStepsPart({ status: 'running' }), 'now');
-  for (const status of ['done', 'failed', 'stopped', 'interrupted', 'question', 'skipped']) assert.equal(claudeStepsPart({ status }), 'details', status);
+  for (const status of ['done', 'failed', 'stopped', 'interrupted', 'question', 'skipped', 'limit']) assert.equal(claudeStepsPart({ status }), 'task', status);
   assert.equal(claudeStepsPart(null), 'details');
   assert.equal(claudeStepsPart(undefined), 'details');
   const p = panelParts();
   // Under PlanProgress, the activity line and the row of Chat and Stop, before the "unfinished" note.
   assert.match(p.now, /<PlanProgress [\s\S]*className="activity panel-activity"[\s\S]*\{chatButton\}\s*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
+  // Once done: right under Claude's summary (and the packages it added), before the chat since then.
+  assert.match(p.task, /className="summary md-box"[\s\S]*packages-note[\s\S]*\{stepsIn === 'task' && steps\}[\s\S]*<SinceThen /);
   assert.match(p.details, /\{stepsIn === 'details' && steps\}/);
   assert.match(sidePanel, /const stepsIn = claudeStepsPart\(job\);/);
+  // Folded there by default (the same fold toggle), open while Claude works; a fresh section for each place and job.
+  assert.match(sidePanel, /<ConsoleSection key=\{`steps-\$\{stepsIn\}-[^`]*`\} [^>]*folded=\{stepsIn === 'task'\}/);
+  assert.match(source, /useState\(\(\) => !folded && localStorage\.getItem\(CONSOLE_OPEN_KEY\) !== '0'\)/);
   // Never twice: the section is built once, and each place shows it only for its own answer.
   assert.equal(sidePanel.split('<ConsoleSection ').length - 1, 1);
-  assert.equal(sidePanel.split('&& steps}').length - 1, 2);
+  assert.equal(sidePanel.split('&& steps}').length - 1, 3);
   // Its folding is kept as it was, remembered across both places.
   const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
   assert.match(section, /localStorage\.getItem\(CONSOLE_OPEN_KEY\) !== '0'/);

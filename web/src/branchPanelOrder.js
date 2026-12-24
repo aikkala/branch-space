@@ -24,7 +24,8 @@
  *   one line, its progress, "Chat about this work" beside Stop, then Claude's steps (see claudeStepsPart); the
  *   "unfinished" note
  * - `pr`: its open PR's card, how it stands on GitHub, with merging here as a second way in (only with `openPr`)
- * - `task`: what was asked and what Claude did (its summary right under the task); while Claude works, only the task's
+ * - `task`: what was asked and what Claude did (its summary right under the task), then Claude's steps under it, folded,
+ *   once it has finished (or stopped, or waits for an answer; see claudeStepsPart); while Claude works, only the task's
  *   details, as the task itself is in the `now` card
  * - `changes`: the commits since the main line, with "See the diff" (the review view at its line-by-line step)
  * - `check`: Try it, Review, and the chat about the work
@@ -33,8 +34,8 @@
  *   the branch to GitHub
  * - `buildMore`: "＋ New branch from here" and "New task on this branch" side by side, Code Space, suggesting it
  * - `remove`: "Remove branch…", the last of the actions, before anything that is only there to look at
- * - `details`: Claude's steps once it has finished (or stopped, or waits for an answer), the branch's own packages, the
- *   untracked files from Claude's copy, what the branch was made for, what it uses
+ * - `details`: on a branch without a Claude task, what runs on it from a chat or the Console; the branch's own packages,
+ *   the untracked files from Claude's copy, what the branch was made for, what it uses
  * - `picture`: how the picture draws the branch's PR (hide its dashed line, or all PR lines)
  * - `time`: where the time went while Claude built it, folded (only with a task)
  *
@@ -61,8 +62,8 @@ export function isWorking(job) {
  * switch; `nowBefore`: the top of the `now` part in the panel's view before it (px below the view's top); `nowAt`: where
  * the `now` part starts in the panel's content after it; `headHeight`: the height of the header kept in view at the top.
  * At the very top it stays there. Otherwise the `now` part keeps its place in the view, or, when it had been scrolled
- * up out of sight (as while following Claude's steps, which then move down to the details), it comes back right under
- * the header.
+ * up out of sight (as while following Claude's steps, which then move under Claude's summary, folded), it comes back
+ * right under the header.
  */
 export function anchoredScroll({ scrollTop, nowBefore, nowAt, headHeight = 0 }) {
   if (scrollTop <= 0) return 0;
@@ -71,11 +72,14 @@ export function anchoredScroll({ scrollTop, nowBefore, nowAt, headHeight = 0 }) 
 
 /**
  * Which part of the panel shows "Claude's steps": `now`, in the card with Claude's task, under its progress, Chat and
- * Stop, while Claude works on the branch, so what it does is in sight; `details` otherwise (finished, stopped, waiting for an answer, or no task), so
- * the summary and what to do next come first. It shows in only one of them.
+ * Stop, open, while Claude works on the branch, so what it does is in sight; `task`, folded, right under Claude's
+ * summary of the work once it is not running (finished, stopped, failed, waiting for an answer), so the summary and
+ * what to do next come first and the steps stay beside the summary they belong to; `details` without a task of
+ * Claude's (only what runs there from a chat or the Console). It shows in only one of them.
  */
 export function claudeStepsPart(job) {
-  return job?.status === 'running' ? 'now' : 'details';
+  if (!job) return 'details';
+  return job.status === 'running' ? 'now' : 'task';
 }
 
 /** About how many lines of the task's text show before "Show all". */

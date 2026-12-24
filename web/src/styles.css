@@ -1073,7 +1073,6 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .job-status.failed, .job-status.interrupted, .job-status.stopped { color: var(--c-conflict); }
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
-.waits-note { color: var(--c-task-skipped); }
 .job-status.question { color: var(--c-question); }
 .job-status.limit { color: var(--c-out-of-usage); }
 .question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }

@@ -340,6 +340,8 @@ export const SCREENS = [
   // gives up after 20 seconds and never signs in, so the other screens still show the button).
   { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
+  // Claude's steps on the finished branch: folded under its summary, here unfolded.
+  { name: 'branch-done-steps', page: 'project', situation: "The person wants to see the steps Claude took to build this finished branch: the commands it ran and what it changed.", steps: [branch('feature/farewell'), tap("Claude's steps"), js(`document.querySelector('.side-task .summary')?.scrollIntoView({ block: 'start' })`)], shows: ["Claude's steps", 'npm test'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what else they can do with it, or to remove it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Remove branch', 'Where the time went'] },
   // What the finished branch changed: its commits since main, with "See the diff" (the review at its line-by-line step).
   { name: 'branch-changes', page: 'project', situation: 'The person wants to see what this finished branch changed, commit by commit, and open its diff.', steps: [branch('feature/farewell'), js(`document.querySelector('.side-changes')?.scrollIntoView({ block: 'center' })`)], shows: ['Changes since main', 'See the diff'] },
@@ -542,7 +544,8 @@ export const SCREENS = [
   { name: 'chat-task-remove', page: 'project', situation: 'Claude suggests removing a task from the task list; the person decides whether to remove it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-task-remove-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['suggests removing task 2', 'Task 2: Add a goodbye message', 'folded into task 1', 'Remove task', 'No thanks'] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
   // "Send to GitHub" pressed while not signed in (the tour's gh is signed out): the sign-in, and GitHub's website instead.
-  { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub')], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
+  // (The sign-in box is scrolled into view: on a short phone the issue window's other fields push it below the fold.)
+  { name: 'chat-issue-signin', page: 'project', situation: 'The person pressed Send on an issue Claude wrote, but is not signed in to GitHub on this computer; they want to get it sent.', steps: [tap('Chat'), tap('Check and send'), tap('Send to GitHub'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.report-signin .report-web'); i++) await new Promise((r) => setTimeout(r, 100)); document.querySelector('.report-signin .report-web')?.scrollIntoView({ block: 'end' }); })()`)], wait: 1000, shows: ['Sign in to GitHub', 'Open it on GitHub’s website instead'] },
   { name: 'chat-output-window', page: 'project', situation: "The person wants to read a command's long output in a bigger view.", steps: [tap('Chat'), scrollTop, tap('Bigger output')], shows: ['Output of npm test'] },
   { name: 'tasks-autopilot', page: 'project', situation: 'The person wants Claude to build tasks from the list by itself, and picks which.', steps: [tap('Tasks'), tap('Autopilot')], shows: ['Which tasks should autopilot build?', 'When Claude reaches its usage limit'] },
   // Picking in the list itself: a click on a waiting task picks it (marked as picked, and counted on the start button).
@@ -798,6 +801,30 @@ function addStoppedBranch(demoPath, env) {
 }
 
 /**
+ * A short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, for
+ * "Claude's steps" under its summary. Returns the log's path.
+ */
+function seedDoneLog(dataDir) {
+  const log = path.join(dataDir, 'logs', `${branchSlug('feature/farewell')}-tour.jsonl`);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const said = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+  const tool = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (id, content) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+  const events = [
+    said("I'll add farewell() next to greet() and test it the same way."),
+    tool('tour-d1', 'Read', { file_path: 'greet.js' }), result('tour-d1', '1\texport function greet(name) {\n2\t  return `Hello, ${name}`;\n3\t}'),
+    tool('tour-d2', 'Write', { file_path: 'farewell.js', content: '…' }), result('tour-d2', 'File created successfully at: farewell.js'),
+    tool('tour-d3', 'Bash', { command: 'npm test', description: 'Run the tests' }),
+    result('tour-d3', '> demo@ test\n> node --test\n\n✔ greets by name (0.6ms)\n✔ says goodbye (0.2ms)\nℹ tests 2\nℹ pass 2\nℹ fail 0'),
+    tool('tour-d4', 'Bash', { command: 'git add -A && git commit -m "Say goodbye as well as hello"', description: 'Commit' }),
+    result('tour-d4', '[feature/farewell 8c1d2e4] Say goodbye as well as hello\n 2 files changed, 12 insertions(+)'),
+    { type: 'result', subtype: 'success', result: 'Added `farewell(name)` in farewell.js. The tests pass. Nothing is left open.' },
+  ];
+  fs.writeFileSync(log, `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+  return log;
+}
+
+/**
  * The job of the branch Claude is still building (WORKING_BRANCH), seeded like the finished and failed ones but saved
  * as running: marked as the tour's sample, so the test copy (started with BRANCH_SPACE_SAMPLE_JOBS=1) keeps it showing
  * as running instead of interrupted (see keepsSampleRunning in server/jobs.js). No Claude runs for it, and it has no
@@ -967,6 +994,8 @@ function seedProject(dataDir) {
       costUsd: 0.42, usage: { input: 10, cacheWrite: 10000, cacheRead: 200000, output: 4000, turns: 12 },
       // Where its 20 minutes went (see server/buildTime.js), for "Where the time went" at the end of its panel.
       time: tourTime(1),
+      // Its steps, folded under its summary in its panel (see claudeStepsPart in branchPanelOrder.js).
+      log: seedDoneLog(dataDir),
     },
     {
       id: 'tour-job-2', branch: 'feature/excited', base: 'main', kind: 'task', prompt: 'Make the greeting excited, with three exclamation marks.',

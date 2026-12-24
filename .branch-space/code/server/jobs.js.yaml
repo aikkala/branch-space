@@ -65,7 +65,7 @@ symbols:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
   Jobs.noteWaits:
-    description: While Claude runs, counts the background commands it starts, the wake-ups after its first result and any timer it sets to wake itself; past the limits (or at once for a timer), writes one warning to the app log and puts a flag with a plain note on the job for the branch panel.
+    description: While Claude runs, counts the background commands it starts, the wake-ups after its first result and any timer it sets to wake itself; past the limits (or at once for a timer), writes one warning to the app log and puts a flag with the counts and timers on the job (not shown in the branch panel).
     fingerprint: 5bb6b8b3
   Jobs.closeWaits:
     description: When Claude's process ends, brings the flag's counts up to the exact numbers of the run.
@@ -90,8 +90,8 @@ symbols:
     description: The environment a handed-over command runs with - the one Claude's own commands get, on the same Claude account, without the output filter only Claude Code uses.
     fingerprint: 7531a4d7
   Jobs.unfinishedByBranchSpace:
-    description: Why Branch Space itself counts a job's work as unfinished - Claude was left waiting after its final message and had to be ended, or it handed over a third command, which wasn't run - said once in the app log.
-    fingerprint: e2dd46a2
+    description: Why Branch Space itself counts a job's work as unfinished - Claude was left waiting after its final message and had to be ended (naming a timer it set to wake itself, if any), or it handed over a third command, which wasn't run - said once in the app log.
+    fingerprint: 52c9c88b
   Jobs.onEvent:
     description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit stopped it.
     fingerprint: fe389050

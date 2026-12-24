@@ -145,18 +145,14 @@ export function countWaits(events) {
 }
 
 /**
- * What a job keeps when a run piled up waits: { tasks, wakeUps, note } with the short plain-language note the branch
- * panel shows, or null when the counts are within the limits.
+ * What a job keeps when a run piled up waits: { tasks, wakeUps, timers } (timers only when Claude set one), or null
+ * when the counts are within the limits. Jobs uses it to warn once in the app log and to name a timer when the job is
+ * ended as unfinished; the branch panel doesn't show it.
  */
 export function waitsFlag(counts) {
   if (!tooManyWaits(counts)) return null;
   const { tasks, wakeUps, timers = [] } = counts;
-  const parts = [];
-  if (tasks > MAX_BACKGROUND_TASKS) parts.push(`Claude started ${tasks} background waits here (expected a few)`);
-  if (wakeUps > MAX_WAKE_UPS) parts.push(`${parts.length ? 'and was' : 'Claude was'} woken ${wakeUps} times after its work was done`);
-  const piled = parts.length ? `${parts.join(' ')}.` : '';
-  const timer = timers.length ? `Claude set a timer to wake itself later (${timerNames(timers)}), which keeps it open after its work is done.` : '';
-  return { tasks, wakeUps, ...(timers.length ? { timers: [...timers] } : {}), note: [piled, timer].filter(Boolean).join(' ') };
+  return { tasks, wakeUps, ...(timers.length ? { timers: [...timers] } : {}) };
 }
 
 /** The line for the app log. */

@@ -49,15 +49,14 @@ test('events without ids or of other kinds change nothing', () => {
   assert.deepEqual(w.counts(), { tasks: 0, wakeUps: 0 });
 });
 
-test('a pile-up of 150 watchers is counted and flagged with a plain note', () => {
+test('a pile-up of 150 watchers is counted and flagged, with no note for the panel', () => {
   const counts = countWaits(pileUp(150));
   assert.deepEqual(counts, { tasks: 150, wakeUps: 150 });
   assert.equal(tooManyWaits(counts), true);
   const flag = waitsFlag(counts);
   assert.equal(flag.tasks, 150);
   assert.equal(flag.wakeUps, 150);
-  assert.match(flag.note, /Claude started 150 background waits here \(expected a few\)/);
-  assert.match(flag.note, /woken 150 times/);
+  assert.equal(flag.note, undefined);
   assert.match(waitsWarning('feature/x', counts), /feature\/x.*150 background commands.*woken 150 times/);
 });
 
@@ -67,8 +66,8 @@ test('the limits: up to a handful is fine, one more is not', () => {
   assert.equal(tooManyWaits({ ...ok, tasks: MAX_BACKGROUND_TASKS + 1 }), true);
   assert.equal(tooManyWaits({ ...ok, wakeUps: MAX_WAKE_UPS + 1 }), true);
   assert.equal(tooManyWaits({ tasks: 3, wakeUps: 9 }, { maxWakeUps: 10 }), false);
-  // Only wake-ups past the limit: the note says that alone.
-  assert.equal(waitsFlag({ tasks: 1, wakeUps: 7 }).note, 'Claude was woken 7 times after its work was done.');
+  // Only wake-ups past the limit: flagged too.
+  assert.deepEqual(waitsFlag({ tasks: 1, wakeUps: 7 }), { tasks: 1, wakeUps: 7 });
 });
 
 test('Jobs flags a run that piles up, logs one warning, and leaves a normal run alone', () => {
@@ -92,7 +91,8 @@ test('Jobs flags a run that piles up, logs one warning, and leaves a normal run 
     jobs.closeWaits(busy);
     assert.equal(busy.backgroundWaits.tasks, 150);
     assert.equal(busy.backgroundWaits.wakeUps, 150);
-    assert.match(busy.backgroundWaits.note, /150 background waits/);
+    assert.equal(busy.backgroundWaits.note, undefined, 'no note for the branch panel');
+    assert.match(readLog({ file: logFile })[0].text, /piled up background waits on feature\/busy/, 'the app log says it');
     const warns = readLog({ file: logFile }).filter((e) => e.level === 'warn');
     assert.equal(warns.length, 1, 'one warning per run, not one per command');
     assert.match(warns[0].text, /feature\/busy/);
@@ -158,12 +158,12 @@ test('a timer Claude sets to wake itself is named, even with the counts within t
   assert.equal(tooManyWaits(counts), true);
   const flag = waitsFlag(counts);
   assert.deepEqual(flag.timers, ['ScheduleWakeup', 'CronCreate']);
-  assert.equal(flag.note, 'Claude set a timer to wake itself later (ScheduleWakeup and CronCreate), which keeps it open after its work is done.');
+  assert.equal(flag.note, undefined);
   assert.match(waitsWarning('feature/x', counts), /^Claude set a timer to wake itself later on feature\/x \(ScheduleWakeup and CronCreate\)/);
   assert.doesNotMatch(waitsWarning('feature/x', counts), /piled up/);
   // With a pile-up too, both are said.
   const both = { tasks: 9, wakeUps: 0, timers: ['ScheduleWakeup'] };
-  assert.match(waitsFlag(both).note, /^Claude started 9 background waits here \(expected a few\)\. Claude set a timer/);
+  assert.deepEqual(waitsFlag(both), { tasks: 9, wakeUps: 0, timers: ['ScheduleWakeup'] });
   assert.match(waitsWarning('feature/x', both), /piled up.*ScheduleWakeup/);
   // Other tools are no timers.
   assert.deepEqual(countWaits([timer('CronList'), timer('Bash')]), { tasks: 0, wakeUps: 0 });
@@ -180,7 +180,7 @@ test('Jobs flags a run that set a timer at once, with one warning naming it', ()
     const job = { id: 'j', branch: 'feature/timer' };
     for (const ev of [startedBg('tour'), listed('tour'), timer(), result]) jobs.onEvent(job, JSON.stringify(ev));
     assert.deepEqual(job.backgroundWaits?.timers, ['ScheduleWakeup']);
-    assert.match(job.backgroundWaits.note, /ScheduleWakeup/);
+    assert.equal(job.backgroundWaits.note, undefined, 'no note for the branch panel');
     jobs.onEvent(job, JSON.stringify(timer('CronCreate')));
     assert.deepEqual(job.backgroundWaits.timers, ['ScheduleWakeup', 'CronCreate'], 'a second kind of timer is noted at once');
     jobs.closeWaits(job);
