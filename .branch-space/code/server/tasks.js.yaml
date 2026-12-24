@@ -107,7 +107,7 @@ symbols:
   Tasks.setAutopilot:
     description: >
       Changes autopilot's settings: on or off, how many tasks at once, gathering work on one branch, and whether it carries on by itself once Claude's usage limit resets. When switched on it also takes which tasks to build: all of them (also ones added later), or only the ones the person picked. Switching it off also clears the plan's note (the task order stays), as does autopilot finishing or stopping on its own.
-    fingerprint: e647f5f1
+    fingerprint: 0a62c82e
   Tasks.setModel:
     description: >
       The person picked the model and reasoning level for a task (in its details); from then on planning leaves it alone, and it is used the next time Claude works on the task. Clearing it goes back to Settings, so planning may suggest one again. Not while Claude is building the task, nor once it is done.
