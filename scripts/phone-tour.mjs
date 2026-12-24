@@ -72,6 +72,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { overlayDir } from '../server/branchEnvs.js';
+import { branchSlug } from '../server/branchFolder.js';
 import { ensureToken, withToken } from '../server/loginToken.js';
 import { screenshot } from './screenshot.mjs';
 import { measureScript, PROBLEM_KINDS, FAILING_KINDS } from './tour-measure.mjs';
@@ -802,7 +803,7 @@ function addStoppedBranch(demoPath, env) {
  * `at(minutesAgo)`: a time. Returns the job's record.
  */
 function seedWorkingJob(dataDir, at) {
-  const slug = WORKING_BRANCH.replace(/[^\w.-]+/g, '_');
+  const slug = branchSlug(WORKING_BRANCH);
   const log = path.join(dataDir, 'logs', `${slug}-tour.jsonl`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   const said = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
@@ -986,7 +987,7 @@ function seedProject(dataDir) {
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
   // Untracked files kept from the finished branch's copy (see server/outputs.js), for its panel's card of them: a folder
   // of results with a subfolder, and a loose file.
-  const farewellKept = path.join(dataDir, 'outputs', 'feature/farewell'.replace(/[^\w.-]+/g, '_')); // (as outputsDir in server/outputs.js)
+  const farewellKept = path.join(dataDir, 'outputs', branchSlug('feature/farewell')); // (as outputsDir in server/outputs.js)
   fs.mkdirSync(path.join(farewellKept, 'results', 'plots'), { recursive: true });
   fs.writeFileSync(path.join(farewellKept, 'results', 'farewells.csv'), 'name,farewell\nAda,Goodbye Ada\nGrace,Goodbye Grace\n');
   fs.writeFileSync(path.join(farewellKept, 'results', 'plots', 'lengths.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n');

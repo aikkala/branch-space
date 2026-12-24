@@ -55,9 +55,10 @@ import { checkGithubName, githubNameFor, githubAccount, githubReady, putOnGithub
 import { cleanTaskModel, readModelChoices, readPlanModels, withUsedUp } from './models.js';
 import { EventEmitter } from 'node:events';
 import { MAX_ATTACHMENT_BYTES, cleanAttachments, copyAttachments, findAttachment, saveAttachment } from './attachments.js';
-import { EvidenceChecks, branchSlug as evidenceSlug, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
+import { EvidenceChecks, checkInView, evidenceView, evidenceMarkdown, readManifests, storedFiles, storedFile, uploadPictures } from './evidence.js';
 import { fileRole } from './codemap.js';
 import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverTestCopies, removeTestCopies, evidenceWasCleaned, measureDataDir, pickCleanup, pickJobOutputs, planView } from './diskUse.js';
+import { branchSlugs, moveOldBranchFolders } from './branchFolder.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
 
@@ -144,6 +145,14 @@ export async function openProject(repoArg, opts = {}) {
   const squashes = new Squashes(dataDir);
   repo.squashes = squashes;
   const jobs = new Jobs(repo, dataDir);
+  // Results and evidence folders named before branch folder names got their hash (fix_ for fix/ä) take their new
+  // names, when one branch alone can own them (see branchFolder.js).
+  try {
+    const names = (await repo.branches().catch(() => [])).map((b) => b.name);
+    moveOldBranchFolders(dataDir, [...names, ...[...jobs.jobs.values()].map((j) => j.branch)]);
+  } catch {
+    /* they keep their old names: Clean up still knows them */
+  }
   const suggestions = new Suggestions(repo, dataDir);
   // Each command the person approves in a chat runs as a job: a card in the chat with its live output, in a
   // pseudo-terminal of its own behind the scenes, with its whole output saved (see chatJobs.js).
@@ -2863,7 +2872,7 @@ export async function openProject(repoArg, opts = {}) {
     await exactCleanupSizes({ plan, outputs: outputsPlan, testCopies: copiesNow, depParts: depsNow });
     const sizes = new Map([...copiesNow, ...depsNow].map((x) => [x.path, x.bytes]));
     // Just before each removal: nothing may have started on that branch since.
-    const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && evidenceSlug(j.branch) === slug);
+    const stillFree = (slug) => ![...jobs.jobs.values()].some((j) => (j.status === 'running' || j.status === 'question') && branchSlugs(j.branch).includes(slug));
     const done = await applyCleanup(dataDir, plan, { stillFree });
     jobs.markLogsCleaned(done.removed);
     // Console jobs' output: picked again now; a tab reopened or a run started since is left alone (drop checks it).

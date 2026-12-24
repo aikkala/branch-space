@@ -11,7 +11,8 @@ words in `web/src/reviewSteps.js`, and the routes in `server/project.js`.
 ## The evidence file
 
 Each branch keeps one file, `.branch-space/evidence/<branch>.yaml` (the branch name with `/` and other odd
-characters as `_`), committed with the work. One file per branch, so branches don't clash over it when they are
+characters as `_`, plus a short hash of the name when anything other than `/` was replaced, so `fix/ä` and `fix/ö`
+don't share one: see `server/branchFolder.js`), committed with the work. One file per branch, so branches don't clash over it when they are
 merged; on the main line the files add up to a record of what was shown for each piece of work. A follow-up task on
 the same branch adds to the same file. The review view reads every evidence file the comparison added or changed.
 A `.branch-space/` folder holding only `evidence/` doesn't count as a Code Space map (`hasMapFolder` in

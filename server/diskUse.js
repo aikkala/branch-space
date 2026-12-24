@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { branchSlug, storeDir } from './evidence.js';
+import { storeDir } from './evidence.js';
+import { branchSlugs } from './branchFolder.js';
 
 // How much room a project's data folder (~/.branch-space/<project-id>/) takes, in a few plain groups, and "Clean up":
 // removing Claude's work logs (`logs/<branch>-<time>.jsonl`, see server/jobs.js) and the evidence kept for a branch
@@ -264,11 +265,12 @@ export function pickCleanup({ items = [], defaultBranch = null, branches = [], i
   const finished = new Map(); // slug -> branch name
   for (const b of branches) {
     if (!b?.name) continue;
-    if (b.finished) finished.set(branchSlug(b.name), b.name);
+    // (By the name its folders have now and, for folders made before branchSlug added its hash, the old one.)
+    if (b.finished) for (const slug of branchSlugs(b.name)) finished.set(slug, b.name);
     else keep.add(b.name);
   }
   for (const j of jobs) if (IN_PROGRESS.has(j?.status) && j.branch) keep.add(j.branch);
-  const keptSlugs = new Set([...keep].map(branchSlug));
+  const keptSlugs = new Set([...keep].flatMap(branchSlugs));
   // Logs a kept branch's job still names (a job that carries on may keep an older log), and which branch a log is of.
   const keptLogs = new Set();
   const logBranch = new Map();
@@ -401,7 +403,7 @@ export function cleanedEvidence(dataDir) {
 
 /** Whether `branch`'s evidence pictures and files were cleaned up (rather than never kept), and none came since. */
 export const evidenceWasCleaned = (dataDir, branch) =>
-  !!branch && cleanedEvidence(dataDir).has(branchSlug(branch)) && !fs.existsSync(storeDir(dataDir, branch));
+  !!branch && branchSlugs(branch).some((slug) => cleanedEvidence(dataDir).has(slug)) && !fs.existsSync(storeDir(dataDir, branch));
 
 /**
  * Removes what `plan` picked, asking `stillFree(slug)` again just before each (something may have started on that

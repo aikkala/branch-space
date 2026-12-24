@@ -32,6 +32,12 @@ symbols:
   commitLeftovers:
     description: The safety-net commit for work Claude left uncommitted before its worktree is removed; when git doesn't know who is committing it commits as FALLBACK_IDENTITY, so the work isn't lost.
     fingerprint: 40debbe0
+  Jobs.worktreeFor:
+    description: The folder Claude builds a branch in, named by the shared rule in branchFolder.js, so branches like fix/ä and fix/ö each get their own.
+    fingerprint: f5d4851a
+  Jobs.ownOpenFolder:
+    description: Recognises Branch Space's own job folder for a branch under its name from before the hash (git has the branch open there), so carrying on an interrupted or asking job uses it with its uncommitted work.
+    fingerprint: 03d962a4
   Jobs.showSample:
     description: Builds the branch panel's console of the phone tour's sample from its made-up log once, with the command it is on still running and its live output, as no Claude runs for it.
     fingerprint: f3b44cf2
@@ -79,7 +85,7 @@ symbols:
     description: >
       Runs the command Claude handed over at the end of its turn in the job's folder, with the environment its own commands get, as a step of the job - running in the branch panel's console with its live output, and ended with all it started by "Stop Claude". Then Claude's own conversation is resumed with the exit code, the last fifty lines and the full log's path, so it can fix what it shows and finish.
     notes: The job stays running, for autopilot, merging and notifications, until the last command and Claude's turn after it ended. Each one is kept on the job (handOvers) with its full log, which outlasts the job's folder. A usage limit in the resumed turn ends the job as out of usage, as any other.
-    fingerprint: 40874eaf
+    fingerprint: 78f4e729
   Jobs.commandEnv:
     description: The environment a handed-over command runs with - the one Claude's own commands get, on the same Claude account, without the output filter only Claude Code uses.
     fingerprint: 7531a4d7
@@ -118,7 +124,7 @@ symbols:
     description: >
       The person answered the question Claude stopped to ask (or let it decide): Claude carries on on the same branch, in its own conversation when it can, and is told what was said about the question in the branch's chat.
     notes: The question, its pictures, the chat about it and the answer are kept with the job, so they can be read again later.
-    fingerprint: "d5b756e5"
+    fingerprint: "12a71d67"
   Jobs.dropDep:
     description: >
       Forgets that a branch's work used one of the other linked projects, when the person says it doesn't, so the picture stops drawing a line from that project.

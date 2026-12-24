@@ -167,7 +167,7 @@ symbols:
     fingerprint: c9681529
   Chats.sideFolderFor:
     description: The empty folder of its own the side chat runs in while Claude builds a branch, so it never runs in the builder's folder.
-    fingerprint: 95716f5d
+    fingerprint: b15b9865
   duringBuildSystemPrompt:
     description: >
       The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. When there is a job, it says to look at its state and log first when asked why it is stuck or what it is doing, as the main chat prompt does. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests, and what it may read and open (see readFetchRule in chatGuard.js).

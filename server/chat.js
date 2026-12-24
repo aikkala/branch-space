@@ -42,6 +42,7 @@ import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules,
 import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
+import { branchSlug } from './branchFolder.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -1199,7 +1200,7 @@ export class Chats extends EventEmitter {
     this.bin = bin;
     this.buildSession = buildSession;
     this.buildJob = buildJob;
-    this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branch.replace(/[^\w.-]+/g, '_')}`));
+    this.folderFor = folderFor ?? ((branch) => path.join(dataDir, 'worktrees', `chat-${branchSlug(branch)}`));
     this.building = building;
     this.addTask = addTask;
     // Why a task from the chat can't be built right on the chat's branch ("Branch: this"), or null (see taskMessage).
@@ -2274,7 +2275,7 @@ export class Chats extends EventEmitter {
 
   /** The empty folder the side chat runs in while Claude builds `branch` (never the builder's own folder). */
   sideFolderFor(branch) {
-    return path.join(this.dataDir, 'worktrees', `side-${branch.replace(/[^\w.-]+/g, '_')}`);
+    return path.join(this.dataDir, 'worktrees', `side-${branchSlug(branch)}`);
   }
 
   /**
@@ -2524,7 +2525,7 @@ export class Chats extends EventEmitter {
 
   /** The folder kept for running commands about a branch that isn't open anywhere. */
   ownRunFolder(branch) {
-    return path.join(this.dataDir, 'worktrees', `run-${branch.replace(/[^\w.-]+/g, '_')}`);
+    return path.join(this.dataDir, 'worktrees', `run-${branchSlug(branch)}`);
   }
 
   /**
