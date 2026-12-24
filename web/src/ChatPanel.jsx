@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FixesIssues } from './FixesIssues.jsx';
 import { api } from './api.js';
 import { RUNNING_QUESTION, chatRunning, runningManyQuestion, runningMark } from './consoles.js';
 import { createPortal } from 'react-dom';
 import { Markdown } from './Markdown.jsx';
-import { clampBox, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
+import { chatFrame, moveBox, resizeBox, tellChatMoving } from './chatPlacement.js';
 import { UsualPlaceButton } from './UsualPlace.jsx';
 import { ICON_DOCK, ICON_FULL, ICON_MIN, ICON_SMALL, WinIcon as Icon, WindowTab, usePhone, useWindowLayer } from './Window.jsx';
 import { chatHistory, historyGroups, filterGroups, branchChatName, titleList, FILTER_FROM, oldChats, oldClosedChats, oldChatMs, olderThanText, chatTaskLabel, chatTaskState, duringBuildStart, taskChatLink, whenAgo } from './chatHistory.js';
@@ -60,7 +60,8 @@ const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 /** The size of the area the panel is placed in (the page under the top bar's level: the whole app), kept up to date. */
 function useArea(ref, open) {
   const [area, setArea] = useState(null);
-  useEffect(() => {
+  // (Measured before the page is painted, so a chat opening into its saved box is drawn there from the start.)
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const measure = () => {
       const parent = ref.current?.offsetParent;
@@ -291,7 +292,13 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   const sendNow = useRef(null);
   const keys = useSendKeys((e) => sendNow.current?.(e));
 
-  if (!open || !branch) return <aside className="chat closed" ref={panelRef} />;
+  // Where it is drawn (its placement's classes and box), the same open or closed: closed, it fades out where it was
+  // (a moved or full-screen chat only fades; in its built-in place it also slides left, see styles.css), and it opens
+  // there again rather than sliding in from the built-in place.
+  const frame = chatFrame({ box, full, liveBox, phone, area, belowBar });
+  const frameStyle = stack.style ? { ...frame.style, ...stack.style } : frame.style;
+
+  if (!open || !branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" />;
 
   // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
   const numbers = commandNumbers(messages);
@@ -350,10 +357,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
     window.addEventListener('pointercancel', up);
   };
   const toggleFull = () => onPlacement?.({ box, full: !full });
-  const shown = phone ? null : liveBox ?? (box && !full && area ? clampBox(box, area.W, area.H) : null);
-  const style = shown ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, bottom: 'auto' }
-    : !phone && !full && belowBar && belowBar + 8 > 56 ? { top: belowBar + 8 } : undefined;
-  const where = (phone ? ' phone' : full ? ' full' : box || liveBox ? ' floating' : '') + (minimised ? ' minimised' : '');
+  const { shown } = frame;
 
   const send = async (e) => {
     e?.preventDefault();
@@ -539,7 +543,7 @@ export function ChatPanel({ open, branch, chats, archive = [], chatSettings = nu
   );
 
   return (
-    <aside className={`chat${where}${dragging ? ' dragging' : ''}`} ref={panelRef} style={stack.style ? { ...style, ...stack.style } : style} {...stack.handlers}>
+    <aside className={`chat${frame.className}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} {...stack.handlers}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}

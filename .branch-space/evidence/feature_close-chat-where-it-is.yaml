@@ -1,0 +1,59 @@
+done:
+  - Closing a chat that is moved (saved usual place, dragged or resized box) or full screen fades it out where it was, with no frame at the built-in place on the left
+  - A moved or full-screen chat only fades on close; the chat in its built-in place keeps its slide-and-fade
+  - Opening the chat into a saved box or full screen shows it there, without sliding in from the built-in place (also when reopened after closing)
+  - The open and closed chat get their classes and box from one shared function, with tests; hooks stay before the early return (lint passes)
+  - The other movable windows (Console, task list, branch panel, Code Space panel) were checked for the same flash
+  - Code Space descriptions updated for the changed functions
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The chat's classes and inline box now come from one function, chatFrame, used by both the open and the closed render, so the closed chat keeps the moved box or full-screen class it had.
+    done: [1, 4]
+    files: [web/src/chatPlacement.js, web/src/ChatPanel.jsx, server/chatFrame.test.js, server/chatBelowTopBar.test.js]
+    evidence:
+      - { kind: test, what: chatFrame and the closed render, test: server/chatFrame.test.js }
+      - { kind: test, what: Built-in place still starts below a wrapped top bar, test: server/chatBelowTopBar.test.js }
+      - { kind: command, what: Rules of hooks, command: "npm run lint" }
+      - kind: picture
+        what: Taken 80 ms after pressing Close on a chat with a saved usual place at x=780 (overlay shows the measured place and opacity)
+        file: chat-closing-at-its-place.png
+        result: "class 'chat floating closed', still at 780,150, opacity 0.85; leftmost place while fading 780"
+      - kind: table
+        what: Every place the chat was drawn (each animation frame) while closing, old code vs new, in a sealed test copy (phone tour --serve, 1400x900)
+        table: |
+          case                  | old code                                                        | new code
+          moved chat, Close     | drawn at 16,56 (built-in place), opacity 1.00 sliding to -13,56 | only at 780,150 (its box), fading
+          full-screen chat, Close | drawn at 16,56 448x828 (built-in place), opacity 1.00 sliding to -13,56 | only at 12,12 1376x876, fading
+          built-in place, Close | 16,56 sliding to -13,56, fading                                 | the same (unchanged)
+        result: The flash at the built-in place is gone; the docked chat keeps its slide.
+      - { kind: picture, what: Old code closing a moved chat, every frame listed, file: old-chat-moved-close.png }
+      - { kind: picture, what: New code closing a moved chat, every frame listed, file: new-chat-moved-close.png }
+      - { kind: picture, what: Old code closing a full-screen chat, every frame listed, file: old-chat-full-close.png }
+      - { kind: picture, what: New code closing a full-screen chat, file: new-chat-full-close.png }
+  - claim: A moved or full-screen chat only fades when it closes (no translateX(-30px) slide), while the docked one still slides and fades; a closed full-screen chat no longer lifts the Console above other windows.
+    done: [2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: CSS rules checked, test: server/chatFrame.test.js }
+      - { kind: picture, what: Docked chat closing still slides left from 16 to -13 while fading, file: new-chat-docked-close.png }
+  - claim: The chat measures the page before it is painted and falls back to its saved box until measured, so opening (and reopening after a close) shows it straight at its saved box or full screen.
+    done: [3]
+    files: [web/src/ChatPanel.jsx, web/src/chatPlacement.js]
+    evidence:
+      - { kind: test, what: Saved box used before the page is measured, test: server/chatFrame.test.js }
+      - { kind: picture, what: Opening a moved chat - only drawn at 780,150, file: new-chat-moved-open.png }
+      - { kind: picture, what: Reopening a moved chat after closing - only at 780,150, file: new-chat-moved-reopen.png }
+      - { kind: picture, what: Reopening a full-screen chat after closing - only full screen, file: new-chat-full-reopen.png }
+  - claim: The windows built on Window.jsx do not have the flash, so they were left unchanged - they are unmounted when closed (SidePanel's closed render is a different element, Console and Code Space's panel are rendered conditionally, the task list turns back into its pill), so nothing is drawn at their built-in place on open or close.
+    done: [5]
+    files: []
+    evidence:
+      - { kind: picture, what: Branch panel with a saved box - drawn only at 500,200 when opening, nothing while closing, file: new-side-panel-moved.png }
+      - { kind: picture, what: Console with a saved box - only at 300,150 opening, nothing while closing, file: new-console-moved.png }
+      - { kind: picture, what: Task list with a saved box - only at 700,200 opening, nothing while closing, file: new-tasks-moved.png }
+      - { kind: text, what: Code Space panel, text: "Not driven in the browser: CodeSpace.jsx renders it as {selectedNode && !overview && <NodePanel>}, so closing unmounts it like the others." }
+  - claim: Code Space descriptions describe chatFrame, the closed chat keeping its place, and the new test file.
+    done: [6]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map confirm web/src/chatPlacement.js#chatFrame", expect: Confirmed }

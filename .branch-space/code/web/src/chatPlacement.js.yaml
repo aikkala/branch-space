@@ -1,6 +1,9 @@
 description: >
   Where the chat panel sits: its usual place on the left, moved or resized somewhere else, or filling the window. Keeps it inside the window and remembers the choice in the browser. The same sums move and resize every other window (Window.jsx), each with its own smallest size, and remember where those were put; also where the Console window goes beside the chat, and how the chat tells the Console where it is while being dragged. Also each window's usual place set by the person (one per window, in this browser, for every project), which its put-back button returns it to instead of its built-in one.
 symbols:
+  chatFrame:
+    description: How the chat panel is drawn for its placement (built-in place, moved box, full screen or phone), its classes and inline box, shared by the open and the closed chat so closing a moved or full-screen chat fades it out where it was instead of flashing at the built-in place on the left.
+    fingerprint: be8f672f
   resizeBox:
     description: Works out the panel's new size when an edge or corner is dragged, keeping the opposite edge still and the panel no smaller than its minimum.
     fingerprint: 99e0e977

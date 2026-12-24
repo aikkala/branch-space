@@ -956,7 +956,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
   padding: 28px 16px 14px; backdrop-filter: blur(8px); box-shadow: 0 12px 40px var(--c-chat-shadow);
 }
 .console-win.floating { z-index: var(--win-z, 10); }
-.app:has(.chat.full) .console-win { z-index: 16; }
+.app:has(.chat.full:not(.closed)) .console-win { z-index: 16; }
 .console-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .console-win-head h2 { margin: 0; font-size: 17px; }
 .console-win-intro { margin: 2px 0 8px; }
@@ -1243,6 +1243,9 @@ button.link:hover { background: none; }
   transition: transform 0.25s, opacity 0.25s;
 }
 .chat.closed { transform: translateX(-30px); opacity: 0; pointer-events: none; }
+/* Closed after being moved or made full screen, it keeps that place (see chatFrame in chatPlacement.js) and only fades:
+   the slide to the left suits only the built-in place at the left edge. */
+.chat.closed.floating, .chat.closed.full { transform: none; }
 .chat.floating { z-index: var(--win-z, 9); transition: opacity 0.25s; box-shadow: 0 12px 40px var(--c-chat-shadow); }
 .chat.full {
   position: fixed; inset: 12px; width: auto; height: auto; z-index: 15;
