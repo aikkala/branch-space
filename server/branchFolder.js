@@ -3,9 +3,10 @@
 // evidence file in the project).
 //
 // `/` becomes `_` and every other run of characters outside A–Z, a–z, 0–9, `_`, `.` and `-` becomes `_` too, so an
-// ordinary name stays readable (feature/x → feature_x). When anything other than a single `/` was replaced, a short
-// hash of the whole name is added, so names that only differ in those characters (fix/ä and fix/ö, both fix_ before)
-// each get a folder of their own: fix_-1d2b4c3e.
+// ordinary name stays readable (feature/x → feature_x). When anything other than a single `/` was replaced, or the
+// name has a `_` of its own, a short hash of the whole name is added, so names that would otherwise come out the same
+// each get a folder of their own: fix/ä and fix/ö (both fix_ before) become fix_-1d2b4c3e and fix_-…, and fix_a
+// becomes fix_a-… so it no longer shares fix/a's fix_a.
 //
 // Folders made before the hash was added keep their old names (oldBranchSlug). Paths a job, chat or copy recorded
 // keep being used as they are, a job folder git has open on the branch is still recognised (see Jobs.ownOpenFolder),
@@ -18,7 +19,7 @@ import path from 'node:path';
 
 const UNSAFE = /[^\w.-]+/g;
 
-/** The rule before the hash: odd characters as `_` (fix/ä and fix/ö both fix_). */
+/** The rule before the hash: odd characters as `_` (fix/ä and fix/ö both fix_, fix/a and fix_a both fix_a). */
 export function oldBranchSlug(branch) {
   const slug = String(branch ?? '').replace(UNSAFE, '_');
   return slug && !/^\.+$/.test(slug) ? slug : 'branch';
@@ -26,12 +27,13 @@ export function oldBranchSlug(branch) {
 
 /**
  * `branch` as a folder or file name: readable, never "." or ".." (no branch is called that, but a request may say so),
- * and with a short hash of the name whenever characters other than a lone `/` were replaced.
+ * and with a short hash of the name whenever characters other than a lone `/` were replaced or the name has a `_`
+ * (fix_a would otherwise be fix/a's fix_a).
  */
 export function branchSlug(branch) {
   const name = String(branch ?? '');
   const slug = oldBranchSlug(name);
-  if (!name || /^\.+$/.test(name) || !/[^\w./-]|\/\//.test(name)) return slug;
+  if (!name || /^\.+$/.test(name) || !/[^\w./-]|\/\/|_/.test(name)) return slug;
   const hash = crypto.createHash('sha1').update(name).digest('hex').slice(0, 8);
   return `${slug}-${hash}`;
 }

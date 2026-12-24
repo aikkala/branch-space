@@ -1,12 +1,12 @@
 description: >
-  The one rule for turning a branch's name into a folder or file name, used by its job folder, the chat's run and side folders, the copies of other projects, its results and evidence storage, its logs and its evidence file. Names that only differ in replaced characters (fix/ä and fix/ö) get a short hash each so they never share a folder.
+  The one rule for turning a branch's name into a folder or file name, used by its job folder, the chat's run and side folders, the copies of other projects, its results and evidence storage, its logs and its evidence file. Names that only differ in replaced characters (fix/ä and fix/ö) get a short hash each, as do names with a `_` of their own (fix_a, which would otherwise be fix/a's fix_a), so they never share a folder.
 symbols:
   branchSlug:
     description: >
-      A branch's name as a folder or file name: `/` and other odd characters become `_`, and a short hash of the name is added when anything other than a lone `/` was replaced. Never "." or "..", so a name sent in a request can't point at the data folder or above it.
-    fingerprint: "13756647"
+      A branch's name as a folder or file name: `/` and other odd characters become `_`, and a short hash of the name is added when anything other than a lone `/` was replaced or the name has a `_`. Never "." or "..", so a name sent in a request can't point at the data folder or above it.
+    fingerprint: "b232c93d"
   oldBranchSlug:
-    description: The name branch folders had before the hash was added (fix/ä and fix/ö both fix_), for finding folders made back then.
+    description: The name branch folders had before the hash was added (fix/ä and fix/ö both fix_, fix/a and fix_a both fix_a), for finding folders made back then.
     fingerprint: "309535e8"
   branchSlugs:
     description: The names a branch's folders may have, its own and the one from before the hash, so Clean up keeps or picks old-named folders with their branch.

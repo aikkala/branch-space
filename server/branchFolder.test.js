@@ -17,7 +17,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-branch-fol
 test('ordinary branch names keep the folder names they always had', () => {
   assert.equal(branchSlug('main'), 'main');
   assert.equal(branchSlug('feature/give-non-ascii-branch-names'), 'feature_give-non-ascii-branch-names');
-  assert.equal(branchSlug('release/v1.4_rc-2'), 'release_v1.4_rc-2');
+  assert.equal(branchSlug('release/v1.4-rc-2'), 'release_v1.4-rc-2');
   assert.equal(branchSlug(''), 'branch');
   assert.equal(branchSlug('..'), 'branch');
   assert.deepEqual(branchSlugs('feature/x'), ['feature_x']);
@@ -35,6 +35,33 @@ test('names that differ only in replaced characters get a short hash each, so th
   assert.notEqual(branchSlug('a//b'), branchSlug('a/b'));
   assert.equal(oldBranchSlug('fix/ä'), 'fix_');
   assert.deepEqual(branchSlugs('fix/ä'), [a, 'fix_']);
+});
+
+test('a name with an underscore of its own gets a hash too, so fix/a and fix_a never share a folder', () => {
+  assert.equal(branchSlug('fix/a'), 'fix_a', 'a lone / still gives the readable name');
+  const u = branchSlug('fix_a');
+  assert.match(u, /^fix_a-[0-9a-f]{8}$/);
+  assert.notEqual(u, branchSlug('fix/a'));
+  assert.notEqual(branchSlug('fix__a'), branchSlug('fix_/a'));
+  assert.match(branchSlug('release/v1.4_rc-2'), /^release_v1\.4_rc-2-[0-9a-f]{8}$/);
+  assert.deepEqual(branchSlugs('fix_a'), [u, 'fix_a'], 'its folders from before keep being found');
+  for (const of of [(b) => outputsDir('/data', b), (b) => storeDir('/data', b), (b) => manifestPath(b), (b) => copiesFolder('/data', b)]) {
+    assert.notEqual(of('fix/a'), of('fix_a'));
+  }
+  const chats = new Chats(new Repo(tmp()), tmp());
+  assert.notEqual(chats.ownRunFolder('fix/a'), chats.ownRunFolder('fix_a'));
+});
+
+test('an old underscore folder moves to the new name only when fix/a does not own that name now', () => {
+  const data = tmp();
+  for (const name of ['fix_a', 'only_me']) {
+    fs.mkdirSync(path.join(data, 'outputs', name), { recursive: true });
+    fs.writeFileSync(path.join(data, 'outputs', name, 'f.txt'), name);
+  }
+  const moved = moveOldBranchFolders(data, ['fix/a', 'fix_a', 'only_me']);
+  assert.deepEqual(moved.map((m) => path.relative(data, m.to)), [path.join('outputs', branchSlug('only_me'))]);
+  assert.equal(fs.readFileSync(path.join(outputsDir(data, 'only_me'), 'f.txt'), 'utf8'), 'only_me');
+  assert.ok(fs.existsSync(path.join(data, 'outputs', 'fix_a', 'f.txt')), "fix_a stays: it is fix/a's name now");
 });
 
 test('every folder and file named after a branch follows the rule', () => {
