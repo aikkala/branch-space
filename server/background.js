@@ -15,7 +15,7 @@ import { appendLog, logFile, readLog } from './appLog.js';
 import { sameHome } from './home.js';
 import { allUnder, listProcesses } from './stopApp.js';
 import { readToken, withToken } from './loginToken.js';
-import { findRunning, hello, readNote, STARTING_NOTE, stillRuns, tokenHeaders, urlFor } from './running.js';
+import { findRunning, hello, PORT_SPAN, readNote, STARTING_NOTE, stillRuns, tokenHeaders, urlFor } from './running.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -187,6 +187,8 @@ export async function stopRunning({
   }
   if (!copies.length) {
     say(onlyPort ? `No Branch Space ${testCopy ? `that keeps its things in ${home} ` : 'of yours '}runs at ${urlFor(port)}, so nothing was stopped.` : 'Branch Space is not running, so there is nothing to stop.');
+    // (A copy started some other way is found by its port: say where was looked, so a different one can be named.)
+    if (!onlyPort) say(`(Looked at ports ${port} to ${port + PORT_SPAN - 1} and at ports in notes under ${path.join(home, 'running')}. If it runs on another port, add --port <number>.)`);
     for (const o of others) {
       say(o.unproven
         ? `(Something at ${urlFor(o.port)} says it is Branch Space keeping its things in ${o.home}, but it doesn't know that folder's login token, so it isn't yours. It was left alone.)`
