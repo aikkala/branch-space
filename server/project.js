@@ -61,6 +61,7 @@ import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverCheckCopies, r
 import { branchSlugs, moveOldBranchFolders } from './branchFolder.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
+import { GitAnswers } from './gitAnswers.js';
 
 /**
  * One open project: a repository with its Claude jobs, ideas, chat and PRs, and the HTTP routes and live updates
@@ -144,6 +145,10 @@ export async function openProject(repoArg, opts = {}) {
   // Branch Space keeps the record, and the repo uses it whenever it asks whether a branch is finished.
   const squashes = new Squashes(dataDir);
   repo.squashes = squashes;
+  // The picture's git answers that never change, kept from the last run, so reopening doesn't ask git about every
+  // branch again (see gitAnswers.js).
+  const gitAnswers = new GitAnswers(repo, dataDir);
+  gitAnswers.load();
   const jobs = new Jobs(repo, dataDir);
   // Results and evidence folders named before branch folder names got their hash (fix_ for fix/ä) take their new
   // names, when one branch alone can own them (see branchFolder.js).
@@ -603,6 +608,8 @@ export async function openProject(repoArg, opts = {}) {
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     // The branches here whose work is in the main line already (what they used from other projects is done with).
     const finished = finishedHere(branches, defaultBranch, vsDefault, merged);
+    // What git answered for this picture is kept for the next run, a few seconds from now.
+    gitAnswers.saveSoon();
     // Branches merged into the main line (also through an autopilot round) or gone: their own extra packages go.
     const names = branches.map((b) => b.name);
     try {
@@ -4203,8 +4210,13 @@ export async function openProject(repoArg, opts = {}) {
       for (const entry of reviews.entries.values()) if (entry.status === 'thinking') reviews.stop(entry.number);
     },
     /** Stop watching the project. Only call this when Claude isn't doing anything in it (busyCount() is 0). */
+    /** Writes the picture's git answers now (the app is stopping), when there are new ones. */
+    keepGitAnswers() {
+      gitAnswers.save();
+    },
     close() {
       closed = true;
+      gitAnswers.stop();
       // Terminals open in the Console aren't work going on, so they may still be open: their shells end too, rather
       // than keep running with no page to show or stop them.
       chatJobs.endAll();

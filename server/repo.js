@@ -18,6 +18,30 @@ const STARTS_AT_ONCE = 500;
 // From how many branches not yet compared with the main line all of them are compared in one call (compareAllWith).
 const COMPARE_ALL_FROM = 8;
 
+// The Repo's caches kept across restarts (Repo.answersToKeep, gitAnswers.js): the name each has in the saved file, the
+// Repo field it lives in, and how a key and a value read back are checked. All keyed by commit ids (whose answers never
+// change), apart from mergedInto's, which is keyed by branch, tip and the tips of the branches holding it.
+const isSha = (s) => typeof s === 'string' && FULL_SHA.test(s);
+const isShaPair = (k) => typeof k === 'string' && k.split(':').length === 2 && k.split(':').every(isSha);
+const isNames = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
+const isCount = (v) => Number.isInteger(v) && v >= 0;
+const KEPT_ANSWERS = {
+  merge: {
+    field: 'mergeCache',
+    key: isShaPair,
+    value: (v) => Boolean(v) && ['merged', 'clean', 'conflict'].includes(v.status) && isNames(v.files),
+  },
+  ancestor: { field: 'ancestorCache', key: isShaPair, value: (v) => typeof v === 'boolean' },
+  count: { field: 'countCache', key: (k) => typeof k === 'string' && (isShaPair(k) || (k.startsWith(':') && isSha(k.slice(1)))), value: isCount },
+  compare: { field: 'compareCache', key: isShaPair, value: (v) => Boolean(v) && isCount(v.ahead) && isCount(v.behind) },
+  marked: { field: 'markedCache', key: isSha, value: isNames },
+  mergedInto: {
+    field: 'mergedIntoCache',
+    key: (k) => typeof k === 'string' && /^.+:([0-9a-f]{40}|[0-9a-f]{64})\|(true|false)\|[0-9a-f]{40}$/.test(k),
+    value: isNames,
+  },
+};
+
 /** Keep `value` under `key` in `map`, forgetting the oldest entries beyond `cap`. */
 export function remember(map, key, value, cap = CACHE_MIN) {
   map.set(key, value);
@@ -198,6 +222,42 @@ export class Repo {
   knowCommits(shas) {
     if (this.commitIds.size > 4 * this.cacheCap) this.commitIds.clear();
     for (const sha of shas) if (FULL_SHA.test(sha)) this.commitIds.add(sha);
+  }
+
+  /**
+   * The remembered answers worth keeping across restarts (see gitAnswers.js), each cache as [key, value] pairs oldest
+   * first: only answers about commit ids, which never change, and the ones worked out from them by branch and tip
+   * (mergedInto, holdersOf). Entries that don't look right are left out.
+   */
+  answersToKeep() {
+    const out = {};
+    for (const [name, { field, key, value }] of Object.entries(KEPT_ANSWERS)) {
+      out[name] = this[field] ? [...this[field]].filter(([k, v]) => key(k) && value(v)) : [];
+    }
+    const memo = this.holdersMemo;
+    out.holders = memo ? { tips: [...memo.tips], holders: [...memo.holders] } : null;
+    return out;
+  }
+
+  /**
+   * Takes back answers kept by answersToKeep() (from an earlier run), so the first picture after a restart needn't
+   * ask git again. Anything that doesn't look right is ignored; answers already known now win.
+   */
+  takeAnswers(kept) {
+    if (!kept || typeof kept !== 'object') return;
+    for (const [name, { field, key, value }] of Object.entries(KEPT_ANSWERS)) {
+      if (!Array.isArray(kept[name])) continue;
+      const map = (this[field] ??= new Map());
+      for (const pair of kept[name]) {
+        if (Array.isArray(pair) && key(pair[0]) && value(pair[1]) && !map.has(pair[0])) map.set(pair[0], pair[1]);
+      }
+    }
+    const h = kept.holders;
+    if (!this.holdersMemo && h && Array.isArray(h.tips) && Array.isArray(h.holders)) {
+      const tips = h.tips.filter((p) => Array.isArray(p) && typeof p[0] === 'string' && FULL_SHA.test(p[1] ?? ''));
+      const holders = h.holders.filter((p) => Array.isArray(p) && typeof p[0] === 'string' && isNames(p[1]));
+      if (tips.length) this.holdersMemo = { tips: new Map(tips), holders: new Map(holders) };
+    }
   }
 
   run(args, opts = {}) {

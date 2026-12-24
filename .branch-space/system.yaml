@@ -53,8 +53,10 @@ subsystems:
       line keeping all their commits (a merge commit) or squashed into one commit (a project setting, switchable for each merge), and Branch
       Space remembers which branch went in as which squash commit (also for PRs squashed on GitHub's website, once it
       notices them), so such branches still count as finished and a dotted line in the picture joins them to that commit.
+      The picture's git answers that never change (merge checks, branch ancestry, commit counts) are kept in the project's
+      data folder, so reopening a project with thousands of branches after a restart doesn't ask git about each again.
     files: [server/repo.js, server/git.js, server/remote.js, server/cleanup.js, server/publish.js,
-      server/releases.js, server/releaseNotes.js, server/squash.js, server/githubSquashes.js]
+      server/releases.js, server/releaseNotes.js, server/squash.js, server/githubSquashes.js, server/gitAnswers.js]
   - id: claude
     name: Claude's work
     description: >

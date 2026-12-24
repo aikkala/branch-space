@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Times the branch picture (`GET /api/p/<id>/state`) for a project with many branches, in a sealed-off test copy.
 //
-//   node scripts/bench-picture.mjs [--branches 2000] [--refreshes 3] [--json out.json] [--max-refresh <s>] [--keep]
+//   node scripts/bench-picture.mjs [--branches 2000] [--refreshes 3] [--json out.json] [--max-refresh <s>] [--restart] [--max-reopen <s>] [--keep]
 //
 // Makes a test repository in a temporary folder (a main line, N branches each with commits of its own, some of them
 // merged, some clashing with the main line, every second one also on a stand-in remote), starts this copy's server on
@@ -10,7 +10,10 @@
 // running at once, and the most memory used by the server and its git processes together (Linux only). Then shuts it
 // all down and removes the folder (unless --keep). With --max-refresh, it ends with exit code 1 when a refresh (with
 // nothing changed, or after a commit on one branch) took longer than that many seconds. Refreshes are timed both with nothing changed and right after a
-// new commit on one branch (as while Claude works), and once after a merge into the main line.
+// new commit on one branch (as while Claude works), and once after a merge into the main line. With --restart (or
+// --max-reopen), the server is then stopped and started again on the same home, and the first picture after that
+// restart is timed too (the git answers kept from the first run, see server/gitAnswers.js); with --max-reopen, it ends
+// with exit code 1 when that took longer than that many seconds.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -28,6 +31,8 @@ const REFRESHES = Number(arg('refreshes', 3));
 const jsonOut = arg('json', null);
 const maxRefresh = arg('max-refresh', null) === null ? null : Number(arg('max-refresh', null));
 const keep = process.argv.includes('--keep');
+const maxReopen = arg('max-reopen', null) === null ? null : Number(arg('max-reopen', null));
+const restart = process.argv.includes('--restart') || maxReopen !== null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A repository with a main line of 300 commits and `n` branches, written in one go with git fast-import. */
@@ -148,6 +153,13 @@ async function main() {
   });
   let child = null;
   let ended = null;
+  const stopServer = async () => {
+    if (!child || ended !== null) return;
+    try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
+    for (let i = 0; i < 50 && ended === null; i++) await sleep(100);
+    if (ended === null) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ }
+    for (let i = 0; i < 20 && ended === null; i++) await sleep(100);
+  };
   try {
     let t = Date.now();
     makeManyBranchesRepo(repoDir, N, env);
@@ -155,21 +167,26 @@ async function main() {
     const port = await freePort();
     env.PORT = String(port);
     const logFile = path.join(root, 'server.log');
-    const out = fs.openSync(logFile, 'a');
-    child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), repoDir], { cwd: root, env, detached: true, stdio: ['ignore', out, out] });
-    child.on('exit', (code, signal) => { ended = signal ?? `exit code ${code}`; });
     const base = `http://127.0.0.1:${port}`;
     let token = null;
-    let hello = null;
-    for (let i = 0; i < 300 && !hello; i++) {
-      if (ended !== null) throw new Error(`The test server stopped (${ended}):\n${fs.readFileSync(logFile, 'utf8').slice(-2000)}`);
-      token ??= fs.existsSync(path.join(home, 'token')) ? fs.readFileSync(path.join(home, 'token'), 'utf8').trim() : null;
-      if (token) hello = await fetch(`${base}/api/hello`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (!hello) await sleep(200);
-    }
-    if (!hello) throw new Error('The test server did not start within 60 s.');
-    const id = hello.projects?.[0]?.id;
-    if (!id) throw new Error('The test server has no project open.');
+    const start = async () => {
+      ended = null;
+      const out = fs.openSync(logFile, 'a');
+      child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), repoDir], { cwd: root, env, detached: true, stdio: ['ignore', out, out] });
+      child.on('exit', (code, signal) => { ended = signal ?? `exit code ${code}`; });
+      let hello = null;
+      for (let i = 0; i < 300 && !hello; i++) {
+        if (ended !== null) throw new Error(`The test server stopped (${ended}):\n${fs.readFileSync(logFile, 'utf8').slice(-2000)}`);
+        token ??= fs.existsSync(path.join(home, 'token')) ? fs.readFileSync(path.join(home, 'token'), 'utf8').trim() : null;
+        if (token) hello = await fetch(`${base}/api/hello`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (!hello) await sleep(200);
+      }
+      if (!hello) throw new Error('The test server did not start within 60 s.');
+      const id = hello.projects?.[0]?.id;
+      if (!id) throw new Error('The test server has no project open.');
+      return id;
+    };
+    let id = await start();
     let peak = { rss: 0, git: 0 };
     const sampler = setInterval(() => {
       const use = treeUse(child.pid);
@@ -211,12 +228,21 @@ async function main() {
     const afterMerge = await timeState();
     console.log(`After merging ${mergedBranch} into main: ${afterMerge.seconds.toFixed(2)} s`);
     clearInterval(sampler);
+    // Stopped and started again, as after an update or a restart of the computer: how long the first picture takes now.
+    let reopen = null;
+    if (restart) {
+      await stopServer();
+      id = await start();
+      reopen = await timeState();
+      console.log(`First picture after a restart: ${reopen.seconds.toFixed(2)} s`);
+    }
     const result = {
       branches: N,
       firstSeconds: first.seconds,
       refreshSeconds: refreshes,
       afterCommitSeconds: moved,
       afterMergeSeconds: afterMerge.seconds,
+      reopenSeconds: reopen?.seconds ?? null,
       peakMemoryMB: peak.rss ? Math.round(peak.rss / 1e6) : null,
       peakGitProcesses: peak.git || null,
     };
@@ -229,12 +255,14 @@ async function main() {
         process.exitCode = 1;
       } else console.log(`Every refresh within ${maxRefresh} s (slowest ${slowest.toFixed(2)} s)`);
     }
-  } finally {
-    if (child && ended === null) {
-      try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
-      for (let i = 0; i < 50 && ended === null; i++) await sleep(100);
-      if (ended === null) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ }
+    if (maxReopen !== null) {
+      if (reopen.seconds > maxReopen) {
+        console.log(`Too slow: the first picture after a restart took ${reopen.seconds.toFixed(2)} s (at most ${maxReopen} s wanted)`);
+        process.exitCode = 1;
+      } else console.log(`The first picture after a restart came within ${maxReopen} s (${reopen.seconds.toFixed(2)} s)`);
     }
+  } finally {
+    await stopServer();
     if (keep) console.log(`Kept ${root}`);
     else fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
