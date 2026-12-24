@@ -1,0 +1,8 @@
+done:
+  - The chat screens are toured at desktop width in jungle, circuit, sewer and the four light themes, with --sense
+claims:
+  - claim: No code changes; the tour is run after this turn through RUN-AFTER and its reports are in the branch's results folder
+    done: [1]
+    files: []
+    evidence:
+      - { kind: text, what: Result folders, text: "outputs/feature_run-full-phone-tour-chat/<theme>/report.md and index.html" }
