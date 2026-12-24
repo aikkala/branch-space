@@ -92,7 +92,7 @@ export function UsualPlaceButton({ id, what = 'this window', current, area, min,
   return (
     <>
       <button ref={button} type="button" className={`${className} usual-place-button`} aria-label={label} aria-haspopup="menu" aria-expanded={open}
-              title={`Put ${what} back in its usual place (right-click or long-press to change where that is)`}
+              title={`Put ${what} back in its usual place (right-click to change where that is)`}
               onClick={onClick} onContextMenu={(e) => { e.preventDefault(); showMenu(); }}
               onPointerDown={onPointerDown} onPointerUp={endPress} onPointerCancel={endPress} onPointerLeave={endPress}>
         {icon}
