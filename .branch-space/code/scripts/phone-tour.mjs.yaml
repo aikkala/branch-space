@@ -15,9 +15,12 @@ symbols:
   addStoppedBranch:
     description: Makes the demo branch (feature/shout) of the failed, continuable sample task, with one commit, so the task's window offers Continue next to "Put back in the list".
     fingerprint: "c4679c89"
+  seedDoneLog:
+    description: Writes a short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, so its panel has "Claude's steps" folded under the summary (and the branch-done-steps screen unfolds them).
+    fingerprint: bcb35087
   seedWorkingJob:
     description: Writes the job of the branch Claude is still building, saved as running and marked as the tour's sample, with a plan partly ticked off, what it is doing now, a made-up log of its steps with output and the command it is on still going; no kept files, since the working layout of the panel has no place for them; nothing in it points at a project folder.
-    fingerprint: 46de3f78
+    fingerprint: 9188c107
   tourTip:
     description: The one line a full run prints at its start, pointing at the quicker run with --only and --phone-only (see --list); none when --only is given.
     fingerprint: 59c41763
