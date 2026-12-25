@@ -1,0 +1,25 @@
+description: >
+  `branch-space --uninstall`: removes Branch Space from the computer in a fixed order. First it says what goes, what stays and what work would be lost, and asks. Then it turns off starting at login, stops the app, has each known project forget Claude's worktrees, removes the command link and deletes Branch Space's folder.
+notes: It never deletes a project folder, a branch or a sign-in. With --home (a test copy) it removes only that folder, leaving the login starter and the command link alone unless they start or lead to that copy. Everything it touches can be given, so tests use temporary folders and stand-ins for systemctl, npm and stopping.
+symbols:
+  uninstall:
+    description: The whole command, step by step, resolving with its exit code. It refuses without anyone to answer unless forced, stops when Branch Space keeps running, and ends with what was removed, what was kept and the manual command for anything that failed.
+    fingerprint: a3655b62
+  takeInventory:
+    description: Looks at everything the command would touch without changing anything. That is the folder, the login starters, the command links, the projects with worktrees in the folder (from the recent list and from the worktrees' own .git files), and downloaded projects.
+    fingerprint: 42b6da02
+  inventoryText:
+    description: What is printed before asking. It lists what will be removed, what is left alone, and what would be lost (worktrees with uncommitted changes, downloaded projects with unpushed commits, chats, records and logs).
+    fingerprint: 8aae2c3d
+  homeProblem:
+    description: Why a folder can't be deleted as Branch Space's own, for example the person's home folder or a folder without any of Branch Space's files, so a wrong --home never deletes anything.
+    fingerprint: fd6b0bd2
+  windowsText:
+    description: Says that Windows isn't supported yet and lists the steps to do by hand.
+    fingerprint: 0599b632
+  runGit:
+    description: Runs git in a folder and never throws, for the inventory and the worktree clean-up.
+    fingerprint: 35b2fd10
+  npmGlobalPrefix:
+    description: npm's global folder, where scripts/install.sh links the branch-space command.
+    fingerprint: 9890810f

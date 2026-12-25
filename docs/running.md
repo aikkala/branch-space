@@ -117,7 +117,7 @@ If it doesn't start at login:
 - Tokens from your terminal, such as `GH_TOKEN`, aren't saved for it. Sign in with `gh auth login` and
   `claude auth login` instead.
 
-Switch it off before you remove Branch Space from your computer.
+To remove Branch Space from your computer, see [Uninstalling](#uninstalling).
 
 ## Updates
 
@@ -237,3 +237,52 @@ These configure Branch Space itself.
 | `BRANCH_SPACE_GIT_AT_ONCE` | the number of CPU cores, 4 to 16 | How many local git processes run at the same time (fetch and push don't count) |
 | `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees of the project given when it starts (other projects keep the default) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone goes when the project given when it starts is an address |
+
+## Uninstalling
+
+```bash
+branch-space --uninstall
+```
+
+It first lists what it will remove and what it leaves alone, and warns about work that would be lost: worktrees
+with uncommitted changes, and downloaded projects (`~/.branch-space/clones`) with commits that were never pushed.
+Chats, task records, Console output and logs go too. Then it asks. In a script, where nobody can answer, it refuses
+unless you add `--force`.
+
+Once you say yes, it:
+
+1. turns off starting at login (the systemd user service `branch-space.service`, the
+   `~/.config/autostart/branch-space.desktop` entry, or the Mac launch agent),
+2. stops the running Branch Space, as `branch-space --stop` does (asking first if Claude or a command is busy, unless
+   `--force`),
+3. runs `git worktree remove` for Claude's worktrees in each project it knows, then `git worktree prune`,
+4. removes the `branch-space` command link, but only if it leads to a Branch Space copy,
+5. deletes `~/.branch-space`.
+
+It keeps your project folders and all their branches (Branch Space's are `feature/*`, `autopilot/*` and `resolve/*`),
+each project's committed `.branch-space/` folder, your `claude` and `gh` sign-ins, and a Branch Space checkout outside
+`~/.branch-space` (such as one you run with `npm run self-host`). The summary at the end shows how to delete those
+branches or the `.branch-space/` folder if you want to.
+
+With `--home <folder>` it removes only that test copy. It leaves the login starter and the command link of your main
+Branch Space alone.
+
+Windows isn't supported yet: the command lists the steps below instead.
+
+### By hand
+
+If the command is gone or broken:
+
+```bash
+systemctl --user disable branch-space.service              # Linux with systemd
+rm ~/.config/systemd/user/branch-space.service && systemctl --user daemon-reload
+rm ~/.config/autostart/branch-space.desktop                # Linux without systemd
+rm ~/Library/LaunchAgents/branch-space.login.plist         # Mac
+branch-space --stop                                        # or Ctrl-C where it runs
+rm "$(command -v branch-space)"                            # the link install.sh made (npm's global bin, or ~/.local/bin)
+rm -rf ~/.branch-space
+git worktree prune                                         # in each project you opened, after deleting the folder
+```
+
+On Windows: stop it, turn off **Start Branch Space when I log in** in Settings → App, run `npm uninstall -g
+branch-space`, delete the `.branch-space` folder in your user folder, then run `git worktree prune` in each project.

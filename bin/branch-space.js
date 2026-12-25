@@ -5,6 +5,7 @@
 //   branch-space <folder|url>    open that project straight away
 //   branch-space --background    the same, without keeping the terminal open (see server/background.js)
 //   branch-space --stop          end the running one
+//   branch-space --uninstall     remove Branch Space from the computer (see server/uninstall.js)
 //
 // It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
 // once, each in its own browser tab. If Branch Space is already running, the project is opened there (next to the
@@ -68,7 +69,11 @@ Options:
   --stop         Stop the Branch Space that is running, however it was started. If Claude is working or commands are
                  running, it asks first. With --home <folder> it stops that test copy, and only that one; without it,
                  never a test copy.
-  --force        With --stop: don't ask, also when that interrupts Claude or a command
+  --uninstall    Remove Branch Space from this computer: first lists what goes and what stays and asks, then turns
+                 off starting at login, stops it, has your projects forget Claude's worktrees, removes the
+                 branch-space command and deletes ~/.branch-space (chats, task records, logs). Your projects and
+                 their branches stay. With --home <folder> it removes only that test copy.
+  --force        With --stop or --uninstall: don't ask, also when that interrupts Claude or a command
   --port <n>     Port to use (default 3001, or the next free one); with --stop: stop only the one on this port
   --no-open      Don't open the browser
   --home <folder>
@@ -106,6 +111,7 @@ let portGiven = false;
 let openBrowser = process.env.BRANCH_SPACE_NO_OPEN !== '1';
 let background = false; // --background
 let stop = false; // --stop
+let uninstall = false; // --uninstall
 let force = false; // --force
 let selfHost = false; // --self-host: scripts/self-host.sh passes its own --background and --stop on to this command
 // How this run was started when nobody watches it: 'background' (by --background) or 'login' (see loginStart.js).
@@ -131,6 +137,8 @@ for (let i = 0; i < argv.length; i++) {
     background = true;
   } else if (a === '--stop') {
     stop = true;
+  } else if (a === '--uninstall') {
+    uninstall = true;
   } else if (a === '--force') {
     force = true;
   } else if (a === '--self-host') {
@@ -156,9 +164,20 @@ if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
   console.error('--port needs a port number');
   process.exit(2);
 }
-if ((background && stop) || (force && !stop)) {
-  console.error(force && !stop ? '--force only goes with --stop' : 'Use either --background or --stop, not both');
+if ([background, stop, uninstall].filter(Boolean).length > 1 || (force && !stop && !uninstall)) {
+  console.error(force && !stop && !uninstall ? '--force only goes with --stop or --uninstall' : 'Use only one of --background, --stop and --uninstall');
   process.exit(2);
+}
+
+if (uninstall) {
+  if (project) {
+    console.error('--uninstall removes Branch Space itself, not a project (projects and their branches are kept). Run it without a project.');
+    process.exit(2);
+  }
+  const { uninstall: removeBranchSpace } = await import('../server/uninstall.js');
+  process.exit(await removeBranchSpace({
+    home: STATE_DIR, port: preferredPort, onlyPort: portGiven, force, ask: process.stdin.isTTY ? askInTerminal : null,
+  }));
 }
 
 if (stop) {

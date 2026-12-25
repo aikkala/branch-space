@@ -22,6 +22,9 @@ subsystems:
       the usual one with its own folder and never updates or switches the shared installed app. Also running without a
       terminal: `--background` and `--stop` (which asks before interrupting Claude and only ever stops its own copy), and
       the Settings switch that has the computer start Branch Space when the person logs in (Linux and Mac; not Windows yet).
+      Also `branch-space --uninstall`, which lists what goes and what stays, warns about uncommitted or unpushed work, asks,
+      then turns off starting at login, stops the app, has each known project forget Claude's worktrees (branches stay),
+      removes the command link and deletes the folder (with --home, only that test copy).
       Also `scripts/screenshot.mjs`, the helper jobs use to take screenshots of a test server in a headless browser of
       its own (never the person's own browser), and `scripts/phone-tour.mjs` ("run the phone tour"), which screenshots
       every screen at phone and desktop sizes in a sealed-off test copy with sample data, checks each for layout problems
@@ -31,7 +34,7 @@ subsystems:
     files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js, web/src/recentProjects.js,
       web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/requestGuard.js, server/publicUrl.js, server/publicUrlRoutes.js, server/loginToken.js, server/pairLogin.js, server/nodeVersion.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, web/src/LoginStart.jsx, web/src/DeviceLogin.jsx, web/src/deviceLogin.js, server/newProject.js, server/homeScreen.js,
       server/appLog.js, server/howItEnded.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js,
-      server/setupCard.js, web/src/SetupCard.jsx]
+      server/setupCard.js, web/src/SetupCard.jsx, server/uninstall.js]
   - id: picture
     name: Branch picture
     description: >

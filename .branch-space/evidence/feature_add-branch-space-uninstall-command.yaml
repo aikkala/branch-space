@@ -1,0 +1,54 @@
+done:
+  - "`branch-space --uninstall` exists in bin/branch-space.js and in --help, with its logic in a testable server/uninstall.js"
+  - Before changing anything it prints what will be removed and kept (home, login starter, command link, projects with worktrees under the home)
+  - It warns about worktrees with uncommitted changes and downloaded clones with unpushed commits, and says chats, records and logs go while committed branches stay
+  - It asks y/N on a TTY and refuses without one unless --force
+  - In order, it turns off start-at-login through LoginStart, stops Branch Space as --stop does, removes/prunes worktrees in known projects (branches and .branch-space/ kept), removes the command link only if it leads to a Branch Space copy, deletes the home, then prints a summary with manual commands for anything that failed
+  - A --home test copy removes only that folder, leaving the real login starter and command link alone; Windows gets the manual steps instead
+  - docs/running.md has an Uninstalling section with the manual steps, README points there, Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The uninstall runs its steps in the required order, turning start-at-login off before stopping the app and before the home is deleted, and removes the service file, the npm command link and the home
+    done: [1, 5]
+    files: [server/uninstall.js, bin/branch-space.js, .branch-space/code/server/uninstall.js.yaml, .branch-space/code/bin/branch-space.js.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Order of steps with a systemctl stand-in, test: server/uninstall.test.js }
+      - { kind: file, what: Sample output of a full uninstall and of a --home test copy, file: uninstall-sample-output.txt }
+      - kind: command
+        what: The command is in --help
+        command: node bin/branch-space.js --help
+        expect: "--uninstall"
+  - claim: Without a TTY and without --force it prints the inventory and refuses, changing nothing
+    done: [2, 4]
+    files: [server/uninstall.js, bin/branch-space.js, server/uninstall.test.js, .branch-space/code/server/uninstall.test.js.yaml]
+    evidence:
+      - { kind: test, what: Refusal without anyone to answer, test: server/uninstall.test.js }
+      - { kind: text, what: Run of the real command on an empty temporary --home with stdin from /dev/null, result: "Printed the inventory, then 'Nobody can answer here, so nothing was removed'; exit 1; the folder was still there. The real login starter and command link were listed as left alone." }
+  - claim: Worktrees with uncommitted changes and clones with unpushed commits are listed before asking
+    done: [3]
+    files: [server/uninstall.js]
+    evidence:
+      - { kind: test, what: Uncommitted-worktree and unpushed-clone warnings, test: server/uninstall.test.js }
+  - claim: Known projects forget the worktrees under the home, and keep every branch (feature/*, autopilot/*, resolve/*) and their committed .branch-space/ folder
+    done: [5]
+    files: [server/uninstall.js]
+    evidence:
+      - { kind: test, what: Worktree pruning keeps branches, test: server/uninstall.test.js }
+  - claim: A --home test copy removes only itself, and Windows lists the manual steps without removing anything; a folder that isn't Branch Space's is never deleted
+    done: [6]
+    files: [server/uninstall.js]
+    evidence:
+      - { kind: test, what: Test copy, Windows and wrong-folder cases, test: server/uninstall.test.js }
+  - claim: The docs describe the command and the manual steps, and the README points to them
+    done: [7]
+    files: [docs/running.md, README.md, .branch-space/evidence/feature_add-branch-space-uninstall-command.yaml]
+    evidence:
+      - kind: command
+        what: Uninstalling section in the docs
+        command: grep -n "## Uninstalling" docs/running.md
+        expect: "Uninstalling"
+  - claim: The whole test suite, lint and build still pass
+    done: [1]
+    files: [server/uninstall.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, result: "2789 tests, 2783 passed, 0 failed, 6 skipped" }
