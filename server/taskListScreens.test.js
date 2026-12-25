@@ -147,7 +147,9 @@ test('rendered: the task list, the open task and the Edit task window', async (t
   // The open task: its title in the heading, Remove at the far left of the button row, and the project named on the send button.
   assert.match(open, /<h2 class="task-head"><span class="task-head-ask">Build this task\?<\/span><span class="task-head-title">Add a farewell function <span class="task-id">#5<\/span><\/span><\/h2>/);
   assert.doesNotMatch(open, /task-remove-row/);
-  assert.match(open, /<div class="actions task-actions"><button class="danger"[^>]*>Remove task<\/button><span class="spacer"><\/span><button[^>]*>Cancel<\/button>/);
+  assert.match(open, /<div class="actions task-actions"><button class="danger"[^>]*>Remove task<\/button><span class="spacer"><\/span><span class="task-actions-main"><button[^>]*>Cancel<\/button>/);
+  assert.match(open, /<button[^>]*class="primary"[^>]*>Build it now<\/button><\/span><\/div>/);
+  assert.doesNotMatch(open, /Plan and build/); // no model options here: a plain button, no ▾ menu
   assert.match(open, />Send it to bike-fit<\/button>/);
   assert.doesNotMatch(open, /Send it there/);
 

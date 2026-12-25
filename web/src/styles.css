@@ -2392,6 +2392,9 @@ h3.question-head { color: var(--c-question); }
 .task-prompt { margin-top: 14px; max-height: 240px; overflow-y: auto; }
 .task-prompt-edit { margin-top: 14px; width: 100%; min-height: 120px; box-sizing: border-box; }
 .actions .spacer { flex: 1; }
+/* The task window's footer: Remove task alone on the left, the rest as one group that wraps as a unit when narrow. */
+.task-actions { align-items: flex-start; }
+.task-actions-main { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
 /* A task window's heading: what it asks, small, over the task's title. */
 .task-head { display: flex; flex-direction: column; gap: 2px; }
 .task-head-ask { font-size: 13px; font-weight: 500; color: var(--muted); }
