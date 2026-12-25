@@ -1,0 +1,11 @@
+done:
+  - The pairing login test's wrong-id case never reuses the real id's last character, so it fails only when it should
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The wrong-id replacement always differs from the id's last character
+    done: [1]
+    files: [server/pairLogin.test.js]
+    evidence:
+      - { kind: test, what: Pairing login tests, test: server/pairLogin.test.js }
+      - { kind: command, what: Full test suite passes (0 failing), command: "npm test", expect: "fail 0" }
+      - { kind: command, what: Lint passes, command: "npm run lint" }

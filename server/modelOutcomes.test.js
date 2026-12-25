@@ -261,3 +261,30 @@ test('the cheap effort counters: failed test runs while building, failures in Br
   const own = new Set(['a'.repeat(40)]);
   assert.equal(countOwnLines(`${'a'.repeat(40)} 1 1 2\nauthor x\n\tline\n${'a'.repeat(40)} 2 2\n\tline\n${'b'.repeat(40)} 3 3 1\n\tline\n`, own), 2);
 });
+
+test('a PR closed on GitHub without merging counts as discarded while its branch still exists', async () => {
+  const { dir, repo, baseSha } = await setup();
+  let pr = { state: 'open', headSha: null };
+  const outcomes = new ModelOutcomes(repo, path.join(dir, '.data'), { now: () => D0, prOf: (b) => (b === 'feature' ? pr : null) });
+  const rec = await outcomes.noteJob(job({ baseSha }), { id: 1, title: 'Add foo' });
+  await outcomes.refresh();
+  assert.equal(rec.outcome, null, 'an open PR says nothing yet');
+  // Closed, but for older changes than the branch has now: not this work.
+  pr = { state: 'closed', headSha: 'a'.repeat(40) };
+  await outcomes.refresh();
+  assert.equal(rec.outcome, null);
+  pr = { state: 'closed', headSha: rec.tipSha };
+  await outcomes.refresh();
+  assert.equal(rec.outcome, 'discarded');
+  assert.ok(await repo.branchExists('feature'));
+  assert.deepEqual(summarize(outcomes.records(), { now: D0 }).branches.feature.rework, ['discarded']);
+});
+
+test('a PR that was merged is merged, not discarded', async () => {
+  const { dir, repo, baseSha } = await setup();
+  const outcomes = new ModelOutcomes(repo, path.join(dir, '.data'), { now: () => D0, prOf: () => ({ state: 'merged' }) });
+  const rec = await outcomes.noteJob(job({ baseSha }), { id: 1, title: 'Add foo' });
+  await git(['merge', '-q', '--no-ff', '-m', 'Merge feature', 'feature'], { cwd: dir, env: at(D0) });
+  await outcomes.refresh();
+  assert.equal(rec.outcome, 'merged');
+});
