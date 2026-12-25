@@ -528,6 +528,15 @@ test('"Check the work" holds what changed, then Try it, "Review this work ▾", 
   }
 });
 
+test('the main line puts "Build more" right under the header, so it is in sight on a small phone', () => {
+  for (const task of [true, false]) {
+    const main = branchPanelOrder({ task, main: true });
+    const before = main.slice(0, main.indexOf('buildMore'));
+    assert.ok(before.every((part) => ['header', 'remoteCopy', 'now', 'pr'].includes(part)), before.join());
+    assert.ok(!branchPanelOrder({ task }).slice(0, 3).includes('buildMore'), 'other branches keep it after the checks');
+  }
+});
+
 test('long commit lists fold after the first few, never hiding just one', () => {
   const commits = (n) => Array.from({ length: n }, (_, i) => ({ sha: `c${i}` }));
   assert.equal(COMMITS_SHOWN, 5);
