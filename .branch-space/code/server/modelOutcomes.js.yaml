@@ -35,7 +35,7 @@ symbols:
     fingerprint: b9f3b740
   ModelOutcomes.outcomeOf:
     description: Whether a record's work is merged into the main line, discarded (its PR was closed on GitHub without merging, or its branch is gone and no branch holds it), or neither yet.
-    fingerprint: 28b28fa3
+    fingerprint: 4b04c3ca
   ModelOutcomes.refresh:
     description: The background round - merged and discarded work first, then line survival for merges whose day has come, oldest first and only a few per round. Does nothing while tracking is off.
     fingerprint: 003a93f3
