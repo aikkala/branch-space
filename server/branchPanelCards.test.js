@@ -130,23 +130,23 @@ test('the untracked files from Claude\'s copy show as the folder tree chat runs 
   assert.match(job, /href="[^"]*\/api\/chat-jobs\/job-1\/files\/run\.log/);
 });
 
-test('"Check the work" lists the first few commits since main and folds the rest; "See the diff" under them', async (t) => {
+test('"Check the work" lists the first few commits since main and folds the rest; no diff button under them', async (t) => {
   const commits = (n) => Array.from({ length: n }, (_, i) => ({ sha: `sha${i}`, subject: `Commit ${i + 1}`, when: '2 hours ago' }));
   const html = await render([
-    [SIDE, 'ChangesList', { details: { commits: commits(12), comparedTo: 'main' }, fold: true, heading: true, onDiff() {} }],
-    [SIDE, 'ChangesList', { details: { commits: commits(3), comparedTo: 'main' }, fold: true, heading: true, onDiff() {} }],
+    [SIDE, 'ChangesList', { details: { commits: commits(12), comparedTo: 'main' }, fold: true, heading: true}],
+    [SIDE, 'ChangesList', { details: { commits: commits(3), comparedTo: 'main' }, fold: true, heading: true}],
     [SIDE, 'ChangesList', { details: { commits: commits(12) } }],
-    [SIDE, 'ChangesList', { details: { commits: commits(2), comparedTo: 'main', unreviewable: 'Already in main' }, fold: true, heading: true, onDiff() {} }],
+    [SIDE, 'ChangesList', { details: { commits: commits(2), comparedTo: 'main', unreviewable: 'Already in main' }, fold: true, heading: true}],
   ]);
   if (!html) return t.skip('the development packages are not installed');
   const [many, few, mainLine, inMain] = html;
   assert.match(text(many), /^Changes since main Commit 1/);
   assert.equal((many.match(/<li /g) ?? []).length, 5);
-  assert.match(text(many), /Commit 5 · 2 hours ago Show 7 more commits ± See the diff$/);
+  assert.match(text(many), /Commit 5 · 2 hours ago Show 7 more commits$/);
   assert.equal((few.match(/<li /g) ?? []).length, 3);
   assert.doesNotMatch(few, /more commits/);
   // The main line's recent commits: all of them, no heading of its own (its card has one), no diff.
   assert.equal((mainLine.match(/<li /g) ?? []).length, 12);
   assert.doesNotMatch(mainLine, /<h4|See the diff|more commits/);
-  assert.doesNotMatch(inMain, /See the diff/);
+  assert.doesNotMatch(many, /See the diff|diff-button/);
 });

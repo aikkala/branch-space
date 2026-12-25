@@ -79,7 +79,8 @@ test('each part holds what the task asks for', () => {
   assert.match(sidePanel, /const taskRunDeps = job && \([\s\S]*<RunDepsLine deps=\{job\.runDeps\} what="task"/);
   assert.match(p.check, /<TryButton /);
   assert.match(p.check, /<ReviewButton /);
-  assert.match(p.check, /\{job && !running && chatButton\}/);
+  assert.match(p.check, /\{chatDone\}/);
+  assert.match(sidePanel, /const chatDone = job && !running && chatButton;/);
   assert.match(sidePanel, /const chatButton = \([\s\S]*'Continue the chat' : 'Chat about this work'/);
   assert.match(p.mainLine, /<SharedCopy /);
   assert.match(p.mainLine, /<MainLineReleases /);
@@ -99,7 +100,8 @@ test('each part holds what the task asks for', () => {
   assert.match(p.buildMore, /<SuggestBranch /);
   // Code Space only views code: it is in "Check the work" (on the main line, with its recent commits), not "Build more".
   assert.doesNotMatch(p.buildMore, /View in Code Space|codeSpaceRow/);
-  assert.match(sidePanel, /const codeSpaceRow = onCodeSpace && \([\s\S]*title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
+  assert.match(sidePanel, /const codeSpaceButton = onCodeSpace && \(\s*<button className="codespace-button"[\s\S]*title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
+  assert.match(sidePanel, /const codeSpaceRow = codeSpaceButton && <div className="card-row">\{codeSpaceButton\}<\/div>;/);
   assert.equal(sidePanel.split('View in Code Space').length - 1, 1, 'built once');
   for (const piece of ["{stepsIn === 'details' && steps}", '<BranchPackages ', '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ']) {
     assert.ok(p.details.includes(piece), piece);
@@ -124,7 +126,7 @@ test('the chat button and the review button show once in the branch panel', () =
   // Built once: in "Check the work" once Claude has finished, beside Stop in the "Claude is working" card while it works.
   assert.match(sidePanel, /const chatButton = \(\s*<button\s+onClick=\{\(\) => onChat\(branch\)\}/);
   assert.equal(sidePanel.split('{chatButton}').length - 1, 1);
-  assert.equal(sidePanel.split('&& chatButton}').length - 1, 1);
+  assert.equal(sidePanel.split('&& chatButton;').length - 1, 1);
   assert.match(sidePanel, /: 'Continue the conversation about this branch: ask Claude about the work\. Nothing on the branch changes/);
 });
 
@@ -428,15 +430,20 @@ test("on a finished branch Claude's summary comes right under the task; its own 
   assert.equal(sidePanel.split('<BranchPackages ').length - 1, 1);
 });
 
-test('what changed: the commits at the top of "Check the work", right after the task, with "See the diff" opening the review at its line-by-line step', () => {
+test('what changed: the commits at the top of "Check the work", right after the task, then Try it, "Review this work ▾" (with "Go straight to the diff") and a Code Space / Chat row', () => {
   const order = branchPanelOrder({ task: true });
   assert.equal(order.indexOf('check'), order.indexOf('task') + 1);
   const p = panelParts();
-  assert.match(p.check, /<h3>\{isDefault \? 'Try it' : 'Check the work'\}<\/h3>\s*\{!isDefault && details\?\.branch === branch && \(\s*<ChangesList key=\{`changes-\$\{branch\}`\} details=\{details\} fold heading\s*onDiff=\{onReviewBranch \? \(\) => onReviewBranch\(branch, 'diffs'\) : null\} \/>/);
+  assert.match(p.check, /<h3>\{isDefault \? 'Try it' : 'Check the work'\}<\/h3>\s*\{!isDefault && details\?\.branch === branch && \(\s*<ChangesList key=\{`changes-\$\{branch\}`\} details=\{details\} fold heading \/>/);
+  assert.match(p.check, /<ReviewButton branch=\{branch\}[^>]*\/>/);
+  assert.ok(p.check.indexOf('<TryButton') < p.check.indexOf('<ReviewButton') && p.check.indexOf('<ReviewButton') < p.check.indexOf('{codeSpaceButton}') && p.check.indexOf('{codeSpaceButton}') < p.check.indexOf('{chatDone}'));
+  const rb = source.slice(source.indexOf('function ReviewButton('), source.indexOf('/**\n * What changed:'));
+  assert.match(rb, /<SplitButton wide /);
+  assert.match(rb, /disabled=\{!!why\}/);
+  assert.match(rb, /label: 'Go straight to the diff'[\s\S]*onReviewBranch\(branch, 'diffs'\)/);
   const card = source.slice(source.indexOf('\nexport function ChangesList('), source.indexOf('\nfunction RemotePanel('));
   assert.match(card, /Changes since \$\{details\.comparedTo\}/);
-  assert.match(card, /± See the diff/);
-  assert.match(card, /!details\.unreviewable/);
+  assert.doesNotMatch(card, /See the diff|onDiff/);
   // The list of changed files stays out of the panel (it is in the review): only the commits.
   assert.doesNotMatch(card, /className="files"|diffstat/);
   for (const name of ['task', 'check', 'details', 'changes']) assert.doesNotMatch(p[name], /className="files"/, name);
@@ -488,12 +495,12 @@ test("the branch's \"running now\" line says it counts something else than the �
   assert.match(source, /The ▶ badge on a commit in the picture counts something else: every run kept in the Console on that commit, finished ones too\./);
 });
 
-test('"Check the work" holds what changed, then Try it / Review / Chat, then Code Space; on the main line it stays "Try it"', () => {
+test('"Check the work" holds what changed, then Try it, "Review this work ▾", then Code Space with Chat; on the main line it stays "Try it"', () => {
   const p = panelParts();
   const at = (piece) => { const i = p.check.indexOf(piece); assert.ok(i > 0, piece); return i; };
   assert.ok(at('<ChangesList ') < at('<TryButton '));
   assert.ok(at('<TryButton ') < at('<ReviewButton '));
-  assert.ok(at('&& chatButton}') < at('{!isDefault && codeSpaceRow}'));
+  assert.ok(at('{codeSpaceButton}') < at('{chatDone}'));
   // The main line has no changes list in its "Try it" card: its recent commits keep a card of their own, with Code Space.
   assert.match(p.check, /\{!isDefault && details\?\.branch === branch && \(/);
   assert.match(p.changes, /changes: isDefault && \(/);
