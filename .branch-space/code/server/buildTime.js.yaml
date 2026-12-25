@@ -2,9 +2,9 @@ description: >
   Where the time goes while Claude builds a task: running totals kept on the job as Claude works (commands by kind, reading and editing files, Claude thinking, getting ready, waiting and retrying, sorting out clashes), the slowest commands, and the project's overview over its latest finished tasks for Settings.
 symbols:
   BuildTimer:
-    description: Takes in each event of Claude's stream and gives the time since the last one to what was going on (the tools still running, shared when several run at once, else Claude thinking), so the categories add up to the time the job took. Also keeps each command's group and the five slowest commands.
+    description: Takes in each event of Claude's stream and gives the time since the last one to what was going on (the tools still running, shared when several run at once, else Claude thinking), so the categories add up to the time the job took. Also keeps each command's group and the five slowest commands, and counts the test runs that failed (for how the task's model pick held up, see modelOutcomes.js).
     notes: Counted as it goes rather than from the console's steps, which are limited and lose the oldest ones on a long task. A job carrying on after Claude's question goes on counting in the same record; the wait for the answer is not counted.
-    fingerprint: b9596865
+    fingerprint: ac900748
   commandKind:
     description: The kind of a command, from its text (the phone tour and screenshots, installing packages, tests, building and checks, sorting out clashes; anything else is another command). The first matching rule in the list above it wins; a new kind is one more rule there, with a name and colour on the page.
     fingerprint: ec4bfa76
@@ -15,8 +15,8 @@ symbols:
     description: A command's text without where it runs or where its output goes (cd …, 2>&1 | tee …, timeout), so the same command is recognised across tasks.
     fingerprint: d43b07c4
   mergeTimes:
-    description: A task's attempts' time records as one, the totals added up and the slowest commands and command groups merged.
-    fingerprint: c3d30264
+    description: A task's attempts' time records as one, the totals and failed test runs added up and the slowest commands and command groups merged.
+    fingerprint: d03a2ccd
   buildTimeOverview:
     description: The project's overview of where build time goes over its latest finished tasks with times (20 by default) - the average per category, the median and average task time, the longest tasks with their titles, and the commands most often slow with in how many tasks they ran, how often and their average time.
     fingerprint: 7fe948cd

@@ -28,7 +28,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "65ab8a53"
+    fingerprint: "c9f68076"
   Tasks.removeKeeping:
     description: >
       Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
@@ -75,7 +75,7 @@ symbols:
   planPrompt:
     description: >
       The request Claude gets when it plans the tasks, saying which tasks continue an existing branch (built right on it) and that two on the same branch must run one after the other; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order; when autopilot plans only picked tasks, the other waiting tasks are listed by title as not part of this run, so Claude can mention overlap but never orders, combines or picks models for them.
-    fingerprint: "46796514"
+    fingerprint: "97fcc812"
   Tasks.applyPlan:
     description: >
       Puts the plan into the list (suggestions to combine tasks only for tasks from the same branch, built the same way) - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay). For a plan of autopilot's picked tasks, any other task Claude names is ignored (its place, model and suggestions to combine it), and earlier suggestions among the other tasks stay.
@@ -87,7 +87,7 @@ symbols:
   Tasks.startPlan:
     description: >
       Has Claude plan the waiting tasks, reading only. With autopilot on picked tasks only those (and what they build on) are planned and go into the plan's list of covered tasks, the rest only named to Claude; a single picked task only gets its model picked (the quick suggestModel run), or nothing at all when Settings doesn't let Claude choose or it has its own. By hand, with exactly one waiting task, it only has Claude pick that task's model, which needs Claude choosing models switched on and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan. Asked again while a plan is being started (autopilot and "Plan tasks" at the same moment), it waits for that one instead of running Claude twice.
-    fingerprint: cb773426
+    fingerprint: de4a65c8
   Tasks.tick:
     description: >
       Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.
@@ -223,12 +223,12 @@ symbols:
     fingerprint: be2e9246
   modelRules:
     description: >
-      The rules Claude follows when it suggests a model and reasoning level for a task (what suits which kind of change, and the models and levels it may name, leaving out models whose own usage limit is used up), shared by planning, by one task's "Plan and build" and by the chat's task blocks.
-    fingerprint: 4ed503bd
+      The rules Claude follows when it suggests a model and reasoning level for a task (what suits which kind of change, and the models and levels it may name, leaving out models whose own usage limit is used up), shared by planning, by one task's "Plan and build" and by the chat's task blocks. Ends with the few lines on how earlier picks held up in this project, when given (see modelOutcomes.js).
+    fingerprint: 70dfbe01
   modelSuggestPrompt:
     description: >
       The request for "Plan and build" on one task: planning's model rules applied to that task alone, judged from its description, asking for a model, a reasoning level and a short reason.
-    fingerprint: fc2cce10
+    fingerprint: 70686a0e
   parseModelSuggestion:
     description: >
       Reads Claude's answer to that request into the task's model with its reason (or none, when Claude says the Settings model is right), dropping a model Claude may not use as planning does.
@@ -244,7 +244,7 @@ symbols:
   Tasks.askForModel:
     description: >
       The quick Claude run behind "Plan and build" picking one task's model, and putting its answer (or the reason it has none) on the task.
-    fingerprint: 0af22b47
+    fingerprint: 583367af
   cleanIssue:
     description: Cleans up one GitHub issue a task is linked to into its number, address and title, from what the page or the chat gave; nothing when it names no issue.
     fingerprint: 3733e68a

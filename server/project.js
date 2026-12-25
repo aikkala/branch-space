@@ -62,6 +62,7 @@ import { applyCleanup, cleanableItems, exactCleanupSizes, leftoverCheckCopies, r
 import { branchSlugs, moveOldBranchFolders } from './branchFolder.js';
 import { dropOutputs, hasOutputs, keepOutputs, keptOutputs, moveIntoProject, outputsDir } from './outputs.js';
 import { buildTimeOverview } from './buildTime.js';
+import { ModelOutcomes } from './modelOutcomes.js';
 import { GitAnswers } from './gitAnswers.js';
 
 /**
@@ -330,7 +331,10 @@ export async function openProject(repoArg, opts = {}) {
   const evidenceChecks = new EvidenceChecks(repo, dataDir, { projectEnv: () => jobs.envOf(repo.path), projectVars: () => jobs.varsOf(), branchEnvs, runDeps });
   // Settings → Claude models: whether planning suggests each task's model, and which models it may pick.
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
-  const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()) });
+  // How well each task's work held up, per model pick (see modelOutcomes.js): shown in Settings → Claude models, on
+  // the task model chip and the branch panel, and, while both its switches are on, told to the planner.
+  const outcomes = new ModelOutcomes(repo, dataDir);
+  const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()), modelStats: () => outcomes.plannerLines() });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
   // (The time overview names its longest tasks: by the title the task had when it finished, see Jobs.recordTime.)
@@ -1264,6 +1268,7 @@ export async function openProject(repoArg, opts = {}) {
     const prompt = originalTask(previous);
     const deps = await choicesFor(cleanChoices(restartChoices(previous, links.list()), links.list()), links.list());
     const sha = await removeLocal(branch);
+    outcomes.rebuilt({ branch }); // started over: the earlier build counts as needing rework
     let job;
     try {
       const own = taskModelFor(branch);
@@ -2474,6 +2479,7 @@ export async function openProject(repoArg, opts = {}) {
 
   router.post('/tasks/retry', wrap(async (req, res) => {
     tasks.retry(String(req.body.id), { prompt: req.body.prompt });
+    outcomes.rebuilt({ taskId: String(req.body.id) }); // built again: the earlier build counts as needing rework
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -2707,6 +2713,7 @@ export async function openProject(repoArg, opts = {}) {
     if (result.method === 'squash') await recordSquash(source, target, result);
     // Merged into the main line: the branch's own extra packages are done with (the person updates their own environment).
     if (target === (await currentDefault()) && !branchEnvs.busy(source)) branchEnvs.remove(source);
+    outcomes.soon(); // the work that went in counts as merged for its model pick (see modelOutcomes.js)
     broadcast({ type: 'graph' });
     res.json({ ...result, ...(await closeIssuesMergedBy(source, target, result)) });
   }));
@@ -2889,6 +2896,21 @@ export async function openProject(repoArg, opts = {}) {
   // Settings → Project → "Where build time goes": worked out here from the finished tasks' saved times (see
   // buildTime.js), so the page gets the averages, not every job.
   router.get('/build-time', (_req, res) => res.json(buildTimeOverview(jobs.timeHistory())));
+
+  // ---- how model picks hold up (see modelOutcomes.js) ----------------------------------------------------------
+  // GET: the switches and the numbers added up per pick (from the kept records only: no git work here), with each
+  // branch's own signals; nothing while tracking is off. POST /settings { track, suggest }; POST /clear drops the records.
+  router.get('/model-outcomes', (_req, res) => res.json(outcomes.view()));
+  router.post('/model-outcomes/settings', wrap(async (req, res) => {
+    const body = req.body ?? {};
+    outcomes.setSettings({ ...('track' in body ? { track: body.track === true } : {}), ...('suggest' in body ? { suggest: body.suggest === true } : {}) });
+    if (outcomes.tracking) outcomes.soon();
+    res.json(outcomes.view());
+  }));
+  router.post('/model-outcomes/clear', wrap(async (_req, res) => {
+    outcomes.clear();
+    res.json(outcomes.view());
+  }));
   router.get('/disk-use', wrap(async (req, res) => {
     res.json(await diskUse());
   }));
@@ -3905,6 +3927,10 @@ export async function openProject(repoArg, opts = {}) {
             .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
         }
         const task = tasks.jobEnded(job);
+        // How the task's work held up (see modelOutcomes.js): its record is updated, and merges are looked for soon.
+        outcomes.noteJob(job, task ?? outcomeTaskFor(job))
+          .then(() => outcomes.soon())
+          .catch((err) => log.error(`branch-space: couldn't note how the work on ${job.branch} went: ${err.message}`));
         // Claude skipped a task from the list: its branch has nothing of its own, so it goes (the list says why).
         // Work started with "New branch" keeps its branch, so its side panel can say why. A task built right on an
         // existing branch (onBase), or any work added on top of a branch, leaves that branch alone: the task didn't make it.
@@ -3929,6 +3955,18 @@ export async function openProject(repoArg, opts = {}) {
       broadcast({ type: 'job', job });
     }
   });
+
+  /**
+   * The task a branch's ended work was for, when the task list no longer shows it as being built (it went back to wait
+   * after a usage limit, or the work was continued from the branch): the newest task on that branch. Later work added
+   * on a branch (followUp) has none unless the list shows it as being built.
+   */
+  function outcomeTaskFor(job) {
+    const building = tasks.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
+    if (building) return building;
+    if (job.followUp) return null;
+    return tasks.tasks.findLast((t) => !t.onBase && (t.branch === job.branch || t.resumeFrom === job.branch)) ?? null;
+  }
 
   /**
    * Claude's work on a task ended (`before`: its status until now): tell the person (Settings → Notifications), once.
@@ -3989,6 +4027,17 @@ export async function openProject(repoArg, opts = {}) {
   });
   // A plan is in (or failed): autopilot, which waits for it, can start building.
   tasks.on('planned', () => autopilotTick());
+  // How model picks hold up: the page loads the numbers again when they change; Branch Space's check of finished work
+  // adds its failures; the first time, the jobs still listed make the first records; merges and line survival are
+  // looked at in the background (see ModelOutcomes.refresh), never when the page loads.
+  outcomes.on('change', () => broadcast({ type: 'modelOutcomes' }));
+  evidenceChecks.on('change', (check) => outcomes.noteCheck(check));
+  timers.push(setTimeout(() => {
+    outcomes.seed([...jobs.jobs.values()], outcomeTaskFor)
+      .then(() => outcomes.refresh())
+      .catch((err) => log.error(`branch-space: couldn't look at how model picks held up: ${err.message}`));
+  }, 20_000));
+  timers.push(setInterval(() => outcomes.refresh().catch(() => {}), 30 * 60_000));
   // Autopilot carries on after a restart (also picks up again once an app update has finished).
   timers.push(setTimeout(() => gatherPending().finally(autopilotTick), 3000));
   timers.push(setInterval(() => gatherPending().finally(() => {
@@ -4298,6 +4347,7 @@ export async function openProject(repoArg, opts = {}) {
       chatJobs.endAll();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
+      outcomes.cancelSoon();
       broadcast({ type: 'closed' });
       for (const ws of clients) ws.close();
       clients.clear();

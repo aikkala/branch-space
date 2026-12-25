@@ -45,4 +45,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "514e036f"
+    fingerprint: "d30c9637"

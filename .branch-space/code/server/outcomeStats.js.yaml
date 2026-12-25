@@ -1,0 +1,59 @@
+description: >
+  Adds up the outcome records per model pick (model + reasoning level): the four signals of each task, the rule that a share below 5 tasks is shown as counts, the split by who picked the model, slices by task shape, the planner's short data-driven lines and the words the page shows. Plain code the page uses too.
+notes: >
+  The numbers are framed as calibration ("when this pick was made, how often did its work need more"), not model quality, since faster models tend to get easier tasks.
+symbols:
+  summarize:
+    description: Everything added up - one row per pick used (most tasks first) with its split by who picked it, the shape slices and files with enough tasks, and each branch's own latest signals for its side panel.
+    fingerprint: 32a8ab3f
+  signalsOf:
+    description: The signals of one record - rework reasons, follow-ups, lines kept, rounds and failures - and whether rework and follow-ups are settled yet, so open work counts in neither share.
+    fingerprint: d6c893b5
+  followUpsOf:
+    description: Each record's follow-up fixes - later work on its branch, and tasks started within a week of its merge that changed some of the same functions or files.
+    fingerprint: 79a4a46e
+  shapeSlices:
+    description: The shape slices a change falls in - where it is, how many files and how many lines.
+    fingerprint: e464f5ef
+  areaOf:
+    description: Where a set of files is - their common top folder, the top folder itself, or several folders; also used for a task's planned files before it is built.
+    fingerprint: d9a4794f
+  areaLabel:
+    description: Where a change is, in words.
+    fingerprint: 68239b75
+  rateText:
+    description: A share as text - a percentage from 5 cases on, counts below.
+    fingerprint: 74a8b85f
+  keptText:
+    description: Lines kept as text - a percentage from 5 tasks on, counts below.
+    fingerprint: f579200b
+  roundsText:
+    description: The extra continue and answer rounds per task from 5 tasks on, counts below.
+    fingerprint: 9e8dbb44
+  effortTitle:
+    description: The hover text of the effort column - what went into it.
+    fingerprint: c383a7fc
+  branchLine:
+    description: The one line in a finished branch's panel with its own signals, such as "1 follow-up fix · 82% of lines kept after 14 days".
+    fingerprint: 27331cb2
+  branchTitle:
+    description: The hover text of that line - what each part means, and the 30-day figure.
+    fingerprint: 51e99ac5
+  tallyWords:
+    description: A tally's rates in words, for hover text.
+    fingerprint: 6c162912
+  pickHint:
+    description: The hover text for a task's model chip - how its pick held up here, and in the task's part of the project when that has enough tasks.
+    fingerprint: 0bec018c
+  plannerLines:
+    description: A few lines for the planner's model rules, only for picks and slices with at least 5 settled tasks, with the slices where a pick did notably badly first.
+    fingerprint: da7bd375
+  pickKey:
+    description: The key of a pick (model and reasoning level).
+    fingerprint: e5027655
+  pickLabel:
+    description: A pick in short words, such as "Sonnet/low".
+    fingerprint: 66c8abef
+  enough:
+    description: Whether a share has enough cases to be shown as a percentage and told to the planner.
+    fingerprint: d9bbd52d

@@ -10,6 +10,7 @@ import { DeviceLoginSection } from './DeviceLogin.jsx';
 import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
+import { OutcomesCard } from './ModelOutcomes.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
 import { BuildTimeSection } from './TimeBreakdown.jsx';
@@ -216,7 +217,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
                     title="Opens the Project tab at “Claude account”">Project → Claude account</button>
           </p>
         )}
-        <ModelsSection />
+        <ModelsSection project={project} />
         <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
         <ChatsSection />
         </>)}
@@ -590,7 +591,7 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
  * "Claude models": for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR
  * texts), which model it uses and how hard it thinks (its reasoning level). Kept for the whole app.
  */
-export function ModelsSection() {
+export function ModelsSection({ project = null } = {}) {
   const usedUp = useUsedUpModels();
   const [data, setData] = useState(null);
   const [saving, setSaving] = useState(null);
@@ -663,6 +664,8 @@ export function ModelsSection() {
         </p>
       )}
       {data?.planModels && <PlanModels data={data} saving={saving === 'planModels'} onSave={savePlanModels} usedUp={usedUp} />}
+      {/* How this project's model picks held up, with its own two switches (saved for this project only). */}
+      {project?.repo?.path && <OutcomesCard />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );

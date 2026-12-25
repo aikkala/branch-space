@@ -366,6 +366,8 @@ export const SCREENS = [
   { name: 'branch-diff', page: 'project', situation: "The person chose \"Go straight to the diff\" from \"Review this work\" in a branch's panel and wants to see every changed file and open its changed lines.", steps: [branch('feature/farewell'), js(`document.querySelector('.side-check .split-arrow')?.click()`), tap('Go straight to the diff')], wait: 2500, shows: ['The changes, line by line', 'See changes'] },
   { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
   { name: 'branch-kept-files', page: 'project', situation: "Claude's run on this finished branch left files git doesn't track; the person wants to see which, and move them into the project or delete them.", steps: [branch('feature/farewell'), js(`document.querySelector('.kept-outputs')?.scrollIntoView({ block: 'center' })`)], shows: ["Untracked files from Claude's copy", 'Move all to project folder', 'Delete…'] },
+  // The finished branch's own line on how its work held up (from the sample records, see seedOutcomes).
+  { name: 'branch-done-outcome', page: 'project', situation: "The person wants to know how the work on this finished branch held up since: whether it needed follow-up fixes and how much of it is still there.", steps: [branch('feature/farewell'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.branch-outcome'); i++) await new Promise((r) => setTimeout(r, 100)); const p = document.querySelector('.branch-outcome'); if (!p) throw new Error('No line on how the work held up'); p.scrollIntoView({ block: 'center' }); })()`)], wait: 300, shows: ['1 follow-up fix', '82% of lines kept after 14 days'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), js(`document.querySelector('.side-time')?.scrollIntoView({ block: 'start' })`)], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on the account Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what they can do with it, or to remove it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Remove branch'] },
@@ -520,6 +522,9 @@ export const SCREENS = [
   { name: 'settings-project-skip-folders', page: 'project', situation: 'The person wants a folder of their own left out of (or put back into) the files listed after a run.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Folders not looked in for files a run made'); if (!h) throw new Error('No "Folders not looked in" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Folders not looked in for files a run made', 'node_modules/'] },
   { name: 'settings-project-skip-folders-add', page: 'project', situation: 'The person adds a folder name of their own to leave out of the files listed after a run.', steps: [...settings('Project'), js(`(() => { const i = document.querySelector('input[aria-label="Name of a folder not to look in"]'); if (!i) throw new Error('No box to add a folder name'); i.scrollIntoView({ block: 'center' }); })()`)], wait: 800, shows: ['target/', 'Cargo only', 'Add'] },
   { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
+  // Settings → Claude models → "How model picks hold up": the sample picks (see seedOutcomes), the first row opened to
+  // who picked it and the shapes with enough tasks.
+  { name: 'settings-claude-outcomes', page: 'project', situation: 'The person wants to know how the work built with each model and reasoning level held up in this project (rework, follow-up fixes, lines kept), to judge the model picks, and to turn that tracking off or clear it.', steps: [...settings('Claude'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.outcomes-toggle'); i++) await new Promise((r) => setTimeout(r, 100)); const b = document.querySelector('.outcomes-toggle'); if (!b) throw new Error('No table of model picks'); b.click(); await new Promise((r) => setTimeout(r, 100)); document.querySelector('.outcomes-card').scrollIntoView({ block: 'start' }); })()`)], wait: 500, shows: ['How model picks hold up', 'Track how model picks hold up', 'Use in model suggestions', 'Sonnet/low', 'Follow-ups', 'Planner', 'in web/', 'Clear collected data'] },
   { name: 'settings-claude-end', page: 'project', situation: 'The person scrolled to the end of the Claude settings, looking for more options.', steps: [...settings('Claude'), scrollEnd], shows: ['css:.backdrop'] },
   { name: 'settings-app', page: 'project', situation: 'The person wants to change how the whole app behaves, such as its notifications.', steps: settings('App'), shows: ['Notifications'] },
   { name: 'settings-app-end', page: 'project', situation: "The person scrolled to the end of the app's settings, looking for the app log or other help.", steps: [...settings('App'), scrollEnd], shows: ['App log'] },
@@ -974,6 +979,43 @@ function seedAutopilotProject(dataDir, repoPath, env) {
   fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat }, null, 2));
 }
 
+/**
+ * How earlier model picks held up, for Settings → Claude models → "How model picks hold up" and the finished branch's
+ * line (kept as server/modelOutcomes.js keeps them): Sonnet/low with enough tasks for percentages, Opus/high and
+ * Haiku/low with too few (counts), and feature/farewell's own record. Merged long enough ago that nothing is measured
+ * again, and without a tip commit, so the background round leaves them alone.
+ */
+function seedOutcomes(dataDir, now) {
+  const day = 24 * 60 * 60 * 1000;
+  const records = {};
+  const add = (n, pick, extra = {}) => {
+    const key = `task:tour-${n}`;
+    records[key] = {
+      key, taskId: `tour-${n}`, branch: `feature/tour-outcome-${n}`, title: `Sample task ${n}`, by: 'plan', model: pick[0], effort: pick[1],
+      startedAt: now - (60 - n) * day, endedAt: now - (59 - n) * day, status: 'done', outcome: 'merged', mergedAt: now - (45 - n) * day,
+      shape: { files: 3, lines: 120, area: 'web' }, files: ['web/src/layout.js'], targets: [], continues: 0, answers: 0, failedTests: 0,
+      survival: { 14: { kept: 40, total: 50, at: now, days: 14 } },
+      ...extra,
+    };
+  };
+  const sonnet = ['sonnet', 'low'];
+  add(1, sonnet, { branchFollowUps: [{ id: 'f1', title: 'Fix the layout again', at: now - 40 * day }] });
+  add(2, sonnet, { by: 'person', continues: 1 });
+  add(3, sonnet, { branchFollowUps: [{ id: 'f3', title: 'Tidy the toggle', at: now - 40 * day }], failedTests: 2 });
+  add(4, sonnet, { outcome: 'discarded', mergedAt: null, survival: undefined });
+  add(5, sonnet, { answers: 1 });
+  add(6, sonnet, { by: 'person', branchFollowUps: [{ id: 'f6', title: 'Fix the spacing', at: now - 38 * day }], survival: { 14: { kept: 30, total: 50, at: now, days: 14 } } });
+  add(7, sonnet, { continues: 1, shape: { files: 1, lines: 12, area: 'server' }, survival: { 14: { kept: 10, total: 10, at: now, days: 14 } } });
+  const opus = ['opus', 'high'];
+  add(8, opus, { by: 'person', shape: { files: 14, lines: 640, area: '*' }, survival: { 14: { kept: 45, total: 48, at: now, days: 14 }, 30: { kept: 44, total: 48, at: now, days: 30 } } });
+  add(9, opus, { by: 'chat', continues: 1 });
+  add(10, opus, { branch: 'feature/farewell', title: 'Add a farewell function', by: 'person', branchFollowUps: [{ id: 'f10', title: 'Say goodbye politely', at: now - 30 * day }], survival: { 14: { kept: 41, total: 50, at: now, days: 14 } } });
+  add(11, ['haiku', 'low'], { rebuilt: true, outcome: null, mergedAt: null, survival: undefined });
+  add(12, ['haiku', 'low'], { checkFailures: 1 });
+  add(13, ['', ''], { by: 'settings', mergedAt: now - 3 * day, survival: undefined });
+  fs.writeFileSync(path.join(dataDir, 'model-outcomes.json'), JSON.stringify({ settings: { track: true, suggest: true }, records }));
+}
+
 /** Files attached in the sample chat (kept as server/attachments.js keeps them): a picture and a text file. */
 const TOUR_FILES = {
   sketch: { id: '5a3c1e0000000001', name: 'sketch.png', size: 0, type: 'image/png' },
@@ -1130,6 +1172,7 @@ function seedProject(dataDir) {
     'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];
   const history = titles.map((title, i) => ({ id: `tour-time-${i}`, branch: `feature/tour-${i}`, title, endedAt: at(100 + i * 60), attempts: 1, time: tourTime(1 + (i % 4) * 0.4 + (i === 1 ? 2 : 0)) }));
   fs.writeFileSync(path.join(dataDir, 'build-times.json'), JSON.stringify(history.reverse()));
+  seedOutcomes(dataDir, now);
   // A command on feature/formal's chat card and one in a Console tab, so removing that branch has something to ask about;
   // and a tab kept from a branch that was removed since, which says so.
   const commands = [

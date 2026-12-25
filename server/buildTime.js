@@ -171,16 +171,18 @@ export class BuildTimer {
         const command = part.name === 'Bash' && typeof input.command === 'string' && !input.run_in_background ? input.command : null;
         this.running.set(part.id, { cat: toolCategory(part.name, input), at: now, command });
       } else if (part?.type === 'tool_result' && part.tool_use_id) {
-        this.close(part.tool_use_id, now);
+        this.close(part.tool_use_id, now, part.is_error === true);
       }
     }
   }
 
-  close(id, now) {
+  /** A tool call ended (`failed`: its result was an error). A test run that failed is counted (`failedTests`). */
+  close(id, now, failed = false) {
     const r = this.running.get(id);
     if (!r) return;
     this.running.delete(id);
     if (r.command) this.noteCommand(r.command, r.cat, now - r.at);
+    if (failed && r.cat === 'tests') this.time.failedTests = (this.time.failedTests ?? 0) + 1;
   }
 
   closeAll(now) {
@@ -214,6 +216,7 @@ export function mergeTimes(times) {
   for (const t of times) {
     if (!hasTime(t)) continue;
     out.ms += t.ms;
+    if (t.failedTests) out.failedTests = (out.failedTests ?? 0) + t.failedTests;
     for (const [cat, ms] of Object.entries(t.totals)) addTo(out.totals, cat, ms);
     out.slowest = topSlowest([...out.slowest, ...(t.slowest ?? [])]);
     for (const [key, g] of Object.entries(t.commands ?? {})) {

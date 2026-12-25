@@ -33,6 +33,52 @@ doesn't come back for that project, on any device or after a restart: it is reme
 (`setup.json` in `~/.branch-space/<project>/`). Projects already in use before the card existed (with tasks, jobs,
 or Branch Space work in their main line) never show it.
 
+### How model picks hold up
+
+Each task records the model and reasoning level it was built with, and who picked it (Claude when planning, you,
+Claude in the chat, or Settings' own choice). Branch Space also keeps, per project, how that work held up, and adds it
+up per pick (model + reasoning level) in **Settings → Claude → Claude models → How model picks hold up**: one row per
+pick used, opening to who picked it and, where at least 5 tasks share one, the task shapes (where the change was, how
+many files, how many lines). The task model chip's hover text says how its pick did here (and in the part of the
+project its planned files are in, when there is enough data), and a finished branch's panel has a line with its own
+signals, such as "1 follow-up fix · 82% of lines kept after 14 days". The records are kept in
+`model-outcomes.json` in the project's data folder (`~/.branch-space/<project>/`).
+
+The signals:
+
+- **Rework**: the branch was removed without being merged, the model was switched partway (with "Continue with
+  another model…" or by changing the task's model and continuing; not when a usage limit or a sign-out forced the
+  switch, which says nothing about the work), or the task was started over ("Start over from scratch…") or put back in
+  the list to be built again. Counted once the branch is merged or removed.
+- **Follow-up fixes**: later work on the same branch (a task built right on it, or "Keep working on this branch"), or a
+  task started within 7 days after the merge that changed some of the same functions, found from git with Code
+  Space's function finder (no Claude). Non-code files count as a whole only when they aren't styles, docs, settings
+  or assets, which nearly every task touches; lock files and `.branch-space/` never count. Counted once the merge is a
+  week old.
+- **Lines kept**: of the lines the branch added or changed, how many `git blame` still gives to its own commits on the
+  main line 14 and 30 days after the merge (the main line as it was on that day); the rest were rewritten by later
+  work. Measured in the background, a couple of branches per round, after merges and every half hour, cached per
+  branch, never when a page loads. Limits: lines moved to another file, and work that went in through a GitHub
+  rebase merge (which gives it new commits), aren't followed; at most 40 files per branch are looked at.
+- **Rounds**: continue rounds and answers to Claude's questions, with failed test runs while building, failures in
+  Branch Space's own check of the work and rounds fixing review findings in the hover text.
+
+Read the numbers as calibration, not as model quality: faster models usually get the easier tasks, so a row says
+"when this pick was made here, how often did its work need more". A share is only shown as a percentage from 5 tasks
+on; below that it shows counts ("3 of 4"). Branches are found merged when their work is on the main line (also as a
+combined step Branch Space made); work only gathered on another branch, such as autopilot's, counts as neither merged
+nor removed until it lands.
+
+Two switches next to the table, saved for each project, explain themselves in their hover text:
+
+- **Track how model picks hold up** (on by default). Off: nothing is collected and no background measuring runs, and
+  the table, the chip's hint and the branch line are hidden; Claude's model suggestions get none of it. What was
+  collected is kept until **Clear collected data**.
+- **Use in model suggestions** (on by default, only while tracking is on). Claude's model suggestions (planning, and
+  "Plan and build" for one task) get a few lines on how earlier picks held up, only for picks with at least 5 settled
+  tasks, for example "Sonnet/low tasks touching web/src/layout.js needed follow-ups in 4 of 6 cases". Off: the
+  numbers are still collected and shown, but the prompts are as without them.
+
 ## Claude's sign-in
 
 A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.

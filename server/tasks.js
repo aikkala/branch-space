@@ -181,9 +181,11 @@ export function continuesPrompt(prompt, branch) {
 /**
  * The rules Claude follows when it suggests a model and reasoning level for a task, the same for planning and for
  * one task's "Plan and build": what suits which kind of change, what "" means (`buildDefault`: Settings'
- * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. Lines of text.
+ * "Building branches"), and the models (`pm`, see cleanPlanModels) and reasoning levels it may name. `stats`: a few
+ * lines on how earlier picks held up in this project (see plannerLines in outcomeStats.js), added at the end; none
+ * while "Use in model suggestions" or tracking is off. Lines of text.
  */
-export function modelRules(pm, buildDefault = null) {
+export function modelRules(pm, buildDefault = null, stats = []) {
   const named = (all, id) => all.find((x) => x.id === id)?.name ?? id;
   const usual = buildDefault && (buildDefault.model || buildDefault.effort)
     ? `${buildDefault.model ? named(MODELS, buildDefault.model) : 'Claude Code\'s default model'}, ${buildDefault.effort ? `${named(EFFORTS, buildDefault.effort).toLowerCase()} reasoning` : 'default reasoning'}`
@@ -200,6 +202,7 @@ export function modelRules(pm, buildDefault = null) {
       ? [`  Not now: ${MODELS.filter((m) => pm.full.includes(m.id)).map((m) => `"${m.id}"`).join(', ')} (its own usage limit is used up until it starts over; pick the next best model instead).`]
       : []),
     `  Reasoning levels: ${EFFORTS.filter((e) => e.id).map((e) => `"${e.id}"`).join(', ')}.`,
+    ...(Array.isArray(stats) ? stats : []),
   ];
 }
 
@@ -210,7 +213,7 @@ export function modelRules(pm, buildDefault = null) {
  * tasks outside this plan (autopilot on picked tasks only, see startPlan), listed by title and a line of their
  * description so Claude can mention overlap, but never ordered, combined or given a model.
  */
-export function planPrompt({ tasks, held = [], others = [], defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null }) {
+export function planPrompt({ tasks, held = [], others = [], defaultBranch, branches = [], running = [], maxParallel = 1, buildDefault = null, planModels = null, modelStats = [] }) {
   const list = (items, empty) => (items.length ? items.map((x) => `- ${x}`).join('\n') : empty);
   const pm = cleanPlanModels(planModels);
   // Tasks the person chose a model for: Claude leaves those as they are.
@@ -248,7 +251,7 @@ export function planPrompt({ tasks, held = [], others = [], defaultBranch, branc
     ...(pm.suggest ? [
       '- Suggest which Claude model and reasoning level should build each task (not for tasks marked "model chosen by',
       '  the person").',
-      ...modelRules(pm, buildDefault),
+      ...modelRules(pm, buildDefault, modelStats),
     ] : []),
     '',
     `Tasks (id: title, then the full description; "starts from" is the branch it is made from${onBase ? ', "continues branch" the existing branch it is built right on' : ''}):`,
@@ -349,14 +352,15 @@ export function parsePlan(text, ids, planModels = null) {
 
 /**
  * The request for "Plan and build" on one task: the same rules as planning (modelRules), for `task` alone, judged
- * from its description only (a quick run without tools). `planModels`: see cleanPlanModels.
+ * from its description only (a quick run without tools). `planModels`: see cleanPlanModels. `modelStats`: see
+ * modelRules.
  */
-export function modelSuggestPrompt({ task, buildDefault = null, planModels = null }) {
+export function modelSuggestPrompt({ task, buildDefault = null, planModels = null, modelStats = [] }) {
   const pm = cleanPlanModels(planModels);
   return [
     'Someone wants the task below built by a separate Claude session, on its own new branch. Suggest which Claude model',
     'and reasoning level should build it. Judge from the description alone; do not look at any files.',
-    ...modelRules(pm, buildDefault),
+    ...modelRules(pm, buildDefault, modelStats),
     '',
     `Task: ${task.title}`,
     `${String(task.prompt ?? '').slice(0, 3000)}${task.attachments?.length ? `\n(with attached files: ${task.attachments.map((a) => a.name).join(', ')})` : ''}`,
@@ -589,14 +593,23 @@ export class Tasks extends EventEmitter {
    * `planModels()` (optional) gives Settings' "Let Claude choose a model for each task" and "Models Claude may use"
    * (see cleanPlanModels in models.js), with the models whose own usage limit is used up now (`full`, see
    * withUsedUp); without it Claude may suggest any model. `askModel(prompt)` (optional)
-   * answers one task's "Plan and build" (see suggestModel) instead of a quick Claude run.
+   * answers one task's "Plan and build" (see suggestModel) instead of a quick Claude run. `modelStats()` (optional)
+   * gives the lines on how earlier model picks held up in this project (see ModelOutcomes.plannerLines), added to the
+   * model rules of both; [] while they shouldn't be used.
    */
-  constructor(repo, dataDir, { bin, planModels = null, askModel = null } = {}) {
+  constructor(repo, dataDir, { bin, planModels = null, askModel = null, modelStats = null } = {}) {
     super();
     this.repo = repo;
     this.dataDir = dataDir;
     this.bin = bin;
     this.planModels = () => cleanPlanModels(planModels ? planModels() : null);
+    this.modelStats = () => {
+      try {
+        return modelStats ? modelStats() ?? [] : [];
+      } catch {
+        return [];
+      }
+    };
     // Answers "Plan and build" for one task (see suggestModel); replaceable in tests.
     this.askModel = askModel ?? ((prompt) => askClaude(prompt, {
       cwd: this.repo?.path, bin: this.bin, use: 'plan', project: this.repo?.path ?? null, model: SUGGEST_MODEL,
@@ -1081,7 +1094,7 @@ export class Tasks extends EventEmitter {
   async askForModel(task, asking, { buildDefault, pm }) {
     let outcome;
     try {
-      const reply = await this.askModel(modelSuggestPrompt({ task, buildDefault, planModels: pm }));
+      const reply = await this.askModel(modelSuggestPrompt({ task, buildDefault, planModels: pm, modelStats: this.modelStats() }));
       const { model, why } = parseModelSuggestion(reply, pm);
       outcome = model ? { model } : { ask: { status: 'kept', ...(why ? { why } : {}) } };
     } catch (err) {
@@ -2079,7 +2092,7 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
 
-    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, others, maxParallel: this.autopilot.maxParallel });
+    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, others, maxParallel: this.autopilot.maxParallel, modelStats: this.modelStats() });
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
